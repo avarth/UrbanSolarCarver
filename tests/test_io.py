@@ -4,7 +4,7 @@ import pytest
 import trimesh
 
 from urbansolarcarver.errors import InputError
-from urbansolarcarver.io import load_mesh, save_mesh
+from urbansolarcarver.io import USC_TO_GLTF, load_mesh, save_mesh
 
 
 def test_missing_file_is_an_input_error(tmp_path):
@@ -65,12 +65,57 @@ def test_glb_keeps_georeferenced_coordinates_by_placing_the_offset_in_the_node(t
     box = _georeferenced_box()
     path = tmp_path / "box.glb"
     save_mesh(box, str(path))
-    loaded = trimesh.load(str(path), force="mesh", process=False)
+    loaded = load_mesh(str(path))
     assert np.abs(np.sort(loaded.vertices, axis=0) - np.sort(box.vertices, axis=0)).max() < 1e-4
     scene = trimesh.load(str(path))
     transform, geometry = scene.graph[scene.graph.nodes_geometry[0]]
-    assert np.abs(transform[:2, 3]).max() > 1e5                            # the offset, a double in the JSON
+    assert np.abs(transform[[0, 2], 3]).min() > 1e5                       # the offset, a double in the JSON, in glTF axes
     assert np.abs(scene.geometry[geometry].vertices).max() < 100.0        # float32 vertices near the origin
+
+
+def _usc_box():
+    box = trimesh.creation.box(extents=(2.0, 3.0, 10.0))     # tall in USC's Z
+    box.apply_translation((5.0, 6.0, 7.0))
+    return box
+
+
+def _write_raw_glb(meshes_and_translations, path):
+    """A GLB as another program writes it: the given glTF (Y-up) coordinates, stored as they are."""
+    scene = trimesh.Scene()
+    for mesh, translation in meshes_and_translations:
+        scene.add_geometry(mesh, transform=trimesh.transformations.translation_matrix(translation))
+    scene.export(str(path), file_type="glb")
+
+
+def _in_gltf_axes(mesh):
+    stored = mesh.copy()
+    stored.apply_transform(USC_TO_GLTF)
+    return stored
+
+
+def test_a_y_up_glb_loads_standing(tmp_path):
+    box = _usc_box()
+    _write_raw_glb([(_in_gltf_axes(box), (0, 0, 0))], tmp_path / "box.glb")
+    loaded = load_mesh(str(tmp_path / "box.glb"))
+    np.testing.assert_allclose(loaded.extents, (2.0, 3.0, 10.0), atol=1e-6)
+    np.testing.assert_allclose(loaded.bounds, box.bounds, atol=1e-6)
+
+
+def test_every_node_of_a_y_up_glb_loads_standing_in_place(tmp_path):
+    # two objects, the second moved by its node 20 m along glTF -Z, which is USC +Y
+    _write_raw_glb([(_in_gltf_axes(_usc_box()), (0, 0, 0)), (_in_gltf_axes(_usc_box()), (0, 0, -20.0))], tmp_path / "two.glb")
+    loaded = load_mesh(str(tmp_path / "two.glb"))
+    np.testing.assert_allclose(loaded.bounds, [[4.0, 4.5, 2.0], [6.0, 27.5, 12.0]], atol=1e-6)
+
+
+def test_save_glb_stores_y_up_coordinates(tmp_path):
+    box = _usc_box()
+    save_mesh(box, str(tmp_path / "box.glb"))
+    raw = trimesh.load(str(tmp_path / "box.glb"), force="mesh", process=False)
+    np.testing.assert_allclose(raw.extents, (2.0, 10.0, 3.0), atol=1e-5)
+    loaded = load_mesh(str(tmp_path / "box.glb"))
+    np.testing.assert_allclose(loaded.bounds, box.bounds, atol=1e-5)
+    assert (loaded.face_normals[:, 2] > 0.99).sum() == 2                  # the top still faces up
 
 
 @pytest.mark.parametrize("name", ["box.stl", "box.glb", "box.ply"])
