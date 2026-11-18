@@ -165,8 +165,10 @@ def sanitize_file_name(name: str) -> str:
     return clean_name
 
 
-_EXPORT_A_MESH = "export it as OBJ, PLY, STL, GLB or DXF, in metres, with Z up."
-_MODEL_FORMAT = "{file} is {kind} file, which USC cannot read. Export it as OBJ, PLY, STL, GLB or DXF, in metres, with Z up."
+# GLB is the exception to Z up: glTF is Y-up, every GLB is turned from Y-up (io.GLTF_TO_USC), and exporters write Y-up by default.
+_EXPORT_A_MESH = ("export it as OBJ, PLY, STL or DXF, in metres, with Z up, or as GLB, in metres, with the exporter's default axes "
+                  "(glTF is Y-up).")
+_MODEL_FORMAT = "{file} is {kind} file, which USC cannot read. E" + _EXPORT_A_MESH[1:]
 _NURBS = ("{file} is a NURBS (STEP or IGES) file, which USC cannot read. Mesh it in your modelling program first, then "
           + _EXPORT_A_MESH)
 _GIS = ("{file} is GIS data, which USC cannot read. Build a mesh from it in projected metres (not degrees) in a GIS or "
@@ -181,8 +183,7 @@ UNREADABLE_FORMATS: dict[str, str] = {
     ".3ds": _MODEL_FORMAT.replace("{kind}", "a 3ds Max"),
     ".max": _MODEL_FORMAT.replace("{kind}", "a 3ds Max"),
     ".blend": _MODEL_FORMAT.replace("{kind}", "a Blender"),
-    ".dwg": "{file} is a DWG drawing, which USC cannot read. Save it as DXF, which USC reads with its units, or "
-            + _EXPORT_A_MESH,
+    ".dwg": "{file} is a DWG drawing, which USC cannot read. Save it as DXF, which USC reads with its units.",
     ".step": _NURBS, ".stp": _NURBS, ".iges": _NURBS, ".igs": _NURBS,
     ".gltf": "{file} is a glTF file in its text form, which USC cannot read. Export the single-file GLB instead.",
     ".shp": _GIS, ".geojson": _GIS, ".kml": _GIS, ".kmz": _GIS, ".gml": _GIS,

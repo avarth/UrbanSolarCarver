@@ -156,7 +156,8 @@ def test_rejected_upload_keeps_earlier_files_and_joined_file(tmp_path, file_name
 
 
 @pytest.mark.parametrize("file_name, expected", [
-    ("facade.3dm", "facade.3dm is a Rhino file, which USC cannot read. Export it as OBJ, PLY, STL, GLB or DXF, in metres, with Z up."),
+    ("facade.3dm", "facade.3dm is a Rhino file, which USC cannot read. Export it as OBJ, PLY, STL or DXF, in metres, with Z up, "
+     "or as GLB, in metres, with the exporter's default axes (glTF is Y-up)."),
     ("Model.3DM", "Model.3DM is a Rhino file"),
     ("block.skp", "SketchUp"),
     ("plan.dwg", "DXF"),
@@ -175,6 +176,13 @@ def test_an_unreadable_test_surface_file_is_named_with_what_to_export(tmp_path):
     with pytest.raises(ProjectError) as err:
         store.add_criterion_test_surface("p", "1", "roofs.ifc", b"x")
     assert err.value.status_code == 422 and "roofs.ifc is an IFC file" in str(err.value)
+
+
+def test_no_refusal_asks_for_a_z_up_glb():
+    # glTF is Y-up and USC turns every GLB from Y-up: a GLB exported with Z up would load lying on its side
+    for template in projects.UNREADABLE_FORMATS.values():
+        message = template.replace("{file}", "f")
+        assert "GLB or DXF, in metres, with Z up" not in message and "GLB, in metres, with Z up" not in message
 
 
 def test_an_unknown_extension_keeps_the_list_of_mesh_formats():
