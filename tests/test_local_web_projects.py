@@ -24,7 +24,7 @@ from urbansolarcarver.surface_sampling import discretize_surface_with_normals
 from urbansolarcarver.local_web_service import project_removal, projects
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from urbansolarcarver.local_web_service.project_removal import ProjectRemovalRefused
-from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore, sanitize_file_name
+from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore, mesh_extension_refusal, sanitize_file_name
 from urbansolarcarver.local_web_service.server import _example_input_files
 
 
@@ -153,6 +153,33 @@ def test_rejected_upload_keeps_earlier_files_and_joined_file(tmp_path, file_name
     assert [f.name for f in store.input_files("p", "max_volume")] == ["a.ply"]
     assert (tmp_path / "p/inputs/joined/max_volume.ply").read_bytes() == before
     assert sorted(path.name for path in (tmp_path / "p/inputs/max_volume").iterdir()) == ["a.ply"]
+
+
+@pytest.mark.parametrize("file_name, expected", [
+    ("facade.3dm", "facade.3dm is a Rhino file, which USC cannot read. Export it as OBJ, PLY, STL, GLB or DXF, in metres, with Z up."),
+    ("Model.3DM", "Model.3DM is a Rhino file"),
+    ("block.skp", "SketchUp"),
+    ("plan.dwg", "DXF"),
+    ("scene.gltf", "GLB"),
+    ("roads.shp", "metres"),
+])
+def test_an_unreadable_format_is_named_with_what_to_export(tmp_path, file_name, expected):
+    store = ProjectStore(tmp_path); store.create("p", "time-based")
+    with pytest.raises(ProjectError) as err:
+        store.add_input("p", "max_volume", file_name, b"x")
+    assert err.value.status_code == 422 and expected in str(err.value)
+
+
+def test_an_unreadable_test_surface_file_is_named_with_what_to_export(tmp_path):
+    store = ProjectStore(tmp_path); store.create("p", "time-based")
+    with pytest.raises(ProjectError) as err:
+        store.add_criterion_test_surface("p", "1", "roofs.ifc", b"x")
+    assert err.value.status_code == 422 and "roofs.ifc is an IFC file" in str(err.value)
+
+
+def test_an_unknown_extension_keeps_the_list_of_mesh_formats():
+    assert mesh_extension_refusal("notes.txt") == "A mesh file must be one of .ply, .obj, .stl, .glb, .dxf."
+    assert mesh_extension_refusal("site.GLB") is None
 
 
 @pytest.mark.parametrize("raw, clean", [("../../evil.ply", "evil.ply"), ("C:\\x\\my model.obj", "mymodel.obj"), ("bü ro.stl", "bro.stl")])

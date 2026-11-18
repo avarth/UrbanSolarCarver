@@ -7,6 +7,16 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **GLB files**: a GLB is read and written with Y up, as glTF specifies. A GLB exported from Blender or Rhino no longer
+  loads lying on its side, and GLB results open upright in other programs.
+
+### Changed
+
+- **Files USC cannot read**: an upload in a format such as Rhino, SketchUp, IFC, DWG, STEP or a GIS format is refused with
+  a message that names the format and says what to export instead.
+
 ## [0.12.3] - 2026-11-18
 
 ### Highlights

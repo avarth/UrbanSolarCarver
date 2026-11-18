@@ -165,6 +165,42 @@ def sanitize_file_name(name: str) -> str:
     return clean_name
 
 
+_EXPORT_A_MESH = "export it as OBJ, PLY, STL, GLB or DXF, in metres, with Z up."
+_MODEL_FORMAT = "{file} is {kind} file, which USC cannot read. Export it as OBJ, PLY, STL, GLB or DXF, in metres, with Z up."
+_NURBS = ("{file} is a NURBS (STEP or IGES) file, which USC cannot read. Mesh it in your modelling program first, then "
+          + _EXPORT_A_MESH)
+_GIS = ("{file} is GIS data, which USC cannot read. Build a mesh from it in projected metres (not degrees) in a GIS or "
+        "modelling program, then " + _EXPORT_A_MESH)
+# Formats people often have at hand that USC does not read, and what to export instead ({file} is the uploaded name).
+UNREADABLE_FORMATS: dict[str, str] = {
+    ".3dm": _MODEL_FORMAT.replace("{kind}", "a Rhino"),
+    ".skp": _MODEL_FORMAT.replace("{kind}", "a SketchUp"),
+    ".ifc": _MODEL_FORMAT.replace("{kind}", "an IFC"),
+    ".fbx": _MODEL_FORMAT.replace("{kind}", "an FBX"),
+    ".dae": _MODEL_FORMAT.replace("{kind}", "a COLLADA"),
+    ".3ds": _MODEL_FORMAT.replace("{kind}", "a 3ds Max"),
+    ".max": _MODEL_FORMAT.replace("{kind}", "a 3ds Max"),
+    ".blend": _MODEL_FORMAT.replace("{kind}", "a Blender"),
+    ".dwg": "{file} is a DWG drawing, which USC cannot read. Save it as DXF, which USC reads with its units, or "
+            + _EXPORT_A_MESH,
+    ".step": _NURBS, ".stp": _NURBS, ".iges": _NURBS, ".igs": _NURBS,
+    ".gltf": "{file} is a glTF file in its text form, which USC cannot read. Export the single-file GLB instead.",
+    ".shp": _GIS, ".geojson": _GIS, ".kml": _GIS, ".kmz": _GIS, ".gml": _GIS,
+}
+
+
+def mesh_extension_refusal(file_name: str) -> str | None:
+    """Why an upload named *file_name* is refused as a mesh, or None when its extension is one USC reads.
+
+    A format in UNREADABLE_FORMATS is named, with what to export instead; any other gets the list of mesh formats."""
+    extension = Path(file_name).suffix.lower()
+    if extension in MESH_EXTENSIONS:
+        return None
+    if extension in UNREADABLE_FORMATS:
+        return UNREADABLE_FORMATS[extension].replace("{file}", file_name)
+    return f"A mesh file must be one of {', '.join(MESH_EXTENSIONS)}."
+
+
 def _utc_iso(timestamp_seconds: float) -> str:
     return datetime.fromtimestamp(timestamp_seconds, timezone.utc).isoformat(timespec="seconds")
 
@@ -779,8 +815,8 @@ class ProjectStore:
         back), *key_of*(it) its key for build_joined_files, and *write*(project_folder, project_json, it) writes project.json once the
         files are in place."""
         clean_name = sanitize_file_name(file_name)
-        if Path(clean_name).suffix.lower() not in MESH_EXTENSIONS:
-            raise ProjectError(f"A mesh file must be one of {', '.join(MESH_EXTENSIONS)}.", status_code=422)
+        if (refusal := mesh_extension_refusal(clean_name)) is not None:
+            raise ProjectError(refusal, status_code=422)
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
@@ -1175,8 +1211,8 @@ class ProjectStore:
                 project_json.input_files[role] = {WEATHER_FILE_NAME: 0}
                 stored_files.record_stored_file(project_json, role, WEATHER_FILE_NAME, self._stored_file_path(project_folder, role, WEATHER_FILE_NAME))
             else:
-                if extension not in MESH_EXTENSIONS:
-                    raise ProjectError(f"A mesh file must be one of {', '.join(MESH_EXTENSIONS)}.", status_code=422)
+                if (refusal := mesh_extension_refusal(clean_name)) is not None:
+                    raise ProjectError(refusal, status_code=422)
                 self._add_mesh_file(project_folder, project_json, role, clean_name, data)
                 if role == site_input.MAX_VOLUME_ROLE:
                     site_input.update_kept_volume(project_folder, project_json)     # a base level above the new mesh's lowest point
