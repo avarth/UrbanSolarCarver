@@ -475,3 +475,24 @@ def test_height_limit_below_the_ground_floor_builds_nothing(tmp_path):
     with pytest.warns(UserWarning, match="no floor plates fit"):
         res = _massing(cfg, thr, tmp_path / "m", height_limit=4.0)
     assert res.n_plates == 0 and any(issue.code == "no_plates_fit" for issue in res.issues)
+
+@pytest.mark.slow
+@pytest.mark.parametrize("allocation, keep_side", [(0.0, "frontage"), (1.0, "interior")])
+def test_the_drawn_floor_area_lands_at_or_just_under_the_far_target(tmp_path, allocation, keep_side):
+    # A box at an angle to the grid: the narrow-part pass drops thin stacks after trimming, and drawn plates differ from bay areas.
+    box = _box([43, 27, 30])
+    box.apply_transform(trimesh.transformations.rotation_matrix(0.35, [0, 0, 1]))
+    cfg, thr = _run_upstream(tmp_path, box)
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, floor_area_ratio=3.0, plot_area=1161.0,
+                   allocation=allocation, keep_side=keep_side)
+    target = 3483.0
+    assert target - 2 * 36.0 <= res.total_floor_area <= target + 1e-6
+
+
+def test_far_above_capacity_with_a_coverage_cap_that_trims_names_coverage(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=5.0, site_coverage=0.3, plot_area=600.0, min_plate_dimension=6.0)
+    assert _plates(res)["development"]["binding"] == "coverage"
+

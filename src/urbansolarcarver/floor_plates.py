@@ -1023,23 +1023,33 @@ def trim_bays(kept, bay_area, bay_depth, floor_area_target, footprint_target, ke
     """*kept* ((F, B) bool) trimmed: whole stacks, the lowest first, while the footprint exceeds *footprint_target*; then the
     top built module of the tallest stack while the floor area exceeds *floor_area_target*, ending at or under it. None for a
     target: no trimming for it. Never adds a module."""
+    return trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side)[0]
+
+
+def trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side):
+    """``trim_bays``, and the (floor, bay) modules it removed in the order it removed them (a whole stack from its top down):
+    putting them back in the reverse order undoes the trimming step by step."""
     kept = np.array(kept, dtype=bool, copy=True)
     area = np.asarray(bay_area, dtype=np.float64)
     rank = _removal_order(bay_depth, keep_side)
     heights = kept.sum(axis=0)
+    order: list[tuple[int, int]] = []
     if footprint_target is not None:
         while heights.any() and area[heights > 0].sum() > footprint_target + 1e-9:
             built = np.flatnonzero(heights > 0)
-            b = built[np.lexsort((rank[built], heights[built]))[0]]
+            b = int(built[np.lexsort((rank[built], heights[built]))[0]])
+            order.extend((int(f), b) for f in np.flatnonzero(kept[:, b])[::-1])
             kept[:, b] = False
             heights[b] = 0
     if floor_area_target is not None:
         while heights.any() and (heights * area).sum() > floor_area_target + 1e-9:
             built = np.flatnonzero(heights > 0)
-            b = built[np.lexsort((rank[built], -heights[built]))[0]]
-            kept[np.flatnonzero(kept[:, b])[-1], b] = False
+            b = int(built[np.lexsort((rank[built], -heights[built]))[0]])
+            top = int(np.flatnonzero(kept[:, b])[-1])
+            kept[top, b] = False
+            order.append((top, b))
             heights[b] -= 1
-    return kept
+    return kept, order
 
 
 def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, bay_columns):

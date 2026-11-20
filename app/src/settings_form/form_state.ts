@@ -60,6 +60,8 @@ export interface FormState {
    * refuses goes back to the new mode's own (UX 5.3, choosing a mode fills its starting values).
    */
   carriedValues: Record<string, unknown>;
+  /** The settings the user emptied: a save sends them as null, since PUT shared-settings merges and would keep the stored value. */
+  emptied?: readonly string[];
   /** The settings the last mode change set back to the new mode's own value, as the new mode refused the user's; null when none. */
   valuesResetByModeChange: { settings: string[]; mode: string } | null;
   /**
@@ -133,14 +135,20 @@ export function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
     case "values_changed": {
       const userValues = { ...state.userValues };
+      const emptied = new Set(state.emptied ?? []);
       for (const [name, value] of Object.entries(action.values)) {
-        // In the shared settings' form this only leaves the value out of the next save: PUT shared-settings merges into the stored
-        // settings, so the service keeps it. No shared setting can be emptied in the form today.
-        if (value === null || value === undefined) delete userValues[name];
-        else userValues[name] = value;
+        // An emptied value leaves the user's values and is sent as null (valuesToSend): PUT shared-settings merges into the stored
+        // settings, so leaving it out would keep the stored one (an emptied FAR or plot coverage, Develop).
+        if (value === null || value === undefined) {
+          delete userValues[name];
+          emptied.add(name);
+        } else {
+          userValues[name] = value;
+          emptied.delete(name);
+        }
       }
       const carriedValues = Object.fromEntries(Object.entries(state.carriedValues).filter(([name]) => !(name in action.values)));
-      return { ...state, userValues, pendingSave: true, changeCount: state.changeCount + 1,
+      return { ...state, userValues, emptied: [...emptied], pendingSave: true, changeCount: state.changeCount + 1,
                saveFailure: null, carriedValues, valuesResetByModeChange: null };
     }
     case "mode_chosen": {
@@ -234,9 +242,13 @@ export function analysisDiffersFromStored(state: FormState): boolean {
   return !sameAnalysisSettings(state, state.stored, { mode: state.mode, values: state.userValues });
 }
 
-/** What a save sends: the settings the user set, and the mode when the form saves it. */
+/**
+ * What a save sends: the settings the user set, and the mode when the form saves it (a criterion's form, whose save replaces its
+ * settings). The shared settings' form, whose save merges into the stored settings, sends the settings the user emptied as null.
+ */
 export function valuesToSend(state: FormState): Record<string, unknown> {
-  return state.savesMode ? { ...state.userValues, mode: state.mode } : { ...state.userValues };
+  if (state.savesMode) return { ...state.userValues, mode: state.mode };
+  return { ...Object.fromEntries((state.emptied ?? []).map((name) => [name, null])), ...state.userValues };
 }
 
 /** The value a setting has without the user: the mode's starting value, else the schema default (null when it has none). */

@@ -6,6 +6,7 @@ import type { PipelineStage, StageState } from "../stages";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   CARVED, CARVING, FakeService, MASSING, buttonIn, container, endWorkspaceTest, openWorkspace, project, settle, startWorkspaceTest, switchMode,
+  typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -25,13 +26,13 @@ const PLATES = {
 const panel = () => container().querySelector<HTMLElement>(".develop-view")!;
 const text = () => panel().textContent!.replace(/\s/g, " ");
 
-async function openDevelop(stages = BUILT, setUp: (service: FakeService) => void = () => {}): Promise<FakeService> {
+async function openDevelop(stages = BUILT, setUp: (service: FakeService) => void = () => {}, settings: Record<string, unknown> = {}): Promise<FakeService> {
   const service = new FakeService(stages, CARVING);
   service.summary = { carving: CARVING, envelope: null, massing: stages.massing === "missing" ? null : MASSING };
   service.platesFile = stages.massing === "missing" ? null : PLATES;
   service.massingOnDisk = stages.massing !== "missing";
   setUp(service);
-  await openWorkspace(service, project(stages));
+  await openWorkspace(service, project(stages, settings));
   await switchMode("develop");
   await settle();
   return service;
@@ -73,4 +74,14 @@ test("Keep offers Frontage and Interior, and an empty FAR reads no limit", async
   const keep = panel().querySelector<HTMLSelectElement>('[data-setting="keep_side"] select')!;
   expect([...keep.options].map((option) => option.textContent)).toEqual(["Frontage", "Interior"]);
   expect(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[type="number"]')!.placeholder).toBe("no limit");
+});
+
+test("emptying FAR in Develop saves it as null, so the stored FAR is cleared, not kept", async () => {
+  const service = await openDevelop(CARVED, () => {}, { floor_area_ratio: 2, plot_area: 600 });
+  const far = panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[type="number"]')!;
+  expect(far.value).toBe("2");
+  typeAndLeave(far, "");
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)).toMatchObject({ floor_area_ratio: null });
 });

@@ -303,3 +303,17 @@ def test_drawn_sites_give_the_plot_area_in_the_config(client_with_inputs, projec
     assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
     config = yaml.safe_load((projects_folder / "p" / "config.yaml").read_text(encoding="utf-8"))
     assert config["plot_area"] == pytest.approx(675.0)
+
+def test_a_sites_project_saved_without_a_plot_area_takes_a_far(client_with_inputs, projects_folder):
+    # A project whose config.yaml was written before the drawn sites gave the plot area: FAR is checked against the sites' area.
+    client = client_with_inputs
+    assert client.put("/api/projects/p/sites", json={"sites": [{"name": "A", "points": _flat(0, 0, 20, 30), "height": 20}]}).status_code == 200
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
+    config_path = projects_folder / "p" / "config.yaml"
+    kept_lines = [line for line in config_path.read_text(encoding="utf-8").splitlines() if not line.startswith("plot_area:")]
+    config_path.write_text("".join(line + chr(10) for line in kept_lines), encoding="utf-8")
+    reply = client.put("/api/projects/p/shared-settings", json={"values": {"floor_area_ratio": 2.0}})
+    assert reply.status_code == 200, reply.text
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    assert config["plot_area"] == pytest.approx(600.0) and config["floor_area_ratio"] == 2.0
+

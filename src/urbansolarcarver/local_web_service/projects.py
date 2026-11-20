@@ -500,7 +500,8 @@ class ProjectStore:
             project_json = self.read_project_json(name)
             entry = self._criterion_for_settings(project_json, criterion_id)
             target_id = entry.id if entry is not None else str(project_json.next_criterion_id)
-            config, service_paths = self._config_from_browser_values(project_folder, values, target_id)
+            config, service_paths = self._config_from_browser_values(project_folder, self._with_sites_plot_area(project_json, values),
+                                                                     target_id)
             grid_plan = self._plan_and_check_grid(name, config)
             # Only the settings that were given: the engine warns when a config file sets a setting the mode does not
             # use, and loading it back sets exactly the stored ones, so a full dump would warn at every load.
@@ -533,7 +534,7 @@ class ProjectStore:
                 raise ConfigError(
                     f"{', '.join(criterion_keys)}: a setting of one criterion, not shared by the criteria; save it with the criterion.",
                     [ConfigFieldError(key, "A setting of one criterion, not shared by the criteria.") for key in criterion_keys])
-            shared = {**self._stored_shared_settings(project_folder, name), **browser_values}
+            shared = self._with_sites_plot_area(project_json, {**self._stored_shared_settings(project_folder, name), **browser_values})
             checked = active_criteria(project_json.criteria) or project_json.criteria
             if not checked:
                 raise ProjectError("The project has no criterion to check the shared settings with: add a criterion first.", status_code=422)
@@ -1053,10 +1054,17 @@ class ProjectStore:
         return split_settings(cls._without_service_owned(
             {key: value for key, value in lifted_from_config(stored_config).items() if key not in SETTINGS_LEFT_TO_THE_ENGINE}))[0]
 
-    def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:
+    @staticmethod
+    def _with_sites_plot_area(project_json: ProjectJson, settings: dict) -> dict:
+        """*settings* with the drawn sites' area as the plot area while the maximum volume comes from them (Develop's FAR and
+        coverage are read against it): before a save is validated and in every config.yaml written."""
         from .site_input import sites_plot_area, uses_sites
         if uses_sites(project_json) and project_json.sites:
-            shared = {**shared, "plot_area": sites_plot_area(project_json)}     # drawn sites give the plot area
+            return {**settings, "plot_area": sites_plot_area(project_json)}
+        return settings
+
+    def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:
+        shared = self._with_sites_plot_area(project_json, shared)
         document = chain_config_document({**shared, "device": self._device}, project_json.criteria, project_folder)
         return chain_config_text(document)
 

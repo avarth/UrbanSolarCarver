@@ -990,3 +990,12 @@ def test_with_kept_bays_relabels_plates():
     out = mg.with_kept_bays(floors, kept, cells_ij, bay, (3, 1), 1, np.ones(3), np.ones(3))
     assert out[0].kept_bays.tolist() == [True, False, True]
     assert out[0].plate.tolist() == [0, -1, 1]
+
+def test_trimming_reports_the_modules_it_removed_in_order():
+    kept, order = mg.trim_with_order(_stacks([5, 5, 2, 1]), AREA, DEPTH, 1000.0, 300.0, "frontage")
+    assert kept.sum() * 100.0 == 1000.0
+    assert order[0] == (0, 3)                                 # the lowest stack first, whole (here one module)
+    assert len(order) == 1 + 2 and all(not kept[f, b] for f, b in order)
+    two_floor_stack = mg.trim_with_order(_stacks([3, 2]), AREA[:2], DEPTH[:2], None, 100.0, "frontage")[1]
+    assert two_floor_stack == [(1, 1), (0, 1)]                # a whole stack from the top down
+

@@ -392,8 +392,8 @@ export const messages = {
   envelopeReady: "Envelope ready",
   massingReady: "Massing ready",
   carvingNeedsAnalysis: "Run the analysis to see the carving",
-  envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope and massing",
-  exportNeedsBuild: "Build the envelope or the massing to export them",
+  envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope",
+  exportNeedsBuild: "Build the envelope to export it",
 
   // Inputs (5.2)
   maxVolumeTitle: "Maximum volume",

@@ -1,5 +1,5 @@
 // The parts that show and start runs (UX 5.5 to 5.7, 6): the criterion's carving rule, the Envelope and massing and Export steps,
-// their buttons (Run analysis and Build envelope and massing pinned under the steps in Criteria, with the progress of a carving
+// their buttons (Run analysis and Build envelope pinned under the steps in Criteria, with the progress of a carving
 // update; Build envelope and Build massing in the two parts of their step, R2 5), the progress under the button that started a run, and what
 // the 3D view draws of the results (dimmed while out of date or replaced, listed as missing after a run that stopped before their
 // stage). ProjectWorkspace gives them the project's form, stage status and run loop; the results are fetched here and again as
@@ -169,7 +169,7 @@ export interface ResultStepsContext extends CriteriaOfResults {
   runBlocker: string | null;
   /** What leads to a setting to fix that *runBlocker* names in another place (Open settings); absent: nothing. */
   runBlockerAction?: ReactNode;
-  /** Every criterion that is on has a current carving: Build envelope and massing, pinned in Criteria, waits until then. */
+  /** Every criterion that is on has a current carving: Build envelope, pinned in Criteria, waits until then. */
   everyCriterionCarved: boolean;
   /** The project's choice: the carving reruns as its settings change (Settings > Carving, project.json). */
   carvingUpdatesItself: boolean;
@@ -192,7 +192,7 @@ export interface ResultSteps {
   develop: (options: { sitesPlotArea: number | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
   carvingRule: ReactNode;
-  /** The bar pinned under a step: in Criteria, Run analysis and Build envelope and massing with the progress of their runs. */
+  /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
   pinnedAction: Partial<Record<StepName, ReactNode>>;
   viewer: Pick<ViewerPaneProps, "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent">;
   /** On the view's Out of date stamp in Carve: the run the pinned bar offers (Update carving or Run analysis), never a study; null
@@ -350,7 +350,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const buildButton = (label: string, produce: PipelineStage[], origin: RunOrigin) => (
     <RunAnalysisButton blocker={buildBlocker} label={label} feedback={feedback(origin)} onRunAnalysis={() => void startAfterSaving(produce, origin)} />
   );
-  // The build pinned in Criteria builds both parts; its run is shown in the Envelope and massing step, which it opens. It waits with
+  // The build pinned in Criteria builds the envelope; its run is shown in the Envelope step, which it opens. It waits with
   // the reason above, and, as the Criteria step does not offer it before, while no analysis has run or a carving is not current.
   const neverAnalysed = stages.preprocessing === "missing";
   const pinnedBuildBlocker = runBlocker ?? (chainAnalysisOutOfDate ? context.buildWaitReason ?? (neverAnalysed ? messages.buildWaitsForFirstAnalysis : messages.buildWaitsForAnalysis)
