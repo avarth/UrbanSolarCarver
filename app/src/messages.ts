@@ -77,6 +77,11 @@ function ordinalOf(value: number): string {
   return `${value}${suffix}`;
 }
 
+/** The masses a facing-into-a-mass check tested, in words: "the context or the maximum volume", "the context" or "the maximum volume". */
+function massesPhrase(context: boolean, maxVolume: boolean): string {
+  return [context ? "the context" : null, maxVolume ? "the maximum volume" : null].filter((phrase) => phrase !== null).join(" or ");
+}
+
 export const messages = {
   // Top bar and start screen (4, 5.1)
   productName: "Urban Solar Carver",
@@ -191,6 +196,15 @@ export const messages = {
     `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "is not flat: a run leaves it out." : "are not flat: a run leaves them out."}`,
   inspectNoArea: (count: number, total: number) =>
     `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "has no area: a run leaves it out." : "have no area: a run leaves them out."}`,
+  // The check for test surfaces facing into a mass, run only when the button is pressed (design/inspect-facing-into-mass.md)
+  inspectFindFacing: "Find surfaces facing into a mass",
+  inspectCheckingFacing: "Checking…",
+  inspectFacing: (count: number, total: number, context: boolean, maxVolume: boolean) =>
+    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "faces" : "face"} into ${massesPhrase(context, maxVolume)}: `
+    + (count === 1 ? "its points are always shaded, so a run cannot trust it." : "their points are always shaded, so a run cannot trust them."),
+  inspectNoFacing: (context: boolean, maxVolume: boolean) => `No surface faces into ${massesPhrase(context, maxVolume)}.`,
+  inspectNothingToFaceInto: "There is no context or maximum volume to face into.",
+  inspectStageFacing: "Stage turns for these",
   inspectViewOrigin: (x: string, y: string, z: string) => `The view is drawn around x ${x}, y ${y}, z ${z} of the files' coordinates.`,
   flipMode: "Flip mode",
   flipAll: "Flip all",

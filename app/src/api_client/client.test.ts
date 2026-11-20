@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   addCriterion, addCriterionTestSurface, addStudyTestSurface, deleteCriterion, duplicateCriterion, getCarvedByCriterion, getCriterionKeys, getCriterionSettings, getSkyPatches,
-  getSunPath, putSharedSettings, removeCriterionTestSurface, reorderCriteria, reuseTestSurface, updateCriterion,
+  getFacingIntoMass, getSunPath, putSharedSettings, removeCriterionTestSurface, reorderCriteria, reuseTestSurface, updateCriterion,
   ApiError, addInput, chooseProjectsFolder, deleteProject, failureTextOf, getHealth, getInputFiles, getProjectsFolder, getScorePoints, openProjectFolder,
   projectDownloadUrl,
   readTokenFromLaunchUrl, renameProject, resetProjectToExample, runFileUrl, serviceProblemOf, startRun,
@@ -237,4 +237,12 @@ test("the stored files of a role are listed with their triangle counts", async (
   const fetchStub = answerWith(JSON.stringify([{ name: "roofs.ply", triangle_count: 20 }]));
   expect(await getInputFiles("secret", "Plot 7", "test_surfaces")).toEqual([{ name: "roofs.ply", triangle_count: 20 }]);
   expect(fetchStub.mock.calls[0][0]).toBe("/api/projects/Plot%207/inputs/test_surfaces");
+});
+
+test("the check for surfaces facing into a mass is asked for one test surface file", async () => {
+  const fetchStub = answerWith(JSON.stringify({ file_name: "roofs 1.obj", version: "v", surface_count: 2, surfaces: [], area_m2: 0, masses: [] }));
+  await getFacingIntoMass("secret", "Plot 7", "roofs 1.obj");
+  expect(fetchStub.mock.calls.map(([address, options]) => `${options?.method ?? "GET"} ${address}`)).toEqual([
+    "GET /api/projects/Plot%207/inspect/test_surfaces/roofs%201.obj/facing-into-mass",
+  ]);
 });

@@ -65,6 +65,34 @@ function FileSummary({ file }: { file: InspectedFile }) {
   );
 }
 
+/** The check for surfaces facing into a mass: a button until it is pressed, then what it found, with a way to stage their turns. */
+function FacingCheck({ file, inspection }: { file: InspectedFile; inspection: InspectionHook }) {
+  const name = file.file_name;
+  const found = inspection.facing.get(name);
+  if (inspection.checkingFacing.has(name)) return <p className="inspect-facing" role="status">{messages.inspectCheckingFacing}</p>;
+  if (found === undefined) {
+    return (
+      <div className="inspect-file-actions">
+        <button type="button" className="secondary-button" onClick={() => void inspection.checkFacing(name)}>{messages.inspectFindFacing}</button>
+      </div>
+    );
+  }
+  const context = found.masses.includes("context"), maxVolume = found.masses.includes("max_volume");
+  const sentence = found.masses.length === 0 ? messages.inspectNothingToFaceInto
+    : found.surfaces.length === 0 ? messages.inspectNoFacing(context, maxVolume)
+    : messages.inspectFacing(found.surfaces.length, found.surface_count, context, maxVolume);
+  return (
+    <>
+      <p className={found.surfaces.length > 0 ? "inspect-facing inspect-left-out" : "inspect-facing"}>{sentence}</p>
+      {found.surfaces.length > 0 && file.flippable && (
+        <div className="inspect-file-actions">
+          <button type="button" className="secondary-button" onClick={() => inspection.stageFacing(name)}>{messages.inspectStageFacing}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 function FileRow({ file, inspection, saveDisabledReason }: { file: InspectedFile; inspection: InspectionHook; saveDisabledReason: string | null }) {
   const flipReasonId = useId();
   const saveReasonId = useId();
@@ -105,6 +133,7 @@ function FileRow({ file, inspection, saveDisabledReason }: { file: InspectedFile
           </button>
         </div>
       )}
+      {isSelected && isTestSurface && <FacingCheck file={file} inspection={inspection} />}
       {isSelected && isTestSurface && !file.flippable && (
         <p id={flipReasonId} className="run-button-reason">
           {file.made_in_app === "picked" ? messages.pickedNotFlippable : file.made_in_app === "drawn" ? messages.drawnNotFlippable : messages.closedAsWhole}

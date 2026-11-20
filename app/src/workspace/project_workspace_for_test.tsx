@@ -124,6 +124,11 @@ export class FakeService {
   readonly restoreRequests: { fileName: string; body: unknown }[] = [];
   /** While set, GET inspect gets its reply only once this promise resolves. */
   inspectionAnswersWhen: Promise<void> | null = null;
+  /** What GET inspect/test_surfaces/{file}/facing-into-mass answers for each file, and the files it was asked for, in order. */
+  facingReplies: Record<string, components["schemas"]["FacingIntoMassReply"]> = {};
+  readonly facingRequests: string[] = [];
+  /** While set, GET inspect/test_surfaces/{file}/facing-into-mass gets its reply only once this promise resolves. */
+  facingAnswersWhen: Promise<void> | null = null;
   /** While set, a POST inspect/test_surfaces/{file}/turn gets its reply only once this promise resolves. */
   turnsAnswerWhen: Promise<void> | null = null;
   /** While set, a POST inspect/test_surfaces/{file}/restore gets its reply only once this promise resolves. */
@@ -331,7 +336,7 @@ export class FakeService {
       await holdReply(this.inspectionAnswersWhen);
       return json<InspectReply>({ files: this.inspection });
     }
-    const inspected = /^\/inspect\/test_surfaces\/([^/]+)\/(geometry|turn|restore)$/.exec(path);
+    const inspected = /^\/inspect\/test_surfaces\/([^/]+)\/(geometry|turn|restore|facing-into-mass)$/.exec(path);
     if (inspected !== null) return this.answerInspect(method, decodeURIComponent(inspected[1]), inspected[2], init);
     if (path.startsWith("/inputs/")) return new Response(this.inputFileContents[path] ?? TRIANGLE_OBJ);
     if (path === "/run/files/exporting/export.obj" && this.summary.envelope?.mesh_file === "export.obj") return new Response(TRIANGLE_OBJ);
@@ -348,6 +353,11 @@ export class FakeService {
     const file = fileNow();
     if (file === undefined) return json<ErrorDetailReply>({ detail: "Not found" }, 404);
     if (method === "GET" && route === "geometry") return new Response(this.inspectGeometries[fileName].slice(0));
+    if (method === "GET" && route === "facing-into-mass") {
+      this.facingRequests.push(fileName);
+      await holdReply(this.facingAnswersWhen);
+      return json(this.facingReplies[fileName]);
+    }
     if (method !== "POST") return json<ErrorDetailReply>({ detail: "Not found" }, 404);
     if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
     const body = JSON.parse(String(init?.body ?? "{}")) as { version?: string };

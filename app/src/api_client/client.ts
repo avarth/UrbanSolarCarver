@@ -47,6 +47,7 @@ export type StudyEntry = Schemas["StudyEntry"];
 export type MetricInfo = Schemas["MetricInfo"];
 export type InspectedFile = Schemas["InspectedFile"];
 export type InspectReply = Schemas["InspectReply"];
+export type FacingIntoMassReply = Schemas["FacingIntoMassReply"];
 export type TypicalBuildingReply = Schemas["TypicalBuildingReply"];
 export type TypicalBuildingWeightsReply = Schemas["TypicalBuildingWeightsReply"];
 export type TypicalBuildingProgressReply = Schemas["TypicalBuildingProgressReply"];
@@ -518,6 +519,10 @@ export const getInspection = (token: string, project: string) => requestJson<Ins
 export async function getInspectionGeometry(token: string, project: string, fileName: string): Promise<ArrayBuffer> {
   return (await send(token, `${testSurfaceInspectPath(project, fileName)}/geometry`)).arrayBuffer();
 }
+
+/** The surfaces of a test surfaces file that face into the context or the maximum volume, worked out only when the user asks. */
+export const getFacingIntoMass = (token: string, project: string, fileName: string) =>
+  requestJson<FacingIntoMassReply>(token, `${testSurfaceInspectPath(project, fileName)}/facing-into-mass`);
 
 /**
  * Turns the given surfaces of a test surfaces file over (the service keeps the original on the first turn). *version* is the

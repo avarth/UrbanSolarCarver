@@ -11,12 +11,14 @@
 // the panel says so. A save or restore the service refuses because the file changed in the project folder (409, isStoredFileChanged)
 // drops the file's turns, says why and reads the inspection again; so does a change found by the stage status (reload). A save of the
 // app's own carries the turns staged while it ran to the version it wrote, when that has the same triangles and surfaces.
+// The check for surfaces facing into a mass runs only when the panel's button asks for it; its reply belongs to the version of the
+// file it was made on and is dropped whenever the inspection is read again (a save, a restore, a file or mass changed).
 // useInspectView gives the view what it draws, kept the same between renders that change none of it (the view draws the layer again
 // whenever its files change).
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  failureTextOf, getInspection, getInspectionGeometry, isStoredFileChanged, reportServiceProblem, restoreOriginal, turnSurfaces,
-  type InspectedFile, type InspectReply,
+  failureTextOf, getFacingIntoMass, getInspection, getInspectionGeometry, isStoredFileChanged, reportServiceProblem, restoreOriginal,
+  turnSurfaces, type FacingIntoMassReply, type InspectedFile, type InspectReply,
 } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
@@ -85,6 +87,14 @@ export interface InspectionHook {
   reload: () => void;
   /** Some file has turns staged and not sent. */
   unsaved: boolean;
+  /** The last facing-into-a-mass check of each test surface file, by file name, while it is about the file's current version. */
+  facing: ReadonlyMap<string, FacingIntoMassReply>;
+  /** The files whose facing-into-a-mass check is under way. */
+  checkingFacing: ReadonlySet<string>;
+  /** Asks the service which surfaces of the file face into a mass (on the user's press); a refusal is said as the problem. */
+  checkFacing: (fileName: string) => Promise<void>;
+  /** Stages turns for the surfaces the file's check found, keeping the turns staged already. */
+  stageFacing: (fileName: string) => void;
   /** A save or restore is under way: the panel's buttons that send one wait. */
   busy: boolean;
   /** Why the inspection could not be read, the last save or restore failed, or staged turns were dropped; null otherwise. */
@@ -104,6 +114,8 @@ interface InspectionState {
   /** The turns being written, by file (a restore under way: none); a file is listed while its request and the read after it go on. */
   sending: Turns;
   problem: string | null;
+  facing: ReadonlyMap<string, FacingIntoMassReply>;
+  checkingFacing: ReadonlySet<string>;
 }
 
 const NO_GEOMETRIES: ReadonlyMap<string, InspectGeometry> = new Map();
@@ -139,7 +151,7 @@ export function useInspection({ active, onSaved }: InspectionOptions): Inspectio
   const { token, project, onServiceProblem } = useProjectSession();
   const [state, setState] = useState<InspectionState>({
     reply: null, geometries: NO_GEOMETRIES, selectedKey: null, frameRequest: 0, flipMode: false, arrows: false, turned: NO_TURNS,
-    stagedOn: new Map(), sending: NO_TURNS, problem: null,
+    stagedOn: new Map(), sending: NO_TURNS, problem: null, facing: new Map(), checkingFacing: new Set(),
   });
   // The latest state, read by calls that wait for a reply while another change arrives.
   const latest = useRef(state);
@@ -184,6 +196,7 @@ export function useInspection({ active, onSaved }: InspectionOptions): Inspectio
         geometries: new Map(readable.map((file, index) => [file.file_name, decodeInspectGeometry(buffers[index])])),
         selectedKey: kept ? selectedKey : null, flipMode: kept && flipMode,
         turned: new Map(keptTurns), stagedOn: new Map([...stagedOn].filter(([fileName]) => keptTurns.some(([kept]) => kept === fileName))),
+        facing: new Map(),
         ...also(),
       });
     } catch (error) {
@@ -294,7 +307,22 @@ export function useInspection({ active, onSaved }: InspectionOptions): Inspectio
     return reason;
   };
 
-  const { reply, geometries, selectedKey, frameRequest, flipMode, arrows, turned, sending, problem } = state;
+  const { reply, geometries, selectedKey, frameRequest, flipMode, arrows, turned, sending, problem, checkingFacing } = state;
+  const facing = useMemo(() => new Map([...state.facing].filter(([fileName, found]) =>
+    reply?.files.some((file) => file.role === TEST_SURFACES_ROLE && file.file_name === fileName && file.version === found.version))),
+  [state.facing, reply]);
+  const checkFacing = async (fileName: string) => {
+    commit({ checkingFacing: new Set(latest.current.checkingFacing).add(fileName) });
+    let found: FacingIntoMassReply | null = null, refusal: string | null = null;
+    try {
+      found = await getFacingIntoMass(token, project, fileName);
+    } catch (error) {
+      refusal = failed(error);
+    }
+    const checking = new Set(latest.current.checkingFacing);
+    checking.delete(fileName);
+    commit({ checkingFacing: checking, ...(found !== null ? { facing: new Map(latest.current.facing).set(fileName, found) } : { problem: refusal }) });
+  };
   const drawnTurned = useMemo(() => {
     if (sending.size === 0) return turned;
     const drawn = new Map(turned);
@@ -345,6 +373,12 @@ export function useInspection({ active, onSaved }: InspectionOptions): Inspectio
       if (shown.current) void refresh();
     },
     unsaved: turned.size > 0,
+    facing, checkingFacing, checkFacing,
+    stageFacing: (fileName) => {
+      const found = facing.get(fileName);
+      if (found === undefined || !testSurfaceFile(fileName)?.flippable) return;
+      setTurns(fileName, new Set([...(latest.current.turned.get(fileName) ?? []), ...found.surfaces]));
+    },
   };
 }
 
@@ -362,7 +396,8 @@ export function useInspectView(inspection: InspectionHook, givenOrigin: Point3, 
   const selectedName = selected === null ? null : selected.role === TEST_SURFACES_ROLE ? selected.file_name : "";
   const files = useMemo((): InspectLayerFile[] => local.map((file) => ({
     ...file, turned: inspection.drawnTurned.get(file.fileName) ?? new Set<number>(), selected: selectedName === null || file.fileName === selectedName,
-  })), [local, inspection.drawnTurned, selectedName]);
+    facingIntoMass: new Set(inspection.facing.get(file.fileName)?.surfaces ?? []),
+  })), [local, inspection.drawnTurned, selectedName, inspection.facing]);
   const bounds = selected?.bounds;
   // The view frames the box only for a new request: a file selected by a click on the view (no request) leaves the camera where it is.
   const frame = useMemo(() => (bounds === undefined ? null
