@@ -18,6 +18,12 @@ from .mode_registry import ALL_MODE_NAMES, MODES_NEEDING_EPW
 from .run_context import report_issue
 from .stage_settings import PreprocessingSettings
 
+# glTF is Y-up by its specification (Blender and Rhino turn Z-up into Y-up on export); USC is Z-up. Reading a GLB turns
+# glTF (x, y, z) into USC (x, -z, y), writing one turns it back. Entries 0 and +-1 keep coordinates exact, and the
+# determinant +1 keeps face windings, so normals turn with the faces.
+GLTF_TO_USC = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+USC_TO_GLTF = GLTF_TO_USC.T
+
 def _ensure_dir(path: str) -> None:
     """Create parent directory if it doesn’t exist."""
     parent = os.path.dirname(path)
@@ -86,6 +92,8 @@ def _read_triangles(path: str, fix_normals: bool = True):
         ) from exc
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
         return None
+    if path.lower().endswith(".glb"):
+        mesh.apply_transform(GLTF_TO_USC)       # after trimesh has applied the node transforms
     if fix_normals:
         mesh.fix_normals(multibody=mesh.is_watertight)
     return mesh
@@ -164,18 +172,21 @@ def save_mesh(mesh: trimesh.Trimesh, path: str) -> str:
 def save_glb(named_meshes, path: str) -> None:
     """Write the (name, mesh) pairs as one GLB scene, one node each (a name of None lets trimesh name it).
 
-    glTF stores vertices as float32, which rounds georeferenced coordinates by up to half a metre; every mesh is
-    therefore moved by the same whole-metre offset near the scene's lowest corner, and each node's translation, a
-    double in the file's JSON, moves it back, so readers place the vertices exactly.
+    glTF is Y-up, so the meshes are written turned by USC_TO_GLTF. glTF stores vertices as float32, which rounds
+    georeferenced coordinates by up to half a metre; every mesh is therefore moved by the same whole-metre offset near
+    the scene's lowest corner (chosen in USC coordinates), and each node's translation, that offset turned to glTF
+    axes and a double in the file's JSON, moves it back, so readers place the vertices exactly.
     """
     import trimesh.transformations as tf
     _ensure_dir(path)
     offset = np.floor(np.min([mesh.vertices.min(axis=0) for _name, mesh in named_meshes], axis=0))
+    node_translation = tf.translation_matrix(USC_TO_GLTF[:3, :3] @ offset)
     scene = trimesh.Scene()
     for name, mesh in named_meshes:
         near_origin = mesh.copy()
         near_origin.apply_translation(-offset)
-        scene.add_geometry(near_origin, geom_name=name, transform=tf.translation_matrix(offset))
+        near_origin.apply_transform(USC_TO_GLTF)
+        scene.add_geometry(near_origin, geom_name=name, transform=node_translation)
     scene.export(str(path), file_type="glb")
 
 

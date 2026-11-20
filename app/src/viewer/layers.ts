@@ -584,6 +584,7 @@ export interface InspectLayerFile {
   surfaceOfTriangle: Uint32Array;      // the surface number of each triangle
   surfaces: { centre: Point3; normal: Point3; area: number; left_out?: string | null }[];
   turned: ReadonlySet<number>;         // the surfaces drawn turned: the winding of their triangles swapped
+  facingIntoMass?: ReadonlySet<number>;   // the surfaces Inspect's check found facing into a mass: drawn as the left-out ones
   selected: boolean;                   // the file the Geometries panel has selected; the others are drawn faint
 }
 
@@ -609,11 +610,14 @@ function inspectIndex(file: InspectLayerFile): Uint32Array {
   return index;
 }
 
-/** The triangles of the surfaces a run leaves out (left_out), whichever way they are wound; null when there are none. */
+/**
+ * The triangles of the surfaces a run leaves out (left_out) or found facing into a mass, whichever way they are wound; null when
+ * there are none.
+ */
 function leftOutIndex(file: InspectLayerFile): Uint32Array | null {
   const triangles: number[] = [];
   file.surfaceOfTriangle.forEach((surface, triangle) => {
-    if (file.surfaces[surface]?.left_out) triangles.push(triangle * 3, triangle * 3 + 1, triangle * 3 + 2);
+    if (file.surfaces[surface]?.left_out || file.facingIntoMass?.has(surface)) triangles.push(triangle * 3, triangle * 3 + 1, triangle * 3 + 2);
   });
   return triangles.length > 0 ? Uint32Array.from(triangles) : null;
 }

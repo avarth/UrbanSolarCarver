@@ -7,6 +7,8 @@ import pytest
 import trimesh
 import yaml
 
+from urbansolarcarver.io import GLTF_TO_USC
+
 
 def _run_upstream(tmp_path, volume, voxel=1.0, **cfg_over):
     """Preprocess and threshold *volume* (daylight mode, CPU); returns (cfg_path, thr_dir)."""
@@ -89,6 +91,8 @@ def test_massing_writes_the_plates_in_the_chosen_format_besides_the_obj(tmp_path
     assert (manifest.mesh_path, manifest.export_mesh_path) == ("plates.obj", f"plates.{mesh_format}")
     plates_in_obj = trimesh.load(res.mesh_path, force="mesh", process=False)
     plates_in_export = trimesh.load(res.export_mesh_path, force="mesh", process=False)
+    if mesh_format == "glb":
+        plates_in_export.apply_transform(GLTF_TO_USC)                                # a GLB holds Y-up coordinates
     assert len(plates_in_export.faces) == len(plates_in_obj.faces)
     outlines = np.concatenate([plate["outline"] for plate in json.loads(res.plates_path.read_text())["plates"]])
     rounded = [issue for issue in res.issues if issue.code == "float32_coordinates"]

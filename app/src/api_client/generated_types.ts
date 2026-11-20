@@ -1416,6 +1416,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/inspect/test_surfaces/{file_name}/facing-into-mass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect Facing Into Mass
+         * @description The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
+         *     only when Inspect asks, on the user's press; allowed while a run is active.
+         */
+        get: operations["inspect_facing_into_mass"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/inspect/test_surfaces/{file_name}/turn": {
         parameters: {
             query?: never;
@@ -1953,6 +1974,25 @@ export interface components {
             mode: string;
             /** Project */
             project?: string | null;
+        };
+        /**
+         * FacingIntoMassReply
+         * @description The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out only when the user asks
+         *     for it.
+         */
+        FacingIntoMassReply: {
+            /** File Name */
+            file_name: string;
+            /** Version */
+            version: string;
+            /** Surface Count */
+            surface_count: number;
+            /** Surfaces */
+            surfaces: number[];
+            /** Area M2 */
+            area_m2: number;
+            /** Masses */
+            masses: "context"[];
         };
         /**
          * FieldErrorReply
@@ -6397,6 +6437,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_facing_into_mass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacingIntoMassReply"];
+                };
+            };
+            /** @description There is no such project or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
         };

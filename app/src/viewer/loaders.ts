@@ -12,6 +12,9 @@ import { ApiError, TOKEN_HEADER } from "../api_client/client";
 import { messages } from "../messages";
 import type { Point3 } from "./local_origin";
 
+// glTF (x, y, z) becomes USC (x, -z, y), exactly (makeRotationX(Math.PI / 2) would carry cos(pi/2) = 6e-17 into the result).
+const GLTF_TO_USC = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+
 export type MeshExtension = "ply" | "obj" | "stl" | "glb";
 
 const NO_SHIFT: Point3 = [0, 0, 0];
@@ -189,6 +192,7 @@ async function parsedMesh(buffer: ArrayBuffer, extension: MeshExtension | string
     case "glb": {
       const gltf = await new GLTFLoader().parseAsync(buffer, "");
       const geometry = joinedParts(gltf.scene);
+      geometry.applyMatrix4(GLTF_TO_USC);      // glTF is Y-up (io.GLTF_TO_USC on the engine side)
       shiftPositions(geometry, localOriginPoint);
       return geometry;
     }

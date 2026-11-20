@@ -219,6 +219,19 @@ def test_a_study_on_the_maximum_volume_stays_current_when_the_envelope_is_rebuil
     assert state_of(store, "p", study) == ("current", None)
 
 
+@pytest.mark.parametrize("extension", [".ply", ".glb"])
+def test_a_test_surface_file_counts_in_the_bounds_as_the_view_draws_it(tmp_path, extension):
+    from local_web_test_support import box_bytes
+    from urbansolarcarver.io import save_mesh
+    store = ProjectStore(tmp_path); store.create("p", "time-based")
+    store.add_input("p", "max_volume", "a.ply", box_bytes([0, 0, 5]))
+    tower = trimesh.creation.box(extents=(2.0, 3.0, 30.0))
+    tower.apply_translation((0.0, 60.0, 15.0))
+    save_mesh(tower, str(tmp_path / f"tower{extension}"))           # a GLB is written Y-up, and the view turns it back
+    store.add_criterion_test_surface("p", "1", f"tower{extension}", (tmp_path / f"tower{extension}").read_bytes())
+    np.testing.assert_allclose(simulation.input_bounds(store, "p"), [[-5.0, -5.0, 0.0], [5.0, 61.5, 30.0]], atol=1e-4)
+
+
 def test_the_ground_disc_is_the_compass_ring_and_a_wider_ring_makes_ground_studies_out_of_date(service):
     _client, worker, engine = service
     store = worker.store

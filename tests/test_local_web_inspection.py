@@ -10,7 +10,7 @@ import pytest
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import box_bytes, build_client, create_project, upload, upload_test_surfaces, write_fake_chain_run
-from urbansolarcarver.io import load_mesh
+from urbansolarcarver.io import USC_TO_GLTF, load_mesh
 from urbansolarcarver.local_web_service import inspection, stored_files, test_surfaces
 from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore
 from urbansolarcarver.local_web_service.inspection import ORIGINALS_FOLDER, inspection_geometry, project_inspection
@@ -337,6 +337,8 @@ def test_the_other_formats_are_saved_in_their_own_format(store, extension):
     import trimesh
     vertices = [[0, 0, 0], [6, 0, 0], [6, 6, 0], [0, 6, 0], [20, 0, 0], [26, 0, 0], [26, 6, 0], [20, 6, 0]]
     mesh = trimesh.Trimesh(vertices=vertices, faces=[[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]], process=False)
+    if extension == ".glb":
+        mesh.apply_transform(USC_TO_GLTF)       # a GLB holds Y-up coordinates
     store.add_criterion_test_surface("p", "1", f"panels{extension}", mesh.export(file_type=extension.lstrip(".")))
     reply = save_turned_surfaces(store, "p", f"panels{extension}", [0])
     assert reply.surface_count == 2 and reply.triangle_count == 4
@@ -577,7 +579,9 @@ def _grid_mesh(x_range, y_range, columns=7, rows=5):
 
 
 def test_a_glb_from_another_tool_with_odd_coordinates_is_saved(store):
-    store.add_criterion_test_surface("p", "1", "site.glb", _grid_mesh((-37.3, 62.7), (-12.1, 41.9)).export(file_type="glb"))
+    stored = _grid_mesh((-37.3, 62.7), (-12.1, 41.9))
+    stored.apply_transform(USC_TO_GLTF)         # a GLB holds Y-up coordinates
+    store.add_criterion_test_surface("p", "1", "site.glb", stored.export(file_type="glb"))
     before = load_mesh(str(_stored(store, "site.glb")))
     reply = save_turned_surfaces(store, "p", "site.glb", [0])
     assert reply.triangle_count == len(before.faces)

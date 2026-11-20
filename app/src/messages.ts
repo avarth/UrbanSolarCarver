@@ -191,6 +191,17 @@ export const messages = {
     `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "is not flat: a run leaves it out." : "are not flat: a run leaves them out."}`,
   inspectNoArea: (count: number, total: number) =>
     `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "has no area: a run leaves it out." : "have no area: a run leaves them out."}`,
+  // The check for test surfaces facing into the context, run only when the button is pressed (design/inspect-facing-into-mass.md)
+  inspectFindFacing: "Find surfaces facing into the context",
+  inspectCheckingFacing: "Checking…",
+  inspectFacing: (count: number, total: number) =>
+    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "faces" : "face"} into the context: `
+    + (count === 1 ? "its points are always shaded, so a run cannot trust it." : "their points are always shaded, so a run cannot trust them."),
+  inspectNoFacing: "No surface faces into the context.",
+  inspectNothingToFaceInto: "There is no context to face into.",
+  inspectFacingStaged: (count: number) =>
+    `Turns for the ${groupedDigits(count)} ${count === 1 ? "surface" : "surfaces"} facing into the context are staged, not saved.`,
+  inspectStageFacing: "Stage turns for these",
   inspectViewOrigin: (x: string, y: string, z: string) => `The view is drawn around x ${x}, y ${y}, z ${z} of the files' coordinates.`,
   flipMode: "Flip mode",
   flipAll: "Flip all",

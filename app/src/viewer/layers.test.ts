@@ -490,3 +490,12 @@ test("the surfaces a run leaves out are drawn in the error colour over the selec
   expect(leftOutOf(inspectFile({ surfaces, selected: false }))).toBeUndefined();
   expect(leftOutOf(inspectFile())).toBeUndefined();
 });
+
+test("the surfaces found facing into a mass are drawn in the error colour over the selected file", () => {
+  setInspectColourTokens();
+  const leftOutOf = (file: InspectLayerFile) => inspectSurfacesLayer([file], { arrows: false }).getObjectByName("left-out") as THREE.Mesh | undefined;
+  const drawn = leftOutOf(inspectFile({ facingIntoMass: new Set([0]) }))!;
+  expect(indexOf(drawn)).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(colourOf(drawn)).toBe(new THREE.Color(colourToken("error")).getHexString());
+  expect(leftOutOf(inspectFile({ facingIntoMass: new Set() }))).toBeUndefined();
+});

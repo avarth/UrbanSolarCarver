@@ -34,9 +34,9 @@ from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
-from . import context_blocks, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences
+from . import context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences
 from .api_models import (
-    CarvingUpdatesRequest, DrawnSurfaceRequest, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
+    CarvingUpdatesRequest, DrawnSurfaceRequest, FacingIntoMassReply, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
     TerrainHeightsRequest,
 )
 from .api_models import (
@@ -997,6 +997,13 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     def inspect_test_surface_geometry(name: str, file_name: str) -> Response:
         """The triangles of a test surface file with the surface of each (layout in inspection.inspection_geometry)."""
         return Response(inspection.inspection_geometry(folder_in_use.store, name, file_name), media_type="application/octet-stream", headers=NO_CACHE)
+
+    @router.get("/projects/{name}/inspect/test_surfaces/{file_name}/facing-into-mass",
+                responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file."}, 422: _ERROR_RESPONSES[422]})
+    def inspect_facing_into_mass(name: str, file_name: str) -> FacingIntoMassReply:
+        """The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
+        only when Inspect asks, on the user's press; allowed while a run is active."""
+        return facing_into_mass.check_test_surface_file(folder_in_use.store, name, file_name)
 
     @router.post("/projects/{name}/inspect/test_surfaces/{file_name}/turn",
                  responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file."}, **_ERROR_RESPONSES,

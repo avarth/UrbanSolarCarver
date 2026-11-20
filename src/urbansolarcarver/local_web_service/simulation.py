@@ -20,6 +20,7 @@ from ..check_files import EXACT_SURFACE_TOLERANCE, POINTS_FILE, SKY_FILE, SUMMAR
 from ..check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
 from ..engine_requests import CheckRequest
 from ..errors import ConfigError
+from ..io import load_mesh
 from ..pydantic_schemas import UserConfig, resolve_grid_step
 from .api_models import SkyDome, StudyEntry, StudyState
 from .criteria import OPTIONAL_SERVICE_PATHS, SERVICE_PATHS, active_criteria
@@ -93,15 +94,16 @@ _FILE_BOUNDS: dict[tuple[str, int, int], np.ndarray | None] = {}
 
 
 def _file_bounds(path: Path) -> np.ndarray | None:
-    """The bounds of the mesh file at *path*, None when it cannot be read or has no vertices; read again only when it changed."""
-    import trimesh
+    """The bounds of the mesh file at *path*, None when it cannot be read or has no vertices; read again only when it changed.
+
+    Read with the engine's loader, so a GLB is turned from Y-up as the engine and the view turn it."""
     state = _file_state(path)
     if state is None:
         return None
     key = (str(path), state[0], state[1])
     if key not in _FILE_BOUNDS:
         try:
-            mesh = trimesh.load(str(path), force="mesh")
+            mesh = load_mesh(str(path), fix_normals=False)
             _FILE_BOUNDS[key] = np.asarray(mesh.bounds, dtype=float) if len(getattr(mesh, "vertices", ())) else None
         except Exception:           # unreadable: the view does not draw it either
             _FILE_BOUNDS[key] = None

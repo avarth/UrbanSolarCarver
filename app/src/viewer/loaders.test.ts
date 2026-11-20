@@ -126,3 +126,32 @@ test("a binary PLY of double coordinates (a set picked or drawn in the app) is s
   const [x, y, z] = firstVertex(positions);
   expect(x).toBeCloseTo(12.095, 3); expect(y).toBeCloseTo(7.391, 3); expect(z).toBeCloseTo(2.5, 3);
 });
+
+/** A GLB 2.0 of one triangle at the given glTF coordinates: one mesh, one node, a float32 POSITION accessor, no indices. */
+function oneTriangleGlb(corners: number[][]): ArrayBuffer {
+  const positions = new Float32Array(corners.flat());
+  const axis = (pick: (a: number, b: number) => number) => [0, 1, 2].map((i) => corners.map((c) => c[i]).reduce(pick));
+  const json = JSON.stringify({
+    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: axis(Math.min), max: axis(Math.max) }],
+    bufferViews: [{ buffer: 0, byteLength: positions.byteLength }], buffers: [{ byteLength: positions.byteLength }],
+  });
+  const jsonBytes = new TextEncoder().encode(json.padEnd(Math.ceil(json.length / 4) * 4, " "));
+  const binLength = Math.ceil(positions.byteLength / 4) * 4;
+  const glb = new ArrayBuffer(12 + 8 + jsonBytes.length + 8 + binLength);
+  const view = new DataView(glb);
+  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, glb.byteLength, true);
+  view.setUint32(12, jsonBytes.length, true); view.setUint32(16, 0x4e4f534a, true);
+  new Uint8Array(glb, 20, jsonBytes.length).set(jsonBytes);
+  const binStart = 20 + jsonBytes.length;
+  view.setUint32(binStart, binLength, true); view.setUint32(binStart + 4, 0x004e4942, true);
+  new Uint8Array(glb, binStart + 8, positions.byteLength).set(new Uint8Array(positions.buffer));
+  return glb;
+}
+
+test("a GLB is Y-up: its corners are turned to Z-up before the shift to the local origin", async () => {
+  answerWith(oneTriangleGlb([[110, 30, -20], [111, 30, -20], [110, 31, -20]]));    // glTF coordinates
+  const geometry = await loadMesh("/m.glb", "t", "glb", [100, 20, 25]);
+  expect(firstVertex(geometry.getAttribute("position").array)).toEqual([10, 0, 5]);   // USC (110, 20, 30)
+});
