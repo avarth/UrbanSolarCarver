@@ -70,7 +70,7 @@ export function placeOfSetting(name: string, criterionKeys: ReadonlySet<string>)
 
 /** The name of a place in the run's reasons: the step's title, or Settings for the project settings window. */
 export function placeTitleOf(place: SettingPlace): string {
-  return place === "project_settings" ? messages.projectSettingsPlace : messages.stepTitles[place];
+  return place === "project_settings" ? messages.projectSettingsPlace : place === "develop" ? messages.developTitle : messages.stepTitles[place];
 }
 
 /**

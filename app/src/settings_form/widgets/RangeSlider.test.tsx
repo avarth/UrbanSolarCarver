@@ -57,7 +57,7 @@ test("a slider step passes on a clean number, without the noise of floating poin
 
 test("a share stored as 0 to 1 slides in percent and is stored as a share", () => {
   const onChange = vi.fn();
-  rendered = renderForTest(<SettingField view={viewOf("envelope_and_massing", "plate_tolerance")} form={form()} onChange={onChange} />);
+  rendered = renderForTest(<SettingField view={viewOf("develop", "plate_tolerance")} form={form()} onChange={onChange} />);
   expect([slider().min, slider().max, slider().step, slider().value]).toEqual(["0", "100", "1", "20"]);
   type(slider(), "35");
   expect(onChange).toHaveBeenLastCalledWith({ plate_tolerance: 0.35 });

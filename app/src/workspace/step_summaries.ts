@@ -1,7 +1,7 @@
 // The one-line summary and the state mark of each step row (UX 4.1), and the summary of the project settings that the Settings
 // button's tooltip gives, from what the app knows of the open project.
 import { messages } from "../messages";
-import { formatNumber, formatPercent, formattedNumber, withUnit } from "../format_numbers";
+import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { plainModeName } from "../modes";
 import type { PipelineStage, SettingPlace, StageState, StepMark, StepName } from "../stages";
 
@@ -78,18 +78,11 @@ function criteriaSummary(state: ProjectViewState): string {
     .reduce((earlier, later) => messages.criteriaThen(earlier, later));
 }
 
-/**
- * What exists of the two parts, each built on its own (R2 5): "Envelope built, massing not built"; "Not built yet" or "Out of
- * date" when both are; the floor area and storeys of the massing when both are built and current (UX 4.1).
- */
+/** Whether the envelope is built (UX 4.1): "Envelope built", "Out of date" or "Not built yet". The massing is built in Develop. */
 function envelopeAndMassingSummary(state: ProjectViewState): string {
-  const { exporting, massing } = state.stages;
-  if (exporting === "missing" && massing === "missing") return messages.notBuiltYet;
-  if (exporting === "out_of_date" && massing === "out_of_date") return messages.outOfDateSummary;
-  if (exporting === "current" && massing === "current" && state.totalFloorArea !== null && state.storeys !== null) {
-    return messages.massingSummary(formatNumber(state.totalFloorArea, "m²"), messages.storeyCount(state.storeys));
-  }
-  return messages.envelopeAndMassingParts(messages.envelopePartStates[exporting], messages.massingPartStates[massing]);
+  const { exporting } = state.stages;
+  if (exporting === "missing") return messages.notBuiltYet;
+  return exporting === "out_of_date" ? messages.outOfDateSummary : messages.envelopePartStates.current;
 }
 
 /**

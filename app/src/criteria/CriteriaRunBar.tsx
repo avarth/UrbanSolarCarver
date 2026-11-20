@@ -37,7 +37,7 @@ export function CriteriaRunBar({ runAction, runBlocker, onRun, buildBlocker, onB
           <RunAnalysisButton blocker={runBlocker} label={runAction === "carving" ? messages.updateCarving : messages.runAnalysis} onRunAnalysis={onRun}
                              sharedReasonId={shared ? sharedReasonId : undefined} reasonAction={runBlockerAction} />
         )}
-        <RunAnalysisButton blocker={buildBlocker} label={messages.buildEnvelopeAndMassing} onRunAnalysis={onBuild} secondary={runAction !== null}
+        <RunAnalysisButton blocker={buildBlocker} label={messages.buildEnvelope} onRunAnalysis={onBuild} secondary={runAction !== null}
                            sharedReasonId={shared ? sharedReasonId : undefined} />
       </div>
       {shared && <p id={sharedReasonId} className="run-button-reason">{runBlocker}</p>}

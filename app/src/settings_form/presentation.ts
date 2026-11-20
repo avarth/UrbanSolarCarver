@@ -8,7 +8,7 @@ import presentationFile from "./setting_presentation.json";
  * The parts of the form a setting belongs to (setting_presentation.json): "settings" (the analysis: the project settings show its shared
  * settings, a criterion's panel its own), "carving" (a criterion's carving rule), and the Envelope and massing and Export steps.
  */
-export type StepName = "settings" | "carving" | "envelope_and_massing" | "export";
+export type StepName = "settings" | "carving" | "envelope_and_massing" | "develop" | "export";
 export type WidgetName = "analysis_period" | "threshold" | "tilted_plane_angles" | "sun_steps_per_hour" | "mesh_format" | "balance_temperature";
 
 /**

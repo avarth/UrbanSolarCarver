@@ -136,7 +136,7 @@ test("a group without essential settings is one fold titled with the group name"
 });
 
 test("the building massing sliders each take a row of their own, as in every other group", () => {
-  const [, massing] = settingsForStep("envelope_and_massing", "daylight");
+  const [, massing] = settingsForStep("develop", "daylight");
   rendered = renderForTest(<SettingGroup group={massing} form={formFor("daylight")} onChange={() => {}} />);
   const essentials = rendered.container.querySelector(".setting-group-essential")!;
   expect(essentials.querySelectorAll(":scope > .setting-field input[type='range']")).toHaveLength(3);
@@ -405,7 +405,7 @@ test("a setting is not drawn while the switch it needs is off", () => {
 
 test("Floors rest on floors below is a switch: on is supported, off is free", () => {
   const onChange = vi.fn();
-  rendered = renderForTest(<SettingField view={viewOf("envelope_and_massing", "daylight", "plate_stacking")} form={formFor("daylight")} onChange={onChange} />);
+  rendered = renderForTest(<SettingField view={viewOf("develop", "daylight", "plate_stacking")} form={formFor("daylight")} onChange={onChange} />);
   const floors = rendered.container.querySelector<HTMLInputElement>("input[role='switch']")!;
   expect(floors.checked).toBe(true);
   click(floors);

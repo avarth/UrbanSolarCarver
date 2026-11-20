@@ -109,8 +109,8 @@ function nextBlockName(blocks: readonly Site[]): string {
 export const LAYERS_SHOWN_IN_STEP: Record<StepName, readonly LayerName[]> = {
   inputs: ["max_volume", "test_surfaces", "context", "terrain"],
   criteria: ["max_volume", "test_surfaces", "context", "terrain", "sun_path", "kept_voxels", "sky_dome"],
-  envelope_and_massing: ["base_volume", "test_surfaces", "context", "terrain", "envelope", "building_massing"],
-  export: ["context", "terrain", "envelope", "building_massing"],
+  envelope_and_massing: ["base_volume", "test_surfaces", "context", "terrain", "envelope"],
+  export: ["context", "terrain", "envelope"],
 };
 // The layers Simulate shows by default, for each geometry its study values are shown on.
 const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
@@ -120,6 +120,8 @@ const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
   envelope: ["envelope", "context", "terrain", "study_values"],
   massing: ["building_massing", "context", "terrain", "study_values"],
 };
+// The layers Develop shows by default: the building massing in the envelope, the maximum volume as a ghost, the surroundings.
+const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["max_volume", "context", "terrain", "envelope", "building_massing"];
 // The layers Inspect shows by default, besides the orientation of the test surfaces: the other inputs, the maximum volume as a ghost.
 const LAYERS_SHOWN_IN_INSPECT: readonly LayerName[] = ["max_volume", "context", "terrain"];
 
@@ -413,7 +415,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
-    else openTheStep(place);
+    else if (place !== "develop") openTheStep(place);      // a Develop setting is fixed in the Develop workspace's panel
   };
 
   useEffect(() => {
@@ -962,7 +964,17 @@ function OpenProject(props: ProjectWorkspaceProps) {
     overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} />,
     dimmedLayers: [],
   };
-  const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT : LAYERS_SHOWN_IN_STEP[viewStep];
+  // Develop puts its panel over the view and draws the massing with Design's results.
+  const developing = props.mode === "develop";
+  const developViewer = {
+    overlayContent: resultSteps.develop({
+      sitesPlotArea: siteInput.source === "sites" ? siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) : null,
+      terrain: files.terrain.length > 0,
+    }),
+    dimmedLayers: [],
+  };
+  const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
+    : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
@@ -1044,12 +1056,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     sunStudy={sunStudy.view} sunTool={sunTool}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
-                    maxVolumeAppearance={!inspecting && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
+                    maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}
                     centreContent={props.mode === "design" && emptyViewContent} localOrigin={origin} mode={form.mode}
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
-                    {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} sceneTool={pickerTool ?? sceneTool} />
+                    {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})}
+                    sceneTool={pickerTool ?? sceneTool} />
       </section>
     </div>
     </LastRemovalContext.Provider>

@@ -117,7 +117,8 @@ def test_front_end_build_matches_its_sources():
 SETTING_PRESENTATION_PATH = APP_FOLDER / "src" / "settings_form" / "setting_presentation.json"
 STEP_STAGES = {"settings": {*PreprocessingSettings.model_fields, *RunOptions.model_fields},
                "carving": set(ThresholdingSettings.model_fields),
-               "envelope_and_massing": {*ExportingSettings.model_fields, *MassingSettings.model_fields} - {"final_mesh_format"},
+               "envelope_and_massing": set(ExportingSettings.model_fields) - {"final_mesh_format"},
+               "develop": set(MassingSettings.model_fields) - {"final_mesh_format"},     # the Develop workspace's panel
                "export": {"final_mesh_format"}}
 # Set by the service (every file path, the context and terrain ones included, and the device), chosen in the Mode step, replaced by
 # the in-app charts, or left for milestone 2: never in the form. The sample spacing is the engine's (half the voxel size, which the

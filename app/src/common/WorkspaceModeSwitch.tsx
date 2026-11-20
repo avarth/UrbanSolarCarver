@@ -2,9 +2,9 @@
 // window (the studies; the orientation of the test surfaces). A group of toggle buttons, the pressed one is the mode in use.
 import { messages } from "../messages";
 
-export type WorkspaceMode = "design" | "simulate" | "inspect";
+export type WorkspaceMode = "design" | "develop" | "simulate" | "inspect";
 
-const MODES: WorkspaceMode[] = ["design", "simulate", "inspect"];
+const MODES: WorkspaceMode[] = ["design", "develop", "simulate", "inspect"];
 
 export function WorkspaceModeSwitch({ mode, onChange }: { mode: WorkspaceMode; onChange: (mode: WorkspaceMode) => void }) {
   return (

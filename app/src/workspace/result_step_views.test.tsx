@@ -6,7 +6,8 @@ import { formReducer, initialFormState, type FormState } from "../settings_form/
 import { addStyleSheetForTest, click, press, renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { CarvingStep, browserAutoUpdateChoice, forgetBrowserAutoUpdateChoice, type CarvingStepProps } from "../criteria/CarvingStep";
-import { EnvelopeAndMassingStep, storeyRows, type EnvelopeAndMassingStepProps, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
+import { EnvelopeAndMassingStep, StoreyTable, storeyRows, type EnvelopeAndMassingStepProps, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
+import { DevelopView, type DevelopViewProps } from "../develop/DevelopView";
 import { exportDownloads } from "../steps/ExportStep";
 import { RunProgress } from "../common/RunProgress";
 import { RunReportPanel } from "../steps/RunReportPanel";
@@ -189,38 +190,41 @@ test("the storeys of plates.json, one row each from the ground up, heights from 
   expect(storeyRows(belowZero).map((row) => [row.bottom, row.top])).toEqual([[0, 5], [5, 8]]);
 });
 
-const MASSING = { export_mesh_file: "plates.ply", floor_area_m2_per_storey: [500, 380], total_floor_area_m2: 880, storeys_built: 2 };
 const ENVELOPE = { mesh_file: "export.ply", envelope_volume_m3: 4150 };
 
 function envelopeAndMassingProps(overrides: Partial<EnvelopeAndMassingStepProps> = {}): EnvelopeAndMassingStepProps {
   return {
     form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, envelope: ENVELOPE, envelopeOutOfDate: false,
-    envelopeButton: <button type="button">Build envelope</button>, massing: MASSING, platesFile: PLATES, massingOutOfDate: false,
-    massingButton: <button type="button">Build massing</button>, buildFeedback: null, hasRunReport: true, onOpenRunReport: vi.fn(), ...overrides,
+    envelopeButton: <button type="button">Build envelope</button>, buildFeedback: null, hasRunReport: true, onOpenRunReport: vi.fn(), ...overrides,
   };
 }
 
-/** The part of the step whose heading is *title*: its settings, its button and its results. */
-function partOf(container: Element, title: string): Element {
-  return [...container.querySelectorAll(".build-part")].find((part) => part.querySelector(".setting-group-title")!.textContent === title)!;
+function developProps(overrides: Partial<DevelopViewProps> = {}): DevelopViewProps {
+  return {
+    form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, buildButton: <button type="button">Build massing</button>,
+    platesFile: PLATES, outOfDate: false, downloads: [], onDownload: vi.fn(), sitesPlotArea: null, terrain: false, ...overrides,
+  };
 }
 
-test("Envelope and massing: two parts, each with its settings, its button and its results; the run report link at the bottom (R2 5)", () => {
-  rendered = renderForTest(<EnvelopeAndMassingStep {...envelopeAndMassingProps()} />);
-  const envelope = partOf(rendered.container, "Envelope"), massing = partOf(rendered.container, "Building massing");
-  expect(envelope.querySelector('[data-setting="apply_smoothing"]')).not.toBeNull();
-  expect(envelope.querySelector('[data-setting="ground_floor_height"]')).toBeNull();
-  expect(massing.querySelector('[data-setting="min_plate_dimension"]')).not.toBeNull();
-  expect([...rendered.container.querySelectorAll('[data-setting="min_plate_dimension"] label')].map((label) => label.textContent)).toEqual(["Grid module"]);
-  expect([...envelope.querySelectorAll("button")].map((button) => button.textContent)).toContain("Build envelope");
-  expect([...massing.querySelectorAll("button")].map((button) => button.textContent)).toContain("Build massing");
-  expect([...envelope.querySelectorAll(".number-tile")].map((tile) => tile.textContent)).toEqual(["Envelope volume i4 150 m³"]);     // " i": the tile's "i"
-  expect([...massing.querySelectorAll(".number-tile")].map((tile) => tile.textContent)).toEqual(["Gross floor area880 m²", "Storeys2"]);
-  const table = massing.querySelector("table")!;
+test("the storey table: one row per storey from the ground up, heights from the bottom of storey 1, a total", () => {
+  rendered = renderForTest(<StoreyTable platesFile={PLATES} />);
+  const table = rendered.container.querySelector("table")!;
   expect(table.querySelector("caption")!.textContent).toBe("Floor area per storey");
   expect([...table.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
     ["Storey", "Bottom, m", "Top, m", "Area, m²"], ["1, ground", "0.0", "5.0", "500"], ["2", "5.0", "8.0", "380"], ["Total", "", "", "880"],
   ]);
+});
+
+test("Envelope: its settings, Build envelope and its volume, no massing; the run report link at the bottom (UX 5.6)", () => {
+  rendered = renderForTest(<EnvelopeAndMassingStep {...envelopeAndMassingProps()} />);
+  const envelope = rendered.container.querySelector(".build-part")!;
+  expect(envelope.querySelector('[data-setting="apply_smoothing"]')).not.toBeNull();
+  expect(rendered.container.querySelector('[data-setting="ground_floor_height"]')).toBeNull();
+  expect(rendered.container.querySelector('[data-setting="min_plate_dimension"]')).toBeNull();
+  expect([...rendered.container.querySelectorAll("button")].map((button) => button.textContent)).not.toContain("Build massing");
+  expect([...envelope.querySelectorAll("button")].map((button) => button.textContent)).toContain("Build envelope");
+  expect([...envelope.querySelectorAll(".number-tile")].map((tile) => tile.textContent)).toEqual(["Envelope volume i4 150 m³"]);     // " i": the tile's "i"
+  expect(rendered.container.querySelector("table")).toBeNull();
   expect(rendered.container.querySelector(".envelope-results-out-of-date")).toBeNull();
   // What the envelope volume counts is said in the tile's "i".
   click(envelope.querySelector<HTMLButtonElement>('[aria-label="About envelope volume"]')!);
@@ -261,12 +265,12 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
     expect(Number(getComputedStyle(carvingResults.querySelector(".histogram-swatch")!).opacity)).toBeLessThan(1);
     rendered.unmount();
 
-    rendered = renderForTest(<EnvelopeAndMassingStep {...envelopeAndMassingProps({ massingOutOfDate: true })} />);
+    rendered = renderForTest(<DevelopView {...developProps({ outOfDate: true })} />);
     const massingResults = rendered.container.querySelector(".envelope-results-out-of-date")!;
     const massingTexts = textBearingElementsIn(massingResults);
-    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Gross floor area", "Floor area per storey", "1, ground", "880"]));
+    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Floor area per storey", "1, ground", "880"]));
     expect(massingTexts.flatMap((element) => fadingOpacitiesOf(element, massingResults))).toEqual([]);
-    for (const greyed of massingResults.querySelectorAll(".number-tiles, .storey-table")) expect(getComputedStyle(greyed).color).toBe("var(--colour-muted)");
+    for (const greyed of massingResults.querySelectorAll(".storey-table")) expect(getComputedStyle(greyed).color).toBe("var(--colour-muted)");
     expect(Number(getComputedStyle(massingResults.querySelector(".storey-swatch")!).opacity)).toBeLessThan(1);
   } finally {
     removeStyleSheet();

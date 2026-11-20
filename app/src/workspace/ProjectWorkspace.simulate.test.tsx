@@ -280,7 +280,7 @@ test("a study accounts for one geometry, waits for one Carve has not built, and 
   }, { exporting: "current" });
   await openStudySettings("Sky view factor");
   expect([...accountForSelect().options].map((option) => [option.textContent, option.disabled]))
-    .toEqual([["Nothing", false], ["Max volume", false], ["Envelope", false], ["Massing (build the massing in Carve)", true]]);
+    .toEqual([["Nothing", false], ["Max volume", false], ["Envelope", false], ["Massing (build the massing in Develop)", true]]);
   expect(accountForSelect().value).toBe("max_volume");                               // until another is chosen
   expect(simulateSwitches()[0]).toEqual({ label: "Max volume", checked: false, disabled: false });
   await chooseAccountFor("envelope");

@@ -1,0 +1,26 @@
+/* The Develop workspace's panel over the 3D view, placed as Inspect's Geometries panel; it scrolls within the window's height. */
+.develop-view {
+  position: absolute;
+  top: 84px;     /* under the compass: its 12 px gap, 64 px, 8 px */
+  left: 12px;
+  z-index: 5;
+  max-width: calc(100% - 24px);
+  color: var(--colour-ink);
+}
+
+.develop-panel {
+  box-sizing: border-box;
+  width: 320px;
+  max-width: 100%;
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+  padding: calc(var(--space-unit) * 2);
+  background: var(--colour-panel);
+  border: 1px solid var(--colour-line);
+  border-radius: var(--radius-large);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 12%, transparent);
+}
+.develop-panel-title { margin: 0 0 var(--space-unit); font-size: var(--text-body); font-weight: 600; }
+.develop-figures { margin: calc(var(--space-unit) * 2) 0; padding: 0; list-style: none; }
+.develop-figures li { margin: var(--space-unit) 0; font-size: var(--text-secondary); line-height: 1.5; }
+.develop-plot-area { font-size: var(--text-secondary); color: var(--colour-muted); }

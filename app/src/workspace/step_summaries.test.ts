@@ -3,7 +3,6 @@ import { projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, st
 import { STEP_NAMES, type PipelineStage, type SettingPlace, type StageState } from "../stages";
 import { distinctNames } from "./workspace_view_state";
 
-const THIN = "\u202f";
 const NBSP = "\u00a0";
 
 interface StateOverrides {
@@ -45,7 +44,7 @@ test("the steps are inputs (titled Site), Criteria, Envelope and massing and Exp
 test("closed steps summarise their state in the UX spec's words", () => {
   expect(stepSummary("inputs", stateWith({ maxVolume: 1, weather: true }))).toBe("1 volume");     // the weather file is in Settings
   expect(stepSummary("envelope_and_massing", stateWith({ totalFloorArea: 4820, storeys: 7, stages: { exporting: "current", massing: "current" } })))
-    .toBe(`4${THIN}820${NBSP}m², 7 storeys`);
+    .toBe("Envelope built");
   expect(stepSummary("envelope_and_massing", stateWith({ stages: { exporting: "out_of_date", massing: "out_of_date" } }))).toBe("Out of date");
 });
 
@@ -103,18 +102,13 @@ test("the export summary says out of date, not ready, while a built part is out 
   expect(summaryOf("missing", "out_of_date")).toBe("Out of date");
 });
 
-test("the envelope and massing summary names what exists of the two parts (R2 5)", () => {
+test("the envelope summary says whether the envelope is built, whatever the massing (built in Develop)", () => {
   const summaryOf = (exporting: StageState, massing: StageState) =>
     stepSummary("envelope_and_massing", stateWith({ totalFloorArea: 4820, storeys: 7, stages: { exporting, massing } }));
-  expect(summaryOf("current", "missing")).toBe("Envelope built, massing not built");
-  expect(summaryOf("missing", "current")).toBe("Envelope not built, massing built");
-  expect(summaryOf("out_of_date", "current")).toBe("Envelope out of date, massing built");
-  expect(summaryOf("current", "out_of_date")).toBe("Envelope built, massing out of date");
-  expect(summaryOf("out_of_date", "missing")).toBe("Envelope out of date, massing not built");
-  expect(summaryOf("missing", "out_of_date")).toBe("Envelope not built, massing out of date");
-  // Both built and current: the numbers of the massing; without them (no run summary read) the words.
-  expect(summaryOf("current", "current")).toBe(`4${THIN}820${NBSP}m², 7 storeys`);
-  expect(stepSummary("envelope_and_massing", stateWith({ stages: { exporting: "current", massing: "current" } }))).toBe("Envelope built, massing built");
+  expect(summaryOf("current", "missing")).toBe("Envelope built");
+  expect(summaryOf("current", "out_of_date")).toBe("Envelope built");
+  expect(summaryOf("missing", "current")).toBe("Not built yet");
+  expect(summaryOf("out_of_date", "current")).toBe("Out of date");
 });
 
 test("Export can be used once either part is built, and says which is ready", () => {

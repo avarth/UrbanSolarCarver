@@ -1,8 +1,7 @@
-// The Envelope and massing step (UX 5.6, R2 5): two parts, each built on its own, since the massing reads the carving and not
-// the envelope. Envelope: its settings, Build envelope and the volume of the last envelope. Building massing: its settings, Build
-// massing, Gross floor area and Storeys as tiles and the floor area per storey as a table (storeys numbered from 1, a swatch of
-// each storey's colour in the 3D view, a bold total). A part's results built from settings or a carving that changed since are
-// greyed and say so. The link that opens the run report ends the step.
+// The Envelope step (UX 5.6): its settings, Build envelope and the volume of the last envelope, greyed and saying so when built from
+// settings or a carving that changed since. The link that opens the run report ends the step. The building massing is built in the
+// Develop workspace (DevelopView), which uses the table of storeys below (storeys numbered from 1, a swatch of each storey's colour in
+// the 3D view, a bold total).
 import type { ReactNode } from "react";
 import type { RunSummary } from "../api_client/client";
 import { messages } from "../messages";
@@ -15,11 +14,6 @@ import { formatNumber } from "../format_numbers";
 import "../theme/panels.css";
 
 type EnvelopeSummary = NonNullable<RunSummary["envelope"]>;
-type MassingSummary = NonNullable<RunSummary["massing"]>;
-
-/** The setting group each part holds (setting_presentation.json). */
-const ENVELOPE_GROUP = "Envelope";
-const MASSING_GROUP = "Building massing";
 
 /** The building massing's plates.json, as much of it as the step reads (heights in model coordinates, metres). */
 export interface PlatesFile {
@@ -116,21 +110,14 @@ export interface EnvelopeAndMassingStepProps {
   envelopeOutOfDate: boolean;
   /** Build envelope, with the reason it waits and the progress of its run. */
   envelopeButton: ReactNode;
-  /** The numbers and plates.json of the massing built (massing not missing); null when none is. */
-  massing: MassingSummary | null;
-  platesFile: PlatesFile | null;
-  /** The massing was built from settings or a carving that changed since. */
-  massingOutOfDate: boolean;
-  /** Build massing, with the reason it waits and the progress of its run. */
-  massingButton: ReactNode;
-  /** The progress of a build of both parts started from Carving, which opened this step. */
+  /** The progress of a build started from Criteria's pinned bar, which opened this step. */
   buildFeedback: ReactNode;
   /** The run report exists. */
   hasRunReport: boolean;
   onOpenRunReport: () => void;
 }
 
-/** A part's results, greyed with the out-of-date label when it was built from what changed since. */
+/** The envelope's results, greyed with the out-of-date label when it was built from what changed since. */
 function PartResults({ outOfDate, children }: { outOfDate: boolean; children: ReactNode }) {
   return (
     <section className={outOfDate ? "envelope-results envelope-results-out-of-date" : "envelope-results"}>
@@ -141,38 +128,25 @@ function PartResults({ outOfDate, children }: { outOfDate: boolean; children: Re
 }
 
 export function EnvelopeAndMassingStep(props: EnvelopeAndMassingStepProps) {
-  const { form, onChange, disabledReason, envelope, massing, platesFile } = props;
-  const groups = settingsForStep("envelope_and_massing", form.mode);
-  const part = (groupTitle: string, button: ReactNode, results: ReactNode) => (
-    <div className="build-part">
-      {groups.filter((group) => group.title === groupTitle).map((group) => (
-        <SettingGroup key={group.title} group={group} form={form} onChange={onChange} disabled={disabledReason !== null} />
-      ))}
-      {button}
-      {results}
-    </div>
-  );
+  const { form, onChange, disabledReason, envelope } = props;
   return (
     <div className="envelope-step">
       {disabledReason !== null && <p className="step-reason">{disabledReason}</p>}
       {props.buildFeedback}
-      {part(ENVELOPE_GROUP, props.envelopeButton, envelope !== null && envelope.envelope_volume_m3 !== null && (
-        <PartResults outOfDate={props.envelopeOutOfDate}>
-          <div className="number-tiles number-tiles-two">
-            <NumberTile label={messages.envelopeVolume} value={formatNumber(envelope.envelope_volume_m3)} unit={messages.units.cubicMetres}
-                        help={messages.envelopeVolumeHelp} />
-          </div>
-        </PartResults>
-      ))}
-      {part(MASSING_GROUP, props.massingButton, massing !== null && (
-        <PartResults outOfDate={props.massingOutOfDate}>
-          <div className="number-tiles number-tiles-two">
-            <NumberTile label={messages.grossFloorArea} value={formatNumber(massing.total_floor_area_m2)} unit={messages.units.squareMetres} />
-            <NumberTile label={messages.storeys} value={formatNumber(massing.storeys_built)} />
-          </div>
-          {platesFile !== null && platesFile.plates.length > 0 && <StoreyTable platesFile={platesFile} />}
-        </PartResults>
-      ))}
+      <div className="build-part">
+        {settingsForStep("envelope_and_massing", form.mode).map((group) => (
+          <SettingGroup key={group.title} group={group} form={form} onChange={onChange} disabled={disabledReason !== null} />
+        ))}
+        {props.envelopeButton}
+        {envelope !== null && envelope.envelope_volume_m3 !== null && (
+          <PartResults outOfDate={props.envelopeOutOfDate}>
+            <div className="number-tiles number-tiles-two">
+              <NumberTile label={messages.envelopeVolume} value={formatNumber(envelope.envelope_volume_m3)} unit={messages.units.cubicMetres}
+                          help={messages.envelopeVolumeHelp} />
+            </div>
+          </PartResults>
+        )}
+      </div>
       {props.hasRunReport && <button type="button" className="link-button" onClick={props.onOpenRunReport}>{messages.openRunReport}</button>}
     </div>
   );

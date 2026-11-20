@@ -34,7 +34,7 @@ const stepTitles = () => [...container().querySelectorAll(".step-title")].map((t
 test("the steps are Site, Criteria, Envelope and massing and Export; the shared settings are behind the Settings button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(stepTitles()).toEqual(["Site", "Criteria", "Envelope and massing", "Export"]);
+  expect(stepTitles()).toEqual(["Site", "Criteria", "Envelope", "Export"]);
   expect(settingsButton().textContent).toBe("Settings");
 });
 
@@ -69,7 +69,7 @@ test("one criterion shows its row in the list, with the switch on and no drag ha
   showCriterionEditor();
   openPanelSection("Test surfaces");
   expect(surfaceSetSwitches()).toEqual([["surfaces.obj", true]]);
-  expect(buttonIn(pinnedBar(), "Build envelope and massing")).toBeDefined();
+  expect(buttonIn(pinnedBar(), "Build envelope")).toBeDefined();
   expect(stepRow("Criteria").querySelector(".step-summary")).toBeNull();               // open, no setting to fix
   openStep("Site");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61 % kept");
@@ -80,14 +80,14 @@ test("the criteria step pins the build, and Run analysis while the analysis is o
   await openWorkspace(service, project(CARVED));
   openStep("Criteria");
   expect(buttonIn(pinnedBar(), "Run analysis")).toBeUndefined();
-  expect(buttonIn(pinnedBar(), "Build envelope and massing").disabled).toBe(false);
+  expect(buttonIn(pinnedBar(), "Build envelope").disabled).toBe(false);
   service.stages = { ...CARVED, preprocessing: "out_of_date" };
   await act(async () => window.dispatchEvent(new Event("focus")));         // the stage status is read again
   await settle();
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);
   openStep("Site");
   expect(buttonIn(container(), "Run analysis")).toBeUndefined();                                                   // only for Criteria
-  expect(buttonIn(container(), "Build envelope and massing")).toBeUndefined();
+  expect(buttonIn(container(), "Build envelope")).toBeUndefined();
 });
 
 test("build waits in the pinned bar until every criterion is carved", async () => {
@@ -95,7 +95,7 @@ test("build waits in the pinned bar until every criterion is carved", async () =
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   openStep("Criteria");
-  const neverAnalysed = buttonIn(pinnedBar(), "Build envelope and massing");
+  const neverAnalysed = buttonIn(pinnedBar(), "Build envelope");
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);            // nothing blocks the run: the build's own reason shows
   expect(neverAnalysed.disabled).toBe(true);
   expect(reasonOf(neverAnalysed)).toBe("Run the analysis before building");
@@ -107,7 +107,7 @@ test("build waits in the pinned bar until every criterion is carved", async () =
   service = new FakeService(analysed, CARVING);
   await openWorkspace(service, project(analysed));
   openStep("Criteria");
-  const build = () => buttonIn(pinnedBar(), "Build envelope and massing");
+  const build = () => buttonIn(pinnedBar(), "Build envelope");
   expect(build().disabled).toBe(true);
   expect(reasonOf(build())).toBe("Update the carving before building");
   unmountWorkspace();
@@ -129,7 +129,7 @@ test("during a run the criterion's controls are disabled and the pinned bar says
   expect(service.runsStarted).toHaveLength(1);
   const runButton = buttonIn(pinnedBar(), "Run analysis");
   expect(reasonOf(runButton)).toBe("A run is in progress");
-  expect(reasonOf(buttonIn(pinnedBar(), "Build envelope and massing"))).toBe("A run is in progress");      // the same line
+  expect(reasonOf(buttonIn(pinnedBar(), "Build envelope"))).toBe("A run is in progress");      // the same line
   expect(pinnedBar().textContent!.split("A run is in progress")).toHaveLength(2);
   expect(panel()!.textContent).not.toContain("A run is in progress");
   openPanelSection("Test surfaces");
@@ -153,7 +153,7 @@ test("an earlier project shows its test surfaces in the criterion", async () => 
   openPanelSection("Test surfaces");
   expect(surfaceSetSwitches()).toEqual([["roofs.ply", true], ["windows.ply", true]]);
   expect(setSwitches().querySelector(".input-file-detail")!.textContent).toBe("20 triangles");
-  for (const title of ["Site", "Criteria", "Envelope and massing", "Export"]) {
+  for (const title of ["Site", "Criteria", "Envelope", "Export"]) {
     expect(stepRow(title).querySelector(".step-mark-done"), title).not.toBeNull();
   }
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);      // the 3D view still draws them
@@ -260,7 +260,7 @@ test("a criterion's switch puts a set on or takes it off through the criterion's
   expect(service.count("GET /inputs/test_surfaces")).toBe(storedReadsBefore + 1);     // the sets read again, for who uses them
   expect(surfaceSetSwitches()).toEqual([["surfaces.obj", true], ["windows.obj", true]]);
   expect(service.count("GET /stage-status")).toBe(statusReadsBefore + 1);
-  expect(buttonIn(pinnedBar(), "Build envelope and massing").disabled).toBe(true);   // the carving is out of date: nothing to build from
+  expect(buttonIn(pinnedBar(), "Build envelope").disabled).toBe(true);   // the carving is out of date: nothing to build from
 
   await act(async () => setSwitch("surfaces.obj").click());
   await settle();

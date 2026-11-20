@@ -87,7 +87,7 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { design: "Carve", simulate: "Simulate", inspect: "Inspect" },
+  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect" },
 
   // Simulate: the studies panel over the 3D view, a study's popover and Run (simulate design, sections 3, 4 and 7)
   studiesTitle: "Studies",
@@ -124,7 +124,7 @@ export const messages = {
   studyStands: { none: "Nothing", max_volume: "Max volume", base_volume: "Base volume", envelope: "Envelope", massing: "Massing" } as Record<string, string>,
   studyAccountFor: "Account for",
   studyAccountForHint: "What stands on the plot and blocks; the context and the terrain always block",
-  buildGeometryFirst: { envelope: "Build the envelope in Carve", massing: "Build the massing in Carve", base_volume: "Set a base height in Settings" } as Record<string, string>,
+  buildGeometryFirst: { envelope: "Build the envelope in Carve", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
   studySimulate: "Simulate",
   studySimulateGeometryHint: "Test points on its facades and roofs: how much the building itself gets",
   nothingToSimulate: "Nothing stands on the plot",
@@ -273,7 +273,7 @@ export const messages = {
   stepTitles: {
     inputs: "Site",
     criteria: "Criteria",
-    envelope_and_massing: "Envelope and massing",
+    envelope_and_massing: "Envelope",
     export: "Export",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
@@ -729,7 +729,6 @@ export const messages = {
   // Under the pinned buttons once a carving update has finished, while its results are current.
   carvingUpdated: "Carving updated.",
   carvingUpdatedOf: (criterionNames: string) => `Carving updated: ${criterionNames}.`,
-  buildEnvelopeAndMassing: "Build envelope and massing",
   // Why the build buttons wait while Carving is locked: a build would run the analysis first (M10). With several criteria they name
   // the criterion whose analysis is missing or out of date instead (carvingWaitsForAnalysisOf, addTestSurfacesFirst).
   buildWaitsForAnalysis: "Settings changed: run the analysis again before building",
@@ -784,6 +783,22 @@ export const messages = {
   // Envelope and massing (5.6; R2 5: two parts, each built on its own)
   buildEnvelope: "Build envelope",
   buildMassing: "Build massing",
+  // The Develop workspace (design/develop-workspace.md): its panel and its figures, numbers already formatted with their units
+  developTitle: "Develop",
+  developRulesPermit: (target: string, far: string, plot: string, cap: string | null) =>
+    `Rules permit ${target} of floor (${far} × ${plot} plot)${cap === null ? "" : `, on up to ${cap} of footprint`}.`,
+  developCoverageOnly: (cap: string) => `Rules permit up to ${cap} of footprint.`,
+  developEnvelopeHolds: (capacity: string, module: string, footprint: string, storeys: number) =>
+    `The envelope holds ${capacity} at a ${module} m module, on ${footprint}, in ${storeys} ${storeys === 1 ? "storey" : "storeys"}.`,
+  developThisForm: (floorArea: string, footprint: string, share: string | null, storeys: number, height: string) =>
+    `This form: ${floorArea} of floor on ${footprint}${share === null ? "" : ` (${share} % of the plot)`}, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
+  developEnvelopeMore: (extra: string) => `The envelope holds ${extra} more than FAR permits.`,
+  developEnvelopeShort: (capacity: string, target: string, short: string) => `The envelope holds ${capacity} of the ${target} FAR permits: ${short} short.`,
+  developLimitedBy: { far: "Limited by FAR.", coverage: "Limited by coverage.", height_limit: "Limited by the height limit.", envelope: "Limited by the envelope." },
+  developMaxVolumeCovers: (area: string) => `The maximum volume covers ${area}.`,
+  developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
+  developNotBuilt: "Build the massing to see the form and its figures.",
+  developPlotAreaFromSites: (area: string) => `Plot area: ${area}, from the drawn sites`,
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",
