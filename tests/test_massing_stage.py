@@ -506,16 +506,15 @@ def _lower_half(occ):
     return kept
 
 
-def test_far_beyond_the_envelope_gives_the_form_it_asks_and_what_falls_outside(tmp_path):
+def test_far_beyond_the_envelope_cuts_the_floors_this_form_needs_to_reach_it(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, _lower_half)
     res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0)
     dev = _plates(res)["development"]
     assert dev["binding"] == "envelope" and res.total_floor_area < 1800.0
-    site = dev["site_form"]
-    assert site["floor_area_m2"] == pytest.approx(1800.0, abs=36.0)          # the max volume holds what FAR asks
-    assert site["outside_floor_area_m2"] == pytest.approx(site["floor_area_m2"] - res.total_floor_area, abs=72.0)
-    assert 0 < site["outside_share"] < 1
+    cut = dev["envelope_cut"]
+    assert cut["floor_area_m2"] == pytest.approx(1800.0 - res.total_floor_area, abs=36.0)     # the shortfall, no more
+    assert cut["still_short_m2"] == pytest.approx(0.0, abs=36.0)                               # the max volume holds the rest
     outside = res.plates_path.parent / "outside.obj"
     assert outside.is_file()
     mesh = trimesh.load(outside, force="mesh", process=False)
@@ -531,6 +530,35 @@ def test_without_a_plot_area_far_reads_the_maximum_volumes_footprint(tmp_path):
     assert dev["floor_area_target"] == pytest.approx(720.0)
 
 
+def test_the_cut_grows_with_far_and_the_max_volume_says_what_it_cannot_hold(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=3.0, plot_area=900.0, min_plate_dimension=6.0)
+    cut = _plates(res)["development"]["envelope_cut"]
+    assert cut["floor_area_m2"] == pytest.approx(6 * 360.0 - res.total_floor_area, abs=36.0)  # up to the maximum volume
+    assert cut["still_short_m2"] == pytest.approx(2700.0 - 6 * 360.0, abs=36.0)
+
+
+def test_a_far_the_envelope_meets_cuts_nothing_and_removes_an_earlier_cut(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0)
+    assert (tmp_path / "m" / "outside.obj").is_file()
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=0.5, plot_area=900.0, min_plate_dimension=6.0)
+    assert _plates(res)["development"]["envelope_cut"] is None
+    assert not (tmp_path / "m" / "outside.obj").exists()                 # not left from the earlier run
+
+
+def test_the_room_within_coverage_lies_on_the_forms_own_stacks(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=1.0, site_coverage=0.3, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    # the room fills the envelope's six storeys over at most the coverage cap's footprint, not the whole envelope
+    assert 6 * dev["footprint_m2"] - res.total_floor_area <= dev["room_floor_area_m2"] <= 6 * 180.0 - res.total_floor_area + 36.0
+    assert dev["room_floor_area_m2"] < dev["capacity_m2"] - res.total_floor_area - 36.0
+
+
 def test_the_room_the_envelope_leaves_is_drawn_and_counted(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)
@@ -540,10 +568,10 @@ def test_the_room_the_envelope_leaves_is_drawn_and_counted(tmp_path):
     assert (res.plates_path.parent / "room.obj").is_file()
 
 
-def test_a_form_the_envelope_holds_has_no_site_form(tmp_path):
+def test_a_form_the_envelope_holds_has_no_cut(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)
     res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=600.0, min_plate_dimension=6.0)
-    assert _plates(res)["development"]["site_form"] is None
+    assert _plates(res)["development"]["envelope_cut"] is None
     assert not (res.plates_path.parent / "outside.obj").exists()
 

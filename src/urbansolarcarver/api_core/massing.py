@@ -36,7 +36,7 @@ from ._util import ThresholdedGrid, _resolve_cfg, ensure_diag, load_thresholded_
 # mesh format is listed so that a change of final_mesh_format leaves no
 # plates of the earlier format behind.
 _MASSING_OUTPUTS = (
-    "plates.json", "plates.obj", "plates.ply", "plates.stl", "plates.glb",
+    "plates.json", "plates.obj", "plates.ply", "plates.stl", "plates.glb", "outside.obj", "room.obj",
     "diagnostics/diagnostic.json",
 )
 
@@ -255,6 +255,11 @@ def massing(threshold_manifest, cfg: Union[user_config, str, Path],
             chain, out_path, context)
 
 
+def prism_name(prefix, floor, plate, count):
+    """The name of a module's prism in room.obj or outside.obj (unique within the file)."""
+    return f"{prefix}_floor_{floor}_plate_{plate}_{count}"
+
+
 def _under_height_limit(levels, z0, height_limit):
     """The floor levels whose top lies at or under *height_limit* over *z0* (all without a limit)."""
     if height_limit is None:
@@ -450,50 +455,49 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         relabel=relabel_on(full_fill), drawn_area=drawn_area, uncapped=lambda: floors_on(all_levels), z0=z0,
         footprint_area=float(footprint.area))
 
-    # When the envelope holds less than FAR asks: the form the same rules give in the maximum volume (the site, without the
-    # carving), and its modules the envelope does not allow, drawn in outside.obj (design/develop-workspace.md, phase 2).
-    target = development["floor_area_target"]
-    outside_meshes = []
-    development["site_form"] = None
-    if target is not None and drawn_area(full_fill) < target - 0.5 * float(np.min(bay_area[bay_area > 0], initial=0.0)):
-        def site_floors_on(floor_levels):
-            return mg.build_floors(cells_ij, bay, occ, occ, origin[2], vs, floor_levels,
-                                   settings.plate_tolerance, settings.plate_stacking, settings.min_plate_dimension,
-                                   counted_layers=counted_layers, column_share=column_share, ground=ground)
-        site_full = site_floors_on(levels)
-        site_floors, site_development = _trimmed_to_the_rules(
-            site_full, settings, bay_area=bay_area, bay_depth=bay_depth, relabel=relabel_on(site_full),
-            drawn_area=drawn_area, uncapped=lambda: site_floors_on(all_levels), z0=z0, footprint_area=float(footprint.area))
-        allowed = np.array([f.kept_bays for f in full_fill], dtype=bool).reshape(len(full_fill), len(bay_area))
-        site_kept = np.array([f.kept_bays for f in site_floors], dtype=bool).reshape(len(site_floors), len(bay_area))
-        outside_floors = mg.floors_of_mask(site_floors, site_kept & ~allowed, cells_ij, bay, occ.shape[:2])
-        site_area, outside_area = drawn_area(site_floors), 0.0
-        for n, floor in enumerate(outside_floors):
-            for p, poly in polygons_of(floor):
-                prism = mg.prism_mesh(poly, floor.zb, floor.zt)
-                prism.apply_translation([origin[0], origin[1], 0.0])
-                outside_meshes.append((f"outside_floor_{n}_plate_{p}_{len(outside_meshes)}", prism))
-                outside_area += float(poly.area)
-        development["site_form"] = {
-            "floor_area_m2": site_area, "footprint_m2": site_development["footprint_m2"],
-            "storeys": site_development["storeys"], "height_m": site_development["height_m"],
-            "outside_floor_area_m2": outside_area, "outside_share": outside_area / site_area if site_area > 0 else 0.0,
-            "binding": site_development["binding"],
-        }
+    # What the rules leave around this form (design/develop-workspace.md): the room, the envelope's modules this form could still
+    # take within coverage and the height limit if FAR allowed it (room.obj); and the cut, the floors this form would need beyond
+    # the envelope to reach FAR, still within coverage, the height limit and the maximum volume (outside.obj).
+    target, cap = development["floor_area_target"], development["footprint_cap"]
+    n_bays = len(bay_area)
+    reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
+    envelope_kept = np.array([f.kept_bays for f in full_fill], dtype=bool).reshape(len(full_fill), n_bays)
 
-    # The room the envelope leaves: the full fill's modules this form does not use (room.obj), where more could be built.
-    room_meshes = []
-    development["room_floor_area_m2"] = 0.0
-    if development["floor_area_target"] is not None or development["footprint_cap"] is not None:
-        full_kept = np.array([f.kept_bays for f in full_fill], dtype=bool).reshape(len(full_fill), len(bay_area))
-        reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), len(bay_area))
-        room_floors = mg.floors_of_mask(full_fill, full_kept & ~reached, cells_ij, bay, occ.shape[:2])
-        for n, floor in enumerate(room_floors):
+    def drawn_modules(base, mask, prefix):
+        """The meshes and drawn floor area of the modules of *mask* on the floors of *base*."""
+        meshes_of, area_of = [], 0.0
+        for n, floor in enumerate(mg.floors_of_mask(base, mask, cells_ij, bay, occ.shape[:2])):
             for p, poly in polygons_of(floor):
                 prism = mg.prism_mesh(poly, floor.zb, floor.zt)
                 prism.apply_translation([origin[0], origin[1], 0.0])
-                room_meshes.append((f"room_floor_{n}_plate_{p}_{len(room_meshes)}", prism))
-                development["room_floor_area_m2"] += float(poly.area)
+                meshes_of.append((prism_name(prefix, n, p, len(meshes_of)), prism))
+                area_of += float(poly.area)
+        return meshes_of, area_of
+
+    room_meshes, outside_meshes = [], []
+    development["room_floor_area_m2"] = 0.0
+    development["envelope_cut"] = None
+    if target is not None or cap is not None:
+        room = mg.grow_bays(reached, envelope_kept, bay_area, bay_depth, None, cap, settings.keep_side) & ~reached
+        room_meshes, development["room_floor_area_m2"] = drawn_modules(full_fill, room, "room")
+    reached_area = drawn_area(floors)
+    smallest = float(np.min(bay_area[bay_area > 0], initial=0.0))
+    if target is not None and reached_area < target - 0.5 * smallest:
+        site_full = mg.build_floors(cells_ij, bay, occ, occ, origin[2], vs, levels,
+                                    settings.plate_tolerance, settings.plate_stacking, settings.min_plate_dimension,
+                                    counted_layers=counted_layers, column_share=column_share, ground=ground)
+        site_kept = np.array([f.kept_bays for f in site_full], dtype=bool).reshape(len(site_full), n_bays)
+        missing = target - reached_area
+        grown = mg.grow_bays(reached, site_kept, bay_area, bay_depth, float((reached * bay_area).sum()) + missing, cap,
+                             settings.keep_side)
+        added = grown & ~reached
+        outside_meshes, cut_area = drawn_modules(site_full, added & ~envelope_kept, "outside")
+        _inside_meshes, added_inside = drawn_modules(site_full, added & envelope_kept, "inside")
+        if cut_area > 0.0:                  # a form short by less than a module needs nothing beyond the envelope
+            development["envelope_cut"] = {
+                "floor_area_m2": cut_area,
+                "still_short_m2": max(0.0, target - reached_area - cut_area - added_inside),
+            }
 
     plates, meshes, floor_areas = [], [], []
     for n, floor in enumerate(floors):

@@ -999,3 +999,17 @@ def test_trimming_reports_the_modules_it_removed_in_order():
     two_floor_stack = mg.trim_with_order(_stacks([3, 2]), AREA[:2], DEPTH[:2], None, 100.0, "frontage")[1]
     assert two_floor_stack == [(1, 1), (0, 1)]                # a whole stack from the top down
 
+
+def test_growing_stacks_the_lowest_first_then_new_stacks_within_the_cap():
+    available = np.ones((4, 3), dtype=bool)                # three bays of 10 m2, four floors each
+    kept = np.zeros((4, 3), dtype=bool)
+    kept[:2, 0] = True                                     # bay 0 two floors high, bays 1 and 2 empty
+    area, depth = np.full(3, 10.0), np.zeros(3)
+    grown = mg.grow_bays(kept, available, area, depth, 40.0, None, "frontage")
+    assert grown[:, 0].tolist() == [True, True, True, True] and not grown[:, 1:].any()   # up first, to the target
+    capped = mg.grow_bays(kept, available, area, depth, None, 20.0, "frontage")
+    assert capped.any(axis=0).sum() == 2 and capped.sum() == 8                             # one new stack: the cap
+    assert mg.grow_bays(kept, available, area, depth, None, None, "frontage").all()
+    blocked = available.copy()
+    blocked[2, 0] = False                                  # a stack grows only straight up
+    assert mg.grow_bays(kept, blocked, area, depth, 30.0, 10.0, "frontage").sum() == 2

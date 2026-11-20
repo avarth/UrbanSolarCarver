@@ -430,8 +430,8 @@ The switch **Carve | Develop | Simulate | Inspect** in the header opens Develop,
   - a line that says how much of FAR this form reaches, how much it is short (the line turns red when more than one module's floor area is missing), how much more the envelope holds when it does, and the limit that binds (FAR, coverage, the height limit or the envelope): "This form reaches 63 336 of the 93 104 m² FAR permits: 29 768 m² short. Limited by coverage.";
   - the key of the view, one line per layer with its swatch and numbers:
     - **This form** (blue): its floor area, footprint and share of the plot, storeys and height;
-    - **Room left in the envelope** (green, see-through): the floor area of the envelope's modules this form does not use, where more could stand if the rules allowed it;
-    - **Cut by the envelope** (red, see-through), when FAR asks more than the envelope holds: the part of the form FAR asks in the site, under the same rules, that lies outside the carved envelope: "Cut by the envelope: 57 222 m² (50 %) of the form FAR asks, 113 354 m² in 16 storeys, 50 m high." When even the maximum volume cannot hold what FAR permits, the line adds how much it fits;
+    - **Room left** (green, see-through): what more this form could take in the envelope within coverage and the height limit, if FAR allowed it: "Room left: 13 431 m² more fits in the envelope within coverage, if FAR allowed it.";
+    - **Cut by the envelope** (red, see-through), when this form is short of FAR: the floors it would need beyond the envelope to reach FAR, still within coverage, the height limit and the maximum volume, so their floor area is the shortfall: "Cut by the envelope: 7 403 m², the floors this form needs beyond the envelope to reach FAR." When even the maximum volume cannot hold them all, the line says how much does not fit;
   - short notes: the coverage cap; the envelope's full fill; with a typed plot area, the maximum volume's footprint; with a terrain, that the figures are approximate on sloped ground;
   - the table of storeys, folded, and the downloads of the massing (its mesh and its data).
 

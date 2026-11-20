@@ -138,9 +138,9 @@ test("emptying FAR in Develop saves it as null, so the stored FAR is cleared, no
 });
 
 test("FAR beyond the envelope: the verdict says how much is short, the key says what the envelope cuts, drawn in red, and the room left, in green", async () => {
-  const site_form = { floor_area_m2: 1800, footprint_m2: 500, storeys: 4, height_m: 14, outside_floor_area_m2: 600, outside_share: 1 / 3, binding: "far" };
+  const envelope_cut = { floor_area_m2: 920, still_short_m2: 0 };
   await openDevelop(BUILT, (service) => {
-    service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: 1800, capacity_m2: 1200, binding: "envelope", site_form,
+    service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: 1800, capacity_m2: 1200, binding: "envelope", envelope_cut,
                                                      room_floor_area_m2: 320 } };
     service.outsideOnDisk = true;
     service.roomOnDisk = true;
@@ -149,8 +149,8 @@ test("FAR beyond the envelope: the verdict says how much is short, the key says 
   expect(verdict.classList.contains("develop-verdict-short")).toBe(true);
   expect(verdict.textContent!.replace(/\s/g, " ")).toBe("This form reaches 880 of the 1 800 m² FAR permits: 920 m² short. Limited by the envelope.");
   expect(panel().querySelector(".develop-key-outside")!.textContent!.replace(/\s/g, " ")).toBe(
-    "Cut by the envelope: 600 m² (33 %) of the form FAR asks, 1 800 m² in 4 storeys, 14 m high.");
+    "Cut by the envelope: 920 m², the floors this form needs beyond the envelope to reach FAR.");
   expect(panel().querySelector(".develop-key-room")!.textContent!.replace(/\s/g, " ")).toBe(
-    "Room left in the envelope: 320 m² of floor this form does not use.");
+    "Room left: 320 m² more fits in the envelope within coverage, if FAR allowed it.");
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(expect.arrayContaining(["massing_outside", "massing_room"]));
 });

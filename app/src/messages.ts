@@ -807,11 +807,10 @@ export const messages = {
   developKey: {
     form: (floorArea: string, footprint: string, share: string | null, storeys: number, height: string) =>
       `This form: ${floorArea} on ${footprint}${share === null ? "" : ` (${share} % of the plot)`}, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
-    room: (floorArea: string) => `Room left in the envelope: ${floorArea} of floor this form does not use.`,
-    outside: (outside: string, share: string, floorArea: string, storeys: number, height: string) =>
-      `Cut by the envelope: ${outside} (${share} %) of the form FAR asks, ${floorArea} in ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
-    beyondMaxVolume: (floorArea: string, target: string) =>
-      `Even without the carving, these rules fit only ${floorArea} of the ${target} FAR permits in the maximum volume.`,
+    room: (floorArea: string, withinCoverage: boolean) =>
+      `Room left: ${floorArea} more fits in the envelope${withinCoverage ? " within coverage" : ""}, if FAR allowed it.`,
+    outside: (floorArea: string) => `Cut by the envelope: ${floorArea}, the floors this form needs beyond the envelope to reach FAR.`,
+    stillShort: (floorArea: string) => `The last ${floorArea} does not fit even in the maximum volume.`,
   },
   developKeyLabel: "What the view shows",
   grossFloorArea: "Gross floor area",

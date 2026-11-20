@@ -136,30 +136,34 @@ their drawn areas.
    stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
    area under the target.
 
-### When the envelope holds less than FAR
+### Room left and floors cut by the envelope
 
-When the full fill's drawn floor area is short of the target by more than half a module, the same rules are applied to the
-maximum volume (the site without the carving): the form FAR asks there, at the same allocation, keep side, coverage and height
-limit. Its modules that the full fill does not have are the part outside the envelope, written to `outside.obj` (the browser
-interface draws it in red) and counted in `development.site_form`: its floor area, footprint, storeys and height, the floor
-area outside the envelope and its share, and the limit that binds it. Without such a shortfall `site_form` is null and no
-`outside.obj` is written.
+Two questions follow the trimmed form, both under the same coverage cap and height limit:
+
+- **Room left** (`room_floor_area_m2`, `room.obj`): what more the form could take in the envelope if FAR allowed it. The form
+  grows with the envelope's modules: the module on top of its lowest stack first (a stack grows straight up), then new stacks
+  while the footprint stays within the coverage cap, the tallest column first. Without a coverage cap the room is the rest of
+  the envelope.
+- **Cut by the envelope** (`envelope_cut`, `outside.obj`): when the form is short of the target by more than half a module, the
+  floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
+  (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
+  therefore the shortfall, and nothing when FAR is met. `still_short_m2` is what does not fit even then (the maximum volume,
+  the coverage cap or the height limit stops the growth). Without a shortfall `envelope_cut` is null and no `outside.obj` is
+  written.
 
 `plates.json` gets a `development` block: the plot area, the maximum volume's footprint, the targets, the full fill's floor area,
 footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
 limit that binds (`binding`): `envelope` when the full fill holds less than the target (`height_limit` when it would hold it
 without the height limit), `coverage` when the coverage cap keeps the floor area under the target, `far` when the target trims
-the form, null when nothing is set. `site_form` is described above. `room_floor_area_m2` is the drawn floor area of the full
-fill's modules the trimmed form does not use: the room the envelope leaves, written to `room.obj` when there is any (with a floor
-area ratio or a site coverage only).
+the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are described above.
 
 ## Outputs
 
 In `<out_dir>/massing/`:
 
-- `room.obj`: with a floor area ratio or a site coverage, the envelope's modules the trimmed form leaves unused;
-- `outside.obj`: when FAR asks more than the envelope holds, the part of the form FAR asks that lies outside the envelope
-  (see [When the envelope holds less than FAR](#when-the-envelope-holds-less-than-far));
+- `room.obj`: with a floor area ratio or a site coverage, the room the form could still take in the envelope within coverage;
+- `outside.obj`: when the form is short of FAR, the floors it needs beyond the envelope
+  (see [Room left and floors cut by the envelope](#room-left-and-floors-cut-by-the-envelope));
 - `plates.json`: one entry per plate (floor, z bottom and top, outline and
   holes in world coordinates, area, number of modules (`bays`), share of its volume outside
   the envelope), plus the floor area per floor and in total;

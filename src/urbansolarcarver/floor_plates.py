@@ -1052,6 +1052,48 @@ def trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_targ
     return kept, order
 
 
+def grow_bays(kept, available, bay_area, bay_depth, floor_area_target, footprint_cap, keep_side):
+    """*kept* ((F, B) bool) grown with modules of *available* ((F, B) bool) until its floor area reaches *floor_area_target* (None:
+    as far as *available* allows). The module on top of the lowest stack goes first (a stack grows straight up, on the floor above
+    its top, while that floor is available); once no stack can grow, a new stack starts on its lowest available floor while the
+    footprint stays within *footprint_cap* (None: no cap), the tallest available column first. Ties go to the bay trimming would
+    remove last. Stops before a module that would pass the target by more than half its area. Never removes a module."""
+    kept = np.array(kept, dtype=bool, copy=True)
+    available = np.asarray(available, dtype=bool)
+    area = np.asarray(bay_area, dtype=np.float64)
+    n_floors = kept.shape[0]
+    keep_first = -_removal_order(bay_depth, keep_side)
+    heights = kept.sum(axis=0)
+    top = np.where(heights > 0, n_floors - 1 - np.argmax(kept[::-1], axis=0), -1)
+    floor_area = float((heights * area).sum())
+    footprint = float(area[heights > 0].sum())
+    target = np.inf if floor_area_target is None else float(floor_area_target)
+    cap = np.inf if footprint_cap is None else float(footprint_cap)
+    column_heights = available.sum(axis=0)
+    while floor_area < target - 1e-9:
+        above = top + 1
+        growing = np.flatnonzero((heights > 0) & (above < n_floors))
+        growing = growing[available[above[growing], growing]]
+        if growing.size:
+            b = int(growing[np.lexsort((-keep_first[growing], heights[growing]))[0]])
+            f = int(above[b])
+        else:
+            new = np.flatnonzero((heights == 0) & (column_heights > 0) & (footprint + area <= cap + 1e-9))
+            if not new.size:
+                break
+            b = int(new[np.lexsort((-keep_first[new], -column_heights[new]))[0]])
+            f = int(np.argmax(available[:, b]))
+        if floor_area + area[b] > target + 0.5 * area[b]:
+            break
+        if heights[b] == 0:
+            footprint += area[b]
+        kept[f, b] = True
+        top[b] = f
+        heights[b] += 1
+        floor_area += area[b]
+    return kept
+
+
 def floors_of_mask(floors, kept, cells_ij, bay, grid_shape):
     """*floors* with the bays of *kept* ((F, B) bool) and their plates labelled, without dropping narrow parts (the modules a
     form has outside the envelope, drawn as they are)."""
