@@ -100,14 +100,36 @@ A save or restore of a test surface file goes ahead when another stored file can
 
 If a file changed while turns were staged on it (a new version uploaded, or replaced in the project folder), the staged turns are dropped and the panel says **The file changed, so its turns not saved were dropped.** The surfaces of the new version are numbered anew, so the old turns would not mean the same surfaces.
 
+## Surfaces facing into a mass
+
+A test surface that faces into the context or the maximum volume gives a run no error, but its points are always shaded, so the
+criterion barely protects them. A whole export can come out that way. In the summary of a selected test surface file,
+**Find surfaces facing into a mass** looks for them. Nothing is checked until you press it; while it runs the row says
+**Checking…**.
+
+For each triangle, the point 5 cm in front of it (along its normal) and the point 5 cm behind it are tested against the context
+and the maximum volume. A triangle faces into a mass when its front point is inside one and its back point is inside none. A
+surface is found when such triangles hold more than half of its area. A surface with both points inside a mass, or both outside,
+is not found: it may be meant that way, and flipping would not help. The direction the faces of the context and the maximum
+volume point is not trusted: a point counts as inside a mass whichever way its faces point. The inside test is the engine's
+winding number test (`solar_check.points_inside`).
+
+The row then says, for example, "6 of 43 surfaces face into the context or the maximum volume: their points are always shaded,
+so a run cannot trust them.", or "No surface faces into the context or the maximum volume.", and the view draws the surfaces
+found in the error colour. **Stage turns for these** stages them as turns, added to the turns staged already; Save or Discard as
+for any turn. A set picked on the context or drawn on the ground gets the sentence but no button, since it cannot be flipped.
+The result is about the file as stored: it goes when Inspect reads the files again (after a save, a restore, or a file or mass
+changed), and the button comes back.
+
 ## Where the service keeps things
 
-The service computes all of this in `local_web_service/inspection.py`, with trimesh, from the stored files as the engine's loader returns them, so the view and a flip use the triangles the engine uses. No engine function is involved. Routes (all under `/api`):
+The service computes all of this in `local_web_service/inspection.py`, with trimesh, from the stored files as the engine's loader returns them, so the view and a flip use the triangles the engine uses. Flips use no engine function; the check for surfaces facing into a mass (`local_web_service/facing_into_mass.py`) uses the engine's `solar_check.points_inside`. Routes (all under `/api`):
 
 | Route | What it does |
 |---|---|
 | `GET /projects/{name}/inspect` | The summary of every mesh file of the project; allowed while a run is going |
 | `GET /projects/{name}/inspect/test_surfaces/{file}/geometry` | The triangles of a test surface file with a surface number per triangle, as one binary (layout in `inspection.inspection_geometry`) |
+| `GET /projects/{name}/inspect/test_surfaces/{file}/facing-into-mass` | The surfaces of the file that face into the context or the maximum volume (`surfaces`, their `area_m2`, the `masses` tested, the file's `version`), worked out only when asked and kept until the file or a mass file changes; allowed while a run is going |
 | `POST /projects/{name}/inspect/test_surfaces/{file}/turn` | Turn the surfaces named in `surfaces` of the file of `version` and save the file; 409 while a run of the project is active, or with `stored_file_changed: true` when the file stored now is not that version; 422 for a file closed as a whole, a set picked on the context or drawn on the ground (`made_in_app` in the summary), one that cannot be read, a surface that does not exist, or a file changed in the folder that cannot be read; 500 when the written file does not read as turned |
 | `POST /projects/{name}/inspect/test_surfaces/{file}/restore` | Put the kept original back in place of the file of `version`; 404 when none is kept, 409 while a run is active or (`stored_file_changed`) when the file stored now is another |
 
@@ -115,4 +137,4 @@ Each file of the summary has a `version`, the sha256 of its bytes. A turn or a r
 
 ## Not in Inspect
 
-Inspect does not change axes (Y-up), coordinates in the millions, open volumes or heavy files, and it does not flag surfaces that probably face the wrong way. It does not inspect the envelope, the massing or the joined files. Further checks (a Y-up guess, the estimated voxel grid before a run) are planned separately.
+Inspect does not change axes, units, mirroring, heights or coordinates: those are fixed in the modelling program ([Preparing geometry](getting-started/preparing-geometry.md)). It checks only what would make a run's results untrustworthy without an error, when you ask. Overlapping bodies, surfaces inside a mass and the columns the context takes are valid modelling choices and are not checked. It does not inspect the envelope, the massing or the joined files.

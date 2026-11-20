@@ -12,6 +12,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **GLB files**: a GLB is read and written with Y up, as glTF specifies. A GLB exported from Blender or Rhino no longer
   loads lying on its side, and GLB results open upright in other programs.
 
+### Added
+
+- **Surfaces facing into a mass**: in Inspect, a button finds the test surfaces of a file that face into the context or the
+  maximum volume (their points are always shaded), draws them and stages their turns. It runs only when pressed.
+- **Preparing geometry**: a docs page on what a file should look like before it is imported.
+
 ### Changed
 
 - **Files USC cannot read**: an upload in a format such as Rhino, SketchUp, IFC, DWG, STEP or a GIS format is refused with

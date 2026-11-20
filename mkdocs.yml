@@ -32,6 +32,7 @@ nav:
     - Installation: getting-started/installation.md
     - Quick Start: getting-started/quick-start.md
     - Configuration: getting-started/configuration.md
+    - Preparing Geometry: getting-started/preparing-geometry.md
   - Browser UI: ui.md
   - Simulate: simulate.md
   - Inspect: inspect.md
