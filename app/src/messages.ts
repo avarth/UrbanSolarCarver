@@ -798,6 +798,7 @@ export const messages = {
   developMaxVolumeCovers: (area: string) => `The maximum volume covers ${area}.`,
   developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
   developNotBuilt: "Build the massing to see the form and its figures.",
+  keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
   developPlotAreaFromSites: (area: string) => `Plot area: ${area}, from the drawn sites`,
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",

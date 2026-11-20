@@ -67,3 +67,10 @@ test("with drawn sites the plot area is their area, said and not asked", async (
   expect([...panel().querySelectorAll("label")].some((label) => label.textContent?.startsWith("Plot area"))).toBe(false);
   expect(text()).not.toContain("The maximum volume covers");
 });
+
+test("Keep offers Frontage and Interior, and an empty FAR reads no limit", async () => {
+  await openDevelop(CARVED);
+  const keep = panel().querySelector<HTMLSelectElement>('[data-setting="keep_side"] select')!;
+  expect([...keep.options].map((option) => option.textContent)).toEqual(["Frontage", "Interior"]);
+  expect(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[type="number"]')!.placeholder).toBe("no limit");
+});

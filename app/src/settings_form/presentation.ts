@@ -49,6 +49,8 @@ export interface SettingPresentation {
   help_for_modes?: Record<string, string>;
   /** The unit for a value of exactly 1 ("voxel" beside "voxels"); absent, the unit is the same for every value. */
   unit_one?: string;
+  /** What an empty value means ("no limit"), in place of "automatic". */
+  empty_text?: string;
 }
 
 /** A setting as the form draws it in one mode: the label, unit and help of that mode. */
@@ -64,6 +66,8 @@ export interface SettingView {
   widget?: WidgetName;
   display?: DisplayConversion;
   slider?: SliderRange;
+  /** What an empty value means, in the field and the tooltip ("no limit"); absent, "automatic". */
+  emptyText?: string;
 }
 
 export interface SettingGroupView {
@@ -119,6 +123,7 @@ export function settingView(name: string, mode: string): SettingView {
     widget: presentation.widget,
     display: presentation.display,
     slider: presentation.slider,
+    emptyText: presentation.empty_text,
   };
 }
 

@@ -199,25 +199,25 @@
     "floor_area_ratio": {
       "label": "Floor area ratio (FAR)", "unit": "ratio",
       "help": "Floor area divided by the plot area. The massing is trimmed to it. Empty: no limit.",
-      "step": "develop", "group": "Development", "essential": "all",
+      "step": "develop", "group": "Development", "essential": "all", "empty_text": "no limit",
       "slider": { "low": 0.1, "high": 10, "step": 0.1 }
     },
     "site_coverage": {
       "label": "Plot coverage", "unit": "%",
       "help": "The largest share of the plot the building's footprint may cover. Empty: no limit.",
-      "step": "develop", "group": "Development", "essential": "all",
-      "slider": { "low": 0.05, "high": 1, "step": 0.01 }
+      "step": "develop", "group": "Development", "essential": "all", "empty_text": "no limit",
+      "display": "percent", "slider": { "low": 0.05, "high": 1, "step": 0.01 }
     },
     "height_limit": {
       "label": "Height limit", "unit": "m",
       "help": "No storey's top above this height over the lowest point of the maximum volume. Empty: none.",
-      "step": "develop", "group": "Development", "essential": "all",
+      "step": "develop", "group": "Development", "essential": "all", "empty_text": "no limit",
       "slider": { "low": 3, "high": 200, "step": 1 }
     },
     "plot_area": {
       "label": "Plot area", "unit": "m²",
       "help": "The plot's area that FAR and coverage are read against. With drawn sites, their area.",
-      "step": "develop", "group": "Development", "essential": "all",
+      "step": "develop", "group": "Development", "essential": "all", "empty_text": "not set",
       "slider": { "low": 100, "high": 100000, "step": 10 }
     },
     "allocation": {
