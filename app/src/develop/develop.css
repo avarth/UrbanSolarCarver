@@ -20,7 +20,6 @@
   border-radius: var(--radius-large);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 12%, transparent);
 }
-.develop-panel-title { margin: 0 0 var(--space-unit); font-size: var(--text-body); font-weight: 600; }
 .develop-note { margin: var(--space-unit) 0; font-size: var(--text-secondary); color: var(--colour-muted); }
 
 .develop-massing-settings, .develop-storeys { margin: calc(var(--space-unit) * 2) 0; border-top: 1px solid var(--colour-line); padding-top: var(--space-unit); }
@@ -38,16 +37,33 @@
   font-size: var(--text-secondary); line-height: 1.5;
 }
 .develop-verdict-short { border-left-color: var(--colour-error); background: color-mix(in srgb, var(--colour-error) 10%, transparent); }
-.develop-outside { display: flex; gap: var(--space-unit); align-items: flex-start; margin: var(--space-unit) 0; font-size: var(--text-secondary); line-height: 1.5; }
-.develop-outside-swatch {
-  flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 2px;
-  background: color-mix(in srgb, var(--colour-error) 55%, transparent); border: 1px solid var(--colour-error);
-}
+/* The key of the view: one line per layer drawn, its swatch in the layer's colour. */
+.develop-key { margin: var(--space-unit) 0; padding: 0; list-style: none; }
+.develop-key li { display: flex; gap: var(--space-unit); align-items: flex-start; margin: calc(var(--space-unit) * 0.75) 0;
+  font-size: var(--text-secondary); line-height: 1.45; }
+.develop-key-swatch { flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 2px; border: 1px solid; }
+.develop-key-form .develop-key-swatch { background: var(--colour-storey-high); border-color: var(--colour-storey-high); }
+.develop-key-room .develop-key-swatch { background: color-mix(in srgb, var(--colour-ready) 30%, transparent); border-color: var(--colour-ready); }
+.develop-key-outside .develop-key-swatch { background: color-mix(in srgb, var(--colour-error) 55%, transparent); border-color: var(--colour-error); }
 .develop-notes { margin: var(--space-unit) 0; padding: 0; list-style: none; }
 .develop-notes li { margin: calc(var(--space-unit) / 2) 0; font-size: var(--text-secondary); color: var(--colour-muted); line-height: 1.45; }
 
 .setting-slider-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: var(--text-secondary); color: var(--colour-muted); }
 .setting-segmented { align-self: flex-start; }
+
+/* Height or spread: five silhouettes from a tower to a low block. */
+.shape-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.shape-step {
+  display: flex; justify-content: center; padding: 4px 0; cursor: pointer; color: var(--colour-muted);
+  background: var(--colour-panel); border: 1px solid var(--colour-line); border-radius: var(--radius-small, 4px);
+}
+.shape-step:hover:not(:disabled) { border-color: var(--colour-accent); color: var(--colour-accent); }
+.shape-step[aria-pressed="true"] { background: var(--colour-accent-soft); border-color: var(--colour-accent); color: var(--colour-accent); }
+.shape-step:disabled { cursor: default; opacity: 0.5; }
+.shape-step-body { fill: currentColor; }
+.shape-step-ground { stroke: currentColor; stroke-width: 1; opacity: 0.6; }
+.plot-area-control { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 0.75); }
+.plot-area-footprint { margin: 0; }
 
 /* Three tiles in a 340 px panel: the numbers a size smaller, the unit kept on their line. */
 .develop-results .number-tiles-three { gap: var(--space-unit); }

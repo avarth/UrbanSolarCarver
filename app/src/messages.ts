@@ -789,10 +789,6 @@ export const messages = {
   developEnvelopeMore: (extra: string) => `The envelope holds ${extra} more than FAR permits.`,
   developFormReaches: (reached: string, target: string, short: string | null) =>
     `This form reaches ${reached} of the ${target} FAR permits${short === null ? "." : `: ${short} short.`}`,
-  developOutside: (floorArea: string, storeys: number, height: string, outside: string, share: string) =>
-    `To reach FAR, a form of ${floorArea} in ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high: ${outside} of it (${share} %) lies outside the carved envelope, in red.`,
-  developThisFormNote: (footprint: string, share: string | null, storeys: number, height: string) =>
-    `This form: ${footprint} footprint${share === null ? "" : ` (${share} % of the plot)`}, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
   developCoverageNote: (cap: string) => `Coverage permits up to ${cap} of footprint.`,
   developEnvelopeFilled: (footprint: string, storeys: number, module: string) =>
     `The envelope filled: ${footprint} footprint, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, at a ${module} m module.`,
@@ -803,6 +799,21 @@ export const messages = {
   developMassingSettings: "Building massing settings",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
   developPlotAreaFromSites: (area: string) => `Plot area: ${area}, from the drawn sites`,
+  plotAreaFootprint: "Max volume footprint",
+  plotAreaTyped: "Another value",
+  plotAreaFootprintIs: (area: string) => `${area}, the maximum volume's footprint.`,
+  plotAreaFootprintAfterBuild: "The maximum volume's footprint, measured when the massing is built.",
+  shapeStepNames: ["Tallest: the smallest footprint", "Tall", "Between", "Low", "Lowest: the widest footprint coverage allows"],
+  developKey: {
+    form: (floorArea: string, footprint: string, share: string | null, storeys: number, height: string) =>
+      `This form: ${floorArea} on ${footprint}${share === null ? "" : ` (${share} % of the plot)`}, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
+    room: (floorArea: string) => `Room left in the envelope: ${floorArea} of floor this form does not use.`,
+    outside: (outside: string, share: string, floorArea: string, storeys: number, height: string) =>
+      `Cut by the envelope: ${outside} (${share} %) of the form FAR asks, ${floorArea} in ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
+    beyondMaxVolume: (floorArea: string, target: string) =>
+      `Even without the carving, these rules fit only ${floorArea} of the ${target} FAR permits in the maximum volume.`,
+  },
+  developKeyLabel: "What the view shows",
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",
@@ -983,7 +994,8 @@ export const messages = {
     sky_dome: "Sky dome",
     envelope: "Carved envelope",
     building_massing: "Building massing",
-    massing_outside: "Outside the envelope",
+    massing_room: "Room left in the envelope",
+    massing_outside: "Cut by the envelope",
     study_values: "Study values",
     inspect_surfaces: "Surface orientation",
     sun_study: "Sun path of the year",

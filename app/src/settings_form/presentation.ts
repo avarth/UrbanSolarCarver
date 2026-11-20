@@ -10,7 +10,7 @@ import presentationFile from "./setting_presentation.json";
  */
 export type StepName = "settings" | "carving" | "envelope_and_massing" | "develop" | "export";
 export type WidgetName = "analysis_period" | "threshold" | "tilted_plane_angles" | "sun_steps_per_hour" | "mesh_format" | "balance_temperature"
-  | "segmented";
+  | "segmented" | "shape_steps" | "plot_area";
 
 /**
  * The slider of a ranged setting (R2 4.1), in the engine's units: the range people normally use, inside the engine's limits

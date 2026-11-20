@@ -216,15 +216,15 @@
     },
     "plot_area": {
       "label": "Plot area", "unit": "m²",
-      "help": "The plot's area that FAR and coverage are read against. With drawn sites, their area.",
-      "step": "develop", "group": "Rules", "essential": "all", "empty_text": "not set",
+      "help": "The area FAR and coverage are read against: the maximum volume's footprint, or another value you type. With drawn sites, their area.",
+      "step": "develop", "group": "Rules", "essential": "all", "widget": "plot_area",
       "slider": { "low": 100, "high": 100000, "step": 10 }
     },
     "allocation": {
-      "label": "Allocation", "unit": "vertical to spread",
-      "help": "Vertical: a small footprint of tall stacks. Spread: the widest footprint allowed, lower.",
-      "step": "develop", "group": "Form", "essential": "all",
-      "slider_ends": ["Vertical", "Spread"], "slider": { "low": 0, "high": 1, "step": 0.05 }
+      "label": "Height or spread", "unit": "choice",
+      "help": "How the floor area FAR permits is laid out. At the left, a small footprint of tall stacks; at the right, the widest footprint coverage allows, lower; the steps between share the difference.",
+      "step": "develop", "group": "Form", "essential": "all", "widget": "shape_steps",
+      "slider_ends": ["Tall and compact", "Low and spread"], "slider": { "low": 0, "high": 1, "step": 0.05 }
     },
     "keep_side": {
       "label": "Keep", "unit": "choice",

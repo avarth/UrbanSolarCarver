@@ -420,19 +420,22 @@ The ground aid button cycles through three states: off, a ground grid with a sca
 
 ## Develop
 
-The switch **Carve | Develop | Simulate | Inspect** in the header opens Develop, which turns the carved envelope into building forms under the rules of a plot: a floor area ratio (FAR), a plot coverage and a height limit. It is for exploring how the permitted floor area can be arranged in the envelope, and whether the envelope holds more or less than the rules permit; not a permit check. A panel at the top left of the 3D view holds:
+The switch **Carve | Develop | Simulate | Inspect** in the header opens Develop, which turns the carved envelope into building forms under the rules of a plot: a floor area ratio (FAR), a plot coverage and a height limit. It is for exploring how the permitted floor area can be arranged in the envelope, and whether the envelope holds more or less than the rules permit; not a permit check. A panel at the top left of the 3D view holds, without headings:
 
-- **Rules**: **Floor area ratio (FAR)**, **Plot coverage** (in percent) and **Height limit**, each empty for no limit; **Plot area**, the area FAR and coverage are read against (with drawn sites it is their area, said and not asked: "Plot area: 600 m², from the drawn sites").
-- **Form**: **Allocation**, a slider from **Vertical** (a small footprint of tall stacks) to **Spread** (the widest footprint allowed, lower); **Keep**, a switch of **Frontage** and **Interior**, which decides which modules go first where stacks are equal (Frontage keeps the street edge, Interior the core).
+- the rules: **Floor area ratio (FAR)**, **Plot coverage** (in percent) and **Height limit**, each empty for no limit; **Plot area**, the area FAR and coverage are read against: a switch of **Max volume footprint** (the default; the panel says the area once a massing has measured it) and **Another value**, which opens a field that starts from the footprint. With drawn sites the plot area is their area, said and not asked: "Plot area: 600 m², from the drawn sites".
+- the form: **Height or spread**, five buttons drawn as silhouettes, from **Tall and compact** (the smallest footprint of tall stacks that holds FAR) to **Low and spread** (the widest footprint coverage allows); **Keep**, a switch of **Frontage** and **Interior**, which decides which modules go first where stacks are equal (Frontage keeps the street edge, Interior the core).
 - **Building massing settings**, folded: the ground floor and upper floor heights, the grid module (10 m in a new project: modules of 8 to 12 m read as rooms and flats), the permitted volume exceedance and whether floors rest on the floors below.
 - **Build massing**, which stays in view while the panel scrolls, then the massing built:
   - three tiles: **FAR permits** (FAR × plot area), **Envelope holds** (the envelope filled at this module, under the height limit) and **This form** (the floor area of the plates built);
   - a line that says how much of FAR this form reaches, how much it is short (the line turns red when more than one module's floor area is missing), how much more the envelope holds when it does, and the limit that binds (FAR, coverage, the height limit or the envelope): "This form reaches 63 336 of the 93 104 m² FAR permits: 29 768 m² short. Limited by coverage.";
-  - when FAR asks more than the envelope holds, the form FAR asks in the site under the same rules, and how much of it lies outside the carved envelope: "To reach FAR, a form of 93 052 m² in 15 storeys, 47 m high: 37 984 m² of it (41 %) lies outside the carved envelope, in red." The view draws that part in red, see-through (the layer **Outside the envelope**);
-  - short notes: this form's footprint, share of the plot, storeys and height; the coverage cap; the envelope's full fill; with a typed plot area, the maximum volume's footprint; with a terrain, that the figures are approximate on sloped ground;
+  - the key of the view, one line per layer with its swatch and numbers:
+    - **This form** (blue): its floor area, footprint and share of the plot, storeys and height;
+    - **Room left in the envelope** (green, see-through): the floor area of the envelope's modules this form does not use, where more could stand if the rules allowed it;
+    - **Cut by the envelope** (red, see-through), when FAR asks more than the envelope holds: the part of the form FAR asks in the site, under the same rules, that lies outside the carved envelope: "Cut by the envelope: 57 222 m² (50 %) of the form FAR asks, 113 354 m² in 16 storeys, 50 m high." When even the maximum volume cannot hold what FAR permits, the line adds how much it fits;
+  - short notes: the coverage cap; the envelope's full fill; with a typed plot area, the maximum volume's footprint; with a terrain, that the figures are approximate on sloped ground;
   - the table of storeys, folded, and the downloads of the massing (its mesh and its data).
 
-Without FAR and coverage the massing fills the envelope, as before. [Floor-plate massing](massing.md#trimming-to-far-and-coverage) describes how it is trimmed. The view shows the massing in the envelope, the maximum volume as a ghost; Simulate's **Massing** geometry measures the massing last built.
+Without FAR and coverage the massing fills the envelope, as before. [Floor-plate massing](massing.md#trimming-to-far-and-coverage) describes how it is trimmed. The view shows the massing with the room left in green and the part cut by the envelope in red; the maximum volume and the carved envelope are in the layer list, off. Simulate's **Massing** geometry measures the massing last built.
 
 ## Simulate
 

@@ -23,8 +23,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
   a height limit, from vertical to spread, keeping the frontage or the interior, inside the carved envelope, and says what the
   rules permit, what the envelope holds and which limit binds. The plot area comes from drawn sites or is typed.
 - **FAR beyond the envelope**: when FAR asks more than the carved envelope holds, Develop shows the form FAR asks in the site
-  under the same rules, draws its part outside the envelope in red and says its floor area, storeys, height and how much of it
-  lies outside (the massing writes it to `outside.obj` and `plates.json`).
+  under the same rules, draws its part cut by the envelope in red and says its floor area, storeys, height and how much of it
+  lies outside (the massing writes it to `outside.obj` and `plates.json`). The room the envelope leaves around the form is drawn
+  in green (`room.obj`), and the panel's key gives the numbers of all three.
+- **Plot area**: without a typed value, FAR and coverage are read against the maximum volume's footprint; Develop offers a
+  switch to type another value.
 
 ### Changed
 

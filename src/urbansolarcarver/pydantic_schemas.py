@@ -475,10 +475,10 @@ class UserConfig(BaseModel):
     )
     # Develop (design/develop-workspace.md): the massing trimmed to the rules of a plot
     floor_area_ratio: Optional[float] = Field(
-        None, gt=0.0, description="Massing: floor area ratio (floor area / plot area); empty: no limit. Needs plot_area")
+        None, gt=0.0, description="Massing: floor area ratio (floor area / plot area); empty: no limit")
     site_coverage: Optional[float] = Field(
         None, gt=0.0, le=1.0,
-        description="Massing: largest share (0-1] of the plot the building's footprint may cover; empty: no limit. Needs plot_area")
+        description="Massing: largest share (0-1] of the plot the building's footprint may cover; empty: no limit")
     height_limit: Optional[float] = Field(
         None, gt=0.0, description="Massing: no floor's top above this height over the maximum volume's lowest point (m); empty: none")
     allocation: float = Field(
@@ -488,8 +488,9 @@ class UserConfig(BaseModel):
         "frontage",
         description="Massing: among equal stacks, 'frontage' removes those deepest behind their facade first, 'interior' those nearest it")
     plot_area: Optional[float] = Field(
-        None, gt=0.0, validate_default=True,
-        description="Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against")
+        None, gt=0.0,
+        description="Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against; empty: the maximum "
+                    "volume's footprint")
 
     # thresholding & classification
     threshold: Annotated[Optional[ThresholdSpec], BeforeValidator(_normalize_threshold)] = Field(
@@ -614,13 +615,6 @@ class UserConfig(BaseModel):
             "surface faces (taking north_deg into account)."
         ),
     )
-
-    @field_validator('plot_area')
-    @classmethod
-    def _plot_area_for_the_rules(cls, value, info):
-        if value is None and (info.data.get("floor_area_ratio") is not None or info.data.get("site_coverage") is not None):
-            raise ValueError("plot_area is needed with floor_area_ratio or site_coverage")
-        return value
 
     @field_validator('mode')
     def _validate_mode(cls, v: str) -> str:

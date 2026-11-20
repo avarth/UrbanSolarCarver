@@ -1,11 +1,12 @@
-// The Develop workspace (design/develop-workspace.md): a panel over the 3D view. Its settings come as Rules (FAR, coverage, height
-// limit, plot area), Form (allocation, keep side) and the building massing's, folded; then Build massing and the massing built: three
-// tiles (what FAR permits, what the envelope holds, what this form reaches), the verdict, the form FAR asks beyond the envelope with
-// its part outside (drawn in red by the massing_outside layer), short notes, the table of storeys (folded) and the downloads. With
-// drawn sites the plot area is their area, said and not asked.
+// The Develop workspace (design/develop-workspace.md): a panel over the 3D view. Its settings without headings: the rules (FAR,
+// coverage, height limit, plot area: the maximum volume's footprint or a typed value), the form (height or spread in five steps,
+// keep side) and the building massing's, folded; then Build massing and the massing built: three tiles (what FAR permits, what the
+// envelope holds, what this form reaches), the verdict, the key of the view with its numbers (this form, the room the envelope
+// leaves, what the envelope cuts from the form FAR asks), short notes, the table of storeys (folded) and the downloads. With drawn
+// sites the plot area is their area, said and not asked.
 import type { ReactNode } from "react";
 import { messages } from "../messages";
-import type { FormState } from "../settings_form/form_state";
+import { shownValue, type FormState } from "../settings_form/form_state";
 import { settingsForStep } from "../settings_form/presentation";
 import { SettingGroup } from "../settings_form/SettingGroup";
 import { StoreyTable, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
@@ -40,16 +41,18 @@ export interface DevelopViewProps {
 export function DevelopView(props: DevelopViewProps) {
   const { form, platesFile, sitesPlotArea } = props;
   const groups = settingsForStep("develop", form.mode, [], (name) => !(sitesPlotArea !== null && name === "plot_area"));
-  const groupView = (title: string) => groups.filter((group) => group.title === title).map((group) => (
-    <SettingGroup key={group.title} group={group} form={form} onChange={props.onChange} disabled={props.disabledReason !== null} />
-  ));
   const development = platesFile?.development;
+  const fieldExtras = { plot_area: { footprintArea: development?.max_volume_footprint_m2 ?? null } };
+  const groupView = (title: string) => groups.filter((group) => group.title === title).map((group) => (
+    <SettingGroup key={group.title} group={group} form={form} onChange={props.onChange} disabled={props.disabledReason !== null}
+                  fieldExtras={fieldExtras} untitled foldless={title === MASSING_GROUP} />
+  ));
+  const typedPlotArea = sitesPlotArea === null && typeof shownValue(form, "plot_area") === "number";
   const report = platesFile === null || development === undefined ? null
-    : developReport(development, { reached: platesFile.total_floor_area_m2, typedPlotArea: sitesPlotArea === null, terrain: props.terrain });
+    : developReport(development, { reached: platesFile.total_floor_area_m2, typedPlotArea, terrain: props.terrain });
   return (
     <div className="develop-view" data-covers-view-left>
       <section className="develop-panel" aria-label={messages.developTitle}>
-        <h2 className="develop-panel-title">{messages.developTitle}</h2>
         {props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}
         {groups.filter((group) => group.title !== MASSING_GROUP).map((group) => groupView(group.title))}
         {sitesPlotArea !== null && <p className="develop-note">{messages.developPlotAreaFromSites(formatNumber(sitesPlotArea, messages.units.squareMetres))}</p>}
@@ -69,9 +72,13 @@ export function DevelopView(props: DevelopViewProps) {
                 {report.verdict !== null && (
                   <p className={report.verdict.short ? "develop-verdict develop-verdict-short" : "develop-verdict"}>{report.verdict.text}</p>
                 )}
-                {report.outside !== null && (
-                  <p className="develop-outside"><span className="develop-outside-swatch" aria-hidden="true" />{report.outside}</p>
-                )}
+                <ul className="develop-key" aria-label={messages.developKeyLabel}>
+                  {report.key.map((line) => (
+                    <li key={line.kind} className={`develop-key-${line.kind}`}>
+                      <span className="develop-key-swatch" aria-hidden="true" />{line.text}
+                    </li>
+                  ))}
+                </ul>
                 <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>
               </>
             )}

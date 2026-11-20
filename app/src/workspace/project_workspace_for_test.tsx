@@ -82,6 +82,8 @@ export class FakeService {
   platesFile: unknown = null;
   /** The massing's outside.obj is on disk (the part of the form FAR asks outside the envelope); 404 otherwise. */
   outsideOnDisk = false;
+  /** The massing's room.obj is on disk (the envelope's modules the form leaves unused); 404 otherwise. */
+  roomOnDisk = false;
   /** The massing's plates.obj is on disk (a run wrote it), whether or not its stage is recorded. */
   massingOnDisk = false;
   /** The contents of input files by path (for example "/inputs/test_surfaces/surfaces.obj"); one triangle for any other. */
@@ -347,6 +349,7 @@ export class FakeService {
     if (path === "/run/files/massing/plates.obj" && this.massingOnDisk) return new Response(TRIANGLE_OBJ);
     if (path === "/run/files/massing/plates.json" && this.platesFile !== null) return json(this.platesFile);
     if (path === "/run/files/massing/outside.obj" && this.outsideOnDisk) return new Response(TRIANGLE_OBJ);
+    if (path === "/run/files/massing/room.obj" && this.roomOnDisk) return new Response(TRIANGLE_OBJ);
     return json<ErrorDetailReply>({ detail: "Not found" }, 404);
   };
 

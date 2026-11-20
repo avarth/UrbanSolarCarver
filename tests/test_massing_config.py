@@ -40,10 +40,10 @@ def test_stacking_accepts_free_only_besides_supported():
         user_config(**dict(BASE, plate_stacking="stacked"))
 
 
-def test_far_or_coverage_without_plot_area_is_refused():
+def test_far_or_coverage_without_plot_area_is_accepted():
+    # The massing reads them against the maximum volume's footprint (test_massing_stage).
     for setting in ({"floor_area_ratio": 2.0}, {"site_coverage": 0.5}):
-        with pytest.raises(ValueError, match="plot_area"):
-            user_config(**dict(BASE, **setting))
+        assert user_config(**dict(BASE, **setting)).plot_area is None
     assert user_config(**dict(BASE, floor_area_ratio=2.0, plot_area=500.0)).plot_area == 500.0
 
 

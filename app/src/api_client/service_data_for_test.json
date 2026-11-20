@@ -450,7 +450,7 @@
           }
         ],
         "default": null,
-        "description": "Massing: floor area ratio (floor area / plot area); empty: no limit. Needs plot_area",
+        "description": "Massing: floor area ratio (floor area / plot area); empty: no limit",
         "title": "Floor Area Ratio"
       },
       "site_coverage": {
@@ -465,7 +465,7 @@
           }
         ],
         "default": null,
-        "description": "Massing: largest share (0-1] of the plot the building's footprint may cover; empty: no limit. Needs plot_area",
+        "description": "Massing: largest share (0-1] of the plot the building's footprint may cover; empty: no limit",
         "title": "Site Coverage"
       },
       "height_limit": {
@@ -511,7 +511,7 @@
           }
         ],
         "default": null,
-        "description": "Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against",
+        "description": "Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against; empty: the maximum volume's footprint",
         "title": "Plot Area"
       },
       "threshold": {

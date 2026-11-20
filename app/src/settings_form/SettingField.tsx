@@ -16,6 +16,7 @@ import { AnalysisPeriod, type AnalysisPeriodField } from "./widgets/AnalysisPeri
 import { BalanceTemperatureSlider } from "./widgets/BalanceTemperatureSlider";
 import { MeshFormat } from "./widgets/MeshFormat";
 import { NumberInput, type ControlProps, type NumberRange } from "./widgets/NumberInput";
+import { ShapeSteps } from "./widgets/ShapeSteps";
 import { RangeSlider, spokenValue, type AutomaticValue } from "./widgets/RangeSlider";
 import { SunStepsPerHour } from "./widgets/SunStepsPerHour";
 import { ThresholdRule, type ThresholdSpec } from "./widgets/ThresholdRule";
@@ -33,6 +34,8 @@ export interface SettingFieldExtras {
   hemisphere?: Hemisphere;
   /** The field is greyed out whatever its group says (a setting whose inputs the project has no files for); its notes say why. */
   disabled?: boolean;
+  /** The maximum volume's footprint (m2) the plot area stands for when none is typed (Develop); null until a massing is built. */
+  footprintArea?: number | null;
 }
 
 export interface SettingFieldProps {
@@ -180,6 +183,9 @@ export function WarningIcon() {
   );
 }
 
+/** The plot area a switch to typing starts from before a massing has measured the maximum volume's footprint (m2). */
+const PLOT_AREA_TO_TYPE_FROM = 1000;
+
 export function SettingField({ view, form, onChange, disabled: groupDisabled = false, extras }: SettingFieldProps) {
   const disabled = groupDisabled || extras?.disabled === true;
   const inputId = useId();
@@ -199,7 +205,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
   const changeTo = (value: unknown) => onChange({ [view.name]: fromDisplayValue(view.name, value, voxelSize) });
   // Controls made of several inputs are labelled as a group; the others are the target of their label.
   const isGroupOfInputs = view.widget === "analysis_period" || view.widget === "tilted_plane_angles" || view.widget === "mesh_format"
-    || view.widget === "balance_temperature";
+    || view.widget === "balance_temperature" || view.widget === "shape_steps" || view.widget === "plot_area";
   // Without harm counted the balance strip has one handle, the temperature below which sun counts, and is named and explained as that.
   const harmCounted = shownValue(form, "include_harm") === true;
   const isOneEndOfBalance = view.widget === "balance_temperature" && !harmCounted;
@@ -229,6 +235,36 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
     case "mesh_format":
       controlElement = <MeshFormat {...control} value={shown as string | null} onFormat={changeTo} />;
       break;
+    case "shape_steps":
+      controlElement = <ShapeSteps {...control} value={typeof shown === "number" ? shown : null} ends={view.sliderEnds} onValue={changeTo} />;
+      break;
+    case "plot_area": {
+      // Develop's plot area: the maximum volume's footprint (no value) or another value, typed; switching to typing starts from
+      // the footprint when a massing has measured it.
+      const typed = typeof shown === "number";
+      const footprint = extras?.footprintArea ?? null;
+      controlElement = (
+        <div className="plot-area-control">
+          <div className="segmented-switch setting-segmented" role="group" aria-labelledby={labelId}>
+            <button type="button" aria-pressed={!typed} disabled={disabled} onClick={() => typed && changeTo(null)}>{messages.plotAreaFootprint}</button>
+            <button type="button" aria-pressed={typed} disabled={disabled}
+                    onClick={() => !typed && changeTo(Math.round(footprint ?? PLOT_AREA_TO_TYPE_FROM))}>{messages.plotAreaTyped}</button>
+          </div>
+          {typed ? (
+            <div className="setting-control">
+              <NumberInput id={inputId} ariaLabelledBy={labelId} value={shown as number} mayBeEmpty={false} invalid={control.invalid}
+                           describedBy={control.describedBy} disabled={disabled} {...rangeOf(property)} onValue={changeTo} onRefused={setRefusedInput} />
+              {unit && <span className="setting-unit">{unit}</span>}
+            </div>
+          ) : (
+            <p className="setting-note plot-area-footprint">
+              {footprint === null ? messages.plotAreaFootprintAfterBuild : messages.plotAreaFootprintIs(formatNumber(footprint, messages.units.squareMetres))}
+            </p>
+          )}
+        </div>
+      );
+      break;
+    }
     case "balance_temperature": {
       const [, deadBandName] = BALANCE_TEMPERATURE_FIELDS;
       const deadBand = shownValue(form, deadBandName);

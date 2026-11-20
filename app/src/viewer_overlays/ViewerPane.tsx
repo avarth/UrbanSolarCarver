@@ -22,7 +22,7 @@ import { colourToken, keptScoreRange } from "../viewer/colour_scales";
 import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
 import {
-  buildingMassingLayer, massingOutsideLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelsLayer, maxVolumeLayer,
+  buildingMassingLayer, massingOutsideLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelsLayer, maxVolumeLayer,
   skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, volumeOutline, type InspectLayerFile, type MaxVolumeAppearance,
   type VolumeOutline,
 } from "../viewer/layers";
@@ -132,6 +132,8 @@ export interface ViewerResults {
   massing: THREE.BufferGeometry | null;
   /** The part of the form FAR asks that lies outside the envelope (Develop); null or absent when there is none. */
   massingOutside?: THREE.BufferGeometry | null;
+  /** The modules of the envelope the form leaves unused (Develop); null or absent when there are none. */
+  massingRoom?: THREE.BufferGeometry | null;
   /** Which criterion removed each voxel; null with fewer than two criteria on, or until every one has run. */
   carvedByCriterion: CarvedByCriterion | null;
 }
@@ -241,7 +243,7 @@ const NO_LAYERS: readonly LayerName[] = [];
 const EMPTY_OUTLINE: VolumeOutline = { segments: new Float32Array(0), outwardNormals: new Float32Array(0) };
 const NO_CRITERIA: readonly CriterionSwatch[] = [];
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
-  "massing_outside"];
+  "massing_room", "massing_outside"];
 const WEBGL_CONTEXT = "webgl2";     // what three.js's WebGLRenderer asks the canvas for
 
 /**
@@ -280,6 +282,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   useChangedDuringRender(shownByDefault.join(","), () => setVisibleByChoice({}));
   const { scorePoints, carving, skyDome, skippedSurfaces, envelope, massing, carvedByCriterion } = results;
   const massingOutside = results.massingOutside ?? null;
+  const massingRoom = results.massingRoom ?? null;
   const origin = useKeyedValue(localOrigin, localOrigin.join(","));
 
   useEffect(() => {
@@ -361,6 +364,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const envelopeObject = useMemo(() => scene && envelope && envelopeLayer(envelope.clone()), [scene, envelope]);
   const massingObject = useMemo(() => scene && massing && buildingMassingLayer(massing.clone()), [scene, massing]);
   const massingOutsideObject = useMemo(() => scene && massingOutside && massingOutsideLayer(massingOutside.clone()), [scene, massingOutside]);
+  const massingRoomObject = useMemo(() => scene && massingRoom && massingRoomLayer(massingRoom.clone()), [scene, massingRoom]);
 
   // The study's patches are placed once per set of values and made into a layer once per set of patches; the colours are painted
   // then, and again in place for a new column shown, target or range.
@@ -405,6 +409,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     layer("sky_dome", skyDome !== null && hemisphere !== null, skyDomeObject),
     layer("envelope", envelope !== null, envelopeObject),
     layer("building_massing", massing !== null, massingObject),
+    layer("massing_room", massingRoom !== null, massingRoomObject),
     layer("massing_outside", massingOutside !== null, massingOutsideObject),
     layer("study_values", studyDrawn, studyObject),
     layer("inspect_surfaces", inspectFiles !== null, inspectObject),

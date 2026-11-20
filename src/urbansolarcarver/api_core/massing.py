@@ -282,7 +282,7 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
     *relabel* gives the floors of a (F, B) mask of bays."""
     n_bays = len(bay_area)
     kept = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
-    plot = settings.plot_area
+    plot = footprint_area if settings.plot_area is None else settings.plot_area      # no plot area: the maximum volume's footprint
     target = None if settings.floor_area_ratio is None else settings.floor_area_ratio * plot
     cap = None if settings.site_coverage is None else settings.site_coverage * plot
     capacity = float((kept * bay_area).sum())
@@ -481,6 +481,20 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             "binding": site_development["binding"],
         }
 
+    # The room the envelope leaves: the full fill's modules this form does not use (room.obj), where more could be built.
+    room_meshes = []
+    development["room_floor_area_m2"] = 0.0
+    if development["floor_area_target"] is not None or development["footprint_cap"] is not None:
+        full_kept = np.array([f.kept_bays for f in full_fill], dtype=bool).reshape(len(full_fill), len(bay_area))
+        reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), len(bay_area))
+        room_floors = mg.floors_of_mask(full_fill, full_kept & ~reached, cells_ij, bay, occ.shape[:2])
+        for n, floor in enumerate(room_floors):
+            for p, poly in polygons_of(floor):
+                prism = mg.prism_mesh(poly, floor.zb, floor.zt)
+                prism.apply_translation([origin[0], origin[1], 0.0])
+                room_meshes.append((f"room_floor_{n}_plate_{p}_{len(room_meshes)}", prism))
+                development["room_floor_area_m2"] += float(poly.area)
+
     plates, meshes, floor_areas = [], [], []
     for n, floor in enumerate(floors):
         area_this_floor, count_this_floor = 0.0, 0
@@ -514,6 +528,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     _write_plates_mesh(meshes, mesh_path, "obj")
     if outside_meshes:
         _write_plates_mesh(outside_meshes, out_path / "outside.obj", "obj")
+    if room_meshes:
+        _write_plates_mesh(room_meshes, out_path / "room.obj", "obj")
     export_mesh_path = out_path / f"plates.{settings.final_mesh_format}"
     if export_mesh_path != mesh_path:
         _write_plates_mesh(meshes, export_mesh_path, settings.final_mesh_format)

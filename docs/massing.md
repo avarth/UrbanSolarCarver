@@ -104,10 +104,10 @@ simulation input (one closed prism per floor and plate).
 | `min_plate_dimension` | 3.0 | Side of the square module and minimum plate width (m); "Grid module" in the browser UI |
 | `plate_tolerance` | 0.2 | Largest share of a module's volume on a floor outside the carved envelope; "Part of a module allowed outside the envelope" in the browser UI |
 | `plate_stacking` | supported | `supported`: build a module only on a built module; `free`: each floor on its own |
-| `floor_area_ratio` | empty | Floor area / plot area the massing is trimmed to; empty: no limit. Needs `plot_area` |
-| `site_coverage` | empty | Largest share (0 to 1) of the plot the footprint may cover; empty: no limit. Needs `plot_area` |
+| `floor_area_ratio` | empty | Floor area / plot area the massing is trimmed to; empty: no limit |
+| `site_coverage` | empty | Largest share (0 to 1) of the plot the footprint may cover; empty: no limit |
 | `height_limit` | empty | No floor's top above this height over the maximum volume's lowest point (m) |
-| `plot_area` | empty | The plot's area (m²) the floor area ratio and the coverage are read against |
+| `plot_area` | empty | The plot's area (m²) the floor area ratio and the coverage are read against; empty: the maximum volume's footprint |
 | `allocation` | 0.5 | From 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed) |
 | `keep_side` | frontage | Among equal stacks, `frontage` removes those deepest behind their facade first, `interior` those nearest it |
 
@@ -149,12 +149,15 @@ area outside the envelope and its share, and the limit that binds it. Without su
 footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
 limit that binds (`binding`): `envelope` when the full fill holds less than the target (`height_limit` when it would hold it
 without the height limit), `coverage` when the coverage cap keeps the floor area under the target, `far` when the target trims
-the form, null when nothing is set. `site_form` is described above.
+the form, null when nothing is set. `site_form` is described above. `room_floor_area_m2` is the drawn floor area of the full
+fill's modules the trimmed form does not use: the room the envelope leaves, written to `room.obj` when there is any (with a floor
+area ratio or a site coverage only).
 
 ## Outputs
 
 In `<out_dir>/massing/`:
 
+- `room.obj`: with a floor area ratio or a site coverage, the envelope's modules the trimmed form leaves unused;
 - `outside.obj`: when FAR asks more than the envelope holds, the part of the form FAR asks that lies outside the envelope
   (see [When the envelope holds less than FAR](#when-the-envelope-holds-less-than-far));
 - `plates.json`: one entry per plate (floor, z bottom and top, outline and

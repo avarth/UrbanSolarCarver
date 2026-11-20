@@ -121,7 +121,9 @@ const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
   massing: ["building_massing", "context", "terrain", "study_values"],
 };
 // The layers Develop shows by default: the building massing in the envelope, the maximum volume as a ghost, the surroundings.
-const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["max_volume", "context", "terrain", "envelope", "building_massing", "massing_outside"];
+// Develop draws the form, the room the envelope leaves (green) and what the envelope cuts from the form FAR asks (red); the
+// maximum volume and the envelope are in the layer list, off, as the three together already fill the envelope.
+const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["context", "terrain", "building_massing", "massing_room", "massing_outside"];
 // The layers Inspect shows by default, besides the orientation of the test surfaces: the other inputs, the maximum volume as a ghost.
 const LAYERS_SHOWN_IN_INSPECT: readonly LayerName[] = ["max_volume", "context", "terrain"];
 

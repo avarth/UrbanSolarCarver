@@ -465,7 +465,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
 
   // The 3D view follows the step: a part written by a run that then failed is not drawn, as its stage is not recorded.
   const viewerResults: RunResults = { ...results, envelope: envelopeBuilt ? results.envelope : null, massing: massingBuilt ? results.massing : null,
-                                      massingOutside: massingBuilt ? results.massingOutside : null };
+                                      massingOutside: massingBuilt ? results.massingOutside : null, massingRoom: massingBuilt ? results.massingRoom : null };
   const unreadableNotes = unreadableLayerNotes(viewerResults);
   const warningsOfStep: Partial<Record<StepName, number>> = {};
   if (record !== null && record.origin !== "simulate" && record.state.final !== null && record.state.issues.length > 0) {
@@ -481,6 +481,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     viewer: {
       results: { scorePoints: viewerResults.scorePoints, carving: criterionCarving, skyDome: viewerResults.skyDome, skippedSurfaces: viewerResults.skippedSurfaces,
                  envelope: viewerResults.envelope, massing: viewerResults.massing, massingOutside: viewerResults.massingOutside,
+                 massingRoom: viewerResults.massingRoom,
                  carvedByCriterion: viewerResults.carvedByCriterion },
       // The by-criterion layer follows every criterion that is on, not only the selected one: it is dimmed too when any of them is not current.
       dimmedLayers: [...new Set([...dimmedLayersOf(record, ownStages, stagesBeingFetched, context.criterionId),

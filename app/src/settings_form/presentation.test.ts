@@ -156,8 +156,7 @@ test("every setting shown in % is a share stored as 0 to 1 and converted for dis
   expect(fromDisplayValue("site_coverage", 60)).toBe(0.6);
 });
 
-test("an empty FAR, plot coverage, height limit or plot area reads no limit, not automatic", () => {
+test("an empty FAR, plot coverage or height limit reads no limit, not automatic", () => {
   for (const name of ["floor_area_ratio", "site_coverage", "height_limit"]) expect(settingView(name, "daylight").emptyText, name).toBe("no limit");
-  expect(settingView("plot_area", "daylight").emptyText).toBe("not set");
   expect(settingView("voxel_size", "daylight").emptyText).toBeUndefined();
 });

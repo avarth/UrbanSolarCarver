@@ -31,17 +31,27 @@ test("coverage can leave the form short of FAR while the envelope holds more: th
   expect(report.verdict?.short).toBe(true);
 });
 
-test("the form FAR asks beyond the envelope is said with what falls outside it", () => {
+const keyOf = (report: ReturnType<typeof developReport>) => report.key.map((line) => [line.kind, plain(line.text)]);
+
+test("the key of the view: this form, the room the envelope leaves, and what the envelope cuts from the form FAR asks", () => {
+  expect(keyOf(developReport(DEVELOPMENT, OPTIONS))).toEqual([["form", "This form: 7 400 m² on 1 500 m² (50 % of the plot), 6 storeys, 20 m high."]]);
   const site_form = { floor_area_m2: 7500, footprint_m2: 1500, storeys: 8, height_m: 26, outside_floor_area_m2: 1500, outside_share: 0.2, binding: "far" as const };
-  const report = developReport({ ...DEVELOPMENT, capacity_m2: 6000, binding: "envelope", site_form }, { ...OPTIONS, reached: 6000 });
-  expect(plain(report.outside)).toBe(
-    "To reach FAR, a form of 7 500 m² in 8 storeys, 26 m high: 1 500 m² of it (20 %) lies outside the carved envelope, in red.");
-  expect(developReport(DEVELOPMENT, OPTIONS).outside).toBeNull();
+  const report = developReport({ ...DEVELOPMENT, capacity_m2: 6000, binding: "envelope", site_form, room_floor_area_m2: 400 }, { ...OPTIONS, reached: 5600 });
+  expect(keyOf(report)).toEqual([
+    ["form", "This form: 5 600 m² on 1 500 m² (50 % of the plot), 6 storeys, 20 m high."],
+    ["room", "Room left in the envelope: 400 m² of floor this form does not use."],
+    ["outside", "Cut by the envelope: 1 500 m² (20 %) of the form FAR asks, 7 500 m² in 8 storeys, 26 m high."],
+  ]);
 });
 
-test("the notes give this form's footprint and height, the coverage cap and the envelope's full fill", () => {
+test("when even the maximum volume cannot hold what FAR permits, the key says so", () => {
+  const site_form = { floor_area_m2: 7000, footprint_m2: 1500, storeys: 8, height_m: 26, outside_floor_area_m2: 1000, outside_share: 1 / 7, binding: "envelope" as const };
+  const report = developReport({ ...DEVELOPMENT, capacity_m2: 6000, binding: "envelope", site_form }, { ...OPTIONS, reached: 6000 });
+  expect(plain(report.key.at(-1)!.text)).toContain("Even without the carving, these rules fit only 7 000 of the 7 500 m² FAR permits in the maximum volume.");
+});
+
+test("the notes give the coverage cap and the envelope's full fill", () => {
   expect(developReport(DEVELOPMENT, OPTIONS).notes.map(plain)).toEqual([
-    "This form: 1 500 m² footprint (50 % of the plot), 6 storeys, 20 m high.",
     "Coverage permits up to 1 800 m² of footprint.",
     "The envelope filled: 2 800 m² footprint, 9 storeys, at a 10 m module.",
   ]);
@@ -55,5 +65,5 @@ test("without FAR there is no FAR tile and no verdict but the limit; a typed plo
   expect(coverageOnly.notes).toContain("On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.");
   const nothing = developReport({ ...DEVELOPMENT, floor_area_target: null, footprint_cap: null, plot_area: null, binding: null }, OPTIONS);
   expect(nothing.verdict).toBeNull();
-  expect(plain(nothing.notes[0])).toBe("This form: 1 500 m² footprint, 6 storeys, 20 m high.");
+  expect(plain(nothing.key[0].text)).toBe("This form: 7 400 m² on 1 500 m², 6 storeys, 20 m high.");
 });

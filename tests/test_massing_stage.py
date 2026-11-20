@@ -460,6 +460,7 @@ def test_far_above_capacity_keeps_the_full_fill_and_names_the_envelope(tmp_path)
     dev = _plates(res)["development"]
     assert dev["binding"] == "envelope" and dev["capacity_m2"] < dev["floor_area_target"]
     assert res.total_floor_area == pytest.approx(6 * 360.0, rel=1e-6)
+    assert dev["room_floor_area_m2"] == 0.0 and not (res.plates_path.parent / "room.obj").exists()    # the envelope is filled
 
 
 def test_height_limit_drops_upper_floors(tmp_path):
@@ -519,6 +520,24 @@ def test_far_beyond_the_envelope_gives_the_form_it_asks_and_what_falls_outside(t
     assert outside.is_file()
     mesh = trimesh.load(outside, force="mesh", process=False)
     assert mesh.bounds[1][2] > 10.0                                         # above the kept lower half
+
+
+def test_without_a_plot_area_far_reads_the_maximum_volumes_footprint(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["plot_area"] == pytest.approx(360.0) == pytest.approx(dev["max_volume_footprint_m2"])
+    assert dev["floor_area_target"] == pytest.approx(720.0)
+
+
+def test_the_room_the_envelope_leaves_is_drawn_and_counted(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["room_floor_area_m2"] == pytest.approx(dev["capacity_m2"] - res.total_floor_area, abs=1.0)
+    assert (res.plates_path.parent / "room.obj").is_file()
 
 
 def test_a_form_the_envelope_holds_has_no_site_form(tmp_path):
