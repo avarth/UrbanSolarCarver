@@ -1001,7 +1001,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     @router.get("/projects/{name}/inspect/test_surfaces/{file_name}/facing-into-mass",
                 responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file."}, 422: _ERROR_RESPONSES[422]})
     def inspect_facing_into_mass(name: str, file_name: str) -> FacingIntoMassReply:
-        """The surfaces of a test surface file that face into the context or the maximum volume (facing_into_mass.py), worked out
+        """The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
         only when Inspect asks, on the user's press; allowed while a run is active."""
         return facing_into_mass.check_test_surface_file(folder_in_use.store, name, file_name)
 

@@ -36,9 +36,10 @@ not change the voxels either.
 - Model each surface as a flat face, facing the side where the sun and sky should be read. A surface that is not flat, or has no
   area, is left out of a run; Inspect says how many and draws them in red.
 - Normals often come out the wrong way in an export. Inspect shows the back of a surface in orange, and lets you flip surfaces
-  without going back to the modelling program. **Find surfaces facing into a mass** finds the surfaces that face into the context
-  or the maximum volume, which a run cannot trust ([Inspect](../inspect.md#surfaces-facing-into-a-mass)).
-- A surface inside a mass, or one standing free, is fine: Inspect does not flag it.
+  without going back to the modelling program. **Find surfaces facing into the context** finds the surfaces that lie on the
+  context and face into it, which a run cannot trust ([Inspect](../inspect.md#surfaces-facing-into-the-context)).
+- A surface inside a mass, one standing free, one facing the maximum volume and one facing up (ground under a building, a
+  courtyard floor) are fine: Inspect does not flag them.
 
 ## Context and terrain
 

@@ -1425,7 +1425,7 @@ export interface paths {
         };
         /**
          * Inspect Facing Into Mass
-         * @description The surfaces of a test surface file that face into the context or the maximum volume (facing_into_mass.py), worked out
+         * @description The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
          *     only when Inspect asks, on the user's press; allowed while a run is active.
          */
         get: operations["inspect_facing_into_mass"];
@@ -1977,8 +1977,8 @@ export interface components {
         };
         /**
          * FacingIntoMassReply
-         * @description The surfaces of a test surface file that face into the context or the maximum volume (facing_into_mass.py), worked out
-         *     only when the user asks for it.
+         * @description The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out only when the user asks
+         *     for it.
          */
         FacingIntoMassReply: {
             /** File Name */
@@ -1992,7 +1992,7 @@ export interface components {
             /** Area M2 */
             area_m2: number;
             /** Masses */
-            masses: ("context" | "max_volume")[];
+            masses: "context"[];
         };
         /**
          * FieldErrorReply

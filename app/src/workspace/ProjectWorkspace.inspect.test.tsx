@@ -479,8 +479,8 @@ test("while Inspect reads the files the first time, the Geometries panel says so
   expect(fileRow("facades.obj")).not.toBeNull();
 });
 
-/** What the service finds for *fileName*: *surfaces* face into *masses* (both by default). */
-const facing = (fileName: string, surfaces: number[], masses: ("context" | "max_volume")[] = ["context", "max_volume"], surfaceCount = 2) => ({
+/** What the service finds for *fileName*: *surfaces* face into the context (*masses*: none in a project without a context). */
+const facing = (fileName: string, surfaces: number[], masses: "context"[] = ["context"], surfaceCount = 2) => ({
   file_name: fileName, version: `${fileName}@1`, surface_count: surfaceCount, surfaces, area_m2: surfaces.length, masses,
 });
 const facingLine = () => plain(filesPanel().querySelector(".inspect-facing"));
@@ -493,27 +493,27 @@ test("a test surface file's summary checks for surfaces facing into a mass only 
   service.facingAnswersWhen = new Promise((resolve) => { answer = resolve; });
   await selectFile("facades.obj");
   expect(service.facingRequests).toEqual([]);                     // nothing runs until the button is pressed
-  await clickAndSettle(button("Find surfaces facing into a mass"));
+  await clickAndSettle(button("Find surfaces facing into the context"));
   expect(service.facingRequests).toEqual(["facades.obj"]);
   expect(facingLine()).toBe("Checking…");
   await act(async () => answer());
   await settle();
-  expect(facingLine()).toBe("1 of 5 surfaces faces into the context or the maximum volume: its points are always shaded, so a run cannot trust it.");
-  expect(hasButton("Find surfaces facing into a mass")).toBe(false);
+  expect(facingLine()).toBe("1 of 5 surfaces faces into the context: its points are always shaded, so a run cannot trust it.");
+  expect(hasButton("Find surfaces facing into the context")).toBe(false);
   const leftOut = FakeViewerScene.latest!.layers.get("inspect_surfaces")!.getObjectByName("left-out") as THREE.Mesh;
   expect(Array.from(leftOut.geometry.index!.array)).toEqual([6, 7, 8]);   // triangle 2 is surface 1
 });
 
 test("the sentence says when no surface faces into a mass, and when there is nothing to face into", async () => {
   const service = await openInspect();
-  service.facingReplies = { "facades.obj": facing("facades.obj", [], ["max_volume"]), "box.obj": facing("box.obj", [], [], 1) };
+  service.facingReplies = { "facades.obj": facing("facades.obj", []), "box.obj": facing("box.obj", [], [], 1) };
   await selectFile("facades.obj");
-  await clickAndSettle(button("Find surfaces facing into a mass"));
-  expect(facingLine()).toBe("No surface faces into the maximum volume.");
+  await clickAndSettle(button("Find surfaces facing into the context"));
+  expect(facingLine()).toBe("No surface faces into the context.");
   expect(hasButton("Stage turns for these")).toBe(false);
   await selectFile("box.obj");
-  await clickAndSettle(button("Find surfaces facing into a mass"));
-  expect(facingLine()).toBe("There is no context or maximum volume to face into.");
+  await clickAndSettle(button("Find surfaces facing into the context"));
+  expect(facingLine()).toBe("There is no context to face into.");
 });
 
 test("Stage turns for these adds the flagged surfaces to the staged turns and keeps those already staged", async () => {
@@ -522,17 +522,33 @@ test("Stage turns for these adds the flagged surfaces to the staged turns and ke
   await selectFile("facades.obj");
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);                                 // surface 1 staged by hand
-  await clickAndSettle(button("Find surfaces facing into a mass"));
+  await clickAndSettle(button("Find surfaces facing into the context"));
   await clickAndSettle(button("Stage turns for these"));
   expect(turnedLine("facades.obj")).toBe("2 surfaces turned, not saved");
   expect(drawnIndex("facades.obj")).toEqual([0, 2, 1, 3, 5, 4, 6, 8, 7]);
+});
+
+test("surfaces staged to turn are no longer drawn as facing into the context, and once all are staged the row says so", async () => {
+  const service = await openInspect();
+  service.facingReplies = { "facades.obj": facing("facades.obj", [0, 1]) };
+  await selectFile("facades.obj");
+  await clickAndSettle(button("Find surfaces facing into the context"));
+  const leftOut = () => FakeViewerScene.latest!.layers.get("inspect_surfaces")!.getObjectByName("left-out") as THREE.Mesh | undefined;
+  expect(Array.from(leftOut()!.geometry.index!.array)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  await clickAndSettle(button("Flip mode"));
+  clickTriangle("facades.obj", 2);                                 // surface 1 staged by hand
+  expect(Array.from(leftOut()!.geometry.index!.array)).toEqual([0, 1, 2, 3, 4, 5]);
+  await clickAndSettle(button("Stage turns for these"));
+  expect(leftOut()).toBeUndefined();
+  expect(facingLine()).toBe("Turns for the 2 surfaces facing into the context are staged, not saved.");
+  expect(hasButton("Stage turns for these")).toBe(false);
 });
 
 test("a picked set gets the sentence but no button to stage turns", async () => {
   const service = await openInspect(undefined, [...FILES, summary("test_surfaces", "picked_1.ply", { surface_count: 1, made_in_app: "picked" })]);
   service.facingReplies = { "picked_1.ply": facing("picked_1.ply", [0], ["context"], 1) };
   await selectFile("picked_1.ply");
-  await clickAndSettle(button("Find surfaces facing into a mass"));
+  await clickAndSettle(button("Find surfaces facing into the context"));
   expect(facingLine()).toBe("1 of 1 surfaces faces into the context: its points are always shaded, so a run cannot trust it.");
   expect(hasButton("Stage turns for these")).toBe(false);
 });
@@ -541,10 +557,10 @@ test("the result goes when the inspection is read again after a save, and the bu
   const service = await openInspect();
   service.facingReplies = { "facades.obj": facing("facades.obj", [1]) };
   await selectFile("facades.obj");
-  await clickAndSettle(button("Find surfaces facing into a mass"));
+  await clickAndSettle(button("Find surfaces facing into the context"));
   await clickAndSettle(button("Stage turns for these"));
   await clickAndSettle(button("Save"));
   expect(service.turnRequests).toHaveLength(1);
   expect(facingLine()).toBeNull();
-  expect(hasButton("Find surfaces facing into a mass")).toBe(true);
+  expect(hasButton("Find surfaces facing into the context")).toBe(true);
 });

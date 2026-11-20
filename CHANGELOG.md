@@ -14,8 +14,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Surfaces facing into a mass**: in Inspect, a button finds the test surfaces of a file that face into the context or the
-  maximum volume (their points are always shaded), draws them and stages their turns. It runs only when pressed.
+- **Surfaces facing into the context**: in Inspect, a button finds the test surfaces of a file that lie on the context and face
+  into it (their points are always shaded), draws them and stages their turns. It runs only when pressed.
 - **Preparing geometry**: a docs page on what a file should look like before it is imported.
 
 ### Changed

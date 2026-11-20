@@ -275,14 +275,14 @@ class InspectedFile(BaseModel):
 
 
 class FacingIntoMassReply(BaseModel):
-    """The surfaces of a test surface file that face into the context or the maximum volume (facing_into_mass.py), worked out
-    only when the user asks for it."""
+    """The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out only when the user asks
+    for it."""
     file_name: str
     version: str                        # the InspectedFile.version of the file checked
     surface_count: int
     surfaces: list[int]                 # the surface numbers flagged, ascending
     area_m2: float                      # their area
-    masses: list[Literal["context", "max_volume"]]      # the masses tested, in that order; empty when the project has neither
+    masses: list[Literal["context"]]    # the masses tested: the context, or none in a project without one
 
 
 class TurnSurfacesRequest(BaseModel):

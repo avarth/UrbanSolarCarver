@@ -77,14 +77,18 @@ function FacingCheck({ file, inspection }: { file: InspectedFile; inspection: In
       </div>
     );
   }
-  const context = found.masses.includes("context"), maxVolume = found.masses.includes("max_volume");
+  // A surface staged to turn (or being written turned) no longer faces into the context as the view draws it.
+  const turned = inspection.drawnTurned.get(name);
+  const unstaged = found.surfaces.filter((surface) => !turned?.has(surface));
+  const allStaged = found.surfaces.length > 0 && unstaged.length === 0;
   const sentence = found.masses.length === 0 ? messages.inspectNothingToFaceInto
-    : found.surfaces.length === 0 ? messages.inspectNoFacing(context, maxVolume)
-    : messages.inspectFacing(found.surfaces.length, found.surface_count, context, maxVolume);
+    : found.surfaces.length === 0 ? messages.inspectNoFacing
+    : allStaged ? messages.inspectFacingStaged(found.surfaces.length)
+    : messages.inspectFacing(found.surfaces.length, found.surface_count);
   return (
     <>
-      <p className={found.surfaces.length > 0 ? "inspect-facing inspect-left-out" : "inspect-facing"}>{sentence}</p>
-      {found.surfaces.length > 0 && file.flippable && (
+      <p className={unstaged.length > 0 ? "inspect-facing inspect-left-out" : "inspect-facing"}>{sentence}</p>
+      {unstaged.length > 0 && file.flippable && (
         <div className="inspect-file-actions">
           <button type="button" className="secondary-button" onClick={() => inspection.stageFacing(name)}>{messages.inspectStageFacing}</button>
         </div>

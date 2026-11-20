@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import trimesh
 
-from local_web_test_support import box_bytes, build_client, create_project
+from local_web_test_support import box_bytes, build_client, create_project, upload, upload_test_surfaces
 from urbansolarcarver.local_web_service import inspection
 from urbansolarcarver.local_web_service.facing_into_mass import check_test_surface_file, surfaces_facing_into
 from urbansolarcarver.local_web_service.projects import ProjectStore
@@ -70,6 +70,12 @@ def test_a_surface_is_flagged_only_when_more_than_half_its_area_faces_in():
     assert _flagged(two_triangles(3.0, 1.0), [MASS]) == [True]
 
 
+def test_a_surface_facing_up_is_never_flagged():
+    # ground under a building, or a courtyard floor: turned over, it would face down, which never helps
+    ground_facing_up = _roof(0.0, facing_up=True)
+    assert _flagged(ground_facing_up, [MASS]) == [False]
+
+
 def test_no_mass_flags_nothing():
     assert _flagged(_roof(10.03, facing_up=False), []) == [False]
 
@@ -79,7 +85,7 @@ def _ply(mesh: trimesh.Trimesh) -> bytes:
 
 
 def _roofs_file():
-    """A roof facing down on the maximum volume's top (4 m2) and a roof facing up far away (1 m2): two surfaces."""
+    """A roof facing down on the top of a context box at the origin (4 m2) and a roof facing up far away (1 m2): two surfaces."""
     far = _roof(3.0, facing_up=True, x0=60.0, size=1.0)
     return _ply(trimesh.util.concatenate([_roof(10.03, facing_up=False), far]))
 
@@ -92,18 +98,19 @@ def store(tmp_path):
 
 
 def test_the_check_of_a_file_names_its_flagged_surfaces_and_the_masses_tested(store):
-    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    store.add_input("p", "context", "town.ply", box_bytes([40, 0, 5]))
+    store.add_input("p", "max_volume", "volume.ply", box_bytes([40, 0, 5]))
+    store.add_input("p", "context", "town.ply", box_bytes([0, 0, 5]))
     store.add_criterion_test_surface("p", "1", "roofs.ply", _roofs_file())
     reply = check_test_surface_file(store, "p", "roofs.ply")
     assert reply.file_name == "roofs.ply" and reply.surface_count == 2
     assert len(reply.surfaces) == 1 and reply.area_m2 == pytest.approx(4.0)
-    assert reply.masses == ["context", "max_volume"]
+    assert reply.masses == ["context"]
     inspected = next(f for f in inspection.project_inspection(store, "p").files if f.file_name == "roofs.ply")
     assert reply.version == inspected.version
 
 
-def test_without_context_and_maximum_volume_nothing_is_tested(store):
+def test_without_a_context_nothing_is_tested(store):
+    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))      # the roof faces down on its top: not a mass
     store.add_criterion_test_surface("p", "1", "roofs.ply", _roofs_file())
     reply = check_test_surface_file(store, "p", "roofs.ply")
     assert reply.masses == [] and reply.surfaces == []
@@ -116,10 +123,30 @@ def test_a_new_context_gives_a_new_result(store):
     assert check_test_surface_file(store, "p", "roofs.ply").surfaces == []
     store.add_input("p", "context", "tower.ply", box_bytes([50, 0, 10], extents=(10, 10, 20)))
     reply = check_test_surface_file(store, "p", "roofs.ply")
-    assert reply.surfaces == [0] and reply.masses == ["context", "max_volume"]
+    assert reply.surfaces == [0] and reply.masses == ["context"]
+
+
+def test_a_neighbours_facade_facing_the_maximum_volume_is_not_flagged(store):
+    # the maximum volume is what a run carves, not an obstruction: a window on the plot line facing it is the usual case
+    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    store.add_input("p", "context", "town.ply", box_bytes([40, 0, 5]))          # the neighbour itself is not in the context
+    window = _quad([(5.02, -1, 2), (5.02, -1, 4), (5.02, 1, 4), (5.02, 1, 2)])          # on the neighbour's face, facing -x
+    store.add_criterion_test_surface("p", "1", "windows.ply", _ply(window))
+    assert check_test_surface_file(store, "p", "windows.ply").surfaces == []
+
+
+def test_a_courtyard_floor_inside_the_maximum_volume_is_not_flagged(store):
+    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    store.add_input("p", "context", "town.ply", box_bytes([40, 0, 5]))
+    store.add_criterion_test_surface("p", "1", "courtyard.ply", _ply(_roof(0.0, facing_up=True)))
+    assert check_test_surface_file(store, "p", "courtyard.ply").surfaces == []
 
 
 def test_the_route_answers_the_check_and_404_for_an_unknown_file(tmp_path):
     client, _ = build_client(tmp_path / "projects")
     create_project(client)
     assert client.get("/api/projects/p/inspect/test_surfaces/none.ply/facing-into-mass").status_code == 404
+    assert upload(client, "p", "context", ("town.ply", box_bytes([0, 0, 5]))).status_code == 200
+    assert upload_test_surfaces(client, "p", ("roofs.ply", _roofs_file())).status_code == 200
+    reply = client.get("/api/projects/p/inspect/test_surfaces/roofs.ply/facing-into-mass")
+    assert reply.status_code == 200 and len(reply.json()["surfaces"]) == 1 and reply.json()["masses"] == ["context"]

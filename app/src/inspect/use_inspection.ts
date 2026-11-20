@@ -396,7 +396,8 @@ export function useInspectView(inspection: InspectionHook, givenOrigin: Point3, 
   const selectedName = selected === null ? null : selected.role === TEST_SURFACES_ROLE ? selected.file_name : "";
   const files = useMemo((): InspectLayerFile[] => local.map((file) => ({
     ...file, turned: inspection.drawnTurned.get(file.fileName) ?? new Set<number>(), selected: selectedName === null || file.fileName === selectedName,
-    facingIntoMass: new Set(inspection.facing.get(file.fileName)?.surfaces ?? []),
+    // Drawn red while not staged to turn: a staged surface is drawn turned, facing out of the context.
+    facingIntoMass: new Set((inspection.facing.get(file.fileName)?.surfaces ?? []).filter((surface) => !inspection.drawnTurned.get(file.fileName)?.has(surface))),
   })), [local, inspection.drawnTurned, selectedName, inspection.facing]);
   const bounds = selected?.bounds;
   // The view frames the box only for a new request: a file selected by a click on the view (no request) leaves the camera where it is.
