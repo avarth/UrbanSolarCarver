@@ -195,6 +195,41 @@
       "help": "On: a module is built only on a module below. Off: each storey is decided on its own.",
       "step": "envelope_and_massing", "group": "Building massing", "essential": false
     },
+    "floor_area_ratio": {
+      "label": "Floor area ratio (FAR)", "unit": "ratio",
+      "help": "Floor area divided by the plot area. The massing is trimmed to it. Empty: no limit.",
+      "step": "envelope_and_massing", "group": "Building massing", "essential": false,
+      "slider": { "low": 0.1, "high": 10, "step": 0.1 }
+    },
+    "site_coverage": {
+      "label": "Plot coverage", "unit": "%",
+      "help": "The largest share of the plot the building's footprint may cover. Empty: no limit.",
+      "step": "envelope_and_massing", "group": "Building massing", "essential": false,
+      "slider": { "low": 0.05, "high": 1, "step": 0.01 }
+    },
+    "height_limit": {
+      "label": "Height limit", "unit": "m",
+      "help": "No storey's top above this height over the lowest point of the maximum volume. Empty: none.",
+      "step": "envelope_and_massing", "group": "Building massing", "essential": false,
+      "slider": { "low": 3, "high": 200, "step": 1 }
+    },
+    "plot_area": {
+      "label": "Plot area", "unit": "m²",
+      "help": "The plot's area that FAR and coverage are read against. With drawn sites, their area.",
+      "step": "envelope_and_massing", "group": "Building massing", "essential": false,
+      "slider": { "low": 100, "high": 100000, "step": 10 }
+    },
+    "allocation": {
+      "label": "Allocation", "unit": "vertical to spread",
+      "help": "Vertical: a small footprint of tall stacks. Spread: the widest footprint allowed, lower.",
+      "step": "envelope_and_massing", "group": "Building massing", "essential": false,
+      "slider": { "low": 0, "high": 1, "step": 0.05 }
+    },
+    "keep_side": {
+      "label": "Keep", "unit": "choice",
+      "help": "Where stacks tie: Frontage keeps the street edge, Interior keeps the core.",
+      "step": "envelope_and_massing", "group": "Building massing", "essential": false
+    },
     "final_mesh_format": {
       "label": "Mesh file format", "unit": "choice",
       "help": "File type of the envelope and the massing. Changing it rebuilds them. OBJ keeps one part per floor plate.",

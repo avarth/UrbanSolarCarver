@@ -46,7 +46,7 @@ ADD_SOURCE_FILE = {"context": "Add context", "terrain": "Add a terrain"}
 ADD_WEATHER_FILE = "Add a weather file"
 # A study on the envelope or the massing waits until Carve has built it.
 BUILD_ENVELOPE = "Build the envelope in Carve"
-BUILD_MASSING = "Build the massing in Carve"
+BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
 # A study that traces the base volume waits for a base height (design/base-height.md).
 SET_BASE_HEIGHT = "Set a base height in Settings"

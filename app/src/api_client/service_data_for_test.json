@@ -439,6 +439,81 @@
         "title": "Plate Stacking",
         "type": "string"
       },
+      "floor_area_ratio": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0.0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Massing: floor area ratio (floor area / plot area); empty: no limit. Needs plot_area",
+        "title": "Floor Area Ratio"
+      },
+      "site_coverage": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Massing: largest share (0-1] of the plot the building's footprint may cover; empty: no limit. Needs plot_area",
+        "title": "Site Coverage"
+      },
+      "height_limit": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0.0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Massing: no floor's top above this height over the maximum volume's lowest point (m); empty: none",
+        "title": "Height Limit"
+      },
+      "allocation": {
+        "default": 0.5,
+        "description": "Massing: from 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed)",
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "title": "Allocation",
+        "type": "number"
+      },
+      "keep_side": {
+        "default": "frontage",
+        "description": "Massing: among equal stacks, 'frontage' removes those deepest behind their facade first, 'interior' those nearest it",
+        "enum": [
+          "frontage",
+          "interior"
+        ],
+        "title": "Keep Side",
+        "type": "string"
+      },
+      "plot_area": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0.0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against",
+        "title": "Plot Area"
+      },
       "threshold": {
         "anyOf": [
           {

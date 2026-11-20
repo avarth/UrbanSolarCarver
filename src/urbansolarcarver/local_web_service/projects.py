@@ -60,6 +60,7 @@ MESH_ROLES = (*REQUIRED_MESH_ROLES, test_surfaces.ROLE, *OPTIONAL_MESH_ROLES)
 WEATHER_ROLE = "weather"
 MESH_EXTENSIONS = (".ply", ".obj", ".stl", ".glb", ".dxf")
 WEATHER_EXTENSION = ".epw"
+NEW_PROJECT_MODULE_M = 10.0
 WEATHER_FILE_NAME = "weather.epw"
 INPUTS_FOLDER = "inputs"
 # Where a removed input's stored file goes, one folder per role (inputs/removed/<role>/): removing a file takes it out of the
@@ -289,7 +290,9 @@ class ProjectStore:
         self.write_project_json(project_name, ProjectJson(name=project_name, created=created, example=example, mode_to_choose=mode_to_choose,
                                                           heights=HeightsJson.model_validate(NEW_PROJECT_HEIGHTS)))
         try:
-            self.write_config_from_values(project_name, {"mode": mode})
+            # A 10 m module: the user found 8 to 12 m floor modules read as rooms and flats (design/develop-workspace.md);
+            # the engine's default for the CLI and Python stays 3 m.
+            self.write_config_from_values(project_name, {"mode": mode, "min_plate_dimension": NEW_PROJECT_MODULE_M})
         except BaseException:
             shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
             raise
@@ -1051,6 +1054,9 @@ class ProjectStore:
             {key: value for key, value in lifted_from_config(stored_config).items() if key not in SETTINGS_LEFT_TO_THE_ENGINE}))[0]
 
     def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:
+        from .site_input import sites_plot_area, uses_sites
+        if uses_sites(project_json) and project_json.sites:
+            shared = {**shared, "plot_area": sites_plot_area(project_json)}     # drawn sites give the plot area
         document = chain_config_document({**shared, "device": self._device}, project_json.criteria, project_folder)
         return chain_config_text(document)
 

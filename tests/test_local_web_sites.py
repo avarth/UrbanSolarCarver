@@ -293,3 +293,13 @@ def test_overlaps_a_project_already_has_are_reported_and_kept_until_one_of_the_s
     reply = client.put("/api/projects/p/sites", json={"sites": holed_apart})
     assert reply.status_code == 200, reply.text
     assert reply.json()["overlaps"] == []
+
+
+def test_drawn_sites_give_the_plot_area_in_the_config(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    rectangle = {"name": "A", "points": _flat(0, 0, 20, 30), "height": 20}
+    holed = {"name": "B", "points": _flat(40, 0, 50, 10), "holes": [_flat(42, 2, 47, 7)], "height": 20}
+    assert client.put("/api/projects/p/sites", json={"sites": [rectangle, holed]}).status_code == 200
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
+    config = yaml.safe_load((projects_folder / "p" / "config.yaml").read_text(encoding="utf-8"))
+    assert config["plot_area"] == pytest.approx(675.0)
