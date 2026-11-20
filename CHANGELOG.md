@@ -17,9 +17,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Surfaces facing into the context**: in Inspect, a button finds the test surfaces of a file that lie on the context and face
   into it (their points are always shaded), draws them and stages their turns. It runs only when pressed.
 - **Preparing geometry**: a docs page on what a file should look like before it is imported.
+- **Develop workspace**: between Carve and Simulate, it trims the building massing to a floor area ratio, a plot coverage and
+  a height limit, from vertical to spread, keeping the frontage or the interior, inside the carved envelope, and says what the
+  rules permit, what the envelope holds and which limit binds. The plot area comes from drawn sites or is typed.
 
 ### Changed
 
+- **Massing moved to Develop**: Carve's third step builds the envelope only, and its pinned button is **Build envelope**; new
+  projects start with a 10 m grid module.
 - **Files USC cannot read**: an upload in a format such as Rhino, SketchUp, IFC, DWG, STEP or a GIS format is refused with
   a message that names the format and says what to export instead.
 
