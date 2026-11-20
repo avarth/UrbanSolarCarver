@@ -31,6 +31,18 @@ export interface Development {
   envelope_cut?: EnvelopeCut | null;
   /** The floor area this form could still take in the envelope within coverage and the height limit (room.obj draws it). */
   room_floor_area_m2?: number;
+  /** With rules per site, each site's figures (the totals above add them up); null or absent with one plot. */
+  sites?: DevelopmentOfSite[] | null;
+}
+
+export interface DevelopmentOfSite {
+  name: string;
+  plot_area: number;
+  floor_area_target: number | null;
+  footprint_cap: number | null;
+  floor_area_m2: number;
+  binding: Development["binding"];
+  envelope_cut: EnvelopeCut | null;
 }
 
 export interface DevelopFiguresOptions {
@@ -49,6 +61,8 @@ export interface DevelopReport {
   tiles: { label: string; value: string; unit: string }[];
   verdict: { text: string; short: boolean } | null;
   key: { kind: KeyKind; text: string }[];
+  /** One row per site with rules per site: what FAR permits it, what its form reaches, what the envelope cuts, its limit. */
+  sites: { name: string; permits: string; reached: string; cut: string; limit: string; short: boolean }[] | null;
   notes: string[];
 }
 
@@ -90,5 +104,13 @@ export function developReport(development: Development, options: DevelopFiguresO
     ...(options.typedPlotArea ? [messages.developMaxVolumeCovers(area(development.max_volume_footprint_m2))] : []),
     ...(options.terrain ? [messages.developSlopedGround] : []),
   ];
-  return { tiles, verdict, key, notes };
+  const sites = (development.sites ?? null)?.map((site) => ({
+    name: site.name,
+    permits: site.floor_area_target === null ? messages.developNoFar : formatNumber(site.floor_area_target),
+    reached: formatNumber(site.floor_area_m2),
+    cut: site.envelope_cut === null ? "" : formatNumber(site.envelope_cut.floor_area_m2),
+    limit: site.binding === null ? "" : messages.developLimitNames[site.binding],
+    short: site.floor_area_target !== null && site.floor_area_target - site.floor_area_m2 > module,
+  })) ?? null;
+  return { tiles, verdict, key, sites, notes };
 }

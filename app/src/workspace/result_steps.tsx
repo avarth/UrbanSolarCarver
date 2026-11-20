@@ -20,6 +20,7 @@ import { carvingUpdatedText, runActionOf } from "../criteria/criteria_state";
 import type { CriteriaOfResults } from "../criteria/use_workspace_criteria";
 import { EnvelopeAndMassingStep } from "../steps/EnvelopeAndMassingStep";
 import { DevelopView } from "../develop/DevelopView";
+import type { SiteOfDevelop } from "../develop/SiteRules";
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
 import { RunReportPanel } from "../steps/RunReportPanel";
@@ -188,8 +189,8 @@ interface ThresholdValue {
 
 export interface ResultSteps {
   content: Record<"envelope_and_massing" | "export", ReactNode>;
-  /** The Develop workspace's panel (DevelopView), given the drawn sites' plot area (null for a mesh maximum volume) and whether there is a terrain. */
-  develop: (options: { sitesPlotArea: number | null; terrain: boolean }) => ReactNode;
+  /** The Develop workspace's panel (DevelopView), given the drawn sites (null for a mesh maximum volume) and whether there is a terrain. */
+  develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
   carvingRule: ReactNode;
   /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
@@ -456,11 +457,11 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,
                                              stagesBeingRebuilt: stagesStillToFinish })
     .filter((file) => file.fileName.startsWith(`${project} massing`));
-  const develop = ({ sitesPlotArea, terrain }: { sitesPlotArea: number | null; terrain: boolean }) => (
+  const develop = ({ sites, terrain }: { sites: SiteOfDevelop[] | null; terrain: boolean }) => (
     <DevelopView form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
                  buildButton={buildButton(messages.buildMassing, MASSING_STAGES, "build_massing")}
                  platesFile={massingBuilt ? results.platesFile : null} outOfDate={stages.massing === "out_of_date"}
-                 downloads={massingDownloads} onDownload={download} sitesPlotArea={sitesPlotArea} terrain={terrain} />
+                 downloads={massingDownloads} onDownload={download} sites={sites} terrain={terrain} />
   );
 
   // The 3D view follows the step: a part written by a run that then failed is not drawn, as its stage is not recorded.

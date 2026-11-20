@@ -124,7 +124,9 @@ STEP_STAGES = {"settings": {*PreprocessingSettings.model_fields, *RunOptions.mod
 # the in-app charts, or left for milestone 2: never in the form. The sample spacing is the engine's (half the voxel size, which the
 # service leaves to it), the grid margin is hidden for now, and the ray length is the engine's (rays stop at the edge of the grid,
 # so its 3000 m default costs nothing). The Bliss constant, the detailed statistics and the fragment size keep their defaults: configuration files set them.
-NOT_IN_THE_FORM = {*SERVICE_OWNED_SETTINGS, "mode", "diagnostic_plots", "grid_step", "margin_frac", "ray_length", "bliss_k", "diagnostics", "min_face_count"}
+# rules_per_site and site_rules are drawn by the Develop panel itself (develop/SiteRules.tsx), not by the settings form
+NOT_IN_THE_FORM = {*SERVICE_OWNED_SETTINGS, "mode", "diagnostic_plots", "grid_step", "margin_frac", "ray_length", "bliss_k", "diagnostics", "min_face_count",
+                   "rules_per_site", "site_rules"}
 
 
 def presented_settings() -> dict:

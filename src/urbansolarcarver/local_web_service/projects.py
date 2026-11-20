@@ -72,7 +72,7 @@ JOINED_FOLDER = "inputs/joined"
 # Settings the service decides, whatever the browser sends: every file location (the service takes no path from the browser;
 # simulated_weights_path is set for an energy-weighted criterion, see criteria.engine_settings) and the compute device.
 SERVICE_OWNED_SETTINGS = ("max_volume_path", "test_surface_path", "context_path", "terrain_path", "epw_path", "out_dir", "device",
-                          "simulated_weights_path", "kept_volume_path")
+                          "simulated_weights_path", "kept_volume_path", "development_sites")
 # Settings the browser does not set, left to the engine's own value: the sample spacing on the test surfaces (half the voxel
 # size). One stored by an earlier version, or sent by an older page, is left out when the settings are read and written.
 SETTINGS_LEFT_TO_THE_ENGINE = ("grid_step",)
@@ -1057,10 +1057,11 @@ class ProjectStore:
     @staticmethod
     def _with_sites_plot_area(project_json: ProjectJson, settings: dict) -> dict:
         """*settings* with the drawn sites' area as the plot area while the maximum volume comes from them (Develop's FAR and
-        coverage are read against it): before a save is validated and in every config.yaml written."""
-        from .site_input import sites_plot_area, uses_sites
+        coverage are read against it), and their outlines for Develop's rules per site: before a save is validated and in every
+        config.yaml written."""
+        from .site_input import development_sites, sites_plot_area, uses_sites
         if uses_sites(project_json) and project_json.sites:
-            return {**settings, "plot_area": sites_plot_area(project_json)}
+            return {**settings, "plot_area": sites_plot_area(project_json), "development_sites": development_sites(project_json)}
         return settings
 
     def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:

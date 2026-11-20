@@ -28,6 +28,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
   and the panel's key gives the numbers.
 - **Plot area**: without a typed value, FAR and coverage are read against the maximum volume's footprint; Develop offers a
   switch to type another value.
+- **Rules per site**: with drawn sites, Develop applies FAR, coverage and height limit to all sites as one plot or to each site
+  on its own area, with its own values; the results add a row per site.
 
 ### Changed
 

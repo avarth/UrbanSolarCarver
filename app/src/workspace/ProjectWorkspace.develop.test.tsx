@@ -74,6 +74,54 @@ test("with drawn sites the plot area is their area, said and not asked", async (
   expect(text()).not.toContain("The maximum volume covers");
 });
 
+const TWO_SITES = [
+  { name: "Site 1", points: [[0, 0, 0], [20, 0, 0], [20, 30, 0], [0, 30, 0]], height: 20, base_height: null, holes: [], original: null },
+  { name: "Site 2", points: [[40, 0, 0], [50, 0, 0], [50, 10, 0], [40, 10, 0]], height: 20, base_height: null, holes: [], original: null },
+];
+const withTwoSites = (service: FakeService) => { service.siteSource = "sites"; service.sites = TWO_SITES; };
+const ruleSwitch = () => [...panel().querySelectorAll<HTMLButtonElement>(".develop-site-rules .setting-segmented button")];
+
+test("with drawn sites the rules apply to all sites as one plot until each site is chosen; then each site has its own row", async () => {
+  const service = await openDevelop(CARVED, withTwoSites, { floor_area_ratio: 2, site_coverage: 0.5 });
+  expect(ruleSwitch().map((button) => [button.textContent, button.getAttribute("aria-pressed")]))
+    .toEqual([["All sites as one plot", "true"], ["Each site", "false"]]);
+  expect(text()).toContain("Plot area: 700 m², from the drawn sites");
+  await act(async () => ruleSwitch()[1].click());
+  await waitForTheSave();
+  await settle();
+  // every site starts from the shared values, kept as its own
+  expect(service.savedValues.at(-1)).toMatchObject({
+    rules_per_site: true,
+    site_rules: { "Site 1": { floor_area_ratio: 2, site_coverage: 0.5, height_limit: null },
+                  "Site 2": { floor_area_ratio: 2, site_coverage: 0.5, height_limit: null } },
+  });
+  expect(panel().querySelector('[data-setting="floor_area_ratio"]')).toBeNull();          // the shared fields give way to the rows
+  const rows = [...panel().querySelectorAll(".develop-site-rules-table tbody tr")];
+  expect(rows.map((row) => row.querySelector("th")!.textContent!.replace(/\s/g, " "))).toEqual(["Site 1600 m²", "Site 2100 m²"]);
+  const coverage = rows[1].querySelectorAll<HTMLInputElement>("input")[1];
+  expect(coverage.value).toBe("50");
+  typeAndLeave(coverage, "80");
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)).toMatchObject({ site_rules: { "Site 2": { floor_area_ratio: 2, site_coverage: 0.8, height_limit: null } } });
+});
+
+test("with rules per site the results add a row per site: what FAR permits, what its form reaches, what the envelope cuts, the limit", async () => {
+  const sites = [
+    { name: "Site 1", plot_area: 600, floor_area_target: 1200, footprint_cap: null, floor_area_m2: 1190, binding: "far", envelope_cut: null },
+    { name: "Site 2", plot_area: 100, floor_area_target: 600, footprint_cap: null, floor_area_m2: 300, binding: "envelope",
+      envelope_cut: { floor_area_m2: 300, still_short_m2: 0 } },
+  ];
+  await openDevelop(BUILT, (service) => {
+    withTwoSites(service);
+    service.platesFile = { ...PLATES, development: { ...PLATES.development, sites } };
+  }, { rules_per_site: true });
+  const rows = [...panel().querySelectorAll(".develop-sites-table tbody tr")].map((row) =>
+    [...row.children].map((cell) => cell.textContent!.replace(/\s/g, " ")));
+  expect(rows).toEqual([["Site 1", "1 200", "1 190", "", "FAR"], ["Site 2", "600", "300", "300", "envelope"]]);
+  expect(panel().querySelectorAll(".develop-site-short")).toHaveLength(1);
+});
+
 test("the settings need no headings, the building massing is folded once; Keep is a two-way switch", async () => {
   const service = await openDevelop(CARVED);
   expect(panel().querySelectorAll(".setting-group-title")).toHaveLength(0);

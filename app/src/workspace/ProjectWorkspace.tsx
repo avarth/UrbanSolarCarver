@@ -970,7 +970,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const developing = props.mode === "develop";
   const developViewer = {
     overlayContent: resultSteps.develop({
-      sitesPlotArea: siteInput.source === "sites" ? siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) : null,
+      sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
       terrain: files.terrain.length > 0,
     }),
     dimmedLayers: [],

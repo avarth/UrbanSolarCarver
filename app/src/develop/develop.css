@@ -62,6 +62,20 @@
 .shape-step:disabled { cursor: default; opacity: 0.5; }
 .shape-step-body { fill: currentColor; }
 .shape-step-ground { stroke: currentColor; stroke-width: 1; opacity: 0.6; }
+/* Rules per site: each site's FAR, coverage and height limit in a row; the results per site in a table. */
+.develop-site-rules { margin-bottom: var(--space-unit); }
+.develop-site-rules-table, .develop-sites-table { width: 100%; border-collapse: collapse; font-size: var(--text-secondary); }
+.develop-site-rules-table th, .develop-site-rules-table td, .develop-sites-table th, .develop-sites-table td {
+  padding: 3px 4px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--colour-line); }
+.develop-site-rules-table thead th, .develop-sites-table thead th { color: var(--colour-muted); font-weight: 600; }
+.develop-site-rules-table input { width: 100%; min-width: 0; box-sizing: border-box; }
+.develop-site-rules-table td { width: 22%; }
+.develop-site-name { display: block; font-weight: 600; }
+.develop-site-area { display: block; color: var(--colour-muted); font-weight: 400; }
+.develop-sites-table { margin: var(--space-unit) 0; }
+.develop-sites-table td { font-variant-numeric: tabular-nums; }
+.develop-sites-table tbody th, .develop-site-name { white-space: nowrap; }
+.develop-site-short td:nth-child(3) { color: var(--colour-error); }
 .plot-area-control { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 0.75); }
 .plot-area-footprint { margin: 0; }
 

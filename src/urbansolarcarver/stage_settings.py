@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict
 
 from .mode_registry import MODES
 from .pydantic_schemas import (
-    _MODE_SPECIFIC_FIELDS, ThresholdSpec, UserConfig, resolve_grid_step, resolve_max_slope_deg, resolve_threshold,
+    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, ThresholdSpec, UserConfig, resolve_grid_step, resolve_max_slope_deg,
+    resolve_threshold,
 )
 
 PIPELINE_STAGES = ("preprocessing", "thresholding", "exporting", "massing")
@@ -204,6 +205,9 @@ class MassingSettings(_StageSettings):
     allocation: float = 0.5
     keep_side: str = "frontage"
     plot_area: float | None = None
+    rules_per_site: bool = False
+    site_rules: dict[str, SiteRules] | None = None
+    development_sites: list[DevelopmentSite] | None = None
 
     def effective_values(self) -> dict:
         return self.model_dump()

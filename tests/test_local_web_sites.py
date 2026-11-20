@@ -303,6 +303,24 @@ def test_drawn_sites_give_the_plot_area_in_the_config(client_with_inputs, projec
     assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
     config = yaml.safe_load((projects_folder / "p" / "config.yaml").read_text(encoding="utf-8"))
     assert config["plot_area"] == pytest.approx(675.0)
+    # and their outlines, for Develop's rules per site
+    assert [site["name"] for site in config["development_sites"]] == ["A", "B"]
+    assert config["development_sites"][1]["holes"] == [[point[:2] for point in _flat(42, 2, 47, 7)]]
+
+
+def test_rules_per_site_are_stored_with_the_shared_settings(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    assert client.put("/api/projects/p/sites", json={"sites": [{"name": "A", "points": _flat(0, 0, 20, 30), "height": 20}]}).status_code == 200
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
+    values = {"rules_per_site": True, "site_rules": {"A": {"floor_area_ratio": 3.0, "site_coverage": 0.4, "height_limit": None}}}
+    reply = client.put("/api/projects/p/shared-settings", json={"values": values})
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["settings"]["site_rules"]["A"]["floor_area_ratio"] == 3.0
+    assert "development_sites" not in reply.json()["settings"]           # the service writes it, the settings do not store it
+    config = yaml.safe_load((projects_folder / "p" / "config.yaml").read_text(encoding="utf-8"))
+    assert config["rules_per_site"] is True and config["site_rules"]["A"]["site_coverage"] == 0.4
+    bad = {"site_rules": {"A": {"site_coverage": 1.5}}}
+    assert client.put("/api/projects/p/shared-settings", json={"values": bad}).status_code == 422
 
 def test_a_sites_project_saved_without_a_plot_area_takes_a_far(client_with_inputs, projects_folder):
     # A project whose config.yaml was written before the drawn sites gave the plot area: FAR is checked against the sites' area.

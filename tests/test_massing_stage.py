@@ -575,3 +575,42 @@ def test_a_form_the_envelope_holds_has_no_cut(tmp_path):
     assert _plates(res)["development"]["envelope_cut"] is None
     assert not (res.plates_path.parent / "outside.obj").exists()
 
+
+def _massing_with(cfg_path, thr_dir, out, **settings):
+    """_massing with settings a command-line override cannot hold (lists and mappings), written into a copy of the config."""
+    import yaml
+    from urbansolarcarver import massing
+    from urbansolarcarver.load_config import load_config
+    config = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    path = cfg_path.with_name(f"config_{out.name}.yaml")
+    path.write_text(yaml.safe_dump({**config, **settings}), encoding="utf-8")
+    return massing(thr_dir, load_config(str(path)), out)
+
+
+TWO_SITES = [{"name": "West", "outline": [[-15, -6], [0, -6], [0, 6], [-15, 6]]},
+             {"name": "East", "outline": [[0, -6], [15, -6], [15, 6], [0, 6]]}]
+
+
+def test_rules_per_site_trim_each_site_to_its_own_far_on_its_own_area(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, floor_area_ratio=1.0, rules_per_site=True,
+                        development_sites=TWO_SITES, site_rules={"West": {"floor_area_ratio": 3.0}})
+    dev = _plates(res)["development"]
+    west, east = dev["sites"]
+    assert (west["name"], west["plot_area"], east["plot_area"]) == ("West", pytest.approx(180.0), pytest.approx(180.0))
+    assert west["floor_area_target"] == pytest.approx(540.0) and west["floor_area_m2"] == pytest.approx(540.0, abs=36.0)
+    assert east["floor_area_target"] == pytest.approx(180.0) and east["floor_area_m2"] == pytest.approx(180.0, abs=36.0)
+    assert east["footprint_cap"] is None                        # West's entry has no coverage; East takes the shared none
+    assert dev["floor_area_target"] == pytest.approx(720.0)
+    assert res.total_floor_area == pytest.approx(west["floor_area_m2"] + east["floor_area_m2"], abs=1.0)
+
+
+def test_a_sites_height_limit_leaves_its_own_upper_floors_empty(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
+                        site_rules={"West": {"height_limit": 8.0}, "East": {"floor_area_ratio": 6.0}})
+    west, east = _plates(res)["development"]["sites"]
+    assert west["storeys"] == 2 and west["height_m"] <= 8.0 + 1e-6
+    assert east["storeys"] == 6

@@ -12,8 +12,8 @@ import { SettingGroup } from "../settings_form/SettingGroup";
 import { StoreyTable, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
 import type { ExportDownload } from "../steps/ExportStep";
 import { NumberTile } from "../common/NumberTile";
-import { formatNumber } from "../format_numbers";
 import { developReport, type Development } from "./develop_figures";
+import { SiteRules, type SiteOfDevelop, type SiteRuleValues } from "./SiteRules";
 import "./develop.css";
 
 /** The setting group shown folded under its own heading (setting_presentation.json). */
@@ -33,29 +33,38 @@ export interface DevelopViewProps {
   /** The massing's downloads (its mesh and its data). */
   downloads: ExportDownload[];
   onDownload: (download: ExportDownload) => void;
-  /** The drawn sites' area while the maximum volume comes from them; null for a mesh maximum volume (the plot area is typed). */
-  sitesPlotArea: number | null;
+  /** The drawn sites while the maximum volume comes from them; null for a mesh maximum volume (the plot area is its own setting). */
+  sites: SiteOfDevelop[] | null;
   terrain: boolean;
 }
 
 export function DevelopView(props: DevelopViewProps) {
-  const { form, platesFile, sitesPlotArea } = props;
-  const groups = settingsForStep("develop", form.mode, [], (name) => !(sitesPlotArea !== null && name === "plot_area"));
+  const { form, platesFile, sites } = props;
+  const perSite = sites !== null && shownValue(form, "rules_per_site") === true;
+  // With drawn sites the plot area is theirs; with rules per site each site's FAR, coverage and height limit are in its row
+  const sharedRules = new Set(["floor_area_ratio", "site_coverage", "height_limit"]);
+  const groups = settingsForStep("develop", form.mode, [], (name) => !(sites !== null && name === "plot_area") && !(perSite && sharedRules.has(name)));
+  const numberOrNull = (name: string) => { const value = shownValue(form, name); return typeof value === "number" ? value : null; };
+  const shared: SiteRuleValues = { floor_area_ratio: numberOrNull("floor_area_ratio"), site_coverage: numberOrNull("site_coverage"),
+                                   height_limit: numberOrNull("height_limit") };
   const development = platesFile?.development;
   const fieldExtras = { plot_area: { footprintArea: development?.max_volume_footprint_m2 ?? null } };
   const groupView = (title: string) => groups.filter((group) => group.title === title).map((group) => (
     <SettingGroup key={group.title} group={group} form={form} onChange={props.onChange} disabled={props.disabledReason !== null}
                   fieldExtras={fieldExtras} untitled foldless={title === MASSING_GROUP} />
   ));
-  const typedPlotArea = sitesPlotArea === null && typeof shownValue(form, "plot_area") === "number";
+  const typedPlotArea = sites === null && typeof shownValue(form, "plot_area") === "number";
   const report = platesFile === null || development === undefined ? null
     : developReport(development, { reached: platesFile.total_floor_area_m2, typedPlotArea, terrain: props.terrain });
   return (
     <div className="develop-view" data-covers-view-left>
       <section className="develop-panel" aria-label={messages.developTitle}>
         {props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}
+        {sites !== null && (
+          <SiteRules sites={sites} perSite={perSite} shared={shared} disabled={props.disabledReason !== null} onChange={props.onChange}
+                     siteRules={(shownValue(form, "site_rules") as Record<string, Partial<SiteRuleValues>> | null) ?? null} />
+        )}
         {groups.filter((group) => group.title !== MASSING_GROUP).map((group) => groupView(group.title))}
-        {sitesPlotArea !== null && <p className="develop-note">{messages.developPlotAreaFromSites(formatNumber(sitesPlotArea, messages.units.squareMetres))}</p>}
         <details className="develop-massing-settings">
           <summary>{messages.developMassingSettings}</summary>
           {groupView(MASSING_GROUP)}
@@ -79,6 +88,20 @@ export function DevelopView(props: DevelopViewProps) {
                     </li>
                   ))}
                 </ul>
+                {report.sites !== null && (
+                  <table className="develop-sites-table" aria-label={messages.developSitesTable}>
+                    <thead>
+                      <tr>{messages.developSiteResultColumns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {report.sites.map((row) => (
+                        <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
+                          <th scope="row">{row.name}</th><td>{row.permits}</td><td>{row.reached}</td><td>{row.cut}</td><td>{row.limit}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
                 <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>
               </>
             )}

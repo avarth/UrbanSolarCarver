@@ -108,6 +108,9 @@ simulation input (one closed prism per floor and plate).
 | `site_coverage` | empty | Largest share (0 to 1) of the plot the footprint may cover; empty: no limit |
 | `height_limit` | empty | No floor's top above this height over the maximum volume's lowest point (m) |
 | `plot_area` | empty | The plot's area (m²) the floor area ratio and the coverage are read against; empty: the maximum volume's footprint |
+| `rules_per_site` | false | With drawn sites, each site is trimmed to its own rules on its own area; false: the sites are one plot |
+| `site_rules` | empty | Each site's `floor_area_ratio`, `site_coverage` and `height_limit` by site name, while `rules_per_site` is on; a site without an entry takes the shared ones |
+| `development_sites` | written | The drawn sites' outlines in plan, which the browser interface writes for `rules_per_site` |
 | `allocation` | 0.5 | From 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed) |
 | `keep_side` | frontage | Among equal stacks, `frontage` removes those deepest behind their facade first, `interior` those nearest it |
 
@@ -135,6 +138,17 @@ their drawn areas.
    removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
    stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
    area under the target.
+
+### Rules per site
+
+With drawn sites the rules apply to all sites as one plot by default: the targets are read against their added areas and the
+trimming takes stacks from any of them, so a site whose envelope is low can lose every module. With `rules_per_site`, each
+module group (bay) belongs to the site its columns' centre lies in (the nearest site when in none), and each site is trimmed,
+grown for its room and grown for its cut on its own, with its own floor area ratio, coverage and height limit (`site_rules`, or
+the shared ones for a site without an entry) read against its own area (its outline minus its holes). The floors stand on every
+level; a site's height limit leaves its own upper floors empty. `development.sites` gives each site's figures (name, plot area,
+targets, capacity, footprint, storeys, height, floor area reached, room, cut, binding limit); the block's own figures add them up,
+with a target or a cap only when every site has one. The height or spread and the keep side are shared.
 
 ### Room left and floors cut by the envelope
 

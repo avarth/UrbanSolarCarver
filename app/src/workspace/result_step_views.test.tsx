@@ -202,7 +202,7 @@ function envelopeAndMassingProps(overrides: Partial<EnvelopeAndMassingStepProps>
 function developProps(overrides: Partial<DevelopViewProps> = {}): DevelopViewProps {
   return {
     form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, buildButton: <button type="button">Build massing</button>,
-    platesFile: PLATES, outOfDate: false, downloads: [], onDownload: vi.fn(), sitesPlotArea: null, terrain: false, ...overrides,
+    platesFile: PLATES, outOfDate: false, downloads: [], onDownload: vi.fn(), sites: null, terrain: false, ...overrides,
   };
 }
 

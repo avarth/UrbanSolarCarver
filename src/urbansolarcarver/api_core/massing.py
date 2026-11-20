@@ -329,6 +329,48 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
     return floors, development
 
 
+# The figures of each site in development.sites (rules per site)
+_SITE_FIGURES = ("plot_area", "floor_area_target", "footprint_cap", "capacity_m2", "capacity_footprint_m2", "capacity_storeys",
+                 "footprint_m2", "storeys", "height_m",
+                 "binding", "floor_area_m2", "room_floor_area_m2", "envelope_cut")
+
+
+def _bays_by_site(sites, origin, xy, bay, n_bays):
+    """(B,) index of the drawn site each bay lies in (by its columns' centre; a bay in none goes to the nearest site), and each
+    site's plot area (its outline minus its holes, m2). *xy* are the columns' centres in local coordinates."""
+    shift = np.asarray(origin[:2], dtype=np.float64)
+    polygons = [shapely.Polygon(np.asarray(site.outline, dtype=np.float64)[:, :2] - shift,
+                                [np.asarray(hole, dtype=np.float64)[:, :2] - shift for hole in site.holes]) for site in sites]
+    counts = np.maximum(np.bincount(bay, minlength=n_bays), 1)
+    centres = np.stack([np.bincount(bay, weights=xy[:, k], minlength=n_bays) / counts for k in range(2)], axis=1)
+    points = shapely.points(centres)
+    distance = np.stack([shapely.distance(polygon, points) for polygon in polygons], axis=1)
+    return np.argmin(distance, axis=1), [float(polygon.area) for polygon in polygons]
+
+
+def _summed_development(per_site, settings, footprint_area, z0, floors, bay_area, reached):
+    """The development block of all sites from each site's figures (rules per site): areas and capacities added up, a target
+    or cap only when every site has one, the binding limit when every site names the same."""
+    def total(key):
+        values = [site[key] for site in per_site]
+        return None if any(value is None for value in values) else float(sum(values))
+    cuts = [site["envelope_cut"] for site in per_site if site["envelope_cut"] is not None]
+    bindings = {site["binding"] for site in per_site}
+    built = [f for f in floors if f.kept_bays.any()]
+    return {
+        "plot_area": total("plot_area"), "max_volume_footprint_m2": footprint_area,
+        "floor_area_target": total("floor_area_target"), "footprint_cap": total("footprint_cap"),
+        "capacity_m2": total("capacity_m2"), "capacity_footprint_m2": total("capacity_footprint_m2"),
+        "capacity_storeys": max(site["capacity_storeys"] for site in per_site),
+        "footprint_m2": float(bay_area[reached.any(axis=0)].sum()), "storeys": len(built),
+        "height_m": float(max(f.zt for f in built) - z0) if built else 0.0,
+        "module_m": settings.min_plate_dimension, "binding": bindings.pop() if len(bindings) == 1 else None,
+        "room_floor_area_m2": float(sum(site["room_floor_area_m2"] for site in per_site)),
+        "envelope_cut": None if not cuts else {"floor_area_m2": float(sum(c["floor_area_m2"] for c in cuts)),
+                                               "still_short_m2": float(sum(c["still_short_m2"] for c in cuts))},
+    }
+
+
 def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_area, bay_depth, keep_side, relabel, drawn_area):
     """The floors of *trimmed* brought to the floor area *target* as drawn (*drawn_area*): modules removed (the top of the
     tallest stack) while above it; then the modules trimming *removed* put back in the reverse order, in batches sized to what
@@ -450,18 +492,16 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         return sum(float(poly.area) for floor in some_floors for _p, poly in polygons_of(floor))
 
     bay_area, bay_depth = bay_columns * vs ** 2, _bay_depth(bay, faces.d, len(bay_face))
-    floors, development = _trimmed_to_the_rules(
-        floors, settings, bay_area=bay_area, bay_depth=bay_depth,
-        relabel=relabel_on(full_fill), drawn_area=drawn_area, uncapped=lambda: floors_on(all_levels), z0=z0,
-        footprint_area=float(footprint.area))
-
-    # What the rules leave around this form (design/develop-workspace.md): the room, the envelope's modules this form could still
-    # take within coverage and the height limit if FAR allowed it (room.obj); and the cut, the floors this form would need beyond
-    # the envelope to reach FAR, still within coverage, the height limit and the maximum volume (outside.obj).
-    target, cap = development["floor_area_target"], development["footprint_cap"]
     n_bays = len(bay_area)
-    reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
-    envelope_kept = np.array([f.kept_bays for f in full_fill], dtype=bool).reshape(len(full_fill), n_bays)
+
+    def mask_of(some_floors):
+        return np.array([f.kept_bays for f in some_floors], dtype=bool).reshape(len(some_floors), n_bays)
+
+    def site_fill_on(floor_levels):
+        """The full fill of the maximum volume (the site without the carving) on *floor_levels*."""
+        return mg.build_floors(cells_ij, bay, occ, occ, origin[2], vs, floor_levels,
+                               settings.plate_tolerance, settings.plate_stacking, settings.min_plate_dimension,
+                               counted_layers=counted_layers, column_share=column_share, ground=ground)
 
     def drawn_modules(base, mask, prefix):
         """The meshes and drawn floor area of the modules of *mask* on the floors of *base*."""
@@ -474,30 +514,83 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
                 area_of += float(poly.area)
         return meshes_of, area_of
 
-    room_meshes, outside_meshes = [], []
-    development["room_floor_area_m2"] = 0.0
-    development["envelope_cut"] = None
-    if target is not None or cap is not None:
-        room = mg.grow_bays(reached, envelope_kept, bay_area, bay_depth, None, cap, settings.keep_side) & ~reached
-        room_meshes, development["room_floor_area_m2"] = drawn_modules(full_fill, room, "room")
-    reached_area = drawn_area(floors)
     smallest = float(np.min(bay_area[bay_area > 0], initial=0.0))
-    if target is not None and reached_area < target - 0.5 * smallest:
-        site_full = mg.build_floors(cells_ij, bay, occ, occ, origin[2], vs, levels,
-                                    settings.plate_tolerance, settings.plate_stacking, settings.min_plate_dimension,
-                                    counted_layers=counted_layers, column_share=column_share, ground=ground)
-        site_kept = np.array([f.kept_bays for f in site_full], dtype=bool).reshape(len(site_full), n_bays)
-        missing = target - reached_area
-        grown = mg.grow_bays(reached, site_kept, bay_area, bay_depth, float((reached * bay_area).sum()) + missing, cap,
-                             settings.keep_side)
-        added = grown & ~reached
-        outside_meshes, cut_area = drawn_modules(site_full, added & ~envelope_kept, "outside")
-        _inside_meshes, added_inside = drawn_modules(site_full, added & envelope_kept, "inside")
-        if cut_area > 0.0:                  # a form short by less than a module needs nothing beyond the envelope
-            development["envelope_cut"] = {
-                "floor_area_m2": cut_area,
-                "still_short_m2": max(0.0, target - reached_area - cut_area - added_inside),
-            }
+
+    def developed(group_full, group_settings, uncapped, site_kept, site_base, footprint_area):
+        """One plot (all sites, or one site) trimmed to *group_settings*: its floors, its development figures, the room it leaves
+        and the modules the envelope cuts from it ((F, B) masks). *group_full* is the envelope's full fill on the plot, *site_kept*
+        the maximum volume's on it, on the floors of *site_base*.
+
+        What the rules leave around the form (design/develop-workspace.md): the room, the envelope's modules the form could still
+        take within coverage and the height limit if FAR allowed it (room.obj); and the cut, the floors the form would need beyond
+        the envelope to reach FAR, still within coverage, the height limit and the maximum volume (outside.obj)."""
+        group_floors, development = _trimmed_to_the_rules(
+            group_full, group_settings, bay_area=bay_area, bay_depth=bay_depth, relabel=relabel_on(group_full),
+            drawn_area=drawn_area, uncapped=uncapped, z0=z0, footprint_area=footprint_area)
+        target, cap = development["floor_area_target"], development["footprint_cap"]
+        reached, envelope_kept = mask_of(group_floors), mask_of(group_full)
+        room = np.zeros_like(reached)
+        cut = np.zeros_like(reached)
+        development["room_floor_area_m2"] = 0.0
+        development["envelope_cut"] = None
+        if target is not None or cap is not None:
+            room = mg.grow_bays(reached, envelope_kept, bay_area, bay_depth, None, cap, settings.keep_side) & ~reached
+            development["room_floor_area_m2"] = drawn_modules(group_full, room, "room")[1]
+        reached_area = drawn_area(group_floors)
+        development["floor_area_m2"] = reached_area
+        if target is not None and reached_area < target - 0.5 * smallest:
+            grown = mg.grow_bays(reached, site_kept, bay_area, bay_depth, float((reached * bay_area).sum()) + target - reached_area,
+                                 cap, settings.keep_side)
+            added = grown & ~reached
+            cut_area = drawn_modules(site_base, added & ~envelope_kept, "outside")[1]
+            added_inside = drawn_modules(site_base, added & envelope_kept, "inside")[1]
+            if cut_area > 0.0:              # a form short by less than a module needs nothing beyond the envelope
+                cut = added & ~envelope_kept
+                development["envelope_cut"] = {
+                    "floor_area_m2": cut_area,
+                    "still_short_m2": max(0.0, target - reached_area - cut_area - added_inside),
+                }
+        return group_floors, development, room, cut
+
+    sites = settings.development_sites if settings.rules_per_site else None
+    if not sites:
+        site_base = site_fill_on(levels)
+        floors, development, room, cut = developed(full_fill, settings, lambda: floors_on(all_levels), mask_of(site_base),
+                                                   site_base, float(footprint.area))
+        room_base = full_fill
+        development["sites"] = None
+    else:
+        # Each drawn site trimmed to its own rules on its own area; the floors stand on every level, each site's height limit
+        # leaves its own upper floors empty.
+        base, site_base = floors_on(all_levels), site_fill_on(all_levels)
+        envelope_all, max_volume_all = mask_of(base), mask_of(site_base)
+        site_of_bay, site_areas = _bays_by_site(sites, origin, xy, bay, n_bays)
+        relabel_all = relabel_on(base)
+        reached, room, cut = np.zeros_like(envelope_all), np.zeros_like(envelope_all), np.zeros_like(envelope_all)
+        per_site = []
+        for index, site in enumerate(sites):
+            rules = (settings.site_rules or {}).get(site.name)
+            values = ({"floor_area_ratio": settings.floor_area_ratio, "site_coverage": settings.site_coverage,
+                       "height_limit": settings.height_limit} if rules is None else rules.model_dump())
+            in_site = site_of_bay == index
+            limit = values["height_limit"]
+            under = np.array([limit is None or f.zt <= z0 + limit + 1e-6 for f in base])
+            plot = under[:, None] & in_site[None, :]
+            group_full = relabel_all(envelope_all & plot)
+            group_settings = settings.model_copy(update={**values, "plot_area": site_areas[index]})
+            group_floors, site_development, site_room, site_cut = developed(
+                group_full, group_settings, lambda in_site=in_site: relabel_all(envelope_all & in_site[None, :]),
+                max_volume_all & plot, site_base, site_areas[index])
+            reached |= mask_of(group_floors)
+            room |= site_room
+            cut |= site_cut
+            per_site.append({"name": site.name, **{key: site_development[key] for key in _SITE_FIGURES}})
+        floors = relabel_all(reached)
+        room_base = base
+        development = _summed_development(per_site, settings, float(footprint.area), z0, floors, bay_area, reached)
+        development["sites"] = per_site
+    room_meshes = drawn_modules(room_base, room, "room")[0] if room.any() else []
+    outside_meshes = drawn_modules(site_base, cut, "outside")[0] if cut.any() else []
 
     plates, meshes, floor_areas = [], [], []
     for n, floor in enumerate(floors):
