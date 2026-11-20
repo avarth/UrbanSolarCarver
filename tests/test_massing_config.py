@@ -38,3 +38,16 @@ def test_stacking_accepts_free_only_besides_supported():
     assert user_config(**dict(BASE, plate_stacking="free")).plate_stacking == "free"
     with pytest.raises(ValueError):
         user_config(**dict(BASE, plate_stacking="stacked"))
+
+
+def test_far_or_coverage_without_plot_area_is_refused():
+    for setting in ({"floor_area_ratio": 2.0}, {"site_coverage": 0.5}):
+        with pytest.raises(ValueError, match="plot_area"):
+            user_config(**dict(BASE, **setting))
+    assert user_config(**dict(BASE, floor_area_ratio=2.0, plot_area=500.0)).plot_area == 500.0
+
+
+def test_development_defaults():
+    cfg = user_config(**BASE)
+    assert (cfg.floor_area_ratio, cfg.site_coverage, cfg.height_limit, cfg.plot_area) == (None, None, None, None)
+    assert cfg.allocation == 0.5 and cfg.keep_side == "frontage"

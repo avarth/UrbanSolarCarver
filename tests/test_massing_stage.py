@@ -427,3 +427,51 @@ def test_plates_avoid_removed_columns(tmp_path):
     removed = shapely.union_all(taken)
     for plate in plates:
         assert Polygon(plate["outline"], plate["holes"]).intersection(removed).area < 1e-6
+
+
+# ------------------------------------------------------------- Develop: FAR, coverage, height limit
+def _plates(res):
+    return json.loads(res.plates_path.read_text())
+
+
+def test_no_development_settings_give_todays_plates(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    plain = _plates(_massing(cfg, thr, tmp_path / "a", min_plate_dimension=6.0))
+    with_choices = _plates(_massing(cfg, thr, tmp_path / "b", min_plate_dimension=6.0, allocation=0.0, keep_side="interior"))
+    assert with_choices["plates"] == plain["plates"]
+    assert plain["development"]["binding"] is None and plain["development"]["floor_area_target"] is None
+
+
+def test_far_trims_the_massing_to_the_target(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["floor_area_target"] == pytest.approx(1200.0) and dev["binding"] == "far"
+    assert dev["capacity_m2"] == pytest.approx(6 * 360.0, rel=1e-6)
+    assert res.total_floor_area <= 1200.0 + 36.0
+
+
+def test_far_above_capacity_keeps_the_full_fill_and_names_the_envelope(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=5.0, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["binding"] == "envelope" and dev["capacity_m2"] < dev["floor_area_target"]
+    assert res.total_floor_area == pytest.approx(6 * 360.0, rel=1e-6)
+
+
+def test_height_limit_drops_upper_floors(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", height_limit=11.0)
+    assert len(res.floor_areas) == 3 and _plates(res)["development"]["storeys"] == 3
+
+
+def test_height_limit_below_the_ground_floor_builds_nothing(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    with pytest.warns(UserWarning, match="no floor plates fit"):
+        res = _massing(cfg, thr, tmp_path / "m", height_limit=4.0)
+    assert res.n_plates == 0 and any(issue.code == "no_plates_fit" for issue in res.issues)

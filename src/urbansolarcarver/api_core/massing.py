@@ -255,6 +255,60 @@ def massing(threshold_manifest, cfg: Union[user_config, str, Path],
             chain, out_path, context)
 
 
+def _under_height_limit(levels, z0, height_limit):
+    """The floor levels whose top lies at or under *height_limit* over *z0* (all without a limit)."""
+    if height_limit is None:
+        return list(levels)
+    return [(zb, zt) for zb, zt in levels if zt <= z0 + height_limit + 1e-6]
+
+
+def _bay_depth(bay, column_depth, n_bays):
+    """(B,) mean distance behind its facade of each bay's columns (m)."""
+    counts = np.maximum(np.bincount(bay, minlength=n_bays), 1)
+    return np.bincount(bay, weights=np.asarray(column_depth, dtype=np.float64), minlength=n_bays) / counts
+
+
+def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, uncapped, z0, footprint_area):
+    """*floors* trimmed to the floor area ratio and site coverage of *settings* (unchanged when neither is set), and the
+    figures of the ``development`` block of plates.json (design/develop-workspace.md).
+
+    Floor areas here count built modules by their bay area; plates.json's plates carry the polygon areas."""
+    n_bays = len(bay_area)
+    kept = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
+    plot = settings.plot_area
+    target = None if settings.floor_area_ratio is None else settings.floor_area_ratio * plot
+    cap = None if settings.site_coverage is None else settings.site_coverage * plot
+    capacity = float((kept * bay_area).sum())
+    capacity_footprint = float(bay_area[kept.any(axis=0)].sum())
+    binding = None
+    if target is not None or cap is not None:
+        footprint_target = mg.footprint_for_allocation(kept, bay_area, bay_depth, target, cap, settings.allocation,
+                                                       settings.keep_side)
+        footprint_only = mg.trim_bays(kept, bay_area, bay_depth, None, footprint_target, settings.keep_side)
+        trimmed = mg.trim_bays(kept, bay_area, bay_depth, target, footprint_target, settings.keep_side)
+        if target is not None and capacity < target - 1e-6:
+            uncapped_floors = uncapped() if settings.height_limit is not None else []
+            uncapped_capacity = sum(float(bay_area[f.kept_bays].sum()) for f in uncapped_floors)
+            binding = "height_limit" if uncapped_capacity >= target - 1e-6 else "envelope"
+        elif target is not None:
+            binding = "coverage" if float((footprint_only * bay_area).sum()) < target - 1e-6 else "far"
+        elif cap is not None and capacity_footprint > cap + 1e-9:
+            binding = "coverage"
+        floors = relabel(trimmed)
+    built = [f for f in floors if f.kept_bays.any()]
+    reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
+    development = {
+        "plot_area": plot, "max_volume_footprint_m2": footprint_area,
+        "floor_area_target": target, "footprint_cap": cap,
+        "capacity_m2": capacity, "capacity_footprint_m2": capacity_footprint,
+        "capacity_storeys": int(kept.any(axis=1).sum()),
+        "footprint_m2": float(bay_area[reached.any(axis=0)].sum()), "storeys": len(built),
+        "height_m": float(max(f.zt for f in built) - z0) if built else 0.0,
+        "module_m": settings.min_plate_dimension, "binding": binding,
+    }
+    return floors, development
+
+
 def _run_massing(settings: MassingSettings, options: RunOptions, upstream: ThresholdedGrid,
                  out_path: Path, context: RunContext) -> MassingResult:
     """The computation of :func:`massing`, from its own settings only.
@@ -299,11 +353,21 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     # which the occupied voxel layers can overrun by up to one voxel at each
     # end.
     z0, z_top = chain.pre.manifest.max_volume_lowest_z, chain.pre.manifest.max_volume_highest_z
-    levels = mg.floor_levels(z0, z_top, settings.ground_floor_height, settings.floor_height)
+    all_levels = mg.floor_levels(z0, z_top, settings.ground_floor_height, settings.floor_height)
+    levels = _under_height_limit(all_levels, z0, settings.height_limit)
     counted_layers = mg.layers_centred_within(origin[2], vs, occ.shape[2], z0, z_top)
-    floors = mg.build_floors(cells_ij, bay, occ, kept, origin[2], vs, levels,
-                             settings.plate_tolerance, settings.plate_stacking, settings.min_plate_dimension,
-                             counted_layers=counted_layers, column_share=column_share, ground=ground)
+
+    def floors_on(floor_levels):
+        return mg.build_floors(cells_ij, bay, occ, kept, origin[2], vs, floor_levels,
+                               settings.plate_tolerance, settings.plate_stacking, settings.min_plate_dimension,
+                               counted_layers=counted_layers, column_share=column_share, ground=ground)
+    floors = floors_on(levels)
+    floors, development = _trimmed_to_the_rules(
+        floors, settings, bay_area=bay_columns * vs ** 2, bay_depth=_bay_depth(bay, faces.d, len(bay_face)),
+        relabel=lambda kept_bays: mg.with_kept_bays(floors, kept_bays, cells_ij, bay, occ.shape[:2],
+                                                    max(1, int(round(settings.min_plate_dimension / vs))),
+                                                    column_share, bay_columns),
+        uncapped=lambda: floors_on(all_levels), z0=z0, footprint_area=float(footprint.area))
 
     plates, meshes, floor_areas = [], [], []
     for n, floor in enumerate(floors):
@@ -346,7 +410,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         )
     plates_path = out_path / "plates.json"
     plates_path.write_text(json.dumps({"plates": plates, "floor_area_m2_per_floor": floor_areas,
-                                       "total_floor_area_m2": total}, indent=1), encoding="utf-8")
+                                       "total_floor_area_m2": total, "development": development}, indent=1),
+                           encoding="utf-8")
 
     plate_volume = sum(q["area_m2"] * (q["z_top"] - q["z_bottom"]) for q in plates)
     inside = sum(q["area_m2"] * (q["z_top"] - q["z_bottom"]) * (1.0 - q["outside_share"]) for q in plates)

@@ -198,6 +198,12 @@ class MassingSettings(_StageSettings):
     min_plate_dimension: float
     plate_tolerance: float
     plate_stacking: str
+    floor_area_ratio: float | None = None
+    site_coverage: float | None = None
+    height_limit: float | None = None
+    allocation: float = 0.5
+    keep_side: str = "frontage"
+    plot_area: float | None = None
 
     def effective_values(self) -> dict:
         return self.model_dump()

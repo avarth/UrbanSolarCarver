@@ -104,10 +104,38 @@ simulation input (one closed prism per floor and plate).
 | `min_plate_dimension` | 3.0 | Side of the square module and minimum plate width (m); "Grid module" in the browser UI |
 | `plate_tolerance` | 0.2 | Largest share of a module's volume on a floor outside the carved envelope; "Part of a module allowed outside the envelope" in the browser UI |
 | `plate_stacking` | supported | `supported`: build a module only on a built module; `free`: each floor on its own |
+| `floor_area_ratio` | empty | Floor area / plot area the massing is trimmed to; empty: no limit. Needs `plot_area` |
+| `site_coverage` | empty | Largest share (0 to 1) of the plot the footprint may cover; empty: no limit. Needs `plot_area` |
+| `height_limit` | empty | No floor's top above this height over the maximum volume's lowest point (m) |
+| `plot_area` | empty | The plot's area (m²) the floor area ratio and the coverage are read against |
+| `allocation` | 0.5 | From 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed) |
+| `keep_side` | frontage | Among equal stacks, `frontage` removes those deepest behind their facade first, `interior` those nearest it |
 
 Plates never leave the maximum volume. The three sizes must be at least the
 voxel size of the preprocessing run; the stage reports an error naming the
 setting otherwise.
+
+## Trimming to FAR and coverage
+
+With a floor area ratio or a site coverage, the full fill described above is trimmed to them (the Develop workspace of the
+browser interface). A *stack* is a bay over its floors. Floor areas here count built modules by their bay area; the plates keep
+their drawn areas.
+
+1. **Height limit.** Floors whose top lies above the limit are not built.
+2. **Target footprint.** At allocation 0 (vertical) it is the footprint of the tallest stacks, taken tallest first, until their
+   floor area reaches the target (floor area ratio × plot area); at 1 (spread) the coverage cap (site coverage × plot area), or the
+   full fill's footprint without one; in between, linearly. It is never above the coverage cap.
+3. **Footprint.** While the footprint exceeds the target footprint, whole stacks are removed, the lowest first.
+4. **Floor area.** While the floor area exceeds the target, the top built module of the tallest stack is removed, ending at or
+   under the target.
+5. Ties go by `keep_side`, then by bay order. Parts narrower than the module are dropped and the plates formed again, as for the
+   full fill.
+
+`plates.json` gets a `development` block: the plot area, the maximum volume's footprint, the targets, the full fill's floor area,
+footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
+limit that binds (`binding`): `envelope` when the full fill holds less than the target (`height_limit` when it would hold it
+without the height limit), `coverage` when the coverage cap keeps the floor area under the target, `far` when the target trims
+the form, null when nothing is set.
 
 ## Outputs
 
