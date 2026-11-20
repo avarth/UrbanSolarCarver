@@ -1052,6 +1052,13 @@ def trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_targ
     return kept, order
 
 
+def floors_of_mask(floors, kept, cells_ij, bay, grid_shape):
+    """*floors* with the bays of *kept* ((F, B) bool) and their plates labelled, without dropping narrow parts (the modules a
+    form has outside the envelope, drawn as they are)."""
+    return [replace(floor, kept_bays=keep, plate=_label_plates(keep[bay], cells_ij, grid_shape))
+            for floor, keep in zip(floors, np.asarray(kept, dtype=bool))]
+
+
 def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, bay_columns):
     """*floors* with the bays of *kept* ((F, B) bool), the parts narrower than *side* columns dropped again and the plates
     labelled again, as ``build_floors`` does."""

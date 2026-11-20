@@ -496,3 +496,33 @@ def test_far_above_capacity_with_a_coverage_cap_that_trims_names_coverage(tmp_pa
     res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=5.0, site_coverage=0.3, plot_area=600.0, min_plate_dimension=6.0)
     assert _plates(res)["development"]["binding"] == "coverage"
 
+def _lower_half(occ):
+    """A carving that keeps the lower half of the maximum volume: the envelope holds half its floor area."""
+    kept = occ.copy()
+    kept[:, :, occ.shape[2] // 2:] = False
+    return kept
+
+
+def test_far_beyond_the_envelope_gives_the_form_it_asks_and_what_falls_outside(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["binding"] == "envelope" and res.total_floor_area < 1800.0
+    site = dev["site_form"]
+    assert site["floor_area_m2"] == pytest.approx(1800.0, abs=36.0)          # the max volume holds what FAR asks
+    assert site["outside_floor_area_m2"] == pytest.approx(site["floor_area_m2"] - res.total_floor_area, abs=72.0)
+    assert 0 < site["outside_share"] < 1
+    outside = res.plates_path.parent / "outside.obj"
+    assert outside.is_file()
+    mesh = trimesh.load(outside, force="mesh", process=False)
+    assert mesh.bounds[1][2] > 10.0                                         # above the kept lower half
+
+
+def test_a_form_the_envelope_holds_has_no_site_form(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=600.0, min_plate_dimension=6.0)
+    assert _plates(res)["development"]["site_form"] is None
+    assert not (res.plates_path.parent / "outside.obj").exists()
+

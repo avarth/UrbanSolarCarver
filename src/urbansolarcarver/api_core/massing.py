@@ -416,22 +416,60 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     floors = floors_on(levels)
     full_fill = floors
 
-    def relabel(kept_bays):
-        # Only a floor trimming changed has its narrow parts dropped again: the full fill's floors keep their plates.
-        changed = [not np.array_equal(row, floor.kept_bays) for row, floor in zip(kept_bays, full_fill)]
-        again = mg.with_kept_bays(full_fill, kept_bays, cells_ij, bay, occ.shape[:2],
-                                  max(1, int(round(settings.min_plate_dimension / vs))), column_share, bay_columns)
-        return [new if moved else old for new, old, moved in zip(again, full_fill, changed)]
+    def relabel_on(base):
+        def relabel(kept_bays):
+            # Only a floor trimming changed has its narrow parts dropped again: the base floors keep their plates.
+            changed = [not np.array_equal(row, floor.kept_bays) for row, floor in zip(kept_bays, base)]
+            again = mg.with_kept_bays(base, kept_bays, cells_ij, bay, occ.shape[:2],
+                                      max(1, int(round(settings.min_plate_dimension / vs))), column_share, bay_columns)
+            return [new if moved else old for new, old, moved in zip(again, base, changed)]
+        return relabel
+
+    def polygons_of(floor):
+        """(plate number, polygon) of each plate drawn on *floor*, in local coordinates."""
+        return [(p, poly) for p in range(int(floor.plate.max()) + 1)
+                for poly in mg.plate_polygons(cells_ij, floor.plate == p, floor.plate != p, vs, footprint,
+                                              min_dimension=settings.min_plate_dimension, bay=bay, bay_shapes=bay_shapes)]
 
     def drawn_area(some_floors):
-        return sum(float(poly.area) for floor in some_floors for p in range(int(floor.plate.max()) + 1)
-                   for poly in mg.plate_polygons(cells_ij, floor.plate == p, floor.plate != p, vs, footprint,
-                                                 min_dimension=settings.min_plate_dimension, bay=bay, bay_shapes=bay_shapes))
+        return sum(float(poly.area) for floor in some_floors for _p, poly in polygons_of(floor))
 
+    bay_area, bay_depth = bay_columns * vs ** 2, _bay_depth(bay, faces.d, len(bay_face))
     floors, development = _trimmed_to_the_rules(
-        floors, settings, bay_area=bay_columns * vs ** 2, bay_depth=_bay_depth(bay, faces.d, len(bay_face)),
-        relabel=relabel, drawn_area=drawn_area, uncapped=lambda: floors_on(all_levels), z0=z0,
+        floors, settings, bay_area=bay_area, bay_depth=bay_depth,
+        relabel=relabel_on(full_fill), drawn_area=drawn_area, uncapped=lambda: floors_on(all_levels), z0=z0,
         footprint_area=float(footprint.area))
+
+    # When the envelope holds less than FAR asks: the form the same rules give in the maximum volume (the site, without the
+    # carving), and its modules the envelope does not allow, drawn in outside.obj (design/develop-workspace.md, phase 2).
+    target = development["floor_area_target"]
+    outside_meshes = []
+    development["site_form"] = None
+    if target is not None and drawn_area(full_fill) < target - 0.5 * float(np.min(bay_area[bay_area > 0], initial=0.0)):
+        def site_floors_on(floor_levels):
+            return mg.build_floors(cells_ij, bay, occ, occ, origin[2], vs, floor_levels,
+                                   settings.plate_tolerance, settings.plate_stacking, settings.min_plate_dimension,
+                                   counted_layers=counted_layers, column_share=column_share, ground=ground)
+        site_full = site_floors_on(levels)
+        site_floors, site_development = _trimmed_to_the_rules(
+            site_full, settings, bay_area=bay_area, bay_depth=bay_depth, relabel=relabel_on(site_full),
+            drawn_area=drawn_area, uncapped=lambda: site_floors_on(all_levels), z0=z0, footprint_area=float(footprint.area))
+        allowed = np.array([f.kept_bays for f in full_fill], dtype=bool).reshape(len(full_fill), len(bay_area))
+        site_kept = np.array([f.kept_bays for f in site_floors], dtype=bool).reshape(len(site_floors), len(bay_area))
+        outside_floors = mg.floors_of_mask(site_floors, site_kept & ~allowed, cells_ij, bay, occ.shape[:2])
+        site_area, outside_area = drawn_area(site_floors), 0.0
+        for n, floor in enumerate(outside_floors):
+            for p, poly in polygons_of(floor):
+                prism = mg.prism_mesh(poly, floor.zb, floor.zt)
+                prism.apply_translation([origin[0], origin[1], 0.0])
+                outside_meshes.append((f"outside_floor_{n}_plate_{p}_{len(outside_meshes)}", prism))
+                outside_area += float(poly.area)
+        development["site_form"] = {
+            "floor_area_m2": site_area, "footprint_m2": site_development["footprint_m2"],
+            "storeys": site_development["storeys"], "height_m": site_development["height_m"],
+            "outside_floor_area_m2": outside_area, "outside_share": outside_area / site_area if site_area > 0 else 0.0,
+            "binding": site_development["binding"],
+        }
 
     plates, meshes, floor_areas = [], [], []
     for n, floor in enumerate(floors):
@@ -464,6 +502,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     # appears only once the meshes beside it were written.
     mesh_path = out_path / "plates.obj"
     _write_plates_mesh(meshes, mesh_path, "obj")
+    if outside_meshes:
+        _write_plates_mesh(outside_meshes, out_path / "outside.obj", "obj")
     export_mesh_path = out_path / f"plates.{settings.final_mesh_format}"
     if export_mesh_path != mesh_path:
         _write_plates_mesh(meshes, export_mesh_path, settings.final_mesh_format)
