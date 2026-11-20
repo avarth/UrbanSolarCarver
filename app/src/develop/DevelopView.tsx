@@ -1,7 +1,8 @@
-// The Develop workspace (design/develop-workspace.md): a panel over the 3D view with the development settings (FAR, coverage, height
-// limit, plot area, allocation, keep side) and the building massing's, Build massing, and the massing built: the figures of its
-// plates.json development block, the table of storeys and its downloads. With drawn sites the plot area is their area, said and not
-// asked. The view draws the massing (ProjectWorkspace's layers of Develop).
+// The Develop workspace (design/develop-workspace.md): a panel over the 3D view. Its settings come as Rules (FAR, coverage, height
+// limit, plot area), Form (allocation, keep side) and the building massing's, folded; then Build massing and the massing built: three
+// tiles (what FAR permits, what the envelope holds, what this form reaches), the verdict, the form FAR asks beyond the envelope with
+// its part outside (drawn in red by the massing_outside layer), short notes, the table of storeys (folded) and the downloads. With
+// drawn sites the plot area is their area, said and not asked.
 import type { ReactNode } from "react";
 import { messages } from "../messages";
 import type { FormState } from "../settings_form/form_state";
@@ -9,9 +10,13 @@ import { settingsForStep } from "../settings_form/presentation";
 import { SettingGroup } from "../settings_form/SettingGroup";
 import { StoreyTable, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
 import type { ExportDownload } from "../steps/ExportStep";
+import { NumberTile } from "../common/NumberTile";
 import { formatNumber } from "../format_numbers";
-import { developFigures, type Development } from "./develop_figures";
+import { developReport, type Development } from "./develop_figures";
 import "./develop.css";
+
+/** The setting group shown folded under its own heading (setting_presentation.json). */
+const MASSING_GROUP = "Building massing";
 
 export interface DevelopViewProps {
   form: FormState;
@@ -35,27 +40,47 @@ export interface DevelopViewProps {
 export function DevelopView(props: DevelopViewProps) {
   const { form, platesFile, sitesPlotArea } = props;
   const groups = settingsForStep("develop", form.mode, [], (name) => !(sitesPlotArea !== null && name === "plot_area"));
+  const groupView = (title: string) => groups.filter((group) => group.title === title).map((group) => (
+    <SettingGroup key={group.title} group={group} form={form} onChange={props.onChange} disabled={props.disabledReason !== null} />
+  ));
   const development = platesFile?.development;
+  const report = platesFile === null || development === undefined ? null
+    : developReport(development, { reached: platesFile.total_floor_area_m2, typedPlotArea: sitesPlotArea === null, terrain: props.terrain });
   return (
     <div className="develop-view" data-covers-view-left>
       <section className="develop-panel" aria-label={messages.developTitle}>
         <h2 className="develop-panel-title">{messages.developTitle}</h2>
         {props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}
-        {groups.map((group) => (
-          <SettingGroup key={group.title} group={group} form={form} onChange={props.onChange} disabled={props.disabledReason !== null} />
-        ))}
-        {sitesPlotArea !== null && <p className="develop-plot-area">{messages.developPlotAreaFromSites(formatNumber(sitesPlotArea, messages.units.squareMetres))}</p>}
-        {props.buildButton}
-        {platesFile === null ? <p className="develop-plot-area">{messages.developNotBuilt}</p> : (
-          <section className={props.outOfDate ? "envelope-results envelope-results-out-of-date" : "envelope-results"}>
+        {groups.filter((group) => group.title !== MASSING_GROUP).map((group) => groupView(group.title))}
+        {sitesPlotArea !== null && <p className="develop-note">{messages.developPlotAreaFromSites(formatNumber(sitesPlotArea, messages.units.squareMetres))}</p>}
+        <details className="develop-massing-settings">
+          <summary>{messages.developMassingSettings}</summary>
+          {groupView(MASSING_GROUP)}
+        </details>
+        <div className="develop-build">{props.buildButton}</div>
+        {platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
+          <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
             {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
-            {development !== undefined && (
-              <ul className="develop-figures">
-                {developFigures(development, { reached: platesFile.total_floor_area_m2, typedPlotArea: sitesPlotArea === null, terrain: props.terrain })
-                  .map((line) => <li key={line}>{line}</li>)}
-              </ul>
+            {report !== null && (
+              <>
+                <div className={`number-tiles number-tiles-${report.tiles.length === 3 ? "three" : "two"}`}>
+                  {report.tiles.map((tile) => <NumberTile key={tile.label} label={tile.label} value={tile.value} unit={tile.unit} />)}
+                </div>
+                {report.verdict !== null && (
+                  <p className={report.verdict.short ? "develop-verdict develop-verdict-short" : "develop-verdict"}>{report.verdict.text}</p>
+                )}
+                {report.outside !== null && (
+                  <p className="develop-outside"><span className="develop-outside-swatch" aria-hidden="true" />{report.outside}</p>
+                )}
+                <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>
+              </>
             )}
-            {platesFile.plates.length > 0 && <StoreyTable platesFile={platesFile} />}
+            {platesFile.plates.length > 0 && (
+              <details className="develop-storeys">
+                <summary>{messages.floorAreaPerStorey}</summary>
+                <StoreyTable platesFile={platesFile} />
+              </details>
+            )}
             <ul className="download-list">
               {props.downloads.map((download) => (
                 <li key={download.label}>

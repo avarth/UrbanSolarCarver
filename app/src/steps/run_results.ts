@@ -31,6 +31,8 @@ export interface RunResults {
   unreadable: readonly ResultName[];
   envelope: THREE.BufferGeometry | null;
   massing: THREE.BufferGeometry | null;
+  /** The part of the form FAR asks outside the envelope (massing/outside.obj); null when the massing wrote none. */
+  massingOutside: THREE.BufferGeometry | null;
   platesFile: PlatesFile | null;
   /** Which criterion removed each voxel: only with two or more criteria on, once every one has run. */
   carvedByCriterion: CarvedByCriterion | null;
@@ -38,7 +40,7 @@ export interface RunResults {
 
 export type ResultName = Exclude<keyof RunResults, "unreadable">;
 
-const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, unreadable: [], envelope: null, massing: null, platesFile: null, carvedByCriterion: null };
+const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, unreadable: [], envelope: null, massing: null, massingOutside: null, platesFile: null, carvedByCriterion: null };
 
 /**
  * What each stage writes. The score points need the carving's mask, so they follow thresholding, not the analysis; the run
@@ -48,12 +50,14 @@ const RESULTS_OF_STAGE: Record<PipelineStage, ResultName[]> = {
   preprocessing: ["skyDome", "skippedSurfaces"],
   thresholding: ["summary", "scorePoints"],
   exporting: ["summary", "envelope"],
-  massing: ["summary", "massing", "platesFile"],
+  massing: ["summary", "massing", "massingOutside", "platesFile"],
 };
-const MESH_RESULTS: ResultName[] = ["envelope", "massing"];
+const MESH_RESULTS: ResultName[] = ["envelope", "massing", "massingOutside"];
 /** The results of one criterion (the summary holds every criterion's numbers). */
 const CRITERION_RESULTS: ResultName[] = ["scorePoints", "skyDome", "skippedSurfaces"];
 const NOT_FOUND = 404;
+/** The part of the form FAR asks that the envelope does not allow, written by the massing stage when there is one. */
+const MASSING_OUTSIDE_PATH = "massing/outside.obj";
 
 export function resultsOfStages(stages: readonly string[]): ResultName[] {
   return [...new Set(stages.flatMap((stage) => RESULTS_OF_STAGE[stage as PipelineStage] ?? []))];
@@ -126,6 +130,8 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
         });
       case "massing":
         return loadMesh(runFileUrl(project, MASSING_OBJ_PATH), currentToken, "obj", currentOrigin);
+      case "massingOutside":
+        return loadMesh(runFileUrl(project, MASSING_OUTSIDE_PATH), currentToken, "obj", currentOrigin);
       case "platesFile":
         return getRunFileJson<PlatesFile>(currentToken, project, MASSING_JSON_PATH);
       case "carvedByCriterion":

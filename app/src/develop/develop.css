@@ -10,7 +10,7 @@
 
 .develop-panel {
   box-sizing: border-box;
-  width: 320px;
+  width: 340px;
   max-width: 100%;
   max-height: calc(100vh - 180px);
   overflow-y: auto;
@@ -21,6 +21,35 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 12%, transparent);
 }
 .develop-panel-title { margin: 0 0 var(--space-unit); font-size: var(--text-body); font-weight: 600; }
-.develop-figures { margin: calc(var(--space-unit) * 2) 0; padding: 0; list-style: none; }
-.develop-figures li { margin: var(--space-unit) 0; font-size: var(--text-secondary); line-height: 1.5; }
-.develop-plot-area { font-size: var(--text-secondary); color: var(--colour-muted); }
+.develop-note { margin: var(--space-unit) 0; font-size: var(--text-secondary); color: var(--colour-muted); }
+
+.develop-massing-settings, .develop-storeys { margin: calc(var(--space-unit) * 2) 0; border-top: 1px solid var(--colour-line); padding-top: var(--space-unit); }
+.develop-massing-settings > summary, .develop-storeys > summary {
+  cursor: pointer; font-size: var(--text-secondary); font-weight: 600; color: var(--colour-muted); padding: var(--space-unit) 0;
+}
+.develop-build { position: sticky; bottom: calc(var(--space-unit) * -2); background: var(--colour-panel); padding: var(--space-unit) 0; z-index: 1; }
+.develop-build button { width: 100%; }
+
+.develop-results { margin-top: var(--space-unit); }
+.number-tiles-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.develop-verdict {
+  margin: calc(var(--space-unit) * 1.5) 0; padding: var(--space-unit) calc(var(--space-unit) * 1.5);
+  border-left: 3px solid var(--colour-line); background: color-mix(in srgb, var(--colour-line) 25%, transparent);
+  font-size: var(--text-secondary); line-height: 1.5;
+}
+.develop-verdict-short { border-left-color: var(--colour-error); background: color-mix(in srgb, var(--colour-error) 10%, transparent); }
+.develop-outside { display: flex; gap: var(--space-unit); align-items: flex-start; margin: var(--space-unit) 0; font-size: var(--text-secondary); line-height: 1.5; }
+.develop-outside-swatch {
+  flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 2px;
+  background: color-mix(in srgb, var(--colour-error) 55%, transparent); border: 1px solid var(--colour-error);
+}
+.develop-notes { margin: var(--space-unit) 0; padding: 0; list-style: none; }
+.develop-notes li { margin: calc(var(--space-unit) / 2) 0; font-size: var(--text-secondary); color: var(--colour-muted); line-height: 1.45; }
+
+.setting-slider-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: var(--text-secondary); color: var(--colour-muted); }
+.setting-segmented { align-self: flex-start; }
+
+/* Three tiles in a 340 px panel: the numbers a size smaller, the unit kept on their line. */
+.develop-results .number-tiles-three { gap: var(--space-unit); }
+.develop-results .number-tiles-three .number-tile-value { font-size: var(--text-body); white-space: nowrap; }
+.develop-results .number-tiles-three .number-tile-unit { font-size: var(--text-secondary); font-weight: 400; }

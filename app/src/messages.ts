@@ -785,19 +785,22 @@ export const messages = {
   buildMassing: "Build massing",
   // The Develop workspace (design/develop-workspace.md): its panel and its figures, numbers already formatted with their units
   developTitle: "Develop",
-  developRulesPermit: (target: string, far: string, plot: string, cap: string | null) =>
-    `Rules permit ${target} of floor (${far} × ${plot} plot)${cap === null ? "" : `, on up to ${cap} of footprint`}.`,
-  developCoverageOnly: (cap: string) => `Rules permit up to ${cap} of footprint.`,
-  developEnvelopeHolds: (capacity: string, module: string, footprint: string, storeys: number) =>
-    `The envelope holds ${capacity} at a ${module} m module, on ${footprint}, in ${storeys} ${storeys === 1 ? "storey" : "storeys"}.`,
-  developThisForm: (floorArea: string, footprint: string, share: string | null, storeys: number, height: string) =>
-    `This form: ${floorArea} of floor on ${footprint}${share === null ? "" : ` (${share} % of the plot)`}, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
+  developTiles: { farPermits: "FAR permits", envelopeHolds: "Envelope holds", thisForm: "This form" },
   developEnvelopeMore: (extra: string) => `The envelope holds ${extra} more than FAR permits.`,
-  developEnvelopeShort: (capacity: string, target: string, short: string) => `The envelope holds ${capacity} of the ${target} FAR permits: ${short} short.`,
+  developFormReaches: (reached: string, target: string, short: string | null) =>
+    `This form reaches ${reached} of the ${target} FAR permits${short === null ? "." : `: ${short} short.`}`,
+  developOutside: (floorArea: string, storeys: number, height: string, outside: string, share: string) =>
+    `To reach FAR, a form of ${floorArea} in ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high: ${outside} of it (${share} %) lies outside the carved envelope, in red.`,
+  developThisFormNote: (footprint: string, share: string | null, storeys: number, height: string) =>
+    `This form: ${footprint} footprint${share === null ? "" : ` (${share} % of the plot)`}, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
+  developCoverageNote: (cap: string) => `Coverage permits up to ${cap} of footprint.`,
+  developEnvelopeFilled: (footprint: string, storeys: number, module: string) =>
+    `The envelope filled: ${footprint} footprint, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, at a ${module} m module.`,
   developLimitedBy: { far: "Limited by FAR.", coverage: "Limited by coverage.", height_limit: "Limited by the height limit.", envelope: "Limited by the envelope." },
   developMaxVolumeCovers: (area: string) => `The maximum volume covers ${area}.`,
   developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
   developNotBuilt: "Build the massing to see the form and its figures.",
+  developMassingSettings: "Building massing settings",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
   developPlotAreaFromSites: (area: string) => `Plot area: ${area}, from the drawn sites`,
   grossFloorArea: "Gross floor area",
@@ -980,6 +983,7 @@ export const messages = {
     sky_dome: "Sky dome",
     envelope: "Carved envelope",
     building_massing: "Building massing",
+    massing_outside: "Outside the envelope",
     study_values: "Study values",
     inspect_surfaces: "Surface orientation",
     sun_study: "Sun path of the year",

@@ -251,6 +251,18 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
           <input id={inputId} type="checkbox" role="switch" className="setting-switch" checked={shown === true} disabled={disabled}
                  aria-invalid={control.invalid} aria-describedby={control.describedBy} onChange={(event) => changeTo(event.target.checked)} />
         );
+      } else if (property?.enum && view.widget === "segmented") {
+        // Two or three choices side by side, the one in use pressed (Keep: Frontage | Interior)
+        controlElement = (
+          <div className="segmented-switch setting-segmented" role="group" aria-labelledby={labelId}>
+            {property.enum.map((option) => (
+              <button key={String(option)} type="button" aria-pressed={String(shown) === String(option)} disabled={disabled}
+                      onClick={() => changeTo(option)}>
+                {CHOICE_NAMES[view.name]?.[String(option)] ?? String(option)}
+              </button>
+            ))}
+          </div>
+        );
       } else if (property?.enum) {
         controlElement = (
           <select id={inputId} className="setting-select" value={String(shown ?? "")} disabled={disabled} aria-invalid={control.invalid}
@@ -270,8 +282,13 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
           : view.emptyText ?? (automaticValueOf(view, form)?.text === messages.switchedOff ? messages.switchedOff : messages.automatic);
         const slider = shownSliderOf(view);
         controlElement = slider !== undefined ? (
-          <RangeSlider {...control} value={value} slider={slider} engineRange={engineRange} mayBeEmpty={mayBeEmpty} unit={unit} placeholder={placeholder}
-                       automatic={value === null ? automaticValueOf(view, form) : null} onValue={changeTo} />
+          <>
+            <RangeSlider {...control} value={value} slider={slider} engineRange={engineRange} mayBeEmpty={mayBeEmpty} unit={unit} placeholder={placeholder}
+                         automatic={value === null ? automaticValueOf(view, form) : null} onValue={changeTo} />
+            {view.sliderEnds !== undefined && (
+              <div className="setting-slider-ends" aria-hidden="true"><span>{view.sliderEnds[0]}</span><span>{view.sliderEnds[1]}</span></div>
+            )}
+          </>
         ) : (
           <div className="setting-control">
             <NumberInput id={inputId} value={value} mayBeEmpty={mayBeEmpty} wholeNumbers={types.includes("integer") && view.display === undefined}

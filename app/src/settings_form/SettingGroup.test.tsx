@@ -136,7 +136,7 @@ test("a group without essential settings is one fold titled with the group name"
 });
 
 test("the building massing sliders each take a row of their own, as in every other group", () => {
-  const [, massing] = settingsForStep("develop", "daylight");
+  const [, , massing] = settingsForStep("develop", "daylight");
   rendered = renderForTest(<SettingGroup group={massing} form={formFor("daylight")} onChange={() => {}} />);
   const essentials = rendered.container.querySelector(".setting-group-essential")!;
   expect(essentials.querySelectorAll(":scope > .setting-field input[type='range']")).toHaveLength(3);

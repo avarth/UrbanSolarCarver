@@ -51,10 +51,15 @@ test("Develop shows the development and building massing settings, and Build mas
 
 test("a built massing shows its figures, its storeys and its downloads, and the view draws it", async () => {
   await openDevelop();
-  expect(text()).toContain("This form: 880 m² of floor on 500 m² (125 % of the plot), 2 storeys, 8 m high.");
-  expect(text()).toContain("Limited by FAR.");
+  const tiles = [...panel().querySelectorAll(".number-tile")].map((tile) => tile.textContent!.replace(/\s/g, " "));
+  expect(tiles).toEqual(["FAR permits880 m²", "Envelope holds1 200 m²", "This form880 m²"]);
+  expect(panel().querySelector(".develop-verdict")!.textContent!.replace(/\s/g, " ")).toBe(
+    "This form reaches 880 of the 880 m² FAR permits. The envelope holds 320 m² more than FAR permits. Limited by FAR.");
+  expect(text()).toContain("This form: 500 m² footprint (125 % of the plot), 2 storeys, 8 m high.");
   expect(text()).toContain("The maximum volume covers 600 m².");          // a mesh maximum volume: the plot area is typed
-  expect(panel().querySelector(".storey-table")).not.toBeNull();
+  const storeys = panel().querySelector<HTMLDetailsElement>("details.develop-storeys")!;
+  expect(storeys.open).toBe(false);                                       // the table of storeys is folded
+  expect(storeys.querySelector(".storey-table")).not.toBeNull();
   expect([...panel().querySelectorAll(".download-list button")].map((button) => button.textContent)).toEqual(["Building massing (PLY)", "Building massing data (JSON)"]);
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("building_massing");
 });
@@ -69,10 +74,23 @@ test("with drawn sites the plot area is their area, said and not asked", async (
   expect(text()).not.toContain("The maximum volume covers");
 });
 
-test("Keep offers Frontage and Interior, and an empty FAR reads no limit", async () => {
+test("the settings come as Rules and Form, with the building massing folded; Keep is a two-way switch and Allocation reads Vertical to Spread", async () => {
+  const service = await openDevelop(CARVED);
+  expect([...panel().querySelectorAll(".setting-group-title")].map((title) => title.textContent)).toEqual(["Rules", "Form", "Building massing"]);
+  const massing = panel().querySelector<HTMLDetailsElement>("details.develop-massing-settings")!;
+  expect(massing.open).toBe(false);
+  expect(massing.querySelector('[data-setting="ground_floor_height"]')).not.toBeNull();
+  const keep = [...panel().querySelectorAll<HTMLButtonElement>('[data-setting="keep_side"] .setting-segmented button')];
+  expect(keep.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Frontage", "true"], ["Interior", "false"]]);
+  await act(async () => keep[1].click());
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)).toMatchObject({ keep_side: "interior" });
+  expect([...panel().querySelectorAll('[data-setting="allocation"] .setting-slider-ends span')].map((end) => end.textContent)).toEqual(["Vertical", "Spread"]);
+});
+
+test("an empty FAR reads no limit", async () => {
   await openDevelop(CARVED);
-  const keep = panel().querySelector<HTMLSelectElement>('[data-setting="keep_side"] select')!;
-  expect([...keep.options].map((option) => option.textContent)).toEqual(["Frontage", "Interior"]);
   expect(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[type="number"]')!.placeholder).toBe("no limit");
 });
 
@@ -84,4 +102,18 @@ test("emptying FAR in Develop saves it as null, so the stored FAR is cleared, no
   await waitForTheSave();
   await settle();
   expect(service.savedValues.at(-1)).toMatchObject({ floor_area_ratio: null });
+});
+
+test("FAR beyond the envelope: the verdict says how much is short, the form FAR asks is said, and its part outside is drawn in red", async () => {
+  const site_form = { floor_area_m2: 1800, footprint_m2: 500, storeys: 4, height_m: 14, outside_floor_area_m2: 600, outside_share: 1 / 3, binding: "far" };
+  await openDevelop(BUILT, (service) => {
+    service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: 1800, capacity_m2: 1200, binding: "envelope", site_form } };
+    service.outsideOnDisk = true;
+  });
+  const verdict = panel().querySelector(".develop-verdict")!;
+  expect(verdict.classList.contains("develop-verdict-short")).toBe(true);
+  expect(verdict.textContent!.replace(/\s/g, " ")).toBe("This form reaches 880 of the 1 800 m² FAR permits: 920 m² short. Limited by the envelope.");
+  expect(panel().querySelector(".develop-outside")!.textContent!.replace(/\s/g, " ")).toContain(
+    "To reach FAR, a form of 1 800 m² in 4 storeys, 14 m high: 600 m² of it (33 %) lies outside the carved envelope, in red.");
+  expect(FakeViewerScene.latest!.layersWithObjects()).toContain("massing_outside");
 });

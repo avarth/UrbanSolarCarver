@@ -9,6 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Run summary of older runs**: a project whose run was written by an earlier version (its carving diagnostic has no
+  `voxels_at_start`) no longer fails to load its results with a server error.
 - **GLB files**: a GLB is read and written with Y up, as glTF specifies. A GLB exported from Blender or Rhino no longer
   loads lying on its side, and GLB results open upright in other programs.
 
@@ -20,6 +22,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Develop workspace**: between Carve and Simulate, it trims the building massing to a floor area ratio, a plot coverage and
   a height limit, from vertical to spread, keeping the frontage or the interior, inside the carved envelope, and says what the
   rules permit, what the envelope holds and which limit binds. The plot area comes from drawn sites or is typed.
+- **FAR beyond the envelope**: when FAR asks more than the carved envelope holds, Develop shows the form FAR asks in the site
+  under the same rules, draws its part outside the envelope in red and says its floor area, storeys, height and how much of it
+  lies outside (the massing writes it to `outside.obj` and `plates.json`).
 
 ### Changed
 

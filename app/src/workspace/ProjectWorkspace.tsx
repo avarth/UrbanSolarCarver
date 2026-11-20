@@ -121,7 +121,7 @@ const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
   massing: ["building_massing", "context", "terrain", "study_values"],
 };
 // The layers Develop shows by default: the building massing in the envelope, the maximum volume as a ghost, the surroundings.
-const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["max_volume", "context", "terrain", "envelope", "building_massing"];
+const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["max_volume", "context", "terrain", "envelope", "building_massing", "massing_outside"];
 // The layers Inspect shows by default, besides the orientation of the test surfaces: the other inputs, the maximum volume as a ghost.
 const LAYERS_SHOWN_IN_INSPECT: readonly LayerName[] = ["max_volume", "context", "terrain"];
 

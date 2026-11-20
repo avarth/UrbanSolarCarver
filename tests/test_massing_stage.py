@@ -494,7 +494,9 @@ def test_far_above_capacity_with_a_coverage_cap_that_trims_names_coverage(tmp_pa
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)
     res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=5.0, site_coverage=0.3, plot_area=600.0, min_plate_dimension=6.0)
-    assert _plates(res)["development"]["binding"] == "coverage"
+    dev = _plates(res)["development"]
+    assert dev["binding"] == "coverage"
+    assert dev["footprint_m2"] <= 0.3 * 600.0 + 1e-6            # putting modules back toward FAR never breaks the coverage cap
 
 def _lower_half(occ):
     """A carving that keeps the lower half of the maximum volume: the envelope holds half its floor area."""

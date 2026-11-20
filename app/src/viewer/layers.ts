@@ -20,12 +20,12 @@ import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "envelope" | "building_massing" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "envelope" | "building_massing" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "envelope", "building_massing", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "envelope", "building_massing", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
@@ -268,6 +268,20 @@ export function buildingMassingLayer(geometry: THREE.BufferGeometry): THREE.Obje
     intersection.object === body && intersection.face ? messages.storeyLabel(intersection.face.materialIndex + 1) : null;
   return massing;
 }
+
+/** The part of the form FAR asks that lies outside the carved envelope (Develop): see-through in the error colour, with its edges. */
+export function massingOutsideLayer(geometry: THREE.BufferGeometry): THREE.Object3D {
+  const body = new THREE.Mesh(geometry, solidMaterial(colourToken("error"), OUTSIDE_MASSING_OPACITY, THREE.DoubleSide));
+  const edges = edgeLines(geometry, colourToken("error"), 0.9);
+  const outside = new THREE.Group();
+  outside.add(body, edges);
+  layerHooks(outside).applyTheme = () => {
+    (body.material as THREE.MeshLambertMaterial).color.set(colourToken("error"));
+    (edges.material as THREE.LineBasicMaterial).color.set(colourToken("error"));
+  };
+  return outside;
+}
+const OUTSIDE_MASSING_OPACITY = 0.35;
 
 // Voxels ---------------------------------------------------------------------------------------------------------------------
 

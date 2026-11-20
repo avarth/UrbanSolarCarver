@@ -130,17 +130,33 @@ their drawn areas.
    under the target.
 5. Ties go by `keep_side`, then by bay order. Parts narrower than the module are dropped and the plates formed again, as for the
    full fill.
+6. **Drawn floor area.** The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
+   the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
+   removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
+   stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
+   area under the target.
+
+### When the envelope holds less than FAR
+
+When the full fill's drawn floor area is short of the target by more than half a module, the same rules are applied to the
+maximum volume (the site without the carving): the form FAR asks there, at the same allocation, keep side, coverage and height
+limit. Its modules that the full fill does not have are the part outside the envelope, written to `outside.obj` (the browser
+interface draws it in red) and counted in `development.site_form`: its floor area, footprint, storeys and height, the floor
+area outside the envelope and its share, and the limit that binds it. Without such a shortfall `site_form` is null and no
+`outside.obj` is written.
 
 `plates.json` gets a `development` block: the plot area, the maximum volume's footprint, the targets, the full fill's floor area,
 footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
 limit that binds (`binding`): `envelope` when the full fill holds less than the target (`height_limit` when it would hold it
 without the height limit), `coverage` when the coverage cap keeps the floor area under the target, `far` when the target trims
-the form, null when nothing is set.
+the form, null when nothing is set. `site_form` is described above.
 
 ## Outputs
 
 In `<out_dir>/massing/`:
 
+- `outside.obj`: when FAR asks more than the envelope holds, the part of the form FAR asks that lies outside the envelope
+  (see [When the envelope holds less than FAR](#when-the-envelope-holds-less-than-far));
 - `plates.json`: one entry per plate (floor, z bottom and top, outline and
   holes in world coordinates, area, number of modules (`bays`), share of its volume outside
   the envelope), plus the floor area per floor and in total;

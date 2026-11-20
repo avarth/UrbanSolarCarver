@@ -9,7 +9,8 @@ import presentationFile from "./setting_presentation.json";
  * settings, a criterion's panel its own), "carving" (a criterion's carving rule), and the Envelope and massing and Export steps.
  */
 export type StepName = "settings" | "carving" | "envelope_and_massing" | "develop" | "export";
-export type WidgetName = "analysis_period" | "threshold" | "tilted_plane_angles" | "sun_steps_per_hour" | "mesh_format" | "balance_temperature";
+export type WidgetName = "analysis_period" | "threshold" | "tilted_plane_angles" | "sun_steps_per_hour" | "mesh_format" | "balance_temperature"
+  | "segmented";
 
 /**
  * The slider of a ranged setting (R2 4.1), in the engine's units: the range people normally use, inside the engine's limits
@@ -51,6 +52,8 @@ export interface SettingPresentation {
   unit_one?: string;
   /** What an empty value means ("no limit"), in place of "automatic". */
   empty_text?: string;
+  /** The words at the two ends of the slider. */
+  slider_ends?: string[];
 }
 
 /** A setting as the form draws it in one mode: the label, unit and help of that mode. */
@@ -68,6 +71,8 @@ export interface SettingView {
   slider?: SliderRange;
   /** What an empty value means, in the field and the tooltip ("no limit"); absent, "automatic". */
   emptyText?: string;
+  /** The words at the two ends of the slider ("Vertical", "Spread"); absent, none. */
+  sliderEnds?: string[];
 }
 
 export interface SettingGroupView {
@@ -100,7 +105,7 @@ export function settingsOfField(name: string): readonly string[] {
 }
 
 // Units that name the kind of control rather than a unit of the value; the control itself shows them.
-const UNITS_NAMING_THE_CONTROL = new Set(["on/off", "choice", "dates, hours"]);
+const UNITS_NAMING_THE_CONTROL = new Set(["on/off", "choice", "dates, hours", "vertical to spread"]);
 
 export function settingIsShownIn(name: string, mode: string): boolean {
   const modes = SETTING_PRESENTATIONS[name]?.modes;
@@ -124,6 +129,7 @@ export function settingView(name: string, mode: string): SettingView {
     display: presentation.display,
     slider: presentation.slider,
     emptyText: presentation.empty_text,
+    sliderEnds: presentation.slider_ends,
   };
 }
 

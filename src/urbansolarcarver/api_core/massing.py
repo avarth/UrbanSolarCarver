@@ -308,8 +308,8 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
         trimmed, removed = mg.trim_with_order(kept, bay_area, bay_depth, target, footprint_target, settings.keep_side)
         floors = relabel(trimmed)
         if target is not None:
-            floors = _to_the_drawn_target(trimmed, removed, floors, target, bay_area, bay_depth, settings.keep_side, relabel,
-                                          drawn_area)
+            floors = _to_the_drawn_target(trimmed, removed, floors, target, np.inf if cap is None else cap, bay_area, bay_depth,
+                                          settings.keep_side, relabel, drawn_area)
     built = [f for f in floors if f.kept_bays.any()]
     reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
     development = {
@@ -324,11 +324,13 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
     return floors, development
 
 
-def _to_the_drawn_target(trimmed, removed, floors, target, bay_area, bay_depth, keep_side, relabel, drawn_area):
+def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_area, bay_depth, keep_side, relabel, drawn_area):
     """The floors of *trimmed* brought to the floor area *target* as drawn (*drawn_area*): modules removed (the top of the
     tallest stack) while above it; then the modules trimming *removed* put back in the reverse order, in batches sized to what
     is missing, while the drawn floor area stays at or under it (the last module of a batch that goes over is taken out again).
-    A module put back that the narrow-part pass drops is kept in the mask: a later one beside it may make the part wide enough."""
+    A module put back that the narrow-part pass drops is kept in the mask: a later one beside it may make the part wide enough.
+    A module that would start a stack is put back only while the footprint stays within *footprint_cap* (the coverage cap holds,
+    also when FAR cannot be reached; the allocation's footprint is a preference the narrow-part pass may have to give way on)."""
     mask = trimmed.copy()
     area = drawn_area(floors)
     while area > target + 1e-6 and mask.any():
@@ -342,8 +344,16 @@ def _to_the_drawn_target(trimmed, removed, floors, target, bay_area, bay_depth, 
         if not to_put_back or missing < 0.5 * smallest:
             break
         batch, estimate = [], 0.0
+        stacks = mask.any(axis=0)
+        footprint = float(bay_area[stacks].sum())
         while to_put_back and (not batch or estimate + bay_area[to_put_back[0][1]] <= missing):
             cell = to_put_back.pop(0)
+            if not stacks[cell[1]]:
+                if footprint + bay_area[cell[1]] > footprint_cap + 1e-9:
+                    continue                                  # a new stack would break the coverage cap
+                stacks = stacks.copy()
+                stacks[cell[1]] = True
+                footprint += bay_area[cell[1]]
             batch.append(cell)
             estimate += bay_area[cell[1]]
         candidate = mask.copy()

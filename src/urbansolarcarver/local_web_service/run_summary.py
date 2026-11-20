@@ -66,7 +66,8 @@ def _criterion_results(run_folder: Path, criterion: CriterionEntry) -> tuple[Cri
     carving = None if diagnostic is None else _carving_summary(diagnostic)
     preprocessing = read_stage_manifest(run_folder, "preprocessing", PreprocessingManifest, criterion.id)
     voxel_size = None if preprocessing is None else preprocessing[0].voxel_size
-    voxels_at_start = None if diagnostic is None else diagnostic["voxels_at_start"]
+    # A diagnostic written before voxels_at_start was added has only voxels_occupied, which is the same number.
+    voxels_at_start = None if diagnostic is None else diagnostic.get("voxels_at_start", diagnostic["voxels_occupied"])
     volume_kept = None if carving is None or voxel_size is None else carving.voxels_kept * voxel_size ** 3
     volume_removed = (None if carving is None or voxel_size is None or voxels_at_start is None
                       else (voxels_at_start - carving.voxels_kept) * voxel_size ** 3)
