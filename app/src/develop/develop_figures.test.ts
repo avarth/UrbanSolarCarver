@@ -14,7 +14,7 @@ test("one table: what the rules permit, what the envelope holds and this form, a
   expect(rowsOf(developReport(DEVELOPMENT, { ...OPTIONS, heightLimit: 30 }))).toEqual([
     ["rules", "Permitted", "7 500", "1 800", "–", "30"],
     ["envelope", "Envelope", "10 900", "2 800", "9", "–"],
-    ["form", "This form", "7 400", "1 500", "6", "20"],
+    ["form", "Buildable form", "7 400", "1 500", "6", "20"],
   ]);
   expect(developReport(DEVELOPMENT, OPTIONS).rows[2].footprintShare).toBe("50 % of plot");
 });

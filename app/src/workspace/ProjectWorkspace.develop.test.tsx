@@ -74,7 +74,7 @@ test("a built massing shows a status line, one table of its figures, its storeys
   expect(tableRows()).toEqual([
     ["Permitted", "880", "300", "–", "–"],
     ["Envelope", "1 200", "600", "3", "–"],
-    ["This form", "880", "500125 % of plot", "2", "8"],
+    ["Buildable form", "880", "500125 % of plot", "2", "8"],
   ]);
   const storeys = panel().querySelector<HTMLDetailsElement>("details.develop-storeys")!;
   expect(storeys.open).toBe(false);                                       // the table of storeys is folded

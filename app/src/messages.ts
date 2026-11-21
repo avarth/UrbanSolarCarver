@@ -802,7 +802,7 @@ export const messages = {
   },
   developTable: {
     columns: ["", "Floor m²", "Footprint m²", "Storeys", "Height m"],
-    rules: "Permitted", envelope: "Envelope", form: "This form", room: "Extra", outside: "Cut", beyond: "Beyond max volume",
+    rules: "Permitted", envelope: "Envelope", form: "Buildable form", room: "Extra", outside: "Cut", beyond: "Beyond max volume",
     plotShare: (share: string) => `${share} % of plot`,
   },
   developResultsTable: "Floor area, footprint, storeys and height",
@@ -825,7 +825,7 @@ export const messages = {
   developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage %", height: "Height m" },
   developSiteRuleLabel: (site: string, rule: string) => `${rule} of ${site}`,
   developSitesTable: "Each site",
-  developSiteResultColumns: ["Site", "FAR permits m²", "This form m²", "Cut m²", "Limit"],
+  developSiteResultColumns: ["Site", "Permitted m²", "Buildable m²", "Cut m²", "Limit"],
   developNoFar: "no limit",
   developLimitNames: { far: "FAR", coverage: "coverage", height_limit: "height limit", envelope: "envelope" } as Record<string, string>,
   developLimitPhrases: { far: "FAR", coverage: "coverage", height_limit: "the height limit", envelope: "the envelope" } as Record<string, string>,
