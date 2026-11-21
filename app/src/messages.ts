@@ -1071,6 +1071,12 @@ export const messages = {
   studySkyDomeLegend: (metric: string | undefined) => (metric !== undefined && Object.hasOwn(STUDY_SKY_PATCH_VALUE_OF_METRIC, metric)
     ? STUDY_SKY_PATCH_VALUE_OF_METRIC[metric] : "Sky patch weight"),
   carvedByCriterionLegend: "Carved voxels, by the criterion that removed them",
+  massingLegend: {
+    title: "Massing",
+    form: ["This form:", "built within the rules and the envelope, darker by storey."],
+    room: ["Room left:", "more fits in the envelope within coverage and the height limit, if FAR allowed it."],
+    outside: ["Cut by the envelope:", "the floors this form needs beyond the envelope to reach FAR."],
+  },
   legend: "Legend",
   // Simulate's sun tool (the Sun panel) and the hours in shade on the view.
   sunToolTitle: "Sun",

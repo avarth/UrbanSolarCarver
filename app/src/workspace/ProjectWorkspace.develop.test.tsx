@@ -238,4 +238,11 @@ test("FAR beyond the envelope: the verdict says how much is short, the key says 
   expect(panel().querySelector(".develop-key-room")!.textContent!.replace(/\s/g, " ")).toBe(
     "Room left: 320 m² more fits in the envelope within coverage, if FAR allowed it.");
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(expect.arrayContaining(["massing_outside", "massing_room"]));
+  // The view's legend says what each colour is, whichever step is open
+  const legend = container().querySelector(".viewer-massing-legend")!;
+  expect([...legend.querySelectorAll("li")].map((item) => item.textContent!.replace(/\s/g, " "))).toEqual([
+    "This form: built within the rules and the envelope, darker by storey.",
+    "Room left: more fits in the envelope within coverage and the height limit, if FAR allowed it.",
+    "Cut by the envelope: the floors this form needs beyond the envelope to reach FAR.",
+  ]);
 });

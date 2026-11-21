@@ -211,6 +211,8 @@ export interface ViewerPaneProps {
    * for Simulate's study dome, which neither reads nor writes that choice. Absent: true.
    */
   skyDomeChoiceRemembered?: boolean;
+  /** The legend says what the massing's parts are (Develop): this form, the room left, the floors cut by the envelope. */
+  massingLegend?: boolean;
   /** Shown over the view (the run report). A function is given the viewport theme (Simulate's legend colours follow it). */
   overlayContent?: ReactNode | ((theme: ViewportTheme) => ReactNode);
   /** The mode the form shows. */
@@ -266,7 +268,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
-                             sceneTool = null, stampAction = null }: ViewerPaneProps) {
+                             sceneTool = null, stampAction = null, massingLegend = false }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -499,6 +501,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       ? { criteria: carvedByCriterion.criterionIds.flatMap((id) => criteria.filter((entry) => entry.id === id).map(({ name, colour }) => ({ name, colour }))),
           thinningStep: carvedVoxelsOfCriteria?.thinningStep ?? 1 }
       : undefined,
+    massing: massingLegend ? { form: shown("building_massing"), room: shown("massing_room"), outside: shown("massing_outside") } : undefined,
   };
   const dimmedResultShown = dimmedLayers.some(shown) || studyOutOfDate;
   const overlay = typeof overlayContent === "function" ? overlayContent(theme) : overlayContent;

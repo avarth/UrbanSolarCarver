@@ -972,7 +972,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
     terrain: files.terrain.length > 0,
   });
-  const developViewer = { overlayContent: null, dimmedLayers: [] };
+  const developViewer = { overlayContent: null, dimmedLayers: [], massingLegend: true };
   const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
 

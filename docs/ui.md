@@ -436,7 +436,7 @@ The switch **Carve | Develop | Simulate | Inspect** in the header opens Develop,
   - with each site on its own, a table of the sites: what FAR permits each, what its form reaches (in red when more than a module short), what the envelope cuts and the limit that binds it;
   - the table of storeys, folded, and the downloads of the massing (its mesh and its data).
 
-Without FAR and coverage the massing fills the envelope, as before. [Floor-plate massing](massing.md#trimming-to-far-and-coverage) describes how it is trimmed. The view shows the massing with the room left in green and the part cut by the envelope in red; the maximum volume and the carved envelope are in the layer list, off. Simulate's **Massing** geometry measures the massing last built.
+Without FAR and coverage the massing fills the envelope, as before. [Floor-plate massing](massing.md#trimming-to-far-and-coverage) describes how it is trimmed. The view shows the massing with the room left in green and the part cut by the envelope in red, and its legend (bottom right) says in one line each what the colours drawn stand for, whichever step is open; the maximum volume and the carved envelope are in the layer list, off. Simulate's **Massing** geometry measures the massing last built.
 
 ## Simulate
 
