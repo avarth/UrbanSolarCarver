@@ -1,33 +1,12 @@
-/* The Develop workspace's panel over the 3D view, placed as Inspect's Geometries panel; it scrolls within the window's height. */
-.develop-view {
-  position: absolute;
-  top: 84px;     /* under the compass: its 12 px gap, 64 px, 8 px */
-  left: 12px;
-  z-index: 5;
-  max-width: calc(100% - 24px);
-  color: var(--colour-ink);
-}
-
-.develop-panel {
-  box-sizing: border-box;
-  width: 340px;
-  max-width: 100%;
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-  padding: calc(var(--space-unit) * 2);
-  background: var(--colour-panel);
-  border: 1px solid var(--colour-line);
-  border-radius: var(--radius-large);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 12%, transparent);
-}
+/* The Develop workspace's left panel: its steps as Carve's (StepAccordion), Build massing pinned under them. */
+.develop-view { flex: 1; display: flex; flex-direction: column; min-height: 0; color: var(--colour-ink); }
+.develop-view .step-list { overflow-y: auto; }
 .develop-note { margin: var(--space-unit) 0; font-size: var(--text-secondary); color: var(--colour-muted); }
 
-.develop-massing-settings, .develop-storeys { margin: calc(var(--space-unit) * 2) 0; border-top: 1px solid var(--colour-line); padding-top: var(--space-unit); }
-.develop-massing-settings > summary, .develop-storeys > summary {
+.develop-storeys { margin: calc(var(--space-unit) * 2) 0; border-top: 1px solid var(--colour-line); padding-top: var(--space-unit); }
+.develop-storeys > summary {
   cursor: pointer; font-size: var(--text-secondary); font-weight: 600; color: var(--colour-muted); padding: var(--space-unit) 0;
 }
-.develop-build { position: sticky; bottom: calc(var(--space-unit) * -2); background: var(--colour-panel); padding: var(--space-unit) 0; z-index: 1; }
-.develop-build button { width: 100%; }
 
 .develop-results { margin-top: var(--space-unit); }
 .number-tiles-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }

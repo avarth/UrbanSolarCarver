@@ -796,7 +796,6 @@ export const messages = {
   developMaxVolumeCovers: (area: string) => `The maximum volume covers ${area}.`,
   developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
   developNotBuilt: "Build the massing to see the form and its figures.",
-  developMassingSettings: "Building massing settings",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
   developPlotAreaFromSites: (area: string) => `Plot area: ${area}, from the drawn sites`,
   plotAreaFootprint: "Max volume footprint",
@@ -813,7 +812,20 @@ export const messages = {
     stillShort: (floorArea: string) => `The last ${floorArea} does not fit even in the maximum volume.`,
   },
   developKeyLabel: "What the view shows",
-  developRulesFor: "Rules",
+  developRulesFor: "Rules apply to",
+  developSteps: { plot: "Plot", form: "Form", floors: "Floors", massing: "Massing" },
+  developPlotSummary: (far: string | null, coverage: string | null, height: string | null) =>
+    far === null && coverage === null && height === null ? "No limits: the massing fills the envelope"
+      : [far === null ? "no FAR" : `FAR ${far}`, coverage === null ? "no coverage limit" : `coverage ${coverage} %`,
+         height === null ? "no height limit" : `height ${height} m`].join(", "),
+  developPlotSummaryPerSite: (count: number) => `Each site its own rules, ${count} ${count === 1 ? "site" : "sites"}`,
+  developFormSummary: (shape: string, keep: string) => `${shape}, keep ${String(keep).toLowerCase()}`,
+  shapeStepShortNames: ["Tallest", "Tall", "Between", "Low", "Lowest"],
+  developFloorsSummary: (module: string, ground: string, upper: string) =>
+    `${module} m module, ground floor ${ground} m, upper floors ${upper} m`,
+  developNotBuiltShort: "Not built",
+  developMassingSummary: (reached: string, target: string | null) =>
+    target === null ? `${reached} m² of floor` : `${reached} of the ${target} m² FAR permits`,
   developRulesOnePlot: "All sites as one plot",
   developRulesEachSite: "Each site",
   developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage %", height: "Height m" },

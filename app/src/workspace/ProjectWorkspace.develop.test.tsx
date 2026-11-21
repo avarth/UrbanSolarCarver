@@ -24,6 +24,12 @@ const PLATES = {
                  capacity_footprint_m2: 600, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: "far" },
 };
 const panel = () => container().querySelector<HTMLElement>(".develop-view")!;
+const stepHeader = (title: string) =>
+  [...panel().querySelectorAll<HTMLButtonElement>(".step-header")].find((header) => header.querySelector(".step-title")!.textContent === title)!;
+/** Opens Develop's step *title* (Plot, Form, Floors, Massing) unless it is open. */
+async function openStep(title: string) {
+  if (stepHeader(title).getAttribute("aria-expanded") !== "true") await act(async () => stepHeader(title).click());
+}
 const text = () => panel().textContent!.replace(/\s/g, " ");
 
 async function openDevelop(stages = BUILT, setUp: (service: FakeService) => void = () => {}, settings: Record<string, unknown> = {}): Promise<FakeService> {
@@ -38,12 +44,21 @@ async function openDevelop(stages = BUILT, setUp: (service: FakeService) => void
   return service;
 }
 
-test("Develop shows the development and building massing settings, and Build massing runs the massing alone", async () => {
+test("Develop is in steps as Carve: Plot, Form, Floors and Massing, one open at a time, with Build massing pinned under them", async () => {
   const service = await openDevelop(CARVED);
-  for (const label of ["Floor area ratio (FAR)", "Plot coverage", "Height limit", "Plot area", "Height or spread", "Keep", "Ground floor height"]) {
-    expect(text()).toContain(label);
+  expect([...panel().querySelectorAll(".step-title")].map((title) => title.textContent)).toEqual(["Plot", "Form", "Floors", "Massing"]);
+  expect(stepHeader("Plot").getAttribute("aria-expanded")).toBe("true");                 // nothing built: the rules first
+  const steps: [string, string[]][] = [["Plot", ["Floor area ratio (FAR)", "Plot coverage", "Height limit", "Plot area"]],
+                                       ["Form", ["Height or spread", "Keep"]], ["Floors", ["Ground floor height", "Grid module", "Floors rest on floors below"]]];
+  for (const [title, labels] of steps) {
+    await openStep(title);
+    for (const label of labels) expect(text()).toContain(label);
   }
+  expect(text()).not.toContain("Floor area ratio (FAR)");                                  // one step open at a time
+  expect(stepHeader("Massing").textContent).toContain("Not built");
+  await openStep("Massing");
   expect(text()).toContain("Build the massing to see the form and its figures.");
+  expect(panel().querySelector(".step-pinned-action")!.textContent).toContain("Build massing");
   await act(async () => buttonIn(panel(), "Build massing").click());
   await settle();
   expect(service.runsStarted).toEqual([["massing"]]);
@@ -69,9 +84,22 @@ test("with drawn sites the plot area is their area, said and not asked", async (
     service.siteSource = "sites";
     service.sites = [{ name: "Site 1", points: [[0, 0, 0], [20, 0, 0], [20, 30, 0], [0, 30, 0]], height: 20, base_height: null, holes: [], original: null }];
   });
+  await openStep("Plot");
   expect(text()).toContain("Plot area: 600 m², from the drawn sites");
   expect([...panel().querySelectorAll("label")].some((label) => label.textContent?.startsWith("Plot area"))).toBe(false);
   expect(text()).not.toContain("The maximum volume covers");
+});
+
+test("FAR, coverage and height limit are plain number fields, and each step's summary says its values", async () => {
+  await openDevelop(CARVED, () => {}, { floor_area_ratio: 2.5, site_coverage: 0.6 });
+  for (const name of ["floor_area_ratio", "site_coverage", "height_limit"]) {
+    expect(panel().querySelector(`[data-setting="${name}"] input[type="range"]`), name).toBeNull();
+    expect(panel().querySelector(`[data-setting="${name}"] input[type="number"]`), name).not.toBeNull();
+  }
+  await openStep("Massing");
+  expect(stepHeader("Plot").textContent).toContain("FAR 2.5, coverage 60 %, no height limit");
+  expect(stepHeader("Form").textContent).toContain("Between, keep frontage");
+  expect(stepHeader("Floors").textContent).toMatch(/m module, ground floor .* m, upper floors .* m/);
 });
 
 const TWO_SITES = [
@@ -131,15 +159,13 @@ test("with rules per site the results add a row per site: what FAR permits, what
   expect(panel().querySelectorAll(".develop-site-short")).toHaveLength(1);
 });
 
-test("the settings need no headings, the building massing is folded once; Keep is a two-way switch", async () => {
+test("the steps hold their settings without group headings or folds; Keep is a two-way switch", async () => {
   const service = await openDevelop(CARVED);
   expect(panel().querySelectorAll(".setting-group-title")).toHaveLength(0);
-  expect(panel().querySelector("h2")).toBeNull();
-  const massing = panel().querySelector<HTMLDetailsElement>("details.develop-massing-settings")!;
-  expect(massing.open).toBe(false);
-  expect(massing.querySelector('[data-setting="ground_floor_height"]')).not.toBeNull();
-  expect(massing.querySelector('[data-setting="plate_stacking"]')).not.toBeNull();     // no second fold inside the first
-  expect(massing.querySelector(".setting-fold")).toBeNull();
+  await openStep("Floors");
+  expect(panel().querySelector('[data-setting="plate_stacking"]')).not.toBeNull();     // the less used settings are not folded
+  expect(panel().querySelector(".setting-fold")).toBeNull();
+  await openStep("Form");
   const keep = [...panel().querySelectorAll<HTMLButtonElement>('[data-setting="keep_side"] .setting-segmented button')];
   expect(keep.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Frontage", "true"], ["Interior", "false"]]);
   await act(async () => keep[1].click());
@@ -150,6 +176,7 @@ test("the settings need no headings, the building massing is folded once; Keep i
 
 test("height or spread is five steps drawn as silhouettes, from tall and compact to low and spread", async () => {
   const service = await openDevelop(CARVED);
+  await openStep("Form");
   const steps = [...panel().querySelectorAll<HTMLButtonElement>('[data-setting="allocation"] .shape-step')];
   expect(steps.map((step) => step.getAttribute("aria-pressed"))).toEqual(["false", "false", "true", "false", "false"]);    // 0.5
   expect(steps.every((step) => step.querySelector("svg rect") !== null)).toBe(true);
@@ -164,6 +191,7 @@ test("height or spread is five steps drawn as silhouettes, from tall and compact
 
 test("the plot area is the maximum volume's footprint, or another value typed after the switch", async () => {
   const service = await openDevelop();
+  await openStep("Plot");
   const switchButtons = () => [...panel().querySelectorAll<HTMLButtonElement>('[data-setting="plot_area"] .setting-segmented button')];
   expect(switchButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")]))
     .toEqual([["Max volume footprint", "true"], ["Another value", "false"]]);

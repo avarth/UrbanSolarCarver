@@ -1,12 +1,12 @@
-// The step list of the left panel (UX 4, 4.1): one step open at a time, every row with its state mark, its title and, while
+// The step list of the left panel (UX 4, 4.1; Carve's steps, and Develop's with names of its own): one step open at a time, every row with its state mark, its title and, while
 // closed, its one-line summary. Steps never lock: a step that cannot be used yet says why when opened. The summary of a step
 // with a setting to fix stays visible while it is open. The open step's run button is pinned under the list.
 import { useId, type ReactNode } from "react";
 import type { StepMark, StepName } from "../stages";
 import "../theme/panels.css";
 
-export interface AccordionStep {
-  name: StepName;
+export interface AccordionStep<N extends string = StepName> {
+  name: N;
   title: string;
   summary: string;
   mark: StepMark;
@@ -17,10 +17,10 @@ export interface AccordionStep {
   feedbackWhenNotUsable?: ReactNode;
 }
 
-interface StepAccordionProps {
-  steps: AccordionStep[];
-  openStep: StepName | null;
-  onOpenStep: (step: StepName | null) => void;
+interface StepAccordionProps<N extends string> {
+  steps: AccordionStep<N>[];
+  openStep: N | null;
+  onOpenStep: (step: N | null) => void;
   /** The open step's run button and its disabled reason. */
   pinnedAction: ReactNode;
 }
@@ -39,7 +39,7 @@ function StepMarkSign({ mark, open }: { mark: StepMark; open: boolean }) {
   return <span className={open ? "step-mark step-mark-open" : "step-mark"} aria-hidden="true" />;
 }
 
-function StepRow({ step, open, onToggle }: { step: AccordionStep; open: boolean; onToggle: () => void }) {
+function StepRow<N extends string>({ step, open, onToggle }: { step: AccordionStep<N>; open: boolean; onToggle: () => void }) {
   const contentId = useId();
   const showSummary = !open || step.mark === "error";
   return (
@@ -62,7 +62,7 @@ function StepRow({ step, open, onToggle }: { step: AccordionStep; open: boolean;
   );
 }
 
-export function StepAccordion({ steps, openStep, onOpenStep, pinnedAction }: StepAccordionProps) {
+export function StepAccordion<N extends string = StepName>({ steps, openStep, onOpenStep, pinnedAction }: StepAccordionProps<N>) {
   return (
     <div className="step-panel">
       <ol className="step-list">

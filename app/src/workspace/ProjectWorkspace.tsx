@@ -966,15 +966,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
     overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} />,
     dimmedLayers: [],
   };
-  // Develop puts its panel over the view and draws the massing with Design's results.
+  // Develop has a left panel of its own, in steps as Carve's, and draws the massing with Design's results.
   const developing = props.mode === "develop";
-  const developViewer = {
-    overlayContent: resultSteps.develop({
-      sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
-      terrain: files.terrain.length > 0,
-    }),
-    dimmedLayers: [],
-  };
+  const developPanel = developing && resultSteps.develop({
+    sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
+    terrain: files.terrain.length > 0,
+  });
+  const developViewer = { overlayContent: null, dimmedLayers: [] };
   const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
 
@@ -1048,6 +1046,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}
                            onCancel={() => setImporting(null)} />
       )}
+      {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       <aside ref={panel} className="workspace-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
         {inputChangesNotice}
         <StepAccordion steps={steps} openStep={openStep} onOpenStep={openTheStep}

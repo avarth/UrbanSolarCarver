@@ -160,11 +160,17 @@ def decimal_bounds_of(name: str) -> dict | None:
     return {key: decimal[key] for key in ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum") if key in decimal}
 
 
+# Develop's plot rules are typed numbers (user, 2026-11-21): a slider suggests a range of values they do not have
+TYPED_WITHOUT_A_SLIDER = {"floor_area_ratio", "site_coverage", "height_limit", "plot_area"}
+
+
 def test_every_decimal_setting_with_an_engine_range_has_a_slider():
-    """R2 4.1: every decimal setting the engine bounds is entered with a slider; counts and switches keep their controls."""
+    """R2 4.1: every decimal setting the engine bounds is entered with a slider, but Develop's plot rules; counts and switches keep
+    their controls."""
     settings = presented_settings()
     ranged = [name for name in settings if decimal_bounds_of(name)]
-    assert ranged and [name for name in ranged if "slider" not in settings[name]] == []
+    assert ranged and [name for name in ranged if "slider" not in settings[name] and name not in TYPED_WITHOUT_A_SLIDER] == []
+    assert all("slider" not in settings[name] for name in TYPED_WITHOUT_A_SLIDER)
     assert [name for name in settings if "slider" in settings[name] and decimal_bounds_of(name) is None] == []
 
 
