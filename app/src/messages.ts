@@ -785,15 +785,6 @@ export const messages = {
   buildMassing: "Build massing",
   // The Develop workspace (design/develop-workspace.md): its panel and its figures, numbers already formatted with their units
   developTitle: "Develop",
-  developTiles: { farPermits: "FAR permits", envelopeHolds: "Envelope holds", thisForm: "This form" },
-  developEnvelopeMore: (extra: string) => `The envelope holds ${extra} more than FAR permits.`,
-  developFormReaches: (reached: string, target: string, short: string | null) =>
-    `This form reaches ${reached} of the ${target} FAR permits${short === null ? "." : `: ${short} short.`}`,
-  developCoverageNote: (cap: string) => `Coverage permits up to ${cap} of footprint.`,
-  developEnvelopeFilled: (footprint: string, storeys: number, module: string) =>
-    `The envelope filled: ${footprint} footprint, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, at a ${module} m module.`,
-  developLimitedBy: { far: "Limited by FAR.", coverage: "Limited by coverage.", height_limit: "Limited by the height limit.", envelope: "Limited by the envelope." },
-  developMaxVolumeCovers: (area: string) => `The maximum volume covers ${area}.`,
   developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
   developNotBuilt: "Build the massing to see the form and its figures.",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
@@ -803,17 +794,20 @@ export const messages = {
   plotAreaFootprintIs: (area: string) => `${area}, the maximum volume's footprint.`,
   plotAreaFootprintAfterBuild: "The maximum volume's footprint, measured when the massing is built.",
   shapeStepNames: ["Tallest: the smallest footprint", "Tall", "Between", "Low", "Lowest: the widest footprint coverage allows"],
-  developKey: {
-    form: (floorArea: string, footprint: string, share: string | null, storeys: number, height: string) =>
-      `This form: ${floorArea} on ${footprint}${share === null ? "" : ` (${share} % of the plot)`}, ${storeys} ${storeys === 1 ? "storey" : "storeys"}, ${height} m high.`,
-    room: (floorArea: string, withinCoverage: boolean) =>
-      `Room left: ${floorArea} more fits in the envelope${withinCoverage ? " within coverage" : ""}, if FAR allowed it.`,
-    outside: (floorArea: string) => `Cut by the envelope: ${floorArea}, the floors this form needs beyond the envelope to reach FAR.`,
-    stillShort: (floorArea: string) => `The last ${floorArea} does not fit even in the maximum volume.`,
+  developStatus: {
+    short: (missing: string) => `${missing} m² short of FAR`,
+    met: "FAR met",
+    withLimit: (against: string, limit: string) => `${against}, limited by ${limit}.`,
+    limitOnly: (limit: string) => `Limited by ${limit}.`,
   },
-  developKeyLabel: "What the view shows",
+  developTable: {
+    columns: ["", "Floor m²", "Footprint m²", "Storeys", "Height m"],
+    rules: "Permitted", envelope: "Envelope", form: "This form", room: "Extra", outside: "Cut", beyond: "Beyond max volume",
+    plotShare: (share: string) => `${share} % of plot`,
+  },
+  developResultsTable: "Floor area, footprint, storeys and height",
   developRulesFor: "Rules apply to",
-  developSteps: { plot: "Plot", form: "Form", floors: "Floors", massing: "Massing" },
+  developSteps: { rules: "Rules", floors: "Floors", massing: "Massing" },
   developPlotSummary: (far: string | null, coverage: string | null, height: string | null) =>
     far === null && coverage === null && height === null ? "No limits: the massing fills the envelope"
       : [far === null ? "no FAR" : `FAR ${far}`, coverage === null ? "no coverage limit" : `coverage ${coverage} %`,
@@ -834,6 +828,7 @@ export const messages = {
   developSiteResultColumns: ["Site", "FAR permits m²", "This form m²", "Cut m²", "Limit"],
   developNoFar: "no limit",
   developLimitNames: { far: "FAR", coverage: "coverage", height_limit: "height limit", envelope: "envelope" } as Record<string, string>,
+  developLimitPhrases: { far: "FAR", coverage: "coverage", height_limit: "the height limit", envelope: "the envelope" } as Record<string, string>,
   noLimitShort: "none",
   developAllSites: "All sites",
   developMixed: "mixed",
@@ -1072,10 +1067,10 @@ export const messages = {
     ? STUDY_SKY_PATCH_VALUE_OF_METRIC[metric] : "Sky patch weight"),
   carvedByCriterionLegend: "Carved voxels, by the criterion that removed them",
   massingLegend: {
-    title: "Massing",
-    form: ["This form:", "built within the rules and the envelope, darker by storey."],
-    room: ["Room left:", "more fits in the envelope within coverage and the height limit, if FAR allowed it."],
-    outside: ["Cut by the envelope:", "the floors this form needs beyond the envelope to reach FAR."],
+    title: "Developable volume",
+    form: ["Blue:", "within both the envelope and the rules"],
+    room: ["Green:", "extra within the envelope"],
+    outside: ["Red:", "cut by the envelope"],
   },
   legend: "Legend",
   // Simulate's sun tool (the Sun panel) and the hours in shade on the view.

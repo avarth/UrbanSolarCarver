@@ -1,11 +1,11 @@
 // The Develop workspace (design/develop-workspace.md): the left panel, in steps as Carve's (one open at a time, each with its mark and,
 // while closed, its summary), with Build massing pinned under them:
-// - Plot: FAR, coverage and height limit as plain numbers (each empty for no limit) and the plot area (the maximum volume's footprint
-//   or a typed value); with drawn sites, the rules for all sites as one plot or for each site, and their area;
-// - Form: height or spread in five steps, and the keep side;
-// - Floors: the floor heights, the grid module, the permitted volume exceedance and the stacking;
-// - Massing: the massing built: three tiles (what FAR permits, what the envelope holds, what this form reaches), the verdict, the key
-//   of the view with its numbers, the sites' table (rules per site), short notes, the table of storeys (folded) and the downloads.
+// - Rules: FAR, coverage and height limit as plain numbers (each empty for no limit) and the plot area (the maximum volume's footprint
+//   or a typed value); with drawn sites, the rules for all sites as one plot or for each site, and their area; then height or spread
+//   in five steps and the keep side;
+// - Massing: the floors (heights, grid module, permitted exceedance, stacking), folded once a massing is built; then the massing
+//   built: a status line and one table (what the rules permit, what the envelope holds, this form, the extra within the envelope, the
+//   floors cut by it), the sites' table (rules per site), the table of storeys (folded) and the downloads.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
@@ -13,19 +13,22 @@ import { settingsForStep, type SettingGroupView } from "../settings_form/present
 import { SettingGroup } from "../settings_form/SettingGroup";
 import { StoreyTable, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
 import type { ExportDownload } from "../steps/ExportStep";
-import { NumberTile } from "../common/NumberTile";
 import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
 import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
-import { developReport, type Development } from "./develop_figures";
+import { developReport, type Development, type RowKind } from "./develop_figures";
 import { SiteRules, type SiteOfDevelop, type SiteRuleValues } from "./SiteRules";
 import { nearestShapeStep, SHAPE_STEPS } from "../settings_form/widgets/ShapeSteps";
 import "./develop.css";
 
-export type DevelopStepName = "plot" | "form" | "floors" | "massing";
+export type DevelopStepName = "rules" | "massing";
 
-/** The setting group of each settings step (setting_presentation.json). */
-const GROUP_OF_STEP: Record<Exclude<DevelopStepName, "massing">, string> = { plot: "Plot", form: "Form", floors: "Floors" };
+/** The setting groups (setting_presentation.json): the plot's and the form's in Rules, the floors' in Massing. */
+const PLOT_GROUP = "Plot";
+const FORM_GROUP = "Form";
+const FLOORS_GROUP = "Floors";
+/** The rows of the results table that carry the swatch of a colour of the view. */
+const SWATCH_ROWS: readonly RowKind[] = ["form", "room", "outside"];
 
 export interface DevelopViewProps {
   form: FormState;
@@ -58,113 +61,123 @@ export function DevelopView(props: DevelopViewProps) {
   const development = platesFile?.development;
   const fieldExtras = { plot_area: { footprintArea: development?.max_volume_footprint_m2 ?? null } };
   const disabled = props.disabledReason !== null;
-  const groupOf = (step: keyof typeof GROUP_OF_STEP): SettingGroupView[] => groups.filter((group) => group.title === GROUP_OF_STEP[step]);
-  const groupView = (step: keyof typeof GROUP_OF_STEP) => groupOf(step).map((group) => (
+  const groupsNamed = (...titles: string[]): SettingGroupView[] => groups.filter((group) => titles.includes(group.title));
+  const groupView = (title: string) => groupsNamed(title).map((group) => (
     <SettingGroup key={group.title} group={group} form={form} onChange={props.onChange} disabled={disabled} fieldExtras={fieldExtras} untitled foldless />
   ));
-  const markOf = (step: keyof typeof GROUP_OF_STEP, done: boolean): StepMark => {
-    const names = groupOf(step).flatMap((group) => [...group.essential, ...group.folded]).map((view) => view.name);
-    return names.some((name) => form.fieldErrors[name] !== undefined) ? "error" : done ? "done" : "none";
-  };
+  const hasError = (...titles: string[]) => groupsNamed(...titles).flatMap((group) => [...group.essential, ...group.folded])
+    .some((view) => form.fieldErrors[view.name] !== undefined);
 
-  // The massing step opens when a massing is built or loaded; another step stays open while settings are changed
-  const [openStep, setOpenStep] = useState<DevelopStepName | null>(platesFile === null ? "plot" : "massing");
+  // The massing step opens when a massing is built or loaded; the rules stay open while they are changed
+  const [openStep, setOpenStep] = useState<DevelopStepName | null>(platesFile === null ? "rules" : "massing");
   const shownPlates = useRef(platesFile);
   useEffect(() => {
     if (platesFile !== null && platesFile !== shownPlates.current) setOpenStep("massing");
     shownPlates.current = platesFile;
   }, [platesFile]);
 
-  const typedPlotArea = sites === null && typeof shownValue(form, "plot_area") === "number";
   const report = platesFile === null || development === undefined ? null
-    : developReport(development, { reached: platesFile.total_floor_area_m2, typedPlotArea, terrain: props.terrain });
+    : developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : shared.height_limit, terrain: props.terrain });
 
   const metres = (name: string) => formattedNumber(numberOrNull(name) ?? 0);
+  const plotSummary = perSite ? messages.developPlotSummaryPerSite(sites.length)
+    : messages.developPlotSummary(shared.floor_area_ratio === null ? null : formattedNumber(shared.floor_area_ratio),
+                                  shared.site_coverage === null ? null : formattedNumber(100 * shared.site_coverage),
+                                  shared.height_limit === null ? null : formattedNumber(shared.height_limit));
+  const formSummary = messages.developFormSummary(
+    messages.shapeStepShortNames[SHAPE_STEPS.indexOf(nearestShapeStep(numberOrNull("allocation")) as (typeof SHAPE_STEPS)[number])],
+    messages.keepSideChoices[String(shownValue(form, "keep_side") ?? "frontage")]);
+  const floorsSummary = messages.developFloorsSummary(metres("min_plate_dimension"), metres("ground_floor_height"), metres("floor_height"));
+  const rulesMark: StepMark = hasError(PLOT_GROUP, FORM_GROUP) ? "error"
+    : perSite || shared.floor_area_ratio !== null || shared.site_coverage !== null ? "done" : "none";
+  const massingMark: StepMark = hasError(FLOORS_GROUP) ? "error" : platesFile !== null && !props.outOfDate ? "done" : "none";
+
   const steps: AccordionStep<DevelopStepName>[] = [
     {
-      name: "plot", title: messages.developSteps.plot, notUsableYet: null,
-      summary: perSite ? messages.developPlotSummaryPerSite(sites.length)
-        : messages.developPlotSummary(shared.floor_area_ratio === null ? null : formattedNumber(shared.floor_area_ratio),
-                                      shared.site_coverage === null ? null : formattedNumber(100 * shared.site_coverage),
-                                      shared.height_limit === null ? null : formattedNumber(shared.height_limit)),
-      mark: markOf("plot", perSite || shared.floor_area_ratio !== null || shared.site_coverage !== null),
+      name: "rules", title: messages.developSteps.rules, notUsableYet: null, mark: rulesMark,
+      summary: `${plotSummary}; ${formSummary.charAt(0).toLowerCase()}${formSummary.slice(1)}`,
       content: (
         <>
           {sites !== null && (
             <SiteRules sites={sites} perSite={perSite} shared={shared} disabled={disabled} onChange={props.onChange}
                        siteRules={(shownValue(form, "site_rules") as Record<string, Partial<SiteRuleValues>> | null) ?? null} />
           )}
-          {groupView("plot")}
+          {groupView(PLOT_GROUP)}
+          {groupView(FORM_GROUP)}
         </>
       ),
     },
     {
-      name: "form", title: messages.developSteps.form, notUsableYet: null, mark: markOf("form", true),
-      summary: messages.developFormSummary(messages.shapeStepShortNames[SHAPE_STEPS.indexOf(nearestShapeStep(numberOrNull("allocation")) as (typeof SHAPE_STEPS)[number])],
-                                           messages.keepSideChoices[String(shownValue(form, "keep_side") ?? "frontage")]),
-      content: <>{groupView("form")}</>,
-    },
-    {
-      name: "floors", title: messages.developSteps.floors, notUsableYet: null, mark: markOf("floors", true),
-      summary: messages.developFloorsSummary(metres("min_plate_dimension"), metres("ground_floor_height"), metres("floor_height")),
-      content: <>{groupView("floors")}</>,
-    },
-    {
-      name: "massing", title: messages.developSteps.massing, notUsableYet: null,
-      mark: platesFile !== null && !props.outOfDate ? "done" : "none",
+      name: "massing", title: messages.developSteps.massing, notUsableYet: null, mark: massingMark,
       summary: platesFile === null ? messages.developNotBuiltShort : props.outOfDate ? messages.outOfDateForSettings
         : development?.floor_area_target == null ? messages.developMassingSummary(formatNumber(platesFile.total_floor_area_m2), null)
           : messages.developMassingSummary(formatNumber(platesFile.total_floor_area_m2), formatNumber(development.floor_area_target)),
-      content: platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
-        <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
-          {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
-          {report !== null && (
-            <>
-              <div className={`number-tiles number-tiles-${report.tiles.length === 3 ? "three" : "two"}`}>
-                {report.tiles.map((tile) => <NumberTile key={tile.label} label={tile.label} value={tile.value} unit={tile.unit} />)}
-              </div>
-              {report.verdict !== null && (
-                <p className={report.verdict.short ? "develop-verdict develop-verdict-short" : "develop-verdict"}>{report.verdict.text}</p>
+      content: (
+        <>
+          <details className="develop-floors" open={platesFile === null || hasError(FLOORS_GROUP)}>
+            <summary><span className="develop-floors-title">{messages.developSteps.floors}</span> {floorsSummary}</summary>
+            {groupView(FLOORS_GROUP)}
+          </details>
+          {platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
+            <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
+              {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
+              {report !== null && (
+                <>
+                  {report.status !== null && (
+                    <p className={report.status.short ? "develop-status develop-status-short" : "develop-status"}>{report.status.text}</p>
+                  )}
+                  <table className="develop-results-table" aria-label={messages.developResultsTable}>
+                    <thead>
+                      <tr>{messages.developTable.columns.map((column, index) => <th key={index} scope="col">{column}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {report.rows.map((row) => (
+                        <tr key={row.kind} className={`develop-row-${row.kind}`}>
+                          <th scope="row">
+                            {SWATCH_ROWS.includes(row.kind) && <span className="develop-key-swatch" aria-hidden="true" />}
+                            {row.label}
+                          </th>
+                          <td>{row.floorArea}</td>
+                          <td>{row.footprint}{row.footprintShare !== undefined && <span className="develop-share">{row.footprintShare}</span>}</td>
+                          <td>{row.storeys}</td><td>{row.height}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {report.sites !== null && (
+                    <table className="develop-sites-table" aria-label={messages.developSitesTable}>
+                      <thead>
+                        <tr>{messages.developSiteResultColumns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
+                      </thead>
+                      <tbody>
+                        {report.sites.map((row) => (
+                          <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
+                            <th scope="row">{row.name}</th><td>{row.permits}</td><td>{row.reached}</td><td>{row.cut}</td><td>{row.limit}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+                </>
               )}
-              <ul className="develop-key" aria-label={messages.developKeyLabel}>
-                {report.key.map((line) => (
-                  <li key={line.kind} className={`develop-key-${line.kind}`}>
-                    <span className="develop-key-swatch" aria-hidden="true" />{line.text}
+              {platesFile.plates.length > 0 && (
+                <details className="develop-storeys">
+                  <summary>{messages.floorAreaPerStorey}</summary>
+                  <StoreyTable platesFile={platesFile} />
+                </details>
+              )}
+              <ul className="download-list">
+                {props.downloads.map((download) => (
+                  <li key={download.label}>
+                    <button type="button" className="link-button" disabled={download.waitsForRun} onClick={() => props.onDownload(download)}>{download.label}</button>
+                    {download.outOfDate && <span className="out-of-date-tag">{messages.outOfDateFile}</span>}
                   </li>
                 ))}
               </ul>
-              {report.sites !== null && (
-                <table className="develop-sites-table" aria-label={messages.developSitesTable}>
-                  <thead>
-                    <tr>{messages.developSiteResultColumns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    {report.sites.map((row) => (
-                      <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
-                        <th scope="row">{row.name}</th><td>{row.permits}</td><td>{row.reached}</td><td>{row.cut}</td><td>{row.limit}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>
-            </>
+            </section>
           )}
-          {platesFile.plates.length > 0 && (
-            <details className="develop-storeys">
-              <summary>{messages.floorAreaPerStorey}</summary>
-              <StoreyTable platesFile={platesFile} />
-            </details>
-          )}
-          <ul className="download-list">
-            {props.downloads.map((download) => (
-              <li key={download.label}>
-                <button type="button" className="link-button" disabled={download.waitsForRun} onClick={() => props.onDownload(download)}>{download.label}</button>
-                {download.outOfDate && <span className="out-of-date-tag">{messages.outOfDateFile}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
+        </>
       ),
     },
   ];

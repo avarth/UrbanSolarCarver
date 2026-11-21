@@ -9,21 +9,6 @@
 }
 
 .develop-results { margin-top: var(--space-unit); }
-.number-tiles-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.develop-verdict {
-  margin: calc(var(--space-unit) * 1.5) 0; padding: var(--space-unit) calc(var(--space-unit) * 1.5);
-  border-left: 3px solid var(--colour-line); background: color-mix(in srgb, var(--colour-line) 25%, transparent);
-  font-size: var(--text-secondary); line-height: 1.5;
-}
-.develop-verdict-short { border-left-color: var(--colour-error); background: color-mix(in srgb, var(--colour-error) 10%, transparent); }
-/* The key of the view: one line per layer drawn, its swatch in the layer's colour. */
-.develop-key { margin: var(--space-unit) 0; padding: 0; list-style: none; }
-.develop-key li { display: flex; gap: var(--space-unit); align-items: flex-start; margin: calc(var(--space-unit) * 0.75) 0;
-  font-size: var(--text-secondary); line-height: 1.45; }
-.develop-key-swatch { flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 2px; border: 1px solid; }
-.develop-key-form .develop-key-swatch { background: var(--colour-storey-high); border-color: var(--colour-storey-high); }
-.develop-key-room .develop-key-swatch { background: color-mix(in srgb, var(--colour-ready) 30%, transparent); border-color: var(--colour-ready); }
-.develop-key-outside .develop-key-swatch { background: color-mix(in srgb, var(--colour-error) 55%, transparent); border-color: var(--colour-error); }
 .develop-notes { margin: var(--space-unit) 0; padding: 0; list-style: none; }
 .develop-notes li { margin: calc(var(--space-unit) / 2) 0; font-size: var(--text-secondary); color: var(--colour-muted); line-height: 1.45; }
 
@@ -60,6 +45,25 @@
 .plot-area-footprint { margin: 0; }
 
 /* Three tiles in a 340 px panel: the numbers a size smaller, the unit kept on their line. */
-.develop-results .number-tiles-three { gap: var(--space-unit); }
-.develop-results .number-tiles-three .number-tile-value { font-size: var(--text-body); white-space: nowrap; }
-.develop-results .number-tiles-three .number-tile-unit { font-size: var(--text-secondary); font-weight: 400; }
+
+/* The results: a status line and one table; the rows of the view's three colours carry their swatch. */
+.develop-status { margin: var(--space-unit) 0; font-size: var(--text-secondary); font-weight: 600; }
+.develop-status-short { color: var(--colour-error); }
+.develop-results-table { width: 100%; border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.develop-results-table th, .develop-results-table td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--colour-line); vertical-align: top; }
+.develop-results-table thead th { color: var(--colour-muted); font-weight: 600; }
+.develop-results-table tbody th { text-align: left; font-weight: 400; }
+.develop-results-table th, .develop-results-table td { white-space: nowrap; }
+.develop-results-table thead th { white-space: normal; vertical-align: bottom; }
+.develop-share { display: block; color: var(--colour-muted); font-size: 11px; }
+.develop-results-table thead th:first-child { text-align: left; }
+.develop-row-form th { font-weight: 600; }
+.develop-key-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; border: 1px solid; vertical-align: -1px; }
+.develop-row-form .develop-key-swatch { background: linear-gradient(to top, var(--colour-storey-low), var(--colour-storey-high)); border-color: var(--colour-storey-high); }
+.develop-row-room .develop-key-swatch { background: color-mix(in srgb, var(--colour-ready) 30%, transparent); border-color: var(--colour-ready); }
+.develop-row-outside .develop-key-swatch { background: color-mix(in srgb, var(--colour-error) 40%, transparent); border-color: var(--colour-error); }
+.develop-results-table .develop-row-beyond th { color: var(--colour-muted); padding-left: 19px; white-space: normal; }
+/* The floors, folded above the results once a massing is built */
+.develop-floors { margin-bottom: calc(var(--space-unit) * 2); border-bottom: 1px solid var(--colour-line); padding-bottom: var(--space-unit); }
+.develop-floors > summary { cursor: pointer; font-size: var(--text-secondary); color: var(--colour-muted); padding: var(--space-unit) 0; }
+.develop-floors-title { font-weight: 600; color: var(--colour-ink); margin-right: 4px; }

@@ -1,9 +1,7 @@
-// The results of the Develop workspace (design/develop-workspace.md), from the development block of the massing's plates.json:
-// three tiles (what FAR permits, what the carved envelope holds, what the trimmed form reaches); a verdict (how much of FAR this form
-// reaches, short when more than a module's floor area is missing; how much more the envelope holds; the limit that binds); the key
-// of the view, one line per thing drawn with its numbers (this form in blue; in green the room it could still take in the envelope
-// within coverage, if FAR allowed it; in red the floors it needs beyond the envelope to reach FAR); and short notes. A figure whose
-// numbers are not set is left out.
+// The results of the Develop workspace (design/develop-workspace.md), from the development block of the massing's plates.json: a
+// status line (how this form stands against FAR, the limit that binds) and one table: what the rules permit, what the envelope holds,
+// this form, the extra the envelope still holds within the rules and the floors it cuts (the view's three colours), each as floor
+// area, footprint, storeys and height where they apply. With rules per site, a row per site. A figure that is not set reads "–".
 import { formatNumber } from "../format_numbers";
 import { messages } from "../messages";
 
@@ -48,62 +46,67 @@ export interface DevelopmentOfSite {
 export interface DevelopFiguresOptions {
   /** The floor area of the plates built (plates.json total_floor_area_m2). */
   reached: number;
-  /** The plot area is a typed value (neither the drawn sites' area nor the maximum volume's footprint). */
-  typedPlotArea: boolean;
+  /** The height limit of the rules (one plot); null without one, or with rules per site. */
+  heightLimit: number | null;
   /** The project has a terrain. */
   terrain: boolean;
 }
 
-/** What a line of the key stands for: its swatch is the colour of that layer in the view. */
-export type KeyKind = "form" | "room" | "outside";
+/** A row of the results table; the rows of the view's three colours carry their swatch. */
+export type RowKind = "rules" | "envelope" | "form" | "room" | "outside" | "beyond";
+
+export interface DevelopRow {
+  kind: RowKind;
+  label: string;
+  floorArea: string;
+  footprint: string;
+  /** The footprint's share of the plot ("60 % of plot"), under the footprint; absent when there is none. */
+  footprintShare?: string;
+  storeys: string;
+  height: string;
+}
 
 export interface DevelopReport {
-  tiles: { label: string; value: string; unit: string }[];
-  verdict: { text: string; short: boolean } | null;
-  key: { kind: KeyKind; text: string }[];
+  /** How this form stands against FAR and the limit that binds ("2 732 m² short of FAR, limited by coverage."); null with neither. */
+  status: { text: string; short: boolean } | null;
+  rows: DevelopRow[];
   /** One row per site with rules per site: what FAR permits it, what its form reaches, what the envelope cuts, its limit. */
   sites: { name: string; permits: string; reached: string; cut: string; limit: string; short: boolean }[] | null;
   notes: string[];
 }
 
-const SQUARE_METRES = messages.units.squareMetres;
-const area = (value: number) => formatNumber(value, SQUARE_METRES);
+const NONE = "–";
+const number = (value: number | null | undefined) => (value === null || value === undefined ? NONE : formatNumber(value));
 
 export function developReport(development: Development, options: DevelopFiguresOptions): DevelopReport {
   const { plot_area: plot, floor_area_target: target, footprint_cap: cap, binding } = development;
-  const tiles = [
-    ...(target === null ? [] : [{ label: messages.developTiles.farPermits, value: formatNumber(target), unit: SQUARE_METRES }]),
-    { label: messages.developTiles.envelopeHolds, value: formatNumber(development.capacity_m2), unit: SQUARE_METRES },
-    { label: messages.developTiles.thisForm, value: formatNumber(options.reached), unit: SQUARE_METRES },
-  ];
   // Trimming lands on whole modules, so a form within one module's floor area of the target reaches it.
   const module = development.module_m ** 2;
   const short = target !== null && target - options.reached > module;
-  const reachedLine = target === null ? null
-    : messages.developFormReaches(formatNumber(options.reached), area(target), short ? area(target - options.reached) : null);
-  const moreLine = target !== null && development.capacity_m2 > target ? messages.developEnvelopeMore(area(development.capacity_m2 - target)) : null;
-  const limit = binding === null ? null : messages.developLimitedBy[binding];
-  const verdictParts = [reachedLine, moreLine, limit].filter((part): part is string => part !== null);
-  const verdict = verdictParts.length === 0 ? null : { text: verdictParts.join(" "), short };
+  const against = target === null ? null : short ? messages.developStatus.short(formatNumber(target - options.reached)) : messages.developStatus.met;
+  const limit = binding === null ? null : messages.developLimitPhrases[binding];
+  const statusText = against === null ? (limit === null ? null : messages.developStatus.limitOnly(limit))
+    : limit === null ? `${against}.` : messages.developStatus.withLimit(against, limit);
+  const status = statusText === null ? null : { text: statusText, short };
 
-  const share = plot === null ? null : formatNumber(100 * development.footprint_m2 / plot);
-  const key: DevelopReport["key"] = [{
-    kind: "form",
-    text: messages.developKey.form(area(options.reached), area(development.footprint_m2), share, development.storeys, formatNumber(development.height_m)),
-  }];
+  const labels = messages.developTable;
+  const share = plot === null ? undefined : labels.plotShare(formatNumber(100 * development.footprint_m2 / plot));
+  const rows: DevelopRow[] = [];
+  if (target !== null || cap !== null || options.heightLimit !== null) {
+    rows.push({ kind: "rules", label: labels.rules, floorArea: number(target), footprint: number(cap), storeys: NONE, height: number(options.heightLimit) });
+  }
+  rows.push({ kind: "envelope", label: labels.envelope, floorArea: number(development.capacity_m2), footprint: number(development.capacity_footprint_m2),
+              storeys: number(development.capacity_storeys), height: NONE });
+  rows.push({ kind: "form", label: labels.form, floorArea: number(options.reached), footprint: number(development.footprint_m2), footprintShare: share,
+              storeys: number(development.storeys), height: number(development.height_m) });
   const room = development.room_floor_area_m2 ?? 0;
-  if (room > 0) key.push({ kind: "room", text: messages.developKey.room(area(room), cap !== null) });
+  if (room > 0) rows.push({ kind: "room", label: labels.room, floorArea: number(room), footprint: "", storeys: "", height: "" });
   const cut = development.envelope_cut ?? null;
   if (cut !== null) {
-    const stillShort = cut.still_short_m2 > module ? ` ${messages.developKey.stillShort(area(cut.still_short_m2))}` : "";
-    key.push({ kind: "outside", text: messages.developKey.outside(area(cut.floor_area_m2)) + stillShort });
+    rows.push({ kind: "outside", label: labels.outside, floorArea: number(cut.floor_area_m2), footprint: "", storeys: "", height: "" });
+    if (cut.still_short_m2 > module) rows.push({ kind: "beyond", label: labels.beyond, floorArea: number(cut.still_short_m2), footprint: "", storeys: "", height: "" });
   }
-  const notes = [
-    ...(cap === null ? [] : [messages.developCoverageNote(area(cap))]),
-    messages.developEnvelopeFilled(area(development.capacity_footprint_m2), development.capacity_storeys, formatNumber(development.module_m)),
-    ...(options.typedPlotArea ? [messages.developMaxVolumeCovers(area(development.max_volume_footprint_m2))] : []),
-    ...(options.terrain ? [messages.developSlopedGround] : []),
-  ];
+  const notes = options.terrain ? [messages.developSlopedGround] : [];
   const sites = (development.sites ?? null)?.map((site) => ({
     name: site.name,
     permits: site.floor_area_target === null ? messages.developNoFar : formatNumber(site.floor_area_target),
@@ -112,5 +115,5 @@ export function developReport(development: Development, options: DevelopFiguresO
     limit: site.binding === null ? "" : messages.developLimitNames[site.binding],
     short: site.floor_area_target !== null && site.floor_area_target - site.floor_area_m2 > module,
   })) ?? null;
-  return { tiles, verdict, key, sites, notes };
+  return { status, rows, sites, notes };
 }
