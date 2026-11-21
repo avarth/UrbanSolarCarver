@@ -1,8 +1,9 @@
 // Develop's rules with drawn sites (design/develop-workspace.md): a switch between all sites as one plot and each site on its own,
 // and while each site is on its own, a table of each site's FAR, coverage (in percent) and height limit, each empty for no limit.
 // A site without values of its own shows the shared ones; switching to each site copies them into every site, so a later change of
-// a shared value does not move a site the user has set.
-import { useId } from "react";
+// a shared value does not move a site the user has set. A first row, All sites, types one value into every site at once (each site
+// is still trimmed on its own area): it shows the value the sites share, or "mixed" when they differ.
+import { Fragment, useId } from "react";
 import { messages } from "../messages";
 import { formatNumber } from "../format_numbers";
 import { NumberInput } from "../settings_form/widgets/NumberInput";
@@ -55,6 +56,29 @@ export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChang
     const current = rulesOfSite(name, siteRules, shared);
     onChange({ site_rules: { ...(siteRules ?? {}), [name]: { ...current, [field]: value } } });
   };
+  const setForAll = (field: RuleField, value: number | null) => {
+    const every = Object.fromEntries(sites.map((site) => [site.name, { ...rulesOfSite(site.name, siteRules, shared), [field]: value }]));
+    onChange({ site_rules: { ...(siteRules ?? {}), ...every } });
+  };
+  /** The value every site has for *field*, or undefined when they differ. */
+  const common = (field: RuleField): number | null | undefined => {
+    const values = new Set(sites.map((site) => rulesOfSite(site.name, siteRules, shared)[field]));
+    return values.size === 1 ? [...values][0] : undefined;
+  };
+  const shown = (field: RuleField, value: number | null) =>
+    field === "site_coverage" && value !== null ? Math.round(value * 1000) / 10 : value;
+  const stored = (field: RuleField, value: number | null) => (field === "site_coverage" && value !== null ? value / 100 : value);
+  const cell = (field: RuleField, value: number | null | undefined, label: string, onValue: (value: number | null) => void) => (
+    <td>
+      <NumberInput ariaLabel={label} value={value === undefined ? null : shown(field, value)} mayBeEmpty invalid={false} describedBy={undefined}
+                   disabled={disabled} exclusiveMinimum={0} maximum={field === "site_coverage" ? 100 : undefined}
+                   placeholder={value === undefined ? messages.developMixed : messages.noLimitShort}
+                   onValue={(typed) => onValue(stored(field, typed))} />
+    </td>
+  );
+  const columnName = { floor_area_ratio: messages.developSiteColumns.far, site_coverage: messages.developSiteColumns.coverage,
+                       height_limit: messages.developSiteColumns.height };
+  const fields: RuleField[] = ["floor_area_ratio", "site_coverage", "height_limit"];
   return (
     <div className="develop-site-rules">
       <div className="setting-field">
@@ -77,30 +101,30 @@ export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChang
             </tr>
           </thead>
           <tbody>
+            {sites.length > 1 && (
+              <tr className="develop-site-rules-all">
+                <th scope="row"><span className="develop-site-name">{messages.developAllSites}</span></th>
+                {fields.map((field) => (
+                  <Fragment key={field}>
+                    {cell(field, common(field), messages.developSiteRuleLabel(messages.developAllSites, columnName[field]),
+                          (value) => setForAll(field, value))}
+                  </Fragment>
+                ))}
+              </tr>
+            )}
             {sites.map((site) => {
               const rules = rulesOfSite(site.name, siteRules, shared);
-              const coverage = rules.site_coverage === null ? null : Math.round(rules.site_coverage * 1000) / 10;
               return (
                 <tr key={site.name}>
                   <th scope="row">
                     <span className="develop-site-name">{site.name}</span>
                     <span className="develop-site-area">{formatNumber(site.area, messages.units.squareMetres)}</span>
                   </th>
-                  <td>
-                    <NumberInput ariaLabel={messages.developSiteRuleLabel(site.name, messages.developSiteColumns.far)} value={rules.floor_area_ratio}
-                                 mayBeEmpty invalid={false} describedBy={undefined} disabled={disabled} exclusiveMinimum={0}
-                                 placeholder={messages.noLimitShort} onValue={(value) => setRule(site.name, "floor_area_ratio", value)} />
-                  </td>
-                  <td>
-                    <NumberInput ariaLabel={messages.developSiteRuleLabel(site.name, messages.developSiteColumns.coverage)} value={coverage}
-                                 mayBeEmpty invalid={false} describedBy={undefined} disabled={disabled} exclusiveMinimum={0} maximum={100}
-                                 placeholder={messages.noLimitShort} onValue={(value) => setRule(site.name, "site_coverage", value === null ? null : value / 100)} />
-                  </td>
-                  <td>
-                    <NumberInput ariaLabel={messages.developSiteRuleLabel(site.name, messages.developSiteColumns.height)} value={rules.height_limit}
-                                 mayBeEmpty invalid={false} describedBy={undefined} disabled={disabled} exclusiveMinimum={0}
-                                 placeholder={messages.noLimitShort} onValue={(value) => setRule(site.name, "height_limit", value)} />
-                  </td>
+                  {fields.map((field) => (
+                    <Fragment key={field}>
+                      {cell(field, rules[field], messages.developSiteRuleLabel(site.name, columnName[field]), (value) => setRule(site.name, field, value))}
+                    </Fragment>
+                  ))}
                 </tr>
               );
             })}

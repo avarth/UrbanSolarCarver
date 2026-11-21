@@ -96,7 +96,7 @@ test("with drawn sites the rules apply to all sites as one plot until each site 
                   "Site 2": { floor_area_ratio: 2, site_coverage: 0.5, height_limit: null } },
   });
   expect(panel().querySelector('[data-setting="floor_area_ratio"]')).toBeNull();          // the shared fields give way to the rows
-  const rows = [...panel().querySelectorAll(".develop-site-rules-table tbody tr")];
+  const rows = [...panel().querySelectorAll(".develop-site-rules-table tbody tr:not(.develop-site-rules-all)")];
   expect(rows.map((row) => row.querySelector("th")!.textContent!.replace(/\s/g, " "))).toEqual(["Site 1600 m²", "Site 2100 m²"]);
   const coverage = rows[1].querySelectorAll<HTMLInputElement>("input")[1];
   expect(coverage.value).toBe("50");
@@ -104,6 +104,15 @@ test("with drawn sites the rules apply to all sites as one plot until each site 
   await waitForTheSave();
   await settle();
   expect(service.savedValues.at(-1)).toMatchObject({ site_rules: { "Site 2": { floor_area_ratio: 2, site_coverage: 0.8, height_limit: null } } });
+  // The All sites row: coverage now differs, so it reads mixed; a height typed there goes into every site, each keeping its own values
+  const all = () => [...panel().querySelectorAll<HTMLInputElement>(".develop-site-rules-all input")];
+  expect(all().map((input) => [input.value, input.placeholder])).toEqual([["2", "none"], ["", "mixed"], ["", "none"]]);
+  typeAndLeave(all()[2], "24");
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)).toMatchObject({ site_rules: {
+    "Site 1": { floor_area_ratio: 2, site_coverage: 0.5, height_limit: 24 }, "Site 2": { floor_area_ratio: 2, site_coverage: 0.8, height_limit: 24 } } });
+  expect(all()[2].value).toBe("24");
 });
 
 test("with rules per site the results add a row per site: what FAR permits, what its form reaches, what the envelope cuts, the limit", async () => {

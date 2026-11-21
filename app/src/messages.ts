@@ -823,6 +823,8 @@ export const messages = {
   developNoFar: "no limit",
   developLimitNames: { far: "FAR", coverage: "coverage", height_limit: "height limit", envelope: "envelope" } as Record<string, string>,
   noLimitShort: "none",
+  developAllSites: "All sites",
+  developMixed: "mixed",
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",

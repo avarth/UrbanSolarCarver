@@ -68,9 +68,10 @@
 .develop-site-rules-table th, .develop-site-rules-table td, .develop-sites-table th, .develop-sites-table td {
   padding: 3px 4px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--colour-line); }
 .develop-site-rules-table thead th, .develop-sites-table thead th { color: var(--colour-muted); font-weight: 600; }
-.develop-site-rules-table input { width: 100%; min-width: 0; box-sizing: border-box; }
+.develop-site-rules-table input { width: 100%; min-width: 0; box-sizing: border-box; padding-left: 5px; padding-right: 2px; }
 .develop-site-rules-table td { width: 22%; }
 .develop-site-name { display: block; font-weight: 600; }
+.develop-site-rules-all th, .develop-site-rules-all td { background: var(--colour-accent-soft); }
 .develop-site-area { display: block; color: var(--colour-muted); font-weight: 400; }
 .develop-sites-table { margin: var(--space-unit) 0; }
 .develop-sites-table td { font-variant-numeric: tabular-nums; }
