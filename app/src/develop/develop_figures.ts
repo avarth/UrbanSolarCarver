@@ -1,9 +1,11 @@
 // The results of the Develop workspace (design/develop-workspace.md), from the development block of the massing's plates.json: a
-// status line (how the buildable form stands against FAR, with the share it misses, and the limit that binds) and one table: what the
+// FAR meter (the buildable form, the floors received, the extra, the cut and what not even the maximum volume holds, against the
+// floor area FAR permits; the limit that binds) and one table: what the
 // rules permit, what the envelope holds alone and within the rules, the buildable form, the extra the envelope still holds within the
 // rules, the floors received from other sites and the floors the envelope cuts (the view's colours), each as floor area (with its
 // FAR), footprint, storeys and height where they apply. Then, where the massing gives them: a row per site with the block's totals and
-// what could be transferred between sites; the five steps of height or spread compared; each storey's floor area. "–": not set.
+// the balance of the short sites against the extra of the others; the five steps of height or spread compared; each storey's floor
+// area. The view draws the meter, the balance, the steps and the storeys as bars from these numbers. "–": not set.
 import { formatNumber, formattedNumber } from "../format_numbers";
 import { messages } from "../messages";
 
@@ -70,6 +72,8 @@ export interface Development {
   within_rules?: WithinRules;
   by_allocation?: AllocationStep[] | null;
   per_storey?: StoreyFigures[];
+  /** How long the build took (s). */
+  build_seconds?: number;
   /** With rules per site and the transfer on: what the short sites miss and what the others received (received.obj draws it). */
   transfer?: Transfer | null;
   /** With rules per site, each site's figures (the totals above add them up); null or absent with one plot. */
@@ -129,10 +133,15 @@ export interface SiteRow {
 
 export interface StepRow {
   name: string;
+  /** Its index among the five (its silhouette). */
+  index: number;
   buildable: string;
   short: string;
   cut: string;
   storeys: string;
+  floorM2: number;
+  /** What it misses of FAR (0 within a module); null without a FAR. */
+  shortM2: number | null;
   /** The step the massing was built with. */
   current: boolean;
   /** The step that misses the least of FAR (the first of equals, or the step built within a module of it); none when the steps
@@ -141,20 +150,52 @@ export interface StepRow {
 }
 
 export interface StoreyRow {
+  /** The storey's number, 1 the ground floor. */
+  number: number;
   label: string;
   bottom: string;
   floor: string;
   extra: string;
   cut: string;
   received: string;
+  floorM2: number;
+  extraM2: number;
+  cutM2: number;
+  receivedM2: number;
+}
+
+/** The floor area FAR permits and what fills it (m2), for the FAR meter. */
+export interface FarMeter {
+  permitted: number;
+  buildable: number;
+  received: number;
+  extra: number;
+  /** What is still missing and the envelope cuts (after a transfer, what was not received). */
+  cut: number;
+  /** What not even the maximum volume holds. */
+  beyond: number;
+  /** What the form misses beyond a module; 0 when FAR is met. */
+  short: number;
+  /** The share of the permitted floor area missed ("30"); null when FAR is met. */
+  shortShare: string | null;
+}
+
+/** With rules per site: what the short sites miss, the extra of the others, and what a transfer moved (null without one). */
+export interface SiteBalance {
+  short: number;
+  extra: number;
+  transferable: number;
+  received: number | null;
 }
 
 export interface DevelopReport {
-  /** How this form stands against FAR and the limit that binds ("2 732 m² short of FAR (21 %), limited by coverage."); null with neither. */
-  status: { text: string; short: boolean } | null;
+  /** The FAR meter; null without a FAR. */
+  meter: FarMeter | null;
+  /** The limit that binds ("coverage"); null when none does. */
+  limit: string | null;
   rows: DevelopRow[];
-  /** With rules per site: a row per site, the block's totals, and what the short sites miss against the extra of the others. */
-  sites: { rows: SiteRow[]; total: SiteRow; transfer: boolean; balance: string | null } | null;
+  /** With rules per site: a row per site, the block's totals, and the balance (null when no site is short). */
+  sites: { rows: SiteRow[]; total: SiteRow; transfer: boolean; balance: SiteBalance | null } | null;
   /** The five steps of height or spread with the same rules; null when the massing has no rules. */
   steps: StepRow[] | null;
   /** Each storey with floor area; the columns of the extra, the cut and the received only when one has some. */
@@ -175,12 +216,16 @@ export function developReport(development: Development, options: DevelopFiguresO
   const missing = target === null ? 0 : sites === null ? target - options.reached
     : sites.reduce((sum, site) => sum + Math.max(0, siteShort(site, module)), 0);
   const short = target !== null && missing > module;
-  const against = target === null ? null
-    : short ? messages.developStatus.short(formatNumber(missing), formatNumber(100 * missing / target)) : messages.developStatus.met;
-  const limit = binding === null ? null : messages.developLimitPhrases[binding];
-  const statusText = against === null ? (limit === null ? null : messages.developStatus.limitOnly(limit))
-    : limit === null ? `${against}.` : messages.developStatus.withLimit(against, limit);
-  const status = statusText === null ? null : { text: statusText, short };
+  const limit = binding === null ? null : messages.developLimitNames[binding];
+  const transferred = development.transfer ?? null;
+  const received = transferred?.received_m2 ?? 0;
+  const envelopeCut = development.envelope_cut ?? null;
+  const beyond = envelopeCut !== null && envelopeCut.still_short_m2 > module ? envelopeCut.still_short_m2 : 0;
+  const meter: FarMeter | null = target === null ? null : {
+    permitted: target, buildable: options.reached, received, extra: development.room_floor_area_m2 ?? 0,
+    cut: short ? Math.max(0, missing - received - beyond) : 0, beyond: short ? beyond : 0,
+    short: short ? missing : 0, shortShare: short ? formatNumber(100 * missing / target) : null,
+  };
 
   const labels = messages.developTable;
   const far = (floorArea: number | null | undefined) =>
@@ -221,7 +266,7 @@ export function developReport(development: Development, options: DevelopFiguresO
     if (cut.still_short_m2 > module) rows.push({ kind: "beyond", label: labels.beyond, floorArea: number(cut.still_short_m2), footprint: "", storeys: "", height: "" });
   }
   const notes = options.terrain ? [messages.developSlopedGround] : [];
-  return { status, rows, sites: sitesOf(development, module), steps: stepsOf(development, options), storeys: storeysOf(development), notes };
+  return { meter, limit, rows, sites: sitesOf(development, module), steps: stepsOf(development, options), storeys: storeysOf(development), notes };
 }
 
 /** What a site misses of its FAR, or 0 within one module's floor area of it (or without a FAR). */
@@ -258,10 +303,12 @@ function sitesOf(development: Development, module: number): DevelopReport["sites
   // What the short sites miss against the extra of the sites that are not short: the floor area a transfer could move
   const missing = sum(sites.map(shortOf));
   const extra = sum(sites.filter((site) => shortOf(site) === 0).map((site) => site.room_floor_area_m2));
-  const balance = transfer !== null
-    ? (transfer.short_m2 > 0 ? messages.developTransferDone(formatNumber(transfer.received_m2), formatNumber(transfer.short_m2),
-                                                            formatNumber(transfer.still_short_m2)) : null)
-    : missing > 0 ? messages.developBalance(formatNumber(missing), formatNumber(extra), formatNumber(Math.min(missing, extra))) : null;
+  const short = transfer !== null ? transfer.short_m2 : missing;
+  const balance: SiteBalance | null = short <= 0 ? null : {
+    short, extra: transfer !== null ? extra + transfer.received_m2 : extra,          // the extra before the transfer took from it
+    transferable: Math.min(short, transfer !== null ? extra + transfer.received_m2 : extra),
+    received: transfer === null ? null : transfer.received_m2,
+  };
   return { rows, total, transfer: transfer !== null, balance };
 }
 
@@ -282,6 +329,9 @@ function stepsOf(development: Development, options: DevelopFiguresOptions): Step
     : builtShort !== null && builtShort - (shorts[smallest] ?? 0) <= module ? current : smallest;
   return steps.map((step, index) => ({
     name: messages.shapeStepShortNames[index] ?? formattedNumber(step.allocation),
+    index,
+    floorM2: step.floor_area_m2,
+    shortM2: step.short_m2 === null ? null : step.short_m2 <= module ? 0 : step.short_m2,
     buildable: formatNumber(step.floor_area_m2),
     short: step.short_m2 === null ? NONE : step.short_m2 <= module ? "0" : formatNumber(step.short_m2),
     cut: step.cut_m2 > 0 ? formatNumber(step.cut_m2) : "0",
@@ -296,8 +346,9 @@ function storeysOf(development: Development): DevelopReport["storeys"] {
   if (storeys.length === 0) return null;
   const metres = (value: number) => formattedNumber(Math.round(value * 10) / 10);
   return {
-    rows: storeys.map((row) => ({ label: messages.storeyRowLabel(row.storey + 1), bottom: metres(row.bottom_m), floor: blankIfNone(row.floor_m2),
-                                  extra: blankIfNone(row.extra_m2), cut: blankIfNone(row.cut_m2), received: blankIfNone(row.received_m2) })),
+    rows: storeys.map((row) => ({ number: row.storey + 1, label: messages.storeyRowLabel(row.storey + 1), bottom: metres(row.bottom_m), floor: blankIfNone(row.floor_m2),
+                                  extra: blankIfNone(row.extra_m2), cut: blankIfNone(row.cut_m2), received: blankIfNone(row.received_m2),
+                                  floorM2: row.floor_m2, extraM2: row.extra_m2, cutM2: row.cut_m2, receivedM2: row.received_m2 })),
     extra: storeys.some((row) => row.extra_m2 > 0),
     cut: storeys.some((row) => row.cut_m2 > 0),
     received: storeys.some((row) => row.received_m2 > 0),

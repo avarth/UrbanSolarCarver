@@ -191,6 +191,10 @@ the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are 
   trimmed without their room, so the stage takes about five times longer with rules set.
 - `per_storey`: each storey with floor area: its bottom and top over the lowest point, the form's floor area, the room, the
   floors cut and the floors received on it.
+- `build_seconds`: how long the stage took up to writing `plates.json`.
+
+The stage reports its progress in parts (the form, each other step compared, the transfer, the files), so a run's progress can
+draw a bar, and stops between parts when the run is cancelled.
 
 ## Outputs
 

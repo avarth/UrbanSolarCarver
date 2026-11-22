@@ -683,3 +683,15 @@ def test_a_transfer_moves_what_a_short_site_misses_onto_the_extra_of_a_site_that
     dev = _plates(res)["development"]
     assert dev["transfer"]["received_m2"] == 0.0 and dev["transfer"]["still_short_m2"] == pytest.approx(west_short)
     assert not (res.plates_path.parent / "received.obj").exists()
+
+
+def test_the_build_reports_its_progress_through_the_steps_compared_and_its_seconds(tmp_path):
+    from urbansolarcarver.run_context import RunContext, run_context
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    seen = []
+    with run_context(RunContext(on_progress=lambda stage, done, total: seen.append((stage, done, total)))):
+        res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=1.0, min_plate_dimension=6.0, allocation=0.5)
+    # the form, then each of the four other steps of height or spread; the files are the last part
+    assert [(done, total) for stage, done, total in seen if stage == "massing"] == [(1, 6), (2, 6), (3, 6), (4, 6), (5, 6)]
+    assert _plates(res)["development"]["build_seconds"] > 0.0

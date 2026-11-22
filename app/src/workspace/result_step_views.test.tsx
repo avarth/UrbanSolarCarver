@@ -271,12 +271,13 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
     rendered = renderForTest(<DevelopView {...developProps({ outOfDate: true, platesFile: { ...PLATES, development } })} />);
     const massingResults = rendered.container.querySelector(".envelope-results-out-of-date")!;
     const massingTexts = textBearingElementsIn(massingResults);
-    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Buildable form", "880", "Storeys", "1, ground"]));
+    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Buildable form", "880", "Storeys", "500"]));
     expect(massingTexts.flatMap((element) => fadingOpacitiesOf(element, massingResults))).toEqual([]);
-    for (const greyed of massingResults.querySelectorAll(".develop-results-table, .develop-storeys-table")) {
+    for (const greyed of massingResults.querySelectorAll(".develop-results-table, .develop-storey-chart")) {
       expect(getComputedStyle(greyed).color).toBe("var(--colour-muted)");
     }
     expect(Number(getComputedStyle(massingResults.querySelector(".develop-key-swatch")!).opacity)).toBeLessThan(1);
+    expect(Number(getComputedStyle(massingResults.querySelector(".develop-bar")!).opacity)).toBeLessThan(1);
   } finally {
     removeStyleSheet();
   }
@@ -341,6 +342,16 @@ test("under the button that started it: the stages with their states, the batche
   rendered.unmount();
   rendered = renderForTest(<RunProgress runs={loop} project="p" origin="build" mode="time-based" onGoToSetting={vi.fn()} />);
   expect(rendered.container.textContent).toBe("");
+});
+
+test("a stage that counts its parts draws a bar: the massing through the steps of height or spread it compares", () => {
+  let state = initialRunState(["massing"]);
+  state = runReducer(state, { type: "stage_progress", stage: "massing", criterion: null, done: 2, total: 6 });
+  const loop = runs({ serial: 1, project: "p", origin: "build", runId: "r", state, refusal: null });
+  rendered = renderForTest(<RunProgress runs={loop} project="p" origin="build" mode="time-based" onGoToSetting={vi.fn()} />);
+  const bar = rendered.container.querySelector<HTMLProgressElement>(".run-stage progress")!;
+  expect([bar.value, bar.max]).toEqual([2, 6]);
+  expect(rendered.container.querySelector(".run-stage")!.textContent).not.toContain("batches");
 });
 
 test("a failed run: the message, a link to the setting it names, and the Details fold with the type and the engine's message", () => {

@@ -560,7 +560,8 @@
 }
 
 .run-progress-stages ol { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.run-stage { display: flex; justify-content: space-between; gap: calc(var(--space-unit) * 2); }
+.run-stage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 calc(var(--space-unit) * 2); }
+.run-stage-bar { flex-basis: 100%; height: 4px; margin: 2px 0 4px; accent-color: var(--colour-accent); }
 .run-stage-state { color: var(--colour-muted); font-variant-numeric: tabular-nums; }
 .run-stage-running .run-stage-name { font-weight: 600; }
 .run-stage-done .run-stage-state { color: var(--colour-ready); }
@@ -1111,10 +1112,14 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .envelope-results-out-of-date .storey-table,
 .envelope-results-out-of-date .develop-results-table,
 .envelope-results-out-of-date .develop-sites-table,
-.envelope-results-out-of-date .develop-steps-table,
-.envelope-results-out-of-date .develop-storeys-table { color: var(--colour-muted); }
+.envelope-results-out-of-date .develop-meter,
+.envelope-results-out-of-date .develop-balance,
+.envelope-results-out-of-date .develop-steps-chart,
+.envelope-results-out-of-date .develop-storey-chart { color: var(--colour-muted); }
 .envelope-results-out-of-date .storey-swatch,
-.envelope-results-out-of-date .develop-key-swatch { opacity: 0.55; }
+.envelope-results-out-of-date .develop-key-swatch,
+.envelope-results-out-of-date .develop-bar,
+.envelope-results-out-of-date .develop-step-column { opacity: 0.55; }
 .out-of-date-label { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); font-weight: 600; }
 
 .storey-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }

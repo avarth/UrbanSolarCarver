@@ -26,7 +26,7 @@ from ..errors import StageChainError
 from ..io import float32_resolution, save_glb, save_mesh
 from ..load_config import user_config
 from ..pydantic_schemas import MassingManifest
-from ..run_context import Issue, RunContext, report_issue, stage_context
+from ..run_context import Issue, RunContext, report_issue, report_progress, stage_context
 from ..stage_settings import MassingSettings, RunOptions
 from ._reporting import write_run_report
 from ._stage_io import begin_stage, commit_manifest, new_run_id, stored_path
@@ -641,14 +641,31 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
 
     floors, development, room, cut, site_runs = planned(settings)
 
-    # The same rules with each of the five steps of height or spread: what each builds and what it loses to the envelope
-    groups = development["sites"] or [development]
+    # Progress (the run's bar): the form, each other step of height or spread compared, the transfer, the files
+    compared = any(group["floor_area_target"] is not None or group["footprint_cap"] is not None
+                   for group in development["sites"] or [development])
+    other_steps = sum(abs(step - settings.allocation) >= 1e-9 for step in ALLOCATION_STEPS) if compared else 0
+    total_parts = 2 + other_steps + (1 if sites and settings.transfer_shortfall else 0)
+    done_parts = 0
+
+    def part_done():
+        nonlocal done_parts
+        done_parts += 1
+        report_progress(done_parts, total_parts)
+        context.raise_if_cancelled()
+
+    part_done()
+
+    # The same rules with each of the five steps of height or spread: what each builds and what it misses
     development["by_allocation"] = None
-    if any(group["floor_area_target"] is not None or group["footprint_cap"] is not None for group in groups):
+    if compared:
         by_allocation = []
         for step in ALLOCATION_STEPS:
-            step_development = (development if abs(step - settings.allocation) < 1e-9
-                                else planned(settings.model_copy(update={"allocation": step}), with_room=False)[1])
+            if abs(step - settings.allocation) < 1e-9:
+                step_development = development
+            else:
+                step_development = planned(settings.model_copy(update={"allocation": step}), with_room=False)[1]
+                part_done()
             by_allocation.append(_step_figures(step, step_development, settings.min_plate_dimension ** 2))
         development["by_allocation"] = by_allocation
 
@@ -684,6 +701,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         received_total = float(sum(site["received_m2"] for site in per_site))
         development["transfer"] = {"short_m2": total_short, "received_m2": received_total,
                                    "still_short_m2": max(0.0, total_short - received_total)}
+        part_done()
 
     room_meshes = drawn_modules(base, room, "room")[0] if room.any() else []
     outside_meshes = drawn_modules(site_base, cut, "outside")[0] if cut.any() else []
@@ -745,6 +763,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             "massing: no floor plates fit the envelope with these settings",
         )
     plates_path = out_path / "plates.json"
+    development["build_seconds"] = float(time.perf_counter() - t0_wall)      # the app warns when a build was slow
     plates_path.write_text(json.dumps({"plates": plates, "floor_area_m2_per_floor": floor_areas,
                                        "total_floor_area_m2": total, "development": development}, indent=1),
                            encoding="utf-8")

@@ -18,6 +18,8 @@ import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
 import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
 import { developReport, type Development, type RowKind } from "./develop_figures";
+import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./DevelopCharts";
+import { secondsText } from "../common/RunProgress";
 import { SiteRules, type SiteOfDevelop, type SiteRuleValues } from "./SiteRules";
 import { nearestShapeStep, SHAPE_STEPS } from "../settings_form/widgets/ShapeSteps";
 import "./develop.css";
@@ -30,6 +32,8 @@ const FORM_GROUP = "Form";
 const FLOORS_GROUP = "Floors";
 /** The rows of the results table that carry the swatch of a colour of the view. */
 const SWATCH_ROWS: readonly RowKind[] = ["form", "room", "received", "outside"];
+/** A build longer than this (s) is said beside Build massing, before the next one. */
+export const SLOW_BUILD_SECONDS = 30;
 
 export interface DevelopViewProps {
   form: FormState;
@@ -82,8 +86,7 @@ export function DevelopView(props: DevelopViewProps) {
     : developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : shared.height_limit, terrain: props.terrain,
                                    allocation: numberOrNull("allocation") });
   const siteColumns = messages.developSiteResultColumns;
-  const leastStep = report?.steps?.find((step) => step.least) ?? null;
-  const storeyColumns = messages.developStoreyColumns;
+  const buildSeconds = development?.build_seconds ?? null;
 
   const metres = (name: string) => formattedNumber(numberOrNull(name) ?? 0);
   const plotSummary = perSite ? messages.developPlotSummaryPerSite(sites.length)
@@ -129,9 +132,8 @@ export function DevelopView(props: DevelopViewProps) {
               {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
               {report !== null && (
                 <>
-                  {report.status !== null && (
-                    <p className={report.status.short ? "develop-status develop-status-short" : "develop-status"}>{report.status.text}</p>
-                  )}
+                  {report.meter !== null ? <FarMeterView meter={report.meter} limit={report.limit} />
+                    : report.limit !== null && <div className="develop-meter"><LimitTag limit={report.limit} /></div>}
                   <div className="develop-table-scroll"><table className="develop-results-table" aria-label={messages.developResultsTable}>
                     <thead>
                       <tr>{messages.developTable.columns.map((column, index) => <th key={index} scope="col">{column}</th>)}</tr>
@@ -180,55 +182,19 @@ export function DevelopView(props: DevelopViewProps) {
                           </tfoot>
                         )}
                       </table></div>
-                      {report.sites.balance !== null && <p className="develop-balance">{report.sites.balance}</p>}
+                      {report.sites.balance !== null && <BalanceView balance={report.sites.balance} />}
                     </>
                   )}
                   {report.steps !== null && (
-                    <details className="develop-fold develop-steps">
-                      <summary>
-                        {messages.developStepsTitle}
-                        <span className="develop-fold-note">
-                          {leastStep !== null ? messages.developStepsLeast(leastStep.name) : messages.developStepsSame}
-                        </span>
-                      </summary>
-                      <div className="develop-table-scroll"><table className="develop-steps-table" aria-label={messages.developStepsTable}>
-                        <thead>
-                          <tr>{messages.developStepsColumns.map((column, index) => <th key={index} scope="col">{column}</th>)}</tr>
-                        </thead>
-                        <tbody>
-                          {report.steps.map((step) => (
-                            <tr key={step.name} className={[step.current ? "develop-step-current" : "", step.least ? "develop-step-least" : ""].join(" ").trim() || undefined}>
-                              <th scope="row">{step.name}{step.current && <span className="develop-share">{messages.developStepBuilt}</span>}</th>
-                              <td>{step.buildable}</td><td>{step.short}</td><td>{step.cut}</td><td>{step.storeys}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table></div>
+                    <details className="develop-fold develop-steps" open>
+                      <summary>{messages.developStepsTitle}</summary>
+                      <StepsChart steps={report.steps} />
                     </details>
                   )}
                   {report.storeys !== null && (
-                    <details className="develop-fold develop-storeys">
+                    <details className="develop-fold develop-storeys" open>
                       <summary>{messages.developStoreysTitle}</summary>
-                      <div className="develop-table-scroll"><table className="develop-storeys-table" aria-label={messages.developStoreysTitle}>
-                        <thead>
-                          <tr>
-                            <th scope="col">{storeyColumns.storey}</th><th scope="col">{storeyColumns.bottom}</th><th scope="col">{storeyColumns.floor}</th>
-                            {report.storeys.extra && <th scope="col">{storeyColumns.extra}</th>}
-                            {report.storeys.received && <th scope="col">{storeyColumns.received}</th>}
-                            {report.storeys.cut && <th scope="col">{storeyColumns.cut}</th>}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {report.storeys.rows.map((row) => (
-                            <tr key={row.label}>
-                              <th scope="row">{row.label}</th><td>{row.bottom}</td><td>{row.floor}</td>
-                              {report.storeys!.extra && <td>{row.extra}</td>}
-                              {report.storeys!.received && <td>{row.received}</td>}
-                              {report.storeys!.cut && <td>{row.cut}</td>}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table></div>
+                      <StoreyChart storeys={report.storeys.rows} />
                     </details>
                   )}
                   {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
@@ -251,7 +217,13 @@ export function DevelopView(props: DevelopViewProps) {
   return (
     <div className="develop-view" aria-label={messages.developTitle}>
       <StepAccordion steps={steps} openStep={openStep} onOpenStep={setOpenStep}
-                     pinnedAction={<>{props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}{props.buildButton}</>} />
+                     pinnedAction={<>
+                       {props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}
+                       {buildSeconds !== null && buildSeconds > SLOW_BUILD_SECONDS && (
+                         <p className="develop-slow">{messages.developSlowBuild(secondsText(buildSeconds))}</p>
+                       )}
+                       {props.buildButton}
+                     </>} />
     </div>
   );
 }

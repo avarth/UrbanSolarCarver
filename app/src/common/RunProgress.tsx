@@ -59,11 +59,14 @@ function StageList({ state, onCancel, criterionNameOf, studyNameOf }: StageListP
       <ol aria-label={messages.runProgress}>
         {state.order.map((key) => {
           const progress = state.stages[key];
-          const isRayTracing = progress.state === "running" && progress.total > 1;
+          // A stage that counts its parts draws a bar: the ray tracing (its batches, also said) and the massing (its steps compared)
+          const counted = progress.state === "running" && progress.total > 1;
+          const isRayTracing = counted && stageOfKey(key) !== "massing";
           return (
             <li key={key} className={`run-stage run-stage-${progress.state}`}>
               <span className="run-stage-name">{stageOfKey(key) === SIMULATE_STAGE && studyName !== null ? studyName : stageLabel(key, criterionNameOf)}</span>
               <span className="run-stage-state">{isRayTracing ? messages.rayBatches(progress.done, progress.total) : messages.stageStates[progress.state]}</span>
+              {counted && <progress className="run-stage-bar" value={progress.done} max={progress.total} aria-label={stageLabel(key, criterionNameOf)} />}
             </li>
           );
         })}
