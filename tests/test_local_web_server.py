@@ -378,7 +378,7 @@ def test_unknown_stages_in_produce_are_422(client_with_inputs):
 
 def test_a_run_without_produce_builds(client_with_inputs):
     reply = client_with_inputs.post("/api/projects/p/runs", json={})
-    assert reply.json()["stages"] == list(PIPELINE_STAGES)
+    assert reply.json()["stages"] == [stage for stage in PIPELINE_STAGES if stage != "massing"]     # Develop builds the massing
 
 
 # ---- A run in progress ----

@@ -60,6 +60,7 @@ MESH_ROLES = (*REQUIRED_MESH_ROLES, test_surfaces.ROLE, *OPTIONAL_MESH_ROLES)
 WEATHER_ROLE = "weather"
 MESH_EXTENSIONS = (".ply", ".obj", ".stl", ".glb", ".dxf")
 WEATHER_EXTENSION = ".epw"
+NEW_PROJECT_MODULE_M = 10.0
 WEATHER_FILE_NAME = "weather.epw"
 INPUTS_FOLDER = "inputs"
 # Where a removed input's stored file goes, one folder per role (inputs/removed/<role>/): removing a file takes it out of the
@@ -71,7 +72,7 @@ JOINED_FOLDER = "inputs/joined"
 # Settings the service decides, whatever the browser sends: every file location (the service takes no path from the browser;
 # simulated_weights_path is set for an energy-weighted criterion, see criteria.engine_settings) and the compute device.
 SERVICE_OWNED_SETTINGS = ("max_volume_path", "test_surface_path", "context_path", "terrain_path", "epw_path", "out_dir", "device",
-                          "simulated_weights_path", "kept_volume_path")
+                          "simulated_weights_path", "kept_volume_path", "development_sites")
 # Settings the browser does not set, left to the engine's own value: the sample spacing on the test surfaces (half the voxel
 # size). One stored by an earlier version, or sent by an older page, is left out when the settings are read and written.
 SETTINGS_LEFT_TO_THE_ENGINE = ("grid_step",)
@@ -289,7 +290,9 @@ class ProjectStore:
         self.write_project_json(project_name, ProjectJson(name=project_name, created=created, example=example, mode_to_choose=mode_to_choose,
                                                           heights=HeightsJson.model_validate(NEW_PROJECT_HEIGHTS)))
         try:
-            self.write_config_from_values(project_name, {"mode": mode})
+            # A 10 m module: the user found 8 to 12 m floor modules read as rooms and flats (design/develop-workspace.md);
+            # the engine's default for the CLI and Python stays 3 m.
+            self.write_config_from_values(project_name, {"mode": mode, "min_plate_dimension": NEW_PROJECT_MODULE_M})
         except BaseException:
             shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
             raise
@@ -497,7 +500,8 @@ class ProjectStore:
             project_json = self.read_project_json(name)
             entry = self._criterion_for_settings(project_json, criterion_id)
             target_id = entry.id if entry is not None else str(project_json.next_criterion_id)
-            config, service_paths = self._config_from_browser_values(project_folder, values, target_id)
+            config, service_paths = self._config_from_browser_values(project_folder, self._with_sites_plot_area(project_json, values),
+                                                                     target_id)
             grid_plan = self._plan_and_check_grid(name, config)
             # Only the settings that were given: the engine warns when a config file sets a setting the mode does not
             # use, and loading it back sets exactly the stored ones, so a full dump would warn at every load.
@@ -530,7 +534,7 @@ class ProjectStore:
                 raise ConfigError(
                     f"{', '.join(criterion_keys)}: a setting of one criterion, not shared by the criteria; save it with the criterion.",
                     [ConfigFieldError(key, "A setting of one criterion, not shared by the criteria.") for key in criterion_keys])
-            shared = {**self._stored_shared_settings(project_folder, name), **browser_values}
+            shared = self._with_sites_plot_area(project_json, {**self._stored_shared_settings(project_folder, name), **browser_values})
             checked = active_criteria(project_json.criteria) or project_json.criteria
             if not checked:
                 raise ProjectError("The project has no criterion to check the shared settings with: add a criterion first.", status_code=422)
@@ -1050,7 +1054,18 @@ class ProjectStore:
         return split_settings(cls._without_service_owned(
             {key: value for key, value in lifted_from_config(stored_config).items() if key not in SETTINGS_LEFT_TO_THE_ENGINE}))[0]
 
+    @staticmethod
+    def _with_sites_plot_area(project_json: ProjectJson, settings: dict) -> dict:
+        """*settings* with the drawn sites' area as the plot area while the maximum volume comes from them (Develop's FAR and
+        coverage are read against it), and their outlines for Develop's rules per site: before a save is validated and in every
+        config.yaml written."""
+        from .site_input import development_sites, sites_plot_area, uses_sites
+        if uses_sites(project_json) and project_json.sites:
+            return {**settings, "plot_area": sites_plot_area(project_json), "development_sites": development_sites(project_json)}
+        return settings
+
     def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:
+        shared = self._with_sites_plot_area(project_json, shared)
         document = chain_config_document({**shared, "device": self._device}, project_json.criteria, project_folder)
         return chain_config_text(document)
 

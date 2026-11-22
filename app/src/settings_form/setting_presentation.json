@@ -2,7 +2,8 @@
   "steps": {
     "settings": ["Location", "When", "Mode specific", "Context", "Detail"],
     "carving": ["How much to carve"],
-    "envelope_and_massing": ["Envelope", "Building massing"],
+    "envelope_and_massing": ["Envelope"],
+    "develop": ["Plot", "Form", "Floors"],
     "export": ["Export"]
   },
   "settings": {
@@ -173,27 +174,59 @@
     "ground_floor_height": {
       "label": "Ground floor height", "unit": "m",
       "help": "Height of the ground floor.",
-      "step": "envelope_and_massing", "group": "Building massing", "essential": "all", "slider": { "low": 2, "high": 10, "step": 0.1 }
+      "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 2, "high": 10, "step": 0.1 }
     },
     "floor_height": {
       "label": "Upper floor height", "unit": "m",
       "help": "Height of every floor above the ground floor.",
-      "step": "envelope_and_massing", "group": "Building massing", "essential": "all", "slider": { "low": 2, "high": 6, "step": 0.1 }
+      "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 2, "high": 6, "step": 0.1 }
     },
     "min_plate_dimension": {
       "label": "Grid module", "unit": "m",
       "help": "The square module the storeys are built from, and the narrowest piece of floor allowed.",
-      "step": "envelope_and_massing", "group": "Building massing", "essential": "all", "slider": { "low": 1, "high": 15, "step": 0.1 }
+      "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 1, "high": 15, "step": 0.1 }
     },
     "plate_tolerance": {
       "label": "Part of a module allowed outside the envelope", "unit": "%",
       "help": "Share of a module on a storey that may lie outside the carved envelope. The massing never leaves the maximum volume.",
-      "step": "envelope_and_massing", "group": "Building massing", "essential": false, "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
+      "step": "develop", "group": "Floors", "essential": false, "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
     },
     "plate_stacking": {
       "label": "Floors rest on floors below", "unit": "on/off",
       "help": "On: a module is built only on a module below. Off: each storey is decided on its own.",
-      "step": "envelope_and_massing", "group": "Building massing", "essential": false
+      "step": "develop", "group": "Floors", "essential": false
+    },
+    "floor_area_ratio": {
+      "label": "Floor area ratio (FAR)", "unit": "ratio",
+      "help": "Floor area divided by the plot area. The massing is trimmed to it. Empty: no limit.",
+      "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit"
+    },
+    "site_coverage": {
+      "label": "Plot coverage", "unit": "%",
+      "help": "The largest share of the plot the building's footprint may cover. Empty: no limit.",
+      "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit",
+      "display": "percent"
+    },
+    "height_limit": {
+      "label": "Height limit", "unit": "m",
+      "help": "No storey's top above this height over the lowest point of the maximum volume. Empty: none.",
+      "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit"
+    },
+    "plot_area": {
+      "label": "Plot area", "unit": "m²",
+      "help": "The area FAR and coverage are read against: the maximum volume's footprint, or another value you type. With drawn sites, their area.",
+      "step": "develop", "group": "Plot", "essential": "all", "widget": "plot_area"
+    },
+    "allocation": {
+      "label": "Height or spread", "unit": "choice",
+      "help": "How the floor area FAR permits is laid out. At the left, a small footprint of tall stacks; at the right, the widest footprint coverage allows, lower; the steps between share the difference.",
+      "step": "develop", "group": "Form", "essential": "all", "widget": "shape_steps",
+      "slider_ends": ["Tall and compact", "Low and spread"], "slider": { "low": 0, "high": 1, "step": 0.05 }
+    },
+    "keep_side": {
+      "label": "Keep", "unit": "choice",
+      "help": "Where stacks tie: Frontage keeps the street edge, Interior keeps the core.",
+      "step": "develop", "group": "Form", "essential": "all", "widget": "segmented"
     },
     "final_mesh_format": {
       "label": "Mesh file format", "unit": "choice",

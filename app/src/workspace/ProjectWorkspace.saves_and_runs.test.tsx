@@ -13,7 +13,7 @@ import { FACADES, ROOFS, WINDOWS, card, openChain, select } from "./chain_servic
 import {
   CARVED, CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInSettings, buildPart, buttonIn, container,
   dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, closeProjectSettings, openProjectSettings, projectSettings, settingsButton, settingsWeatherBox, openWorkspace, panelSectionOpen, pinnedBar, pressRunAnalysis, project, reasonOf, reportedServiceProblems, settle,
-  startWorkspaceTest, stepIsOpen, stepRow, thresholdField, thresholdOf, togglePanelSection, type, typeAndLeave, voxelSizeField, waitForTheSave,
+  startWorkspaceTest, stepIsOpen, stepRow, switchMode, thresholdField, thresholdOf, togglePanelSection, type, typeAndLeave, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -300,7 +300,7 @@ test("a stored grid over the budget marks the Settings button, and Run analysis 
   await openWorkspace(service, { ...project(NOTHING_RUN, { voxel_size: 0.05 }), grid_plan: overBudget });
   expect(settingsButton().getAttribute("aria-label")).toBe("Settings, 1 setting to fix");
   expect(settingsButton().querySelector(".step-mark-error")).not.toBeNull();
-  for (const title of ["Site", "Criteria", "Envelope and massing", "Export"]) expect(stepRow(title).querySelector(".step-mark-error"), title).toBeNull();
+  for (const title of ["Site", "Criteria", "Envelope", "Export"]) expect(stepRow(title).querySelector(".step-mark-error"), title).toBeNull();
   openStep("Criteria");
   const run = buttonIn(pinnedBar(), "Run analysis");
   expect(run.disabled).toBe(true);
@@ -399,39 +399,37 @@ test("closing the Carving rule while a threshold value waits for the carving run
   expect(service.count("POST /runs")).toBe(2);                      // run B, for 3
 });
 
-test("Build massing sends only massing and Build envelope only exporting; each leaves the other part's out-of-date mark (Review Focus 5)", async () => {
+test("Build massing in Develop sends only massing and Build envelope in Carve only exporting; each leaves the other part's out-of-date mark (Review Focus 5)", async () => {
   // A threshold change and Run analysis since the last build: the envelope and the massing are both out of date.
   const stagesAfterAnalysis: Record<PipelineStage, StageState> = { ...CARVED, exporting: "out_of_date", massing: "out_of_date" };
   service = new FakeService(stagesAfterAnalysis, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  service.platesFile = { plates: [{ floor: 0, z_bottom: 0, z_top: 5, area_m2: 500 }], floor_area_m2_per_floor: [500], total_floor_area_m2: 500 };
   await openWorkspace(service, project(stagesAfterAnalysis));
-  openStep("Envelope and massing");
+  openStep("Envelope");
   const envelopeOutOfDate = () => buildPart("Envelope").querySelector(".envelope-results-out-of-date") !== null;
-  const massingOutOfDate = () => buildPart("Building massing").querySelector(".envelope-results-out-of-date") !== null;
-  expect([envelopeOutOfDate(), massingOutOfDate()]).toEqual([true, true]);
-  expect(buildPart("Building massing").querySelector(".envelope-results-out-of-date")!.textContent).toContain("Out of date for the current settings");
-  expect(container().querySelector(".step-pinned-action")).toBeNull();          // each part has its own button
+  const develop = () => container().querySelector(".develop-view")!;
+  const massingOutOfDate = () => develop().querySelector(".envelope-results-out-of-date") !== null;
+  expect(envelopeOutOfDate()).toBe(true);
+  await switchMode("develop");
+  await settle();
+  expect(massingOutOfDate()).toBe(true);
+  expect(develop().querySelector(".envelope-results-out-of-date")!.textContent).toContain("Out of date for the current settings");
 
-  await act(async () => buttonIn(buildPart("Building massing"), "Build massing").click());
+  await act(async () => buttonIn(develop(), "Build massing").click());
   await settle();
   expect(service.runsStarted).toEqual([["massing"]]);
-  // One run at a time: the envelope's button waits, saying why; the progress is under the button that started the run.
-  expect(buttonIn(buildPart("Envelope"), "Build envelope").disabled).toBe(true);
-  expect(reasonOf(buttonIn(buildPart("Envelope"), "Build envelope"))).toBe("A run is in progress");
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "massing", done: 0, total: 1 });
   await settle();
-  expect(buildPart("Building massing").querySelector(".run-progress-stages")!.textContent).toContain("Building massing");
-  expect(buildPart("Envelope").querySelector(".run-progress")).toBeNull();
-
+  expect(develop().querySelector(".run-progress-stages")!.textContent).toContain("Building massing");
   service.stages = { ...stagesAfterAnalysis, massing: "current" };
   run.send({ type: "run_finished", stages: ["massing"], files: [] });
   await settle();
-  expect([envelopeOutOfDate(), massingOutOfDate()]).toEqual([true, false]);
-  openStep("Criteria");
-  expect(stepRow("Envelope and massing").querySelector(".step-summary")!.textContent).toBe("Envelope out of date, massing built");
+  expect(massingOutOfDate()).toBe(false);
 
-  openStep("Envelope and massing");
+  await switchMode("design");          // the Envelope step is still open
+  expect(envelopeOutOfDate()).toBe(true);
   await act(async () => buttonIn(buildPart("Envelope"), "Build envelope").click());
   await settle();
   expect(service.runsStarted).toEqual([["massing"], ["exporting"]]);
@@ -442,27 +440,33 @@ test("Build massing sends only massing and Build envelope only exporting; each l
   FakeWebSocket.opened[1].send({ type: "run_finished", stages: ["exporting"], files: [] });
   await settle();
   expect(buildPart("Envelope").querySelector(".number-tile-value")!.textContent).toBe("3 900 m³");
-  expect([envelopeOutOfDate(), massingOutOfDate()]).toEqual([false, false]);
+  expect(envelopeOutOfDate()).toBe(false);
+  await switchMode("develop");
+  await settle();
+  expect(massingOutOfDate()).toBe(false);
 });
-
-test("while the carving is locked, Build envelope, Build massing and the Build envelope and massing of Criteria are disabled and say why (M10)", async () => {
+test("while the carving is locked, Build envelope, the Build envelope of Criteria and Develop's Build massing are disabled and say why (M10)", async () => {
   const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
   service = new FakeService(built, CARVING);
   await openWorkspace(service, project(built));
-  openStep("Envelope and massing");
+  openStep("Envelope");
   expect(buttonIn(buildPart("Envelope"), "Build envelope").disabled).toBe(false);
 
   // A voxel size typed and not saved yet: the analysis is out of date for the settings shown, and a build would run it.
   type(voxelSizeField(), "2");
   closeProjectSettings();
   const lockReason = "Settings changed: run the analysis again before building";
-  for (const [part, label] of [["Envelope", "Build envelope"], ["Building massing", "Build massing"]]) {
-    const button = buttonIn(buildPart(part), label);
-    expect(button.disabled).toBe(true);
-    expect(reasonOf(button)).toBe(lockReason);
-  }
+  const envelopeBuild = buttonIn(buildPart("Envelope"), "Build envelope");
+  expect(envelopeBuild.disabled).toBe(true);
+  expect(reasonOf(envelopeBuild)).toBe(lockReason);
+  await switchMode("develop");
+  await settle();
+  const massingBuild = buttonIn(container().querySelector(".develop-view")!, "Build massing");
+  expect(massingBuild.disabled).toBe(true);
+  expect(reasonOf(massingBuild)).toBe(lockReason);
+  await switchMode("design");
   openStep("Criteria");
-  const carvingBuild = buttonIn(pinnedBar(), "Build envelope and massing");
+  const carvingBuild = buttonIn(pinnedBar(), "Build envelope");
   expect(carvingBuild.disabled).toBe(true);
   expect(reasonOf(carvingBuild)).toBe(lockReason);
 
@@ -471,8 +475,9 @@ test("while the carving is locked, Build envelope, Build massing and the Build e
   await waitForTheSave();
   await settle();
   expect(service.savedValues).toEqual([{ voxel_size: 2 }]);
-  openStep("Envelope and massing");
-  expect(buttonIn(buildPart("Building massing"), "Build massing").disabled).toBe(true);
+  await switchMode("develop");
+  await settle();
+  expect(buttonIn(container().querySelector(".develop-view")!, "Build massing").disabled).toBe(true);
   expect(service.count("POST /runs")).toBe(0);
 });
 
@@ -498,14 +503,14 @@ test("while the carving is locked, a mesh format change is stored but builds not
   expect(service.count("POST /runs")).toBe(0);                  // a run would start with the analysis
 });
 
-test("the Build envelope and massing of Criteria opens the step, builds both parts, shows its run at the top of the step and blocks both buttons", async () => {
+test("the Build envelope of Criteria opens the step, builds the envelope, shows its run at the top of the step and blocks its button", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
   openStep("Criteria");
-  await act(async () => buttonIn(pinnedBar(), "Build envelope and massing").click());
+  await act(async () => buttonIn(pinnedBar(), "Build envelope").click());
   await settle();
-  expect(stepIsOpen("Envelope and massing")).toBe(true);
-  expect(service.runsStarted).toEqual([["exporting", "massing"]]);
+  expect(stepIsOpen("Envelope")).toBe(true);
+  expect(service.runsStarted).toEqual([["exporting"]]);
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "exporting", done: 0, total: 1 });
   await settle();
@@ -513,23 +518,18 @@ test("the Build envelope and massing of Criteria opens the step, builds both par
   const progress = stepContent.querySelector(":scope > .run-progress")!;
   expect(progress.textContent).toContain("Envelope mesh");
   expect(progress.compareDocumentPosition(buildPart("Envelope")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  for (const [part, label] of [["Envelope", "Build envelope"], ["Building massing", "Build massing"]]) {
-    expect(reasonOf(buttonIn(buildPart(part), label))).toBe("A run is in progress");
-    expect(buildPart(part).querySelector(".run-progress")).toBeNull();
-  }
+  expect(reasonOf(buttonIn(buildPart("Envelope"), "Build envelope"))).toBe("A run is in progress");
+  expect(buildPart("Envelope").querySelector(".run-progress")).toBeNull();
 
-  // The envelope was written, then the massing failed: the run records neither, so the envelope's volume is not shown as built.
+  // The envelope was written, then the run failed: it records nothing, so the envelope's volume is not shown as built.
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: null };
-  run.send({ type: "stage_progress", stage: "massing", done: 0, total: 1 });
-  await settle();
-  run.send({ type: "run_failed", error_type: "RuntimeError", message: "massing failed", field_errors: [] });
+  run.send({ type: "run_failed", error_type: "RuntimeError", message: "exporting failed", field_errors: [] });
   await settle();
   expect(service.count("GET /run/summary")).toBeGreaterThan(1);
   expect(buildPart("Envelope").querySelector(".envelope-results")).toBeNull();
   openStep("Criteria");
-  expect(stepRow("Envelope and massing").querySelector(".step-summary")!.textContent).toBe("Not built yet");
+  expect(stepRow("Envelope").querySelector(".step-summary")!.textContent).toBe("Not built yet");
 });
-
 test("a workspace made again for a renamed project opens with the steps it had open, and says when they change", async () => {
   service = new FakeService(CARVED, CARVING);
   const stepsReported = vi.fn();

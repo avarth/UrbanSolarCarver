@@ -9,7 +9,7 @@ import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import type { PipelineStage, StageState } from "../stages";
 import {
   CARVED, CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, buildPart, buttonIn, container, endWorkspaceTest, openStep, openProjectSettings, projectSettings,
-  openWorkspace, project, reasonOf, settle, startWorkspaceTest, type, waitForTheSave,
+  openWorkspace, project, reasonOf, settle, startWorkspaceTest, switchMode, type, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -51,7 +51,7 @@ test("a project carved further with an earlier version keeps its note on the max
 test("the 3D view draws no envelope while its stage is not recorded: a run that wrote it and then failed", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
-  openStep("Envelope and massing");
+  openStep("Envelope");
   await act(async () => buttonIn(buildPart("Envelope"), "Build envelope").click());
   await settle();
   const run = FakeWebSocket.opened[0];
@@ -67,8 +67,9 @@ test("the 3D view draws no envelope while its stage is not recorded: a run that 
 test("the 3D view draws no building massing while its stage is not recorded: a run that wrote it and then failed", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
-  openStep("Envelope and massing");
-  await act(async () => buttonIn(buildPart("Building massing"), "Build massing").click());
+  await switchMode("develop");          // the massing is built in Develop
+  await settle();
+  await act(async () => buttonIn(container().querySelector(".develop-view")!, "Build massing").click());
   await settle();
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "massing", done: 0, total: 1 });
@@ -98,17 +99,19 @@ test("a North not saved yet turns the drawn sun path with the compass ring, so t
   expect(towardFirstSun().y).toBeCloseTo(0);
 });
 
-test("on a first build of both parts the 3D view draws the envelope once its stage is done, before the massing ends", async () => {
+test("the Build envelope pinned in Criteria builds the envelope alone, and the 3D view draws it once its stage is done", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
   openStep("Criteria");
-  await act(async () => buttonIn(container().querySelector(".step-pinned-action")!, "Build envelope and massing").click());
+  await act(async () => buttonIn(container().querySelector(".step-pinned-action")!, "Build envelope").click());
   await settle();
+  expect(service.runsStarted).toEqual([["exporting"]]);
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "exporting", done: 0, total: 1 });
   await settle();
   service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: null };
-  run.send({ type: "stage_progress", stage: "massing", done: 0, total: 1 });
+  service.stages = { ...CARVED, exporting: "current" };
+  run.send({ type: "run_finished", stages: ["exporting"], files: [] });
   await settle();
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("envelope");
   expect(buildPart("Envelope").querySelector(".envelope-results")).not.toBeNull();
@@ -117,7 +120,7 @@ test("on a first build of both parts the 3D view draws the envelope once its sta
 test("a finished envelope stage draws the envelope file the run summary names and shows the volume of the same reply", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
-  openStep("Envelope and massing");
+  openStep("Envelope");
   await act(async () => buttonIn(buildPart("Envelope"), "Build envelope").click());
   await settle();
   const run = FakeWebSocket.opened[0];
@@ -152,15 +155,13 @@ test("a format change rebuilds both parts that exist; while it runs their old fi
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "exporting", done: 0, total: 1 });
   await settle();
-  for (const label of ["Carved envelope (PLY)", "Building massing (PLY)"]) {
-    expect(downloadButton(label).disabled).toBe(true);
-    expect(reasonOf(downloadButton(label))).toBe("A run is in progress");
-  }
+  expect(downloadButton("Carved envelope (PLY)").disabled).toBe(true);
+  expect(reasonOf(downloadButton("Carved envelope (PLY)"))).toBe("A run is in progress");
+  expect(downloadButton("Building massing (PLY)")).toBeUndefined();         // the massing's downloads are in Develop
   service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: { ...MASSING, export_mesh_file: "plates.obj" } };
   run.send({ type: "run_finished", stages: ["exporting", "massing"], files: [] });
   await settle();
   expect(downloadButton("Carved envelope (OBJ)").disabled).toBe(false);
-  expect(downloadButton("Building massing (OBJ)").disabled).toBe(false);
   expect(container().querySelector(".download-list .download-note")).toBeNull();     // every file is in the format chosen
 });
 

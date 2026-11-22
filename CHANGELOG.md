@@ -9,6 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Run summary of older runs**: a project whose run was written by an earlier version (its carving diagnostic has no
+  `voxels_at_start`) no longer fails to load its results with a server error.
 - **GLB files**: a GLB is read and written with Y up, as glTF specifies. A GLB exported from Blender or Rhino no longer
   loads lying on its side, and GLB results open upright in other programs.
 
@@ -17,9 +19,24 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Surfaces facing into the context**: in Inspect, a button finds the test surfaces of a file that lie on the context and face
   into it (their points are always shaded), draws them and stages their turns. It runs only when pressed.
 - **Preparing geometry**: a docs page on what a file should look like before it is imported.
+- **Develop workspace**: between Carve and Simulate, it trims the building massing to a floor area ratio, a plot coverage and
+  a height limit, from vertical to spread, keeping the frontage or the interior, inside the carved envelope, and says what the
+  rules permit, what the envelope holds and which limit binds. The plot area comes from drawn sites or is typed.
+- **FAR beyond the envelope**: when the form is short of FAR, Develop draws in red the floors it would need beyond the carved
+  envelope to reach FAR, within coverage and the height limit, and says their floor area (the shortfall). The room the form
+  could still take in the envelope within coverage is drawn in green. The massing writes them to `outside.obj` and `room.obj`,
+  and the panel's key gives the numbers.
+- **Plot area**: without a typed value, FAR and coverage are read against the maximum volume's footprint; Develop offers a
+  switch to type another value.
+- **Develop panel**: in steps as Carve's (Rules, Massing), with Build massing pinned under them; FAR, coverage and height limit
+  are plain number fields; the results are one table, and the view's legend names the three colours.
+- **Rules per site**: with drawn sites, Develop applies FAR, coverage and height limit to all sites as one plot or to each site
+  on its own area, with its own values (an All sites row types one value into every site); the results add a row per site.
 
 ### Changed
 
+- **Massing moved to Develop**: Carve's third step builds the envelope only, and its pinned button is **Build envelope**; new
+  projects start with a 10 m grid module.
 - **Files USC cannot read**: an upload in a format such as Rhino, SketchUp, IFC, DWG, STEP or a GIS format is refused with
   a message that names the format and says what to export instead.
 

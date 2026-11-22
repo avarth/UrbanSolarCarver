@@ -117,13 +117,16 @@ def test_front_end_build_matches_its_sources():
 SETTING_PRESENTATION_PATH = APP_FOLDER / "src" / "settings_form" / "setting_presentation.json"
 STEP_STAGES = {"settings": {*PreprocessingSettings.model_fields, *RunOptions.model_fields},
                "carving": set(ThresholdingSettings.model_fields),
-               "envelope_and_massing": {*ExportingSettings.model_fields, *MassingSettings.model_fields} - {"final_mesh_format"},
+               "envelope_and_massing": set(ExportingSettings.model_fields) - {"final_mesh_format"},
+               "develop": set(MassingSettings.model_fields) - {"final_mesh_format"},     # the Develop workspace's panel
                "export": {"final_mesh_format"}}
 # Set by the service (every file path, the context and terrain ones included, and the device), chosen in the Mode step, replaced by
 # the in-app charts, or left for milestone 2: never in the form. The sample spacing is the engine's (half the voxel size, which the
 # service leaves to it), the grid margin is hidden for now, and the ray length is the engine's (rays stop at the edge of the grid,
 # so its 3000 m default costs nothing). The Bliss constant, the detailed statistics and the fragment size keep their defaults: configuration files set them.
-NOT_IN_THE_FORM = {*SERVICE_OWNED_SETTINGS, "mode", "diagnostic_plots", "grid_step", "margin_frac", "ray_length", "bliss_k", "diagnostics", "min_face_count"}
+# rules_per_site and site_rules are drawn by the Develop panel itself (develop/SiteRules.tsx), not by the settings form
+NOT_IN_THE_FORM = {*SERVICE_OWNED_SETTINGS, "mode", "diagnostic_plots", "grid_step", "margin_frac", "ray_length", "bliss_k", "diagnostics", "min_face_count",
+                   "rules_per_site", "site_rules"}
 
 
 def presented_settings() -> dict:
@@ -157,11 +160,17 @@ def decimal_bounds_of(name: str) -> dict | None:
     return {key: decimal[key] for key in ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum") if key in decimal}
 
 
+# Develop's plot rules are typed numbers (user, 2026-11-21): a slider suggests a range of values they do not have
+TYPED_WITHOUT_A_SLIDER = {"floor_area_ratio", "site_coverage", "height_limit", "plot_area"}
+
+
 def test_every_decimal_setting_with_an_engine_range_has_a_slider():
-    """R2 4.1: every decimal setting the engine bounds is entered with a slider; counts and switches keep their controls."""
+    """R2 4.1: every decimal setting the engine bounds is entered with a slider, but Develop's plot rules; counts and switches keep
+    their controls."""
     settings = presented_settings()
     ranged = [name for name in settings if decimal_bounds_of(name)]
-    assert ranged and [name for name in ranged if "slider" not in settings[name]] == []
+    assert ranged and [name for name in ranged if "slider" not in settings[name] and name not in TYPED_WITHOUT_A_SLIDER] == []
+    assert all("slider" not in settings[name] for name in TYPED_WITHOUT_A_SLIDER)
     assert [name for name in settings if "slider" in settings[name] and decimal_bounds_of(name) is None] == []
 
 

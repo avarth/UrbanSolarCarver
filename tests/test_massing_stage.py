@@ -427,3 +427,190 @@ def test_plates_avoid_removed_columns(tmp_path):
     removed = shapely.union_all(taken)
     for plate in plates:
         assert Polygon(plate["outline"], plate["holes"]).intersection(removed).area < 1e-6
+
+
+# ------------------------------------------------------------- Develop: FAR, coverage, height limit
+def _plates(res):
+    return json.loads(res.plates_path.read_text())
+
+
+def test_no_development_settings_give_todays_plates(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    plain = _plates(_massing(cfg, thr, tmp_path / "a", min_plate_dimension=6.0))
+    with_choices = _plates(_massing(cfg, thr, tmp_path / "b", min_plate_dimension=6.0, allocation=0.0, keep_side="interior"))
+    assert with_choices["plates"] == plain["plates"]
+    assert plain["development"]["binding"] is None and plain["development"]["floor_area_target"] is None
+
+
+def test_far_trims_the_massing_to_the_target(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["floor_area_target"] == pytest.approx(1200.0) and dev["binding"] == "far"
+    assert dev["capacity_m2"] == pytest.approx(6 * 360.0, rel=1e-6)
+    assert res.total_floor_area <= 1200.0 + 36.0
+
+
+def test_far_above_capacity_keeps_the_full_fill_and_names_the_envelope(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=5.0, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["binding"] == "envelope" and dev["capacity_m2"] < dev["floor_area_target"]
+    assert res.total_floor_area == pytest.approx(6 * 360.0, rel=1e-6)
+    assert dev["room_floor_area_m2"] == 0.0 and not (res.plates_path.parent / "room.obj").exists()    # the envelope is filled
+
+
+def test_height_limit_drops_upper_floors(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", height_limit=11.0)
+    assert len(res.floor_areas) == 3 and _plates(res)["development"]["storeys"] == 3
+
+
+def test_height_limit_below_the_ground_floor_builds_nothing(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    with pytest.warns(UserWarning, match="no floor plates fit"):
+        res = _massing(cfg, thr, tmp_path / "m", height_limit=4.0)
+    assert res.n_plates == 0 and any(issue.code == "no_plates_fit" for issue in res.issues)
+
+@pytest.mark.slow
+@pytest.mark.parametrize("allocation, keep_side", [(0.0, "frontage"), (1.0, "interior")])
+def test_the_drawn_floor_area_lands_at_or_just_under_the_far_target(tmp_path, allocation, keep_side):
+    # A box at an angle to the grid: the narrow-part pass drops thin stacks after trimming, and drawn plates differ from bay areas.
+    box = _box([43, 27, 30])
+    box.apply_transform(trimesh.transformations.rotation_matrix(0.35, [0, 0, 1]))
+    cfg, thr = _run_upstream(tmp_path, box)
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, floor_area_ratio=3.0, plot_area=1161.0,
+                   allocation=allocation, keep_side=keep_side)
+    target = 3483.0
+    assert target - 2 * 36.0 <= res.total_floor_area <= target + 1e-6
+
+
+def test_far_above_capacity_with_a_coverage_cap_that_trims_names_coverage(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=5.0, site_coverage=0.3, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["binding"] == "coverage"
+    assert dev["footprint_m2"] <= 0.3 * 600.0 + 1e-6            # putting modules back toward FAR never breaks the coverage cap
+
+def _lower_half(occ):
+    """A carving that keeps the lower half of the maximum volume: the envelope holds half its floor area."""
+    kept = occ.copy()
+    kept[:, :, occ.shape[2] // 2:] = False
+    return kept
+
+
+def test_far_beyond_the_envelope_cuts_the_floors_this_form_needs_to_reach_it(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["binding"] == "envelope" and res.total_floor_area < 1800.0
+    cut = dev["envelope_cut"]
+    assert cut["floor_area_m2"] == pytest.approx(1800.0 - res.total_floor_area, abs=36.0)     # the shortfall, no more
+    assert cut["still_short_m2"] == pytest.approx(0.0, abs=36.0)                               # the max volume holds the rest
+    outside = res.plates_path.parent / "outside.obj"
+    assert outside.is_file()
+    mesh = trimesh.load(outside, force="mesh", process=False)
+    assert mesh.bounds[1][2] > 10.0                                         # above the kept lower half
+
+
+def test_without_a_plot_area_far_reads_the_maximum_volumes_footprint(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["plot_area"] == pytest.approx(360.0) == pytest.approx(dev["max_volume_footprint_m2"])
+    assert dev["floor_area_target"] == pytest.approx(720.0)
+
+
+def test_the_cut_grows_with_far_and_the_max_volume_says_what_it_cannot_hold(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=3.0, plot_area=900.0, min_plate_dimension=6.0)
+    cut = _plates(res)["development"]["envelope_cut"]
+    assert cut["floor_area_m2"] == pytest.approx(6 * 360.0 - res.total_floor_area, abs=36.0)  # up to the maximum volume
+    assert cut["still_short_m2"] == pytest.approx(2700.0 - 6 * 360.0, abs=36.0)
+
+
+def test_a_far_the_envelope_meets_cuts_nothing_and_removes_an_earlier_cut(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0)
+    assert (tmp_path / "m" / "outside.obj").is_file()
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=0.5, plot_area=900.0, min_plate_dimension=6.0)
+    assert _plates(res)["development"]["envelope_cut"] is None
+    assert not (tmp_path / "m" / "outside.obj").exists()                 # not left from the earlier run
+
+
+def test_the_room_within_coverage_lies_on_the_forms_own_stacks(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=1.0, site_coverage=0.3, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    # the room fills the envelope's six storeys over at most the coverage cap's footprint, not the whole envelope
+    assert 6 * dev["footprint_m2"] - res.total_floor_area <= dev["room_floor_area_m2"] <= 6 * 180.0 - res.total_floor_area + 36.0
+    assert dev["room_floor_area_m2"] < dev["capacity_m2"] - res.total_floor_area - 36.0
+
+
+def test_the_room_the_envelope_leaves_is_drawn_and_counted(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=600.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["room_floor_area_m2"] == pytest.approx(dev["capacity_m2"] - res.total_floor_area, abs=1.0)
+    assert (res.plates_path.parent / "room.obj").is_file()
+
+
+def test_a_form_the_envelope_holds_has_no_cut(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=600.0, min_plate_dimension=6.0)
+    assert _plates(res)["development"]["envelope_cut"] is None
+    assert not (res.plates_path.parent / "outside.obj").exists()
+
+
+def _massing_with(cfg_path, thr_dir, out, **settings):
+    """_massing with settings a command-line override cannot hold (lists and mappings), written into a copy of the config."""
+    import yaml
+    from urbansolarcarver import massing
+    from urbansolarcarver.load_config import load_config
+    config = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    path = cfg_path.with_name(f"config_{out.name}.yaml")
+    path.write_text(yaml.safe_dump({**config, **settings}), encoding="utf-8")
+    return massing(thr_dir, load_config(str(path)), out)
+
+
+TWO_SITES = [{"name": "West", "outline": [[-15, -6], [0, -6], [0, 6], [-15, 6]]},
+             {"name": "East", "outline": [[0, -6], [15, -6], [15, 6], [0, 6]]}]
+
+
+def test_rules_per_site_trim_each_site_to_its_own_far_on_its_own_area(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, floor_area_ratio=1.0, rules_per_site=True,
+                        development_sites=TWO_SITES, site_rules={"West": {"floor_area_ratio": 3.0}})
+    dev = _plates(res)["development"]
+    west, east = dev["sites"]
+    assert (west["name"], west["plot_area"], east["plot_area"]) == ("West", pytest.approx(180.0), pytest.approx(180.0))
+    assert west["floor_area_target"] == pytest.approx(540.0) and west["floor_area_m2"] == pytest.approx(540.0, abs=36.0)
+    assert east["floor_area_target"] == pytest.approx(180.0) and east["floor_area_m2"] == pytest.approx(180.0, abs=36.0)
+    assert east["footprint_cap"] is None                        # West's entry has no coverage; East takes the shared none
+    assert dev["floor_area_target"] == pytest.approx(720.0)
+    assert res.total_floor_area == pytest.approx(west["floor_area_m2"] + east["floor_area_m2"], abs=1.0)
+
+
+def test_a_sites_height_limit_leaves_its_own_upper_floors_empty(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
+                        site_rules={"West": {"height_limit": 8.0}, "East": {"floor_area_ratio": 6.0}})
+    west, east = _plates(res)["development"]["sites"]
+    assert west["storeys"] == 2 and west["height_m"] <= 8.0 + 1e-6
+    assert east["storeys"] == 6

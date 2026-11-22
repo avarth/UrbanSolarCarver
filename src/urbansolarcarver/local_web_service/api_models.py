@@ -814,7 +814,7 @@ class StudiesReply(BaseModel):
 
 class StartRunRequest(BaseModel):
     """The body of a request to run: the stages whose results are wanted."""
-    produce: list[str] = Field(default_factory=lambda: ["exporting", "massing"])
+    produce: list[str] = Field(default_factory=lambda: ["exporting"])     # the massing is built in Develop, on its own
 
 
 class ProjectDetail(BaseModel):

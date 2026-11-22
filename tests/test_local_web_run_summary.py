@@ -47,6 +47,17 @@ def test_summary_reads_carving_and_massing_numbers(project_with_inputs):
     assert summary.massing.storeys_built == 2 and "envelope_volume_m3" not in summary.massing.model_dump()
 
 
+def test_summary_reads_a_diagnostic_written_before_voxels_at_start(project_with_inputs):
+    """A run from an older version (a copied or long-kept project) has voxels_occupied only: the summary uses it, not a 500."""
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    diagnostic = thresholding_diagnostic(voxels_at_start=100, voxels_kept=60)
+    del diagnostic["voxels_at_start"]
+    write_diagnostic(run / "criteria" / "1" / "thresholding", diagnostic)
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.voxels_at_start == 100
+
+
 def test_summary_carries_the_obstruction_fraction_of_weighted_modes(project_with_inputs):
     store, name = project_with_inputs
     write_fake_finished_run(store.open(name), obstruction_fraction_carved=0.35)

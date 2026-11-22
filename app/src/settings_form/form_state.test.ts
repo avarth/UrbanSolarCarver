@@ -495,3 +495,12 @@ test("a reply without a mode stores its settings under the form's mode; one with
   expect(criterion.gridPlan).toEqual(GRID_PLAN);
   expect(criterion.stored).toEqual({ mode: "daylight", values: { edge_taper: 0.2 } });
 });
+
+test("in the shared settings' form a setting the user empties is sent as null, so the merging save clears it; set again, it is sent with its value", () => {
+  let state = initialFormState({ schema: SCHEMA, modes: MODES, settings: { mode: "daylight", floor_area_ratio: 2 }, gridPlan: null, savesMode: false });
+  state = formReducer(state, { type: "values_changed", values: { floor_area_ratio: null } });
+  expect(valuesToSend(state)).toMatchObject({ floor_area_ratio: null });
+  state = formReducer(state, { type: "values_changed", values: { floor_area_ratio: 3 } });
+  expect(valuesToSend(state)).toMatchObject({ floor_area_ratio: 3 });
+  expect(shownValue(state, "floor_area_ratio")).toBe(3);
+});

@@ -109,8 +109,8 @@ function nextBlockName(blocks: readonly Site[]): string {
 export const LAYERS_SHOWN_IN_STEP: Record<StepName, readonly LayerName[]> = {
   inputs: ["max_volume", "test_surfaces", "context", "terrain"],
   criteria: ["max_volume", "test_surfaces", "context", "terrain", "sun_path", "kept_voxels", "sky_dome"],
-  envelope_and_massing: ["base_volume", "test_surfaces", "context", "terrain", "envelope", "building_massing"],
-  export: ["context", "terrain", "envelope", "building_massing"],
+  envelope_and_massing: ["base_volume", "test_surfaces", "context", "terrain", "envelope"],
+  export: ["context", "terrain", "envelope"],
 };
 // The layers Simulate shows by default, for each geometry its study values are shown on.
 const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
@@ -120,6 +120,10 @@ const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
   envelope: ["envelope", "context", "terrain", "study_values"],
   massing: ["building_massing", "context", "terrain", "study_values"],
 };
+// The layers Develop shows by default: the building massing in the envelope, the maximum volume as a ghost, the surroundings.
+// Develop draws the form, the room the envelope leaves (green) and what the envelope cuts from the form FAR asks (red); the
+// maximum volume and the envelope are in the layer list, off, as the three together already fill the envelope.
+const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["context", "terrain", "building_massing", "massing_room", "massing_outside"];
 // The layers Inspect shows by default, besides the orientation of the test surfaces: the other inputs, the maximum volume as a ghost.
 const LAYERS_SHOWN_IN_INSPECT: readonly LayerName[] = ["max_volume", "context", "terrain"];
 
@@ -413,7 +417,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
-    else openTheStep(place);
+    else if (place !== "develop") openTheStep(place);      // a Develop setting is fixed in the Develop workspace's panel
   };
 
   useEffect(() => {
@@ -962,7 +966,15 @@ function OpenProject(props: ProjectWorkspaceProps) {
     overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} />,
     dimmedLayers: [],
   };
-  const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT : LAYERS_SHOWN_IN_STEP[viewStep];
+  // Develop has a left panel of its own, in steps as Carve's, and draws the massing with Design's results.
+  const developing = props.mode === "develop";
+  const developPanel = developing && resultSteps.develop({
+    sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
+    terrain: files.terrain.length > 0,
+  });
+  const developViewer = { overlayContent: null, dimmedLayers: [], massingLegend: true };
+  const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
+    : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
@@ -1034,6 +1046,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}
                            onCancel={() => setImporting(null)} />
       )}
+      {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       <aside ref={panel} className="workspace-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
         {inputChangesNotice}
         <StepAccordion steps={steps} openStep={openStep} onOpenStep={openTheStep}
@@ -1044,12 +1057,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     sunStudy={sunStudy.view} sunTool={sunTool}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
-                    maxVolumeAppearance={!inspecting && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
+                    maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}
                     centreContent={props.mode === "design" && emptyViewContent} localOrigin={origin} mode={form.mode}
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
-                    {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} sceneTool={pickerTool ?? sceneTool} />
+                    {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})}
+                    sceneTool={pickerTool ?? sceneTool} />
       </section>
     </div>
     </LastRemovalContext.Provider>

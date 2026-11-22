@@ -87,7 +87,7 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { design: "Carve", simulate: "Simulate", inspect: "Inspect" },
+  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect" },
 
   // Simulate: the studies panel over the 3D view, a study's popover and Run (simulate design, sections 3, 4 and 7)
   studiesTitle: "Studies",
@@ -124,7 +124,7 @@ export const messages = {
   studyStands: { none: "Nothing", max_volume: "Max volume", base_volume: "Base volume", envelope: "Envelope", massing: "Massing" } as Record<string, string>,
   studyAccountFor: "Account for",
   studyAccountForHint: "What stands on the plot and blocks; the context and the terrain always block",
-  buildGeometryFirst: { envelope: "Build the envelope in Carve", massing: "Build the massing in Carve", base_volume: "Set a base height in Settings" } as Record<string, string>,
+  buildGeometryFirst: { envelope: "Build the envelope in Carve", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
   studySimulate: "Simulate",
   studySimulateGeometryHint: "Test points on its facades and roofs: how much the building itself gets",
   nothingToSimulate: "Nothing stands on the plot",
@@ -273,7 +273,7 @@ export const messages = {
   stepTitles: {
     inputs: "Site",
     criteria: "Criteria",
-    envelope_and_massing: "Envelope and massing",
+    envelope_and_massing: "Envelope",
     export: "Export",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
@@ -392,8 +392,8 @@ export const messages = {
   envelopeReady: "Envelope ready",
   massingReady: "Massing ready",
   carvingNeedsAnalysis: "Run the analysis to see the carving",
-  envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope and massing",
-  exportNeedsBuild: "Build the envelope or the massing to export them",
+  envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope",
+  exportNeedsBuild: "Build the envelope to export it",
 
   // Inputs (5.2)
   maxVolumeTitle: "Maximum volume",
@@ -729,7 +729,6 @@ export const messages = {
   // Under the pinned buttons once a carving update has finished, while its results are current.
   carvingUpdated: "Carving updated.",
   carvingUpdatedOf: (criterionNames: string) => `Carving updated: ${criterionNames}.`,
-  buildEnvelopeAndMassing: "Build envelope and massing",
   // Why the build buttons wait while Carving is locked: a build would run the analysis first (M10). With several criteria they name
   // the criterion whose analysis is missing or out of date instead (carvingWaitsForAnalysisOf, addTestSurfacesFirst).
   buildWaitsForAnalysis: "Settings changed: run the analysis again before building",
@@ -784,6 +783,55 @@ export const messages = {
   // Envelope and massing (5.6; R2 5: two parts, each built on its own)
   buildEnvelope: "Build envelope",
   buildMassing: "Build massing",
+  // The Develop workspace (design/develop-workspace.md): its panel and its figures, numbers already formatted with their units
+  developTitle: "Develop",
+  developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
+  developNotBuilt: "Build the massing to see the form and its figures.",
+  keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
+  developPlotAreaFromSites: (area: string) => `Plot area: ${area}, from the drawn sites`,
+  plotAreaFootprint: "Max volume footprint",
+  plotAreaTyped: "Another value",
+  plotAreaFootprintIs: (area: string) => `${area}, the maximum volume's footprint.`,
+  plotAreaFootprintAfterBuild: "The maximum volume's footprint, measured when the massing is built.",
+  shapeStepNames: ["Tallest: the smallest footprint", "Tall", "Between", "Low", "Lowest: the widest footprint coverage allows"],
+  developStatus: {
+    short: (missing: string) => `${missing} m² short of FAR`,
+    met: "FAR met",
+    withLimit: (against: string, limit: string) => `${against}, limited by ${limit}.`,
+    limitOnly: (limit: string) => `Limited by ${limit}.`,
+  },
+  developTable: {
+    columns: ["", "Floor m²", "Footprint m²", "Storeys", "Height m"],
+    rules: "Permitted", envelope: "Envelope", form: "Buildable form", room: "Extra", outside: "Cut", beyond: "Beyond max volume",
+    plotShare: (share: string) => `${share} % of plot`,
+  },
+  developResultsTable: "Floor area, footprint, storeys and height",
+  developRulesFor: "Rules apply to",
+  developSteps: { rules: "Rules", floors: "Floors", massing: "Massing" },
+  developPlotSummary: (far: string | null, coverage: string | null, height: string | null) =>
+    far === null && coverage === null && height === null ? "No limits: the massing fills the envelope"
+      : [far === null ? "no FAR" : `FAR ${far}`, coverage === null ? "no coverage limit" : `coverage ${coverage} %`,
+         height === null ? "no height limit" : `height ${height} m`].join(", "),
+  developPlotSummaryPerSite: (count: number) => `Each site its own rules, ${count} ${count === 1 ? "site" : "sites"}`,
+  developFormSummary: (shape: string, keep: string) => `${shape}, keep ${String(keep).toLowerCase()}`,
+  shapeStepShortNames: ["Tallest", "Tall", "Between", "Low", "Lowest"],
+  developFloorsSummary: (module: string, ground: string, upper: string) =>
+    `${module} m module, ground floor ${ground} m, upper floors ${upper} m`,
+  developNotBuiltShort: "Not built",
+  developMassingSummary: (reached: string, target: string | null) =>
+    target === null ? `${reached} m² of floor` : `${reached} of the ${target} m² FAR permits`,
+  developRulesOnePlot: "All sites as one plot",
+  developRulesEachSite: "Each site",
+  developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage %", height: "Height m" },
+  developSiteRuleLabel: (site: string, rule: string) => `${rule} of ${site}`,
+  developSitesTable: "Each site",
+  developSiteResultColumns: ["Site", "Permitted m²", "Buildable m²", "Cut m²", "Limit"],
+  developNoFar: "no limit",
+  developLimitNames: { far: "FAR", coverage: "coverage", height_limit: "height limit", envelope: "envelope" } as Record<string, string>,
+  developLimitPhrases: { far: "FAR", coverage: "coverage", height_limit: "the height limit", envelope: "the envelope" } as Record<string, string>,
+  noLimitShort: "none",
+  developAllSites: "All sites",
+  developMixed: "mixed",
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",
@@ -964,6 +1012,8 @@ export const messages = {
     sky_dome: "Sky dome",
     envelope: "Carved envelope",
     building_massing: "Building massing",
+    massing_room: "Room left in the envelope",
+    massing_outside: "Cut by the envelope",
     study_values: "Study values",
     inspect_surfaces: "Surface orientation",
     sun_study: "Sun path of the year",
@@ -1016,6 +1066,12 @@ export const messages = {
   studySkyDomeLegend: (metric: string | undefined) => (metric !== undefined && Object.hasOwn(STUDY_SKY_PATCH_VALUE_OF_METRIC, metric)
     ? STUDY_SKY_PATCH_VALUE_OF_METRIC[metric] : "Sky patch weight"),
   carvedByCriterionLegend: "Carved voxels, by the criterion that removed them",
+  massingLegend: {
+    title: "Developable volume",
+    form: ["Blue:", "within both the envelope and the rules"],
+    room: ["Green:", "extra within the envelope"],
+    outside: ["Red:", "cut by the envelope"],
+  },
   legend: "Legend",
   // Simulate's sun tool (the Sun panel) and the hours in shade on the view.
   sunToolTitle: "Sun",

@@ -148,3 +148,15 @@ test("a setting that does nothing without a switch names that switch", () => {
   expect(settingView("carve_above_min_consecutive", "daylight").shownWhenOn).toBe("carve_above");
   expect(settingView("voxel_size", "daylight").shownWhenOn).toBeUndefined();
 });
+
+test("every setting shown in % is a share stored as 0 to 1 and converted for display, plot coverage included", () => {
+  const inPercent = Object.entries(SETTING_PRESENTATIONS).filter(([, presentation]) => presentation.unit === "%").map(([name]) => name);
+  expect(inPercent).toContain("site_coverage");
+  for (const name of inPercent) expect(SETTING_PRESENTATIONS[name].display, name).toBe("percent");
+  expect(fromDisplayValue("site_coverage", 60)).toBe(0.6);
+});
+
+test("an empty FAR, plot coverage or height limit reads no limit, not automatic", () => {
+  for (const name of ["floor_area_ratio", "site_coverage", "height_limit"]) expect(settingView(name, "daylight").emptyText, name).toBe("no limit");
+  expect(settingView("voxel_size", "daylight").emptyText).toBeUndefined();
+});

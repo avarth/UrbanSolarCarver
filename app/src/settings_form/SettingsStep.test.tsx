@@ -141,7 +141,7 @@ test("the settings to fix are counted by the step whose field holds them; messag
                               { field: null, message: "Value error, the settings do not fit together" }]);
   const shared = rejected([{ field: "voxel_size", message: "too many voxels" }, { field: "min_plate_dimension", message: "Input should be greater than 0" }]);
   // The period and the slope limit (one each) and the message for no field are the criterion's; the voxel size is the project settings'.
-  expect(settingsToFixByPlace(shared, criterion, CRITERION_KEYS)).toEqual({ criteria: 3, project_settings: 1, envelope_and_massing: 1 });
+  expect(settingsToFixByPlace(shared, criterion, CRITERION_KEYS)).toEqual({ criteria: 3, project_settings: 1, develop: 1 });
   expect(settingsToFixByPlace(criterion, form(), CRITERION_KEYS)).toEqual({ criteria: 2, project_settings: 1 });
   expect(settingsToFixCount(criterion)).toBe(3);
   // A field error and a message for no field are one setting to fix each.
@@ -167,7 +167,7 @@ test("a setting to fix in another place is named with that place under the run b
     .toEqual({ reason: "Fix the voxel size in Settings to run the analysis", settingsElsewhere: "project_settings" });
   const marginRefused = rejected([{ field: "min_plate_dimension", message: "Input should be greater than 0" }]);
   expect(runAnalysisBlockOf(conditions({ form: marginRefused })))
-    .toEqual({ reason: "Fix the grid module in Envelope and massing to run the analysis", settingsElsewhere: "envelope_and_massing" });
+    .toEqual({ reason: "Fix the grid module in Develop to run the analysis", settingsElsewhere: "develop" });
   expect(runAnalysisBlockOf(conditions({ runActive: true }))).toEqual({ reason: "A run is in progress", settingsElsewhere: null });
   // The weather file is in the project settings: its reasons lead there
   expect(runAnalysisBlockOf(conditions({ hasWeatherFile: false })))

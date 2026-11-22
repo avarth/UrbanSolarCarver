@@ -10,6 +10,8 @@ export interface LegendContent {
   skyDome?: { title: string; lowestWeight: number; highestWeight: number };
   sunPath?: string;                               // sunPathLegend(sunPath)
   carvedByCriterion?: { criteria: { name: string; colour: string }[]; thinningStep: number };     // one swatch and name per criterion that was on
+  /** Develop's massing: which of its three parts are drawn (this form, the room left, the floors cut by the envelope). */
+  massing?: { form: boolean; room: boolean; outside: boolean };
 }
 
 interface LegendProps {
@@ -43,8 +45,9 @@ function KeptVoxelsRange({ cutoff, unit }: { cutoff: number; unit?: string }) {
 }
 
 export function Legend({ content, theme }: LegendProps) {
-  const { keptVoxels, skyDome, sunPath, carvedByCriterion } = content;
-  if (!keptVoxels && !skyDome && !sunPath && !carvedByCriterion) return null;
+  const { keptVoxels, skyDome, sunPath, carvedByCriterion, massing } = content;
+  const massingParts = massing === undefined ? [] : (["form", "room", "outside"] as const).filter((part) => massing[part]);
+  if (!keptVoxels && !skyDome && !sunPath && !carvedByCriterion && massingParts.length === 0) return null;
   return (
     <div className="viewer-overlay viewer-legend" data-viewport-theme={theme} role="group" aria-label={messages.legend}>
       {keptVoxels && (
@@ -76,6 +79,19 @@ export function Legend({ content, theme }: LegendProps) {
             ))}
           </ul>
           {carvedByCriterion.thinningStep > 1 && <p className="viewer-muted">{messages.thinnedVoxels(carvedByCriterion.thinningStep)}</p>}
+        </section>
+      )}
+      {massingParts.length > 0 && (
+        <section>
+          <h3>{messages.massingLegend.title}</h3>
+          <ul className="viewer-criterion-legend viewer-massing-legend">
+            {massingParts.map((part) => (
+              <li key={part}>
+                <span className={`viewer-criterion-swatch viewer-massing-swatch-${part}`} aria-hidden="true" />
+                <span><strong>{messages.massingLegend[part][0]}</strong> {messages.massingLegend[part][1]}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {skyDome && (

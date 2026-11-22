@@ -241,6 +241,22 @@ def expand_analysis_period(data):
 
 
 # ---------- YAML config schema ----------
+class SiteRules(BaseModel):
+    """Develop's rules of one drawn site while they are set per site (design/develop-workspace.md); each empty: no limit."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    floor_area_ratio: Optional[float] = Field(None, gt=0.0)
+    site_coverage: Optional[float] = Field(None, gt=0.0, le=1.0)
+    height_limit: Optional[float] = Field(None, gt=0.0)
+
+
+class DevelopmentSite(BaseModel):
+    """A drawn site's outline in plan, in the input files' coordinates, for Develop's rules per site (written by the service)."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: str = Field(min_length=1)
+    outline: list[list[float]] = Field(min_length=3)        # [[x, y], ...]
+    holes: list[list[list[float]]] = Field(default_factory=list)
+
+
 class UserConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -473,6 +489,32 @@ class UserConfig(BaseModel):
             "floor below; 'free' decides each floor on its own."
         ),
     )
+    # Develop (design/develop-workspace.md): the massing trimmed to the rules of a plot
+    floor_area_ratio: Optional[float] = Field(
+        None, gt=0.0, description="Massing: floor area ratio (floor area / plot area); empty: no limit")
+    site_coverage: Optional[float] = Field(
+        None, gt=0.0, le=1.0,
+        description="Massing: largest share (0-1] of the plot the building's footprint may cover; empty: no limit")
+    height_limit: Optional[float] = Field(
+        None, gt=0.0, description="Massing: no floor's top above this height over the maximum volume's lowest point (m); empty: none")
+    allocation: float = Field(
+        0.5, ge=0.0, le=1.0,
+        description="Massing: from 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed)")
+    keep_side: Literal["frontage", "interior"] = Field(
+        "frontage",
+        description="Massing: among equal stacks, 'frontage' removes those deepest behind their facade first, 'interior' those nearest it")
+    rules_per_site: bool = Field(
+        False, description="Massing: with drawn sites, each site is trimmed to its own rules (site_rules) on its own area; "
+                           "false: the sites are one plot")
+    site_rules: Optional[dict[str, SiteRules]] = Field(
+        None, description="Massing: each drawn site's floor_area_ratio, site_coverage and height_limit by site name, while "
+                          "rules_per_site is on; a site without an entry takes the shared ones")
+    development_sites: Optional[list[DevelopmentSite]] = Field(
+        None, description="Massing: the drawn sites' outlines, for rules_per_site (written by the browser interface's service)")
+    plot_area: Optional[float] = Field(
+        None, gt=0.0,
+        description="Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against; empty: the maximum "
+                    "volume's footprint")
 
     # thresholding & classification
     threshold: Annotated[Optional[ThresholdSpec], BeforeValidator(_normalize_threshold)] = Field(

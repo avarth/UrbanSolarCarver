@@ -42,6 +42,18 @@ def uses_sites(project_json: ProjectJson) -> bool:
     return project_json.max_volume_source == "sites"
 
 
+def sites_plot_area(project_json: ProjectJson) -> float:
+    """The plot area of the drawn sites (m2): their outlines minus their holes, added up (the Develop workspace's FAR and
+    coverage are read against it)."""
+    return float(sum(site_polygon(site_of(entry)).area for entry in project_json.sites))
+
+
+def development_sites(project_json: ProjectJson) -> list[dict]:
+    """The drawn sites' outlines in plan, by name, as the massing reads them for Develop's rules per site."""
+    return [{"name": entry.name, "outline": [point[:2] for point in entry.points],
+             "holes": [[point[:2] for point in hole] for hole in entry.holes]} for entry in project_json.sites]
+
+
 def max_height_of(entry: SiteJson, heights: HeightsJson) -> float:
     """The site's max height: the project's while the max height is one for all sites, else its own."""
     return heights.max.value if heights.max.for_all_sites and heights.max.value is not None else entry.height

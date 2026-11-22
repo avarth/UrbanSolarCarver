@@ -1268,3 +1268,20 @@ def test_only_a_project_created_without_a_mode_asks_for_one_until_it_is_chosen(t
     assert store.read_project_json("asks").mode_to_choose is True
     store.mode_chosen("asks")
     assert store.read_project_json("asks").mode_to_choose is False
+
+
+def test_a_new_project_starts_with_a_ten_metre_module(tmp_path):
+    store = ProjectStore(tmp_path); store.create("p", "time-based")
+    assert store.read_settings("p")["min_plate_dimension"] == 10.0
+
+
+def test_a_mesh_project_keeps_its_typed_plot_area(tmp_path):
+    from local_web_test_support import change_settings
+    store = ProjectStore(tmp_path); store.create("p", "time-based")
+    change_settings(store, "p", plot_area=500.0, floor_area_ratio=2.0)
+    assert store.read_settings("p")["plot_area"] == 500.0
+
+
+def test_a_run_without_produce_does_not_build_the_massing():
+    from urbansolarcarver.local_web_service.api_models import StartRunRequest
+    assert StartRunRequest().produce == ["exporting"]

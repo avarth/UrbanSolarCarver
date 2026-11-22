@@ -104,15 +104,80 @@ simulation input (one closed prism per floor and plate).
 | `min_plate_dimension` | 3.0 | Side of the square module and minimum plate width (m); "Grid module" in the browser UI |
 | `plate_tolerance` | 0.2 | Largest share of a module's volume on a floor outside the carved envelope; "Part of a module allowed outside the envelope" in the browser UI |
 | `plate_stacking` | supported | `supported`: build a module only on a built module; `free`: each floor on its own |
+| `floor_area_ratio` | empty | Floor area / plot area the massing is trimmed to; empty: no limit |
+| `site_coverage` | empty | Largest share (0 to 1) of the plot the footprint may cover; empty: no limit |
+| `height_limit` | empty | No floor's top above this height over the maximum volume's lowest point (m) |
+| `plot_area` | empty | The plot's area (m²) the floor area ratio and the coverage are read against; empty: the maximum volume's footprint |
+| `rules_per_site` | false | With drawn sites, each site is trimmed to its own rules on its own area; false: the sites are one plot |
+| `site_rules` | empty | Each site's `floor_area_ratio`, `site_coverage` and `height_limit` by site name, while `rules_per_site` is on; a site without an entry takes the shared ones |
+| `development_sites` | written | The drawn sites' outlines in plan, which the browser interface writes for `rules_per_site` |
+| `allocation` | 0.5 | From 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed) |
+| `keep_side` | frontage | Among equal stacks, `frontage` removes those deepest behind their facade first, `interior` those nearest it |
 
 Plates never leave the maximum volume. The three sizes must be at least the
 voxel size of the preprocessing run; the stage reports an error naming the
 setting otherwise.
 
+## Trimming to FAR and coverage
+
+With a floor area ratio or a site coverage, the full fill described above is trimmed to them (the Develop workspace of the
+browser interface). A *stack* is a bay over its floors. Floor areas here count built modules by their bay area; the plates keep
+their drawn areas.
+
+1. **Height limit.** Floors whose top lies above the limit are not built.
+2. **Target footprint.** At allocation 0 (vertical) it is the footprint of the tallest stacks, taken tallest first, until their
+   floor area reaches the target (floor area ratio × plot area); at 1 (spread) the coverage cap (site coverage × plot area), or the
+   full fill's footprint without one; in between, linearly. It is never above the coverage cap.
+3. **Footprint.** While the footprint exceeds the target footprint, whole stacks are removed, the lowest first.
+4. **Floor area.** While the floor area exceeds the target, the top built module of the tallest stack is removed, ending at or
+   under the target.
+5. Ties go by `keep_side`, then by bay order. Parts narrower than the module are dropped and the plates formed again, as for the
+   full fill.
+6. **Drawn floor area.** The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
+   the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
+   removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
+   stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
+   area under the target.
+
+### Rules per site
+
+With drawn sites the rules apply to all sites as one plot by default: the targets are read against their added areas and the
+trimming takes stacks from any of them, so a site whose envelope is low can lose every module. With `rules_per_site`, each
+module group (bay) belongs to the site its columns' centre lies in (the nearest site when in none), and each site is trimmed,
+grown for its room and grown for its cut on its own, with its own floor area ratio, coverage and height limit (`site_rules`, or
+the shared ones for a site without an entry) read against its own area (its outline minus its holes). The floors stand on every
+level; a site's height limit leaves its own upper floors empty. `development.sites` gives each site's figures (name, plot area,
+targets, capacity, footprint, storeys, height, floor area reached, room, cut, binding limit); the block's own figures add them up,
+with a target or a cap only when every site has one. The height or spread and the keep side are shared.
+
+### Room left and floors cut by the envelope
+
+Two questions follow the trimmed form, both under the same coverage cap and height limit:
+
+- **Room left** (`room_floor_area_m2`, `room.obj`): what more the form could take in the envelope if FAR allowed it. The form
+  grows with the envelope's modules: the module on top of its lowest stack first (a stack grows straight up), then new stacks
+  while the footprint stays within the coverage cap, the tallest column first. Without a coverage cap the room is the rest of
+  the envelope.
+- **Cut by the envelope** (`envelope_cut`, `outside.obj`): when the form is short of the target by more than half a module, the
+  floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
+  (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
+  therefore the shortfall, and nothing when FAR is met. `still_short_m2` is what does not fit even then (the maximum volume,
+  the coverage cap or the height limit stops the growth). Without a shortfall `envelope_cut` is null and no `outside.obj` is
+  written.
+
+`plates.json` gets a `development` block: the plot area, the maximum volume's footprint, the targets, the full fill's floor area,
+footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
+limit that binds (`binding`): `envelope` when the full fill holds less than the target (`height_limit` when it would hold it
+without the height limit), `coverage` when the coverage cap keeps the floor area under the target, `far` when the target trims
+the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are described above.
+
 ## Outputs
 
 In `<out_dir>/massing/`:
 
+- `room.obj`: with a floor area ratio or a site coverage, the room the form could still take in the envelope within coverage;
+- `outside.obj`: when the form is short of FAR, the floors it needs beyond the envelope
+  (see [Room left and floors cut by the envelope](#room-left-and-floors-cut-by-the-envelope));
 - `plates.json`: one entry per plate (floor, z bottom and top, outline and
   holes in world coordinates, area, number of modules (`bays`), share of its volume outside
   the envelope), plus the floor area per floor and in total;

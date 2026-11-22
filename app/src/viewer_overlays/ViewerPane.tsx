@@ -22,7 +22,7 @@ import { colourToken, keptScoreRange } from "../viewer/colour_scales";
 import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
 import {
-  buildingMassingLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelsLayer, maxVolumeLayer,
+  buildingMassingLayer, massingOutsideLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelsLayer, maxVolumeLayer,
   skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, volumeOutline, type InspectLayerFile, type MaxVolumeAppearance,
   type VolumeOutline,
 } from "../viewer/layers";
@@ -130,6 +130,10 @@ export interface ViewerResults {
   skippedSurfaces: SkippedSurfaces | null;
   envelope: THREE.BufferGeometry | null;
   massing: THREE.BufferGeometry | null;
+  /** The part of the form FAR asks that lies outside the envelope (Develop); null or absent when there is none. */
+  massingOutside?: THREE.BufferGeometry | null;
+  /** The modules of the envelope the form leaves unused (Develop); null or absent when there are none. */
+  massingRoom?: THREE.BufferGeometry | null;
   /** Which criterion removed each voxel; null with fewer than two criteria on, or until every one has run. */
   carvedByCriterion: CarvedByCriterion | null;
 }
@@ -207,6 +211,8 @@ export interface ViewerPaneProps {
    * for Simulate's study dome, which neither reads nor writes that choice. Absent: true.
    */
   skyDomeChoiceRemembered?: boolean;
+  /** The legend says what the massing's parts are (Develop): this form, the room left, the floors cut by the envelope. */
+  massingLegend?: boolean;
   /** Shown over the view (the run report). A function is given the viewport theme (Simulate's legend colours follow it). */
   overlayContent?: ReactNode | ((theme: ViewportTheme) => ReactNode);
   /** The mode the form shows. */
@@ -238,7 +244,8 @@ const NO_SHIFT: Point3 = [0, 0, 0];
 const NO_LAYERS: readonly LayerName[] = [];
 const EMPTY_OUTLINE: VolumeOutline = { segments: new Float32Array(0), outwardNormals: new Float32Array(0) };
 const NO_CRITERIA: readonly CriterionSwatch[] = [];
-const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing"];
+const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
+  "massing_room", "massing_outside"];
 const WEBGL_CONTEXT = "webgl2";     // what three.js's WebGLRenderer asks the canvas for
 
 /**
@@ -261,7 +268,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
-                             sceneTool = null, stampAction = null }: ViewerPaneProps) {
+                             sceneTool = null, stampAction = null, massingLegend = false }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -276,6 +283,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // A change of step brings back its layers: the choices made in the menu are dropped.
   useChangedDuringRender(shownByDefault.join(","), () => setVisibleByChoice({}));
   const { scorePoints, carving, skyDome, skippedSurfaces, envelope, massing, carvedByCriterion } = results;
+  const massingOutside = results.massingOutside ?? null;
+  const massingRoom = results.massingRoom ?? null;
   const origin = useKeyedValue(localOrigin, localOrigin.join(","));
 
   useEffect(() => {
@@ -356,6 +365,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const skippedSurfacesObject = useMemo(() => scene && skippedSurfaces && skippedSurfacesLayer(skippedSurfaces.surfaces, origin), [scene, skippedSurfaces, origin]);
   const envelopeObject = useMemo(() => scene && envelope && envelopeLayer(envelope.clone()), [scene, envelope]);
   const massingObject = useMemo(() => scene && massing && buildingMassingLayer(massing.clone()), [scene, massing]);
+  const massingOutsideObject = useMemo(() => scene && massingOutside && massingOutsideLayer(massingOutside.clone()), [scene, massingOutside]);
+  const massingRoomObject = useMemo(() => scene && massingRoom && massingRoomLayer(massingRoom.clone()), [scene, massingRoom]);
 
   // The study's patches are placed once per set of values and made into a layer once per set of patches; the colours are painted
   // then, and again in place for a new column shown, target or range.
@@ -400,6 +411,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     layer("sky_dome", skyDome !== null && hemisphere !== null, skyDomeObject),
     layer("envelope", envelope !== null, envelopeObject),
     layer("building_massing", massing !== null, massingObject),
+    layer("massing_room", massingRoom !== null, massingRoomObject),
+    layer("massing_outside", massingOutside !== null, massingOutsideObject),
     layer("study_values", studyDrawn, studyObject),
     layer("inspect_surfaces", inspectFiles !== null, inspectObject),
     layer("sun_study", false, sunStudyObject),          // drawn while the sun tool is open; not in the menu
@@ -488,6 +501,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       ? { criteria: carvedByCriterion.criterionIds.flatMap((id) => criteria.filter((entry) => entry.id === id).map(({ name, colour }) => ({ name, colour }))),
           thinningStep: carvedVoxelsOfCriteria?.thinningStep ?? 1 }
       : undefined,
+    massing: massingLegend ? { form: shown("building_massing"), room: shown("massing_room"), outside: shown("massing_outside") } : undefined,
   };
   const dimmedResultShown = dimmedLayers.some(shown) || studyOutOfDate;
   const overlay = typeof overlayContent === "function" ? overlayContent(theme) : overlayContent;

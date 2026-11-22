@@ -916,3 +916,100 @@ def test_a_plate_keeps_no_spike_or_crack_of_zero_width():
     assert _sharp_vertices(cleaned, box(-1, -1, 10, 10), below_deg=1.0) == []    # and the crack down to (3, 3)
     square = box(0, 0, 3, 3)
     assert mg._without_spikes(square).equals(square)
+
+# ------------------------------------------------------- trimming to FAR and coverage (Develop)
+AREA = np.full(4, 100.0)          # four bays of 100 m2
+DEPTH = np.array([1.0, 2.0, 3.0, 4.0])
+
+
+def _stacks(heights, floors=None):
+    """(F, B) bool: bay b built on its lowest heights[b] floors."""
+    floors = max(heights) if floors is None else floors
+    return np.array([[f < h for h in heights] for f in range(floors)])
+
+
+def test_trim_without_targets_changes_nothing():
+    kept = _stacks([5, 5, 3, 1])
+    assert (mg.trim_bays(kept, AREA, DEPTH, None, None, "frontage") == kept).all()
+
+
+def test_spread_removes_top_modules_of_the_tallest_stacks():
+    trimmed = mg.trim_bays(_stacks([5, 5, 3, 1]), AREA, DEPTH, 1000.0, 400.0, "frontage")
+    assert trimmed.sum(axis=0).tolist() == [3, 3, 3, 1]
+
+
+def test_vertical_footprint_keeps_the_tallest_stacks():
+    kept = _stacks([5, 5, 3, 1])
+    footprint = mg.footprint_for_allocation(kept, AREA, DEPTH, 1000.0, None, 0.0, "frontage")
+    assert footprint == 200.0
+    assert mg.trim_bays(kept, AREA, DEPTH, 1000.0, footprint, "frontage").sum(axis=0).tolist() == [5, 5, 0, 0]
+
+
+def test_allocation_halfway_lies_between_vertical_and_spread():
+    assert mg.footprint_for_allocation(_stacks([5, 5, 3, 1]), AREA, DEPTH, 1000.0, None, 0.5, "frontage") == 300.0
+    assert mg.footprint_for_allocation(_stacks([5, 5, 3, 1]), AREA, DEPTH, 1000.0, None, 1.0, "frontage") == 400.0
+
+
+def test_spread_footprint_is_the_coverage_cap():
+    assert mg.footprint_for_allocation(_stacks([5, 5, 3, 1]), AREA, DEPTH, 1000.0, 300.0, 1.0, "frontage") == 300.0
+
+
+def test_coverage_cap_removes_the_lowest_stacks_first():
+    trimmed = mg.trim_bays(_stacks([5, 5, 3, 1]), AREA, DEPTH, None, 300.0, "frontage")
+    assert trimmed.sum(axis=0).tolist() == [5, 5, 3, 0]
+
+
+def test_floor_area_never_ends_above_the_target():
+    trimmed = mg.trim_bays(_stacks([5, 5, 3, 1]), AREA, DEPTH, 950.0, 400.0, "frontage")
+    assert trimmed.sum() * 100.0 == 900.0
+
+
+def test_keep_side_decides_ties():
+    kept, depth = _stacks([2, 2]), np.array([1.0, 9.0])
+    frontage = mg.trim_bays(kept, AREA[:2], depth, None, 100.0, "frontage")
+    interior = mg.trim_bays(kept, AREA[:2], depth, None, 100.0, "interior")
+    assert frontage.sum(axis=0).tolist() == [2, 0]          # the deeper bay goes, the facade stays
+    assert interior.sum(axis=0).tolist() == [0, 2]          # the bay at the facade goes, the core stays
+
+
+def test_a_cap_narrower_than_any_stack_leaves_nothing():
+    assert not mg.trim_bays(_stacks([5, 5, 3, 1]), AREA, DEPTH, None, 50.0, "frontage").any()
+
+
+def test_free_stacking_gaps_trim_from_the_top_built_module():
+    kept = np.array([[True], [False], [True]])
+    trimmed = mg.trim_bays(kept, AREA[:1], DEPTH[:1], 100.0, None, "frontage")
+    assert trimmed[:, 0].tolist() == [True, False, False]
+
+
+def test_with_kept_bays_relabels_plates():
+    cells_ij = np.array([[0, 0], [1, 0], [2, 0]])
+    bay = np.array([0, 1, 2])
+    floors = [mg.Floor(zb=0.0, zt=3.0, kept_bays=np.ones(3, bool), outside_share=np.zeros(3), plate=np.zeros(3, np.int64))]
+    kept = np.array([[True, False, True]])
+    out = mg.with_kept_bays(floors, kept, cells_ij, bay, (3, 1), 1, np.ones(3), np.ones(3))
+    assert out[0].kept_bays.tolist() == [True, False, True]
+    assert out[0].plate.tolist() == [0, -1, 1]
+
+def test_trimming_reports_the_modules_it_removed_in_order():
+    kept, order = mg.trim_with_order(_stacks([5, 5, 2, 1]), AREA, DEPTH, 1000.0, 300.0, "frontage")
+    assert kept.sum() * 100.0 == 1000.0
+    assert order[0] == (0, 3)                                 # the lowest stack first, whole (here one module)
+    assert len(order) == 1 + 2 and all(not kept[f, b] for f, b in order)
+    two_floor_stack = mg.trim_with_order(_stacks([3, 2]), AREA[:2], DEPTH[:2], None, 100.0, "frontage")[1]
+    assert two_floor_stack == [(1, 1), (0, 1)]                # a whole stack from the top down
+
+
+def test_growing_stacks_the_lowest_first_then_new_stacks_within_the_cap():
+    available = np.ones((4, 3), dtype=bool)                # three bays of 10 m2, four floors each
+    kept = np.zeros((4, 3), dtype=bool)
+    kept[:2, 0] = True                                     # bay 0 two floors high, bays 1 and 2 empty
+    area, depth = np.full(3, 10.0), np.zeros(3)
+    grown = mg.grow_bays(kept, available, area, depth, 40.0, None, "frontage")
+    assert grown[:, 0].tolist() == [True, True, True, True] and not grown[:, 1:].any()   # up first, to the target
+    capped = mg.grow_bays(kept, available, area, depth, None, 20.0, "frontage")
+    assert capped.any(axis=0).sum() == 2 and capped.sum() == 8                             # one new stack: the cap
+    assert mg.grow_bays(kept, available, area, depth, None, None, "frontage").all()
+    blocked = available.copy()
+    blocked[2, 0] = False                                  # a stack grows only straight up
+    assert mg.grow_bays(kept, blocked, area, depth, 30.0, 10.0, "frontage").sum() == 2

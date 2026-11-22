@@ -160,7 +160,7 @@ def test_a_study_on_a_geometry_carve_has_not_built_waits_for_it_and_the_others_s
     on_massing = add_study(store, "p", geometry="massing")
     on_max_volume = add_study(store, "p")
     assert state_of(store, "p", on_envelope) == ("refused", "Build the envelope in Carve")
-    assert state_of(store, "p", on_massing) == ("refused", "Build the massing in Carve")
+    assert state_of(store, "p", on_massing) == ("refused", "Build the massing in Develop")
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
     assert [request.out_dir.rsplit("\\", 1)[-1].rsplit("/", 1)[-1] for request in engine.requests] == [on_max_volume]
 

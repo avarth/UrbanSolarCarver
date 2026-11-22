@@ -12,7 +12,7 @@ wrapper is ``api_core/massing.py``.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -979,6 +979,136 @@ def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
         below = keep
     return floors
 
+
+
+# ----------------------------------------------------------------- trimming to FAR and coverage
+# The Develop workspace (design/develop-workspace.md) trims the full fill: whole stacks go while the footprint exceeds its
+# target, then the top built modules of the tallest stacks while the floor area exceeds the FAR target. A stack is a bay over
+# its floors; kept is (F, B) bool. Ties go by the keep side: "frontage" removes the bays deepest behind their facade first,
+# "interior" those nearest it; then the lower bay index.
+
+def _removal_order(depth, keep_side):
+    """(B,) rank of each bay among equals for removal: 0 goes first."""
+    key = -np.asarray(depth, dtype=np.float64) if keep_side == "frontage" else np.asarray(depth, dtype=np.float64)
+    order = np.lexsort((np.arange(len(key)), key))
+    rank = np.empty(len(key), dtype=np.int64)
+    rank[order] = np.arange(len(key))
+    return rank
+
+
+def footprint_for_allocation(kept, bay_area, bay_depth, floor_area_target, coverage_cap, allocation, keep_side):
+    """The footprint (m2) the allocation asks for: from the vertical footprint (allocation 0: the tallest stacks, taken tallest
+    first, until their floor area reaches *floor_area_target*) to the spread footprint (allocation 1: *coverage_cap*, or the
+    full fill's footprint without one), linearly, never above the coverage cap."""
+    heights = np.asarray(kept).sum(axis=0)
+    area = np.asarray(bay_area, dtype=np.float64)
+    built = heights > 0
+    full = float(area[built].sum())
+    spread = full if coverage_cap is None else min(float(coverage_cap), full)
+    if floor_area_target is None:
+        return spread
+    keep_rank = -_removal_order(bay_depth, keep_side)          # the bay removed last among equals is kept first
+    vertical, held = 0.0, 0.0
+    for b in np.lexsort((keep_rank, -heights)):
+        if not built[b] or held >= floor_area_target - 1e-9:
+            continue
+        held += heights[b] * area[b]
+        vertical += area[b]
+    vertical = min(vertical, full)
+    target = vertical + float(allocation) * (spread - vertical)
+    return target if coverage_cap is None else min(target, float(coverage_cap))
+
+
+def trim_bays(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side):
+    """*kept* ((F, B) bool) trimmed: whole stacks, the lowest first, while the footprint exceeds *footprint_target*; then the
+    top built module of the tallest stack while the floor area exceeds *floor_area_target*, ending at or under it. None for a
+    target: no trimming for it. Never adds a module."""
+    return trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side)[0]
+
+
+def trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side):
+    """``trim_bays``, and the (floor, bay) modules it removed in the order it removed them (a whole stack from its top down):
+    putting them back in the reverse order undoes the trimming step by step."""
+    kept = np.array(kept, dtype=bool, copy=True)
+    area = np.asarray(bay_area, dtype=np.float64)
+    rank = _removal_order(bay_depth, keep_side)
+    heights = kept.sum(axis=0)
+    order: list[tuple[int, int]] = []
+    if footprint_target is not None:
+        while heights.any() and area[heights > 0].sum() > footprint_target + 1e-9:
+            built = np.flatnonzero(heights > 0)
+            b = int(built[np.lexsort((rank[built], heights[built]))[0]])
+            order.extend((int(f), b) for f in np.flatnonzero(kept[:, b])[::-1])
+            kept[:, b] = False
+            heights[b] = 0
+    if floor_area_target is not None:
+        while heights.any() and (heights * area).sum() > floor_area_target + 1e-9:
+            built = np.flatnonzero(heights > 0)
+            b = int(built[np.lexsort((rank[built], -heights[built]))[0]])
+            top = int(np.flatnonzero(kept[:, b])[-1])
+            kept[top, b] = False
+            order.append((top, b))
+            heights[b] -= 1
+    return kept, order
+
+
+def grow_bays(kept, available, bay_area, bay_depth, floor_area_target, footprint_cap, keep_side):
+    """*kept* ((F, B) bool) grown with modules of *available* ((F, B) bool) until its floor area reaches *floor_area_target* (None:
+    as far as *available* allows). The module on top of the lowest stack goes first (a stack grows straight up, on the floor above
+    its top, while that floor is available); once no stack can grow, a new stack starts on its lowest available floor while the
+    footprint stays within *footprint_cap* (None: no cap), the tallest available column first. Ties go to the bay trimming would
+    remove last. Stops before a module that would pass the target by more than half its area. Never removes a module."""
+    kept = np.array(kept, dtype=bool, copy=True)
+    available = np.asarray(available, dtype=bool)
+    area = np.asarray(bay_area, dtype=np.float64)
+    n_floors = kept.shape[0]
+    keep_first = -_removal_order(bay_depth, keep_side)
+    heights = kept.sum(axis=0)
+    top = np.where(heights > 0, n_floors - 1 - np.argmax(kept[::-1], axis=0), -1)
+    floor_area = float((heights * area).sum())
+    footprint = float(area[heights > 0].sum())
+    target = np.inf if floor_area_target is None else float(floor_area_target)
+    cap = np.inf if footprint_cap is None else float(footprint_cap)
+    column_heights = available.sum(axis=0)
+    while floor_area < target - 1e-9:
+        above = top + 1
+        growing = np.flatnonzero((heights > 0) & (above < n_floors))
+        growing = growing[available[above[growing], growing]]
+        if growing.size:
+            b = int(growing[np.lexsort((-keep_first[growing], heights[growing]))[0]])
+            f = int(above[b])
+        else:
+            new = np.flatnonzero((heights == 0) & (column_heights > 0) & (footprint + area <= cap + 1e-9))
+            if not new.size:
+                break
+            b = int(new[np.lexsort((-keep_first[new], -column_heights[new]))[0]])
+            f = int(np.argmax(available[:, b]))
+        if floor_area + area[b] > target + 0.5 * area[b]:
+            break
+        if heights[b] == 0:
+            footprint += area[b]
+        kept[f, b] = True
+        top[b] = f
+        heights[b] += 1
+        floor_area += area[b]
+    return kept
+
+
+def floors_of_mask(floors, kept, cells_ij, bay, grid_shape):
+    """*floors* with the bays of *kept* ((F, B) bool) and their plates labelled, without dropping narrow parts (the modules a
+    form has outside the envelope, drawn as they are)."""
+    return [replace(floor, kept_bays=keep, plate=_label_plates(keep[bay], cells_ij, grid_shape))
+            for floor, keep in zip(floors, np.asarray(kept, dtype=bool))]
+
+
+def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, bay_columns):
+    """*floors* with the bays of *kept* ((F, B) bool), the parts narrower than *side* columns dropped again and the plates
+    labelled again, as ``build_floors`` does."""
+    out = []
+    for floor, keep in zip(floors, np.asarray(kept, dtype=bool)):
+        keep = _drop_narrow_bays(keep, bay, cells_ij, grid_shape, side, column_share, bay_columns)
+        out.append(replace(floor, kept_bays=keep, plate=_label_plates(keep[bay], cells_ij, grid_shape)))
+    return out
 
 # ----------------------------------------------------------------- plate geometry
 def _squares(cells_ij, mask, voxel_size):

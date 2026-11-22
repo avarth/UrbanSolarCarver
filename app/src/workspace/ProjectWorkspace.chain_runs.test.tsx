@@ -146,7 +146,7 @@ test("a build refused for missing test surfaces is said in that criterion's pane
   const refusal = "Choose test surfaces for Spring sun on windows.";
   chainService.runRefusal = { status: 422, body: { detail: refusal, missing_inputs: ["test_surfaces:2"] } };
   showCriterionCards();                                           // the list shown, so the refusal has to open the editor
-  await act(async () => buttonIn(pinnedBar(), "Build envelope and massing").click());     // it opens Envelope and massing
+  await act(async () => buttonIn(pinnedBar(), "Build envelope").click());     // it opens Envelope and massing
   await settle();
   openStep("Criteria");
   expect(editorName()).toBe("Spring sun on windows");
@@ -170,7 +170,7 @@ test("Run analysis waits for the test surfaces of every criterion that is on, an
   expect(reasonOf(runButton())).toBe("Choose test surfaces for Spring sun on windows to run the analysis");
   await bypass("Spring sun on windows");
   expect(runButton()).toBeUndefined();                            // criterion 1, alone on, is current: nothing to run
-  expect(buttonIn(pinnedBar(), "Build envelope and massing").disabled).toBe(false);
+  expect(buttonIn(pinnedBar(), "Build envelope").disabled).toBe(false);
 });
 
 test("the reason names the other criterion without test surfaces with a link that opens its Test surfaces; its card is marked", async () => {
@@ -315,14 +315,15 @@ test("a run refused for criterion 2's settings, seen from criterion 1, names cri
 test("with several criteria the build buttons name the criterion whose analysis they wait for", async () => {
   await openChain([FACADES, WINDOWS], { 1: CURRENT, 2: OUT_OF_DATE });
   // The build pinned in Criteria says the same.
-  const pinnedBuild = buttonIn(pinnedBar(), "Build envelope and massing");
+  const pinnedBuild = buttonIn(pinnedBar(), "Build envelope");
   expect(pinnedBuild.disabled).toBe(true);
   expect(reasonOf(pinnedBuild)).toBe("Run the analysis for Spring sun on windows first");
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);
-  openStep("Envelope and massing");
-  for (const [part, label] of [["Envelope", "Build envelope"], ["Building massing", "Build massing"]]) {
-    expect(reasonOf(buttonIn(buildPart(part), label))).toBe("Run the analysis for Spring sun on windows first");
-  }
+  openStep("Envelope");
+  expect(reasonOf(buttonIn(buildPart("Envelope"), "Build envelope"))).toBe("Run the analysis for Spring sun on windows first");
+  await switchMode("develop");          // the massing is built in Develop, and waits the same
+  await settle();
+  expect(reasonOf(buttonIn(container().querySelector(".develop-view")!, "Build massing"))).toBe("Run the analysis for Spring sun on windows first");
 });
 
 test("Run analysis asks for the weather file a criterion that is on needs, naming it, also when the shown one needs none", async () => {
@@ -361,23 +362,23 @@ const updatedLine = () => pinnedBar().querySelector(".run-outcome")?.textContent
 
 test("with every criterion current the bar offers only the build, as its primary button", async () => {
   await openChain([FACADES, WINDOWS]);
-  expect(barButtons()).toEqual(["Build envelope and massing"]);
-  expect(buttonIn(pinnedBar(), "Build envelope and massing").className).toBe("primary-button");
+  expect(barButtons()).toEqual(["Build envelope"]);
+  expect(buttonIn(pinnedBar(), "Build envelope").className).toBe("primary-button");
   showCriterionCards();
-  expect(barButtons()).toEqual(["Build envelope and massing"]);
+  expect(barButtons()).toEqual(["Build envelope"]);
 });
 
 test("with an analysis out of date the bar offers Run analysis, with the build secondary", async () => {
   await openChain([FACADES, WINDOWS], { 1: CURRENT, 2: OUT_OF_DATE });
-  expect(barButtons()).toEqual(["Run analysis", "Build envelope and massing"]);
-  expect(buttonIn(pinnedBar(), "Build envelope and massing").className).toBe("secondary-button");
+  expect(barButtons()).toEqual(["Run analysis", "Build envelope"]);
+  expect(buttonIn(pinnedBar(), "Build envelope").className).toBe("secondary-button");
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);
 });
 
 test("with only a carving out of date the bar offers Update carving, also in the list", async () => {
   await openChain([FACADES, WINDOWS], { 1: CURRENT, 2: THRESHOLD_OUT_OF_DATE });
-  expect(barButtons()).toEqual(["Update carving", "Build envelope and massing"]);
-  expect(reasonOf(buttonIn(pinnedBar(), "Build envelope and massing"))).toBe("Update the carving before building");
+  expect(barButtons()).toEqual(["Update carving", "Build envelope"]);
+  expect(reasonOf(buttonIn(pinnedBar(), "Build envelope"))).toBe("Update the carving before building");
   expect(buttonIn(pinnedBar(), "Run analysis")).toBeUndefined();
   showCriterionCards();
   chainService.runCriterionStages = { 1: [], 2: ["thresholding"] };
@@ -388,7 +389,7 @@ test("with only a carving out of date the bar offers Update carving, also in the
   chainService.criterionStages = { 1: CURRENT, 2: CURRENT };
   FakeWebSocket.opened[0].send({ type: "run_finished", stages: ["thresholding"], files: [] });
   await settle();
-  expect(barButtons()).toEqual(["Build envelope and massing"]);
+  expect(barButtons()).toEqual(["Build envelope"]);
   expect(updatedLine()).toBe("Carving updated: Spring sun on windows.");
 });
 
@@ -397,17 +398,17 @@ test("a threshold change offers no run while it carves; then a line names the cr
   chainService.runCriterionStages = { 1: ["thresholding"], 2: ["thresholding"] };
   typeAndLeave(thresholdField(), "4");
   await settle();
-  expect(barButtons()).toEqual(["Build envelope and massing"]);
+  expect(barButtons()).toEqual(["Build envelope"]);
   expect(stageRows()).toEqual(["Winter sun on facades: Carving | running", "Spring sun on windows: Carving | waiting"]);
   FakeWebSocket.opened[0].send({ type: "run_finished", stages: ["thresholding"], files: [] });
   await settle();
-  expect(barButtons()).toEqual(["Build envelope and massing"]);
+  expect(barButtons()).toEqual(["Build envelope"]);
   expect(updatedLine()).toBe("Carving updated: Winter sun on facades, Spring sun on windows.");
 
   typeAndLeave(voxelSizeField(), "2");
   closeProjectSettings();
   await settle();
-  expect(barButtons()).toEqual(["Run analysis", "Build envelope and massing"]);
+  expect(barButtons()).toEqual(["Run analysis", "Build envelope"]);
   expect(updatedLine()).toBeNull();
 });
 

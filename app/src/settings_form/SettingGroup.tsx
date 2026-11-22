@@ -21,21 +21,25 @@ interface SettingGroupProps {
   fieldsWithErrorEditable?: boolean;
   /** Drawn first under the group's title: the weather file in Location (design/new-project-setup.md). */
   lead?: ReactNode;
+  /** The group's title is left out (Develop, where the panel's few settings need no headings). */
+  untitled?: boolean;
+  /** The folded settings are shown after the essential ones, without their fold (a group already inside a fold of its own). */
+  foldless?: boolean;
 }
 
-export function SettingGroup({ group, form, onChange, disabled = false, fieldExtras = {}, fieldsWithErrorEditable = false, lead = null }: SettingGroupProps) {
+export function SettingGroup({ group, form, onChange, disabled = false, fieldExtras = {}, fieldsWithErrorEditable = false, lead = null, untitled = false, foldless = false }: SettingGroupProps) {
   const disabledField = (view: SettingGroupView["essential"][number]) => disabled && !(fieldsWithErrorEditable && fieldErrorOf(form, view) !== undefined);
   const [unfoldedByUser, setUnfoldedByUser] = useState(false);
   const foldId = useId();
   const isShown = (view: SettingView) => view.shownWhenOn === undefined || shownValue(form, view.shownWhenOn) !== false;
   const folded = group.folded.filter(isShown);
   const foldHoldsAnError = folded.some((view) => fieldErrorOf(form, view) !== undefined);
-  const unfolded = unfoldedByUser || foldHoldsAnError;
+  const unfolded = unfoldedByUser || foldHoldsAnError || foldless;
   return (
     <div className="setting-group">
       {group.essential.length > 0 && (
         <>
-          <Subheading className="setting-group-title">{group.title}</Subheading>
+          {!untitled && <Subheading className="setting-group-title">{group.title}</Subheading>}
           <div className="setting-group-essential">
             {lead}
             {group.essential.filter(isShown).map((view) => <SettingField key={view.name} view={view} form={form} onChange={onChange} disabled={disabledField(view)} extras={fieldExtras[view.name]} />)}
@@ -44,9 +48,9 @@ export function SettingGroup({ group, form, onChange, disabled = false, fieldExt
       )}
       {folded.length > 0 && (
         <>
-          <button type="button" className="setting-fold" aria-expanded={unfolded} aria-controls={unfolded ? foldId : undefined} onClick={() => setUnfoldedByUser(!unfolded)}>
+          {!foldless && <button type="button" className="setting-fold" aria-expanded={unfolded} aria-controls={unfolded ? foldId : undefined} onClick={() => setUnfoldedByUser(!unfolded)}>
             {group.foldLabel}
-          </button>
+          </button>}
           {unfolded && (
             <div id={foldId} className="setting-group-folded">
               {folded.map((view) => <SettingField key={view.name} view={view} form={form} onChange={onChange} disabled={disabledField(view)} extras={fieldExtras[view.name]} />)}
