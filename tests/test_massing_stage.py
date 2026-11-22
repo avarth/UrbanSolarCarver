@@ -477,6 +477,19 @@ def test_height_limit_below_the_ground_floor_builds_nothing(tmp_path):
         res = _massing(cfg, thr, tmp_path / "m", height_limit=4.0)
     assert res.n_plates == 0 and any(issue.code == "no_plates_fit" for issue in res.issues)
 
+
+def test_height_limit_below_the_ground_floor_with_far_and_coverage_builds_nothing_and_says_what_is_short(tmp_path):
+    # No floor under the limit: no extra to grow, no cut to grow into, and the whole of FAR missing
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    with pytest.warns(UserWarning, match="no floor plates fit"):
+        res = _massing(cfg, thr, tmp_path / "m", height_limit=3.0, floor_area_ratio=2.0, site_coverage=0.7, plot_area=360.0)
+    development = _plates(res)["development"]
+    assert res.n_plates == 0
+    assert development["floor_area_m2"] == 0.0 and development["room_floor_area_m2"] == 0.0
+    assert development["floor_area_target"] == pytest.approx(720.0)
+    assert development["per_storey"] == []
+
 @pytest.mark.slow
 @pytest.mark.parametrize("allocation, keep_side", [(0.0, "frontage"), (1.0, "interior")])
 def test_the_drawn_floor_area_lands_at_or_just_under_the_far_target(tmp_path, allocation, keep_side):

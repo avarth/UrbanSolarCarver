@@ -1062,6 +1062,8 @@ def grow_bays(kept, available, bay_area, bay_depth, floor_area_target, footprint
     available = np.asarray(available, dtype=bool)
     area = np.asarray(bay_area, dtype=np.float64)
     n_floors = kept.shape[0]
+    if n_floors == 0:               # no floor at all (a height limit under the ground floor): nothing to grow on
+        return kept
     keep_first = -_removal_order(bay_depth, keep_side)
     heights = kept.sum(axis=0)
     top = np.where(heights > 0, n_floors - 1 - np.argmax(kept[::-1], axis=0), -1)

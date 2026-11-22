@@ -9,6 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Massing under a low height limit**: with FAR or coverage set and a height limit under the ground floor, the build
+  stopped on an error ("argmax of an empty sequence"); it now builds nothing and reports the whole floor area FAR permits as short.
 - **Run summary of older runs**: a project whose run was written by an earlier version (its carving diagnostic has no
   `voxels_at_start`) no longer fails to load its results with a server error.
 - **GLB files**: a GLB is read and written with Y up, as glTF specifies. A GLB exported from Blender or Rhino no longer
