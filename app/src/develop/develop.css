@@ -67,8 +67,14 @@
 /* The floors received from other sites; the share under a floor area (its FAR) */
 .develop-row-received .develop-key-swatch { background: color-mix(in srgb, var(--colour-received) 50%, transparent); border-color: var(--colour-received); }
 .develop-results-table tfoot th, .develop-sites-table tfoot th, .develop-sites-table tfoot td { font-weight: 600; }
-.develop-transfer { display: flex; gap: 6px; align-items: center; margin-top: var(--space-unit); font-size: var(--text-secondary); }
-.develop-receives { text-align: center; }
+/* The transfer, in the massing step: a switch and, while it is on, the sites that receive */
+.develop-transfer { margin: 0 0 calc(var(--space-unit) * 1.5); font-size: var(--text-secondary); }
+.develop-transfer-switch, .develop-receives { display: inline-flex; gap: 6px; align-items: center; }
+.develop-receivers { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; padding: 0 0 0 19px; border: 0; }
+.develop-receivers legend { float: left; margin-right: 10px; padding: 0; color: var(--colour-muted); }
+/* A column's unit under its name */
+.develop-th-unit { display: block; font-weight: 400; font-size: 11px; white-space: nowrap; }
+.develop-results-table thead th, .develop-sites-table thead th { vertical-align: top; }       /* the names on one line, the units under */
 /* The steps of height or spread compared, and the storeys: folded tables under the results */
 .develop-fold { margin-top: var(--space-unit); }
 .develop-fold > summary { cursor: pointer; font-size: var(--text-secondary); font-weight: 600; padding: var(--space-unit) 0; }
@@ -90,7 +96,8 @@
 .develop-meter-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
 .develop-meter-built { font-size: 15px; font-weight: 600; }
 .develop-meter-of { font-size: var(--text-secondary); color: var(--colour-muted); }
-.develop-meter-short-by { font-size: var(--text-secondary); font-weight: 600; color: var(--colour-error); }
+.develop-meter-short-by { margin-left: auto; font-size: var(--text-secondary); font-weight: 600; color: var(--colour-error); }
+.develop-meter-short-by + .develop-limit-tag { margin-left: 0; }
 .develop-limit-tag { margin-left: auto; padding: 0 6px; border: 1px solid var(--colour-line); border-radius: 9px; font-size: 11px; line-height: 16px; }
 .develop-limit-tag-name { color: var(--colour-muted); }
 /* Rows of a label, a bar and a figure: the balance of the sites, the storeys */
@@ -103,15 +110,20 @@
 .develop-chart-figure { flex: none; min-width: 48px; text-align: right; }
 .develop-chart-share { margin-left: 5px; color: var(--colour-muted); }
 .develop-units { margin: var(--space-unit) 0 2px; font-size: 11px; }
-/* The five steps of height or spread: a column each over its silhouette, the step built outlined, the least short in green */
-.develop-steps-chart { display: flex; gap: 4px; margin: var(--space-unit) 0; padding: 0; list-style: none; }
-.develop-step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 0; border-radius: 3px; }
-.develop-step-current { box-shadow: inset 0 0 0 1px var(--colour-accent); }
-.develop-step-column { display: flex; flex-direction: column-reverse; width: 14px; height: 56px; background: color-mix(in srgb, var(--colour-line) 45%, transparent); }
-.develop-step-form { background: linear-gradient(to top, var(--colour-storey-low), var(--colour-storey-high)); }
-.develop-step-short { background: color-mix(in srgb, var(--colour-error) 60%, transparent); }
-.develop-step .shape-silhouette { width: 24px; height: 18px; color: var(--colour-muted); }
-.develop-step-current .shape-silhouette { color: var(--colour-accent); }
-.develop-step-figure { font-size: 11px; font-variant-numeric: tabular-nums; }
-.develop-step-least .develop-step-figure { color: var(--colour-ready); font-weight: 600; }
+/* The five steps from vertical to spread: each drawn as its block (height against footprint, a line between storeys), its figures
+   under it; the step built shaded, the floor area of the least short in green */
+.develop-steps-chart { width: 100%; table-layout: fixed; border-collapse: collapse; margin: var(--space-unit) 0;
+  font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.develop-steps-chart th, .develop-steps-chart td { padding: 2px 1px; text-align: center; font-weight: 400; }
+.develop-steps-chart .develop-step-labels { width: 64px; }
+.develop-steps-chart tbody th { text-align: left; color: var(--colour-muted); white-space: nowrap; }
+.develop-steps-chart thead th { padding-top: 5px; vertical-align: bottom; }
+.develop-step-frame { display: flex; align-items: flex-end; justify-content: center; height: 56px; margin: 0 3px;
+  border-bottom: 1px solid var(--colour-muted); }
+.develop-step-block { display: block; min-width: 2px;
+  background-image: linear-gradient(to bottom, var(--colour-panel) 1px, transparent 1px),
+                    linear-gradient(to top, var(--colour-storey-low), var(--colour-storey-high));
+  background-size: 100% calc(100% / var(--storeys, 1)), 100% 100%; background-repeat: repeat-y, no-repeat; }
+.develop-step-current { background: var(--colour-accent-soft); }
+.develop-steps-chart td.develop-step-least { color: var(--colour-ready); font-weight: 600; }
 .develop-slow { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); color: var(--colour-out-of-date); }

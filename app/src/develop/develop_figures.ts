@@ -5,7 +5,7 @@
 // rules, the floors received from other sites and the floors the envelope cuts (the view's colours), each as floor area,
 // footprint, storeys and height where they apply; each floor area in the unit the viewer chose (a share of what FAR permits,
 // FAR, or m2). Then, where the massing gives them: a row per site with the block's totals and
-// the balance of the short sites against the extra of the others; the five steps of height or spread compared; each storey's floor
+// the balance of the short sites against the extra of the others; the five steps from vertical to spread compared; each storey's floor
 // area. The view draws the meter, the balance, the steps and the storeys as bars from these numbers. "–": not set.
 import { formatNumber, formattedNumber } from "../format_numbers";
 import { messages } from "../messages";
@@ -25,7 +25,7 @@ export interface WithinRules {
   height_m: number;
 }
 
-/** One of the five steps of height or spread, with the same rules. */
+/** One of the five steps from vertical to spread development, with the same rules. */
 export interface AllocationStep {
   allocation: number;
   floor_area_m2: number;
@@ -105,7 +105,7 @@ export interface DevelopFiguresOptions {
   heightLimit: number | null;
   /** The project has a terrain. */
   terrain: boolean;
-  /** The step of height or spread the massing was built with (0 to 1), to mark it among the five; null when not known. */
+  /** The step from vertical to spread the massing was built with (0 to 1), to mark it among the five; null when not known. */
   allocation?: number | null;
   /** The unit the viewer chose; m2 when absent. A unit whose reference is missing (no FAR, no plot area) falls back to m2. */
   unit?: DevelopUnit;
@@ -142,15 +142,20 @@ export interface SiteRow {
 
 export interface StepRow {
   name: string;
-  /** Its index among the five (its silhouette). */
+  /** Its index among the five, 0 the most vertical. */
   index: number;
   /** Its floor area in the unit shown. */
   buildable: string;
   /** What it misses of FAR in the unit shown ("0" within a module, "–" without a FAR). */
   short: string;
-  cut: string;
   storeys: string;
+  /** Its footprint as its share of the plot ("45 %"), or in m2 without a plot area (coverage false). */
+  footprint: string;
+  coverage: boolean;
   floorM2: number;
+  footprintM2: number;
+  heightM: number;
+  storeyCount: number;
   /** What it misses of FAR (0 within a module); null without a FAR. */
   shortM2: number | null;
   /** The step the massing was built with. */
@@ -185,8 +190,8 @@ export interface FarMeter {
   beyond: number;
   /** What the form misses beyond a module; 0 when FAR is met. */
   short: number;
-  /** The headline: the buildable floor area ("77 %", "2.65", "18 482"), against what ("of FAR", "/ FAR 3.42", "/ 23 843 m²"), and
-   *  what is missing ("−22 %", "−0.77", "−5 278 (22 %)"; null when FAR is met). */
+  /** The buildable floor area ("77 %", "FAR 2.65", "18 482"), against what ("of FAR", "of 3.42", "of 23 843 m²"), and what is
+   *  missing ("22 % short", "0.77 short", "5 278 m² short"; null when FAR is met). */
   figures: { built: string; of: string; shortBy: string | null };
 }
 
@@ -211,7 +216,7 @@ export interface DevelopReport {
   rows: DevelopRow[];
   /** With rules per site: a row per site, the block's totals, and the balance (null when no site is short). */
   sites: { rows: SiteRow[]; total: SiteRow; transfer: boolean; balance: SiteBalance | null } | null;
-  /** The five steps of height or spread with the same rules; null when the massing has no rules. */
+  /** The five steps from vertical to spread development with the same rules; null when the massing has no rules. */
   steps: StepRow[] | null;
   /** Each storey with floor area; whether one has extra, cut or received floors. */
   storeys: { rows: StoreyRow[]; extra: boolean; cut: boolean; received: boolean } | null;
@@ -261,10 +266,11 @@ export function developReport(development: Development, options: DevelopFiguresO
     cut: short ? Math.max(0, missing - received - beyond) : 0, beyond: short ? beyond : 0,
     short: short ? missing : 0,
     figures: {
-      built: fmt.text(options.reached),
+      built: fmt.used === "far" ? messages.developMeterBuiltFar(fmt.text(options.reached)) : fmt.text(options.reached),
       of: fmt.used === "share" ? messages.developMeterOf.share : fmt.used === "far" ? messages.developMeterOf.far(ratio(target / plot!))
         : messages.developMeterOf.m2(formatNumber(target, messages.units.squareMetres)),
-      shortBy: !short ? null : fmt.used === "m2" ? `−${formatNumber(missing)} (${formatNumber(100 * missing / target)} %)` : `−${fmt.text(missing)}`,
+      shortBy: !short ? null
+        : messages.developShortBy(fmt.used === "m2" ? formatNumber(missing, messages.units.squareMetres) : fmt.text(missing)),
     },
   };
 
@@ -376,15 +382,21 @@ function stepsOf(development: Development, options: DevelopFiguresOptions, fmt: 
   const builtShort = current < 0 ? null : shorts[current];
   const least = known.length === 0 || Math.max(...known) - Math.min(...known) <= module ? -1
     : builtShort !== null && builtShort - (shorts[smallest] ?? 0) <= module ? current : smallest;
+  const plot = development.plot_area;
+  const coverage = plot !== null && plot > 0;
   return steps.map((step, index) => ({
     name: messages.shapeStepShortNames[index] ?? formattedNumber(step.allocation),
     index,
     floorM2: step.floor_area_m2,
+    footprintM2: step.footprint_m2,
+    heightM: step.height_m,
+    storeyCount: step.storeys,
     shortM2: step.short_m2 === null ? null : step.short_m2 <= module ? 0 : step.short_m2,
     buildable: fmt.text(step.floor_area_m2),
     short: step.short_m2 === null ? NONE : step.short_m2 <= module ? "0" : fmt.text(step.short_m2),
-    cut: step.cut_m2 > 0 ? fmt.text(step.cut_m2) : "0",
     storeys: number(step.storeys),
+    footprint: coverage ? messages.developTable.plotShare(formatNumber(100 * step.footprint_m2 / plot)) : formatNumber(step.footprint_m2),
+    coverage,
     current: index === current,
     least: index === least,
   }));

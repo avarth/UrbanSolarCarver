@@ -33,9 +33,10 @@ test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; 
   const noFar = developReport({ ...DEVELOPMENT, floor_area_target: null }, { ...OPTIONS, unit: "share" });
   expect([noFar.unit, noFar.units]).toEqual(["m2", ["far", "m2"]]);
   const short = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "share" }).meter!.figures;
-  expect(short).toEqual({ built: "72 %", of: "of FAR", shortBy: "−28 %" });
-  expect(plain(developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400 }).meter!.figures.shortBy!)).toBe("−2 100 (28 %)");
-  expect(developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures).toEqual({ built: "1.8", of: "/ FAR 2.5", shortBy: "−0.7" });
+  expect(short).toEqual({ built: "72 %", of: "of FAR", shortBy: "28 % short" });
+  const inM2 = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400 }).meter!.figures;
+  expect([inM2.built, plain(inM2.of), plain(inM2.shortBy!)].map(plain)).toEqual(["5 400", "of 7 500 m²", "2 100 m² short"]);
+  expect(developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures).toEqual({ built: "FAR 1.8", of: "of 2.5", shortBy: "0.7 short" });
 });
 
 test("without rules the envelope is one row, with no extra and no share of the plot", () => {

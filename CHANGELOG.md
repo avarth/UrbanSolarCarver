@@ -37,11 +37,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Develop figures**: the table adds what the envelope holds within the rules and gives each floor area as FAR; a FAR meter
   draws the buildable form, the extra, the cut and the floors received against FAR, with the share missed; the per-site table
   adds each site's extra and a block total, with bars of what the short sites miss, the extra of the others and what could
-  move; the five steps of height or spread are drawn as columns with the same rules; the storeys as a section. Floor areas
+  move; the five steps from vertical to spread development are drawn as blocks with the same rules, with their floor area,
+  storeys and coverage; the storeys as a section. Floor areas
   read as a share of what FAR permits by default, or as FAR or m² (a switch kept per browser). The massing build shows its
   progress, and a build longer than 30 s is noted by the button.
-- **Transfer between sites**: with rules per site, what the sites short of FAR miss can be moved onto the extra of the sites
-  that receive (all by default), drawn in orange (`received.obj`).
+- **Transfer between sites**: with rules per site, a choice in the massing step moves what the sites short of FAR miss onto the
+  extra of the sites that receive (all by default), drawn in orange (`received.obj`).
 
 ### Changed
 

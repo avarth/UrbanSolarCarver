@@ -3,12 +3,13 @@
 // - FarMeterView: the floor area built against the floor area FAR permits (the mark), with the shortfall and the limit that binds;
 // - BalanceView: with rules per site, what the short sites miss, the extra of the others and what could move (or what moved), in m2
 //   (what a transfer trades) with each one's share of the floor area FAR permits the block;
-// - StepsChart: the five steps of height or spread with the same rules, a column each over its silhouette, the step built outlined;
+// - StepsChart: the five steps from vertical to spread development with the same rules, each drawn as its block, with its floor
+//   area, storeys and footprint under it, the step built shaded;
 // - StoreyChart: each storey as a bar, from the top down, as a section.
 // Each bar part names itself and its floor area in its tooltip.
+import type { CSSProperties } from "react";
 import { formatNumber } from "../format_numbers";
 import { messages } from "../messages";
-import { ShapeSilhouette } from "../settings_form/widgets/ShapeSteps";
 import type { FarMeter, SiteBalance, StepRow, StoreyRow } from "./develop_figures";
 
 export type BarPart = "form" | "received" | "room" | "outside" | "beyond" | "transfer";
@@ -80,26 +81,49 @@ export function BalanceView({ balance }: { balance: SiteBalance }) {
   );
 }
 
+/** The five steps drawn as blocks: each one's height against its footprint, both on the scale of the largest of the five, with a
+ *  line between storeys; under them a row each of floor area, storeys and footprint. */
 export function StepsChart({ steps }: { steps: StepRow[] }) {
-  const scale = Math.max(...steps.map((step) => step.floorM2 + (step.shortM2 ?? 0)), 1);
+  const tallest = Math.max(...steps.map((step) => step.heightM), 1e-9);
+  const widest = Math.max(...steps.map((step) => step.footprintM2), 1e-9);
+  const cellClass = (step: StepRow, ...more: string[]) =>
+    [step.current ? "develop-step-current" : "", ...more].filter((name) => name !== "").join(" ") || undefined;
+  const rows: [string, string, (step: StepRow) => string][] = [
+    ["floor", messages.developStepRows.floor, (step) => step.buildable],
+    ["storeys", messages.developStepRows.storeys, (step) => step.storeys],
+    ["footprint", steps[0].coverage ? messages.developStepRows.coverage : messages.developStepRows.footprint, (step) => step.footprint],
+  ];
   return (
-    <ol className="develop-steps-chart" aria-label={messages.developStepsTable}>
-      {steps.map((step) => {
-        const title = [messages.shapeStepNames[step.index], partTitle("form", step.floorM2),
-                       ...(step.shortM2 !== null && step.shortM2 > 0 ? [`${messages.developBalanceRows.short}: ${step.short} m²`] : [])].join("\n");
-        return (
-          <li key={step.name} title={title} aria-label={title.replace(/\n/g, ", ")}
-              className={["develop-step", step.current ? "develop-step-current" : "", step.least ? "develop-step-least" : ""].join(" ").trim()}>
-            <span className="develop-step-column">
-              <span className="develop-step-form" style={{ height: percent(step.floorM2, scale) }} />
-              {step.shortM2 !== null && step.shortM2 > 0 && <span className="develop-step-short" style={{ height: percent(step.shortM2, scale) }} />}
-            </span>
-            <ShapeSilhouette index={step.index} />
-            <span className="develop-step-figure">{step.buildable}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <table className="develop-steps-chart" aria-label={messages.developStepsTable}>
+      <thead>
+        <tr>
+          <td className="develop-step-labels" />
+          {steps.map((step) => {
+            const title = [messages.shapeStepNames[step.index], partTitle("form", step.floorM2),
+                           ...(step.shortM2 !== null && step.shortM2 > 0 ? [`${messages.developBalanceRows.short}: ${step.short}`] : [])].join("\n");
+            return (
+              <th key={step.name} scope="col" className={cellClass(step, "develop-step")} title={title} aria-label={step.name}>
+                <span className="develop-step-frame">
+                  <span className="develop-step-block"
+                        style={{ width: percent(step.footprintM2, widest), height: percent(step.heightM, tallest),
+                                 "--storeys": Math.max(1, step.storeyCount) } as CSSProperties} />
+                </span>
+              </th>
+            );
+          })}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([key, label, figure]) => (
+          <tr key={key} className={`develop-step-${key}`}>
+            <th scope="row">{label}</th>
+            {steps.map((step) => (
+              <td key={step.name} className={cellClass(step, key === "floor" && step.least ? "develop-step-least" : "")}>{figure(step)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

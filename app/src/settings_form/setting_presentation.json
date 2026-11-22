@@ -218,7 +218,7 @@
       "step": "develop", "group": "Plot", "essential": "all", "widget": "plot_area"
     },
     "allocation": {
-      "label": "Height or spread", "unit": "choice",
+      "label": "Vertical vs spread development", "unit": "choice",
       "help": "How the floor area FAR permits is laid out. At the left, a small footprint of tall stacks; at the right, the widest footprint coverage allows, lower; the steps between share the difference.",
       "step": "develop", "group": "Form", "essential": "all", "widget": "shape_steps",
       "slider_ends": ["Tall and compact", "Low and spread"], "slider": { "low": 0, "high": 1, "step": 0.05 }

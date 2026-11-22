@@ -20,7 +20,8 @@ import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
 import { developReport, DEVELOP_UNITS, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
 import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./DevelopCharts";
 import { secondsText } from "../common/RunProgress";
-import { SiteRules, type SiteOfDevelop, type SiteRuleValues } from "./SiteRules";
+import { SiteRules, type SiteOfDevelop, type SiteRuleValues, type StoredSiteRules } from "./SiteRules";
+import { SiteTransfer } from "./SiteTransfer";
 import { nearestShapeStep, SHAPE_STEPS } from "../settings_form/widgets/ShapeSteps";
 import "./develop.css";
 
@@ -65,10 +66,16 @@ export interface DevelopViewProps {
   terrain: boolean;
 }
 
+/** A column's name and, under it, its unit a line each. */
+function ColumnHeader({ name, units }: { name: string; units: string[] }) {
+  return <th scope="col">{name}{units.map((unit) => <span key={unit} className="develop-th-unit">{unit}</span>)}</th>;
+}
+
 export function DevelopView(props: DevelopViewProps) {
   const { form, platesFile, sites } = props;
   const perSite = sites !== null && shownValue(form, "rules_per_site") === true;
   const transfer = perSite && shownValue(form, "transfer_shortfall") === true;
+  const siteRules = (shownValue(form, "site_rules") as Record<string, StoredSiteRules> | null) ?? null;
   // With drawn sites the plot area is theirs; with rules per site each site's FAR, coverage and height limit are in its row
   const sharedRules = new Set(["floor_area_ratio", "site_coverage", "height_limit"]);
   const groups = settingsForStep("develop", form.mode, [], (name) => !(sites !== null && name === "plot_area") && !(perSite && sharedRules.has(name)));
@@ -103,7 +110,8 @@ export function DevelopView(props: DevelopViewProps) {
                                    allocation: numberOrNull("allocation"), unit });
   const siteColumns = messages.developSiteResultColumns;
   // Each site is read against its own FAR: the sites' table follows the unit chosen even when the block has no FAR of its own
-  const siteColumn = (name: string) => `${name} ${messages.developUnitSuffix[unit]}`;
+  const siteUnit = [messages.developUnitSuffix[unit]];
+  const [permitsName, permitsUnits] = messages.developPermitsColumn[unit];
   const buildSeconds = development?.build_seconds ?? null;
 
   const metres = (name: string) => formattedNumber(numberOrNull(name) ?? 0);
@@ -126,8 +134,7 @@ export function DevelopView(props: DevelopViewProps) {
       content: (
         <>
           {sites !== null && (
-            <SiteRules sites={sites} perSite={perSite} transfer={transfer} shared={shared} disabled={disabled} onChange={props.onChange}
-                       siteRules={(shownValue(form, "site_rules") as Record<string, Partial<SiteRuleValues>> | null) ?? null} />
+            <SiteRules sites={sites} perSite={perSite} shared={shared} disabled={disabled} onChange={props.onChange} siteRules={siteRules} />
           )}
           {groupView(PLOT_GROUP)}
           {groupView(FORM_GROUP)}
@@ -145,6 +152,9 @@ export function DevelopView(props: DevelopViewProps) {
             <summary><span className="develop-floors-title">{messages.developSteps.floors}</span> {floorsSummary}</summary>
             {groupView(FLOORS_GROUP)}
           </details>
+          {perSite && sites.length > 1 && (
+            <SiteTransfer sites={sites} transfer={transfer} siteRules={siteRules} shared={shared} disabled={disabled} onChange={props.onChange} />
+          )}
           {platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
             <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
               {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
@@ -164,8 +174,8 @@ export function DevelopView(props: DevelopViewProps) {
                   <div className="develop-table-scroll"><table className="develop-results-table" aria-label={messages.developResultsTable}>
                     <thead>
                       <tr>
-                        {messages.developTable.columns.map((column, index) => (
-                          <th key={index} scope="col">{index === 1 ? messages.developTable.floorColumn[report.unit] : column}</th>
+                        {messages.developTable.headers.map(([name, columnUnits], index) => (
+                          <ColumnHeader key={index} name={name} units={index === 1 ? [messages.developUnits[report.unit]] : columnUnits} />
                         ))}
                       </tr>
                     </thead>
@@ -188,10 +198,10 @@ export function DevelopView(props: DevelopViewProps) {
                       <div className="develop-table-scroll"><table className="develop-sites-table" aria-label={messages.developSitesTable}>
                         <thead>
                           <tr>
-                            <th scope="col">{siteColumns.site}</th><th scope="col">{messages.developPermitsColumn[unit]}</th>
-                            <th scope="col">{siteColumn(siteColumns.buildable)}</th><th scope="col">{siteColumn(siteColumns.extra)}</th>
-                            {report.sites.transfer && <th scope="col">{siteColumn(siteColumns.received)}</th>}
-                            <th scope="col">{siteColumn(siteColumns.cut)}</th><th scope="col">{siteColumns.limit}</th>
+                            <th scope="col">{siteColumns.site}</th><ColumnHeader name={permitsName} units={permitsUnits} />
+                            <ColumnHeader name={siteColumns.buildable} units={siteUnit} /><ColumnHeader name={siteColumns.extra} units={siteUnit} />
+                            {report.sites.transfer && <ColumnHeader name={siteColumns.received} units={siteUnit} />}
+                            <ColumnHeader name={siteColumns.cut} units={siteUnit} /><th scope="col">{siteColumns.limit}</th>
                           </tr>
                         </thead>
                         <tbody>
