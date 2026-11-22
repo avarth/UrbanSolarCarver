@@ -2,8 +2,9 @@
 // FAR meter (the buildable form, the floors received, the extra, the cut and what not even the maximum volume holds, against the
 // floor area FAR permits; the limit that binds) and one table: what the
 // rules permit, what the envelope holds alone and within the rules, the buildable form, the extra the envelope still holds within the
-// rules, the floors received from other sites and the floors the envelope cuts (the view's colours), each as floor area (with its
-// FAR), footprint, storeys and height where they apply. Then, where the massing gives them: a row per site with the block's totals and
+// rules, the floors received from other sites and the floors the envelope cuts (the view's colours), each as floor area,
+// footprint, storeys and height where they apply; each floor area in the unit the viewer chose (a share of what FAR permits,
+// FAR, or m2). Then, where the massing gives them: a row per site with the block's totals and
 // the balance of the short sites against the extra of the others; the five steps of height or spread compared; each storey's floor
 // area. The view draws the meter, the balance, the steps and the storeys as bars from these numbers. "–": not set.
 import { formatNumber, formattedNumber } from "../format_numbers";
@@ -93,6 +94,10 @@ export interface DevelopmentOfSite {
   received_m2?: number;
 }
 
+/** How Develop gives a floor area: a share of the floor area FAR permits, a ratio to the plot (FAR), or square metres. */
+export type DevelopUnit = "share" | "far" | "m2";
+export const DEVELOP_UNITS: readonly DevelopUnit[] = ["share", "far", "m2"];
+
 export interface DevelopFiguresOptions {
   /** The floor area of the plates built (plates.json total_floor_area_m2). */
   reached: number;
@@ -102,6 +107,8 @@ export interface DevelopFiguresOptions {
   terrain: boolean;
   /** The step of height or spread the massing was built with (0 to 1), to mark it among the five; null when not known. */
   allocation?: number | null;
+  /** The unit the viewer chose; m2 when absent. A unit whose reference is missing (no FAR, no plot area) falls back to m2. */
+  unit?: DevelopUnit;
 }
 
 /** A row of the results table; the rows of the view's colours carry their swatch. */
@@ -110,9 +117,10 @@ export type RowKind = "rules" | "envelope" | "within" | "form" | "room" | "recei
 export interface DevelopRow {
   kind: RowKind;
   label: string;
+  /** The floor area in the unit shown. */
   floorArea: string;
-  /** The floor area as FAR of the plot ("FAR 1.75"), under the floor area; absent without a plot area. */
-  floorShare?: string;
+  /** The floor area in every unit there is ("22 538 m², FAR 3.23, 95 % of FAR"), for its tooltip. */
+  floorTitle?: string;
   footprint: string;
   /** The footprint's share of the plot ("60 %", the column says of the plot), under the footprint; absent when there is none. */
   footprintShare?: string;
@@ -122,6 +130,7 @@ export interface DevelopRow {
 
 export interface SiteRow {
   name: string;
+  /** The floor area FAR permits the site in m2, or its FAR in the other units. */
   permits: string;
   reached: string;
   cut: string;
@@ -135,7 +144,9 @@ export interface StepRow {
   name: string;
   /** Its index among the five (its silhouette). */
   index: number;
+  /** Its floor area in the unit shown. */
   buildable: string;
+  /** What it misses of FAR in the unit shown ("0" within a module, "–" without a FAR). */
   short: string;
   cut: string;
   storeys: string;
@@ -154,17 +165,15 @@ export interface StoreyRow {
   number: number;
   label: string;
   bottom: string;
+  /** The form's floor area on it in the unit shown. */
   floor: string;
-  extra: string;
-  cut: string;
-  received: string;
   floorM2: number;
   extraM2: number;
   cutM2: number;
   receivedM2: number;
 }
 
-/** The floor area FAR permits and what fills it (m2), for the FAR meter. */
+/** The floor area FAR permits and what fills it (m2), for the FAR meter, and its figures in the unit shown. */
 export interface FarMeter {
   permitted: number;
   buildable: number;
@@ -176,19 +185,25 @@ export interface FarMeter {
   beyond: number;
   /** What the form misses beyond a module; 0 when FAR is met. */
   short: number;
-  /** The share of the permitted floor area missed ("30"); null when FAR is met. */
-  shortShare: string | null;
+  /** The headline: the buildable floor area ("77 %", "2.65", "18 482"), against what ("of FAR", "/ FAR 3.42", "/ 23 843 m²"), and
+   *  what is missing ("−22 %", "−0.77", "−5 278 (22 %)"; null when FAR is met). */
+  figures: { built: string; of: string; shortBy: string | null };
 }
 
-/** With rules per site: what the short sites miss, the extra of the others, and what a transfer moved (null without one). */
+/** With rules per site: what the short sites miss, the extra of the others, what a transfer moved (null without one), all in m2, and
+ *  the floor area FAR permits the block (null unless every site has a FAR), for their shares. */
 export interface SiteBalance {
   short: number;
   extra: number;
   transferable: number;
   received: number | null;
+  permitted: number | null;
 }
 
 export interface DevelopReport {
+  /** The unit the figures are in (the one chosen, or m2 when its reference is missing), and the units the viewer can choose. */
+  unit: DevelopUnit;
+  units: DevelopUnit[];
   /** The FAR meter; null without a FAR. */
   meter: FarMeter | null;
   /** The limit that binds ("coverage"); null when none does. */
@@ -198,17 +213,37 @@ export interface DevelopReport {
   sites: { rows: SiteRow[]; total: SiteRow; transfer: boolean; balance: SiteBalance | null } | null;
   /** The five steps of height or spread with the same rules; null when the massing has no rules. */
   steps: StepRow[] | null;
-  /** Each storey with floor area; the columns of the extra, the cut and the received only when one has some. */
+  /** Each storey with floor area; whether one has extra, cut or received floors. */
   storeys: { rows: StoreyRow[]; extra: boolean; cut: boolean; received: boolean } | null;
   notes: string[];
 }
 
 const NONE = "–";
 const number = (value: number | null | undefined) => (value === null || value === undefined ? NONE : formatNumber(value));
-const blankIfNone = (value: number | undefined) => (value === undefined || value <= 0 ? "" : formatNumber(value));
+const ratio = (value: number) => formattedNumber(Math.round(100 * value) / 100);              // FAR to two decimals
+
+/** How floor areas read in *unit* against *permitted* (the floor area FAR permits) and *plot*: the unit used (m2 when the chosen
+ *  one has no reference), a floor area in it, and one in every unit there is. *marked*: a floor area that falls back to m2 says so
+ *  ("1 535 m²"), for a column whose other cells are in the chosen unit. */
+export function floorAreaUnit(unit: DevelopUnit, permitted: number | null, plot: number | null, marked = false) {
+  const used: DevelopUnit = unit === "share" && permitted !== null && permitted > 0 ? "share" : unit === "far" && plot !== null && plot > 0 ? "far" : "m2";
+  // A floor area under half a percent of FAR reads "<1 %", not "0 %"
+  const share = (value: number) => (value > 0 && 100 * value / permitted! < 0.5 ? "<1 %" : `${formatNumber(100 * value / permitted!)} %`);
+  const inUnit = (value: number, shown: DevelopUnit) =>
+    shown === "share" ? share(value) : shown === "far" ? ratio(value / plot!) : formatNumber(value);
+  return {
+    used,
+    text: (value: number) => (marked && used !== unit ? formatNumber(value, messages.units.squareMetres) : inUnit(value, used)),
+    all: (value: number) => [formatNumber(value, messages.units.squareMetres),
+                             ...(plot !== null && plot > 0 ? [messages.developTable.farShare(inUnit(value, "far"))] : []),
+                             ...(permitted !== null && permitted > 0 ? [messages.developOfFar(inUnit(value, "share"))] : [])].join(", "),
+  };
+}
 
 export function developReport(development: Development, options: DevelopFiguresOptions): DevelopReport {
   const { plot_area: plot, floor_area_target: target, footprint_cap: cap, binding } = development;
+  const fmt = floorAreaUnit(options.unit ?? "m2", target, plot);
+  const units = DEVELOP_UNITS.filter((unit) => floorAreaUnit(unit, target, plot).used === unit);
   // Trimming lands on whole modules, so a form within one module's floor area of the target reaches it.
   const module = development.module_m ** 2;
   // With rules per site, what the sites short by more than a module miss (each site lands on whole modules of its own)
@@ -224,49 +259,51 @@ export function developReport(development: Development, options: DevelopFiguresO
   const meter: FarMeter | null = target === null ? null : {
     permitted: target, buildable: options.reached, received, extra: development.room_floor_area_m2 ?? 0,
     cut: short ? Math.max(0, missing - received - beyond) : 0, beyond: short ? beyond : 0,
-    short: short ? missing : 0, shortShare: short ? formatNumber(100 * missing / target) : null,
+    short: short ? missing : 0,
+    figures: {
+      built: fmt.text(options.reached),
+      of: fmt.used === "share" ? messages.developMeterOf.share : fmt.used === "far" ? messages.developMeterOf.far(ratio(target / plot!))
+        : messages.developMeterOf.m2(formatNumber(target, messages.units.squareMetres)),
+      shortBy: !short ? null : fmt.used === "m2" ? `−${formatNumber(missing)} (${formatNumber(100 * missing / target)} %)` : `−${fmt.text(missing)}`,
+    },
   };
 
   const labels = messages.developTable;
-  const far = (floorArea: number | null | undefined) =>
-    plot === null || floorArea === null || floorArea === undefined ? undefined
-      : labels.farShare(formattedNumber(Math.round(100 * floorArea / plot) / 100));          // FAR to two decimals
   const coverage = (footprint: number) => (plot === null ? undefined : labels.plotShare(formatNumber(100 * footprint / plot)));
+  const floor = (value: number | null | undefined) =>
+    value === null || value === undefined ? { floorArea: NONE } : { floorArea: fmt.text(value), floorTitle: fmt.all(value) };
   const hasRules = target !== null || cap !== null || options.heightLimit !== null;
-  const transfer = development.transfer ?? null;
   const rows: DevelopRow[] = [];
   if (hasRules) {
-    rows.push({ kind: "rules", label: labels.rules, floorArea: number(target), floorShare: far(target), footprint: number(cap),
+    rows.push({ kind: "rules", label: labels.rules, ...floor(target), footprint: number(cap),
                 footprintShare: cap === null ? undefined : coverage(cap), storeys: NONE, height: number(options.heightLimit) });
   }
-  rows.push({ kind: "envelope", label: hasRules ? labels.envelope : labels.envelopeOnly, floorArea: number(development.capacity_m2),
-              floorShare: far(development.capacity_m2), footprint: number(development.capacity_footprint_m2),
-              storeys: number(development.capacity_storeys), height: NONE });
+  rows.push({ kind: "envelope", label: hasRules ? labels.envelope : labels.envelopeOnly, ...floor(development.capacity_m2),
+              footprint: number(development.capacity_footprint_m2), storeys: number(development.capacity_storeys), height: NONE });
   const within = development.within_rules;
   if (hasRules && within !== undefined) {
-    rows.push({ kind: "within", label: labels.within, floorArea: number(within.floor_area_m2), floorShare: far(within.floor_area_m2),
-                footprint: number(within.footprint_m2), footprintShare: coverage(within.footprint_m2), storeys: number(within.storeys),
-                height: number(within.height_m) });
+    rows.push({ kind: "within", label: labels.within, ...floor(within.floor_area_m2), footprint: number(within.footprint_m2),
+                footprintShare: coverage(within.footprint_m2), storeys: number(within.storeys), height: number(within.height_m) });
   }
-  rows.push({ kind: "form", label: labels.form, floorArea: number(options.reached), floorShare: far(options.reached),
-              footprint: number(development.footprint_m2), footprintShare: coverage(development.footprint_m2),
-              storeys: number(development.storeys), height: number(development.height_m) });
+  rows.push({ kind: "form", label: labels.form, ...floor(options.reached), footprint: number(development.footprint_m2),
+              footprintShare: coverage(development.footprint_m2), storeys: number(development.storeys), height: number(development.height_m) });
   const room = development.room_floor_area_m2 ?? 0;
   if (target !== null || cap !== null || room > 0) {
-    rows.push({ kind: "room", label: labels.room, floorArea: formatNumber(room), floorShare: far(room), footprint: "", storeys: "", height: "" });
+    rows.push({ kind: "room", label: labels.room, ...floor(room), footprint: "", storeys: "", height: "" });
   }
-  if (transfer !== null && transfer.received_m2 > 0) {
-    rows.push({ kind: "received", label: labels.received, floorArea: number(transfer.received_m2), floorShare: far(transfer.received_m2),
-                footprint: "", storeys: "", height: "" });
+  if (transferred !== null && transferred.received_m2 > 0) {
+    rows.push({ kind: "received", label: labels.received, ...floor(transferred.received_m2), footprint: "", storeys: "", height: "" });
   }
-  const cut = development.envelope_cut ?? null;
-  if (cut !== null) {
-    rows.push({ kind: "outside", label: labels.outside, floorArea: number(cut.floor_area_m2), floorShare: far(cut.floor_area_m2),
-                footprint: "", storeys: "", height: "" });
-    if (cut.still_short_m2 > module) rows.push({ kind: "beyond", label: labels.beyond, floorArea: number(cut.still_short_m2), footprint: "", storeys: "", height: "" });
+  if (envelopeCut !== null) {
+    rows.push({ kind: "outside", label: labels.outside, ...floor(envelopeCut.floor_area_m2), footprint: "", storeys: "", height: "" });
+    if (envelopeCut.still_short_m2 > module) {
+      rows.push({ kind: "beyond", label: labels.beyond, ...floor(envelopeCut.still_short_m2), footprint: "", storeys: "", height: "" });
+    }
   }
   const notes = options.terrain ? [messages.developSlopedGround] : [];
-  return { meter, limit, rows, sites: sitesOf(development, module), steps: stepsOf(development, options), storeys: storeysOf(development), notes };
+  const unit = options.unit ?? "m2";
+  return { unit: fmt.used, units, meter, limit, rows, sites: sitesOf(development, module, unit), steps: stepsOf(development, options, fmt),
+           storeys: storeysOf(development, fmt), notes };
 }
 
 /** What a site misses of its FAR, or 0 within one module's floor area of it (or without a FAR). */
@@ -274,30 +311,41 @@ function siteShort(site: DevelopmentOfSite, module: number): number {
   return site.floor_area_target === null || site.floor_area_target - site.floor_area_m2 <= module ? 0 : site.floor_area_target - site.floor_area_m2;
 }
 
-function sitesOf(development: Development, module: number): DevelopReport["sites"] {
+function sitesOf(development: Development, module: number, unit: DevelopUnit): DevelopReport["sites"] {
   const sites = development.sites ?? null;
   if (sites === null) return null;
   const transfer = development.transfer ?? null;
   const shortOf = (site: DevelopmentOfSite) => siteShort(site, module);
-  const rows = sites.map((site): SiteRow => ({
-    name: site.name,
-    permits: site.floor_area_target === null ? messages.developNoFar : formatNumber(site.floor_area_target),
-    reached: formatNumber(site.floor_area_m2),
-    cut: site.envelope_cut === null ? "" : formatNumber(site.envelope_cut.floor_area_m2),
-    extra: blankIfNone(site.room_floor_area_m2),
-    received: blankIfNone(site.received_m2),
-    limit: site.binding === null ? "" : messages.developLimitNames[site.binding],
-    short: shortOf(site) > 0,
-  }));
+  const blankIfNone = (text: (value: number) => string, value: number | undefined) => (value === undefined || value <= 0 ? "" : text(value));
+  // Each site against its own FAR and plot; m2 says so where a site has no FAR to read a share against
+  const permitsOf = (target: number | null, plot: number) =>
+    target === null ? messages.developNoFar : unit === "m2" ? formatNumber(target) : ratio(target / plot);
+  const rows = sites.map((site): SiteRow => {
+    const { text } = floorAreaUnit(unit, site.floor_area_target, site.plot_area, true);
+    return {
+      name: site.name,
+      permits: permitsOf(site.floor_area_target, site.plot_area),
+      reached: text(site.floor_area_m2),
+      cut: site.envelope_cut === null ? "" : text(site.envelope_cut.floor_area_m2),
+      extra: blankIfNone(text, site.room_floor_area_m2),
+      received: blankIfNone(text, site.received_m2),
+      limit: site.binding === null ? "" : messages.developLimitNames[site.binding],
+      short: shortOf(site) > 0,
+    };
+  });
   const sum = (values: (number | undefined)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0);
   const targets = sites.map((site) => site.floor_area_target);
+  const blockTarget = targets.some((value) => value === null) ? null : sum(targets.map((value) => value ?? 0));
+  const blockPlot = sum(sites.map((site) => site.plot_area));
+  const { text } = floorAreaUnit(unit, blockTarget, blockPlot, true);
   const total: SiteRow = {
     name: messages.developAllSites,
-    permits: targets.every((value) => value === null) ? messages.developNoFar : formatNumber(sum(targets.map((value) => value ?? 0))),
-    reached: formatNumber(sum(sites.map((site) => site.floor_area_m2))),
-    cut: blankIfNone(sum(sites.map((site) => site.envelope_cut?.floor_area_m2))),
-    extra: blankIfNone(sum(sites.map((site) => site.room_floor_area_m2))),
-    received: blankIfNone(sum(sites.map((site) => site.received_m2))),
+    permits: targets.every((value) => value === null) ? messages.developNoFar
+      : unit === "m2" || blockTarget === null ? formatNumber(sum(targets.map((value) => value ?? 0))) : ratio(blockTarget / blockPlot),
+    reached: text(sum(sites.map((site) => site.floor_area_m2))),
+    cut: blankIfNone(text, sum(sites.map((site) => site.envelope_cut?.floor_area_m2))),
+    extra: blankIfNone(text, sum(sites.map((site) => site.room_floor_area_m2))),
+    received: blankIfNone(text, sum(sites.map((site) => site.received_m2))),
     limit: "", short: false,
   };
   // What the short sites miss against the extra of the sites that are not short: the floor area a transfer could move
@@ -308,11 +356,12 @@ function sitesOf(development: Development, module: number): DevelopReport["sites
     short, extra: transfer !== null ? extra + transfer.received_m2 : extra,          // the extra before the transfer took from it
     transferable: Math.min(short, transfer !== null ? extra + transfer.received_m2 : extra),
     received: transfer === null ? null : transfer.received_m2,
+    permitted: blockTarget,
   };
   return { rows, total, transfer: transfer !== null, balance };
 }
 
-function stepsOf(development: Development, options: DevelopFiguresOptions): StepRow[] | null {
+function stepsOf(development: Development, options: DevelopFiguresOptions, fmt: ReturnType<typeof floorAreaUnit>): StepRow[] | null {
   const steps = development.by_allocation ?? null;
   if (steps === null || steps.length === 0) return null;
   const allocation = options.allocation ?? null;
@@ -332,22 +381,22 @@ function stepsOf(development: Development, options: DevelopFiguresOptions): Step
     index,
     floorM2: step.floor_area_m2,
     shortM2: step.short_m2 === null ? null : step.short_m2 <= module ? 0 : step.short_m2,
-    buildable: formatNumber(step.floor_area_m2),
-    short: step.short_m2 === null ? NONE : step.short_m2 <= module ? "0" : formatNumber(step.short_m2),
-    cut: step.cut_m2 > 0 ? formatNumber(step.cut_m2) : "0",
+    buildable: fmt.text(step.floor_area_m2),
+    short: step.short_m2 === null ? NONE : step.short_m2 <= module ? "0" : fmt.text(step.short_m2),
+    cut: step.cut_m2 > 0 ? fmt.text(step.cut_m2) : "0",
     storeys: number(step.storeys),
     current: index === current,
     least: index === least,
   }));
 }
 
-function storeysOf(development: Development): DevelopReport["storeys"] {
+function storeysOf(development: Development, fmt: ReturnType<typeof floorAreaUnit>): DevelopReport["storeys"] {
   const storeys = development.per_storey ?? [];
   if (storeys.length === 0) return null;
   const metres = (value: number) => formattedNumber(Math.round(value * 10) / 10);
   return {
-    rows: storeys.map((row) => ({ number: row.storey + 1, label: messages.storeyRowLabel(row.storey + 1), bottom: metres(row.bottom_m), floor: blankIfNone(row.floor_m2),
-                                  extra: blankIfNone(row.extra_m2), cut: blankIfNone(row.cut_m2), received: blankIfNone(row.received_m2),
+    rows: storeys.map((row) => ({ number: row.storey + 1, label: messages.storeyRowLabel(row.storey + 1), bottom: metres(row.bottom_m),
+                                  floor: row.floor_m2 > 0 ? fmt.text(row.floor_m2) : "",
                                   floorM2: row.floor_m2, extraM2: row.extra_m2, cutM2: row.cut_m2, receivedM2: row.received_m2 })),
     extra: storeys.some((row) => row.extra_m2 > 0),
     cut: storeys.some((row) => row.cut_m2 > 0),

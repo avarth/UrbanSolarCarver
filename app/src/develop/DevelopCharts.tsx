@@ -1,7 +1,8 @@
 // Develop's figures drawn rather than said (develop_figures.ts gives the numbers), in the colours of the view: blue the buildable
 // form, orange the floors received, green the extra, red the cut, hatched what not even the maximum volume holds.
 // - FarMeterView: the floor area built against the floor area FAR permits (the mark), with the shortfall and the limit that binds;
-// - BalanceView: with rules per site, what the short sites miss, the extra of the others and what could move (or what moved);
+// - BalanceView: with rules per site, what the short sites miss, the extra of the others and what could move (or what moved), in m2
+//   (what a transfer trades) with each one's share of the floor area FAR permits the block;
 // - StepsChart: the five steps of height or spread with the same rules, a column each over its silhouette, the step built outlined;
 // - StoreyChart: each storey as a bar, from the top down, as a section.
 // Each bar part names itself and its floor area in its tooltip.
@@ -42,9 +43,9 @@ export function FarMeterView({ meter, limit }: { meter: FarMeter; limit: string 
   return (
     <div className={meter.short > 0 ? "develop-meter develop-meter-short" : "develop-meter"} aria-label={messages.developMeter}>
       <div className="develop-meter-figures">
-        <span className="develop-meter-built">{formatNumber(meter.buildable)}</span>
-        <span className="develop-meter-of">/ {formatNumber(meter.permitted, messages.units.squareMetres)}</span>
-        {meter.short > 0 && <span className="develop-meter-short-by">−{formatNumber(meter.short)} ({meter.shortShare} %)</span>}
+        <span className="develop-meter-built">{meter.figures.built}</span>
+        <span className="develop-meter-of">{meter.figures.of}</span>
+        {meter.figures.shortBy !== null && <span className="develop-meter-short-by">{meter.figures.shortBy}</span>}
         {limit !== null && <LimitTag limit={limit} />}
       </div>
       <Bar parts={parts} scale={scale} mark={meter.permitted} />
@@ -69,7 +70,10 @@ export function BalanceView({ balance }: { balance: SiteBalance }) {
         <div key={label} className="develop-chart-row">
           <span className="develop-chart-label">{label}</span>
           <Bar parts={parts} scale={scale} />
-          <span className="develop-chart-figure">{formatNumber(value)}</span>
+          <span className="develop-chart-figure">
+            {formatNumber(value)}
+            {balance.permitted !== null && balance.permitted > 0 && <span className="develop-chart-share">{formatNumber(100 * value / balance.permitted)} %</span>}
+          </span>
         </div>
       ))}
     </div>

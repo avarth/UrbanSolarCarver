@@ -20,8 +20,22 @@ test("one table: what the rules permit, the envelope alone and within the rules,
     ["room", "Extra", "1 100", "", "", ""],
   ]);
   const report = developReport(DEVELOPMENT, OPTIONS);
-  expect(report.rows.map((row) => row.floorShare)).toEqual(["FAR 2.5", "FAR 3.63", "FAR 2.83", "FAR 2.47", "FAR 0.37"]);
   expect(report.rows[3].footprintShare).toBe("50 %");
+  expect(plain(report.rows[2].floorTitle!)).toBe("8 500 m², FAR 2.83, 113 % of FAR");            // every unit in the tooltip
+});
+
+test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; m² when the unit has nothing to read against", () => {
+  const inUnit = (unit: "share" | "far" | "m2") => developReport(DEVELOPMENT, { ...OPTIONS, unit });
+  expect(inUnit("share").rows.map((row) => row.floorArea)).toEqual(["100 %", "145 %", "113 %", "99 %", "15 %"]);
+  expect(inUnit("far").rows.map((row) => row.floorArea)).toEqual(["2.5", "3.63", "2.83", "2.47", "0.37"]);
+  expect(developReport({ ...DEVELOPMENT, room_floor_area_m2: 30 }, { ...OPTIONS, unit: "share" }).rows[4].floorArea).toBe("<1 %");
+  expect([inUnit("share").unit, inUnit("share").units]).toEqual(["share", ["share", "far", "m2"]]);
+  const noFar = developReport({ ...DEVELOPMENT, floor_area_target: null }, { ...OPTIONS, unit: "share" });
+  expect([noFar.unit, noFar.units]).toEqual(["m2", ["far", "m2"]]);
+  const short = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "share" }).meter!.figures;
+  expect(short).toEqual({ built: "72 %", of: "of FAR", shortBy: "−28 %" });
+  expect(plain(developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400 }).meter!.figures.shortBy!)).toBe("−2 100 (28 %)");
+  expect(developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures).toEqual({ built: "1.8", of: "/ FAR 2.5", shortBy: "−0.7" });
 });
 
 test("without rules the envelope is one row, with no extra and no share of the plot", () => {
@@ -29,18 +43,19 @@ test("without rules the envelope is one row, with no extra and no share of the p
                                 { ...OPTIONS, terrain: true });
   expect(rowsOf(nothing).map((row) => row[1])).toEqual(["Envelope", "Buildable form"]);
   expect(nothing.rows[1].footprintShare).toBeUndefined();
-  expect(nothing.rows[1].floorShare).toBeUndefined();
+  expect(nothing.units).toEqual(["m2"]);
   expect(nothing.notes).toEqual(["On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume."]);
   expect(developReport(DEVELOPMENT, OPTIONS).notes).toEqual([]);
 });
 
 test("the FAR meter: the form, its extra, the cut and what not even the maximum volume holds against FAR; short beyond one module", () => {
   const met = developReport(DEVELOPMENT, OPTIONS);                                       // 100 m² short: a module
-  expect(met.meter).toEqual({ permitted: 7500, buildable: 7400, received: 0, extra: 1100, cut: 0, beyond: 0, short: 0, shortShare: null });
+  expect(met.meter).toMatchObject({ permitted: 7500, buildable: 7400, received: 0, extra: 1100, cut: 0, beyond: 0, short: 0 });
+  expect(met.meter!.figures.shortBy).toBeNull();
   expect(met.limit).toBe("FAR");
   const short = developReport({ ...DEVELOPMENT, binding: "coverage", room_floor_area_m2: 0, envelope_cut: { floor_area_m2: 1600, still_short_m2: 500 } },
                               { ...OPTIONS, reached: 5400 });
-  expect(short.meter).toEqual({ permitted: 7500, buildable: 5400, received: 0, extra: 0, cut: 1600, beyond: 500, short: 2100, shortShare: "28" });
+  expect(short.meter).toMatchObject({ permitted: 7500, buildable: 5400, received: 0, extra: 0, cut: 1600, beyond: 500, short: 2100 });
   expect(short.limit).toBe("coverage");
   const coverageOnly = developReport({ ...DEVELOPMENT, floor_area_target: null, binding: "coverage" }, OPTIONS);
   expect([coverageOnly.meter, coverageOnly.limit]).toEqual([null, "coverage"]);
@@ -69,11 +84,11 @@ test("each site with the block's totals, and what the short sites miss against t
   expect(report.rows.map((row) => [row.name, plain(row.reached), plain(row.extra), plain(row.cut), row.short])).toEqual([
     ["A", "2 000", "", "1 000", true], ["B", "2 000", "700", "", false], ["C", "950", "300", "", false]]);
   expect([report.total.name, plain(report.total.permits), plain(report.total.extra)]).toEqual(["All sites", "6 000", "1 000"]);
-  expect(report.balance).toEqual({ short: 1000, extra: 1000, transferable: 1000, received: null });
+  expect(report.balance).toEqual({ short: 1000, extra: 1000, transferable: 1000, received: null, permitted: 6000 });
   expect(report.transfer).toBe(false);
   const moved = developReport({ ...DEVELOPMENT, sites: sites.map((one) => ({ ...one, room_floor_area_m2: one.name === "B" ? 100 : one.room_floor_area_m2 })),
                                 transfer: { short_m2: 1000, received_m2: 600, still_short_m2: 400 } }, OPTIONS).sites!;
-  expect(moved.balance).toEqual({ short: 1000, extra: 1000, transferable: 1000, received: 600 });   // the extra before the transfer took from it
+  expect(moved.balance).toEqual({ short: 1000, extra: 1000, transferable: 1000, received: 600, permitted: 6000 });   // the extra before the transfer took from it
   expect(developReport({ ...DEVELOPMENT, sites: [site("B", 2000, 2000, 700)] }, OPTIONS).sites!.balance).toBeNull();
 });
 
@@ -100,6 +115,6 @@ test("each storey's floor area, with the columns of the extra, the cut and the r
     { storey: 0, bottom_m: 0, top_m: 4.5, floor_m2: 1500, extra_m2: 0, cut_m2: 0, received_m2: 0 },
     { storey: 5, bottom_m: 19.5, top_m: 23, floor_m2: 0, extra_m2: 0, cut_m2: 800, received_m2: 0 }] }, OPTIONS).storeys!;
   expect([storeys.extra, storeys.cut, storeys.received]).toEqual([false, true, false]);
-  expect(storeys.rows.map((row) => [row.label, row.bottom, plain(row.floor), plain(row.cut)])).toEqual([["1, ground", "0", "1 500", ""], ["6", "19.5", "", "800"]]);
+  expect(storeys.rows.map((row) => [row.label, row.bottom, plain(row.floor), row.cutM2])).toEqual([["1, ground", "0", "1 500", 0], ["6", "19.5", "", 800]]);
   expect(developReport(DEVELOPMENT, OPTIONS).storeys).toBeNull();
 });

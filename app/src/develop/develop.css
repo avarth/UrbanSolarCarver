@@ -100,7 +100,9 @@
 .develop-storey-chart .develop-chart-label { width: 16px; text-align: right; }
 .develop-storey-chart .develop-chart-row { margin: 1px 0; }
 .develop-storey-chart .develop-bar { height: 8px; }
-.develop-chart-figure { flex: none; width: 48px; text-align: right; }
+.develop-chart-figure { flex: none; min-width: 48px; text-align: right; }
+.develop-chart-share { margin-left: 5px; color: var(--colour-muted); }
+.develop-units { margin: var(--space-unit) 0 2px; font-size: 11px; }
 /* The five steps of height or spread: a column each over its silhouette, the step built outlined, the least short in green */
 .develop-steps-chart { display: flex; gap: 4px; margin: var(--space-unit) 0; padding: 0; list-style: none; }
 .develop-step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 0; border-radius: 3px; }

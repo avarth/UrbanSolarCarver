@@ -17,7 +17,7 @@ import type { ExportDownload } from "../steps/ExportStep";
 import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
 import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
-import { developReport, type Development, type RowKind } from "./develop_figures";
+import { developReport, DEVELOP_UNITS, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
 import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./DevelopCharts";
 import { secondsText } from "../common/RunProgress";
 import { SiteRules, type SiteOfDevelop, type SiteRuleValues } from "./SiteRules";
@@ -34,6 +34,17 @@ const FLOORS_GROUP = "Floors";
 const SWATCH_ROWS: readonly RowKind[] = ["form", "room", "received", "outside"];
 /** A build longer than this (s) is said beside Build massing, before the next one. */
 export const SLOW_BUILD_SECONDS = 30;
+/** The unit of Develop's floor areas, kept in this browser (a viewer's choice, not the project's). */
+const UNIT_KEY = "usc.develop.unit";
+
+function storedUnit(): DevelopUnit {
+  try {
+    const stored = window.localStorage.getItem(UNIT_KEY);
+    return DEVELOP_UNITS.includes(stored as DevelopUnit) ? (stored as DevelopUnit) : "share";
+  } catch {
+    return "share";
+  }
+}
 
 export interface DevelopViewProps {
   form: FormState;
@@ -82,10 +93,17 @@ export function DevelopView(props: DevelopViewProps) {
     shownPlates.current = platesFile;
   }, [platesFile]);
 
+  const [unit, setUnit] = useState<DevelopUnit>(storedUnit);
+  const chooseUnit = (next: DevelopUnit) => {
+    setUnit(next);
+    try { window.localStorage.setItem(UNIT_KEY, next); } catch { /* the choice lasts for this page only */ }
+  };
   const report = platesFile === null || development === undefined ? null
     : developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : shared.height_limit, terrain: props.terrain,
-                                   allocation: numberOrNull("allocation") });
+                                   allocation: numberOrNull("allocation"), unit });
   const siteColumns = messages.developSiteResultColumns;
+  // Each site is read against its own FAR: the sites' table follows the unit chosen even when the block has no FAR of its own
+  const siteColumn = (name: string) => `${name} ${messages.developUnitSuffix[unit]}`;
   const buildSeconds = development?.build_seconds ?? null;
 
   const metres = (name: string) => formattedNumber(numberOrNull(name) ?? 0);
@@ -132,11 +150,24 @@ export function DevelopView(props: DevelopViewProps) {
               {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
               {report !== null && (
                 <>
+                  {report.units.length > 1 && (
+                    <div className="segmented-switch develop-units" role="group" aria-label={messages.developUnitsLabel}>
+                      {report.units.map((choice) => (
+                        <button key={choice} type="button" aria-pressed={choice === report.unit} onClick={() => chooseUnit(choice)}>
+                          {messages.developUnits[choice]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {report.meter !== null ? <FarMeterView meter={report.meter} limit={report.limit} />
                     : report.limit !== null && <div className="develop-meter"><LimitTag limit={report.limit} /></div>}
                   <div className="develop-table-scroll"><table className="develop-results-table" aria-label={messages.developResultsTable}>
                     <thead>
-                      <tr>{messages.developTable.columns.map((column, index) => <th key={index} scope="col">{column}</th>)}</tr>
+                      <tr>
+                        {messages.developTable.columns.map((column, index) => (
+                          <th key={index} scope="col">{index === 1 ? messages.developTable.floorColumn[report.unit] : column}</th>
+                        ))}
+                      </tr>
                     </thead>
                     <tbody>
                       {report.rows.map((row) => (
@@ -145,7 +176,7 @@ export function DevelopView(props: DevelopViewProps) {
                             {SWATCH_ROWS.includes(row.kind) && <span className="develop-key-swatch" aria-hidden="true" />}
                             {row.label}
                           </th>
-                          <td>{row.floorArea}{row.floorShare !== undefined && <span className="develop-share">{row.floorShare}</span>}</td>
+                          <td title={row.floorTitle}>{row.floorArea}</td>
                           <td>{row.footprint}{row.footprintShare !== undefined && <span className="develop-share">{row.footprintShare}</span>}</td>
                           <td>{row.storeys}</td><td>{row.height}</td>
                         </tr>
@@ -157,10 +188,10 @@ export function DevelopView(props: DevelopViewProps) {
                       <div className="develop-table-scroll"><table className="develop-sites-table" aria-label={messages.developSitesTable}>
                         <thead>
                           <tr>
-                            <th scope="col">{siteColumns.site}</th><th scope="col">{siteColumns.permits}</th>
-                            <th scope="col">{siteColumns.buildable}</th><th scope="col">{siteColumns.extra}</th>
-                            {report.sites.transfer && <th scope="col">{siteColumns.received}</th>}
-                            <th scope="col">{siteColumns.cut}</th><th scope="col">{siteColumns.limit}</th>
+                            <th scope="col">{siteColumns.site}</th><th scope="col">{messages.developPermitsColumn[unit]}</th>
+                            <th scope="col">{siteColumn(siteColumns.buildable)}</th><th scope="col">{siteColumn(siteColumns.extra)}</th>
+                            {report.sites.transfer && <th scope="col">{siteColumn(siteColumns.received)}</th>}
+                            <th scope="col">{siteColumn(siteColumns.cut)}</th><th scope="col">{siteColumns.limit}</th>
                           </tr>
                         </thead>
                         <tbody>
