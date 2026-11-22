@@ -32,6 +32,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
   are plain number fields; the results are one table, and the view's legend names the three colours.
 - **Rules per site**: with drawn sites, Develop applies FAR, coverage and height limit to all sites as one plot or to each site
   on its own area, with its own values (an All sites row types one value into every site); the results add a row per site.
+- **Develop figures**: the table adds what the envelope holds within the rules and gives each floor area as FAR; the status says
+  the share of permitted floor area missed; the per-site table adds each site's extra, a block total and how much could be
+  transferred; the five steps of height or spread are compared with the same rules; a table of storeys gives the floors cut
+  and the extra on each.
+- **Transfer between sites**: with rules per site, what the sites short of FAR miss can be moved onto the extra of the sites
+  that receive (all by default), drawn in orange (`received.obj`).
 
 ### Changed
 

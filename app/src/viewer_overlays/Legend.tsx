@@ -10,8 +10,8 @@ export interface LegendContent {
   skyDome?: { title: string; lowestWeight: number; highestWeight: number };
   sunPath?: string;                               // sunPathLegend(sunPath)
   carvedByCriterion?: { criteria: { name: string; colour: string }[]; thinningStep: number };     // one swatch and name per criterion that was on
-  /** Develop's massing: which of its three parts are drawn (this form, the room left, the floors cut by the envelope). */
-  massing?: { form: boolean; room: boolean; outside: boolean };
+  /** Develop's massing: which of its parts are drawn (the buildable form, the extra, the floors received, the floors cut). */
+  massing?: { form: boolean; room: boolean; received: boolean; outside: boolean };
 }
 
 interface LegendProps {
@@ -46,7 +46,7 @@ function KeptVoxelsRange({ cutoff, unit }: { cutoff: number; unit?: string }) {
 
 export function Legend({ content, theme }: LegendProps) {
   const { keptVoxels, skyDome, sunPath, carvedByCriterion, massing } = content;
-  const massingParts = massing === undefined ? [] : (["form", "room", "outside"] as const).filter((part) => massing[part]);
+  const massingParts = massing === undefined ? [] : (["form", "room", "received", "outside"] as const).filter((part) => massing[part]);
   if (!keptVoxels && !skyDome && !sunPath && !carvedByCriterion && massingParts.length === 0) return null;
   return (
     <div className="viewer-overlay viewer-legend" data-viewport-theme={theme} role="group" aria-label={messages.legend}>

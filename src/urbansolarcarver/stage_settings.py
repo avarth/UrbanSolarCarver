@@ -207,6 +207,7 @@ class MassingSettings(_StageSettings):
     plot_area: float | None = None
     rules_per_site: bool = False
     site_rules: dict[str, SiteRules] | None = None
+    transfer_shortfall: bool = False
     development_sites: list[DevelopmentSite] | None = None
 
     def effective_values(self) -> dict:

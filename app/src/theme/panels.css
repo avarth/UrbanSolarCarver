@@ -1108,8 +1108,13 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .envelope-results { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
 /* Greyed when out of date (UX 5.6), as the dimmed carving: muted text, faded swatches. */
 .envelope-results-out-of-date .number-tiles,
-.envelope-results-out-of-date .storey-table { color: var(--colour-muted); }
-.envelope-results-out-of-date .storey-swatch { opacity: 0.55; }
+.envelope-results-out-of-date .storey-table,
+.envelope-results-out-of-date .develop-results-table,
+.envelope-results-out-of-date .develop-sites-table,
+.envelope-results-out-of-date .develop-steps-table,
+.envelope-results-out-of-date .develop-storeys-table { color: var(--colour-muted); }
+.envelope-results-out-of-date .storey-swatch,
+.envelope-results-out-of-date .develop-key-swatch { opacity: 0.55; }
 .out-of-date-label { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); font-weight: 600; }
 
 .storey-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }

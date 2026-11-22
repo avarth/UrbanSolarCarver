@@ -109,7 +109,8 @@ simulation input (one closed prism per floor and plate).
 | `height_limit` | empty | No floor's top above this height over the maximum volume's lowest point (m) |
 | `plot_area` | empty | The plot's area (m²) the floor area ratio and the coverage are read against; empty: the maximum volume's footprint |
 | `rules_per_site` | false | With drawn sites, each site is trimmed to its own rules on its own area; false: the sites are one plot |
-| `site_rules` | empty | Each site's `floor_area_ratio`, `site_coverage` and `height_limit` by site name, while `rules_per_site` is on; a site without an entry takes the shared ones |
+| `site_rules` | empty | Each site's `floor_area_ratio`, `site_coverage` and `height_limit` by site name, while `rules_per_site` is on; a site without an entry takes the shared ones. `receives` (default true) says whether the site takes a transfer |
+| `transfer_shortfall` | false | With `rules_per_site`, what the sites short of FAR miss is moved onto the extra of the sites that receive (see [Transfer between sites](#transfer-between-sites)) |
 | `development_sites` | written | The drawn sites' outlines in plan, which the browser interface writes for `rules_per_site` |
 | `allocation` | 0.5 | From 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed) |
 | `keep_side` | frontage | Among equal stacks, `frontage` removes those deepest behind their facade first, `interior` those nearest it |
@@ -150,6 +151,17 @@ level; a site's height limit leaves its own upper floors empty. `development.sit
 targets, capacity, footprint, storeys, height, floor area reached, room, cut, binding limit); the block's own figures add them up,
 with a target or a cap only when every site has one. The height or spread and the keep side are shared.
 
+### Transfer between sites
+
+With `transfer_shortfall` (and `rules_per_site`), the floor area the sites short of FAR miss is moved onto the room of the
+sites that receive (`receives` in `site_rules`, true by default), the site with the most room first. A site counts as short
+when it misses more than one module's floor area; a short site does not receive. Each receiver grows from its form with the
+envelope's modules, in the same order as its room, until it holds what it is given or its room runs out; there is no cap
+besides its envelope, its coverage and its height limit. The modules received are written to `received.obj` and taken out of
+the room; the form itself (`plates.json`, `plates.obj`) is unchanged. `development.transfer` gives what the short sites miss
+(`short_m2`), what was received (`received_m2`) and what is still short (`still_short_m2`); each site in `development.sites`
+gets `received_m2`.
+
 ### Room left and floors cut by the envelope
 
 Two questions follow the trimmed form, both under the same coverage cap and height limit:
@@ -169,7 +181,16 @@ Two questions follow the trimmed form, both under the same coverage cap and heig
 footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
 limit that binds (`binding`): `envelope` when the full fill holds less than the target (`height_limit` when it would hold it
 without the height limit), `coverage` when the coverage cap keeps the floor area under the target, `far` when the target trims
-the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are described above.
+the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are described above. Also:
+
+- `within_rules`: what the envelope holds within the rules, the form and its room together (floor area, footprint, storeys,
+  height). The full fill's capacity leaves coverage out; this does not.
+- `by_allocation`: with a floor area ratio or a site coverage, the same rules built with each of the five steps of height or
+  spread (0, 0.25, 0.5, 0.75, 1): each step's floor area, footprint, storeys, height, shortfall (`short_m2`, null without
+  FAR; with rules per site, the sites short by more than a module) and cut. The step built is one of them; the others are
+  trimmed without their room, so the stage takes about five times longer with rules set.
+- `per_storey`: each storey with floor area: its bottom and top over the lowest point, the form's floor area, the room, the
+  floors cut and the floors received on it.
 
 ## Outputs
 
@@ -178,6 +199,8 @@ In `<out_dir>/massing/`:
 - `room.obj`: with a floor area ratio or a site coverage, the room the form could still take in the envelope within coverage;
 - `outside.obj`: when the form is short of FAR, the floors it needs beyond the envelope
   (see [Room left and floors cut by the envelope](#room-left-and-floors-cut-by-the-envelope));
+- `received.obj`: with a transfer between sites, the floors the receiving sites take
+  (see [Transfer between sites](#transfer-between-sites));
 - `plates.json`: one entry per plate (floor, z bottom and top, outline and
   holes in world coordinates, area, number of modules (`bays`), share of its volume outside
   the envelope), plus the floor area per floor and in total;

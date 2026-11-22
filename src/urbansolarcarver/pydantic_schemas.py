@@ -247,6 +247,8 @@ class SiteRules(BaseModel):
     floor_area_ratio: Optional[float] = Field(None, gt=0.0)
     site_coverage: Optional[float] = Field(None, gt=0.0, le=1.0)
     height_limit: Optional[float] = Field(None, gt=0.0)
+    # With transfer_shortfall: whether this site takes floor area the sites short of FAR miss
+    receives: bool = True
 
 
 class DevelopmentSite(BaseModel):
@@ -509,6 +511,9 @@ class UserConfig(BaseModel):
     site_rules: Optional[dict[str, SiteRules]] = Field(
         None, description="Massing: each drawn site's floor_area_ratio, site_coverage and height_limit by site name, while "
                           "rules_per_site is on; a site without an entry takes the shared ones")
+    transfer_shortfall: bool = Field(
+        False, description="Massing: with rules_per_site, the floor area the sites short of FAR miss is moved onto the extra the "
+                           "envelope holds within the rules of the sites that receive (site_rules receives), the most extra first")
     development_sites: Optional[list[DevelopmentSite]] = Field(
         None, description="Massing: the drawn sites' outlines, for rules_per_site (written by the browser interface's service)")
     plot_area: Optional[float] = Field(

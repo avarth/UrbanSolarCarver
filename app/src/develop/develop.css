@@ -3,11 +3,6 @@
 .develop-view .step-list { overflow-y: auto; }
 .develop-note { margin: var(--space-unit) 0; font-size: var(--text-secondary); color: var(--colour-muted); }
 
-.develop-storeys { margin: calc(var(--space-unit) * 2) 0; border-top: 1px solid var(--colour-line); padding-top: var(--space-unit); }
-.develop-storeys > summary {
-  cursor: pointer; font-size: var(--text-secondary); font-weight: 600; color: var(--colour-muted); padding: var(--space-unit) 0;
-}
-
 .develop-results { margin-top: var(--space-unit); }
 .develop-notes { margin: var(--space-unit) 0; padding: 0; list-style: none; }
 .develop-notes li { margin: calc(var(--space-unit) / 2) 0; font-size: var(--text-secondary); color: var(--colour-muted); line-height: 1.45; }
@@ -50,10 +45,11 @@
 .develop-status { margin: var(--space-unit) 0; font-size: var(--text-secondary); font-weight: 600; }
 .develop-status-short { color: var(--colour-error); }
 .develop-results-table { width: 100%; border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.develop-results-table th, .develop-results-table td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--colour-line); vertical-align: top; }
+.develop-results-table th, .develop-results-table td { padding: 3px 2px; text-align: right; border-bottom: 1px solid var(--colour-line); vertical-align: top; }
 .develop-results-table thead th { color: var(--colour-muted); font-weight: 600; }
 .develop-results-table tbody th { text-align: left; font-weight: 400; }
 .develop-results-table th, .develop-results-table td { white-space: nowrap; }
+.develop-results-table tbody th { white-space: normal; min-width: 64px; }        /* a long label wraps */
 .develop-results-table thead th { white-space: normal; vertical-align: bottom; }
 .develop-share { display: block; color: var(--colour-muted); font-size: 11px; }
 .develop-results-table thead th:first-child { text-align: left; }
@@ -67,3 +63,23 @@
 .develop-floors { margin-bottom: calc(var(--space-unit) * 2); border-bottom: 1px solid var(--colour-line); padding-bottom: var(--space-unit); }
 .develop-floors > summary { cursor: pointer; font-size: var(--text-secondary); color: var(--colour-muted); padding: var(--space-unit) 0; }
 .develop-floors-title { font-weight: 600; color: var(--colour-ink); margin-right: 4px; }
+
+/* The floors received from other sites; the share under a floor area (its FAR) */
+.develop-row-received .develop-key-swatch { background: color-mix(in srgb, var(--colour-received) 50%, transparent); border-color: var(--colour-received); }
+.develop-results-table tfoot th, .develop-sites-table tfoot th, .develop-sites-table tfoot td { font-weight: 600; }
+.develop-balance { margin: var(--space-unit) 0; font-size: var(--text-secondary); color: var(--colour-muted); }
+.develop-transfer { display: flex; gap: 6px; align-items: center; margin-top: var(--space-unit); font-size: var(--text-secondary); }
+.develop-receives { text-align: center; }
+/* The steps of height or spread compared, and the storeys: folded tables under the results */
+.develop-fold { margin-top: var(--space-unit); }
+.develop-fold > summary { cursor: pointer; font-size: var(--text-secondary); font-weight: 600; padding: var(--space-unit) 0; }
+.develop-fold-note { font-weight: 400; color: var(--colour-muted); margin-left: 6px; }
+.develop-steps-table, .develop-storeys-table { width: 100%; border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.develop-steps-table th, .develop-steps-table td, .develop-storeys-table th, .develop-storeys-table td {
+  padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--colour-line); white-space: nowrap; }
+.develop-steps-table thead th, .develop-storeys-table thead th { color: var(--colour-muted); font-weight: 600; white-space: normal; }
+.develop-steps-table tbody th, .develop-storeys-table tbody th { text-align: left; font-weight: 400; }
+.develop-step-current th { font-weight: 600; }
+.develop-step-least td:nth-child(3) { color: var(--colour-ready); font-weight: 600; }
+/* A table wider than the panel scrolls sideways on its own, the panel does not */
+.develop-table-scroll { overflow-x: auto; max-width: 100%; }

@@ -2,7 +2,8 @@
 // and while each site is on its own, a table of each site's FAR, coverage (in percent) and height limit, each empty for no limit.
 // A site without values of its own shows the shared ones; switching to each site copies them into every site, so a later change of
 // a shared value does not move a site the user has set. A first row, All sites, types one value into every site at once (each site
-// is still trimmed on its own area): it shows the value the sites share, or "mixed" when they differ.
+// is still trimmed on its own area): it shows the value the sites share, or "mixed" when they differ. With two sites or more, a switch
+// transfers what the sites short of FAR miss onto the extra of the others; a column then says which sites receive (all by default).
 import { Fragment, useId } from "react";
 import { messages } from "../messages";
 import { formatNumber } from "../format_numbers";
@@ -20,13 +21,18 @@ export interface SiteRuleValues {
   height_limit: number | null;
 }
 
+/** A site's stored entry: its rules and whether it receives a transfer (absent: it does). */
+type StoredSiteRules = Partial<SiteRuleValues> & { receives?: boolean };
+
 type RuleField = keyof SiteRuleValues;
 
 interface SiteRulesProps {
   sites: SiteOfDevelop[];
   perSite: boolean;
+  /** What the short sites miss is transferred onto the extra of the sites that receive. */
+  transfer: boolean;
   /** The stored rules of each site by name; null when none are stored. */
-  siteRules: Record<string, Partial<SiteRuleValues>> | null;
+  siteRules: Record<string, StoredSiteRules> | null;
   /** The shared FAR, coverage and height limit: what a site without its own takes. */
   shared: SiteRuleValues;
   disabled: boolean;
@@ -39,7 +45,7 @@ export function rulesOfSite(name: string, siteRules: SiteRulesProps["siteRules"]
                                          height_limit: own.height_limit ?? null };
 }
 
-export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChange }: SiteRulesProps) {
+export function SiteRules({ sites, perSite, transfer, siteRules, shared, disabled, onChange }: SiteRulesProps) {
   const labelId = useId();
   const total = sites.reduce((sum, site) => sum + site.area, 0);
   const switchTo = (next: boolean) => {
@@ -52,14 +58,28 @@ export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChang
     const filled = Object.fromEntries(sites.map((site) => [site.name, rulesOfSite(site.name, siteRules, shared)]));
     onChange({ rules_per_site: true, site_rules: { ...(siteRules ?? {}), ...filled } });
   };
+  // A site's entry keeps whether it receives when one of its rules changes
+  const entry = (name: string): StoredSiteRules => ({ ...(siteRules?.[name] ?? {}), ...rulesOfSite(name, siteRules, shared) });
+  const receives = (name: string) => siteRules?.[name]?.receives ?? true;
   const setRule = (name: string, field: RuleField, value: number | null) => {
-    const current = rulesOfSite(name, siteRules, shared);
-    onChange({ site_rules: { ...(siteRules ?? {}), [name]: { ...current, [field]: value } } });
+    onChange({ site_rules: { ...(siteRules ?? {}), [name]: { ...entry(name), [field]: value } } });
   };
   const setForAll = (field: RuleField, value: number | null) => {
-    const every = Object.fromEntries(sites.map((site) => [site.name, { ...rulesOfSite(site.name, siteRules, shared), [field]: value }]));
+    const every = Object.fromEntries(sites.map((site) => [site.name, { ...entry(site.name), [field]: value }]));
     onChange({ site_rules: { ...(siteRules ?? {}), ...every } });
   };
+  const setReceives = (names: string[], value: boolean) => {
+    const changed = Object.fromEntries(names.map((name) => [name, { ...entry(name), receives: value }]));
+    onChange({ site_rules: { ...(siteRules ?? {}), ...changed } });
+  };
+  const allReceive = sites.every((site) => receives(site.name));
+  const noneReceive = sites.every((site) => !receives(site.name));
+  const receivesCell = (label: string, checked: boolean, mixed: boolean, onValue: (value: boolean) => void) => (
+    <td className="develop-receives">
+      <input type="checkbox" aria-label={label} checked={checked} disabled={disabled}
+             ref={(input) => { if (input !== null) input.indeterminate = mixed; }} onChange={(event) => onValue(event.target.checked)} />
+    </td>
+  );
   /** The value every site has for *field*, or undefined when they differ. */
   const common = (field: RuleField): number | null | undefined => {
     const values = new Set(sites.map((site) => rulesOfSite(site.name, siteRules, shared)[field]));
@@ -98,6 +118,7 @@ export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChang
               <th scope="col">{messages.developSiteColumns.far}</th>
               <th scope="col">{messages.developSiteColumns.coverage}</th>
               <th scope="col">{messages.developSiteColumns.height}</th>
+              {transfer && <th scope="col">{messages.developReceives}</th>}
             </tr>
           </thead>
           <tbody>
@@ -110,6 +131,8 @@ export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChang
                           (value) => setForAll(field, value))}
                   </Fragment>
                 ))}
+                {transfer && receivesCell(messages.developReceivesLabel(messages.developAllSites), allReceive, !allReceive && !noneReceive,
+                                          (value) => setReceives(sites.map((site) => site.name), value))}
               </tr>
             )}
             {sites.map((site) => {
@@ -125,11 +148,19 @@ export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChang
                       {cell(field, rules[field], messages.developSiteRuleLabel(site.name, columnName[field]), (value) => setRule(site.name, field, value))}
                     </Fragment>
                   ))}
+                  {transfer && receivesCell(messages.developReceivesLabel(site.name), receives(site.name), false,
+                                            (value) => setReceives([site.name], value))}
                 </tr>
               );
             })}
           </tbody>
         </table>
+      )}
+      {perSite && sites.length > 1 && (
+        <label className="develop-transfer">
+          <input type="checkbox" checked={transfer} disabled={disabled} onChange={(event) => onChange({ transfer_shortfall: event.target.checked })} />
+          {messages.developTransfer}
+        </label>
       )}
     </div>
   );
