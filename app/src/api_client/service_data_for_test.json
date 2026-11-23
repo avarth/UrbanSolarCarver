@@ -85,6 +85,11 @@
             ],
             "default": null,
             "title": "Height Limit"
+          },
+          "receives": {
+            "default": true,
+            "title": "Receives",
+            "type": "boolean"
           }
         },
         "title": "SiteRules",
@@ -610,6 +615,12 @@
         "default": null,
         "description": "Massing: each drawn site's floor_area_ratio, site_coverage and height_limit by site name, while rules_per_site is on; a site without an entry takes the shared ones",
         "title": "Site Rules"
+      },
+      "transfer_shortfall": {
+        "default": false,
+        "description": "Massing: with rules_per_site, the floor area the sites short of FAR miss is moved onto the extra the envelope holds within the rules of the sites that receive (site_rules receives), the most extra first",
+        "title": "Transfer Shortfall",
+        "type": "boolean"
       },
       "development_sites": {
         "anyOf": [

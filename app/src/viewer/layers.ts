@@ -20,12 +20,12 @@ import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "envelope" | "building_massing" | "massing_room" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "envelope", "building_massing", "massing_room", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
@@ -277,6 +277,11 @@ export function massingOutsideLayer(geometry: THREE.BufferGeometry): THREE.Objec
 /** The room the carved envelope leaves around the form (Develop): its unused modules, faint in the ready colour, with their edges. */
 export function massingRoomLayer(geometry: THREE.BufferGeometry): THREE.Object3D {
   return seeThroughModules(geometry, () => colourToken("ready"), 0.3, 0.8);
+}
+
+/** The floors a site receives from sites short of FAR (Develop, a transfer between sites): see-through in the received colour. */
+export function massingReceivedLayer(geometry: THREE.BufferGeometry): THREE.Object3D {
+  return seeThroughModules(geometry, () => colourToken("received"), 0.45, 0.9);
 }
 
 /** *colour* reads the layer's colour token (again on a change of theme). */

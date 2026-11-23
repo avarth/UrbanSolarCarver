@@ -265,13 +265,19 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
     expect(Number(getComputedStyle(carvingResults.querySelector(".histogram-swatch")!).opacity)).toBeLessThan(1);
     rendered.unmount();
 
-    rendered = renderForTest(<DevelopView {...developProps({ outOfDate: true })} />);
+    const development = { plot_area: null, max_volume_footprint_m2: 500, floor_area_target: null, footprint_cap: null, capacity_m2: 1200,
+                          capacity_footprint_m2: 500, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: null,
+                          per_storey: [{ storey: 0, bottom_m: 0, top_m: 5, floor_m2: 500, extra_m2: 0, cut_m2: 0, received_m2: 0 }] };
+    rendered = renderForTest(<DevelopView {...developProps({ outOfDate: true, platesFile: { ...PLATES, development } })} />);
     const massingResults = rendered.container.querySelector(".envelope-results-out-of-date")!;
     const massingTexts = textBearingElementsIn(massingResults);
-    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Floor area per storey", "1, ground", "880"]));
+    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Buildable form", "880", "Storeys", "500"]));
     expect(massingTexts.flatMap((element) => fadingOpacitiesOf(element, massingResults))).toEqual([]);
-    for (const greyed of massingResults.querySelectorAll(".storey-table")) expect(getComputedStyle(greyed).color).toBe("var(--colour-muted)");
-    expect(Number(getComputedStyle(massingResults.querySelector(".storey-swatch")!).opacity)).toBeLessThan(1);
+    for (const greyed of massingResults.querySelectorAll(".develop-results-table, .develop-storey-chart")) {
+      expect(getComputedStyle(greyed).color).toBe("var(--colour-muted)");
+    }
+    expect(Number(getComputedStyle(massingResults.querySelector(".develop-key-swatch")!).opacity)).toBeLessThan(1);
+    expect(Number(getComputedStyle(massingResults.querySelector(".develop-bar")!).opacity)).toBeLessThan(1);
   } finally {
     removeStyleSheet();
   }
@@ -336,6 +342,16 @@ test("under the button that started it: the stages with their states, the batche
   rendered.unmount();
   rendered = renderForTest(<RunProgress runs={loop} project="p" origin="build" mode="time-based" onGoToSetting={vi.fn()} />);
   expect(rendered.container.textContent).toBe("");
+});
+
+test("a stage that counts its parts draws a bar: the massing through the steps of height or spread it compares", () => {
+  let state = initialRunState(["massing"]);
+  state = runReducer(state, { type: "stage_progress", stage: "massing", criterion: null, done: 2, total: 6 });
+  const loop = runs({ serial: 1, project: "p", origin: "build", runId: "r", state, refusal: null });
+  rendered = renderForTest(<RunProgress runs={loop} project="p" origin="build" mode="time-based" onGoToSetting={vi.fn()} />);
+  const bar = rendered.container.querySelector<HTMLProgressElement>(".run-stage progress")!;
+  expect([bar.value, bar.max]).toEqual([2, 6]);
+  expect(rendered.container.querySelector(".run-stage")!.textContent).not.toContain("batches");
 });
 
 test("a failed run: the message, a link to the setting it names, and the Details fold with the type and the engine's message", () => {

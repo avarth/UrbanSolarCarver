@@ -4,20 +4,24 @@
 //   or a typed value); with drawn sites, the rules for all sites as one plot or for each site, and their area; then height or spread
 //   in five steps and the keep side;
 // - Massing: the floors (heights, grid module, permitted exceedance, stacking), folded once a massing is built; then the massing
-//   built: a status line and one table (what the rules permit, what the envelope holds, this form, the extra within the envelope, the
-//   floors cut by it), the sites' table (rules per site), the table of storeys (folded) and the downloads.
+//   built: a status line and one table (what the rules permit, what the envelope holds alone and within the rules, the buildable
+//   form, the extra within the envelope, the floors received, the floors cut by it), the sites' table with the block's totals and
+//   what could be transferred (rules per site), the five steps of height or spread compared and the storeys (folded), the downloads.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
 import { settingsForStep, type SettingGroupView } from "../settings_form/presentation";
 import { SettingGroup } from "../settings_form/SettingGroup";
-import { StoreyTable, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
+import type { PlatesFile } from "../steps/EnvelopeAndMassingStep";
 import type { ExportDownload } from "../steps/ExportStep";
 import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
 import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
-import { developReport, type Development, type RowKind } from "./develop_figures";
-import { SiteRules, type SiteOfDevelop, type SiteRuleValues } from "./SiteRules";
+import { developReport, DEVELOP_UNITS, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
+import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./DevelopCharts";
+import { secondsText } from "../common/RunProgress";
+import { SiteRules, type SiteOfDevelop, type SiteRuleValues, type StoredSiteRules } from "./SiteRules";
+import { SiteTransfer } from "./SiteTransfer";
 import { nearestShapeStep, SHAPE_STEPS } from "../settings_form/widgets/ShapeSteps";
 import "./develop.css";
 
@@ -28,7 +32,20 @@ const PLOT_GROUP = "Plot";
 const FORM_GROUP = "Form";
 const FLOORS_GROUP = "Floors";
 /** The rows of the results table that carry the swatch of a colour of the view. */
-const SWATCH_ROWS: readonly RowKind[] = ["form", "room", "outside"];
+const SWATCH_ROWS: readonly RowKind[] = ["form", "room", "received", "outside"];
+/** A build longer than this (s) is said beside Build massing, before the next one. */
+export const SLOW_BUILD_SECONDS = 30;
+/** The unit of Develop's floor areas, kept in this browser (a viewer's choice, not the project's). */
+const UNIT_KEY = "usc.develop.unit";
+
+function storedUnit(): DevelopUnit {
+  try {
+    const stored = window.localStorage.getItem(UNIT_KEY);
+    return DEVELOP_UNITS.includes(stored as DevelopUnit) ? (stored as DevelopUnit) : "share";
+  } catch {
+    return "share";
+  }
+}
 
 export interface DevelopViewProps {
   form: FormState;
@@ -49,9 +66,20 @@ export interface DevelopViewProps {
   terrain: boolean;
 }
 
+/** A column's name and, under it, its unit a line each; GFA says what it stands for in its tooltip. */
+function ColumnHeader({ name, units }: { name: string; units: string[] }) {
+  return (
+    <th scope="col" title={name === "GFA" ? messages.grossFloorArea : undefined}>
+      {name}{units.map((unit) => <span key={unit} className="develop-th-unit">{unit}</span>)}
+    </th>
+  );
+}
+
 export function DevelopView(props: DevelopViewProps) {
   const { form, platesFile, sites } = props;
   const perSite = sites !== null && shownValue(form, "rules_per_site") === true;
+  const transfer = perSite && shownValue(form, "transfer_shortfall") === true;
+  const siteRules = (shownValue(form, "site_rules") as Record<string, StoredSiteRules> | null) ?? null;
   // With drawn sites the plot area is theirs; with rules per site each site's FAR, coverage and height limit are in its row
   const sharedRules = new Set(["floor_area_ratio", "site_coverage", "height_limit"]);
   const groups = settingsForStep("develop", form.mode, [], (name) => !(sites !== null && name === "plot_area") && !(perSite && sharedRules.has(name)));
@@ -76,8 +104,19 @@ export function DevelopView(props: DevelopViewProps) {
     shownPlates.current = platesFile;
   }, [platesFile]);
 
+  const [unit, setUnit] = useState<DevelopUnit>(storedUnit);
+  const chooseUnit = (next: DevelopUnit) => {
+    setUnit(next);
+    try { window.localStorage.setItem(UNIT_KEY, next); } catch { /* the choice lasts for this page only */ }
+  };
   const report = platesFile === null || development === undefined ? null
-    : developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : shared.height_limit, terrain: props.terrain });
+    : developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : shared.height_limit, terrain: props.terrain,
+                                   allocation: numberOrNull("allocation"), unit });
+  const siteColumns = messages.developSiteResultColumns;
+  // Each site is read against its own FAR: the sites' table follows the unit chosen even when the block has no FAR of its own
+  const siteUnit = [messages.developUnitSuffix[unit]];
+  const [permitsName, permitsUnits] = messages.developPermitsColumn[unit];
+  const buildSeconds = development?.build_seconds ?? null;
 
   const metres = (name: string) => formattedNumber(numberOrNull(name) ?? 0);
   const plotSummary = perSite ? messages.developPlotSummaryPerSite(sites.length)
@@ -99,8 +138,7 @@ export function DevelopView(props: DevelopViewProps) {
       content: (
         <>
           {sites !== null && (
-            <SiteRules sites={sites} perSite={perSite} shared={shared} disabled={disabled} onChange={props.onChange}
-                       siteRules={(shownValue(form, "site_rules") as Record<string, Partial<SiteRuleValues>> | null) ?? null} />
+            <SiteRules sites={sites} perSite={perSite} shared={shared} disabled={disabled} onChange={props.onChange} siteRules={siteRules} />
           )}
           {groupView(PLOT_GROUP)}
           {groupView(FORM_GROUP)}
@@ -118,17 +156,33 @@ export function DevelopView(props: DevelopViewProps) {
             <summary><span className="develop-floors-title">{messages.developSteps.floors}</span> {floorsSummary}</summary>
             {groupView(FLOORS_GROUP)}
           </details>
+          {perSite && sites.length > 1 && (
+            <SiteTransfer sites={sites} transfer={transfer} siteRules={siteRules} shared={shared} disabled={disabled} onChange={props.onChange} />
+          )}
           {platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
             <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
               {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
               {report !== null && (
                 <>
-                  {report.status !== null && (
-                    <p className={report.status.short ? "develop-status develop-status-short" : "develop-status"}>{report.status.text}</p>
+                  {report.units.length > 1 && (
+                    <div className="segmented-switch develop-units" role="group" aria-label={messages.developUnitsLabel}>
+                      {report.units.map((choice) => (
+                        <button key={choice} type="button" aria-pressed={choice === report.unit} onClick={() => chooseUnit(choice)}>
+                          {messages.developUnits[choice]}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  <table className="develop-results-table" aria-label={messages.developResultsTable}>
+                  {report.meter !== null ? <FarMeterView meter={report.meter} />
+                    : report.limit !== null && <div className="develop-meter"><LimitTag limit={report.limit} /></div>}
+                  <div className="develop-table-scroll"><table className="develop-results-table" aria-label={messages.developResultsTable}>
                     <thead>
-                      <tr>{messages.developTable.columns.map((column, index) => <th key={index} scope="col">{column}</th>)}</tr>
+                      <tr>
+                        {messages.developTable.headers.map(([name, columnUnits], index) => {
+                          const [shownName, shownUnits] = index === 1 ? messages.developTable.floorHeader[report.unit] : [name, columnUnits];
+                          return <ColumnHeader key={index} name={shownName} units={shownUnits} />;
+                        })}
+                      </tr>
                     </thead>
                     <tbody>
                       {report.rows.map((row) => (
@@ -137,35 +191,60 @@ export function DevelopView(props: DevelopViewProps) {
                             {SWATCH_ROWS.includes(row.kind) && <span className="develop-key-swatch" aria-hidden="true" />}
                             {row.label}
                           </th>
-                          <td>{row.floorArea}</td>
+                          <td title={row.floorTitle}>{row.floorArea}</td>
                           <td>{row.footprint}{row.footprintShare !== undefined && <span className="develop-share">{row.footprintShare}</span>}</td>
                           <td>{row.storeys}</td><td>{row.height}</td>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                   {report.sites !== null && (
-                    <table className="develop-sites-table" aria-label={messages.developSitesTable}>
-                      <thead>
-                        <tr>{messages.developSiteResultColumns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
-                      </thead>
-                      <tbody>
-                        {report.sites.map((row) => (
-                          <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
-                            <th scope="row">{row.name}</th><td>{row.permits}</td><td>{row.reached}</td><td>{row.cut}</td><td>{row.limit}</td>
+                    <>
+                      <div className="develop-table-scroll"><table className="develop-sites-table" aria-label={messages.developSitesTable}>
+                        <thead>
+                          <tr>
+                            <th scope="col">{siteColumns.site}</th><ColumnHeader name={permitsName} units={permitsUnits} />
+                            <ColumnHeader name={siteColumns.buildable} units={siteUnit} /><ColumnHeader name={siteColumns.extra} units={siteUnit} />
+                            {report.sites.transfer && <ColumnHeader name={siteColumns.received} units={siteUnit} />}
+                            <ColumnHeader name={siteColumns.cut} units={siteUnit} /><th scope="col">{siteColumns.limit}</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {report.sites.rows.map((row) => (
+                            <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
+                              <th scope="row">{row.name}</th><td>{row.permits}</td><td>{row.reached}</td><td>{row.extra}</td>
+                              {report.sites!.transfer && <td>{row.received}</td>}
+                              <td>{row.cut}</td><td>{row.limit}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        {report.sites.rows.length > 1 && (
+                          <tfoot>
+                            <tr>
+                              <th scope="row">{report.sites.total.name}</th><td>{report.sites.total.permits}</td><td>{report.sites.total.reached}</td>
+                              <td>{report.sites.total.extra}</td>{report.sites.transfer && <td>{report.sites.total.received}</td>}
+                              <td>{report.sites.total.cut}</td><td />
+                            </tr>
+                          </tfoot>
+                        )}
+                      </table></div>
+                      {report.sites.balance !== null && <BalanceView balance={report.sites.balance} />}
+                    </>
+                  )}
+                  {report.steps !== null && (
+                    <details className="develop-fold develop-steps" open>
+                      <summary>{messages.developStepsTitle}</summary>
+                      <StepsChart steps={report.steps} />
+                    </details>
+                  )}
+                  {report.storeys !== null && (
+                    <details className="develop-fold develop-storeys" open>
+                      <summary>{messages.developStoreysTitle}</summary>
+                      <StoreyChart storeys={report.storeys.rows} figureHead={messages.developFloorHead[report.unit]} />
+                    </details>
                   )}
                   {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
                 </>
-              )}
-              {platesFile.plates.length > 0 && (
-                <details className="develop-storeys">
-                  <summary>{messages.floorAreaPerStorey}</summary>
-                  <StoreyTable platesFile={platesFile} />
-                </details>
               )}
               <ul className="download-list">
                 {props.downloads.map((download) => (
@@ -184,7 +263,16 @@ export function DevelopView(props: DevelopViewProps) {
   return (
     <div className="develop-view" aria-label={messages.developTitle}>
       <StepAccordion steps={steps} openStep={openStep} onOpenStep={setOpenStep}
-                     pinnedAction={<>{props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}{props.buildButton}</>} />
+                     pinnedAction={<>
+                       {props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}
+                       {props.disabledReason === null && platesFile !== null && props.outOfDate && (
+                         <p className="develop-rebuild" role="status">{messages.developRebuild}</p>
+                       )}
+                       {buildSeconds !== null && buildSeconds > SLOW_BUILD_SECONDS && (
+                         <p className="develop-slow">{messages.developSlowBuild(secondsText(buildSeconds))}</p>
+                       )}
+                       {props.buildButton}
+                     </>} />
     </div>
   );
 }

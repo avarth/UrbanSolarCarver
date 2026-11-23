@@ -2,7 +2,8 @@
 // and while each site is on its own, a table of each site's FAR, coverage (in percent) and height limit, each empty for no limit.
 // A site without values of its own shows the shared ones; switching to each site copies them into every site, so a later change of
 // a shared value does not move a site the user has set. A first row, All sites, types one value into every site at once (each site
-// is still trimmed on its own area): it shows the value the sites share, or "mixed" when they differ.
+// is still trimmed on its own area): it shows the value the sites share, or "mixed" when they differ. A site's entry also keeps
+// whether it receives a transfer (SiteTransfer, in the massing step).
 import { Fragment, useId } from "react";
 import { messages } from "../messages";
 import { formatNumber } from "../format_numbers";
@@ -20,13 +21,16 @@ export interface SiteRuleValues {
   height_limit: number | null;
 }
 
+/** A site's stored entry: its rules and whether it receives a transfer (absent: it does). */
+export type StoredSiteRules = Partial<SiteRuleValues> & { receives?: boolean };
+
 type RuleField = keyof SiteRuleValues;
 
 interface SiteRulesProps {
   sites: SiteOfDevelop[];
   perSite: boolean;
   /** The stored rules of each site by name; null when none are stored. */
-  siteRules: Record<string, Partial<SiteRuleValues>> | null;
+  siteRules: Record<string, StoredSiteRules> | null;
   /** The shared FAR, coverage and height limit: what a site without its own takes. */
   shared: SiteRuleValues;
   disabled: boolean;
@@ -52,12 +56,13 @@ export function SiteRules({ sites, perSite, siteRules, shared, disabled, onChang
     const filled = Object.fromEntries(sites.map((site) => [site.name, rulesOfSite(site.name, siteRules, shared)]));
     onChange({ rules_per_site: true, site_rules: { ...(siteRules ?? {}), ...filled } });
   };
+  // A site's entry keeps whether it receives when one of its rules changes
+  const entry = (name: string): StoredSiteRules => ({ ...(siteRules?.[name] ?? {}), ...rulesOfSite(name, siteRules, shared) });
   const setRule = (name: string, field: RuleField, value: number | null) => {
-    const current = rulesOfSite(name, siteRules, shared);
-    onChange({ site_rules: { ...(siteRules ?? {}), [name]: { ...current, [field]: value } } });
+    onChange({ site_rules: { ...(siteRules ?? {}), [name]: { ...entry(name), [field]: value } } });
   };
   const setForAll = (field: RuleField, value: number | null) => {
-    const every = Object.fromEntries(sites.map((site) => [site.name, { ...rulesOfSite(site.name, siteRules, shared), [field]: value }]));
+    const every = Object.fromEntries(sites.map((site) => [site.name, { ...entry(site.name), [field]: value }]));
     onChange({ site_rules: { ...(siteRules ?? {}), ...every } });
   };
   /** The value every site has for *field*, or undefined when they differ. */

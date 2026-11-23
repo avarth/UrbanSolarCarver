@@ -3,11 +3,6 @@
 .develop-view .step-list { overflow-y: auto; }
 .develop-note { margin: var(--space-unit) 0; font-size: var(--text-secondary); color: var(--colour-muted); }
 
-.develop-storeys { margin: calc(var(--space-unit) * 2) 0; border-top: 1px solid var(--colour-line); padding-top: var(--space-unit); }
-.develop-storeys > summary {
-  cursor: pointer; font-size: var(--text-secondary); font-weight: 600; color: var(--colour-muted); padding: var(--space-unit) 0;
-}
-
 .develop-results { margin-top: var(--space-unit); }
 .develop-notes { margin: var(--space-unit) 0; padding: 0; list-style: none; }
 .develop-notes li { margin: calc(var(--space-unit) / 2) 0; font-size: var(--text-secondary); color: var(--colour-muted); line-height: 1.45; }
@@ -50,10 +45,11 @@
 .develop-status { margin: var(--space-unit) 0; font-size: var(--text-secondary); font-weight: 600; }
 .develop-status-short { color: var(--colour-error); }
 .develop-results-table { width: 100%; border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.develop-results-table th, .develop-results-table td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--colour-line); vertical-align: top; }
+.develop-results-table th, .develop-results-table td { padding: 3px 2px; text-align: right; border-bottom: 1px solid var(--colour-line); vertical-align: top; }
 .develop-results-table thead th { color: var(--colour-muted); font-weight: 600; }
 .develop-results-table tbody th { text-align: left; font-weight: 400; }
 .develop-results-table th, .develop-results-table td { white-space: nowrap; }
+.develop-results-table tbody th { white-space: normal; min-width: 64px; }        /* a long label wraps */
 .develop-results-table thead th { white-space: normal; vertical-align: bottom; }
 .develop-share { display: block; color: var(--colour-muted); font-size: 11px; }
 .develop-results-table thead th:first-child { text-align: left; }
@@ -67,3 +63,80 @@
 .develop-floors { margin-bottom: calc(var(--space-unit) * 2); border-bottom: 1px solid var(--colour-line); padding-bottom: var(--space-unit); }
 .develop-floors > summary { cursor: pointer; font-size: var(--text-secondary); color: var(--colour-muted); padding: var(--space-unit) 0; }
 .develop-floors-title { font-weight: 600; color: var(--colour-ink); margin-right: 4px; }
+
+/* The floors received from other sites; the share under a floor area (its FAR) */
+.develop-row-received .develop-key-swatch { background: color-mix(in srgb, var(--colour-received) 50%, transparent); border-color: var(--colour-received); }
+.develop-results-table tfoot th, .develop-sites-table tfoot th, .develop-sites-table tfoot td { font-weight: 600; }
+/* The transfer, in the massing step: a switch and, while it is on, the sites that receive */
+.develop-transfer { margin: 0 0 calc(var(--space-unit) * 1.5); font-size: var(--text-secondary); }
+.develop-transfer-switch, .develop-receives { display: inline-flex; gap: 6px; align-items: center; }
+.develop-receivers { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; padding: 0 0 0 19px; border: 0; }
+.develop-receivers legend { float: left; margin-right: 10px; padding: 0; color: var(--colour-muted); }
+/* A column's unit under its name */
+.develop-th-unit { display: block; font-weight: 400; font-size: 11px; white-space: nowrap; }
+.develop-results-table thead th, .develop-sites-table thead th { vertical-align: top; }       /* the names on one line, the units under */
+/* The steps of height or spread compared, and the storeys: folded tables under the results */
+.develop-fold { margin-top: var(--space-unit); }
+.develop-fold > summary { cursor: pointer; font-size: var(--text-secondary); font-weight: 600; padding: var(--space-unit) 0; }
+/* A table wider than the panel scrolls sideways on its own, the panel does not */
+.develop-table-scroll { overflow-x: auto; max-width: 100%; }
+
+/* Bars in the view's colours: blue the form, orange received, green extra, red cut, hatched beyond the maximum volume */
+.develop-bar { position: relative; display: flex; height: 10px; flex: 1; min-width: 0; background: color-mix(in srgb, var(--colour-line) 45%, transparent); border-radius: 2px; }
+.develop-bar-part { height: 100%; }
+.develop-bar-form { background: linear-gradient(to right, var(--colour-storey-low), var(--colour-storey-high)); }
+.develop-bar-received { background: var(--colour-received); }
+.develop-bar-room { background: color-mix(in srgb, var(--colour-ready) 55%, transparent); }
+.develop-bar-outside { background: color-mix(in srgb, var(--colour-error) 60%, transparent); }
+.develop-bar-beyond { background: repeating-linear-gradient(135deg, var(--colour-muted) 0 2px, transparent 2px 5px); }
+.develop-bar-transfer { box-shadow: inset 0 0 0 1.5px var(--colour-received); background: color-mix(in srgb, var(--colour-received) 15%, transparent); }
+.develop-bar-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--colour-ink); }
+/* The FAR meter */
+.develop-meter { margin: var(--space-unit) 0 calc(var(--space-unit) * 1.5); }
+.develop-meter-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+.develop-meter-built { font-size: 15px; font-weight: 600; }
+.develop-meter-of { font-size: var(--text-secondary); color: var(--colour-muted); }
+.develop-meter-label { font-size: var(--text-secondary); color: var(--colour-muted); }
+.develop-meter-status { margin-left: auto; text-align: right; font-size: var(--text-secondary); }
+.develop-meter-met { font-weight: 600; color: var(--colour-ready); }
+.develop-meter-under { font-weight: 600; color: var(--colour-error); }
+.develop-meter-limited { display: block; font-size: 11px; color: var(--colour-muted); }
+/* Under the bar, the name of its mark at the mark */
+.develop-meter-scale { position: relative; height: 15px; font-size: 11px; color: var(--colour-muted); }
+.develop-meter-mark-label { position: absolute; top: 3px; white-space: nowrap; }
+.develop-limit-tag { margin-left: auto; padding: 0 6px; border: 1px solid var(--colour-line); border-radius: 9px; font-size: 11px; line-height: 16px; }
+.develop-limit-tag-name { color: var(--colour-muted); }
+/* Rows of a label, a bar and a figure: the balance of the sites, the storeys */
+.develop-balance, .develop-storey-chart { margin: var(--space-unit) 0; padding: 0; list-style: none; }
+.develop-chart-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.develop-chart-label { flex: none; width: 72px; color: var(--colour-muted); }
+.develop-storey-chart .develop-chart-label { width: 16px; text-align: right; }
+.develop-storey-chart .develop-chart-row { margin: 1px 0; }
+.develop-storey-chart .develop-bar { height: 8px; }
+.develop-chart-figure { flex: none; min-width: 48px; text-align: right; }
+.develop-chart-share { margin-left: 5px; color: var(--colour-muted); }
+.develop-units { margin: var(--space-unit) 0 2px; font-size: 11px; }
+/* The five steps from vertical to spread: each drawn as its block (height against footprint, a line between storeys), its figures
+   under it; the step built shaded, the floor area of the least short in green */
+.develop-steps-chart { width: 100%; table-layout: fixed; border-collapse: collapse; margin: var(--space-unit) 0;
+  font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.develop-steps-chart th, .develop-steps-chart td { padding: 2px 1px; text-align: center; font-weight: 400; }
+.develop-steps-chart .develop-step-labels { width: 64px; }
+.develop-steps-chart tbody th { text-align: left; color: var(--colour-muted); white-space: nowrap; }
+.develop-steps-chart thead th { padding-top: 5px; vertical-align: bottom; }
+.develop-step-frame { display: flex; align-items: flex-end; justify-content: center; height: 56px; margin: 0 3px;
+  border-bottom: 1px solid var(--colour-muted); }
+.develop-step-block { display: block; min-width: 2px;
+  background-image: linear-gradient(to bottom, var(--colour-panel) 1px, transparent 1px),
+                    linear-gradient(to top, var(--colour-storey-low), var(--colour-storey-high));
+  background-size: 100% calc(100% / var(--storeys, 1)), 100% 100%; background-repeat: repeat-y, no-repeat; }
+.develop-step-current { background: var(--colour-accent-soft); }
+.develop-steps-chart td.develop-step-least { color: var(--colour-ready); font-weight: 600; }
+.develop-step-tags td { padding: 2px 1px 0; font-size: 10px; color: var(--colour-accent); }
+.develop-step-axis td { padding: 1px 3px 3px; text-align: left; font-size: 11px; color: var(--colour-muted); }
+.develop-step-axis td span:last-child { float: right; }
+/* The storeys: what the columns are */
+.develop-storey-head { display: flex; justify-content: space-between; margin-top: var(--space-unit); font-size: 11px; color: var(--colour-muted); }
+.develop-slow { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); color: var(--colour-out-of-date); }
+/* Above the button while the massing shown no longer matches the settings */
+.develop-rebuild { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); font-weight: 600; color: var(--colour-out-of-date); }

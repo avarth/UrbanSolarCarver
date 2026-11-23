@@ -26,7 +26,7 @@ from ..errors import StageChainError
 from ..io import float32_resolution, save_glb, save_mesh
 from ..load_config import user_config
 from ..pydantic_schemas import MassingManifest
-from ..run_context import Issue, RunContext, report_issue, stage_context
+from ..run_context import Issue, RunContext, report_issue, report_progress, stage_context
 from ..stage_settings import MassingSettings, RunOptions
 from ._reporting import write_run_report
 from ._stage_io import begin_stage, commit_manifest, new_run_id, stored_path
@@ -36,7 +36,7 @@ from ._util import ThresholdedGrid, _resolve_cfg, ensure_diag, load_thresholded_
 # mesh format is listed so that a change of final_mesh_format leaves no
 # plates of the earlier format behind.
 _MASSING_OUTPUTS = (
-    "plates.json", "plates.obj", "plates.ply", "plates.stl", "plates.glb", "outside.obj", "room.obj",
+    "plates.json", "plates.obj", "plates.ply", "plates.stl", "plates.glb", "outside.obj", "room.obj", "received.obj",
     "diagnostics/diagnostic.json",
 )
 
@@ -329,10 +329,33 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
     return floors, development
 
 
+# The five steps of height or spread (app/src/settings_form/widgets/ShapeSteps.tsx), from the tallest to the lowest
+ALLOCATION_STEPS = (0.0, 0.25, 0.5, 0.75, 1.0)
+
+
+def _short_of(group):
+    """What *group* (a plot or a site) misses of its FAR (m2, never negative); None without a FAR."""
+    target = group["floor_area_target"]
+    return None if target is None else max(0.0, float(target) - float(group["floor_area_m2"]))
+
+
+def _step_figures(step, development, module_area):
+    """One row of development.by_allocation: what the rules build at *step* of height or spread and what it misses. With rules per
+    site, a site within *module_area* of its FAR misses nothing (trimming lands on whole modules, as the app reads it)."""
+    groups = development["sites"] or [development]
+    shorts = [short for short in (_short_of(group) for group in groups) if short is not None]
+    if development["sites"]:
+        shorts = [0.0 if short <= module_area else short for short in shorts]
+    cut = development["envelope_cut"]
+    return {"allocation": step, "floor_area_m2": development["floor_area_m2"], "footprint_m2": development["footprint_m2"],
+            "storeys": development["storeys"], "height_m": development["height_m"],
+            "short_m2": float(sum(shorts)) if shorts else None, "cut_m2": 0.0 if cut is None else cut["floor_area_m2"]}
+
+
 # The figures of each site in development.sites (rules per site)
 _SITE_FIGURES = ("plot_area", "floor_area_target", "footprint_cap", "capacity_m2", "capacity_footprint_m2", "capacity_storeys",
                  "footprint_m2", "storeys", "height_m",
-                 "binding", "floor_area_m2", "room_floor_area_m2", "envelope_cut")
+                 "binding", "floor_area_m2", "room_floor_area_m2", "envelope_cut", "within_rules")
 
 
 def _bays_by_site(sites, origin, xy, bay, n_bays):
@@ -365,6 +388,7 @@ def _summed_development(per_site, settings, footprint_area, z0, floors, bay_area
         "footprint_m2": float(bay_area[reached.any(axis=0)].sum()), "storeys": len(built),
         "height_m": float(max(f.zt for f in built) - z0) if built else 0.0,
         "module_m": settings.min_plate_dimension, "binding": bindings.pop() if len(bindings) == 1 else None,
+        "floor_area_m2": float(sum(site["floor_area_m2"] for site in per_site)),
         "room_floor_area_m2": float(sum(site["room_floor_area_m2"] for site in per_site)),
         "envelope_cut": None if not cuts else {"floor_area_m2": float(sum(c["floor_area_m2"] for c in cuts)),
                                                "still_short_m2": float(sum(c["still_short_m2"] for c in cuts))},
@@ -516,7 +540,18 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
 
     smallest = float(np.min(bay_area[bay_area > 0], initial=0.0))
 
-    def developed(group_full, group_settings, uncapped, site_kept, site_base, footprint_area):
+    def areas_per_floor(base, mask):
+        """The drawn floor area of the modules of *mask* on each floor of *base* (m2)."""
+        return [sum(float(poly.area) for _p, poly in polygons_of(floor)) if floor.kept_bays.any() else 0.0
+                for floor in mg.floors_of_mask(base, mask, cells_ij, bay, occ.shape[:2])]
+
+    def within_rules(base, inside, floor_area):
+        """The figures of what the envelope holds within the rules: the form and the extra it could still take (*inside*)."""
+        rows = np.flatnonzero(inside.any(axis=1))
+        return {"floor_area_m2": floor_area, "footprint_m2": float(bay_area[inside.any(axis=0)].sum()), "storeys": int(rows.size),
+                "height_m": float(max(base[n].zt for n in rows) - z0) if rows.size else 0.0}
+
+    def developed(group_full, group_settings, uncapped, site_kept, site_base, footprint_area, with_room=True):
         """One plot (all sites, or one site) trimmed to *group_settings*: its floors, its development figures, the room it leaves
         and the modules the envelope cuts from it ((F, B) masks). *group_full* is the envelope's full fill on the plot, *site_kept*
         the maximum volume's on it, on the floors of *site_base*.
@@ -533,11 +568,14 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         cut = np.zeros_like(reached)
         development["room_floor_area_m2"] = 0.0
         development["envelope_cut"] = None
-        if target is not None or cap is not None:
+        if with_room and (target is not None or cap is not None):
             room = mg.grow_bays(reached, envelope_kept, bay_area, bay_depth, None, cap, settings.keep_side) & ~reached
             development["room_floor_area_m2"] = drawn_modules(group_full, room, "room")[1]
         reached_area = drawn_area(group_floors)
         development["floor_area_m2"] = reached_area
+        # An extra module too small to draw a plate adds no floor area, and no footprint either
+        inside = reached | room if development["room_floor_area_m2"] > 0.0 else reached
+        development["within_rules"] = within_rules(group_full, inside, reached_area + development["room_floor_area_m2"])
         if target is not None and reached_area < target - 0.5 * smallest:
             grown = mg.grow_bays(reached, site_kept, bay_area, bay_depth, float((reached * bay_area).sum()) + target - reached_area,
                                  cap, settings.keep_side)
@@ -553,44 +591,121 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         return group_floors, development, room, cut
 
     sites = settings.development_sites if settings.rules_per_site else None
-    if not sites:
-        site_base = site_fill_on(levels)
-        floors, development, room, cut = developed(full_fill, settings, lambda: floors_on(all_levels), mask_of(site_base),
-                                                   site_base, float(footprint.area))
-        room_base = full_fill
-        development["sites"] = None
-    else:
+    if sites:
         # Each drawn site trimmed to its own rules on its own area; the floors stand on every level, each site's height limit
         # leaves its own upper floors empty.
         base, site_base = floors_on(all_levels), site_fill_on(all_levels)
         envelope_all, max_volume_all = mask_of(base), mask_of(site_base)
         site_of_bay, site_areas = _bays_by_site(sites, origin, xy, bay, n_bays)
         relabel_all = relabel_on(base)
+    else:
+        base, site_base = full_fill, site_fill_on(levels)
+
+    def planned(plan_settings, with_room=True):
+        """The massing of *plan_settings*: its floors, its development figures, the extra and cut masks ((F, B)) and, with rules
+        per site, what the transfer needs of each site (its form, extra and envelope masks, its coverage cap, whether it receives)."""
+        if not sites:
+            plan_floors, development, room, cut = developed(full_fill, plan_settings, lambda: floors_on(all_levels),
+                                                            mask_of(site_base), site_base, float(footprint.area), with_room)
+            development["sites"] = None
+            return plan_floors, development, room, cut, []
         reached, room, cut = np.zeros_like(envelope_all), np.zeros_like(envelope_all), np.zeros_like(envelope_all)
-        per_site = []
+        per_site, site_runs = [], []
         for index, site in enumerate(sites):
-            rules = (settings.site_rules or {}).get(site.name)
-            values = ({"floor_area_ratio": settings.floor_area_ratio, "site_coverage": settings.site_coverage,
-                       "height_limit": settings.height_limit} if rules is None else rules.model_dump())
+            rules = (plan_settings.site_rules or {}).get(site.name)
+            values = ({"floor_area_ratio": plan_settings.floor_area_ratio, "site_coverage": plan_settings.site_coverage,
+                       "height_limit": plan_settings.height_limit} if rules is None
+                      else rules.model_dump(include={"floor_area_ratio", "site_coverage", "height_limit"}))
             in_site = site_of_bay == index
             limit = values["height_limit"]
             under = np.array([limit is None or f.zt <= z0 + limit + 1e-6 for f in base])
             plot = under[:, None] & in_site[None, :]
             group_full = relabel_all(envelope_all & plot)
-            group_settings = settings.model_copy(update={**values, "plot_area": site_areas[index]})
+            group_settings = plan_settings.model_copy(update={**values, "plot_area": site_areas[index]})
             group_floors, site_development, site_room, site_cut = developed(
                 group_full, group_settings, lambda in_site=in_site: relabel_all(envelope_all & in_site[None, :]),
-                max_volume_all & plot, site_base, site_areas[index])
-            reached |= mask_of(group_floors)
+                max_volume_all & plot, site_base, site_areas[index], with_room)
+            site_reached = mask_of(group_floors)
+            reached |= site_reached
             room |= site_room
             cut |= site_cut
             per_site.append({"name": site.name, **{key: site_development[key] for key in _SITE_FIGURES}})
-        floors = relabel_all(reached)
-        room_base = base
-        development = _summed_development(per_site, settings, float(footprint.area), z0, floors, bay_area, reached)
+            site_runs.append({"reached": site_reached, "room": site_room, "envelope": mask_of(group_full),
+                              "cap": site_development["footprint_cap"], "receives": rules is None or rules.receives})
+        plan_floors = relabel_all(reached)
+        development = _summed_development(per_site, plan_settings, float(footprint.area), z0, plan_floors, bay_area, reached)
+        development["within_rules"] = within_rules(base, reached | room,
+                                                   float(sum(site["within_rules"]["floor_area_m2"] for site in per_site)))
         development["sites"] = per_site
-    room_meshes = drawn_modules(room_base, room, "room")[0] if room.any() else []
+        return plan_floors, development, room, cut, site_runs
+
+    floors, development, room, cut, site_runs = planned(settings)
+
+    # Progress (the run's bar): the form, each other step of height or spread compared, the transfer, the files
+    compared = any(group["floor_area_target"] is not None or group["footprint_cap"] is not None
+                   for group in development["sites"] or [development])
+    other_steps = sum(abs(step - settings.allocation) >= 1e-9 for step in ALLOCATION_STEPS) if compared else 0
+    total_parts = 2 + other_steps + (1 if sites and settings.transfer_shortfall else 0)
+    done_parts = 0
+
+    def part_done():
+        nonlocal done_parts
+        done_parts += 1
+        report_progress(done_parts, total_parts)
+        context.raise_if_cancelled()
+
+    part_done()
+
+    # The same rules with each of the five steps of height or spread: what each builds and what it misses
+    development["by_allocation"] = None
+    if compared:
+        by_allocation = []
+        for step in ALLOCATION_STEPS:
+            if abs(step - settings.allocation) < 1e-9:
+                step_development = development
+            else:
+                step_development = planned(settings.model_copy(update={"allocation": step}), with_room=False)[1]
+                part_done()
+            by_allocation.append(_step_figures(step, step_development, settings.min_plate_dimension ** 2))
+        development["by_allocation"] = by_allocation
+
+    # Rules per site: what the sites short of FAR miss, moved onto the extra of the sites that receive (the most extra first)
+    received = np.zeros_like(room)
+    development["transfer"] = None
+    if sites and settings.transfer_shortfall:
+        per_site = development["sites"]
+        # Trimming lands on whole modules, so a site within one module's floor area of its FAR reaches it (as the app reads it)
+        module_area = settings.min_plate_dimension ** 2
+        short_of = [_short_of(site) for site in per_site]
+        short_of = [0.0 if short is None or short <= module_area else short for short in short_of]
+        remaining = total_short = float(sum(short_of))
+        for site in per_site:
+            site["received_m2"] = 0.0
+        receivers = sorted((i for i, run in enumerate(site_runs)
+                            if run["receives"] and short_of[i] == 0.0 and per_site[i]["room_floor_area_m2"] > 0.0),
+                           key=lambda i: -per_site[i]["room_floor_area_m2"])
+        for i in receivers:
+            if remaining < 0.5 * smallest:
+                break
+            run = site_runs[i]
+            give = min(remaining, per_site[i]["room_floor_area_m2"])
+            grown = mg.grow_bays(run["reached"], run["envelope"], bay_area, bay_depth,
+                                 float((run["reached"] * bay_area).sum()) + give, run["cap"], settings.keep_side) & ~run["reached"]
+            area = drawn_modules(base, grown, "received")[1]
+            received |= grown
+            per_site[i]["received_m2"] = area
+            per_site[i]["room_floor_area_m2"] = drawn_modules(base, run["room"] & ~grown, "room")[1]
+            remaining = max(0.0, remaining - area)
+        room &= ~received
+        development["room_floor_area_m2"] = float(sum(site["room_floor_area_m2"] for site in per_site))
+        received_total = float(sum(site["received_m2"] for site in per_site))
+        development["transfer"] = {"short_m2": total_short, "received_m2": received_total,
+                                   "still_short_m2": max(0.0, total_short - received_total)}
+        part_done()
+
+    room_meshes = drawn_modules(base, room, "room")[0] if room.any() else []
     outside_meshes = drawn_modules(site_base, cut, "outside")[0] if cut.any() else []
+    received_meshes = drawn_modules(base, received, "received")[0] if received.any() else []
 
     plates, meshes, floor_areas = [], [], []
     for n, floor in enumerate(floors):
@@ -618,6 +733,16 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
                 count_this_floor += 1
         floor_areas.append(area_this_floor)
     total = float(sum(floor_areas))
+    # Each storey's floor area: the form's, the extra the envelope still holds within the rules, the floors the envelope cuts and,
+    # with a transfer, the floors received; storeys with none of them are left out
+    extra_per_floor = areas_per_floor(base, room) if room.any() else [0.0] * len(floors)
+    cut_per_floor = areas_per_floor(site_base, cut) if cut.any() else [0.0] * len(floors)
+    received_per_floor = areas_per_floor(base, received) if received.any() else [0.0] * len(floors)
+    development["per_storey"] = [
+        {"storey": n, "bottom_m": float(floor.zb - z0), "top_m": float(floor.zt - z0), "floor_m2": floor_areas[n],
+         "extra_m2": extra_per_floor[n], "cut_m2": cut_per_floor[n], "received_m2": received_per_floor[n]}
+        for n, floor in enumerate(floors)
+        if floor_areas[n] + extra_per_floor[n] + cut_per_floor[n] + received_per_floor[n] > 0.0]
 
     # The meshes first: plates.json, which clients read for the results, then
     # appears only once the meshes beside it were written.
@@ -627,6 +752,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         _write_plates_mesh(outside_meshes, out_path / "outside.obj", "obj")
     if room_meshes:
         _write_plates_mesh(room_meshes, out_path / "room.obj", "obj")
+    if received_meshes:
+        _write_plates_mesh(received_meshes, out_path / "received.obj", "obj")
     export_mesh_path = out_path / f"plates.{settings.final_mesh_format}"
     if export_mesh_path != mesh_path:
         _write_plates_mesh(meshes, export_mesh_path, settings.final_mesh_format)
@@ -636,6 +763,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             "massing: no floor plates fit the envelope with these settings",
         )
     plates_path = out_path / "plates.json"
+    development["build_seconds"] = float(time.perf_counter() - t0_wall)      # the app warns when a build was slow
     plates_path.write_text(json.dumps({"plates": plates, "floor_area_m2_per_floor": floor_areas,
                                        "total_floor_area_m2": total, "development": development}, indent=1),
                            encoding="utf-8")

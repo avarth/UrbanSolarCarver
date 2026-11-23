@@ -477,6 +477,19 @@ def test_height_limit_below_the_ground_floor_builds_nothing(tmp_path):
         res = _massing(cfg, thr, tmp_path / "m", height_limit=4.0)
     assert res.n_plates == 0 and any(issue.code == "no_plates_fit" for issue in res.issues)
 
+
+def test_height_limit_below_the_ground_floor_with_far_and_coverage_builds_nothing_and_says_what_is_short(tmp_path):
+    # No floor under the limit: no extra to grow, no cut to grow into, and the whole of FAR missing
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    with pytest.warns(UserWarning, match="no floor plates fit"):
+        res = _massing(cfg, thr, tmp_path / "m", height_limit=3.0, floor_area_ratio=2.0, site_coverage=0.7, plot_area=360.0)
+    development = _plates(res)["development"]
+    assert res.n_plates == 0
+    assert development["floor_area_m2"] == 0.0 and development["room_floor_area_m2"] == 0.0
+    assert development["floor_area_target"] == pytest.approx(720.0)
+    assert development["per_storey"] == []
+
 @pytest.mark.slow
 @pytest.mark.parametrize("allocation, keep_side", [(0.0, "frontage"), (1.0, "interior")])
 def test_the_drawn_floor_area_lands_at_or_just_under_the_far_target(tmp_path, allocation, keep_side):
@@ -614,3 +627,84 @@ def test_a_sites_height_limit_leaves_its_own_upper_floors_empty(tmp_path):
     west, east = _plates(res)["development"]["sites"]
     assert west["storeys"] == 2 and west["height_m"] <= 8.0 + 1e-6
     assert east["storeys"] == 6
+
+
+def test_the_envelope_within_the_rules_is_the_form_and_its_extra(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=1.0, site_coverage=0.5, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    within = dev["within_rules"]
+    assert within["floor_area_m2"] == pytest.approx(res.total_floor_area + dev["room_floor_area_m2"])
+    assert within["footprint_m2"] <= 0.5 * 360.0 + 1e-6 and within["storeys"] == 6       # every floor, on half the footprint
+    assert within["floor_area_m2"] < dev["capacity_m2"]                                    # coverage holds it under the envelope's fill
+
+
+def test_each_step_of_height_or_spread_says_what_it_builds_and_what_it_misses(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0, allocation=0.5)
+    dev = _plates(res)["development"]
+    steps = dev["by_allocation"]
+    assert [step["allocation"] for step in steps] == [0.0, 0.25, 0.5, 0.75, 1.0]
+    assert steps[2]["floor_area_m2"] == pytest.approx(res.total_floor_area)               # the step built is one of them
+    for step in steps:
+        assert step["short_m2"] == pytest.approx(1800.0 - step["floor_area_m2"])
+        assert step["cut_m2"] > 0.0
+    assert _plates(_massing(cfg, thr, tmp_path / "n", min_plate_dimension=6.0))["development"]["by_allocation"] is None
+
+
+def test_each_storey_gives_the_forms_floor_area_and_the_floors_cut(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    storeys = dev["per_storey"]
+    assert sum(row["floor_m2"] for row in storeys) == pytest.approx(res.total_floor_area)
+    assert sum(row["cut_m2"] for row in storeys) == pytest.approx(dev["envelope_cut"]["floor_area_m2"])
+    form_top = max(row["top_m"] for row in storeys if row["floor_m2"] > 0.0)
+    assert all(row["bottom_m"] >= form_top - 1e-6 for row in storeys if row["cut_m2"] > 0.0)  # the cut floors are above the form
+    assert storeys[0]["bottom_m"] == pytest.approx(0.0)
+
+
+def test_a_transfer_moves_what_a_short_site_misses_onto_the_extra_of_a_site_that_receives(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    rules = {"West": {"floor_area_ratio": 4.0}, "East": {"floor_area_ratio": 0.5}}
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
+                        site_rules=rules)
+    before = _plates(res)["development"]
+    west_short = before["sites"][0]["floor_area_target"] - before["sites"][0]["floor_area_m2"]
+    east_extra = before["sites"][1]["room_floor_area_m2"]
+    assert west_short > 36.0 and east_extra > 36.0 and before["transfer"] is None
+
+    res = _massing_with(cfg, thr, tmp_path / "t", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
+                        site_rules=rules, transfer_shortfall=True)
+    dev = _plates(res)["development"]
+    west, east = dev["sites"]
+    moved = min(west_short, east_extra)
+    assert dev["transfer"]["short_m2"] == pytest.approx(west_short)
+    assert east["received_m2"] == pytest.approx(moved, abs=36.0) and west["received_m2"] == 0.0
+    assert dev["transfer"]["still_short_m2"] == pytest.approx(west_short - east["received_m2"])
+    assert east["room_floor_area_m2"] == pytest.approx(east_extra - east["received_m2"], abs=1e-6)
+    assert (res.plates_path.parent / "received.obj").is_file()
+    assert res.total_floor_area == pytest.approx(west["floor_area_m2"] + east["floor_area_m2"], abs=1.0)  # the form is unchanged
+
+    rules["East"]["receives"] = False
+    res = _massing_with(cfg, thr, tmp_path / "r", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
+                        site_rules=rules, transfer_shortfall=True)
+    dev = _plates(res)["development"]
+    assert dev["transfer"]["received_m2"] == 0.0 and dev["transfer"]["still_short_m2"] == pytest.approx(west_short)
+    assert not (res.plates_path.parent / "received.obj").exists()
+
+
+def test_the_build_reports_its_progress_through_the_steps_compared_and_its_seconds(tmp_path):
+    from urbansolarcarver.run_context import RunContext, run_context
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    seen = []
+    with run_context(RunContext(on_progress=lambda stage, done, total: seen.append((stage, done, total)))):
+        res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=1.0, min_plate_dimension=6.0, allocation=0.5)
+    # the form, then each of the four other steps of height or spread; the files are the last part
+    assert [(done, total) for stage, done, total in seen if stage == "massing"] == [(1, 6), (2, 6), (3, 6), (4, 6), (5, 6)]
+    assert _plates(res)["development"]["build_seconds"] > 0.0

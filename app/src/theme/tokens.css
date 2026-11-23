@@ -37,6 +37,7 @@
   --colour-carved: #c8553d;
   --colour-ready: #3f8f5a;
   --colour-error: #a3271c;
+  --colour-received: #c77700;        /* Develop: the floors a site receives from sites short of FAR */
   --colour-out-of-date: #8a5a00;     /* the Out of date stamp on the 3D view */
   --colour-surface-back: #c2610a;    /* the back of a test surface in Inspect (the front is the accent); an orange that reads on both viewports */
   --colour-shadow: #1f2a30;          /* shadows and the dimming behind a dialog, mixed with transparency */
@@ -105,6 +106,7 @@ body[data-theme="dark"] {
   --colour-accent-soft: #233847;
   --colour-ready: #5fb87a;
   --colour-error: #f08a7c;
+  --colour-received: #f0a54a;
   --colour-out-of-date: #f2b632;
   --colour-shadow: #000000;
 }

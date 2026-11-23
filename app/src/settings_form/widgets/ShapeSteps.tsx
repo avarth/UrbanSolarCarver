@@ -17,6 +17,17 @@ interface ShapeStepsProps extends ControlProps {
   onValue: (value: number) => void;
 }
 
+/** The silhouette of step *index* (0 the tallest), as the buttons draw it; Develop's steps compared reuse it. */
+export function ShapeSilhouette({ index }: { index: number }) {
+  const [width, height] = SILHOUETTES[index];
+  return (
+    <svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true" focusable="false" className="shape-silhouette">
+      <line x1="1" x2="31" y1={GROUND_Y + 0.5} y2={GROUND_Y + 0.5} className="shape-step-ground" />
+      <rect x={16 - width / 2} y={GROUND_Y - height} width={width} height={height} rx="0.5" className="shape-step-body" />
+    </svg>
+  );
+}
+
 export function nearestShapeStep(value: number | null): number {
   const v = value ?? 0.5;
   return SHAPE_STEPS.reduce((best, step) => (Math.abs(step - v) < Math.abs(best - v) ? step : best), SHAPE_STEPS[0]);
@@ -28,14 +39,10 @@ export function ShapeSteps({ labelId, value, ends, disabled, describedBy, onValu
     <>
       <div className="shape-steps" role="group" aria-labelledby={labelId} aria-describedby={describedBy}>
         {SHAPE_STEPS.map((step, index) => {
-          const [width, height] = SILHOUETTES[index];
           return (
             <button key={step} type="button" className="shape-step" aria-pressed={step === pressed} disabled={disabled}
                     aria-label={messages.shapeStepNames[index]} title={messages.shapeStepNames[index]} onClick={() => onValue(step)}>
-              <svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true" focusable="false">
-                <line x1="1" x2="31" y1={GROUND_Y + 0.5} y2={GROUND_Y + 0.5} className="shape-step-ground" />
-                <rect x={16 - width / 2} y={GROUND_Y - height} width={width} height={height} rx="0.5" className="shape-step-body" />
-              </svg>
+              <ShapeSilhouette index={index} />
             </button>
           );
         })}

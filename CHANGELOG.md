@@ -9,6 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Massing under a low height limit**: with FAR or coverage set and a height limit under the ground floor, the build
+  stopped on an error ("argmax of an empty sequence"); it now builds nothing and reports the whole floor area FAR permits as short.
 - **Run summary of older runs**: a project whose run was written by an earlier version (its carving diagnostic has no
   `voxels_at_start`) no longer fails to load its results with a server error.
 - **GLB files**: a GLB is read and written with Y up, as glTF specifies. A GLB exported from Blender or Rhino no longer
@@ -32,6 +34,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
   are plain number fields; the results are one table, and the view's legend names the three colours.
 - **Rules per site**: with drawn sites, Develop applies FAR, coverage and height limit to all sites as one plot or to each site
   on its own area, with its own values (an All sites row types one value into every site); the results add a row per site.
+- **Develop figures**: the table adds what the envelope holds within the rules and gives each floor area as FAR; a FAR meter
+  draws the buildable form, the extra, the cut and the floors received against FAR, with the share missed; the per-site table
+  adds each site's extra and a block total, with bars of what the short sites miss, the extra of the others and what could
+  move; the five steps from vertical to spread development are drawn as blocks with the same rules, with their floor area,
+  storeys and coverage; the storeys as a section. Floor areas
+  read as a share of what FAR permits by default, or as FAR or m² (a switch kept per browser). The massing build shows its
+  progress, and a build longer than 30 s is noted by the button, as is a massing the settings have changed since.
+- **Transfer between sites**: with rules per site, a choice in the massing step moves what the sites short of FAR miss onto the
+  extra of the sites that receive (all by default), drawn in orange (`received.obj`).
 
 ### Changed
 

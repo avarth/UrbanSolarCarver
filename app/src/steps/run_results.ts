@@ -35,6 +35,8 @@ export interface RunResults {
   massingOutside: THREE.BufferGeometry | null;
   /** The envelope's modules the form leaves unused (massing/room.obj); null when the massing wrote none. */
   massingRoom: THREE.BufferGeometry | null;
+  /** The floors sites with extra receive from sites short of FAR (massing/received.obj); null when the massing wrote none. */
+  massingReceived: THREE.BufferGeometry | null;
   platesFile: PlatesFile | null;
   /** Which criterion removed each voxel: only with two or more criteria on, once every one has run. */
   carvedByCriterion: CarvedByCriterion | null;
@@ -42,7 +44,7 @@ export interface RunResults {
 
 export type ResultName = Exclude<keyof RunResults, "unreadable">;
 
-const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, platesFile: null, carvedByCriterion: null };
+const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, massingReceived: null, platesFile: null, carvedByCriterion: null };
 
 /**
  * What each stage writes. The score points need the carving's mask, so they follow thresholding, not the analysis; the run
@@ -52,9 +54,9 @@ const RESULTS_OF_STAGE: Record<PipelineStage, ResultName[]> = {
   preprocessing: ["skyDome", "skippedSurfaces"],
   thresholding: ["summary", "scorePoints"],
   exporting: ["summary", "envelope"],
-  massing: ["summary", "massing", "massingOutside", "massingRoom", "platesFile"],
+  massing: ["summary", "massing", "massingOutside", "massingRoom", "massingReceived", "platesFile"],
 };
-const MESH_RESULTS: ResultName[] = ["envelope", "massing", "massingOutside", "massingRoom"];
+const MESH_RESULTS: ResultName[] = ["envelope", "massing", "massingOutside", "massingRoom", "massingReceived"];
 /** The results of one criterion (the summary holds every criterion's numbers). */
 const CRITERION_RESULTS: ResultName[] = ["scorePoints", "skyDome", "skippedSurfaces"];
 const NOT_FOUND = 404;
@@ -62,6 +64,8 @@ const NOT_FOUND = 404;
 const MASSING_OUTSIDE_PATH = "massing/outside.obj";
 /** The envelope's modules the form leaves unused, written by the massing stage when there are any. */
 const MASSING_ROOM_PATH = "massing/room.obj";
+/** The floors received from sites short of FAR (a transfer between sites), written by the massing stage when there are any. */
+const MASSING_RECEIVED_PATH = "massing/received.obj";
 
 export function resultsOfStages(stages: readonly string[]): ResultName[] {
   return [...new Set(stages.flatMap((stage) => RESULTS_OF_STAGE[stage as PipelineStage] ?? []))];
@@ -138,6 +142,8 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
         return loadMesh(runFileUrl(project, MASSING_OUTSIDE_PATH), currentToken, "obj", currentOrigin);
       case "massingRoom":
         return loadMesh(runFileUrl(project, MASSING_ROOM_PATH), currentToken, "obj", currentOrigin);
+      case "massingReceived":
+        return loadMesh(runFileUrl(project, MASSING_RECEIVED_PATH), currentToken, "obj", currentOrigin);
       case "platesFile":
         return getRunFileJson<PlatesFile>(currentToken, project, MASSING_JSON_PATH);
       case "carvedByCriterion":
