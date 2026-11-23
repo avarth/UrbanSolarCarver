@@ -225,6 +225,8 @@ export interface DevelopReport {
 }
 
 const NONE = "–";
+/** A shortfall under this share of what FAR permits counts as FAR met. */
+const NEGLIGIBLE_SHARE = 0.005;
 const number = (value: number | null | undefined) => (value === null || value === undefined ? NONE : formatNumber(value));
 const ratio = (value: number) => formattedNumber(Math.round(100 * value) / 100);              // FAR to two decimals
 
@@ -256,17 +258,19 @@ export function developReport(development: Development, options: DevelopFiguresO
   const module = development.module_m ** 2;
   // With rules per site, what the sites short by more than a module miss (each site lands on whole modules of its own)
   const sites = development.sites ?? null;
-  const missing = target === null ? 0 : sites === null ? target - options.reached
-    : sites.reduce((sum, site) => sum + Math.max(0, siteShort(site, module)), 0);
-  const short = target !== null && missing > module;
-  const limit = binding === null ? null : messages.developLimitNames[binding];
   const transferred = development.transfer ?? null;
   const received = transferred?.received_m2 ?? 0;
+  // With a transfer, what is still short once the sites with extra took their part
+  const missing = target === null ? 0 : sites === null ? target - options.reached
+    : transferred !== null ? transferred.still_short_m2 : sites.reduce((sum, site) => sum + Math.max(0, siteShort(site, module)), 0);
+  const short = target !== null && (sites === null ? shortOf(target, options.reached, module) > 0
+    : shortOf(target, target - missing, module) > 0);
+  const limit = binding === null ? null : messages.developLimitNames[binding];
   const envelopeCut = development.envelope_cut ?? null;
   const beyond = envelopeCut !== null && envelopeCut.still_short_m2 > module ? envelopeCut.still_short_m2 : 0;
   const meter: FarMeter | null = target === null ? null : {
     permitted: target, buildable: options.reached, received, extra: development.room_floor_area_m2 ?? 0,
-    cut: short ? Math.max(0, missing - received - beyond) : 0, beyond: short ? beyond : 0,
+    cut: short ? Math.max(0, missing - beyond) : 0, beyond: short ? beyond : 0,
     short: short ? missing : 0,
     figures: {
       built: fmt.used === "far" ? messages.developMeterBuiltFar(fmt.text(options.reached)) : fmt.text(options.reached),
@@ -317,15 +321,22 @@ export function developReport(development: Development, options: DevelopFiguresO
 }
 
 /** What a site misses of its FAR, or 0 within one module's floor area of it (or without a FAR). */
+/** What a plot misses of *target* when it counts as short: more than one module's floor area (trimming lands on whole modules) and
+ *  at least half a percent of the target (less reads as 100 %); else 0. */
+function shortOf(target: number, reached: number, module: number): number {
+  const missing = target - reached;
+  return missing <= module || missing < NEGLIGIBLE_SHARE * target ? 0 : missing;
+}
+
 function siteShort(site: DevelopmentOfSite, module: number): number {
-  return site.floor_area_target === null || site.floor_area_target - site.floor_area_m2 <= module ? 0 : site.floor_area_target - site.floor_area_m2;
+  return site.floor_area_target === null ? 0 : shortOf(site.floor_area_target, site.floor_area_m2, module);
 }
 
 function sitesOf(development: Development, module: number, unit: DevelopUnit): DevelopReport["sites"] {
   const sites = development.sites ?? null;
   if (sites === null) return null;
   const transfer = development.transfer ?? null;
-  const shortOf = (site: DevelopmentOfSite) => siteShort(site, module);
+  const shortOfSite = (site: DevelopmentOfSite) => siteShort(site, module);
   const blankIfNone = (text: (value: number) => string, value: number | undefined) => (value === undefined || value <= 0 ? "" : text(value));
   // Each site against its own FAR and plot; m2 says so where a site has no FAR to read a share against
   const permitsOf = (target: number | null, plot: number) =>
@@ -340,7 +351,7 @@ function sitesOf(development: Development, module: number, unit: DevelopUnit): D
       extra: blankIfNone(text, site.room_floor_area_m2),
       received: blankIfNone(text, site.received_m2),
       limit: site.binding === null ? "" : messages.developLimitNames[site.binding],
-      short: shortOf(site) > 0,
+      short: shortOfSite(site) > 0,
     };
   });
   const sum = (values: (number | undefined)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0);
@@ -359,8 +370,8 @@ function sitesOf(development: Development, module: number, unit: DevelopUnit): D
     limit: "", short: false,
   };
   // What the short sites miss against the extra of the sites that are not short: the floor area a transfer could move
-  const missing = sum(sites.map(shortOf));
-  const extra = sum(sites.filter((site) => shortOf(site) === 0).map((site) => site.room_floor_area_m2));
+  const missing = sum(sites.map(shortOfSite));
+  const extra = sum(sites.filter((site) => shortOfSite(site) === 0).map((site) => site.room_floor_area_m2));
   const short = transfer !== null ? transfer.short_m2 : missing;
   const balance: SiteBalance | null = short <= 0 ? null : {
     short, extra: transfer !== null ? extra + transfer.received_m2 : extra,          // the extra before the transfer took from it
@@ -388,6 +399,9 @@ function stepsOf(development: Development, options: DevelopFiguresOptions, fmt: 
     : builtShort !== null && builtShort - (shorts[smallest] ?? 0) <= module ? current : smallest;
   const plot = development.plot_area;
   const coverage = plot !== null && plot > 0;
+  // A step short by a module or less, or by under half a percent of FAR, meets it
+  const target = development.floor_area_target;
+  const stepShort = (short: number) => (target === null ? 0 : shortOf(target, target - short, module));
   return steps.map((step, index) => ({
     name: messages.shapeStepShortNames[index] ?? formattedNumber(step.allocation),
     index,
@@ -395,9 +409,9 @@ function stepsOf(development: Development, options: DevelopFiguresOptions, fmt: 
     footprintM2: step.footprint_m2,
     heightM: step.height_m,
     storeyCount: step.storeys,
-    shortM2: step.short_m2 === null ? null : step.short_m2 <= module ? 0 : step.short_m2,
+    shortM2: step.short_m2 === null ? null : stepShort(step.short_m2),
     buildable: fmt.text(step.floor_area_m2),
-    short: step.short_m2 === null ? NONE : step.short_m2 <= module ? "0" : fmt.text(step.short_m2),
+    short: step.short_m2 === null ? NONE : stepShort(step.short_m2) === 0 ? "0" : fmt.text(step.short_m2),
     storeys: number(step.storeys),
     footprint: coverage ? messages.developTable.plotShare(formatNumber(100 * step.footprint_m2 / plot)) : formatNumber(step.footprint_m2),
     coverage,

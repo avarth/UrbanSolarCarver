@@ -38,10 +38,12 @@ export function LimitTag({ limit }: { limit: string }) {
 }
 
 /** The buildable floor area against what FAR permits, in words and as a bar; the mark on the bar, where the permitted floor area
- *  lies, is named under it (on the side with room for the word). */
+ *  lies, is named under it (on the side with room for the word). The parts up to FAR come first (the form, the floors received, the
+ *  cut and what not even the maximum volume holds add up to it when the form is short), then the extra the envelope still holds,
+ *  so the mark always divides what reaches FAR from the room left. */
 export function FarMeterView({ meter }: { meter: FarMeter }) {
-  const parts: [BarPart, number][] = [["form", meter.buildable], ["received", meter.received], ["room", meter.extra],
-                                      ["outside", meter.cut], ["beyond", meter.beyond]];
+  const parts: [BarPart, number][] = [["form", meter.buildable], ["received", meter.received], ["outside", meter.cut],
+                                      ["beyond", meter.beyond], ["room", meter.extra]];
   const scale = Math.max(meter.permitted, parts.reduce((sum, [, value]) => sum + value, 0));
   const at = scale > 0 ? (100 * meter.permitted) / scale : 0;
   return (

@@ -56,6 +56,9 @@ test("the FAR meter: the form, its extra, the cut and what not even the maximum 
   const met = developReport(DEVELOPMENT, OPTIONS);                                       // 100 m² short: a module
   expect(met.meter).toMatchObject({ permitted: 7500, buildable: 7400, received: 0, extra: 1100, cut: 0, beyond: 0, short: 0 });
   expect([met.meter!.figures.status, met.meter!.figures.limitedBy]).toEqual(["FAR met", null]);
+  // More than a module short but under half a percent of FAR: it reads 100 %, so FAR is met
+  const nearly = developReport({ ...DEVELOPMENT, floor_area_target: 100000 }, { ...OPTIONS, reached: 99800 }).meter!;
+  expect([nearly.short, nearly.figures.status]).toEqual([0, "FAR met"]);
   expect(met.limit).toBe("FAR");
   const short = developReport({ ...DEVELOPMENT, binding: "coverage", room_floor_area_m2: 0, envelope_cut: { floor_area_m2: 1600, still_short_m2: 500 } },
                               { ...OPTIONS, reached: 5400 });
@@ -93,6 +96,9 @@ test("each site with the block's totals, and what the short sites miss against t
   const moved = developReport({ ...DEVELOPMENT, sites: sites.map((one) => ({ ...one, room_floor_area_m2: one.name === "B" ? 100 : one.room_floor_area_m2 })),
                                 transfer: { short_m2: 1000, received_m2: 600, still_short_m2: 400 } }, OPTIONS).sites!;
   expect(moved.balance).toEqual({ short: 1000, extra: 1000, transferable: 1000, received: 600, permitted: 6000 });   // the extra before the transfer took from it
+  // The meter counts what is still short after the transfer: the form, the floors received and the cut add up to FAR
+  const afterTransfer = developReport({ ...DEVELOPMENT, sites, transfer: { short_m2: 1000, received_m2: 600, still_short_m2: 400 } }, OPTIONS).meter!;
+  expect([afterTransfer.received, afterTransfer.short, plain(afterTransfer.figures.status)]).toEqual([600, 400, "400 m² under FAR"]);
   expect(developReport({ ...DEVELOPMENT, sites: [site("B", 2000, 2000, 700)] }, OPTIONS).sites!.balance).toBeNull();
 });
 
