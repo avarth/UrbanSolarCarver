@@ -37,19 +37,28 @@ export function LimitTag({ limit }: { limit: string }) {
   return <span className="develop-limit-tag"><span className="develop-limit-tag-name">{messages.developLimit}</span> {limit}</span>;
 }
 
-export function FarMeterView({ meter, limit }: { meter: FarMeter; limit: string | null }) {
+/** The buildable floor area against what FAR permits, in words and as a bar; the mark on the bar, where the permitted floor area
+ *  lies, is named under it (on the side with room for the word). */
+export function FarMeterView({ meter }: { meter: FarMeter }) {
   const parts: [BarPart, number][] = [["form", meter.buildable], ["received", meter.received], ["room", meter.extra],
                                       ["outside", meter.cut], ["beyond", meter.beyond]];
   const scale = Math.max(meter.permitted, parts.reduce((sum, [, value]) => sum + value, 0));
+  const at = scale > 0 ? (100 * meter.permitted) / scale : 0;
   return (
     <div className={meter.short > 0 ? "develop-meter develop-meter-short" : "develop-meter"} aria-label={messages.developMeter}>
       <div className="develop-meter-figures">
+        <span className="develop-meter-label">{messages.developMeterLabel}</span>
         <span className="develop-meter-built">{meter.figures.built}</span>
         <span className="develop-meter-of">{meter.figures.of}</span>
-        {meter.figures.shortBy !== null && <span className="develop-meter-short-by">{meter.figures.shortBy}</span>}
-        {limit !== null && <LimitTag limit={limit} />}
+        <span className="develop-meter-status">
+          <span className={meter.short > 0 ? "develop-meter-under" : "develop-meter-met"}>{meter.figures.status}</span>
+          {meter.figures.limitedBy !== null && <span className="develop-meter-limited">{meter.figures.limitedBy}</span>}
+        </span>
       </div>
       <Bar parts={parts} scale={scale} mark={meter.permitted} />
+      <div className="develop-meter-scale">
+        <span className="develop-meter-mark-label" style={at > 50 ? { right: `${100 - at}%` } : { left: `${at}%` }}>{messages.developMeterMark}</span>
+      </div>
     </div>
   );
 }
@@ -88,6 +97,7 @@ export function StepsChart({ steps }: { steps: StepRow[] }) {
   const widest = Math.max(...steps.map((step) => step.footprintM2), 1e-9);
   const cellClass = (step: StepRow, ...more: string[]) =>
     [step.current ? "develop-step-current" : "", ...more].filter((name) => name !== "").join(" ") || undefined;
+  const any = steps.some((step) => step.current);
   const rows: [string, string, (step: StepRow) => string][] = [
     ["floor", messages.developStepRows.floor, (step) => step.buildable],
     ["storeys", messages.developStepRows.storeys, (step) => step.storeys],
@@ -96,8 +106,14 @@ export function StepsChart({ steps }: { steps: StepRow[] }) {
   return (
     <table className="develop-steps-chart" aria-label={messages.developStepsTable}>
       <thead>
+        {any && (
+          <tr className="develop-step-tags">
+            <td className="develop-step-labels" />
+            {steps.map((step) => <td key={step.name} className={cellClass(step)}>{step.current && messages.developStepCurrent}</td>)}
+          </tr>
+        )}
         <tr>
-          <td className="develop-step-labels" />
+          <td className={any ? undefined : "develop-step-labels"} />
           {steps.map((step) => {
             const title = [messages.shapeStepNames[step.index], partTitle("form", step.floorM2),
                            ...(step.shortM2 !== null && step.shortM2 > 0 ? [`${messages.developBalanceRows.short}: ${step.short}`] : [])].join("\n");
@@ -111,6 +127,10 @@ export function StepsChart({ steps }: { steps: StepRow[] }) {
               </th>
             );
           })}
+        </tr>
+        <tr className="develop-step-axis">
+          <td />
+          <td colSpan={steps.length}><span>{messages.developStepAxis[0]}</span><span>{messages.developStepAxis[1]}</span></td>
         </tr>
       </thead>
       <tbody>
@@ -127,11 +147,13 @@ export function StepsChart({ steps }: { steps: StepRow[] }) {
   );
 }
 
-export function StoreyChart({ storeys }: { storeys: StoreyRow[] }) {
+export function StoreyChart({ storeys, figureHead }: { storeys: StoreyRow[]; figureHead: string }) {
   const parts = (row: StoreyRow): [BarPart, number][] =>
     [["form", row.floorM2], ["received", row.receivedM2], ["room", row.extraM2], ["outside", row.cutM2]];
   const scale = Math.max(...storeys.map((row) => parts(row).reduce((sum, [, value]) => sum + value, 0)), 1);
   return (
+    <>
+    <div className="develop-storey-head" aria-hidden="true"><span>{messages.developStoreyHead}</span><span>{figureHead}</span></div>
     <ol className="develop-storey-chart" aria-label={messages.developStoreysTitle}>
       {[...storeys].reverse().map((row) => (
         <li key={row.label} className="develop-chart-row" title={`${row.label}, ${row.bottom} m`}>
@@ -141,5 +163,6 @@ export function StoreyChart({ storeys }: { storeys: StoreyRow[] }) {
         </li>
       ))}
     </ol>
+    </>
   );
 }

@@ -96,8 +96,14 @@
 .develop-meter-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
 .develop-meter-built { font-size: 15px; font-weight: 600; }
 .develop-meter-of { font-size: var(--text-secondary); color: var(--colour-muted); }
-.develop-meter-short-by { margin-left: auto; font-size: var(--text-secondary); font-weight: 600; color: var(--colour-error); }
-.develop-meter-short-by + .develop-limit-tag { margin-left: 0; }
+.develop-meter-label { font-size: var(--text-secondary); color: var(--colour-muted); }
+.develop-meter-status { margin-left: auto; text-align: right; font-size: var(--text-secondary); }
+.develop-meter-met { font-weight: 600; color: var(--colour-ready); }
+.develop-meter-under { font-weight: 600; color: var(--colour-error); }
+.develop-meter-limited { display: block; font-size: 11px; color: var(--colour-muted); }
+/* Under the bar, the name of its mark at the mark */
+.develop-meter-scale { position: relative; height: 15px; font-size: 11px; color: var(--colour-muted); }
+.develop-meter-mark-label { position: absolute; top: 3px; white-space: nowrap; }
 .develop-limit-tag { margin-left: auto; padding: 0 6px; border: 1px solid var(--colour-line); border-radius: 9px; font-size: 11px; line-height: 16px; }
 .develop-limit-tag-name { color: var(--colour-muted); }
 /* Rows of a label, a bar and a figure: the balance of the sites, the storeys */
@@ -126,4 +132,11 @@
   background-size: 100% calc(100% / var(--storeys, 1)), 100% 100%; background-repeat: repeat-y, no-repeat; }
 .develop-step-current { background: var(--colour-accent-soft); }
 .develop-steps-chart td.develop-step-least { color: var(--colour-ready); font-weight: 600; }
+.develop-step-tags td { padding: 2px 1px 0; font-size: 10px; color: var(--colour-accent); }
+.develop-step-axis td { padding: 1px 3px 3px; text-align: left; font-size: 11px; color: var(--colour-muted); }
+.develop-step-axis td span:last-child { float: right; }
+/* The storeys: what the columns are */
+.develop-storey-head { display: flex; justify-content: space-between; margin-top: var(--space-unit); font-size: 11px; color: var(--colour-muted); }
 .develop-slow { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); color: var(--colour-out-of-date); }
+/* Above the button while the massing shown no longer matches the settings */
+.develop-rebuild { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); font-weight: 600; color: var(--colour-out-of-date); }

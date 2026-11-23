@@ -190,9 +190,10 @@ export interface FarMeter {
   beyond: number;
   /** What the form misses beyond a module; 0 when FAR is met. */
   short: number;
-  /** The buildable floor area ("77 %", "FAR 2.65", "18 482"), against what ("of FAR", "of 3.42", "of 23 843 m²"), and what is
-   *  missing ("22 % short", "0.77 short", "5 278 m² short"; null when FAR is met). */
-  figures: { built: string; of: string; shortBy: string | null };
+  /** The buildable floor area ("77 %", "FAR 2.65", "18 482"), against what ("of permitted", "of 3.42 permitted", "of 23 843 m²
+   *  permitted"), whether FAR is met or by how much the form is under it ("FAR met", "0.77 under FAR"), and while it is under, the
+   *  limit that keeps it there ("limited by coverage"; null when FAR is met or no limit binds). */
+  figures: { built: string; of: string; status: string; limitedBy: string | null };
 }
 
 /** With rules per site: what the short sites miss, the extra of the others, what a transfer moved (null without one), all in m2, and
@@ -234,8 +235,10 @@ export function floorAreaUnit(unit: DevelopUnit, permitted: number | null, plot:
   const used: DevelopUnit = unit === "share" && permitted !== null && permitted > 0 ? "share" : unit === "far" && plot !== null && plot > 0 ? "far" : "m2";
   // A floor area under half a percent of FAR reads "<1 %", not "0 %"
   const share = (value: number) => (value > 0 && 100 * value / permitted! < 0.5 ? "<1 %" : `${formatNumber(100 * value / permitted!)} %`);
+  // A floor area under half a hundredth of the plot reads "<0.01", not "0"
+  const far = (value: number) => (value > 0 && value / plot! < 0.005 ? "<0.01" : ratio(value / plot!));
   const inUnit = (value: number, shown: DevelopUnit) =>
-    shown === "share" ? share(value) : shown === "far" ? ratio(value / plot!) : formatNumber(value);
+    shown === "share" ? share(value) : shown === "far" ? far(value) : formatNumber(value);
   return {
     used,
     text: (value: number) => (marked && used !== unit ? formatNumber(value, messages.units.squareMetres) : inUnit(value, used)),
@@ -269,8 +272,9 @@ export function developReport(development: Development, options: DevelopFiguresO
       built: fmt.used === "far" ? messages.developMeterBuiltFar(fmt.text(options.reached)) : fmt.text(options.reached),
       of: fmt.used === "share" ? messages.developMeterOf.share : fmt.used === "far" ? messages.developMeterOf.far(ratio(target / plot!))
         : messages.developMeterOf.m2(formatNumber(target, messages.units.squareMetres)),
-      shortBy: !short ? null
-        : messages.developShortBy(fmt.used === "m2" ? formatNumber(missing, messages.units.squareMetres) : fmt.text(missing)),
+      status: !short ? messages.developFarMet
+        : messages.developUnderFar(fmt.used === "m2" ? formatNumber(missing, messages.units.squareMetres) : fmt.text(missing)),
+      limitedBy: !short || binding === null ? null : messages.developLimitedBy(messages.developLimitPhrases[binding]),
     },
   };
 

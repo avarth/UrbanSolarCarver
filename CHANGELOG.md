@@ -40,7 +40,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   move; the five steps from vertical to spread development are drawn as blocks with the same rules, with their floor area,
   storeys and coverage; the storeys as a section. Floor areas
   read as a share of what FAR permits by default, or as FAR or m² (a switch kept per browser). The massing build shows its
-  progress, and a build longer than 30 s is noted by the button.
+  progress, and a build longer than 30 s is noted by the button, as is a massing the settings have changed since.
 - **Transfer between sites**: with rules per site, a choice in the massing step moves what the sites short of FAR miss onto the
   extra of the sites that receive (all by default), drawn in orange (`received.obj`).
 

@@ -73,12 +73,22 @@ test("floor areas read as a share of what FAR permits until FAR or m² is chosen
     .toEqual([["% of FAR", "true"], ["FAR", "false"], ["m²", "false"]]);
   await act(async () => unitButtons()[1].click());
   expect(tableRows().map((row) => row[1])).toEqual(["2.2", "3", "2.2", "2.2", "0"]);
-  expect(panel().querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("FAR 2.2of 2.2Limit FAR");
+  expect(panel().querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("BuildableFAR 2.2of 2.2 permittedFAR met");
   await act(async () => unitButtons()[2].click());
   expect(tableRows().map((row) => row[1])).toEqual(["880", "1 200", "880", "880", "0"]);
-  expect(panel().querySelector(".develop-results-table thead th:nth-child(2)")!.textContent).toBe("Floorm²");
+  expect(panel().querySelector(".develop-results-table thead th:nth-child(2)")!.textContent).toBe("GFAm²");
   expect(window.localStorage.getItem("usc.develop.unit")).toBe("m2");
   expect(service.savedValues.some((values) => "unit" in values)).toBe(false);             // not a setting of the project
+});
+
+test("while the massing shown no longer matches the settings, a line above the button says to build it again", async () => {
+  await openDevelop({ ...BUILT, massing: "out_of_date" });
+  expect(container().querySelector(".develop-rebuild")!.textContent).toBe("Settings changed since this massing was built: build it again to update it.");
+});
+
+test("a current massing has no such line", async () => {
+  await openDevelop();
+  expect(container().querySelector(".develop-rebuild")).toBeNull();
 });
 
 const tableRows = () => [...panel().querySelectorAll(".develop-results-table tbody tr")].map((row) =>
@@ -88,11 +98,12 @@ test("a built massing shows a status line, one table of its figures, its storeys
   await openDevelop();
   expect(panel().querySelector("details.develop-floors")!.hasAttribute("open")).toBe(false);     // built: the floors fold away
   const meter = panel().querySelector(".develop-meter")!;                 // the floor area against FAR, drawn
-  expect(meter.querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("100 %of FARLimit FAR");
-  expect(meter.querySelector(".develop-meter-short-by")).toBeNull();
+  expect(meter.querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("Buildable100 %of permittedFAR met");
+  expect(meter.querySelector(".develop-meter-under")).toBeNull();
+  expect(meter.querySelector(".develop-meter-mark-label")!.textContent).toBe("Permitted");      // the mark on the bar, named
   expect([...meter.querySelectorAll(".develop-bar-part")].map((part) => part.className)).toEqual(["develop-bar-part develop-bar-form"]);
   expect([...panel().querySelectorAll(".develop-results-table thead th")].map((cell) => cell.textContent))
-    .toEqual(["", "Floor% of FAR", "Footprintm²% of plot", "Storeys", "Heightm"]);     // the unit under each name
+    .toEqual(["", "GFA% of FAR", "Footprintm²% of plot", "Storeys", "Heightm"]);     // the unit under each name
   expect(tableRows()).toEqual([
     ["Permitted", "100 %", "30075 %", "–", "–"],
     ["Envelope alone", "136 %", "600", "3", "–"],
@@ -104,6 +115,7 @@ test("a built massing shows a status line, one table of its figures, its storeys
     .toBe("1 200 m², FAR 3, 136 % of FAR");
   const storeys = panel().querySelector<HTMLDetailsElement>("details.develop-storeys")!;
   expect(storeys.open).toBe(true);                                        // a section of the storeys, the top first
+  expect(storeys.querySelector(".develop-storey-head")!.textContent).toBe("StoreyGFA, % of FAR");
   expect([...storeys.querySelectorAll(".develop-chart-row")].map((row) =>
     [row.querySelector(".develop-chart-label")!.textContent, row.querySelector(".develop-chart-figure")!.textContent])).toEqual([["2", "43 %"], ["1", "57 %"]]);
   expect([...panel().querySelectorAll(".download-list button")].map((button) => button.textContent)).toEqual(["Building massing (PLY)", "Building massing data (JSON)"]);
@@ -238,10 +250,12 @@ test("the five steps from vertical to spread are drawn as blocks with the same r
                       step(1, 840, 40, 400, 2)] } };
   });
   const fold = panel().querySelector<HTMLDetailsElement>("details.develop-steps")!;
-  expect(fold.querySelector("summary")!.textContent).toBe("Vertical vs spread development");
+  expect(fold.querySelector("summary")!.textContent).toBe("Vertical vs spread: five options");
+  expect([...fold.querySelectorAll(".develop-step-tags td")].map((cell) => cell.textContent)).toEqual(["", "", "", "current", "", ""]);
+  expect(fold.querySelector(".develop-step-axis")!.textContent).toBe("VerticalSpread");
   const chart = fold.querySelector("table.develop-steps-chart")!;
   const row = (key: string) => [...chart.querySelectorAll(`.develop-step-${key} td`)].map((cell) => cell.textContent);
-  expect([...chart.querySelectorAll("tbody th")].map((cell) => cell.textContent)).toEqual(["Floor", "Storeys", "Coverage"]);
+  expect([...chart.querySelectorAll("tbody th")].map((cell) => cell.textContent)).toEqual(["GFA", "Storeys", "Coverage"]);
   expect(row("floor")).toEqual(["80 %", "86 %", "91 %", "98 %", "95 %"]);
   expect(row("storeys")).toEqual(["4", "4", "3", "3", "2"]);
   expect(row("footprint")).toEqual(["50 %", "60 %", "75 %", "90 %", "100 %"]);                // of the 400 m² plot
@@ -288,7 +302,7 @@ test("the plot area is the maximum volume's footprint, or another value typed af
   await openStep("Rules");
   const switchButtons = () => [...panel().querySelectorAll<HTMLButtonElement>('[data-setting="plot_area"] .setting-segmented button')];
   expect(switchButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")]))
-    .toEqual([["Max volume footprint", "true"], ["Another value", "false"]]);
+    .toEqual([["Max volume footprint", "true"], ["Custom site area", "false"]]);
   expect(text()).toContain("600 m², the maximum volume's footprint.");
   await act(async () => switchButtons()[1].click());
   await waitForTheSave();
@@ -326,8 +340,8 @@ test("FAR beyond the envelope: the status says how much is short, the table give
   });
   const meter = panel().querySelector(".develop-meter")!;
   expect(meter.classList.contains("develop-meter-short")).toBe(true);
-  expect(meter.querySelector(".develop-meter-short-by")!.textContent!.replace(/\s/g, " ")).toBe("51 % short");
-  expect(meter.querySelector(".develop-limit-tag")!.textContent).toBe("Limit envelope");
+  expect(meter.querySelector(".develop-meter-under")!.textContent!.replace(/\s/g, " ")).toBe("51 % under FAR");
+  expect(meter.querySelector(".develop-meter-limited")!.textContent).toBe("limited by the envelope");
   expect([...meter.querySelectorAll(".develop-bar-part")].map((part) => part.className.replace("develop-bar-part develop-bar-", "")))
     .toEqual(["form", "room", "outside"]);
   expect(tableRows().slice(4)).toEqual([["Extra", "18 %", "", "", ""], ["Cut", "51 %", "", "", ""]]);

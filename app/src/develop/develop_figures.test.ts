@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { developReport, type Development, type DevelopReport } from "./develop_figures";
+import { developReport, floorAreaUnit, type Development, type DevelopReport } from "./develop_figures";
 
 const DEVELOPMENT: Development = {
   plot_area: 3000, max_volume_footprint_m2: 2800, floor_area_target: 7500, footprint_cap: 1800, capacity_m2: 10900,
@@ -33,10 +33,13 @@ test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; 
   const noFar = developReport({ ...DEVELOPMENT, floor_area_target: null }, { ...OPTIONS, unit: "share" });
   expect([noFar.unit, noFar.units]).toEqual(["m2", ["far", "m2"]]);
   const short = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "share" }).meter!.figures;
-  expect(short).toEqual({ built: "72 %", of: "of FAR", shortBy: "28 % short" });
+  expect(short).toEqual({ built: "72 %", of: "of permitted", status: "28 % under FAR", limitedBy: "limited by FAR" });
   const inM2 = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400 }).meter!.figures;
-  expect([inM2.built, plain(inM2.of), plain(inM2.shortBy!)].map(plain)).toEqual(["5 400", "of 7 500 m²", "2 100 m² short"]);
-  expect(developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures).toEqual({ built: "FAR 1.8", of: "of 2.5", shortBy: "0.7 short" });
+  expect([inM2.built, inM2.of, inM2.status].map(plain)).toEqual(["5 400", "of 7 500 m² permitted", "2 100 m² under FAR"]);
+  expect(developReport({ ...DEVELOPMENT, binding: "coverage" }, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures)
+    .toEqual({ built: "FAR 1.8", of: "of 2.5 permitted", status: "0.7 under FAR", limitedBy: "limited by coverage" });
+  // Short by more than a module but less than half a hundredth of the plot: "<0.01", not "0"
+  expect(floorAreaUnit("far", 7500, 3000).text(12)).toBe("<0.01");
 });
 
 test("without rules the envelope is one row, with no extra and no share of the plot", () => {
@@ -52,7 +55,7 @@ test("without rules the envelope is one row, with no extra and no share of the p
 test("the FAR meter: the form, its extra, the cut and what not even the maximum volume holds against FAR; short beyond one module", () => {
   const met = developReport(DEVELOPMENT, OPTIONS);                                       // 100 m² short: a module
   expect(met.meter).toMatchObject({ permitted: 7500, buildable: 7400, received: 0, extra: 1100, cut: 0, beyond: 0, short: 0 });
-  expect(met.meter!.figures.shortBy).toBeNull();
+  expect([met.meter!.figures.status, met.meter!.figures.limitedBy]).toEqual(["FAR met", null]);
   expect(met.limit).toBe("FAR");
   const short = developReport({ ...DEVELOPMENT, binding: "coverage", room_floor_area_m2: 0, envelope_cut: { floor_area_m2: 1600, still_short_m2: 500 } },
                               { ...OPTIONS, reached: 5400 });

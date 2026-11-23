@@ -66,9 +66,13 @@ export interface DevelopViewProps {
   terrain: boolean;
 }
 
-/** A column's name and, under it, its unit a line each. */
+/** A column's name and, under it, its unit a line each; GFA says what it stands for in its tooltip. */
 function ColumnHeader({ name, units }: { name: string; units: string[] }) {
-  return <th scope="col">{name}{units.map((unit) => <span key={unit} className="develop-th-unit">{unit}</span>)}</th>;
+  return (
+    <th scope="col" title={name === "GFA" ? messages.grossFloorArea : undefined}>
+      {name}{units.map((unit) => <span key={unit} className="develop-th-unit">{unit}</span>)}
+    </th>
+  );
 }
 
 export function DevelopView(props: DevelopViewProps) {
@@ -169,14 +173,15 @@ export function DevelopView(props: DevelopViewProps) {
                       ))}
                     </div>
                   )}
-                  {report.meter !== null ? <FarMeterView meter={report.meter} limit={report.limit} />
+                  {report.meter !== null ? <FarMeterView meter={report.meter} />
                     : report.limit !== null && <div className="develop-meter"><LimitTag limit={report.limit} /></div>}
                   <div className="develop-table-scroll"><table className="develop-results-table" aria-label={messages.developResultsTable}>
                     <thead>
                       <tr>
-                        {messages.developTable.headers.map(([name, columnUnits], index) => (
-                          <ColumnHeader key={index} name={name} units={index === 1 ? [messages.developUnits[report.unit]] : columnUnits} />
-                        ))}
+                        {messages.developTable.headers.map(([name, columnUnits], index) => {
+                          const [shownName, shownUnits] = index === 1 ? messages.developTable.floorHeader[report.unit] : [name, columnUnits];
+                          return <ColumnHeader key={index} name={shownName} units={shownUnits} />;
+                        })}
                       </tr>
                     </thead>
                     <tbody>
@@ -235,7 +240,7 @@ export function DevelopView(props: DevelopViewProps) {
                   {report.storeys !== null && (
                     <details className="develop-fold develop-storeys" open>
                       <summary>{messages.developStoreysTitle}</summary>
-                      <StoreyChart storeys={report.storeys.rows} />
+                      <StoreyChart storeys={report.storeys.rows} figureHead={messages.developFloorHead[report.unit]} />
                     </details>
                   )}
                   {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
@@ -260,6 +265,9 @@ export function DevelopView(props: DevelopViewProps) {
       <StepAccordion steps={steps} openStep={openStep} onOpenStep={setOpenStep}
                      pinnedAction={<>
                        {props.disabledReason !== null && <p className="step-reason">{props.disabledReason}</p>}
+                       {props.disabledReason === null && platesFile !== null && props.outOfDate && (
+                         <p className="develop-rebuild" role="status">{messages.developRebuild}</p>
+                       )}
                        {buildSeconds !== null && buildSeconds > SLOW_BUILD_SECONDS && (
                          <p className="develop-slow">{messages.developSlowBuild(secondsText(buildSeconds))}</p>
                        )}
