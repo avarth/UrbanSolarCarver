@@ -343,7 +343,7 @@ test("FAR beyond the envelope: the status says how much is short, the table give
   expect(meter.querySelector(".develop-meter-under")!.textContent!.replace(/\s/g, " ")).toBe("51 % under FAR");
   expect(meter.querySelector(".develop-meter-limited")!.textContent).toBe("limited by the envelope");
   expect([...meter.querySelectorAll(".develop-bar-part")].map((part) => part.className.replace("develop-bar-part develop-bar-", "")))
-    .toEqual(["form", "room", "outside"]);
+    .toEqual(["form", "outside", "room"]);                                  // up to FAR first, then the room left
   expect(tableRows().slice(4)).toEqual([["Extra", "18 %", "", "", ""], ["Cut", "51 %", "", "", ""]]);
   expect(panel().querySelectorAll(".develop-results-table .develop-key-swatch")).toHaveLength(3);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(expect.arrayContaining(["massing_outside", "massing_room"]));
