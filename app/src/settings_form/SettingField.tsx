@@ -16,7 +16,6 @@ import { AnalysisPeriod, type AnalysisPeriodField } from "./widgets/AnalysisPeri
 import { BalanceTemperatureSlider } from "./widgets/BalanceTemperatureSlider";
 import { MeshFormat } from "./widgets/MeshFormat";
 import { NumberInput, type ControlProps, type NumberRange } from "./widgets/NumberInput";
-import { ShapeSteps } from "./widgets/ShapeSteps";
 import { RangeSlider, spokenValue, type AutomaticValue } from "./widgets/RangeSlider";
 import { SunStepsPerHour } from "./widgets/SunStepsPerHour";
 import { ThresholdRule, type ThresholdSpec } from "./widgets/ThresholdRule";
@@ -205,7 +204,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
   const changeTo = (value: unknown) => onChange({ [view.name]: fromDisplayValue(view.name, value, voxelSize) });
   // Controls made of several inputs are labelled as a group; the others are the target of their label.
   const isGroupOfInputs = view.widget === "analysis_period" || view.widget === "tilted_plane_angles" || view.widget === "mesh_format"
-    || view.widget === "balance_temperature" || view.widget === "shape_steps" || view.widget === "plot_area";
+    || view.widget === "balance_temperature" || view.widget === "plot_area";
   // Without harm counted the balance strip has one handle, the temperature below which sun counts, and is named and explained as that.
   const harmCounted = shownValue(form, "include_harm") === true;
   const isOneEndOfBalance = view.widget === "balance_temperature" && !harmCounted;
@@ -234,9 +233,6 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       break;
     case "mesh_format":
       controlElement = <MeshFormat {...control} value={shown as string | null} onFormat={changeTo} />;
-      break;
-    case "shape_steps":
-      controlElement = <ShapeSteps {...control} value={typeof shown === "number" ? shown : null} ends={view.sliderEnds} onValue={changeTo} />;
       break;
     case "plot_area": {
       // Develop's plot area: the maximum volume's footprint (no value) or another value, typed; switching to typing starts from

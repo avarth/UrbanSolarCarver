@@ -21,20 +21,20 @@ test("one table: what the rules permit, the envelope alone and within the rules 
   // Without a FAR there is no meter, so the extra within coverage is a row of the table
   expect(rowsOf(developReport({ ...DEVELOPMENT, floor_area_target: null }, OPTIONS)).at(-1)).toEqual(["room", "Extra", "1 100", "", "", ""]);
   const report = developReport(DEVELOPMENT, OPTIONS);
-  expect(report.rows[3].footprintShare).toBe("50 %");
+  expect(report.rows[3].footprintShare).toBe("50 %");
   expect(plain(report.rows[2].floorTitle!)).toBe("8 500 m², FAR 2.83, 113 % of FAR");            // every unit in the tooltip
 });
 
 test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; m² when the unit has nothing to read against", () => {
   const inUnit = (unit: "share" | "far" | "m2") => developReport(DEVELOPMENT, { ...OPTIONS, unit });
-  expect(inUnit("share").rows.map((row) => row.floorArea)).toEqual(["100 %", "145 %", "113 %", "99 %"]);
+  expect(inUnit("share").rows.map((row) => row.floorArea)).toEqual(["100 %", "145 %", "113 %", "99 %"]);
   expect(inUnit("far").rows.map((row) => row.floorArea)).toEqual(["2.5", "3.63", "2.83", "2.47"]);
-  expect(floorAreaUnit("share", 7500, 3000).text(30)).toBe("<1 %");
+  expect(floorAreaUnit("share", 7500, 3000).text(30)).toBe("<1 %");
   expect([inUnit("share").unit, inUnit("share").units]).toEqual(["share", ["share", "far", "m2"]]);
   const noFar = developReport({ ...DEVELOPMENT, floor_area_target: null }, { ...OPTIONS, unit: "share" });
   expect([noFar.unit, noFar.units]).toEqual(["m2", ["far", "m2"]]);
   const short = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "share" }).meter!.figures;
-  expect(short).toEqual({ built: "72 %", of: "of permitted", status: "Limited by FAR" });
+  expect(short).toEqual({ built: "72 %", of: "of permitted", status: "Limited by FAR" });
   const inM2 = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400 }).meter!.figures;
   expect([inM2.built, inM2.of].map(plain)).toEqual(["5 400", "of 7 500 m² permitted"]);
   expect(developReport({ ...DEVELOPMENT, binding: "coverage" }, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures)

@@ -52,6 +52,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Interface words**: one name per thing: maximum volume (not max volume), cutoff (not threshold or cut), carved voxels, flip
   (not turn), massing (not building massing), the five steps Most vertical, Vertical, Between, Spread, Most spread; a label
   inside a sentence keeps its acronyms ("floor area ratio (FAR)", was "(far)").
+- **Sites table in a narrow panel**: each site's FAR (or permitted m²) under its name instead of a column of its own; a share
+  keeps its % sign on the same line (no-break space). The unused silhouette widget of vertical vs spread is removed.
 - **Vertical vs spread picked in Massing**: the five options are the picker; a click builds that option, and the massing
   reuses the other four from the build before (Allatini 1.7 s instead of 4.2 s; `development.compared_key`). Rules hold
   only the regulations; Keep moved to Massing.

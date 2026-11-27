@@ -821,7 +821,7 @@ export const messages = {
     floorHeader: { share: ["GFA", ["as % of FAR"]], far: ["FAR", []], m2: ["GFA", ["m²"]] } as Record<string, [string, string[]]>,
     rules: "Permitted", envelope: "Envelope alone", envelopeOnly: "Envelope", within: "Envelope + rules", form: "Buildable form",
     room: "Extra", received: "Received", outside: "Cut", beyond: "Beyond maximum volume",
-    plotShare: (share: string) => `${share} %`,
+    plotShare: (share: string) => `${share} %`,
     farShare: (far: string) => `FAR ${far}`,
   },
   developResultsTable: "Floor area, footprint, storeys and height",
