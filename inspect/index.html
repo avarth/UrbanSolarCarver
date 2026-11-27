@@ -289,6 +289,8 @@
       
         
       
+        
+      
     
     
     
@@ -407,6 +409,34 @@
     
   
     Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/preparing-geometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Geometry
   
 
     
@@ -649,6 +679,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#surfaces-facing-into-the-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Surfaces facing into the context
+      
+    </span>
+  </a>
   
 </li>
       
@@ -1499,6 +1540,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#surfaces-facing-into-the-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Surfaces facing into the context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-the-service-keeps-things" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1577,7 +1629,7 @@
 <li><strong>Flip mode</strong> (a toggle on the selected row): a click on a surface turns it, and a second click turns it back.</li>
 <li><strong>Flip all</strong> turns every surface of the file, for a whole export that came out the wrong way round.</li>
 </ul>
-<p>Turns are <strong>staged</strong>. The view shows them at once and the row says, for example, "3 surfaces turned, not saved". Nothing is written until you press <strong>Save</strong>, so the criteria go out of date once, not at every click. <strong>Discard</strong> drops the staged turns.</p>
+<p>Turns are <strong>staged</strong>. The view shows them at once and the row says, for example, "3 surfaces flipped, not saved". Nothing is written until you press <strong>Save</strong>, so the criteria go out of date once, not at every click. <strong>Discard</strong> drops the staged turns.</p>
 <h3 id="save">Save<a class="headerlink" href="#save" title="Permanent link">&para;</a></h3>
 <p><strong>Save</strong> writes the file once, in its own format:</p>
 <table>
@@ -1618,11 +1670,34 @@
 <p>Before the first save of a file, the file as it was is kept in the project folder, in <code>inputs/originals/test_surfaces/</code>. <strong>Restore original</strong> puts it back byte for byte, with the same effects as a save, and removes the kept copy. The button shows on the selected row while an original is kept.</p>
 <p>The kept original is dropped when you upload a file with the same name, when you remove the file in the app, and when you replace the file by hand in the project folder. After that the stored file is the only version, and Restore original is not offered.</p>
 <h3 id="leaving-inspect-with-turns-not-saved">Leaving Inspect with turns not saved<a class="headerlink" href="#leaving-inspect-with-turns-not-saved" title="Permanent link">&para;</a></h3>
-<p>Switching to Carve or Simulate, closing the project, or choosing <strong>Rename</strong> or <strong>Reset to the example</strong> in the project menu (both open the project afresh) while a file has staged turns, or while a save or restore is under way, asks <strong>Save the turned surfaces before leaving Inspect?</strong> with three answers: <strong>Save</strong> (writes every file with turns, then leaves), <strong>Discard</strong> (drops them and leaves) and <strong>Stay</strong>. While a save is under way the dialog says <strong>A save is under way.</strong>, and <strong>A restore is under way.</strong> while only a restore is; Save and Discard wait for it, and when it is written with nothing left to save the dialog leaves by itself. If a save is refused, the one under way included, for example because a run is going or the file changed in the project folder, the dialog stays open with the reason, so a failed save is never left unseen in another workspace.</p>
+<p>Switching to Carve or Simulate, closing the project, or choosing <strong>Rename</strong> or <strong>Reset to the example</strong> in the project menu (both open the project afresh) while a file has staged turns, or while a save or restore is under way, asks <strong>Save the flipped surfaces before leaving Inspect?</strong> with three answers: <strong>Save</strong> (writes every file with turns, then leaves), <strong>Discard</strong> (drops them and leaves) and <strong>Stay</strong>. While a save is under way the dialog says <strong>A save is under way.</strong>, and <strong>A restore is under way.</strong> while only a restore is; Save and Discard wait for it, and when it is written with nothing left to save the dialog leaves by itself. If a save is refused, the one under way included, for example because a run is going or the file changed in the project folder, the dialog stays open with the reason, so a failed save is never left unseen in another workspace.</p>
 <p>A save or restore of a test surface file goes ahead when another stored file cannot be read, for example a context file still being copied or broken; only trouble with the file being saved refuses it.</p>
 <p>If a file changed while turns were staged on it (a new version uploaded, or replaced in the project folder), the staged turns are dropped and the panel says <strong>The file changed, so its turns not saved were dropped.</strong> The surfaces of the new version are numbered anew, so the old turns would not mean the same surfaces.</p>
+<h2 id="surfaces-facing-into-the-context">Surfaces facing into the context<a class="headerlink" href="#surfaces-facing-into-the-context" title="Permanent link">&para;</a></h2>
+<p>A test surface that faces into the context gives a run no error, but its points are always shaded (the context blocks every ray
+that meets it), so the criterion barely protects them. A whole export can come out that way. In the summary of a selected test
+surface file, <strong>Find surfaces facing into the context</strong> looks for them. Nothing is checked until you press it; while it runs the
+row says <strong>Checking…</strong>.</p>
+<p>For each triangle, the point 5 cm in front of it (along its normal) and the point 5 cm behind it are tested against the context.
+A triangle faces into the context when its front point is inside it and its back point is not. A surface is found when such
+triangles hold more than half of its area. So the check finds surfaces lying on the context, within 5 cm of it. Not found, since
+they may be meant that way or flipping would not help:</p>
+<ul>
+<li>a surface with both points inside the context, or both outside;</li>
+<li>a surface facing up, such as ground under a building: turned over it would face down;</li>
+<li>a surface facing the maximum volume. The maximum volume is what a run carves, not an obstruction: a window facing it is the
+  usual case, and the run cuts the volume away for it.</li>
+</ul>
+<p>The direction the context's faces point is not trusted: a point counts as inside it whichever way its faces point. The inside
+test is the engine's winding number test (<code>solar_check.points_inside</code>).</p>
+<p>The row then says, for example, "6 of 43 surfaces face into the context: their points are always shaded, so a run cannot trust
+them.", "No surface faces into the context." or "There is no context to face into.", and the view draws the surfaces found in
+the error colour. <strong>Flip these</strong> stages them as flips, added to the flips staged already; Save or Discard as for any
+turn. A surface staged to turn is no longer drawn in the error colour, and once all are staged the row says so. A set picked on
+the context or drawn on the ground gets the sentence but no button, since it cannot be flipped. The result is about the file as
+stored: it goes when Inspect reads the files again (after a save, a restore, or a file changed), and the button comes back.</p>
 <h2 id="where-the-service-keeps-things">Where the service keeps things<a class="headerlink" href="#where-the-service-keeps-things" title="Permanent link">&para;</a></h2>
-<p>The service computes all of this in <code>local_web_service/inspection.py</code>, with trimesh, from the stored files as the engine's loader returns them, so the view and a flip use the triangles the engine uses. No engine function is involved. Routes (all under <code>/api</code>):</p>
+<p>The service computes all of this in <code>local_web_service/inspection.py</code>, with trimesh, from the stored files as the engine's loader returns them, so the view and a flip use the triangles the engine uses. Flips use no engine function; the check for surfaces facing into the context (<code>local_web_service/facing_into_mass.py</code>) uses the engine's <code>solar_check.points_inside</code>. Routes (all under <code>/api</code>):</p>
 <table>
 <thead>
 <tr>
@@ -1640,6 +1715,10 @@
 <td>The triangles of a test surface file with a surface number per triangle, as one binary (layout in <code>inspection.inspection_geometry</code>)</td>
 </tr>
 <tr>
+<td><code>GET /projects/{name}/inspect/test_surfaces/{file}/facing-into-mass</code></td>
+<td>The surfaces of the file that face into the context (<code>surfaces</code>, their <code>area_m2</code>, <code>masses</code>: <code>["context"]</code>, or empty without a context, the file's <code>version</code>), worked out only when asked and kept until the file or the context file changes; allowed while a run is going</td>
+</tr>
+<tr>
 <td><code>POST /projects/{name}/inspect/test_surfaces/{file}/turn</code></td>
 <td>Turn the surfaces named in <code>surfaces</code> of the file of <code>version</code> and save the file; 409 while a run of the project is active, or with <code>stored_file_changed: true</code> when the file stored now is not that version; 422 for a file closed as a whole, a set picked on the context or drawn on the ground (<code>made_in_app</code> in the summary), one that cannot be read, a surface that does not exist, or a file changed in the folder that cannot be read; 500 when the written file does not read as turned</td>
 </tr>
@@ -1651,7 +1730,7 @@
 </table>
 <p>Each file of the summary has a <code>version</code>, the sha256 of its bytes. A turn or a restore names it, and both first build the files changed in the project folder into the project. The service keeps the summary of each file it read, and for a test surface file its triangles and their surfaces, up to 32 files and 5 million kept triangles, the least recently used leaving first.</p>
 <h2 id="not-in-inspect">Not in Inspect<a class="headerlink" href="#not-in-inspect" title="Permanent link">&para;</a></h2>
-<p>Inspect does not change axes (Y-up), coordinates in the millions, open volumes or heavy files, and it does not flag surfaces that probably face the wrong way. It does not inspect the envelope, the massing or the joined files. Further checks (a Y-up guess, the estimated voxel grid before a run) are planned separately.</p>
+<p>Inspect does not change axes, units, mirroring, heights or coordinates: those are fixed in the modelling program (<a href="../getting-started/preparing-geometry/">Preparing geometry</a>). Besides the summary and the surfaces a run leaves out, it checks one thing, and only when you ask: test surfaces facing into the context, which a run cannot trust and which a flip fixes. Overlapping bodies, surfaces inside a mass and the columns the context takes are valid modelling choices and are not checked. It does not inspect the envelope, the massing or the joined files.</p>
 
 
 

@@ -289,6 +289,8 @@
       
         
       
+        
+      
     
     
     
@@ -407,6 +409,34 @@
     
   
     Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/preparing-geometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Geometry
   
 
     
@@ -647,6 +677,56 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#trimming-to-far-and-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trimming to FAR and coverage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Trimming to FAR and coverage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rules-per-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules per site
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#transfer-between-sites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transfer between sites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#room-left-and-floors-cut-by-the-envelope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Room left and floors cut by the envelope
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1344,6 +1424,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#trimming-to-far-and-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trimming to FAR and coverage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Trimming to FAR and coverage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rules-per-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules per site
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#transfer-between-sites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transfer between sites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#room-left-and-floors-cut-by-the-envelope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Room left and floors cut by the envelope
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outputs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1519,21 +1649,153 @@ simulation input (one closed prism per floor and plate).</p>
 <tr>
 <td><code>plate_tolerance</code></td>
 <td>0.2</td>
-<td>Largest share of a module's volume on a floor outside the carved envelope; "Part of a module allowed outside the envelope" in the browser UI</td>
+<td>Largest share of a module's volume on a floor outside the carved envelope; "Module share allowed outside the envelope" in the browser UI</td>
 </tr>
 <tr>
 <td><code>plate_stacking</code></td>
 <td>supported</td>
 <td><code>supported</code>: build a module only on a built module; <code>free</code>: each floor on its own</td>
 </tr>
+<tr>
+<td><code>floor_area_ratio</code></td>
+<td>empty</td>
+<td>Floor area / plot area the massing is trimmed to; empty: no limit</td>
+</tr>
+<tr>
+<td><code>site_coverage</code></td>
+<td>empty</td>
+<td>Largest share (0 to 1) of the plot the footprint may cover; empty: no limit</td>
+</tr>
+<tr>
+<td><code>height_limit</code></td>
+<td>empty</td>
+<td>No floor's top above this height over the maximum volume's lowest point (m)</td>
+</tr>
+<tr>
+<td><code>plot_area</code></td>
+<td>empty</td>
+<td>The plot's area (m²) the floor area ratio and the coverage are read against; empty: the maximum volume's footprint</td>
+</tr>
+<tr>
+<td><code>rules_per_site</code></td>
+<td>false</td>
+<td>With drawn sites, each site is trimmed to its own rules on its own area; false: the sites are one plot</td>
+</tr>
+<tr>
+<td><code>site_rules</code></td>
+<td>empty</td>
+<td>Each site's <code>floor_area_ratio</code>, <code>site_coverage</code> and <code>height_limit</code> by site name, while <code>rules_per_site</code> is on; a site without an entry takes the shared ones. <code>receives</code> (default true) says whether the site takes a transfer</td>
+</tr>
+<tr>
+<td><code>transfer_shortfall</code></td>
+<td>false</td>
+<td>With <code>rules_per_site</code>, what the sites short of FAR miss is moved onto the extra of the sites that receive (see <a href="#transfer-between-sites">Transfer between sites</a>)</td>
+</tr>
+<tr>
+<td><code>development_sites</code></td>
+<td>written</td>
+<td>The drawn sites' outlines in plan, which the browser interface writes for <code>rules_per_site</code></td>
+</tr>
+<tr>
+<td><code>allocation</code></td>
+<td>0.5</td>
+<td>From 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed)</td>
+</tr>
+<tr>
+<td><code>keep_side</code></td>
+<td>frontage</td>
+<td>Among equal stacks, <code>frontage</code> removes those deepest behind their facade first, <code>interior</code> those nearest it</td>
+</tr>
 </tbody>
 </table>
 <p>Plates never leave the maximum volume. The three sizes must be at least the
 voxel size of the preprocessing run; the stage reports an error naming the
 setting otherwise.</p>
+<h2 id="trimming-to-far-and-coverage">Trimming to FAR and coverage<a class="headerlink" href="#trimming-to-far-and-coverage" title="Permanent link">&para;</a></h2>
+<p>With a floor area ratio or a site coverage, the full fill described above is trimmed to them (the Develop workspace of the
+browser interface). A <em>stack</em> is a bay over its floors. Floor areas here count built modules by their bay area; the plates keep
+their drawn areas.</p>
+<ol>
+<li><strong>Height limit.</strong> Floors whose top lies above the limit are not built.</li>
+<li><strong>Target footprint.</strong> At allocation 0 (vertical) it is the footprint of the tallest stacks, taken tallest first, until their
+   floor area reaches the target (floor area ratio × plot area); at 1 (spread) the coverage cap (site coverage × plot area), or the
+   full fill's footprint without one; in between, linearly. It is never above the coverage cap.</li>
+<li><strong>Footprint.</strong> While the footprint exceeds the target footprint, whole stacks are removed, the lowest first.</li>
+<li><strong>Floor area.</strong> While the floor area exceeds the target, the top built module of the tallest stack is removed, ending at or
+   under the target.</li>
+<li>Ties go by <code>keep_side</code>, then by bay order. Parts narrower than the module are dropped and the plates formed again, as for the
+   full fill.</li>
+<li><strong>Drawn floor area.</strong> The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
+   the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
+   removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
+   stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
+   area under the target.</li>
+</ol>
+<h3 id="rules-per-site">Rules per site<a class="headerlink" href="#rules-per-site" title="Permanent link">&para;</a></h3>
+<p>With drawn sites the rules apply to all sites together by default: the targets are read against their added areas and the
+trimming takes stacks from any of them, so a site whose envelope is low can lose every module. With <code>rules_per_site</code>, each
+module group (bay) belongs to the site its columns' centre lies in (the nearest site when in none), and each site is trimmed,
+grown for its room and grown for its cut on its own, with its own floor area ratio, coverage and height limit (<code>site_rules</code>, or
+the shared ones for a site without an entry) read against its own area (its outline minus its holes). The floors stand on every
+level; a site's height limit leaves its own upper floors empty. <code>development.sites</code> gives each site's figures (name, plot area,
+targets, capacity, footprint, storeys, height, floor area reached, room, cut, binding limit); the block's own figures add them up,
+with a target or a cap only when every site has one. The height or spread and the keep side are shared.</p>
+<h3 id="transfer-between-sites">Transfer between sites<a class="headerlink" href="#transfer-between-sites" title="Permanent link">&para;</a></h3>
+<p>With <code>transfer_shortfall</code> (and <code>rules_per_site</code>), the floor area the sites short of FAR miss is moved onto the room of the
+sites that receive (<code>receives</code> in <code>site_rules</code>, true by default), the site with the most room first. A site counts as short
+when it misses more than one module's floor area; a short site does not receive. Each receiver grows from its form with the
+envelope's modules, in the same order as its room, until it holds what it is given or its room runs out; there is no cap
+besides its envelope, its coverage and its height limit. The modules received are written to <code>received.obj</code> and taken out of
+the room; the form itself (<code>plates.json</code>, <code>plates.obj</code>) is unchanged. <code>development.transfer</code> gives what the short sites miss
+(<code>short_m2</code>), what was received (<code>received_m2</code>) and what is still short (<code>still_short_m2</code>); each site in <code>development.sites</code>
+gets <code>received_m2</code>.</p>
+<h3 id="room-left-and-floors-cut-by-the-envelope">Room left and floors cut by the envelope<a class="headerlink" href="#room-left-and-floors-cut-by-the-envelope" title="Permanent link">&para;</a></h3>
+<p>Two questions follow the trimmed form, both under the same coverage cap and height limit:</p>
+<ul>
+<li><strong>Room left</strong> (<code>room_floor_area_m2</code>, <code>room.obj</code>): what more the form could take in the envelope if FAR allowed it. The form
+  grows with the envelope's modules: the module on top of its lowest stack first (a stack grows straight up), then new stacks
+  while the footprint stays within the coverage cap, the tallest column first. Without a coverage cap the room is the rest of
+  the envelope.</li>
+<li><strong>Cut by the envelope</strong> (<code>envelope_cut</code>, <code>outside.obj</code>): when the form is short of the target by more than half a module, the
+  floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
+  (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
+  therefore the shortfall, and nothing when FAR is met. <code>still_short_m2</code> is what does not fit even then (the maximum volume,
+  the coverage cap or the height limit stops the growth). Without a shortfall <code>envelope_cut</code> is null and no <code>outside.obj</code> is
+  written.</li>
+</ul>
+<p><code>plates.json</code> gets a <code>development</code> block: the plot area, the maximum volume's footprint, the targets, the full fill's floor area,
+footprint and storeys (its <em>capacity</em>, after the height limit), the trimmed footprint, storeys and height, the module, and the
+limit that binds (<code>binding</code>): <code>envelope</code> when the full fill holds less than the target (<code>height_limit</code> when it would hold it
+without the height limit), <code>coverage</code> when the coverage cap keeps the floor area under the target, <code>far</code> when the target trims
+the form, null when nothing is set. <code>room_floor_area_m2</code> and <code>envelope_cut</code> are described above. Also:</p>
+<ul>
+<li><code>within_rules</code>: what the envelope holds within the rules, the form and its room together (floor area, footprint, storeys,
+  height). The full fill's capacity leaves coverage out; this does not.</li>
+<li><code>by_allocation</code>: with a floor area ratio or a site coverage, the same rules built with each of the five steps of height or
+  spread (0, 0.25, 0.5, 0.75, 1): each step's floor area, footprint, storeys, height, shortfall (<code>short_m2</code>, null without
+  FAR; with rules per site, the sites short by more than a module), cut and <code>empty_sites</code>. The step built is one of them; the
+  others are trimmed without their room. <code>compared_key</code> records what the rows depend on (the thresholding run and every
+  massing setting but <code>allocation</code> and <code>final_mesh_format</code>): a run in the same folder with the same key builds only its own
+  step and takes the other four rows from the run before, so changing only the step takes about 1.7 s instead of 4.2 s on
+  Allatini (2.9 s instead of 9.8 s with rules per site).</li>
+<li><code>empty_sites</code>: with two drawn sites or more and one set of rules for all of them, the sites where the form keeps no
+  floor although the envelope holds floors there (the other sites took up the coverage or FAR first, as the tallest step does
+  where the envelope is lower on one site); an empty list when every site keeps some, null with rules per site or fewer than
+  two sites.</li>
+<li><code>per_storey</code>: each storey with floor area: its bottom and top over the lowest point, the form's floor area, the room, the
+  floors cut and the floors received on it.</li>
+<li><code>build_seconds</code>: how long the stage took up to writing <code>plates.json</code>.</li>
+</ul>
+<p>The stage reports its progress in parts (the form, each other step compared, the transfer, the files), so a run's progress can
+draw a bar, and stops between parts when the run is cancelled.</p>
 <h2 id="outputs">Outputs<a class="headerlink" href="#outputs" title="Permanent link">&para;</a></h2>
 <p>In <code>&lt;out_dir&gt;/massing/</code>:</p>
 <ul>
+<li><code>room.obj</code>: with a floor area ratio or a site coverage, the room the form could still take in the envelope within coverage;</li>
+<li><code>outside.obj</code>: when the form is short of FAR, the floors it needs beyond the envelope
+  (see <a href="#room-left-and-floors-cut-by-the-envelope">Room left and floors cut by the envelope</a>);</li>
+<li><code>received.obj</code>: with a transfer between sites, the floors the receiving sites take
+  (see <a href="#transfer-between-sites">Transfer between sites</a>);</li>
 <li><code>plates.json</code>: one entry per plate (floor, z bottom and top, outline and
   holes in world coordinates, area, number of modules (<code>bays</code>), share of its volume outside
   the envelope), plus the floor area per floor and in total;</li>

@@ -289,6 +289,8 @@
       
         
       
+        
+      
     
     
     
@@ -407,6 +409,34 @@
     
   
     Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/preparing-geometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Geometry
   
 
     
@@ -1654,9 +1684,10 @@ rounds them by more than 1 mm.</p>
     <div class="doc doc-contents ">
 
         <p>Write the (name, mesh) pairs as one GLB scene, one node each (a name of None lets trimesh name it).</p>
-<p>glTF stores vertices as float32, which rounds georeferenced coordinates by up to half a metre; every mesh is
-therefore moved by the same whole-metre offset near the scene's lowest corner, and each node's translation, a
-double in the file's JSON, moves it back, so readers place the vertices exactly.</p>
+<p>glTF is Y-up, so the meshes are written turned by USC_TO_GLTF. glTF stores vertices as float32, which rounds
+georeferenced coordinates by up to half a metre; every mesh is therefore moved by the same whole-metre offset near
+the scene's lowest corner (chosen in USC coordinates), and each node's translation, that offset turned to glTF
+axes and a double in the file's JSON, moves it back, so readers place the vertices exactly.</p>
 
 
     </div>
