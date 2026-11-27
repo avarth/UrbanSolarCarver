@@ -27,7 +27,7 @@ The popover of a study holds:
 | Metric | One of the metrics below. Changing it resets the settings to those of the new metric and keeps the values both metrics have |
 | Analysis period | The same control as in the Criteria step. Shown for the metrics that sum over a period |
 | More settings | The test point spacing (below), and the few settings the metric reads: balance temperature, dead band and harm for useful solar gains; dew point and Bliss coefficient for the cooling sky; the time basis (standard, daylight saving or solar time) for sun hours |
-| Study surfaces | **Account for**: what stands on the plot, a list like the metric's (see [Geometry](#geometry)). **Simulate**: one switch for each surface whose test points the study measures: the geometry it accounts for, the context, and the terrain or the ground (see below), then under **Test surface files** each test surface file the project stores (the criteria's). A study does not take files of its own: add them in the Test surfaces box of the Site step. Switching a file off, or deleting the study, leaves the file in the project |
+| Study surfaces | **Account for**: what stands on the site, a list like the metric's (see [Geometry](#geometry)). **Simulate**: one switch for each surface whose test points the study measures: the geometry it accounts for, the context, and the terrain or the ground (see below), then under **Test surface files** each test surface file the project stores (the criteria's). A study does not take files of its own: add them in the Test surfaces box of the Site step. Switching a file off, or deleting the study, leaves the file in the project |
 | Duplicate study | Adds a copy of the study at the end of the list, named "*name* copy" (a copy of a copy, or a second copy, is "*name* copy 2", and so on): its metric, settings and files, not its results. With it the same metric can be run with the maximum volume in one study and the envelope in the other |
 | Delete study | Removes the study and moves its results to the recycle bin. Its number is not used again |
 
@@ -77,12 +77,12 @@ These choices are not settings:
 
 ## Geometry
 
-A study accounts for one geometry, chosen under **Account for** in its settings (the setting `geometry`): it stands on the plot and blocks while the study's points are traced, with the context and the terrain.
+A study accounts for one geometry, chosen under **Account for** in its settings (the setting `geometry`): it stands on the site and blocks while the study's points are traced, with the context and the terrain.
 
 | Account for | What blocks |
 |---|---|
 | **Nothing** | Only the context and the terrain: the no-build case. The view draws the maximum volume as a ghost, so the site still reads |
-| **Max volume** | The maximum volume mesh as you added it (not its voxels). A new study accounts for it |
+| **Maximum volume** | The maximum volume mesh as you added it (not its voxels). A new study accounts for it |
 | **Envelope** | The envelope mesh that **Build envelope** wrote, clipped by the maximum volume |
 | **Massing** | The building massing mesh, clipped by the maximum volume |
 
@@ -111,10 +111,10 @@ The **result card** in the bottom right corner is for the selected study. It giv
 
 - what the points keep of the no-build value: the sum of their values over the sum with nothing built on the plot, for example "keeps 99 % of the no-build value",
 - the mean,
-- the lowest tenth (10th percentile),
+- the lowest 10 % (10th percentile),
 - with a target (the low end by value), the share of points at or above it ("92 % at or above the target").
 
-A study that simulates the faces of its geometry has these lines twice: under **Study surfaces** for its files, the context and the ground, and under **The massing** (or The envelope, The max volume) for the points on the building, so the ground and the neighbours do not hide what the building gets. Under the building's block, **By facing** opens a table of the mean, the lowest tenth and the share at the target for the roofs (faces whose normal points up by more than about 45 degrees) and the facades facing north, east, south and west (in 90 degree sectors centred on each, from the project's north). The table is closed at first, and the button at the top right of the card minimises it to its title, so it covers less of the view.
+A study that simulates the faces of its geometry has these lines twice: under **Study surfaces** for its files, the context and the ground, and under **The massing** (or The envelope, The max volume) for the points on the building, so the ground and the neighbours do not hide what the building gets. Under the building's block, **By facing** opens a table of the mean, the lowest 10 % and the share at the target for the roofs (faces whose normal points up by more than about 45 degrees) and the facades facing north, east, south and west (in 90 degree sectors centred on each, from the project's north). The table is closed at first, and the button at the top right of the card minimises it to its title, so it covers less of the view.
 
 ## Out of date
 

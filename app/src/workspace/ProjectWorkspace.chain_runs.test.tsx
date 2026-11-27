@@ -28,7 +28,7 @@ const NOT_RUN: CriterionStages = { preprocessing: "missing", thresholding: "miss
 const stageRows = () => [...pinnedBar().querySelectorAll(".run-stage")]
   .map((row) => `${row.querySelector(".run-stage-name")!.textContent} | ${row.querySelector(".run-stage-state")!.textContent}`);
 /** A card's result line of a mode that is not weighted, as formatNumber writes it (no-break spaces before the units). */
-const volumeLine = (percent: number) => `Removes ${percent} % of what reached it`;
+const volumeLine = (percent: number) => `Removes ${percent} % of the remaining volume`;
 /** How often *text* is on the page in *root*. */
 const timesShown = (root: Element, text: string) => (root.textContent ?? "").split(text).length - 1;
 const editorName = () => container().querySelector(".criterion-editor-name")?.textContent ?? null;
@@ -41,7 +41,7 @@ async function bypass(name: string) {
 test("a run of two criteria shows each one's stages by name; its card says Running, and a later one updates from it until its thresholding finishes", async () => {
   await openChain([FACADES, WINDOWS], { 1: OUT_OF_DATE, 2: THRESHOLD_OUT_OF_DATE });
   expect(cardLine("Winter sun on facades")).toBe("Out of date");
-  expect(cardLine("Spring sun on windows")).toBe("Updates from Winter sun on facades");
+  expect(cardLine("Spring sun on windows")).toBe("Updates after Winter sun on facades");
   chainService.runCriterionStages = { 1: ["preprocessing", "thresholding"], 2: ["thresholding"] };
   await pressRunAnalysis();
   expect(chainService.runsStarted).toEqual([["thresholding"]]);
@@ -50,14 +50,14 @@ test("a run of two criteria shows each one's stages by name; its card says Runni
   ]);
   expect(cardLine("Winter sun on facades")).toBe("Running");
   expect(card("Winter sun on facades").getAttribute("aria-busy")).toBe("true");
-  expect(cardLine("Spring sun on windows")).toBe("Updates from Winter sun on facades");
+  expect(cardLine("Spring sun on windows")).toBe("Updates after Winter sun on facades");
 
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "preprocessing", criterion: "1", done: 2, total: 4 });
   expect(stageRows()[0]).toBe("Winter sun on facades: Sun analysis | 2 of 4 batches");
   run.send({ type: "stage_progress", stage: "thresholding", criterion: "1", done: 0, total: 1 });
   expect(cardLine("Winter sun on facades")).toBe("Running");
-  expect(cardLine("Spring sun on windows")).toBe("Updates from Winter sun on facades");
+  expect(cardLine("Spring sun on windows")).toBe("Updates after Winter sun on facades");
   chainService.summaryCriteria = [carvingSummaryOf(FACADES, 70), carvingSummaryOf(WINDOWS, 80)];      // criterion 1's new numbers
   run.send({ type: "stage_progress", stage: "thresholding", criterion: "2", done: 0, total: 1 });
   expect(stageRows()).toEqual([
@@ -208,7 +208,7 @@ test("moving an earlier cutoff with auto update runs once, rethresholds the late
   expect(chainService.patches.map((patch) => patch.id)).toEqual(["1"]);
   expect(chainService.runsStarted).toEqual([["thresholding"]]);
   expect(cardLine("Winter sun on facades")).toBe("Running");
-  expect(cardLine("Spring sun on windows")).toBe("Updates from Winter sun on facades");
+  expect(cardLine("Spring sun on windows")).toBe("Updates after Winter sun on facades");
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "thresholding", criterion: "1", done: 0, total: 1 });
   run.send({ type: "stage_progress", stage: "thresholding", criterion: "2", done: 0, total: 1 });
@@ -275,7 +275,7 @@ test("after a reorder a carving run's progress and the cards follow the new chai
   await settle();
   expect(stageRows()).toEqual(["Spring sun on windows: Carving | running", "Winter sun on facades: Carving | waiting"]);
   expect(cardLine("Spring sun on windows")).toBe("Running");
-  expect(cardLine("Winter sun on facades")).toBe("Updates from Spring sun on windows");
+  expect(cardLine("Winter sun on facades")).toBe("Updates after Spring sun on windows");
 });
 
 test("the selected criterion's carving locks only while its own analysis is out of date; another's keeps a carving change from running", async () => {

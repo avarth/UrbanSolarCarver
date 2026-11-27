@@ -158,9 +158,9 @@ test("a site's row says its area less its holes and how many holes it has; each 
   await openWith(service);
   const names = siteRows().map((row) => row.querySelector<HTMLElement>(".site-row-name")!.title);
   expect(names).toEqual([
-    `Block: ${groupedDigits(2600)} m², 1 hole · Flat. Double click to rename`,
-    `Two: ${groupedDigits(2575)} m², 2 holes · Flat. Double click to rename`,
-    `None: ${groupedDigits(3000)} m² · Flat. Double click to rename`,
+    `Block: ${groupedDigits(2600)} m², 1 hole · Flat. Double-click to rename`,
+    `Two: ${groupedDigits(2575)} m², 2 holes · Flat. Double-click to rename`,
+    `None: ${groupedDigits(3000)} m² · Flat. Double-click to rename`,
   ]);
   expect(holeRows().map((row) => row.querySelector(".site-hole-name")!.textContent)).toEqual(["Hole 1", "Hole 1", "Hole 2"]);
   expect(holeRows()[0].querySelector(".action-menu-button")!.getAttribute("aria-label")).toBe("Actions for hole 1 of Block");
@@ -173,10 +173,10 @@ test("Make a hole of: a site lying inside another becomes its hole in one save",
   service.sites = [block(), inner, other];
   service.siteOverlaps = [{ first: 1, second: 0, inside: true }];
   await openWith(service);
-  expect(menuOf(siteRows()[0]).map((item) => item.textContent)).not.toContain("Make a hole of Courtyard");
+  expect(menuOf(siteRows()[0]).map((item) => item.textContent)).not.toContain("Make it a hole in Courtyard");
   expect(menuOf(siteRows()[2]).map((item) => item.textContent).some((label) => label?.startsWith("Make a hole of"))).toBe(false);
   service.siteOverlaps = [];
-  await choose(siteRows()[1], "Make a hole of Block");
+  await choose(siteRows()[1], "Make it a hole in Block");
   expect(service.count("PUT /sites")).toBe(1);
   expect(service.savedSites[0]).toEqual([block([COURTYARD]), other]);
 });

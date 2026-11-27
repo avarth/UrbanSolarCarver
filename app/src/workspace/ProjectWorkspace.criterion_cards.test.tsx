@@ -24,8 +24,8 @@ test("two criteria show cards in order, each with its result, and the first is s
   await openChain([FACADES, WINDOWS]);
   expect(cardNames()).toEqual(["Winter sun on facades", "Spring sun on windows"]);
   expect(selectedCardName()).toBe("Winter sun on facades");
-  expect(cardLine("Winter sun on facades")).toBe("Removes 39 % of what reached it");
-  expect(cardLine("Spring sun on windows")).toBe("Removes 20 % of what reached it");
+  expect(cardLine("Winter sun on facades")).toBe("Removes 39 % of the remaining volume");
+  expect(cardLine("Spring sun on windows")).toBe("Removes 20 % of the remaining volume");
   openPanelSection("Test surfaces");
   expect(protectedFiles()).toEqual(["facades.obj"]);
   showCriterionCards();
@@ -114,7 +114,7 @@ test("switching off the selected card keeps it selected; its panel says it is of
   await settle();
   expect(selectedCardName()).toBe("Winter sun on facades");
   expect(service.requests).not.toContain("GET /criteria/2/settings");
-  expect(panel().textContent).toContain("Off: the chain skips this criterion");
+  expect(panel().textContent).toContain("Off: the carving skips this criterion");
   expect(periodFieldText()).toContain("21 Dec");
   expectNoProblemShown();
 });
@@ -167,7 +167,7 @@ test("turning the only criterion off and on again: Run analysis waits while it i
   expect(service.patches).toEqual([{ id: "1", body: { bypassed: true } }]);
   expect(cardLine("Winter sun on facades")).toBe("Off");
   expect(card("Winter sun on facades").querySelector<HTMLInputElement>('[role="switch"]')!.checked).toBe(false);
-  expect(panel().textContent).toContain("Off: the chain skips this criterion");
+  expect(panel().textContent).toContain("Off: the carving skips this criterion");
   expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toContain("Turn on a criterion to run");
   openStep("Site");
   expect(criteriaSummary()).toBe("Sun hours, Off");
@@ -175,7 +175,7 @@ test("turning the only criterion off and on again: Run analysis waits while it i
   await act(async () => card("Winter sun on facades").querySelector<HTMLInputElement>('[role="switch"]')!.click());
   await settle();
   expect(service.patches[1]).toEqual({ id: "1", body: { bypassed: false } });
-  expect(panel().textContent).not.toContain("Off: the chain skips this criterion");
+  expect(panel().textContent).not.toContain("Off: the carving skips this criterion");
   expect(container().textContent).not.toContain("Turn on a criterion");
   expectNoProblemShown();
 });
@@ -271,7 +271,7 @@ test("turning a selected criterion that has results back on fetches its score po
   service.criterionStages["2"] = CURRENT;                          // its results from before it was bypassed
   await select("Spring sun on windows");
   expect(service.requests.filter((request) => request.includes("/run/") && request.includes("criterion=2"))).toEqual([]);
-  expect(panel().textContent).toContain("Off: the chain skips this criterion");        // not that it needs an analysis
+  expect(panel().textContent).toContain("Off: the carving skips this criterion");        // not that it needs an analysis
   expect(panel().textContent).not.toContain("Run the analysis to see the carving");
   await act(async () => card("Spring sun on windows").querySelector<HTMLInputElement>('[role="switch"]')!.click());
   await settle();
@@ -286,8 +286,8 @@ test("a criterion turned back on shows its result: the run summary, which lists 
   service.summaryCriteria = [carvingSummaryOf(FACADES, 61), carvingSummaryOf(WINDOWS, 80)];     // the service lists it again once it is on
   await act(async () => card("Spring sun on windows").querySelector<HTMLInputElement>('[role="switch"]')!.click());
   await settle();
-  expect(cardLine("Spring sun on windows")).toBe("Removes 20 % of what reached it");
-  expect(cardLine("Winter sun on facades")).toBe("Removes 39 % of what reached it");
+  expect(cardLine("Spring sun on windows")).toBe("Removes 20 % of the remaining volume");
+  expect(cardLine("Winter sun on facades")).toBe("Removes 39 % of the remaining volume");
 });
 
 test("reordering with the keyboard sends the new order and the cards follow it", async () => {

@@ -35,7 +35,7 @@ def test_the_envelope_comes_before_the_massing_with_the_voxel_size_of_their_anal
     found = run_geometry_files(tmp_path, fallback_voxel_size=9.0)
     assert [(item.name, item.label, item.path, item.surface_tolerance) for item in found] == [
         ("envelope", "Carved envelope", tmp_path / "exporting" / "export.ply", 2.0),
-        ("massing", "Building massing", tmp_path / "massing" / "plates.obj", 2.0)]
+        ("massing", "Massing", tmp_path / "massing" / "plates.obj", 2.0)]
 
 
 def test_the_fallback_tolerance_stands_in_when_the_manifests_do_not_chain(tmp_path):
@@ -62,4 +62,4 @@ def test_an_unusable_manifest_is_reported_only_when_asked(tmp_path, manifest_tex
         assert context.issues == []
         assert run_geometry_files(tmp_path, report_unusable=True) == []
     assert [issue.code for issue in context.issues] == ["geometry_manifest_unusable"]
-    assert "Building massing" in context.issues[0].message
+    assert "Massing" in context.issues[0].message

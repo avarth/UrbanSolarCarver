@@ -49,6 +49,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Interface words**: one name per thing: maximum volume (not max volume), cutoff (not threshold or cut), carved voxels, flip
+  (not turn), massing (not building massing), the five steps Most vertical, Vertical, Between, Spread, Most spread; a label
+  inside a sentence keeps its acronyms ("floor area ratio (FAR)", was "(far)").
+- **Site, not plot; FAR**: Site area, Site coverage, % of site, All sites together; the floor area ratio is named FAR; about
+  40 phrases reworded (help texts, hints, statuses), e.g. "Updates after", "Removes 30 % of the remaining volume", "Lower weight
+  near edges".
 - **Massing moved to Develop**: Carve's third step builds the envelope only, and its pinned button is **Build envelope**; new
   projects start with a 10 m grid module.
 - **Files USC cannot read**: an upload in a format such as Rhino, SketchUp, IFC, DWG, STEP or a GIS format is refused with

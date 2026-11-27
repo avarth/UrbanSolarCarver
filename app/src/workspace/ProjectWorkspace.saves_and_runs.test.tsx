@@ -422,7 +422,7 @@ test("Build massing in Develop sends only massing and Build envelope in Carve on
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "massing", done: 0, total: 1 });
   await settle();
-  expect(develop().querySelector(".run-progress-stages")!.textContent).toContain("Building massing");
+  expect(develop().querySelector(".run-progress-stages")!.textContent).toContain("Massing");
   service.stages = { ...stagesAfterAnalysis, massing: "current" };
   run.send({ type: "run_finished", stages: ["massing"], files: [] });
   await settle();
@@ -615,7 +615,7 @@ test("Settings has a Carving group whose switch is on by default; switched off, 
   expect(group().querySelector(".switch-row")!.textContent).toBe("Update the carving as I change its settings");
   expect(group().querySelector(".setting-note")).toBeNull();                    // what the switch does is in its tooltip
   act(() => group().querySelector<HTMLButtonElement>(".setting-info")!.click());
-  expect(group().querySelector(".setting-tooltip")!.textContent).toContain("Update carving does");
+  expect(group().querySelector(".setting-tooltip")!.textContent).toContain("press Update carving");
   act(() => group().querySelector<HTMLButtonElement>(".setting-info")!.click());
 
   await act(async () => carvingUpdatesSwitch().click());

@@ -132,14 +132,14 @@ test("in flip mode two clicks on a surface turn it and turn it back; Flip all tu
   expect(scene.layers.get("inspect_surfaces")).toBe(drawn);       // the layer is drawn again for turns, not for every change of the panel
 
   clickTriangle("facades.obj", 2);
-  expect(turnedLine("facades.obj")).toBe("1 surface turned, not saved");
+  expect(turnedLine("facades.obj")).toBe("1 surface flipped, not saved");
   expect(drawnIndex("facades.obj")).toEqual([0, 1, 2, 3, 4, 5, 6, 8, 7]);
   clickTriangle("facades.obj", 2);
   expect(turnedLine("facades.obj")).toBeNull();
   expect(drawnIndex("facades.obj")).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
 
   await clickAndSettle(button("Flip all"));
-  expect(turnedLine("facades.obj")).toBe("2 surfaces turned, not saved");
+  expect(turnedLine("facades.obj")).toBe("2 surfaces flipped, not saved");
   expect(drawnIndex("facades.obj")).toEqual([0, 2, 1, 3, 5, 4, 6, 8, 7]);
   await clickAndSettle(button("Discard"));
   expect(turnedLine("facades.obj")).toBeNull();
@@ -219,7 +219,7 @@ test("leaving Inspect while a save is under way asks, says the save is under way
   expect(button("Restore original")).toBeUndefined();
 
   await switchMode("design");
-  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the turned surfaces before leaving Inspect?");
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving Inspect?");
   expect(dialog()!.textContent).toContain("A save is under way.");
   expect(stepsPanel().hidden).toBe(true);
   await release();
@@ -275,11 +275,11 @@ test("a surface turned while a save is under way stays staged after it; leaving 
   clickTriangle("facades.obj", 2);
   await clickAndSettle(button("Save"));
   clickTriangle("facades.obj", 0);
-  expect(turnedLine("facades.obj")).toBe("1 surface turned, not saved");
+  expect(turnedLine("facades.obj")).toBe("1 surface flipped, not saved");
   expect(drawnIndex("facades.obj")).toEqual([0, 2, 1, 3, 5, 4, 6, 8, 7]);     // the one being written and the one staged
 
   await release();
-  expect(turnedLine("facades.obj")).toBe("1 surface turned, not saved");
+  expect(turnedLine("facades.obj")).toBe("1 surface flipped, not saved");
   expect(drawnIndex("facades.obj")).toEqual([0, 2, 1, 3, 5, 4, 6, 7, 8]);     // the same geometry here, with surface 0 staged
   await switchMode("design");
   await clickAndSettle(buttonIn(dialog()!, "Save"));
@@ -322,7 +322,7 @@ test("turns staged on a file that has changed when the inspection is read again 
   await clickAndSettle(buttonIn(fileRow("roofs.obj"), "Save"));
   expect(service.turnRequests).toEqual([{ fileName: "roofs.obj", body: { surfaces: [0], version: "roofs.obj@1" } }]);
   expect(turnedLine("facades.obj")).toBeNull();
-  expect(plain(filesPanel().querySelector(".files-panel-problem"))).toBe("The file changed, so its turns not saved were dropped.");
+  expect(plain(filesPanel().querySelector(".files-panel-problem"))).toBe("The file changed, so its unsaved flips were discarded.");
   await switchMode("design");
   expect(dialog()).toBeNull();
   expect(service.turnRequests).toHaveLength(1);
@@ -344,7 +344,7 @@ test("a set picked on the context or drawn on the ground cannot be flipped: its 
   await selectFile("picked_1.ply");
   expect(button("Flip mode").disabled).toBe(true);
   expect(button("Flip all").disabled).toBe(true);
-  expect(reasonOf(button("Flip mode"))).toBe("Picked on the context: each face looks toward where it was clicked from. To turn one, pick it again from the other side.");
+  expect(reasonOf(button("Flip mode"))).toBe("Picked on the context: each face looks toward where it was clicked from. To flip one, pick it again from the other side.");
   await selectFile("ground_1.ply");
   expect(reasonOf(button("Flip mode"))).toBe("Drawn on the ground: it faces up.");
 });
@@ -357,7 +357,7 @@ test("during a run of the project the surfaces can be turned but Save is disable
   await selectFile("facades.obj");
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);
-  expect(turnedLine("facades.obj")).toBe("1 surface turned, not saved");
+  expect(turnedLine("facades.obj")).toBe("1 surface flipped, not saved");
   expect(button("Save").disabled).toBe(true);
   expect(reasonOf(button("Save"))).toBe("A run is in progress");
 
@@ -373,12 +373,12 @@ test("leaving Inspect with turns not saved asks first: Stay keeps Inspect, Disca
   clickTriangle("facades.obj", 2);
 
   await switchMode("design");
-  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the turned surfaces before leaving Inspect?");
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving Inspect?");
   expect(stepsPanel().hidden).toBe(true);
   await clickAndSettle(buttonIn(dialog()!, "Stay"));
   expect(dialog()).toBeNull();
   expect(stepsPanel().hidden).toBe(true);
-  expect(turnedLine("facades.obj")).toBe("1 surface turned, not saved");
+  expect(turnedLine("facades.obj")).toBe("1 surface flipped, not saved");
 
   await switchMode("design");
   await clickAndSettle(buttonIn(dialog()!, "Discard"));
@@ -450,7 +450,7 @@ test("a file changed in the project folder, found by the stage status when the w
   await settle();
   expect(service.count("GET /inspect")).toBe(reads + 1);
   expect(turnedLine("facades.obj")).toBeNull();
-  expect(plain(filesPanel().querySelector(".files-panel-problem"))).toBe("The file changed, so its turns not saved were dropped.");
+  expect(plain(filesPanel().querySelector(".files-panel-problem"))).toBe("The file changed, so its unsaved flips were discarded.");
 });
 
 test("a test surface file's summary says how many surfaces a run leaves out as not flat or without area, and says nothing when none", async () => {
@@ -498,7 +498,7 @@ test("a test surface file's summary checks for surfaces facing into a mass only 
   expect(facingLine()).toBe("Checking…");
   await act(async () => answer());
   await settle();
-  expect(facingLine()).toBe("1 of 5 surfaces faces into the context: its points are always shaded, so a run cannot trust it.");
+  expect(facingLine()).toBe("1 of 5 surfaces faces into the context: its points are always shaded, so a run cannot use it.");
   expect(hasButton("Find surfaces facing into the context")).toBe(false);
   const leftOut = FakeViewerScene.latest!.layers.get("inspect_surfaces")!.getObjectByName("left-out") as THREE.Mesh;
   expect(Array.from(leftOut.geometry.index!.array)).toEqual([6, 7, 8]);   // triangle 2 is surface 1
@@ -510,21 +510,21 @@ test("the sentence says when no surface faces into a mass, and when there is not
   await selectFile("facades.obj");
   await clickAndSettle(button("Find surfaces facing into the context"));
   expect(facingLine()).toBe("No surface faces into the context.");
-  expect(hasButton("Stage turns for these")).toBe(false);
+  expect(hasButton("Flip these")).toBe(false);
   await selectFile("box.obj");
   await clickAndSettle(button("Find surfaces facing into the context"));
   expect(facingLine()).toBe("There is no context to face into.");
 });
 
-test("Stage turns for these adds the flagged surfaces to the staged turns and keeps those already staged", async () => {
+test("Flip these adds the flagged surfaces to the staged turns and keeps those already staged", async () => {
   const service = await openInspect();
   service.facingReplies = { "facades.obj": facing("facades.obj", [0, 1]) };
   await selectFile("facades.obj");
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);                                 // surface 1 staged by hand
   await clickAndSettle(button("Find surfaces facing into the context"));
-  await clickAndSettle(button("Stage turns for these"));
-  expect(turnedLine("facades.obj")).toBe("2 surfaces turned, not saved");
+  await clickAndSettle(button("Flip these"));
+  expect(turnedLine("facades.obj")).toBe("2 surfaces flipped, not saved");
   expect(drawnIndex("facades.obj")).toEqual([0, 2, 1, 3, 5, 4, 6, 8, 7]);
 });
 
@@ -538,10 +538,10 @@ test("surfaces staged to turn are no longer drawn as facing into the context, an
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);                                 // surface 1 staged by hand
   expect(Array.from(leftOut()!.geometry.index!.array)).toEqual([0, 1, 2, 3, 4, 5]);
-  await clickAndSettle(button("Stage turns for these"));
+  await clickAndSettle(button("Flip these"));
   expect(leftOut()).toBeUndefined();
-  expect(facingLine()).toBe("Turns for the 2 surfaces facing into the context are staged, not saved.");
-  expect(hasButton("Stage turns for these")).toBe(false);
+  expect(facingLine()).toBe("The 2 surfaces facing into the context are flipped, not saved yet.");
+  expect(hasButton("Flip these")).toBe(false);
 });
 
 test("a picked set gets the sentence but no button to stage turns", async () => {
@@ -549,8 +549,8 @@ test("a picked set gets the sentence but no button to stage turns", async () => 
   service.facingReplies = { "picked_1.ply": facing("picked_1.ply", [0], ["context"], 1) };
   await selectFile("picked_1.ply");
   await clickAndSettle(button("Find surfaces facing into the context"));
-  expect(facingLine()).toBe("1 of 1 surfaces faces into the context: its points are always shaded, so a run cannot trust it.");
-  expect(hasButton("Stage turns for these")).toBe(false);
+  expect(facingLine()).toBe("1 of 1 surfaces faces into the context: its points are always shaded, so a run cannot use it.");
+  expect(hasButton("Flip these")).toBe(false);
 });
 
 test("the result goes when the inspection is read again after a save, and the button is offered again", async () => {
@@ -558,7 +558,7 @@ test("the result goes when the inspection is read again after a save, and the bu
   service.facingReplies = { "facades.obj": facing("facades.obj", [1]) };
   await selectFile("facades.obj");
   await clickAndSettle(button("Find surfaces facing into the context"));
-  await clickAndSettle(button("Stage turns for these"));
+  await clickAndSettle(button("Flip these"));
   await clickAndSettle(button("Save"));
   expect(service.turnRequests).toHaveLength(1);
   expect(facingLine()).toBeNull();

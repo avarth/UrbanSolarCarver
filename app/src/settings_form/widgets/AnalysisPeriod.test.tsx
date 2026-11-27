@@ -222,8 +222,8 @@ test("a period not set yet says so under the strips; a first change sends all si
 
 test("a period stored as one date with hours across midnight is shown as the engine runs it, every night, and not written until changed", () => {
   renderPeriod(form({ start_month: 12, start_day: 21, start_hour: 22, end_month: 12, end_day: 21, end_hour: 2 }));
-  expect(note()).toBe(`Every day, 22 to 2${NBSP}h: the hours cross midnight on one date, which the engine runs on every day of the year. ` +
-                      "The next change makes it one night.");
+  expect(note()).toBe(`Every day, 22 to 2${NBSP}h: the hours cross midnight on a single date, so the engine runs them on every day of the year. ` +
+                      "Any change to the period makes it a single night.");
   const yearRange = strips()[0].querySelector<HTMLElement>(".scale-strip-range")!;
   expect(rangePiecesIn(strips()[0])).toBe(1);
   expect([yearRange.style.getPropertyValue("--range-start"), yearRange.style.getPropertyValue("--range-end")]).toEqual(["0", "1"]);

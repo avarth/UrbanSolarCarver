@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dayAndMonth, listedWithAnd, messages, plainText } from "./messages";
+import { dayAndMonth, inSentence, listedWithAnd, messages, plainText } from "./messages";
 
 test("interface messages follow the copy rules", () => {
   const text = JSON.stringify(Object.values(messages).map(m => typeof m === "function" ? (m as (...values: number[]) => unknown)(1, 2, 3, 4) : m));
@@ -62,4 +62,9 @@ test("the notice of a new weather file names its location when the file has one"
     "The new weather file is in the northern hemisphere: winter there is December to February. " +
     "Shift the analysis period by six months, to 21 Dec, 10 to 14 h?");
   expect(messages.periodDates(12, 21, 12, 22)).toBe("21 to 22 Dec");
+});
+
+test("a label inside a sentence keeps its acronyms", () => {
+  expect(messages.fixSettingToRun("Floor area ratio (FAR)")).toBe("Fix the floor area ratio (FAR) to run the analysis");
+  expect([inSentence("FAR"), inSentence("U of the walls"), inSentence("Ignore sun below")]).toEqual(["FAR", "U of the walls", "ignore sun below"]);
 });

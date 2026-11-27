@@ -28,5 +28,5 @@ test("a field the form does not show is named in plain words, and a hidden setti
   const generic = shownConfigErrorOf(null, "Value error, tilted_plane_angle_deg must have length 8", "time-based");
   expect(errorOfHiddenSetting("tilted_plane_angle_deg", generic.message, "time-based")).toBe("Plane angle must have length 8");
   expect(errorOfHiddenSetting("edge_taper", "Input should be greater than or equal to 0", "time-based"))
-    .toBe("Edge strip with less weight: Input should be greater than or equal to 0");
+    .toBe("Lower weight near edges: Input should be greater than or equal to 0");
 });
