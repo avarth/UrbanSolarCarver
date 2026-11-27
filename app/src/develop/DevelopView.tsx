@@ -22,7 +22,6 @@ import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./
 import { secondsText } from "../common/RunProgress";
 import { SiteRules, type SiteOfDevelop, type SiteRuleValues, type StoredSiteRules } from "./SiteRules";
 import { SiteTransfer } from "./SiteTransfer";
-import { SHAPE_STEPS } from "../settings_form/widgets/ShapeSteps";
 import "./develop.css";
 
 export type DevelopStepName = "rules" | "massing";
@@ -33,6 +32,8 @@ const FORM_GROUP = "Form";
 const FLOORS_GROUP = "Floors";
 /** The rows of the results table that carry the swatch of a colour of the view. */
 const SWATCH_ROWS: readonly RowKind[] = ["form", "room", "received", "outside"];
+/** The value of vertical vs spread at each of the five options, from the most vertical to the most spread (as the engine compares). */
+const SHAPE_STEPS = [0, 0.25, 0.5, 0.75, 1] as const;
 /** A build longer than this (s) is said beside Build massing, before the next one. */
 export const SLOW_BUILD_SECONDS = 30;
 /** The unit of Develop's floor areas, kept in this browser (a viewer's choice, not the project's). */
@@ -209,7 +210,8 @@ export function DevelopView(props: DevelopViewProps) {
                       <div className="develop-table-scroll"><table className="develop-sites-table" aria-label={messages.developSitesTable}>
                         <thead>
                           <tr>
-                            <th scope="col">{siteColumns.site}</th><ColumnHeader name={permitsName} units={permitsUnits} />
+                            {/* Each site's FAR (or permitted m²) under its name, so the table fits a narrow panel */}
+                            <ColumnHeader name={siteColumns.site} units={[[permitsName, ...permitsUnits].join(" ")]} />
                             <ColumnHeader name={siteColumns.buildable} units={siteUnit} /><ColumnHeader name={siteColumns.extra} units={siteUnit} />
                             {report.sites.transfer && <ColumnHeader name={siteColumns.received} units={siteUnit} />}
                             <ColumnHeader name={siteColumns.cut} units={siteUnit} /><th scope="col">{siteColumns.limit}</th>
@@ -218,7 +220,8 @@ export function DevelopView(props: DevelopViewProps) {
                         <tbody>
                           {report.sites.rows.map((row) => (
                             <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
-                              <th scope="row">{row.name}</th><td>{row.permits}</td><td>{row.reached}</td><td>{row.extra}</td>
+                              <th scope="row"><span className="develop-site-name">{row.name}</span><span className="develop-site-permits">{row.permits}</span></th>
+                              <td>{row.reached}</td><td>{row.extra}</td>
                               {report.sites!.transfer && <td>{row.received}</td>}
                               <td>{row.cut}</td><td>{row.limit}</td>
                             </tr>
@@ -227,7 +230,8 @@ export function DevelopView(props: DevelopViewProps) {
                         {report.sites.rows.length > 1 && (
                           <tfoot>
                             <tr>
-                              <th scope="row">{report.sites.total.name}</th><td>{report.sites.total.permits}</td><td>{report.sites.total.reached}</td>
+                              <th scope="row"><span className="develop-site-name">{report.sites.total.name}</span>
+                                <span className="develop-site-permits">{report.sites.total.permits}</span></th><td>{report.sites.total.reached}</td>
                               <td>{report.sites.total.extra}</td>{report.sites.transfer && <td>{report.sites.total.received}</td>}
                               <td>{report.sites.total.cut}</td><td />
                             </tr>

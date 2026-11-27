@@ -10,17 +10,6 @@
 .setting-slider-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: var(--text-secondary); color: var(--colour-muted); }
 .setting-segmented { align-self: flex-start; }
 
-/* Height or spread: five silhouettes from a tower to a low block. */
-.shape-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-.shape-step {
-  display: flex; justify-content: center; padding: 4px 0; cursor: pointer; color: var(--colour-muted);
-  background: var(--colour-panel); border: 1px solid var(--colour-line); border-radius: var(--radius-small, 4px);
-}
-.shape-step:hover:not(:disabled) { border-color: var(--colour-accent); color: var(--colour-accent); }
-.shape-step[aria-pressed="true"] { background: var(--colour-accent-soft); border-color: var(--colour-accent); color: var(--colour-accent); }
-.shape-step:disabled { cursor: default; opacity: 0.5; }
-.shape-step-body { fill: currentColor; }
-.shape-step-ground { stroke: currentColor; stroke-width: 1; opacity: 0.6; }
 /* Rules per site: each site's FAR, coverage and height limit in a row; the results per site in a table. */
 .develop-site-rules { margin-bottom: var(--space-unit); }
 .develop-site-rules-table, .develop-sites-table { width: 100%; border-collapse: collapse; font-size: var(--text-secondary); }
@@ -35,7 +24,13 @@
 .develop-sites-table { margin: var(--space-unit) 0; }
 .develop-sites-table td { font-variant-numeric: tabular-nums; }
 .develop-sites-table tbody th, .develop-site-name { white-space: nowrap; }
-.develop-site-short td:nth-child(3) { color: var(--colour-error); }
+.develop-site-short td:nth-child(2) { color: var(--colour-error); }
+.develop-sites-table .develop-site-permits { display: block; font-weight: 400; font-size: 11px; color: var(--colour-muted); }
+.develop-sites-table td { white-space: nowrap; }
+/* Narrow cells so the table fits the panel's default width; the limit, a word, in small type and free to wrap ("height limit") */
+.develop-sites-table th, .develop-sites-table td { padding-left: 2px; padding-right: 2px; }
+.develop-sites-table th:first-child, .develop-sites-table td:first-child { padding-left: 0; }
+.develop-sites-table tbody td:last-child { white-space: normal; font-size: 11px; color: var(--colour-muted); }
 .plot-area-control { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 0.75); }
 .plot-area-footprint { margin: 0; }
 

@@ -240,8 +240,8 @@ const ratio = (value: number) => formattedNumber(Math.round(100 * value) / 100);
  *  ("1 535 m²"), for a column whose other cells are in the chosen unit. */
 export function floorAreaUnit(unit: DevelopUnit, permitted: number | null, plot: number | null, marked = false) {
   const used: DevelopUnit = unit === "share" && permitted !== null && permitted > 0 ? "share" : unit === "far" && plot !== null && plot > 0 ? "far" : "m2";
-  // A floor area under half a percent of FAR reads "<1 %", not "0 %"
-  const share = (value: number) => (value > 0 && 100 * value / permitted! < 0.5 ? "<1 %" : `${formatNumber(100 * value / permitted!)} %`);
+  // A floor area under half a percent of FAR reads "<1 %", not "0 %"; the % after a no-break space, so it never wraps alone
+  const share = (value: number) => (value > 0 && 100 * value / permitted! < 0.5 ? "<1 %" : `${formatNumber(100 * value / permitted!)} %`);
   // A floor area under half a hundredth of the plot reads "<0.01", not "0"
   const far = (value: number) => (value > 0 && value / plot! < 0.005 ? "<0.01" : ratio(value / plot!));
   const inUnit = (value: number, shown: DevelopUnit) =>
