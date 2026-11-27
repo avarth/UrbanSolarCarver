@@ -22,7 +22,7 @@ import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./
 import { secondsText } from "../common/RunProgress";
 import { SiteRules, type SiteOfDevelop, type SiteRuleValues, type StoredSiteRules } from "./SiteRules";
 import { SiteTransfer } from "./SiteTransfer";
-import { nearestShapeStep, SHAPE_STEPS } from "../settings_form/widgets/ShapeSteps";
+import { SHAPE_STEPS } from "../settings_form/widgets/ShapeSteps";
 import "./develop.css";
 
 export type DevelopStepName = "rules" | "massing";
@@ -64,6 +64,10 @@ export interface DevelopViewProps {
   /** The drawn sites while the maximum volume comes from them; null for a mesh maximum volume (the plot area is its own setting). */
   sites: SiteOfDevelop[] | null;
   terrain: boolean;
+  /** Sets vertical vs spread to a step of the five and builds the massing with it. */
+  onPickStep: (allocation: number) => void;
+  /** Why a build waits (a run, an analysis out of date); null when the massing can be built. */
+  pickBlocker: string | null;
 }
 
 /** A column's name and, under it, its unit a line each; GFA says what it stands for in its tooltip. */
@@ -82,7 +86,9 @@ export function DevelopView(props: DevelopViewProps) {
   const siteRules = (shownValue(form, "site_rules") as Record<string, StoredSiteRules> | null) ?? null;
   // With drawn sites the plot area is theirs; with rules per site each site's FAR, coverage and height limit are in its row
   const sharedRules = new Set(["floor_area_ratio", "site_coverage", "height_limit"]);
-  const groups = settingsForStep("develop", form.mode, [], (name) => !(sites !== null && name === "plot_area") && !(perSite && sharedRules.has(name)));
+  // Vertical vs spread is picked among the five options the massing shows, not set before it
+  const groups = settingsForStep("develop", form.mode, [], (name) => name !== "allocation" && !(sites !== null && name === "plot_area")
+    && !(perSite && sharedRules.has(name)));
   const numberOrNull = (name: string) => { const value = shownValue(form, name); return typeof value === "number" ? value : null; };
   const shared: SiteRuleValues = { floor_area_ratio: numberOrNull("floor_area_ratio"), site_coverage: numberOrNull("site_coverage"),
                                    height_limit: numberOrNull("height_limit") };
@@ -125,25 +131,21 @@ export function DevelopView(props: DevelopViewProps) {
     : messages.developPlotSummary(shared.floor_area_ratio === null ? null : formattedNumber(shared.floor_area_ratio),
                                   shared.site_coverage === null ? null : formattedNumber(100 * shared.site_coverage),
                                   shared.height_limit === null ? null : formattedNumber(shared.height_limit));
-  const formSummary = messages.developFormSummary(
-    messages.shapeStepShortNames[SHAPE_STEPS.indexOf(nearestShapeStep(numberOrNull("allocation")) as (typeof SHAPE_STEPS)[number])],
-    messages.keepSideChoices[String(shownValue(form, "keep_side") ?? "frontage")]);
   const floorsSummary = messages.developFloorsSummary(metres("min_plate_dimension"), metres("ground_floor_height"), metres("floor_height"));
-  const rulesMark: StepMark = hasError(PLOT_GROUP, FORM_GROUP) ? "error"
+  const rulesMark: StepMark = hasError(PLOT_GROUP) ? "error"
     : perSite || shared.floor_area_ratio !== null || shared.site_coverage !== null ? "done" : "none";
-  const massingMark: StepMark = hasError(FLOORS_GROUP) ? "error" : platesFile !== null && !props.outOfDate ? "done" : "none";
+  const massingMark: StepMark = hasError(FLOORS_GROUP, FORM_GROUP) ? "error" : platesFile !== null && !props.outOfDate ? "done" : "none";
 
   const steps: AccordionStep<DevelopStepName>[] = [
     {
       name: "rules", title: messages.developSteps.rules, notUsableYet: null, mark: rulesMark,
-      summary: `${plotSummary}; ${formSummary.charAt(0).toLowerCase()}${formSummary.slice(1)}`,
+      summary: plotSummary,
       content: (
         <>
           {sites !== null && (
             <SiteRules sites={sites} perSite={perSite} shared={shared} disabled={disabled} onChange={props.onChange} siteRules={siteRules} />
           )}
           {groupView(PLOT_GROUP)}
-          {groupView(FORM_GROUP)}
         </>
       ),
     },
@@ -158,6 +160,7 @@ export function DevelopView(props: DevelopViewProps) {
             <summary><span className="develop-floors-title">{messages.developSteps.floors}</span> {floorsSummary}</summary>
             {groupView(FLOORS_GROUP)}
           </details>
+          {groupView(FORM_GROUP)}
           {perSite && sites.length > 1 && (
             <SiteTransfer sites={sites} transfer={transfer} siteRules={siteRules} shared={shared} disabled={disabled} onChange={props.onChange} />
           )}
@@ -237,11 +240,12 @@ export function DevelopView(props: DevelopViewProps) {
                   {report.steps !== null && (
                     <details className="develop-fold develop-steps" open>
                       <summary>{messages.developStepsTitle}</summary>
-                      <StepsChart steps={report.steps} />
+                      <StepsChart steps={report.steps} pickBlocker={props.disabledReason ?? props.pickBlocker}
+                                  onPick={(index) => props.onPickStep(SHAPE_STEPS[index])} />
                     </details>
                   )}
                   {report.storeys !== null && (
-                    <details className="develop-fold develop-storeys" open>
+                    <details className="develop-fold develop-storeys">
                       <summary>{messages.developStoreysTitle}</summary>
                       <StoreyChart storeys={report.storeys.rows} figureHead={messages.developFloorHead[report.unit]} />
                     </details>

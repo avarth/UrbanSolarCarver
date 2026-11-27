@@ -52,6 +52,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Interface words**: one name per thing: maximum volume (not max volume), cutoff (not threshold or cut), carved voxels, flip
   (not turn), massing (not building massing), the five steps Most vertical, Vertical, Between, Spread, Most spread; a label
   inside a sentence keeps its acronyms ("floor area ratio (FAR)", was "(far)").
+- **Vertical vs spread picked in Massing**: the five options are the picker; a click builds that option, and the massing
+  reuses the other four from the build before (Allatini 1.7 s instead of 4.2 s; `development.compared_key`). Rules hold
+  only the regulations; Keep moved to Massing.
+- **Develop, less repeated**: with a FAR the extra, cut and received are the meter's parts, not table rows; the five options
+  show GFA under each block, storeys and coverage in its tooltip; Storeys starts folded.
 - **Site, not plot; FAR**: Site area, Site coverage, % of site, All sites together; the floor area ratio is named FAR; about
   40 phrases reworded (help texts, hints, statuses), e.g. "Updates after", "Removes 30 % of the remaining volume", "Lower weight
   near edges".

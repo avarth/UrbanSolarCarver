@@ -674,6 +674,30 @@ def test_each_step_of_height_or_spread_says_what_it_builds_and_what_it_misses(tm
     assert _plates(_massing(cfg, thr, tmp_path / "n", min_plate_dimension=6.0))["development"]["by_allocation"] is None
 
 
+def test_a_run_that_changes_only_the_step_reuses_the_steps_compared_before(tmp_path, monkeypatch):
+    import sys
+    module = sys.modules["urbansolarcarver.api_core.massing"]
+    built = []
+    figures = module._step_figures
+    monkeypatch.setattr(module, "_step_figures", lambda step, *rest: built.append(step) or figures(step, *rest))
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, _lower_half)
+    rules = dict(floor_area_ratio=2.0, plot_area=900.0, min_plate_dimension=6.0)
+    first = _plates(_massing(cfg, thr, tmp_path / "m", allocation=0.5, **rules))["development"]
+    assert len(built) == 5
+    built.clear()
+    # Another step, same carving and rules: only that step is built; the other four rows are the earlier run's
+    second = _plates(_massing(cfg, thr, tmp_path / "m", allocation=1.0, **rules))["development"]
+    assert built == [1.0]
+    for before, after in zip(first["by_allocation"], second["by_allocation"]):
+        assert after["floor_area_m2"] == pytest.approx(before["floor_area_m2"])
+    assert second["compared_key"] == first["compared_key"]
+    # A rule changed: all five again
+    built.clear()
+    _massing(cfg, thr, tmp_path / "m", allocation=1.0, **{**rules, "floor_area_ratio": 1.5})
+    assert len(built) == 5
+
+
 def test_each_storey_gives_the_forms_floor_area_and_the_floors_cut(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, _lower_half)

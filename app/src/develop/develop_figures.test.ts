@@ -11,14 +11,15 @@ const plain = (text: string) => text.replace(/\s/g, " ");
 const rowsOf = (report: DevelopReport) =>
   report.rows.map((row) => [row.kind, row.label, plain(row.floorArea), plain(row.footprint), row.storeys, row.height]);
 
-test("one table: what the rules permit, the envelope alone and within the rules, the buildable form and its extra", () => {
+test("one table: what the rules permit, the envelope alone and within the rules and the buildable form; the extra in the meter", () => {
   expect(rowsOf(developReport(DEVELOPMENT, { ...OPTIONS, heightLimit: 30 }))).toEqual([
     ["rules", "Permitted", "7 500", "1 800", "–", "30"],
     ["envelope", "Envelope alone", "10 900", "2 800", "9", "–"],
     ["within", "Envelope + rules", "8 500", "1 800", "7", "23"],
     ["form", "Buildable form", "7 400", "1 500", "6", "20"],
-    ["room", "Extra", "1 100", "", "", ""],
   ]);
+  // Without a FAR there is no meter, so the extra within coverage is a row of the table
+  expect(rowsOf(developReport({ ...DEVELOPMENT, floor_area_target: null }, OPTIONS)).at(-1)).toEqual(["room", "Extra", "1 100", "", "", ""]);
   const report = developReport(DEVELOPMENT, OPTIONS);
   expect(report.rows[3].footprintShare).toBe("50 %");
   expect(plain(report.rows[2].floorTitle!)).toBe("8 500 m², FAR 2.83, 113 % of FAR");            // every unit in the tooltip
@@ -26,9 +27,9 @@ test("one table: what the rules permit, the envelope alone and within the rules,
 
 test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; m² when the unit has nothing to read against", () => {
   const inUnit = (unit: "share" | "far" | "m2") => developReport(DEVELOPMENT, { ...OPTIONS, unit });
-  expect(inUnit("share").rows.map((row) => row.floorArea)).toEqual(["100 %", "145 %", "113 %", "99 %", "15 %"]);
-  expect(inUnit("far").rows.map((row) => row.floorArea)).toEqual(["2.5", "3.63", "2.83", "2.47", "0.37"]);
-  expect(developReport({ ...DEVELOPMENT, room_floor_area_m2: 30 }, { ...OPTIONS, unit: "share" }).rows[4].floorArea).toBe("<1 %");
+  expect(inUnit("share").rows.map((row) => row.floorArea)).toEqual(["100 %", "145 %", "113 %", "99 %"]);
+  expect(inUnit("far").rows.map((row) => row.floorArea)).toEqual(["2.5", "3.63", "2.83", "2.47"]);
+  expect(floorAreaUnit("share", 7500, 3000).text(30)).toBe("<1 %");
   expect([inUnit("share").unit, inUnit("share").units]).toEqual(["share", ["share", "far", "m2"]]);
   const noFar = developReport({ ...DEVELOPMENT, floor_area_target: null }, { ...OPTIONS, unit: "share" });
   expect([noFar.unit, noFar.units]).toEqual(["m2", ["far", "m2"]]);
@@ -68,18 +69,12 @@ test("the FAR meter: the form, its extra, the cut and what not even the maximum 
   expect([coverageOnly.meter, coverageOnly.limit]).toEqual([null, "coverage"]);
 });
 
-test("the floors cut, what not even the maximum volume holds and the floors received are rows of their own", () => {
+test("with a FAR the extra, the floors received, the cut and what not even the maximum volume holds are the meter's, not rows", () => {
   const report = developReport({ ...DEVELOPMENT, capacity_m2: 6000, binding: "envelope", room_floor_area_m2: 400,
                                  envelope_cut: { floor_area_m2: 1000, still_short_m2: 500 },
                                  transfer: { short_m2: 1500, received_m2: 600, still_short_m2: 900 } }, { ...OPTIONS, reached: 6000 });
-  expect(rowsOf(report).slice(4)).toEqual([
-    ["room", "Extra", "400", "", "", ""],
-    ["received", "Received", "600", "", "", ""],
-    ["outside", "Cut", "1 000", "", "", ""],
-    ["beyond", "Beyond maximum volume", "500", "", "", ""],
-  ]);
-  const withinAModule = developReport({ ...DEVELOPMENT, envelope_cut: { floor_area_m2: 1000, still_short_m2: 50 } }, OPTIONS);
-  expect(withinAModule.rows.map((row) => row.kind)).not.toContain("beyond");
+  expect(report.rows.map((row) => row.kind)).toEqual(["rules", "envelope", "within", "form"]);
+  expect([report.meter!.received, report.meter!.extra, report.meter!.beyond]).toEqual([600, 400, 500]);
 });
 
 test("each site with the block's totals, and what the short sites miss against the extra of the others", () => {

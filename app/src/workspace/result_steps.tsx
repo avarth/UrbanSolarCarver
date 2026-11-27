@@ -357,6 +357,12 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const pinnedBuildBlocker = runBlocker ?? (chainAnalysisOutOfDate ? context.buildWaitReason ?? (neverAnalysed ? messages.buildWaitsForFirstAnalysis : messages.buildWaitsForAnalysis)
     : context.everyCriterionCarved ? null : messages.buildWaitsForCarving);
 
+  // One of the five options of vertical vs spread picked in Develop: saved, then the massing built with it. The engine reuses the
+  // other four from the build before, so only the step picked is built.
+  const pickStep = async (allocation: number) => {
+    const outcome = await changeAndSave({ allocation });
+    if (outcome === "saved" || outcome === "none") void startRun(MASSING_STAGES, "build_massing");
+  };
   const download = (file: ExportDownload) => {
     setDownloadProblem(null);
     downloadWithToken(token, file.address, file.fileName).catch((error) => {
@@ -461,7 +467,8 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     <DevelopView form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
                  buildButton={buildButton(messages.buildMassing, MASSING_STAGES, "build_massing")}
                  platesFile={massingBuilt ? results.platesFile : null} outOfDate={stages.massing === "out_of_date"}
-                 downloads={massingDownloads} onDownload={download} sites={sites} terrain={terrain} />
+                 downloads={massingDownloads} onDownload={download} sites={sites} terrain={terrain}
+                 onPickStep={(allocation) => void pickStep(allocation)} pickBlocker={buildBlocker} />
   );
 
   // The 3D view follows the step: a part written by a run that then failed is not drawn, as its stage is not recorded.

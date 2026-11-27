@@ -248,11 +248,30 @@ def massing(threshold_manifest, cfg: Union[user_config, str, Path],
     """
     with stage_context("massing") as context:
         conf = _resolve_cfg(cfg)
+        earlier = _earlier_comparison(Path(out_dir))      # read before begin_stage clears the folder
         out_path = begin_stage(out_dir, _MASSING_OUTPUTS)
         chain = load_thresholded_grid(threshold_manifest)
         return _run_massing(
             MassingSettings.from_config(conf), RunOptions.from_config(conf),
-            chain, out_path, context)
+            chain, out_path, context, earlier)
+
+
+def _earlier_comparison(out_dir: Path):
+    """(key, rows) of the five steps an earlier run in *out_dir* compared (development.by_allocation and the key of what they
+    were built from), or None without one."""
+    try:
+        development = json.loads((out_dir / "plates.json").read_text(encoding="utf-8"))["development"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    key, rows = development.get("compared_key"), development.get("by_allocation")
+    return (key, rows) if isinstance(key, str) and isinstance(rows, list) and len(rows) == len(ALLOCATION_STEPS) else None
+
+
+def _comparison_key(settings: MassingSettings, thresholding_run_id: str) -> str:
+    """What the five steps compared depend on: the carving (its thresholding run) and every massing setting but the step itself and
+    the mesh format. Two runs with the same key give the same rows, so a run that changes only the step reuses them."""
+    values = settings.model_dump(mode="json", exclude={"allocation", "final_mesh_format"})
+    return json.dumps({"thresholding": thresholding_run_id, "settings": values}, sort_keys=True)
 
 
 def prism_name(prefix, floor, plate, count):
@@ -444,12 +463,14 @@ def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_ar
 
 
 def _run_massing(settings: MassingSettings, options: RunOptions, upstream: ThresholdedGrid,
-                 out_path: Path, context: RunContext) -> MassingResult:
+                 out_path: Path, context: RunContext, earlier=None) -> MassingResult:
     """The computation of :func:`massing`, from its own settings only.
 
     *upstream* is the loaded thresholding chain (manifests, mask, occupancy
     grid).  *out_path* is the stage folder, already cleared by
-    :func:`begin_stage`.
+    :func:`begin_stage`.  *earlier* is the (key, rows) of the five steps the
+    run before compared (:func:`_earlier_comparison`), reused when only the
+    step changed since.
     """
     t0_wall, t0_cpu = time.perf_counter(), time.process_time()
     chain = upstream
@@ -662,7 +683,10 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     # Progress (the run's bar): the form, each other step of height or spread compared, the transfer, the files
     compared = any(group["floor_area_target"] is not None or group["footprint_cap"] is not None
                    for group in development["sites"] or [development])
-    other_steps = sum(abs(step - settings.allocation) >= 1e-9 for step in ALLOCATION_STEPS) if compared else 0
+    # The five steps an earlier run compared with the same carving and settings but the step: only the step built is new
+    compared_key = _comparison_key(settings, chain.thr.manifest.run_id)
+    reused = earlier[1] if compared and earlier is not None and earlier[0] == compared_key else None
+    other_steps = sum(abs(step - settings.allocation) >= 1e-9 for step in ALLOCATION_STEPS) if compared and reused is None else 0
     total_parts = 2 + other_steps + (1 if sites and settings.transfer_shortfall else 0)
     done_parts = 0
 
@@ -676,16 +700,20 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
 
     # The same rules with each of the five steps of height or spread: what each builds and what it misses
     development["by_allocation"] = None
+    development["compared_key"] = None
     if compared:
         by_allocation = []
-        for step in ALLOCATION_STEPS:
+        for index, step in enumerate(ALLOCATION_STEPS):
             if abs(step - settings.allocation) < 1e-9:
-                step_development = development
+                by_allocation.append(_step_figures(step, development, settings.min_plate_dimension ** 2))
+            elif reused is not None:
+                by_allocation.append(reused[index])
             else:
                 step_development = planned(settings.model_copy(update={"allocation": step}), with_room=False)[1]
                 part_done()
-            by_allocation.append(_step_figures(step, step_development, settings.min_plate_dimension ** 2))
+                by_allocation.append(_step_figures(step, step_development, settings.min_plate_dimension ** 2))
         development["by_allocation"] = by_allocation
+        development["compared_key"] = compared_key
 
     # Rules per site: what the sites short of FAR miss, moved onto the extra of the sites that receive (the most extra first)
     received = np.zeros_like(room)
