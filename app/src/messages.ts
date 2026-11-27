@@ -832,7 +832,6 @@ export const messages = {
       : [far === null ? "no FAR" : `FAR ${far}`, coverage === null ? "no coverage limit" : `coverage ${coverage} %`,
          height === null ? "no height limit" : `height ${height} m`].join(", "),
   developPlotSummaryPerSite: (count: number) => `Rules per site, ${count} ${count === 1 ? "site" : "sites"}`,
-  developFormSummary: (shape: string, keep: string) => `${shape}, keep ${inSentence(keep)}`,
   shapeStepShortNames: ["Most vertical", "Vertical", "Between", "Spread", "Most spread"],
   developFloorsSummary: (module: string, ground: string, upper: string) =>
     `${module} m module, ground floor ${ground} m, upper floors ${upper} m`,
@@ -862,6 +861,7 @@ export const messages = {
   developReceivers: "Receiving sites",
   developStepsTitle: "Vertical vs spread: five options",
   developStepCurrent: "current",
+  developStepPick: "Click to build this option",
   developStepAxis: ["Vertical", "Spread"],
   developStepsTable: "Each step from vertical to spread development with the same rules",
   developStepRows: { floor: "GFA", storeys: "Storeys", coverage: "Coverage", footprint: "Footprint m²" },

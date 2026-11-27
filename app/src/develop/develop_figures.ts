@@ -304,14 +304,16 @@ export function developReport(development: Development, options: DevelopFiguresO
   }
   rows.push({ kind: "form", label: labels.form, ...floor(options.reached), footprint: number(development.footprint_m2),
               footprintShare: coverage(development.footprint_m2), storeys: number(development.storeys), height: number(development.height_m) });
+  // With a FAR the meter's bar gives the extra, the floors received, the cut and what not even the maximum volume holds (each part
+  // names its floor area); the table gives them only without one.
   const room = development.room_floor_area_m2 ?? 0;
-  if (target !== null || cap !== null || room > 0) {
+  if (meter === null && (cap !== null || room > 0)) {
     rows.push({ kind: "room", label: labels.room, ...floor(room), footprint: "", storeys: "", height: "" });
   }
-  if (transferred !== null && transferred.received_m2 > 0) {
+  if (meter === null && transferred !== null && transferred.received_m2 > 0) {
     rows.push({ kind: "received", label: labels.received, ...floor(transferred.received_m2), footprint: "", storeys: "", height: "" });
   }
-  if (envelopeCut !== null) {
+  if (meter === null && envelopeCut !== null) {
     rows.push({ kind: "outside", label: labels.outside, ...floor(envelopeCut.floor_area_m2), footprint: "", storeys: "", height: "" });
     if (envelopeCut.still_short_m2 > module) {
       rows.push({ kind: "beyond", label: labels.beyond, ...floor(envelopeCut.still_short_m2), footprint: "", storeys: "", height: "" });

@@ -188,7 +188,10 @@ the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are 
 - `by_allocation`: with a floor area ratio or a site coverage, the same rules built with each of the five steps of height or
   spread (0, 0.25, 0.5, 0.75, 1): each step's floor area, footprint, storeys, height, shortfall (`short_m2`, null without
   FAR; with rules per site, the sites short by more than a module), cut and `empty_sites`. The step built is one of them; the
-  others are trimmed without their room, so the stage takes about five times longer with rules set.
+  others are trimmed without their room. `compared_key` records what the rows depend on (the thresholding run and every
+  massing setting but `allocation` and `final_mesh_format`): a run in the same folder with the same key builds only its own
+  step and takes the other four rows from the run before, so changing only the step takes about 1.7 s instead of 4.2 s on
+  Allatini (2.9 s instead of 9.8 s with rules per site).
 - `empty_sites`: with two drawn sites or more and one set of rules for all of them, the sites where the form keeps no
   floor although the envelope holds floors there (the other sites took up the coverage or FAR first, as the tallest step does
   where the envelope is lower on one site); an empty list when every site keeps some, null with rules per site or fewer than
