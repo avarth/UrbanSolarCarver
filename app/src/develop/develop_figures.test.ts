@@ -133,11 +133,11 @@ test("a site the rules over all sites leave empty is named, with the setting to 
   const steps = [{ allocation: 0, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: ["Site 4"] }, { allocation: 0.25, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: ["Site 4"] }, { allocation: 0.5, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }, { allocation: 0.75, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }, { allocation: 1, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }];
   const pooled: Development = { ...DEVELOPMENT, binding: "coverage", empty_sites: ["Site 4"], by_allocation: steps };
   expect(emptySitesNote(pooled, 0)).toBe("Site 4 gets no floor area: with one set of rules for all sites, the other sites take up "
-    + "the coverage first. Choose Each site under Rules apply to, or Between under Vertical vs spread development.");
+    + "the coverage first. Give each site its own rules (Rules apply to: Each site), or set Vertical vs spread development to Between.");
   // No step fills every site: only rules per site is offered; two sites named together
   const stuck = { ...pooled, binding: "far" as const, empty_sites: ["Site 3", "Site 4"], by_allocation: steps.map((step) => ({ ...step, empty_sites: ["Site 4"] })) };
   expect(emptySitesNote(stuck, 0)).toBe("Site 3 and Site 4 get no floor area: with one set of rules for all sites, the other sites "
-    + "take up FAR first. Choose Each site under Rules apply to.");
+    + "take up FAR first. Give each site its own rules (Rules apply to: Each site).");
   expect(emptySitesNote({ ...pooled, empty_sites: [] }, 0)).toBeNull();
   expect(emptySitesNote(DEVELOPMENT, 0)).toBeNull();                    // rules per site or one site: no list at all
 });
