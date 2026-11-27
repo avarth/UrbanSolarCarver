@@ -74,7 +74,7 @@ const STAGE_DISPLAY_NAMES: Record<PipelineStage | typeof SIMULATE_STAGE | typeof
   preprocessing: "Sun analysis",
   thresholding: "Carving",
   exporting: "Envelope mesh",
-  massing: "Building massing",
+  massing: "Massing",
   simulate: "Simulation",
   typical_building: messages.typicalBuilding,
 };

@@ -44,7 +44,7 @@
     },
     "time_basis": {
       "label": "Time", "unit": "choice",
-      "help": "How the hours of the analysis period are read. Standard time: the weather file's local time, without daylight saving. Daylight saving time: one hour ahead of standard time on every day of the period, so a period that runs past the change of the clocks is one hour off on the days outside it. Solar time: 12:00 is solar noon, when the sun is highest, as solar-fence rules and the Japanese shadow regulation count hours.",
+      "help": "How the hours of the analysis period are read. Standard time: the weather file's local time, without daylight saving. Daylight saving time: standard time plus one hour on every day of the period; in a period that crosses a clock change, the days outside daylight saving are one hour off. Solar time: 12:00 is solar noon, when the sun is highest, as solar-fence rules and the Japanese shadow regulation count hours.",
       "step": "settings", "group": "When", "essential": false, "modes": ["time-based"]
     },
     "sun_steps_per_hour": {
@@ -95,7 +95,7 @@
       "step": "settings", "group": "Detail", "essential": "all", "slider": { "low": 0.1, "high": 5, "step": 0.1 }
     },
     "edge_taper": {
-      "label": "Edge strip with less weight", "unit": "m",
+      "label": "Lower weight near edges", "unit": "m",
       "help": "Sample points closer than this to the edge of a test surface count less (from 0 at the edge to full at this distance), so a cooling street or courtyard does not clear the mass right beside it. 0 = off.",
       "step": "settings", "group": "Mode specific", "essential": false,
       "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 5, "step": 0.1 }
@@ -112,13 +112,13 @@
     },
     "context_blocks_rays": {
       "label": "Account for context blocking", "unit": "on/off",
-      "help": "On: sun and sky that the context or the terrain already block count for no voxel, so the carving keeps more where they shade. Off: they still take their voxels, but block nothing, to compare with the carving without them.",
+      "help": "On: sun and sky that the context or the terrain already block are not counted against any voxel, so the carving keeps more where they shade. Off: the context and the terrain still remove the voxels inside them but block no sun or sky, to compare with a carving without them.",
       "step": "settings", "group": "Context", "essential": "all",
       "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling"], "shown_with_inputs": ["context", "terrain"]
     },
     "threshold": {
       "label": "Carving rule", "unit": "choice",
-      "help": "Manual, the rule to start with: you set the carve amount, a share of the total score, with the slider or by dragging the line on the histogram. Automatic: the cut is found from the spread of the scores; dragging the line switches to Manual.",
+      "help": "Manual (the default): you set the carve amount, a share of the total score, with the slider or by dragging the line on the histogram. Automatic: the cutoff is found from the spread of the scores; dragging the line switches to Manual.",
       "label_for_modes": { "time-based": "Shade allowed per voxel" },
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
@@ -135,18 +135,18 @@
     },
     "score_smoothing": {
       "label": "Score smoothing", "unit": "m",
-      "help": "Smooths the result before the cut, for a cleaner surface. Empty: 1.1 × voxel size.",
+      "help": "Smooths the result before the cutoff, for a cleaner surface. Empty: 1.1 × voxel size.",
       "step": "carving", "group": "How much to carve", "essential": false,
       "modes": ["irradiance", "benefit", "daylight", "radiative_cooling"], "slider": { "low": 0, "high": 5, "step": 0.1 }
     },
     "carve_above": {
-      "label": "Remove everything above a cut", "unit": "on/off",
-      "help": "Once a column is cut, everything above it goes too, so nothing floats.",
+      "label": "Remove everything above a carved voxel", "unit": "on/off",
+      "help": "Once a voxel of a column is carved, everything above it goes too, so nothing floats.",
       "step": "carving", "group": "How much to carve", "essential": false
     },
     "carve_above_min_consecutive": {
-      "label": "Cut voxels needed to remove above", "unit": "voxels", "unit_one": "voxel",
-      "help": "How many cut voxels in a row start the removal above. 2 or 3 ignores stray single voxels.",
+      "label": "Carved voxels in a row before removing above", "unit": "voxels", "unit_one": "voxel",
+      "help": "How many carved voxels in a row start the removal above. 2 or 3 ignores stray single voxels.",
       "shown_when_on": "carve_above",
       "step": "carving", "group": "How much to carve", "essential": false
     },
@@ -187,7 +187,7 @@
       "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 1, "high": 15, "step": 0.1 }
     },
     "plate_tolerance": {
-      "label": "Part of a module allowed outside the envelope", "unit": "%",
+      "label": "Module share allowed outside the envelope", "unit": "%",
       "help": "Share of a module on a storey that may lie outside the carved envelope. The massing never leaves the maximum volume.",
       "step": "develop", "group": "Floors", "essential": false, "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
     },
@@ -197,35 +197,35 @@
       "step": "develop", "group": "Floors", "essential": false
     },
     "floor_area_ratio": {
-      "label": "Floor area ratio (FAR)", "unit": "ratio",
-      "help": "Floor area divided by the plot area. The massing is trimmed to it. Empty: no limit.",
+      "label": "FAR", "unit": "ratio",
+      "help": "Floor area ratio: gross floor area divided by the site area. The massing is trimmed to it. Empty: no limit.",
       "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit"
     },
     "site_coverage": {
-      "label": "Plot coverage", "unit": "%",
-      "help": "The largest share of the plot the building's footprint may cover. Empty: no limit.",
+      "label": "Site coverage", "unit": "%",
+      "help": "The largest share of the site the building's footprint may cover. Empty: no limit.",
       "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit",
       "display": "percent"
     },
     "height_limit": {
       "label": "Height limit", "unit": "m",
-      "help": "No storey's top above this height over the lowest point of the maximum volume. Empty: none.",
+      "help": "No storey may top out above this height, measured from the lowest point of the maximum volume. Empty: no limit.",
       "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit"
     },
     "plot_area": {
-      "label": "Plot area", "unit": "m²",
-      "help": "The area FAR and coverage are read against: the maximum volume's footprint, or another value you type. With drawn sites, their area.",
+      "label": "Site area", "unit": "m²",
+      "help": "The area FAR and coverage are measured against: the maximum volume's footprint, or a custom value. With drawn sites, their area.",
       "step": "develop", "group": "Plot", "essential": "all", "widget": "plot_area"
     },
     "allocation": {
       "label": "Vertical vs spread development", "unit": "choice",
       "help": "How the floor area FAR permits is laid out. At the left, a small footprint of tall stacks; at the right, the widest footprint coverage allows, lower; the steps between share the difference.",
       "step": "develop", "group": "Form", "essential": "all", "widget": "shape_steps",
-      "slider_ends": ["Tall and compact", "Low and spread"], "slider": { "low": 0, "high": 1, "step": 0.05 }
+      "slider_ends": ["Vertical", "Spread"], "slider": { "low": 0, "high": 1, "step": 0.05 }
     },
     "keep_side": {
       "label": "Keep", "unit": "choice",
-      "help": "Where stacks tie: Frontage keeps the street edge, Interior keeps the core.",
+      "help": "Which modules stay where stacks are equally tall: Frontage keeps those on the street edge, Interior those in the core.",
       "step": "develop", "group": "Form", "essential": "all", "widget": "segmented"
     },
     "final_mesh_format": {

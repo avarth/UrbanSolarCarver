@@ -122,10 +122,10 @@ test("a group folds its other settings under a link-styled button named after th
   const foldButton = rendered.container.querySelector<HTMLButtonElement>("button.setting-fold")!;
   expect(foldButton.textContent).toBe("More carving settings");
   expect(foldButton.getAttribute("aria-expanded")).toBe("false");
-  expect(rendered.container.textContent).not.toContain("Remove everything above a cut");
+  expect(rendered.container.textContent).not.toContain("Remove everything above a carved voxel");
   click(foldButton);
   expect(foldButton.getAttribute("aria-expanded")).toBe("true");
-  expect(rendered.container.textContent).toContain("Remove everything above a cut");
+  expect(rendered.container.textContent).toContain("Remove everything above a carved voxel");
 });
 
 test("a group without essential settings is one fold titled with the group name", () => {

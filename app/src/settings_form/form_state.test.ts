@@ -429,7 +429,7 @@ test("an error on a setting the mode does not show is said for the step with the
   let state = storedProjectState({ mode: "time-based", edge_taper: -1, voxel_size: 2 });
   state = reject(state, [{ field: "edge_taper", message: "Input should be greater than or equal to 0" }]);
   expect(state.fieldErrors).toEqual({});
-  expect(state.stepErrors).toEqual(["Edge strip with less weight: Input should be greater than or equal to 0"]);
+  expect(state.stepErrors).toEqual(["Lower weight near edges: Input should be greater than or equal to 0"]);
 });
 
 test("the form knows when its mode or analysis settings are not the stored ones: a save waits or was refused", () => {

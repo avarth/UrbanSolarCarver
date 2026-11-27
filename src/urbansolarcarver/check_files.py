@@ -22,7 +22,7 @@ MANIFEST_FILE = "manifest.json"
 # The surface tolerance of drawn geometry (maximum volume, base volume, the blocking meshes), in meters: test surfaces drawn
 # on it within this distance count as on its surface (solar_check; the service records it for a drawn geometry it hands over).
 EXACT_SURFACE_TOLERANCE = 0.05
-RUN_GEOMETRY_STAGES = (("envelope", "Carved envelope", "exporting"), ("massing", "Building massing", "massing"))
+RUN_GEOMETRY_STAGES = (("envelope", "Carved envelope", "exporting"), ("massing", "Massing", "massing"))
 
 
 def file_fingerprint(path) -> Optional[dict]:

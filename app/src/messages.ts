@@ -70,6 +70,12 @@ export function plainText(parts: MessagePart[]): string {
   return parts.map((part) => (typeof part === "string" ? part : part.code)).join("");
 }
 
+/** A label inside a sentence: its first letter in lower case unless it starts an acronym or a unit, the rest as it is
+ *  ("Floor area ratio (FAR)" as "floor area ratio (FAR)", "U of the walls" and "FAR" as they are). */
+export function inSentence(label: string): string {
+  return String(label).replace(/^(\p{Lu})(?=\p{Ll})/u, (first) => first.toLowerCase());
+}
+
 /** 2nd, 3rd, 22nd, 11th: an English ordinal. */
 function ordinalOf(value: number): string {
   const tens = value % 100;
@@ -81,7 +87,7 @@ export const messages = {
   // Top bar and start screen (4, 5.1)
   productName: "Urban Solar Carver",
   versionLine: (version: string) => `Version ${version}`,
-  backToProjects: "Back to the projects",
+  backToProjects: "Back to projects",
   startScreenHeading: "Projects",
   darkTheme: "Dark theme",
   switchToDarkTheme: "Switch to the dark theme",
@@ -95,12 +101,12 @@ export const messages = {
   studiesShownOnViewHint: "Show the selected study's values on the view, with its legend and result card",
   addStudy: "Add study",
   addStudyMenuTitle: "New study",
-  likeCriterion: (criterionName: string) => `Like ${criterionName}`,
+  likeCriterion: (criterionName: string) => `Same as ${criterionName}`,
   metricNeedsWeatherFile: "Add a weather file in Settings",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
   metricUnavailableOption: (label: string) => `${label}, needs a weather file (Settings)`,
   runStudies: "Run",
-  studySettingsOf: (studyName: string) => `Settings of ${studyName}`,
+  studySettingsOf: (studyName: string) => `${studyName} settings`,
   studyName: "Name",
   studyMetric: "Metric",
   studyMoreSettings: "More settings",
@@ -111,7 +117,7 @@ export const messages = {
   studySurfacesFrom: { context: "Context", terrain: "Terrain", ground: "Ground" } as Record<string, string>,
   studySurfacesFromHint: { context: "The faces of the context files, without their bottoms",
                            terrain: "The terrain file",
-                           ground: "A flat disc on the compass circle, at the foot of the max volume" } as Record<string, string>,
+                           ground: "A flat disc on the compass circle, at the foot of the maximum volume" } as Record<string, string>,
   // The same in the line of a study's row: "the massing, facades.obj, the context".
   studySurfacesFromInLine: { context: "the context", terrain: "the terrain", ground: "the ground" } as Record<string, string>,
   studyNeedsSurroundingsFiles: "The project has no context files: add them in Site",
@@ -121,24 +127,24 @@ export const messages = {
   designRunInProgress: "A carving run is in progress",
   simulationInProgress: "A simulation is in progress",
   // What a study stands on the plot (its "geometry" setting), and whether it samples the faces of it.
-  studyStands: { none: "Nothing", max_volume: "Max volume", base_volume: "Base volume", envelope: "Envelope", massing: "Massing" } as Record<string, string>,
+  studyStands: { none: "Nothing", max_volume: "Maximum volume", base_volume: "Base volume", envelope: "Envelope", massing: "Massing" } as Record<string, string>,
   studyAccountFor: "Account for",
-  studyAccountForHint: "What stands on the plot and blocks; the context and the terrain always block",
+  studyAccountForHint: "What stands on the site and blocks; the context and the terrain always block",
   buildGeometryFirst: { envelope: "Build the envelope in Carve", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
   studySimulate: "Simulate",
   studySimulateGeometryHint: "Test points on its facades and roofs: how much the building itself gets",
-  nothingToSimulate: "Nothing stands on the plot",
+  nothingToSimulate: "Nothing stands on the site",
   studyTestSurfaceFiles: "Test surface files",
   studyQuick: "Quick count",
-  studyQuickHint: "Counts the sun on every n-th day of the period (at most about 240 sun positions): about a second. Off: every hour",
+  studyQuickHint: "On: counts the sun on every n-th day of the period, at most about 240 sun positions, in about a second. Off: counts every hour of every day",
   resultQuick: (step: number) => `Quick count: the sun on every ${ordinalOf(step)} day`,
   studyNoTestSurfaceFiles: "The project has no test surface files yet: add them to a criterion in Carve.",
   studyStandWaiting: (stand: string, reason: string) => `${stand} (${String(reason).replace(/^./, (first) => first.toLowerCase())})`,
   // In the line of a study's row: "the massing, facades.obj, the context".
-  studyStandInLine: { max_volume: "the max volume", base_volume: "the base volume", envelope: "the envelope", massing: "the massing" } as Record<string, string>,
+  studyStandInLine: { max_volume: "the maximum volume", base_volume: "the base volume", envelope: "the envelope", massing: "the massing" } as Record<string, string>,
   studySpacing: "Spacing (m)",
   studySpacingFromCarve: (spacing: string) => `${spacing}, from Carve`,
-  studySpacingHint: "Test points every this many meters. Follows the carving's spacing until you type one",
+  studySpacingHint: "Distance between test points, in metres. Follows the carving's spacing until you type one",
   studySpacingFollowsCarve: "Follows Carve",
   studySpacingReset: "Follow Carve",
   duplicateStudy: "Duplicate study",
@@ -155,16 +161,16 @@ export const messages = {
   studyShownWhenRunEnds: "Shown when the run ends",
   resultKept: (percent: string) => `keeps ${percent} of the no-build value`,
   resultMean: (value: string) => `mean ${value}`,
-  resultLowestTenth: (value: string) => `lowest tenth ${value}`,
+  resultLowestTenth: (value: string) => `lowest 10 % ${value}`,
   resultAtTarget: (value: string) => `${value} at or above the target`,
   // The result card's blocks: the study's other surfaces, and the faces of its geometry, whole and by the way they face.
   resultSurroundings: "Study surfaces",
-  resultBuilding: { max_volume: "The max volume", base_volume: "The base volume", envelope: "The envelope", massing: "The massing" } as Record<string, string>,
+  resultBuilding: { max_volume: "The maximum volume", base_volume: "The base volume", envelope: "The envelope", massing: "The massing" } as Record<string, string>,
   resultByFacing: "By facing",
   resultCardMinimise: "Minimise the result",
   resultCardShow: "Show the result",
   resultFacings: { roof: "Roofs", N: "North", E: "East", S: "South", W: "West" } as Record<string, string>,
-  resultFacingColumns: { facing: "Facing", mean: "Mean", lowestTenth: "Lowest tenth", atTarget: "At target" },
+  resultFacingColumns: { facing: "Facing", mean: "Mean", lowestTenth: "Lowest 10 %", atTarget: "At target" },
 
   // Inspect: the Geometries panel over the 3D view, a file's summary, flipping its surfaces (inspect design, sections 3, 5 and 6). The
   // titles of the roles are the layers' (layerNames).
@@ -174,7 +180,7 @@ export const messages = {
   inspectFileLine: (triangles: number, areaSquareMetres: number) =>
     `${groupedDigits(triangles)} triangles, ${withUnit(formattedNumber(areaSquareMetres), "m²")}`,
   surfacesTurnedNotSaved: (count: number) =>
-    (count === 1 ? "1 surface turned, not saved" : `${groupedDigits(count)} surfaces turned, not saved`),
+    (count === 1 ? "1 surface flipped, not saved" : `${groupedDigits(count)} surfaces flipped, not saved`),
   // The coordinates come formatted (formattedNumber): x, y and z, each from its minimum to its maximum.
   inspectBounds: (xMin: string, xMax: string, yMin: string, yMax: string, zMin: string, zMax: string) =>
     `Bounds: x ${xMin} to ${xMax}, y ${yMin} to ${yMax}, z ${zMin} to ${withUnit(zMax, "m")}`,
@@ -196,12 +202,12 @@ export const messages = {
   inspectCheckingFacing: "Checking…",
   inspectFacing: (count: number, total: number) =>
     `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "faces" : "face"} into the context: `
-    + (count === 1 ? "its points are always shaded, so a run cannot trust it." : "their points are always shaded, so a run cannot trust them."),
+    + (count === 1 ? "its points are always shaded, so a run cannot use it." : "their points are always shaded, so a run cannot use them."),
   inspectNoFacing: "No surface faces into the context.",
   inspectNothingToFaceInto: "There is no context to face into.",
   inspectFacingStaged: (count: number) =>
-    `Turns for the ${groupedDigits(count)} ${count === 1 ? "surface" : "surfaces"} facing into the context are staged, not saved.`,
-  inspectStageFacing: "Stage turns for these",
+    `The ${groupedDigits(count)} ${count === 1 ? "surface" : "surfaces"} facing into the context ${count === 1 ? "is" : "are"} flipped, not saved yet.`,
+  inspectStageFacing: "Flip these",
   inspectViewOrigin: (x: string, y: string, z: string) => `The view is drawn around x ${x}, y ${y}, z ${z} of the files' coordinates.`,
   flipMode: "Flip mode",
   flipAll: "Flip all",
@@ -210,10 +216,10 @@ export const messages = {
   restoreOriginal: "Restore original",
   closedAsWhole: "This file is closed as a whole, so its surfaces cannot be flipped.",
   // A set made in the app is built again from its picks or outline, so a flip of its file would not last
-  pickedNotFlippable: "Picked on the context: each face looks toward where it was clicked from. To turn one, pick it again from the other side.",
+  pickedNotFlippable: "Picked on the context: each face looks toward where it was clicked from. To flip one, pick it again from the other side.",
   drawnNotFlippable: "Drawn on the ground: it faces up.",
-  stagedTurnsDropped: "The file changed, so its turns not saved were dropped.",
-  saveTurnsBeforeLeaving: "Save the turned surfaces before leaving Inspect?",
+  stagedTurnsDropped: "The file changed, so its unsaved flips were discarded.",
+  saveTurnsBeforeLeaving: "Save the flipped surfaces before leaving Inspect?",
   stayInInspect: "Stay",
   inspectSaveUnderWay: "A save is under way.",
   inspectRestoreUnderWay: "A restore is under way.",
@@ -299,7 +305,7 @@ export const messages = {
   setupLocationLine: "The weather file gives the site's sun and sky; the modes that count sun or sky need it. North turns the site to the compass. "
     + "You can set both later in Settings.",
   setupSiteTitle: "The site",
-  setupSiteLine: "How you give the largest volume that may be built. You can switch later in the Site step.",
+  setupSiteLine: "How you define the largest volume that may be built. You can switch later in the Site step.",
   setupHeightsLine: "You can change them later in Settings.",
   setupBack: "Back",
   setupNext: "Next",
@@ -333,14 +339,14 @@ export const messages = {
   // A criterion's card (7.2): the result line of one that is current, else its status
   // A weighted mode reports the share of the obstruction it removed; the others the share of the volume that reached the criterion.
   criterionScoreCarved: (percentText: string) => `Removes ${percentText} of the obstruction`,
-  criterionVolumeCarved: (percentText: string) => `Removes ${percentText} of what reached it`,
+  criterionVolumeCarved: (percentText: string) => `Removes ${percentText} of the remaining volume`,
   // Under the cards (7.2): the share of the maximum volume the criteria kept together and, with a base height
   // (design/base-height.md), the volume of it above the base height. "Result" with one criterion, "Combined result" with more.
   chainKept: (percentText: string, aboveBaseText: string | null, criteriaOn: number) =>
     `${criteriaOn > 1 ? "Combined result" : "Result"}: kept ${percentText} of the maximum volume`
     + (aboveBaseText === null ? "" : `, ${aboveBaseText} m³ of it above the base height`),
   criterionOutOfDate: "Out of date",
-  criterionUpdatesFrom: (criterionName: string) => `Updates from ${criterionName}`,
+  criterionUpdatesFrom: (criterionName: string) => `Updates after ${criterionName}`,
   criterionRunning: "Running",
   criterionOff: "Off",
   allCriteriaOff: "All off",
@@ -381,7 +387,7 @@ export const messages = {
   criterionNeedsName: "A criterion needs a name.",      // the service's words for an empty name
   deleteCriterionTitle: "Delete criterion",
   deleteCriterionExplanation: (criterionName: string) =>
-    `Delete ${criterionName}? Its settings and results go; test surface files no other criterion uses go to the recycle bin.`,
+    `Delete ${criterionName}? Its settings and results are deleted; test surface files no other criterion uses go to the recycle bin.`,
   massingSummary: (floorAreaText: string, storeysText: string) => `${floorAreaText}, ${storeysText}`,
   notBuiltYet: "Not built yet",
   // What exists of the two parts of Envelope and massing (R2 5): "Envelope built, massing not built".
@@ -436,7 +442,7 @@ export const messages = {
     + "you can switch back.",
   switchInput: "Switch",
   siteTitle: "Sites",
-  siteHint: "Plots to generate maximum developable volumes.",
+  siteHint: "The sites, each with the height a building may reach.",
   drawSite: "Draw",
   // Drawn context blocks (design/context-blocks.md)
   drawBlock: "Draw",
@@ -481,7 +487,7 @@ export const messages = {
   picksLost: (count: number) => `${count} picked ${count === 1 ? "face is" : "faces are"} gone from the context`,
   importSitesTitle: (fileName: string) => `Import sites from ${fileName}`,
   importSitesFound: (count: number, unit: string) =>
-    `${count} closed ${count === 1 ? "polyline" : "polylines"}, read in ${unit}. Their elevations are kept relative to each other, from the level new sites start at.`,
+    `${count} closed ${count === 1 ? "polyline" : "polylines"}, read in ${unit}. Their elevations keep their differences, measured from the level new sites start at.`,
   importSiteLine: (areaText: string, riseText: string, holeCount = 0) =>
     `${areaText}\u00a0m², rise ${riseText}\u00a0m${holeCount > 0 ? `, ${holeCount} ${holeCount === 1 ? "hole" : "holes"}` : ""}`,
   importLeftOut: "Left out:",
@@ -497,17 +503,17 @@ export const messages = {
   siteHeightOf: (siteName: string) => `Max height of ${siteName}`,
   siteBaseOf: (siteName: string) => `Base height of ${siteName}`,
   siteNoBase: "none",
-  doubleClickToRename: "Double click to rename",
+  doubleClickToRename: "Double-click to rename",
   siteBaseNotBelowMax: (base: number, top: number) =>
     `its base height (${formattedNumber(base)} m) must be less than its max height (${formattedNumber(top)} m)`,
   heightsGroup: "Heights",
   baseHeight: "Base height",
   maxHeight: "Max height",
-  forAllSites: "Global",
+  forAllSites: "All sites",
   perSite: "Per site",
-  heightsHelp: "Base height protects the volume up to this height: use it for existing or permitted buildings to see how much more can "
+  heightsHelp: "The volume up to the base height is never carved: use it for existing or permitted buildings to see how much more can "
     + "be built. Max height is the most that can be built. Both are measured from each site's lowest corner.",
-  meshBaseHelp: "Base height protects the volume up to this height: use it for existing or permitted buildings to see how much more can "
+  meshBaseHelp: "The volume up to the base height is never carved: use it for existing or permitted buildings to see how much more can "
     + "be built above them. Measured from the lowest point of the maximum volume.",
   heightNeedsValue: "Give the max height for all sites.",
   heightNotPositive: "A height must be more than 0 m.",
@@ -518,7 +524,7 @@ export const messages = {
     `${groupedDigits(Math.round(area))}\u00a0m²${holeCount > 0 ? `, ${holeCount} ${holeCount === 1 ? "hole" : "holes"}` : ""}`,
   holeName: (number: number) => `Hole ${number}`,
   holeActions: (siteName: string, number: number) => `Actions for hole ${number} of ${siteName}`,
-  makeHoleOf: (siteName: string) => `Make a hole of ${siteName}`,
+  makeHoleOf: (siteName: string) => `Make it a hole in ${siteName}`,
   deleteHole: "Delete hole",
   holeVertexHandle: (hole: number, index: number) => `Hole ${hole} vertex ${index}`,
   sitesOverlap: (first: string, second: string) => `${first} and ${second} overlap: check their outlines.`,
@@ -555,7 +561,7 @@ export const messages = {
   shapeTiltedRectangle: "Tilted rectangle",
   rectangleSize: (length: number, width: number) => `${formattedNumber(length)} × ${formattedNumber(width)} m`,
   editingSite: (siteName: string) => `Editing ${siteName}`,
-  editingSteps: "Drag a vertex to move it · click it to type its elevation · double click an edge to add a vertex · Delete removes the "
+  editingSteps: "Drag a vertex to move it · click it to type its elevation · double-click an edge to add a vertex · Delete removes the "
     + "selected vertex",
   doneDrawing: "Done",
   cancelDrawing: "Cancel",
@@ -623,11 +629,11 @@ export const messages = {
   weatherFileNeeded: "Add a weather file in Settings to run this mode",
   // A criterion that is on has a mode that needs a weather file (with several criteria the shown one is named too)
   weatherFileNeededFor: (criterionName: string) => `Add a weather file in Settings to run ${criterionName}`,
-  fixSettingToRun: (settingLabel: string) => `Fix the ${String(settingLabel).toLowerCase()} to run the analysis`,
-  fixSettingInStepToRun: (settingLabel: string, stepTitle: string) => `Fix the ${String(settingLabel).toLowerCase()} in ${stepTitle} to run the analysis`,
+  fixSettingToRun: (settingLabel: string) => `Fix the ${inSentence(settingLabel)} to run the analysis`,
+  fixSettingInStepToRun: (settingLabel: string, stepTitle: string) => `Fix the ${inSentence(settingLabel)} in ${stepTitle} to run the analysis`,
   // A setting of the shown criterion, with several criteria
   fixSettingOfCriterionToRun: (settingLabel: string, criterionName: string) =>
-    `Fix the ${String(settingLabel).toLowerCase()} of ${criterionName} to run the analysis`,
+    `Fix the ${inSentence(settingLabel)} of ${criterionName} to run the analysis`,
   settingsToFix: (count: number) => `${count} ${count === 1 ? "setting" : "settings"} to fix`,
   gridOverBudget: (voxelsPerSide: number, totalVoxels: number, budgetVoxels: number, smallestVoxelSize: number) => ({
     description: `This grid would have ${groupedDigits(voxelsPerSide)} voxels per side, ${groupedDigits(totalVoxels)} in total. ` +
@@ -664,10 +670,10 @@ export const messages = {
   cancelRun: "Cancel",
   runFailed: "The run stopped on an error.",
   errorType: (errorType: string) => `Error type: ${errorType}`,
-  goToSetting: (settingLabel: string) => `Go to ${String(settingLabel).toLowerCase()}`,
+  goToSetting: (settingLabel: string) => `Go to ${inSentence(settingLabel)}`,
   // A run refused for the settings of a criterion other than the one shown (several criteria)
   runFailedForCriterion: (criterionName: string) => `The run stopped on an error in the settings of ${criterionName}.`,
-  goToSettingOf: (settingLabel: string, criterionName: string) => `Go to ${String(settingLabel).toLowerCase()} of ${criterionName}`,
+  goToSettingOf: (settingLabel: string, criterionName: string) => `Go to ${inSentence(settingLabel)} of ${criterionName}`,
   runConnectionLost: "The connection to the engine was lost during the run.",
   runReportUnreadable: "The run report could not be read. Build the envelope or the massing again to write it.",
   warningsTitle: "Warnings",
@@ -678,10 +684,10 @@ export const messages = {
   numberedName: (name: string, number: number) => `${name} (${number})`,
   // A run's warnings by their code (common/issue_text.ts)
   issues: {
-    everythingCarved: "Every voxel was carved: the threshold is probably too low.",
-    nothingCarved: "Nothing was carved: the threshold is probably too high.",
+    everythingCarved: "Every voxel was carved: the cutoff is probably too low.",
+    nothingCarved: "Nothing was carved: the cutoff is probably too high.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
-    thresholdValueDisagrees: "The threshold value and the carve fraction disagree; the threshold value is used.",
+    thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",
     settingUnused: (label: string) => `${label} is not used by this mode.`,
     settingsUnused: (labels: string[]) => `This mode does not use: ${labels.join(", ")}.`,
     smoothingClipped: (radius: string | null) =>
@@ -696,11 +702,11 @@ export const messages = {
     horizontalTestSurfaces: (flat: string, total: string) =>
       `${flat} of ${total} sample points lie on horizontal test surfaces, which face no direction a tilted plane can follow; there the plane protects only the sky straight above.`,
     contextNotClosed: "The context is not a closed mesh, so where it reaches the grid the voxels it removes may be too few or too many. It still blocks rays.",
-    footprintUnreadable: "The footprint of the maximum volume could not be read; the building massing uses the voxel footprint.",
+    footprintUnreadable: "The footprint of the maximum volume could not be read; the massing uses the voxel footprint.",
     footprintMismatch: (percent: string) =>
-      `The footprint of the maximum volume does not match the voxels (${percent}% of them lie outside it); the building massing uses the voxel footprint.`,
+      `The footprint of the maximum volume does not match the voxels (${percent}% of them lie outside it); the massing uses the voxel footprint.`,
     raisedPart: (height: string) => `A part of the envelope starts ${height} m above the lowest point; its floors are counted from the lowest point.`,
-    noPlatesFit: "No storey of the building massing fits the envelope with these settings.",
+    noPlatesFit: "No storey of the massing fits the envelope with these settings.",
     nonfiniteScores: (percent: string) => `${percent}% of the voxels have no valid score and are always carved. Check the input geometry.`,
     noSunVectors: "The sun is never above the “Ignore sun below” altitude in the analysis period, so nothing was carved.",
     noSunPositions: "The sun is never above the “Ignore sun below” altitude in the check period, so every test point gets 0 sun hours.",
@@ -718,13 +724,13 @@ export const messages = {
   summaryWithWarnings: (summary: string, warningsText: string) => `${summary}, ${warningsText}`,
 
   // Carving (5.5)
-  angleRuleHasNoThreshold: "The angle rule has no threshold: everything above the planes is removed. Change the angle above.",
+  angleRuleHasNoThreshold: "The angle rule has no cutoff: everything above the planes is removed. Change the angle above.",
   analysisOutOfDate: "The settings changed since the analysis. Run it again to update the carving.",
   sliderLowestEnd: "0",
   sliderHighestScore: (highestText: string) => `${highestText}, the highest of any voxel`,
   updateWhenThresholdChanges: "Update the carving as I change its settings",
   carvingGroup: "Carving",
-  updateWhenThresholdChangesHelp: "On: a change of a criterion's carving rule carves again at once. Off: Update carving does, in the bar under the steps or on the view.",
+  updateWhenThresholdChangesHelp: "On: changing a criterion's carving rule carves again at once. Off: press Update carving, under the steps or on the view, to carve again.",
   updateCarving: "Update carving",
   // Under the pinned buttons once a carving update has finished, while its results are current.
   carvingUpdated: "Carving updated.",
@@ -740,7 +746,7 @@ export const messages = {
   carvingWaitsForAnalysisOf: (criterionName: string) => `Run the analysis for ${criterionName} first`,
   addTestSurfacesFirst: (criterionName: string) => `Choose test surfaces for ${criterionName} first`,
   // The panel of a criterion that is off, in place of its carving rule
-  criterionOffNote: "Off: the chain skips this criterion",
+  criterionOffNote: "Off: the carving skips this criterion",
   // The folded sections of a criterion's panel, each saying in one line what it holds while it is closed
   panelSectionTitles: { test_surfaces: "Test surfaces", settings: "Settings", carving: "Carving rule" },
   noTestSurfacesYet: "None yet",
@@ -775,9 +781,9 @@ export const messages = {
   cutoffHandleValue: (cutoffText: string, keptText: string) => `${cutoffText}, keeps about ${keptText} of the volume`,
   // Under the histogram while the line shows a cutoff not run yet: dragged, or set in the form since the carving shown.
   cutoffPreview: (cutoffText: string, keptText: string) =>
-    `Preview: a cut at ${cutoffText} keeps about ${keptText} of the volume, before the slope limit.`,
+    `Preview: a cutoff at ${cutoffText} keeps about ${keptText} of the volume, before the slope limit.`,
   cutoffPreviewWithCarveAmount: (carveAmountText: string, cutoffText: string, keptText: string) =>
-    `Preview: carve amount ${carveAmountText}, a cut at ${cutoffText}, keeps about ${keptText} of the volume, before the slope limit.`,
+    `Preview: carve amount ${carveAmountText}, a cutoff at ${cutoffText}, keeps about ${keptText} of the volume, before the slope limit.`,
   slopeLimitNote: (count: number) => `The slope limit removed ${groupedDigits(count)} ${count === 1 ? "voxel" : "voxels"} below the cutoff.`,
 
   // Envelope and massing (5.6; R2 5: two parts, each built on its own)
@@ -788,33 +794,33 @@ export const messages = {
   developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
   developNotBuilt: "Build the massing to see the form and its figures.",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
-  developPlotAreaFromSites: (area: string) => `Plot area: ${area}, from the drawn sites`,
-  plotAreaFootprint: "Max volume footprint",
+  developPlotAreaFromSites: (area: string) => `Site area: ${area}, from the drawn sites`,
+  plotAreaFootprint: "Maximum volume footprint",
   plotAreaTyped: "Custom site area",
   plotAreaFootprintIs: (area: string) => `${area}, the maximum volume's footprint.`,
   plotAreaFootprintAfterBuild: "The maximum volume's footprint, measured when the massing is built.",
-  shapeStepNames: ["Tallest: the smallest footprint", "Tall", "Between", "Low", "Lowest: the widest footprint coverage allows"],
+  shapeStepNames: ["Most vertical: the smallest footprint", "Vertical", "Between", "Spread", "Most spread: the widest footprint coverage allows"],
   developMeter: "Floor area against what FAR permits",
   developLimit: "Limited by",
-  developParts: { form: "Buildable", received: "Received", room: "Extra", outside: "Cut", beyond: "Beyond max volume",
+  developParts: { form: "Buildable", received: "Received", room: "Extra", outside: "Cut", beyond: "Beyond maximum volume",
                   transfer: "Transferable" } as Record<string, string>,
-  developBalanceTitle: "Short sites against the extra of the others",
+  developBalanceTitle: "Shortfall and extra by site",
   developBalanceRows: { short: "Short", extra: "Extra", transferable: "Transferable", received: "Received" },
   developSlowBuild: (seconds: string) => `Last build took ${seconds}`,
   // What the other sites take up first: the limit that binds, else their floor area
   developTakenUp: { coverage: "the coverage", far: "FAR" } as Record<string, string>,
   // *sites* the names already joined ("Site 3 and Site 4"), *count* how many
   developEmptySites: (sites: string, count: number, taken: string | null, step: string | null) =>
-    `${sites} ${count === 1 ? "gets" : "get"} no floor area: with the rules over all sites as one plot, the other sites `
+    `${sites} ${count === 1 ? "gets" : "get"} no floor area: with one set of rules for all sites, the other sites `
       + `take up ${taken ?? "the floor area"} first. Choose Each site under Rules apply to`
       + `${step === null ? "" : `, or ${step} under Vertical vs spread development`}.`,
   developRebuild: "Settings changed since this massing was built: build it again to update it.",
   developTable: {
     // Each column's name and, under it, its unit a line each, as the cells give their figures (the floor area's follows the unit chosen)
-    headers: [["", []], ["GFA", []], ["Footprint", ["m²", "% of plot"]], ["Storeys", []], ["Height", ["m"]]] as [string, string[]][],
+    headers: [["", []], ["GFA", []], ["Footprint", ["m²", "% of site"]], ["Storeys", []], ["Height", ["m"]]] as [string, string[]][],
     floorHeader: { share: ["GFA", ["as % of FAR"]], far: ["FAR", []], m2: ["GFA", ["m²"]] } as Record<string, [string, string[]]>,
     rules: "Permitted", envelope: "Envelope alone", envelopeOnly: "Envelope", within: "Envelope + rules", form: "Buildable form",
-    room: "Extra", received: "Received", outside: "Cut", beyond: "Beyond max volume",
+    room: "Extra", received: "Received", outside: "Cut", beyond: "Beyond maximum volume",
     plotShare: (share: string) => `${share} %`,
     farShare: (far: string) => `FAR ${far}`,
   },
@@ -825,17 +831,17 @@ export const messages = {
     far === null && coverage === null && height === null ? "No limits: the massing fills the envelope"
       : [far === null ? "no FAR" : `FAR ${far}`, coverage === null ? "no coverage limit" : `coverage ${coverage} %`,
          height === null ? "no height limit" : `height ${height} m`].join(", "),
-  developPlotSummaryPerSite: (count: number) => `Each site its own rules, ${count} ${count === 1 ? "site" : "sites"}`,
-  developFormSummary: (shape: string, keep: string) => `${shape}, keep ${String(keep).toLowerCase()}`,
-  shapeStepShortNames: ["Tallest", "Tall", "Between", "Low", "Lowest"],
+  developPlotSummaryPerSite: (count: number) => `Rules per site, ${count} ${count === 1 ? "site" : "sites"}`,
+  developFormSummary: (shape: string, keep: string) => `${shape}, keep ${inSentence(keep)}`,
+  shapeStepShortNames: ["Most vertical", "Vertical", "Between", "Spread", "Most spread"],
   developFloorsSummary: (module: string, ground: string, upper: string) =>
     `${module} m module, ground floor ${ground} m, upper floors ${upper} m`,
   developNotBuiltShort: "Not built",
   developMassingSummary: (reached: string, target: string | null) =>
     target === null ? `${reached} m² of floor` : `${reached} of the ${target} m² FAR permits`,
-  developRulesOnePlot: "All sites as one plot",
+  developRulesOnePlot: "All sites together",
   developRulesEachSite: "Each site",
-  developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage %", height: "Height m" },
+  developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage, %", height: "Height, m" },
   developSiteRuleLabel: (site: string, rule: string) => `${rule} of ${site}`,
   developSitesTable: "Each site",
   developSiteResultColumns: { site: "Site", permits: "Permitted", buildable: "Buildable", cut: "Cut", extra: "Extra",
@@ -853,7 +859,7 @@ export const messages = {
   developFarMet: "FAR met",
   developLimitedBy: (limit: string) => `Limited by ${limit}`,
   developTransfer: "Move what short sites cannot build to sites with room",
-  developReceivers: "Sites that can take it",
+  developReceivers: "Receiving sites",
   developStepsTitle: "Vertical vs spread: five options",
   developStepCurrent: "current",
   developStepAxis: ["Vertical", "Spread"],
@@ -871,7 +877,7 @@ export const messages = {
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",
-  envelopeVolumeHelp: "Counted on the kept voxels the envelope mesh was built from, after small pieces were dropped, not on the smoothed surface.",
+  envelopeVolumeHelp: "Measured on the kept voxels the envelope mesh is built from, after small loose pieces are dropped; not on the smoothed surface.",
   floorAreaPerStorey: "Floor area per storey",
   storeyColumns: { storey: "Storey", bottom: "Bottom, m", top: "Top, m", area: "Area, m²" },
   storeyRowLabel: (storeyNumber: number) => (storeyNumber === 1 ? "1, ground" : String(storeyNumber)),
@@ -887,11 +893,11 @@ export const messages = {
   // Beside the envelope file when the format chosen since was stored without a build (Carving was locked).
   envelopeBuiltInOtherFormat: (builtFormatName: string, chosenFormatName: string) =>
     `Built as ${builtFormatName}; the next envelope build writes ${chosenFormatName}.`,
-  massingMeshDownload: (formatName: string) => `Building massing (${formatName})`,
+  massingMeshDownload: (formatName: string) => `Massing (${formatName})`,
   // Beside the massing file when the format chosen since was stored without a build (Carving was locked).
   massingBuiltInOtherFormat: (builtFormatName: string, chosenFormatName: string) =>
     `Built as ${builtFormatName}; the next massing build writes ${chosenFormatName}.`,
-  massingJsonDownload: "Building massing data (JSON)",
+  massingJsonDownload: "Massing data (JSON)",
   settingsDownload: "Settings (config.yaml)",
   projectZipDownload: "Whole project (zip)",
   outOfDateFile: "Out of date",
@@ -914,7 +920,7 @@ export const messages = {
     "Mode specific": "More mode settings",
     "Detail": "Detail settings",
   },
-  aboutSetting: (settingLabel: string) => `About ${String(settingLabel).toLowerCase()}`,
+  aboutSetting: (settingLabel: string) => `About ${inSentence(settingLabel)}`,
   configNameAndDefault: (configName: string, defaultText: string): MessagePart[] =>
     ["Config name: ", { code: String(configName) }, `, default ${defaultText}`],
   analysisPeriodConfigNames: "start_month ... end_hour",
@@ -930,7 +936,7 @@ export const messages = {
   testSurfacesSampledEvery: (sampleSpacing: number) => `Test surfaces sampled every ${withUnit(formattedNumber(sampleSpacing), "m")}`,
   // Errors of the whole config, said under the settings they name (UX 11); the engine's own words are for the YAML.
   dayNotInMonth: (dayName: string, day: number, monthName: string, daysInMonth: number) =>
-    `${monthName} has ${daysInMonth} days, so the ${String(dayName).toLowerCase()} cannot be ${day}.`,
+    `${monthName} has ${daysInMonth} days, so the ${inSentence(dayName)} cannot be ${day}.`,
   periodIncomplete: (modeName: string) => `${modeName} needs the whole analysis period: every day, month and hour.`,
   settingProblem: (settingLabel: string, message: string) => `${settingLabel}: ${message}`,
   automatic: "automatic",
@@ -1001,7 +1007,7 @@ export const messages = {
   periodNotSet: "Not set yet",
   // Under the strips, for a period stored as one date with hours across midnight: "Every day, 22 to 2 h: ...".
   periodRunsEveryDay: (periodWords: string) =>
-    `${periodWords}: the hours cross midnight on one date, which the engine runs on every day of the year. The next change makes it one night.`,
+    `${periodWords}: the hours cross midnight on a single date, so the engine runs them on every day of the year. Any change to the period makes it a single night.`,
   oneAngle: "One angle",
   oneAnglePerDirection: "One per direction",
   compassDirections: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
@@ -1014,8 +1020,8 @@ export const messages = {
   carvingRuleChoices: { carve_fraction: "Manual", headtail: "Automatic" },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>
-    `Cut at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to Manual.`,
-  automaticBeforeCarving: "The cut is found from the spread of the scores when the carving runs.",
+    `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to Manual.`,
+  automaticBeforeCarving: "The cutoff is found from the spread of the scores when the carving runs.",
   ruleSwitchedToManual: "Dragging the line switched the carving rule from Automatic to Manual.",
   // The balance temperature strip: the names of its two handles, the two ends of the dead band.
   balanceLowerEnd: "Counts below",
@@ -1030,7 +1036,7 @@ export const messages = {
   inputFileInRole: (fileName: string, role: string) => `${fileName} (${INPUT_ROLE_WORDS[role] ?? role})`,
   inputFilesChangedInFolder: (files: string) =>
     `Changed in the project folder: ${files}. The app now uses the new version; what was built on the old one is out of date.`,
-  inputFilesMissingFromFolder: (files: string) => `Missing from the project folder: ${files}. Put it back, or remove it here, before the next run.`,
+  inputFilesMissingFromFolder: (files: string) => `Missing from the project folder: ${files}. Put each back, or remove it here, before the next run.`,
   dismissInputChanges: "OK",
 
   // The 3D view (8)
@@ -1047,7 +1053,7 @@ export const messages = {
     sun_path: "Sun path",
     sky_dome: "Sky dome",
     envelope: "Carved envelope",
-    building_massing: "Building massing",
+    building_massing: "Massing",
     massing_room: "Extra within the envelope",
     massing_received: "Received from other sites",
     massing_outside: "Cut by the envelope",
@@ -1059,13 +1065,13 @@ export const messages = {
   testSurfacesOfCriterion: (criterionName: string, off: boolean) => (off ? `${criterionName} (off)` : criterionName),
   carvedByCriterionMissing: "Shows once every criterion that is on has run.",
   noResultForStage: "No result for this stage: the last run stopped before it",
-  skyDomeUnreadable: "The sky dome of this run could not be read: its file may be damaged. Change a value under Settings and run the analysis to write it again.",
+  skyDomeUnreadable: "The sky dome of this run could not be read: its file may be damaged. To write it again, change any setting and run the analysis.",
   skippedSurfaceCount: (count: number) => `${count} ${count === 1 ? "surface" : "surfaces"}`,
   skippedSurfaceReasons: { "non-planar": "not flat", "no samples": "too small for the grid", degenerate: "no area" } as Record<string, string>,
   /** The line under the layer: how many surfaces protect nothing; *why* counts them by reason. */
   skippedSurfacesLine: (skipped: number, surfaceCount: number, why: string) => `${skipped} of ${surfaceCount} surfaces not protected: ${why}.`,
   edgeStripCarriedOver: (metres: number) => `The edge strip of ${metres} m set in Night cooling counts here too. Switch to Night cooling to change it.`,
-  resultUnreadable: "This result could not be read: its file may be damaged. Change a value under Settings and run again to write it.",
+  resultUnreadable: "This result could not be read: its file may be damaged. To write it again, change any setting and run again.",
   viewerNeedsWebGl: "The 3D view cannot start because this browser cannot use WebGL here, for example over a remote desktop, or when " +
     "the graphics card is blocked. The steps on the left still work. To see the 3D view, open this page in another browser or at the computer itself.",
   layers: "Layers",
@@ -1181,7 +1187,7 @@ export const messages = {
     shading_factor: "Shading factor", shading_start: "From", shading_end: "To", room: "Kind of room", height: "Storey height", depth: "Room depth",
     width: "Width, east to west", length: "Length, north to south", orientation: "Orientation", wwr: "Window share of each wall",
     roof_exposed: "Roof exposed", u_roof: "U of the roof", floor_exposed: "Floor exposed", u_floor: "U of the floor",
-    ach_infiltration: "Infiltration", vent_above: "Open the windows above", vent_ach: "Open windows let in at most",
+    ach_infiltration: "Infiltration", vent_above: "Open the windows above", vent_ach: "Most air through open windows",
   } as Record<string, string>,
   // The cases of use the hours come from (typical_building.SCHEDULES).
   schedules: { residential: "Residential: 6:00 to 24:00 every day", office: "Office: 8:00 to 18:00, Monday to Friday", always: "Always" } as Record<string, string>,

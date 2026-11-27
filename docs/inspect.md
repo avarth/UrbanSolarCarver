@@ -56,7 +56,7 @@ Flipping applies to test surface files only. Select a test surface file, then:
 - **Flip mode** (a toggle on the selected row): a click on a surface turns it, and a second click turns it back.
 - **Flip all** turns every surface of the file, for a whole export that came out the wrong way round.
 
-Turns are **staged**. The view shows them at once and the row says, for example, "3 surfaces turned, not saved". Nothing is written until you press **Save**, so the criteria go out of date once, not at every click. **Discard** drops the staged turns.
+Turns are **staged**. The view shows them at once and the row says, for example, "3 surfaces flipped, not saved". Nothing is written until you press **Save**, so the criteria go out of date once, not at every click. **Discard** drops the staged turns.
 
 ### Save
 
@@ -94,7 +94,7 @@ The kept original is dropped when you upload a file with the same name, when you
 
 ### Leaving Inspect with turns not saved
 
-Switching to Carve or Simulate, closing the project, or choosing **Rename** or **Reset to the example** in the project menu (both open the project afresh) while a file has staged turns, or while a save or restore is under way, asks **Save the turned surfaces before leaving Inspect?** with three answers: **Save** (writes every file with turns, then leaves), **Discard** (drops them and leaves) and **Stay**. While a save is under way the dialog says **A save is under way.**, and **A restore is under way.** while only a restore is; Save and Discard wait for it, and when it is written with nothing left to save the dialog leaves by itself. If a save is refused, the one under way included, for example because a run is going or the file changed in the project folder, the dialog stays open with the reason, so a failed save is never left unseen in another workspace.
+Switching to Carve or Simulate, closing the project, or choosing **Rename** or **Reset to the example** in the project menu (both open the project afresh) while a file has staged turns, or while a save or restore is under way, asks **Save the flipped surfaces before leaving Inspect?** with three answers: **Save** (writes every file with turns, then leaves), **Discard** (drops them and leaves) and **Stay**. While a save is under way the dialog says **A save is under way.**, and **A restore is under way.** while only a restore is; Save and Discard wait for it, and when it is written with nothing left to save the dialog leaves by itself. If a save is refused, the one under way included, for example because a run is going or the file changed in the project folder, the dialog stays open with the reason, so a failed save is never left unseen in another workspace.
 
 A save or restore of a test surface file goes ahead when another stored file cannot be read, for example a context file still being copied or broken; only trouble with the file being saved refuses it.
 
@@ -122,7 +122,7 @@ test is the engine's winding number test (`solar_check.points_inside`).
 
 The row then says, for example, "6 of 43 surfaces face into the context: their points are always shaded, so a run cannot trust
 them.", "No surface faces into the context." or "There is no context to face into.", and the view draws the surfaces found in
-the error colour. **Stage turns for these** stages them as turns, added to the turns staged already; Save or Discard as for any
+the error colour. **Flip these** stages them as flips, added to the flips staged already; Save or Discard as for any
 turn. A surface staged to turn is no longer drawn in the error colour, and once all are staged the row says so. A set picked on
 the context or drawn on the ground gets the sentence but no button, since it cannot be flipped. The result is about the file as
 stored: it goes when Inspect reads the files again (after a save, a restore, or a file changed), and the button comes back.

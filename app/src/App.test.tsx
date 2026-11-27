@@ -619,7 +619,7 @@ test("the product name in the top bar goes back to the start screen once a proje
   await openPlot7();
   expect(product().tagName).toBe("BUTTON");
   expect(product().textContent).toBe("Urban Solar Carver");
-  expect(product().getAttribute("title")).toBe("Back to the projects");
+  expect(product().getAttribute("title")).toBe("Back to projects");
   click(product());
   await settle();
   expect(page().querySelector(".fake-workspace")).toBeNull();
@@ -775,10 +775,10 @@ test("a reset of the open project to its example opens it in Carve, as it opens 
   expect(modePressed()).toEqual([["Carve", "true"], ["Develop", "false"], ["Simulate", "false"], ["Inspect", "false"]]);
 });
 
-// Back to the projects from Inspect: App wraps the product-name button in the same leave as the mode switch (UnsavedTurnsDialog).
+// Back to projects from Inspect: App wraps the product-name button in the same leave as the mode switch (UnsavedTurnsDialog).
 const backToProjects = () => buttonNamed("Urban Solar Carver");
 const unsavedTurnsDialog = () => [...page().querySelectorAll<HTMLElement>('[role="dialog"]')]
-  .find((shown) => shown.querySelector("h2")?.textContent === "Save the turned surfaces before leaving Inspect?") ?? null;
+  .find((shown) => shown.querySelector("h2")?.textContent === "Save the flipped surfaces before leaving Inspect?") ?? null;
 const onStartScreen = () => page().querySelector(".fake-workspace") === null && startChoice("Plot 7") !== undefined;
 
 async function inspectWithTurnsNotSaved() {

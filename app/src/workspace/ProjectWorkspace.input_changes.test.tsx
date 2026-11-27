@@ -63,7 +63,7 @@ test("a file missing from the folder is told until it is back, with nothing to d
   service = new FakeService(CARVED, null);
   service.inputChanges = [{ role: "max_volume", file_name: "volume.obj", state: "missing" }];
   await openWorkspace(service, { ...project(CARVED), stage_status: { stages: CARVED, input_changes: service.inputChanges } });
-  expect(notice()!.textContent).toBe("Missing from the project folder: volume.obj (maximum volume). Put it back, or remove it here, before the next run.");
+  expect(notice()!.textContent).toBe("Missing from the project folder: volume.obj (maximum volume). Put each back, or remove it here, before the next run.");
   expect(notice()!.querySelector("button")).toBeNull();
   service.inputChanges = [];
   await backToTheApp();

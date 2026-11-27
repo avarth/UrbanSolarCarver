@@ -167,7 +167,7 @@ test("the layers menu lists the layers that exist, with the missing-result note 
   const text = rendered.container.textContent;
   expect(text).toContain("Kept voxels, coloured by score");
   expect(text).toContain("No result for this stage: the last run stopped before it");
-  expect(text).not.toContain("Building massing");
+  expect(text).not.toContain("Massing");
   expect(rendered.container.querySelector("input[type='range']")).not.toBeNull();
   click(rendered.container.querySelector("input[type='checkbox']")!);
   expect(onVisibleChange).toHaveBeenCalledWith("kept_voxels", false);

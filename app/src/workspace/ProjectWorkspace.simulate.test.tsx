@@ -103,7 +103,7 @@ test("Add study lists the criteria first as Like <name>, then the metrics, Sun h
   act(() => addStudyButton().click());
   expect(addStudyButton().getAttribute("aria-expanded")).toBe("true");
   expect(addStudyMenuItems()).toEqual([
-    { label: "Like Winter sun on facades", disabled: false },
+    { label: "Same as Winter sun on facades", disabled: false },
     { label: "Sun hours", disabled: true },
     { label: "Solar energy", disabled: true },
     { label: "Useful solar gains", disabled: true },
@@ -117,9 +117,9 @@ test("Add study lists the criteria first as Like <name>, then the metrics, Sun h
   expect(simulateService.requests).not.toContain("POST /studies");
 });
 
-test("Like Winter sun on facades adds a study with the criterion's files and selects it", async () => {
+test("Same as Winter sun on facades adds a study with the criterion's files and selects it", async () => {
   await openSimulate();
-  await chooseAddStudy("Like Winter sun on facades");
+  await chooseAddStudy("Same as Winter sun on facades");
   expect(simulateService.requests).toContain("POST /studies");
   expect(studyNames()).toEqual(["Sun hours, 21 Dec"]);
   expect(selectedStudyName()).toBe("Sun hours, 21 Dec");
@@ -280,9 +280,9 @@ test("a study accounts for one geometry, waits for one Carve has not built, and 
   }, { exporting: "current" });
   await openStudySettings("Sky view factor");
   expect([...accountForSelect().options].map((option) => [option.textContent, option.disabled]))
-    .toEqual([["Nothing", false], ["Max volume", false], ["Envelope", false], ["Massing (build the massing in Develop)", true]]);
+    .toEqual([["Nothing", false], ["Maximum volume", false], ["Envelope", false], ["Massing (build the massing in Develop)", true]]);
   expect(accountForSelect().value).toBe("max_volume");                               // until another is chosen
-  expect(simulateSwitches()[0]).toEqual({ label: "Max volume", checked: false, disabled: false });
+  expect(simulateSwitches()[0]).toEqual({ label: "Maximum volume", checked: false, disabled: false });
   await chooseAccountFor("envelope");
   expect(simulateService.studyPatches).toEqual([{ id: "1", body: { values: { geometry: "envelope" } } }]);
   expect(simulateSwitches()[0].label).toBe("Envelope");
@@ -290,7 +290,7 @@ test("a study accounts for one geometry, waits for one Carve has not built, and 
   await settle();
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { values: { sample_geometry: true } } });
   await chooseAccountFor("none");
-  expect(simulateSwitches()[0]).toEqual({ label: "Nothing stands on the plot", checked: false, disabled: true });
+  expect(simulateSwitches()[0]).toEqual({ label: "Nothing stands on the site", checked: false, disabled: true });
   expect([...studyPopover()!.querySelectorAll(".study-subtitle")].map((title) => title.textContent)).toEqual(["Simulate", "Test surface files"]);
 });
 
@@ -488,7 +488,7 @@ test("selecting another study draws its values; only one study is drawn", async 
   expect(simulateService.requests).toContain("GET /studies/1/values");
   expect(studyLayerSummary()).toBe("3 points");
   expect(scene().visibleLayers.has("study_values")).toBe(true);
-  expect(cardLines()).toEqual(["keeps 50 % of the no-build value", "mean 2 h", "lowest tenth 1.2 h"]);
+  expect(cardLines()).toEqual(["keeps 50 % of the no-build value", "mean 2 h", "lowest 10 % 1.2 h"]);
   await selectStudy("Sky view factor");
   expect(simulateService.requests).toContain("GET /studies/2/values");
   expect(studyLayerSummary()).toBe("2 points");      // the one layer now holds the second study's values
@@ -531,7 +531,7 @@ test("a study on the envelope draws it see-through with its values, the criteria
   expect([...scene().visibleLayers].sort()).toEqual(["envelope", "study_values"]);
   expect(scene().dimmed.size).toBe(0);         // the envelope out of date in Design is not dimmed here
   expect(scene().envelopeSeeThrough).toBe(true);
-  expect(cardLines()).toEqual(["keeps 88 % of the no-build value", "mean 3.5 h", "lowest tenth 3.1 h"]);
+  expect(cardLines()).toEqual(["keeps 88 % of the no-build value", "mean 3.5 h", "lowest 10 % 3.1 h"]);
   expect(stamp()).toBeNull();
 
   // Back in Design the steps' layers and the envelope's own look come back, without the study.
@@ -556,7 +556,7 @@ test("a study on nothing draws its no-build values with the maximum volume as a 
   expect([...scene().visibleLayers].sort()).toEqual(["max_volume", "study_values"]);
   const maxVolume = scene().layers.get("max_volume")!.children[0] as THREE.Mesh;
   expect((maxVolume.material as THREE.Material).opacity).toBeLessThan(1);
-  expect(cardLines()).toEqual(["keeps 100 % of the no-build value", "mean 3 h", "lowest tenth 2.2 h"]);
+  expect(cardLines()).toEqual(["keeps 100 % of the no-build value", "mean 3 h", "lowest 10 % 2.2 h"]);
 });
 
 test("a result of another geometry than the study accounts for now is not drawn until it runs again", async () => {
@@ -579,9 +579,9 @@ test("a study that samples its geometry's faces has a block for them on the resu
   });
   await selectStudy("Sun hours, 21 Dec");
   expect(studyLayerSummary()).toBe("4 points");
-  expect([...container().querySelectorAll(".result-card h3")].map((heading) => heading.textContent)).toEqual(["Study surfaces", "The max volume"]);
-  expect(cardLines()).toEqual(["keeps 75 % of the no-build value", "mean 3 h", "lowest tenth 2.2 h",
-                               "keeps 75 % of the no-build value", "mean 4.5 h", "lowest tenth 3.3 h"]);
+  expect([...container().querySelectorAll(".result-card h3")].map((heading) => heading.textContent)).toEqual(["Study surfaces", "The maximum volume"]);
+  expect(cardLines()).toEqual(["keeps 75 % of the no-build value", "mean 3 h", "lowest 10 % 2.2 h",
+                               "keeps 75 % of the no-build value", "mean 4.5 h", "lowest 10 % 3.3 h"]);
   expect([...container().querySelectorAll(".result-card-facing")].map((row) => row.getAttribute("data-facing"))).toEqual(["roof"]);
 });
 
@@ -606,7 +606,7 @@ test("dragging the target mark or pressing arrow keys moves the target and saves
   await settle();
   // Shown at once: the mark, the card, and the same layer recoloured in place (points below the target muted).
   expect(targetMark().getAttribute("aria-valuenow")).toBe("5");
-  expect(cardLines()).toEqual(["keeps 50 % of the no-build value", "mean 4 h", "lowest tenth 0.6 h", "50 % at or above the target"]);
+  expect(cardLines()).toEqual(["keeps 50 % of the no-build value", "mean 4 h", "lowest 10 % 0.6 h", "50 % at or above the target"]);
   expect(scene().layers.get("study_values")).toBe(layer);
   expect(colours.version).toBeGreaterThan(coloursVersion);
   expect(scene().redraws).toBeGreaterThan(redraws);

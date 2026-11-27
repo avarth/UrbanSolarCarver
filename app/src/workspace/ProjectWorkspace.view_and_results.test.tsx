@@ -157,7 +157,7 @@ test("a format change rebuilds both parts that exist; while it runs their old fi
   await settle();
   expect(downloadButton("Carved envelope (PLY)").disabled).toBe(true);
   expect(reasonOf(downloadButton("Carved envelope (PLY)"))).toBe("A run is in progress");
-  expect(downloadButton("Building massing (PLY)")).toBeUndefined();         // the massing's downloads are in Develop
+  expect(downloadButton("Massing (PLY)")).toBeUndefined();         // the massing's downloads are in Develop
   service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: { ...MASSING, export_mesh_file: "plates.obj" } };
   run.send({ type: "run_finished", stages: ["exporting", "massing"], files: [] });
   await settle();

@@ -131,7 +131,7 @@ test("a weighted mode shows Carve amount in % and no number tiles; the angle rul
   expect(rendered.container.textContent).not.toContain("Obstruction removed");
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("tilted_plane") })} />);
-  expect(rendered.container.textContent).toContain("The angle rule has no threshold: everything above the planes is removed. Change the angle above.");
+  expect(rendered.container.textContent).toContain("The angle rule has no cutoff: everything above the planes is removed. Change the angle above.");
   expect(rendered.container.querySelector(".score-histogram")).toBeNull();
 });
 
@@ -229,7 +229,7 @@ test("Envelope: its settings, Build envelope and its volume, no massing; the run
   // What the envelope volume counts is said in the tile's "i".
   click(envelope.querySelector<HTMLButtonElement>('[aria-label="About envelope volume"]')!);
   expect(document.querySelector('[role="tooltip"]')!.textContent).toBe(
-    "Counted on the kept voxels the envelope mesh was built from, after small pieces were dropped, not on the smoothed surface.");
+    "Measured on the kept voxels the envelope mesh is built from, after small loose pieces are dropped; not on the smoothed surface.");
   const lastChild = rendered.container.querySelector(".envelope-step")!.lastElementChild!;
   expect(lastChild.textContent).toBe("Open the run report");
 });
@@ -288,8 +288,8 @@ test("the Export downloads in the format chosen, out-of-date files labelled", ()
                                       massingFile: "plates.glb", massing: "current" });
   expect(downloads.map((download) => [download.label, download.fileName, download.outOfDate, download.note])).toEqual([
     ["Carved envelope (GLB)", "my project envelope.glb", true, undefined],
-    ["Building massing (GLB)", "my project massing.glb", false, undefined],
-    ["Building massing data (JSON)", "my project massing.json", false, undefined],
+    ["Massing (GLB)", "my project massing.glb", false, undefined],
+    ["Massing data (JSON)", "my project massing.json", false, undefined],
     ["Settings (config.yaml)", "config.yaml", false, undefined],
     ["Whole project (zip)", "my project.zip", false, undefined],
   ]);
@@ -302,17 +302,17 @@ test("Export offers each file once its stage exists: the envelope without the ma
   const labelsWith = (envelope: "current" | "missing", massing: "current" | "missing") =>
     exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope, massingFile: "plates.ply", massing }).map((download) => download.label);
   expect(labelsWith("current", "missing")).toEqual(["Carved envelope (PLY)", "Settings (config.yaml)", "Whole project (zip)"]);
-  expect(labelsWith("missing", "current")).toEqual(["Building massing (PLY)", "Building massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
+  expect(labelsWith("missing", "current")).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
 });
 
 test("Export offers the massing file that was built, under its own format, when the format chosen since was not built yet", () => {
   // PLY was chosen after the massing was built as OBJ: the OBJ on disk is what can be downloaded until the next massing build.
   const [massing] = exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "missing", massingFile: "plates.obj", massing: "out_of_date" });
   expect([massing.label, massing.address, massing.fileName, massing.outOfDate, massing.note])
-    .toEqual(["Building massing (OBJ)", "/api/projects/p/run/files/massing/plates.obj", "p massing.obj", true, "Built as OBJ; the next massing build writes PLY."]);
+    .toEqual(["Massing (OBJ)", "/api/projects/p/run/files/massing/plates.obj", "p massing.obj", true, "Built as OBJ; the next massing build writes PLY."]);
   // Until the run summary names the file, the massing data is offered without the mesh.
   expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "missing", massingFile: null, massing: "current" }).map((download) => download.label))
-    .toEqual(["Building massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
+    .toEqual(["Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
 });
 
 test("Export offers the envelope file that was built, under its own format, when the format chosen since was not built yet", () => {
@@ -456,14 +456,14 @@ test("a warning is said in plain words with a link to its setting; the engine's 
   );
   rendered = renderForTest(view("2"));
   const item = rendered.container.querySelector(".run-issues li")!;
-  expect(item.textContent).toBe("Every voxel was carved: the threshold is probably too low. Go to shade allowed per voxel");
+  expect(item.textContent).toBe("Every voxel was carved: the cutoff is probably too low. Go to shade allowed per voxel");
   click(item.querySelector("button")!);
   expect(onGoToSetting).toHaveBeenCalledWith("threshold", "2");
   expect(rendered.container.querySelector(".run-issues details")!.textContent).toContain("all-False mask");
   // Shown from another criterion, the warning names its own.
   rendered.rerender(view("1"));
   expect(rendered.container.querySelector(".run-issues li")!.textContent)
-    .toBe("Windows: Every voxel was carved: the threshold is probably too low. Go to shade allowed per voxel of Windows");
+    .toBe("Windows: Every voxel was carved: the cutoff is probably too low. Go to shade allowed per voxel of Windows");
 });
 
 function unfoldCarvingSettings(container: HTMLElement) {
@@ -535,7 +535,7 @@ test("disabled carving controls say why, outside the dimmed carving: the run in 
   // The angle rule's message, in place of the threshold control, is not dimmed either.
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("tilted_plane"), carvingDimmed: true })} />);
   expect(rendered.container.querySelector(".carving-content-dimmed")).not.toBeNull();
-  const angleRuleMessage = [...rendered.container.querySelectorAll(".step-reason")].find((reason) => reason.textContent!.startsWith("The angle rule has no threshold"))!;
+  const angleRuleMessage = [...rendered.container.querySelectorAll(".step-reason")].find((reason) => reason.textContent!.startsWith("The angle rule has no cutoff"))!;
   expect(angleRuleMessage.closest(".carving-content-dimmed")).toBeNull();
   expect(angleRuleMessage.parentElement).toBe(rendered.container.querySelector(".carving-step > .carving-content"));    // where the threshold control would be
   rendered.unmount();
@@ -586,7 +586,7 @@ test("a weighted mode: Manual or Automatic at the top, the control of the rule u
     rendered.unmount();
   }
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({ threshold: { method: "headtail" } })} />);
-  expect(rendered.container.textContent).toContain("Cut at 1.5 m², found from the spread of the scores. Dragging the line on the histogram switches to Manual.");
+  expect(rendered.container.textContent).toContain("Cutoff at 1.5 m², found from the spread of the scores. Dragging the line on the histogram switches to Manual.");
 });
 
 test("a cutoff the config holds in a weighted mode shows as Manual, at the carve amount it stands for", () => {
@@ -598,7 +598,7 @@ test("a cutoff the config holds in a weighted mode shows as Manual, at the carve
 });
 
 test("the Shade allowed per voxel slider ends at the highest score the cutoff is compared with", () => {
-  // After Remove everything above a cut a higher cutoff carves nothing more; the raw score of a voxel may be higher.
+  // After Remove everything above a carved voxel a higher cutoff carves nothing more; the raw score of a voxel may be higher.
   const comparedLower: ScorePoints = { ...SCORE_POINTS, header: { ...SCORE_POINTS.header, compared_score_max: 7.5 },
                                        comparedScores: Float32Array.from([0, 1, 5, 7.5]) };
   rendered = renderForTest(<CarvingStep {...carvingProps({ scorePoints: comparedLower })} />);
@@ -634,7 +634,7 @@ test("under Manual, moving the cutoff line previews what it keeps, shows the amo
   pressHandleKey(container, "PageUp");
   expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("2.46");
   expect(container.querySelector(".score-histogram-preview-note")!.textContent)
-    .toBe("Preview: carve amount 94 %, a cut at 2.46 m², keeps about 50 % of the volume, before the slope limit.");
+    .toBe("Preview: carve amount 94 %, a cutoff at 2.46 m², keeps about 50 % of the volume, before the slope limit.");
   expect(container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!.value).toBe("93.6");
   expect(onThresholdCommit).not.toHaveBeenCalled();
   releaseHandleKey(container, "PageUp");
@@ -654,7 +654,7 @@ test("the line sets Manual's carve amount, also over a cutoff the config holds; 
   const props = weightedCarvingProps({ threshold: { method: "headtail" } }, { onThresholdCommit });
   rendered = renderForTest(<CarvingStep {...props} />);
   pressHandleKey(rendered.container, "End");
-  expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent).toMatch(/^Preview: carve amount 0 %, a cut at 9.6/);
+  expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent).toMatch(/^Preview: carve amount 0 %, a cutoff at 9.6/);
   releaseHandleKey(rendered.container, "End");
   expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, carve_fraction: 0 });     // nothing scores above the highest
   rendered.rerender(<CarvingStep {...props} form={formFor("daylight", { carve_fraction: 0 })} />);
@@ -708,7 +708,7 @@ test("the line follows the Carve amount slider before it is let go, as a preview
   expect(onThresholdCommit).not.toHaveBeenCalled();
   expect(rendered.container.querySelector(".histogram-cutoff-label")!.textContent).toBe("1");
   expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent)
-    .toBe("Preview: carve amount 95 %, a cut at 1 m², keeps about 50 % of the volume, before the slope limit.");
+    .toBe("Preview: carve amount 95 %, a cutoff at 1 m², keeps about 50 % of the volume, before the slope limit.");
 });
 
 test("the cutoff line cannot be moved while the threshold cannot be changed", () => {

@@ -78,7 +78,7 @@ test("each row's settings button opens its popover, and says whether it is open"
   rendered = renderForTest(<StudiesPanel {...panelProps({ onToggleSettings, popoverStudyId: "2", popover: <div id="the-popover" /> })} />);
   const settingsButtons = rows().map((row) => row.querySelector<HTMLButtonElement>(".study-row-settings")!);
   expect(settingsButtons.map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Settings of Sun hours, 21 Dec", "Settings of Sky view factor", "Settings of Solar energy, 21 Jun", "Settings of Overcast sky component",
+    "Sun hours, 21 Dec settings", "Sky view factor settings", "Solar energy, 21 Jun settings", "Overcast sky component settings",
   ]);
   expect(settingsButtons.map((button) => button.getAttribute("aria-expanded"))).toEqual(["false", "true", "false", "false"]);
   expect(container().querySelector("#the-popover")).not.toBeNull();

@@ -2,7 +2,7 @@
 // line: config names ("voxel_size"), and for an error of the whole config (a model validator) no field and Pydantic's
 // "Value error, " in front. Here such an error goes under every setting it names, so their fields are outlined and their
 // folds open; the known ones are said in the interface's own sentences, and any other has the labels in place of the names.
-import { messages } from "../messages";
+import { inSentence, messages } from "../messages";
 import { plainModeName } from "../modes";
 import { ANALYSIS_PERIOD_FIELDS, presentedSettingOf, SETTING_PRESENTATIONS, settingView } from "./presentation";
 
@@ -38,7 +38,7 @@ function settingsNamedIn(message: string): string[] {
 function inInterfaceWords(message: string, mode: string, asSentence = true): string {
   const named = message.replace(VALUE_ERROR_PREFIX, "")
     .replace(QUOTED_MODE, (_whole, engineName: string) => plainModeName(engineName))
-    .replace(CONFIG_NAME, (name) => (Object.hasOwn(SETTING_PRESENTATIONS, name) ? shownNameOf(name, mode).toLowerCase() : name));
+    .replace(CONFIG_NAME, (name) => (Object.hasOwn(SETTING_PRESENTATIONS, name) ? inSentence(shownNameOf(name, mode)) : name));
   return asSentence ? capitalised(named) : named;
 }
 

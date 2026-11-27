@@ -167,7 +167,7 @@ test("a base height for all sites is typed in Settings and not repeated above th
   closeProjectSettings();
   await settle();
   expect(panel().querySelector(".site-shared-heights")).toBeNull();
-  expect(panel().textContent).not.toContain("Global:");
+  expect(panel().textContent).not.toContain("All sites:");
   expect(panel().textContent).not.toContain("Change in Settings");
   expect(panel().querySelector('[aria-label="Base height of Site 1"]')).toBeNull();      // no column for a height set for all sites
 });
@@ -194,7 +194,7 @@ test("a max height for all sites starts from the first site's height when switch
   openProjectSettings();
   await settle();
   const maxRow = projectSettings()!.querySelector('[data-setting="max_height"]')!;
-  act(() => { buttonIn(maxRow as HTMLElement, "Global").click(); });
+  act(() => { buttonIn(maxRow as HTMLElement, "All sites").click(); });
   await settle();
   expect(service.savedHeights.at(-1)!.max).toEqual({ for_all_sites: true, value: 30 });
   closeProjectSettings();
@@ -225,7 +225,7 @@ test("each site is one line: its name, a column for each height set per site, an
   const rows = [...panel().querySelectorAll(".site-row")];
   expect(rows).toHaveLength(2);
   expect(rows[0].querySelector(".site-row-details")).toBeNull();
-  expect(rows[0].querySelector<HTMLElement>(".site-row-name")!.title).toBe("Site 1: 100 m² · Flat. Double click to rename");
+  expect(rows[0].querySelector<HTMLElement>(".site-row-name")!.title).toBe("Site 1: 100 m² · Flat. Double-click to rename");
   expect(rows[0].querySelector(".action-menu")).not.toBeNull();
   expect(panel().querySelector(".site-shared-heights")).toBeNull();
 });

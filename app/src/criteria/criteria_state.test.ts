@@ -107,7 +107,7 @@ test("a bypassed criterion is skipped when looking back for the earlier one", ()
 test("the words of each status; a current criterion has none because its result line is shown", () => {
   expect(cardStatusText({ kind: "current" })).toBeNull();
   expect(cardStatusText({ kind: "out_of_date" })).toBe("Out of date");
-  expect(cardStatusText({ kind: "updates_from", from: "Daylight" })).toBe("Updates from Daylight");
+  expect(cardStatusText({ kind: "updates_from", from: "Daylight" })).toBe("Updates after Daylight");
   expect(cardStatusText({ kind: "running" })).toBe("Running");
   expect(cardStatusText({ kind: "bypassed" })).toBe("Off");
   expect(cardStatusText({ kind: "no_test_surfaces" })).toBe("Choose test surfaces");
@@ -129,9 +129,9 @@ test("the result line of a weighted mode gives the share of the obstruction it r
 });
 
 test("the result line of an unweighted mode gives the share it removes of what reached it, with no volume", () => {
-  expect(cardResultLine(summary(CARVING, 1250.4))).toBe("Removes 39 % of what reached it");
-  expect(cardResultLine(summary(CARVING, null))).toBe("Removes 39 % of what reached it");
-  expect(cardResultLine(summary({ ...CARVING, retention_pct: 60.5 }, null))).toBe("Removes 39 % of what reached it");     // 100 minus the kept 61 %
+  expect(cardResultLine(summary(CARVING, 1250.4))).toBe("Removes 39 % of the remaining volume");
+  expect(cardResultLine(summary(CARVING, null))).toBe("Removes 39 % of the remaining volume");
+  expect(cardResultLine(summary({ ...CARVING, retention_pct: 60.5 }, null))).toBe("Removes 39 % of the remaining volume");     // 100 minus the kept 61 %
 });
 
 test("the combined result gives the share of the maximum volume kept with two or more criteria, and the volume above a base height", () => {
@@ -182,7 +182,7 @@ test("a card's line is its result while current, else its status", () => {
   expect(cardLineOf({ kind: "current" }, summary(CARVING, 1250.4))).toBe(cardResultLine(summary(CARVING, 1250.4)));
   expect(cardLineOf({ kind: "current" }, undefined)).toBe("");
   expect(cardLineOf({ kind: "bypassed" }, summary(CARVING, 1250.4))).toBe("Off");
-  expect(cardLineOf({ kind: "updates_from", from: "Daylight on windows" }, undefined)).toBe("Updates from Daylight on windows");
+  expect(cardLineOf({ kind: "updates_from", from: "Daylight on windows" }, undefined)).toBe("Updates after Daylight on windows");
 });
 
 test("the line of a carving update names the criteria it carved, none with one criterion, and is absent when it carved none", () => {

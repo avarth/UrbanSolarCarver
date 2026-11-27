@@ -54,7 +54,7 @@ test("the delete dialog says what goes, and deletes on the confirmation", async 
   const onClose = vi.fn();
   rendered = renderForTest(<DeleteCriterionDialog name="Daylight on windows" onDelete={onDelete} onClose={onClose} />);
   expect(document.getElementById(dialog()!.getAttribute("aria-describedby")!)!.textContent).toBe(
-    "Delete Daylight on windows? Its settings and results go; test surface files no other criterion uses go to the recycle bin.");
+    "Delete Daylight on windows? Its settings and results are deleted; test surface files no other criterion uses go to the recycle bin.");
   expect(document.activeElement).toBe(dialogButton("Cancel"));
   await act(async () => click(dialogButton("Delete")));
   expect(onDelete).toHaveBeenCalledOnce();

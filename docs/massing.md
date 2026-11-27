@@ -102,7 +102,7 @@ simulation input (one closed prism per floor and plate).
 | `ground_floor_height` | 5.0 | Height of the ground floor (m) |
 | `floor_height` | 3.0 | Height of every floor above it (m) |
 | `min_plate_dimension` | 3.0 | Side of the square module and minimum plate width (m); "Grid module" in the browser UI |
-| `plate_tolerance` | 0.2 | Largest share of a module's volume on a floor outside the carved envelope; "Part of a module allowed outside the envelope" in the browser UI |
+| `plate_tolerance` | 0.2 | Largest share of a module's volume on a floor outside the carved envelope; "Module share allowed outside the envelope" in the browser UI |
 | `plate_stacking` | supported | `supported`: build a module only on a built module; `free`: each floor on its own |
 | `floor_area_ratio` | empty | Floor area / plot area the massing is trimmed to; empty: no limit |
 | `site_coverage` | empty | Largest share (0 to 1) of the plot the footprint may cover; empty: no limit |
@@ -142,7 +142,7 @@ their drawn areas.
 
 ### Rules per site
 
-With drawn sites the rules apply to all sites as one plot by default: the targets are read against their added areas and the
+With drawn sites the rules apply to all sites together by default: the targets are read against their added areas and the
 trimming takes stacks from any of them, so a site whose envelope is low can lose every module. With `rules_per_site`, each
 module group (bay) belongs to the site its columns' centre lies in (the nearest site when in none), and each site is trimmed,
 grown for its room and grown for its cut on its own, with its own floor area ratio, coverage and height limit (`site_rules`, or
@@ -189,7 +189,7 @@ the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are 
   spread (0, 0.25, 0.5, 0.75, 1): each step's floor area, footprint, storeys, height, shortfall (`short_m2`, null without
   FAR; with rules per site, the sites short by more than a module), cut and `empty_sites`. The step built is one of them; the
   others are trimmed without their room, so the stage takes about five times longer with rules set.
-- `empty_sites`: with two drawn sites or more and the rules over all of them as one plot, the sites where the form keeps no
+- `empty_sites`: with two drawn sites or more and one set of rules for all of them, the sites where the form keeps no
   floor although the envelope holds floors there (the other sites took up the coverage or FAR first, as the tallest step does
   where the envelope is lower on one site); an empty list when every site keeps some, null with rules per site or fewer than
   two sites.

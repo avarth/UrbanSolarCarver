@@ -77,7 +77,7 @@ test("the progress bar counts finished stages and the batch fraction of the runn
 
 test("stages are named in plain words", () => {
   expect(["preprocessing", "thresholding", "exporting", "massing", "typical_building"].map(stageDisplayName))
-    .toEqual(["Sun analysis", "Carving", "Envelope mesh", "Building massing", "Typical building"]);
+    .toEqual(["Sun analysis", "Carving", "Envelope mesh", "Massing", "Typical building"]);
 });
 
 test("the typical building's calculation, which the run's reply does not list, goes in front of the stages and is no pipeline stage", () => {

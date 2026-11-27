@@ -10,7 +10,7 @@
 // building opens its window (TypicalBuildingSheet).
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { InputFileInfo } from "../api_client/client";
-import { listedWithAnd, messages } from "../messages";
+import { inSentence, listedWithAnd, messages } from "../messages";
 import { plainModeName } from "../modes";
 import type { ColdPeriodState, Hemisphere } from "../settings_form/analysis_period";
 import { shownValue, type FormState } from "../settings_form/form_state";
@@ -114,7 +114,7 @@ const EXPERIMENTAL_MODE = "radiative_cooling";
 
 /** "Steepest slope of the envelope and voxel size are back to their defaults: ..." */
 function valuesResetText({ settings, mode }: { settings: string[]; mode: string }): string {
-  const labels = settings.map((name, index) => (index === 0 ? settingView(name, mode).label : settingView(name, mode).label.toLowerCase()));
+  const labels = settings.map((name, index) => (index === 0 ? settingView(name, mode).label : inSentence(settingView(name, mode).label)));
   return messages.valuesResetForMode(listedWithAnd(labels), labels.length, plainModeName(mode));
 }
 
