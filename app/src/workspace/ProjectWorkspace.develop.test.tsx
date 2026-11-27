@@ -206,7 +206,7 @@ test("with rules per site the results add a row per site: what FAR permits, what
     .toEqual(["All sites", "2.57", "83 %", "22 %", "17 %", ""]);
   expect(panel().querySelectorAll(".develop-site-short")).toHaveLength(1);
   expect(balanceRows()).toEqual([["Short", "30017 %"], ["Extra", "40022 %"], ["Transferable", "30017 %"]]);   // m², and the share of FAR
-  expect(panel().querySelector(".develop-transfer-switch")!.textContent).toBe("Move what short sites cannot build to sites with room");  // a decision of the massing
+  expect(panel().querySelector(".develop-transfer-switch")!.textContent).toBe("Transfer development where the envelope allows it");  // a decision of the massing
   expect(panel().querySelector(".develop-receivers")).toBeNull();
   await openStep("Rules");
   expect(panel().querySelector(".develop-transfer")).toBeNull();

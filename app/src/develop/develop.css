@@ -69,9 +69,14 @@
 .develop-results-table tfoot th, .develop-sites-table tfoot th, .develop-sites-table tfoot td { font-weight: 600; }
 /* The transfer, in the massing step: a switch and, while it is on, the sites that receive */
 .develop-transfer { margin: 0 0 calc(var(--space-unit) * 1.5); font-size: var(--text-secondary); }
-.develop-transfer-switch, .develop-receives { display: inline-flex; gap: 6px; align-items: center; }
-.develop-receivers { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; padding: 0 0 0 19px; border: 0; }
-.develop-receivers legend { float: left; margin-right: 10px; padding: 0; color: var(--colour-muted); }
+/* The switch and the sites that receive: boxes in the app's accent, the sites in even columns under the switch's text */
+.develop-transfer input[type="checkbox"] { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--colour-accent); }
+.develop-transfer-switch { display: flex; gap: 8px; align-items: flex-start; line-height: 1.35; }
+.develop-transfer-switch input[type="checkbox"] { margin-top: 2px; }
+.develop-receivers { min-width: 0; margin: 8px 0 0; padding: 0 0 0 22px; border: 0; }
+.develop-receivers legend { padding: 0; margin: 0 0 4px; font-size: 11px; color: var(--colour-muted); }
+.develop-receivers-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px 12px; }
+.develop-receives { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
 /* A column's unit under its name */
 .develop-th-unit { display: block; font-weight: 400; font-size: 11px; white-space: nowrap; }
 .develop-results-table thead th, .develop-sites-table thead th { vertical-align: top; }       /* the names on one line, the units under */

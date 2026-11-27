@@ -857,7 +857,7 @@ export const messages = {
   developMeterMark: "Permitted",
   developFarMet: "FAR met",
   developLimitedBy: (limit: string) => `Limited by ${limit}`,
-  developTransfer: "Move what short sites cannot build to sites with room",
+  developTransfer: "Transfer development where the envelope allows it",
   developReceivers: "Receiving sites",
   developStepsTitle: "Vertical vs spread",
   developStepCurrent: "current",

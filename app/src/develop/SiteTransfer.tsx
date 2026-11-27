@@ -30,12 +30,14 @@ export function SiteTransfer({ sites, transfer, siteRules, shared, disabled, onC
       {transfer && (
         <fieldset className="develop-receivers" disabled={disabled}>
           <legend>{messages.developReceivers}</legend>
-          {sites.map((site) => (
-            <label key={site.name} className="develop-receives">
-              <input type="checkbox" checked={receives(site.name)} onChange={(event) => setReceives(site.name, event.target.checked)} />
-              {site.name}
-            </label>
-          ))}
+          <div className="develop-receivers-list">
+            {sites.map((site) => (
+              <label key={site.name} className="develop-receives">
+                <input type="checkbox" checked={receives(site.name)} onChange={(event) => setReceives(site.name, event.target.checked)} />
+                {site.name}
+              </label>
+            ))}
+          </div>
         </fieldset>
       )}
     </div>
