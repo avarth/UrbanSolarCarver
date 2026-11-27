@@ -187,8 +187,12 @@ the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are 
   height). The full fill's capacity leaves coverage out; this does not.
 - `by_allocation`: with a floor area ratio or a site coverage, the same rules built with each of the five steps of height or
   spread (0, 0.25, 0.5, 0.75, 1): each step's floor area, footprint, storeys, height, shortfall (`short_m2`, null without
-  FAR; with rules per site, the sites short by more than a module) and cut. The step built is one of them; the others are
-  trimmed without their room, so the stage takes about five times longer with rules set.
+  FAR; with rules per site, the sites short by more than a module), cut and `empty_sites`. The step built is one of them; the
+  others are trimmed without their room, so the stage takes about five times longer with rules set.
+- `empty_sites`: with two drawn sites or more and the rules over all of them as one plot, the sites where the form keeps no
+  floor although the envelope holds floors there (the other sites took up the coverage or FAR first, as the tallest step does
+  where the envelope is lower on one site); an empty list when every site keeps some, null with rules per site or fewer than
+  two sites.
 - `per_storey`: each storey with floor area: its bottom and top over the lowest point, the form's floor area, the room, the
   floors cut and the floors received on it.
 - `build_seconds`: how long the stage took up to writing `plates.json`.

@@ -103,7 +103,7 @@ test("a built massing shows a status line, one table of its figures, its storeys
   expect(meter.querySelector(".develop-meter-mark-label")!.textContent).toBe("Permitted");      // the mark on the bar, named
   expect([...meter.querySelectorAll(".develop-bar-part")].map((part) => part.className)).toEqual(["develop-bar-part develop-bar-form"]);
   expect([...panel().querySelectorAll(".develop-results-table thead th")].map((cell) => cell.textContent))
-    .toEqual(["", "GFA% of FAR", "Footprintm²% of plot", "Storeys", "Heightm"]);     // the unit under each name
+    .toEqual(["", "GFAas % of FAR", "Footprintm²% of plot", "Storeys", "Heightm"]);     // the unit under each name
   expect(tableRows()).toEqual([
     ["Permitted", "100 %", "30075 %", "–", "–"],
     ["Envelope alone", "136 %", "600", "3", "–"],
@@ -115,7 +115,7 @@ test("a built massing shows a status line, one table of its figures, its storeys
     .toBe("1 200 m², FAR 3, 136 % of FAR");
   const storeys = panel().querySelector<HTMLDetailsElement>("details.develop-storeys")!;
   expect(storeys.open).toBe(true);                                        // a section of the storeys, the top first
-  expect(storeys.querySelector(".develop-storey-head")!.textContent).toBe("StoreyGFA, % of FAR");
+  expect(storeys.querySelector(".develop-storey-head")!.textContent).toBe("StoreyGFA as % of FAR");
   expect([...storeys.querySelectorAll(".develop-chart-row")].map((row) =>
     [row.querySelector(".develop-chart-label")!.textContent, row.querySelector(".develop-chart-figure")!.textContent])).toEqual([["2", "43 %"], ["1", "57 %"]]);
   expect([...panel().querySelectorAll(".download-list button")].map((button) => button.textContent)).toEqual(["Building massing (PLY)", "Building massing data (JSON)"]);
@@ -205,7 +205,7 @@ test("with rules per site the results add a row per site: what FAR permits, what
     .toEqual(["All sites", "2.57", "83 %", "22 %", "17 %", ""]);
   expect(panel().querySelectorAll(".develop-site-short")).toHaveLength(1);
   expect(balanceRows()).toEqual([["Short", "30017 %"], ["Extra", "40022 %"], ["Transferable", "30017 %"]]);   // m², and the share of FAR
-  expect(panel().querySelector(".develop-transfer-switch")!.textContent).toBe("Transfer shortfall to sites with extra");  // a decision of the massing
+  expect(panel().querySelector(".develop-transfer-switch")!.textContent).toBe("Move what short sites cannot build to sites with room");  // a decision of the massing
   expect(panel().querySelector(".develop-receivers")).toBeNull();
   await openStep("Rules");
   expect(panel().querySelector(".develop-transfer")).toBeNull();
@@ -229,7 +229,7 @@ test("a transfer moves the shortfall onto sites with extra: which sites receive 
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("massing_received");
   expect([...container().querySelectorAll(".viewer-massing-legend li")].map((item) => item.textContent!.replace(/\s/g, " ")))
     .toContain("Orange: received from sites short of FAR");
-  expect(panel().querySelector(".develop-receivers legend")!.textContent).toBe("Receiving sites");
+  expect(panel().querySelector(".develop-receivers legend")!.textContent).toBe("Sites that can take it");
   const receives = [...panel().querySelectorAll<HTMLLabelElement>(".develop-receives")];
   expect(receives.map((label) => [label.textContent, label.querySelector("input")!.checked])).toEqual([["Site 1", true], ["Site 2", true]]);
   await act(async () => receives[1].querySelector("input")!.click());
@@ -340,8 +340,7 @@ test("FAR beyond the envelope: the status says how much is short, the table give
   });
   const meter = panel().querySelector(".develop-meter")!;
   expect(meter.classList.contains("develop-meter-short")).toBe(true);
-  expect(meter.querySelector(".develop-meter-under")!.textContent!.replace(/\s/g, " ")).toBe("51 % under FAR");
-  expect(meter.querySelector(".develop-meter-limited")!.textContent).toBe("limited by the envelope");
+  expect(meter.querySelector(".develop-meter-under")!.textContent).toBe("Limited by the envelope");      // why it is short, not again how much
   expect([...meter.querySelectorAll(".develop-bar-part")].map((part) => part.className.replace("develop-bar-part develop-bar-", "")))
     .toEqual(["form", "outside", "room"]);                                  // up to FAR first, then the room left
   expect(tableRows().slice(4)).toEqual([["Extra", "18 %", "", "", ""], ["Cut", "51 %", "", "", ""]]);

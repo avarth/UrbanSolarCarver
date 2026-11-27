@@ -17,7 +17,7 @@ import type { ExportDownload } from "../steps/ExportStep";
 import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
 import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
-import { developReport, DEVELOP_UNITS, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
+import { developReport, DEVELOP_UNITS, emptySitesNote, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
 import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./DevelopCharts";
 import { secondsText } from "../common/RunProgress";
 import { SiteRules, type SiteOfDevelop, type SiteRuleValues, type StoredSiteRules } from "./SiteRules";
@@ -112,6 +112,8 @@ export function DevelopView(props: DevelopViewProps) {
   const report = platesFile === null || development === undefined ? null
     : developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : shared.height_limit, terrain: props.terrain,
                                    allocation: numberOrNull("allocation"), unit });
+  // A site the rules over all sites leave empty, and what to change (not once each site has its own rules)
+  const emptySites = development === undefined || perSite ? null : emptySitesNote(development, numberOrNull("allocation"));
   const siteColumns = messages.developSiteResultColumns;
   // Each site is read against its own FAR: the sites' table follows the unit chosen even when the block has no FAR of its own
   const siteUnit = [messages.developUnitSuffix[unit]];
@@ -162,6 +164,7 @@ export function DevelopView(props: DevelopViewProps) {
           {platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
             <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
               {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
+              {emptySites !== null && <p className="develop-empty-sites" role="note">{emptySites}</p>}
               {report !== null && (
                 <>
                   {report.units.length > 1 && (

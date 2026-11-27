@@ -349,7 +349,8 @@ def _step_figures(step, development, module_area):
     cut = development["envelope_cut"]
     return {"allocation": step, "floor_area_m2": development["floor_area_m2"], "footprint_m2": development["footprint_m2"],
             "storeys": development["storeys"], "height_m": development["height_m"],
-            "short_m2": float(sum(shorts)) if shorts else None, "cut_m2": 0.0 if cut is None else cut["floor_area_m2"]}
+            "short_m2": float(sum(shorts)) if shorts else None, "cut_m2": 0.0 if cut is None else cut["floor_area_m2"],
+            "empty_sites": development.get("empty_sites")}
 
 
 # The figures of each site in development.sites (rules per site)
@@ -600,6 +601,21 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         relabel_all = relabel_on(base)
     else:
         base, site_base = full_fill, site_fill_on(levels)
+    # With one set of rules over two drawn sites or more, which site each bay lies in, to name the sites the form leaves empty
+    drawn_sites = settings.development_sites or []
+    pooled = not sites and len(drawn_sites) > 1
+    if pooled:
+        pooled_site_of_bay = _bays_by_site(drawn_sites, origin, xy, bay, n_bays)[0]
+        envelope_bays = mask_of(full_fill).any(axis=0)
+
+    def empty_sites_of(plan_floors):
+        """With the rules over all drawn sites as one plot, the sites where the form keeps no floor although the envelope holds
+        some (the other sites took up the coverage or FAR first); None with rules per site or fewer than two sites."""
+        if not pooled:
+            return None
+        kept = mask_of(plan_floors).any(axis=0)
+        return [site.name for index, site in enumerate(drawn_sites)
+                if envelope_bays[pooled_site_of_bay == index].any() and not kept[pooled_site_of_bay == index].any()]
 
     def planned(plan_settings, with_room=True):
         """The massing of *plan_settings*: its floors, its development figures, the extra and cut masks ((F, B)) and, with rules
@@ -608,6 +624,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             plan_floors, development, room, cut = developed(full_fill, plan_settings, lambda: floors_on(all_levels),
                                                             mask_of(site_base), site_base, float(footprint.area), with_room)
             development["sites"] = None
+            development["empty_sites"] = empty_sites_of(plan_floors)
             return plan_floors, development, room, cut, []
         reached, room, cut = np.zeros_like(envelope_all), np.zeros_like(envelope_all), np.zeros_like(envelope_all)
         per_site, site_runs = [], []
@@ -637,6 +654,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         development["within_rules"] = within_rules(base, reached | room,
                                                    float(sum(site["within_rules"]["floor_area_m2"] for site in per_site)))
         development["sites"] = per_site
+        development["empty_sites"] = None
         return plan_floors, development, room, cut, site_runs
 
     floors, development, room, cut, site_runs = planned(settings)
