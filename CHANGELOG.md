@@ -35,12 +35,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Rules per site**: with drawn sites, Develop applies FAR, coverage and height limit to all sites as one plot or to each site
   on its own area, with its own values (an All sites row types one value into every site); the results add a row per site.
 - **Develop figures**: the table adds what the envelope holds within the rules and gives each floor area as FAR; a FAR meter
-  draws the buildable form, the extra, the cut and the floors received against FAR, with the share missed; the per-site table
+  draws the buildable form, the extra, the cut and the floors received against FAR, with the limit that keeps the form under it; the per-site table
   adds each site's extra and a block total, with bars of what the short sites miss, the extra of the others and what could
   move; the five steps from vertical to spread development are drawn as blocks with the same rules, with their floor area,
   storeys and coverage; the storeys as a section. Floor areas
   read as a share of what FAR permits by default, or as FAR or m² (a switch kept per browser). The massing build shows its
   progress, and a build longer than 30 s is noted by the button, as is a massing the settings have changed since.
+- **Empty sites**: with the rules over all sites as one plot, Develop names a site the form leaves without a floor (the other
+  sites took up the coverage or FAR first) and says what to change: rules per site, or the nearest step of vertical vs spread
+  that leaves no site empty (`development.empty_sites`).
 - **Transfer between sites**: with rules per site, a choice in the massing step moves what the sites short of FAR miss onto the
   extra of the sites that receive (all by default), drawn in orange (`received.obj`).
 

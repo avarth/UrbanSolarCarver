@@ -619,6 +619,26 @@ def test_rules_per_site_trim_each_site_to_its_own_far_on_its_own_area(tmp_path):
     assert res.total_floor_area == pytest.approx(west["floor_area_m2"] + east["floor_area_m2"], abs=1.0)
 
 
+def test_rules_over_all_sites_as_one_plot_name_a_site_the_form_leaves_empty(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+
+    def west_lower(occ):                    # the envelope on West half as tall as on East
+        kept = occ.copy()
+        kept[: kept.shape[0] // 2, :, kept.shape[2] // 2:] = False
+        return kept
+    _set_mask(thr, west_lower)
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, floor_area_ratio=2.0, site_coverage=0.8,
+                        allocation=0.0, development_sites=TWO_SITES)
+    dev = _plates(res)["development"]
+    # Tallest: East's taller stacks reach FAR, West keeps nothing though its envelope holds floors
+    assert dev["empty_sites"] == ["West"]
+    steps = {step["allocation"]: step["empty_sites"] for step in dev["by_allocation"]}
+    assert steps[0.0] == ["West"] and steps[1.0] == []             # the widest footprint reaches West too
+    per_site = _massing_with(cfg, thr, tmp_path / "s", min_plate_dimension=6.0, floor_area_ratio=2.0, site_coverage=0.8,
+                             allocation=0.0, development_sites=TWO_SITES, rules_per_site=True)
+    assert _plates(per_site)["development"]["empty_sites"] is None     # each site its own rules: none is left to the others
+
+
 def test_a_sites_height_limit_leaves_its_own_upper_floors_empty(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)

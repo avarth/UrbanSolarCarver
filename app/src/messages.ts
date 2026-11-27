@@ -801,11 +801,18 @@ export const messages = {
   developBalanceTitle: "Short sites against the extra of the others",
   developBalanceRows: { short: "Short", extra: "Extra", transferable: "Transferable", received: "Received" },
   developSlowBuild: (seconds: string) => `Last build took ${seconds}`,
+  // What the other sites take up first: the limit that binds, else their floor area
+  developTakenUp: { coverage: "the coverage", far: "FAR" } as Record<string, string>,
+  // *sites* the names already joined ("Site 3 and Site 4"), *count* how many
+  developEmptySites: (sites: string, count: number, taken: string | null, step: string | null) =>
+    `${sites} ${count === 1 ? "gets" : "get"} no floor area: with the rules over all sites as one plot, the other sites `
+      + `take up ${taken ?? "the floor area"} first. Choose Each site under Rules apply to`
+      + `${step === null ? "" : `, or ${step} under Vertical vs spread development`}.`,
   developRebuild: "Settings changed since this massing was built: build it again to update it.",
   developTable: {
     // Each column's name and, under it, its unit a line each, as the cells give their figures (the floor area's follows the unit chosen)
     headers: [["", []], ["GFA", []], ["Footprint", ["m²", "% of plot"]], ["Storeys", []], ["Height", ["m"]]] as [string, string[]][],
-    floorHeader: { share: ["GFA", ["% of FAR"]], far: ["FAR", []], m2: ["GFA", ["m²"]] } as Record<string, [string, string[]]>,
+    floorHeader: { share: ["GFA", ["as % of FAR"]], far: ["FAR", []], m2: ["GFA", ["m²"]] } as Record<string, [string, string[]]>,
     rules: "Permitted", envelope: "Envelope alone", envelopeOnly: "Envelope", within: "Envelope + rules", form: "Buildable form",
     room: "Extra", received: "Received", outside: "Cut", beyond: "Beyond max volume",
     plotShare: (share: string) => `${share} %`,
@@ -844,17 +851,16 @@ export const messages = {
   developMeterOf: { share: "of permitted", far: (far: string) => `of ${far} permitted`, m2: (area: string) => `of ${area} permitted` },
   developMeterMark: "Permitted",
   developFarMet: "FAR met",
-  developUnderFar: (amount: string) => `${amount} under FAR`,
-  developLimitedBy: (limit: string) => `limited by ${limit}`,
-  developTransfer: "Transfer shortfall to sites with extra",
-  developReceivers: "Receiving sites",
+  developLimitedBy: (limit: string) => `Limited by ${limit}`,
+  developTransfer: "Move what short sites cannot build to sites with room",
+  developReceivers: "Sites that can take it",
   developStepsTitle: "Vertical vs spread: five options",
   developStepCurrent: "current",
   developStepAxis: ["Vertical", "Spread"],
   developStepsTable: "Each step from vertical to spread development with the same rules",
   developStepRows: { floor: "GFA", storeys: "Storeys", coverage: "Coverage", footprint: "Footprint m²" },
   developStoreyHead: "Storey",
-  developFloorHead: { share: "GFA, % of FAR", far: "FAR", m2: "GFA, m²" } as Record<string, string>,
+  developFloorHead: { share: "GFA as % of FAR", far: "FAR", m2: "GFA, m²" } as Record<string, string>,
   developStoreysTitle: "Storeys",
   developNoFar: "no limit",
   developLimitNames: { far: "FAR", coverage: "coverage", height_limit: "height limit", envelope: "envelope" } as Record<string, string>,

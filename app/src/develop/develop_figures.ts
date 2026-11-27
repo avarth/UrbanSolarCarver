@@ -35,6 +35,8 @@ export interface AllocationStep {
   /** What the step misses of FAR (m2); null without a FAR. */
   short_m2: number | null;
   cut_m2: number;
+  /** With the rules over all sites as one plot, the sites this step leaves without a floor; null with rules per site. */
+  empty_sites?: string[] | null;
 }
 
 export interface StoreyFigures {
@@ -72,6 +74,9 @@ export interface Development {
   room_floor_area_m2?: number;
   within_rules?: WithinRules;
   by_allocation?: AllocationStep[] | null;
+  /** With the rules over two sites or more as one plot, the sites the form leaves without a floor although the envelope holds
+   *  some there (the other sites took up the coverage or FAR first); null with rules per site or fewer than two sites. */
+  empty_sites?: string[] | null;
   per_storey?: StoreyFigures[];
   /** How long the build took (s). */
   build_seconds?: number;
@@ -191,9 +196,9 @@ export interface FarMeter {
   /** What the form misses beyond a module; 0 when FAR is met. */
   short: number;
   /** The buildable floor area ("77 %", "FAR 2.65", "18 482"), against what ("of permitted", "of 3.42 permitted", "of 23 843 m²
-   *  permitted"), whether FAR is met or by how much the form is under it ("FAR met", "0.77 under FAR"), and while it is under, the
-   *  limit that keeps it there ("limited by coverage"; null when FAR is met or no limit binds). */
-  figures: { built: string; of: string; status: string; limitedBy: string | null };
+   *  permitted"), then "FAR met" or, while the form is under FAR, the limit that keeps it there ("Limited by coverage"; null
+   *  when no limit binds). How much is missing the figures already say, and the bar and the Cut row. */
+  figures: { built: string; of: string; status: string | null };
 }
 
 /** With rules per site: what the short sites miss, the extra of the others, what a transfer moved (null without one), all in m2, and
@@ -276,9 +281,7 @@ export function developReport(development: Development, options: DevelopFiguresO
       built: fmt.used === "far" ? messages.developMeterBuiltFar(fmt.text(options.reached)) : fmt.text(options.reached),
       of: fmt.used === "share" ? messages.developMeterOf.share : fmt.used === "far" ? messages.developMeterOf.far(ratio(target / plot!))
         : messages.developMeterOf.m2(formatNumber(target, messages.units.squareMetres)),
-      status: !short ? messages.developFarMet
-        : messages.developUnderFar(fmt.used === "m2" ? formatNumber(missing, messages.units.squareMetres) : fmt.text(missing)),
-      limitedBy: !short || binding === null ? null : messages.developLimitedBy(messages.developLimitPhrases[binding]),
+      status: !short ? messages.developFarMet : binding === null ? null : messages.developLimitedBy(messages.developLimitPhrases[binding]),
     },
   };
 
@@ -432,4 +435,18 @@ function storeysOf(development: Development, fmt: ReturnType<typeof floorAreaUni
     cut: storeys.some((row) => row.cut_m2 > 0),
     received: storeys.some((row) => row.received_m2 > 0),
   };
+}
+
+/** When the rules over all sites as one plot leave a site without a floor: which sites, and what to change. Rules per site,
+ *  or the step of vertical vs spread nearest the current one that leaves no site empty (none when every step does). */
+export function emptySitesNote(development: Development, allocation: number | null): string | null {
+  const names = development.empty_sites ?? [];
+  if (names.length === 0) return null;
+  const steps = development.by_allocation ?? [];
+  const fits = steps.map((step, index) => ({ step, index })).filter(({ step }) => step.empty_sites != null && step.empty_sites.length === 0);
+  const nearest = allocation === null || fits.length === 0 ? fits[0]
+    : fits.reduce((best, fit) => (Math.abs(fit.step.allocation - allocation) < Math.abs(best.step.allocation - allocation) ? fit : best));
+  const taken = development.binding === null ? null : messages.developTakenUp[development.binding] ?? null;
+  const sites = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return messages.developEmptySites(sites, names.length, taken, nearest === undefined ? null : messages.shapeStepShortNames[nearest.index]);
 }

@@ -100,7 +100,6 @@
 .develop-meter-status { margin-left: auto; text-align: right; font-size: var(--text-secondary); }
 .develop-meter-met { font-weight: 600; color: var(--colour-ready); }
 .develop-meter-under { font-weight: 600; color: var(--colour-error); }
-.develop-meter-limited { display: block; font-size: 11px; color: var(--colour-muted); }
 /* Under the bar, the name of its mark at the mark */
 .develop-meter-scale { position: relative; height: 15px; font-size: 11px; color: var(--colour-muted); }
 .develop-meter-mark-label { position: absolute; top: 3px; white-space: nowrap; }
@@ -139,4 +138,5 @@
 .develop-storey-head { display: flex; justify-content: space-between; margin-top: var(--space-unit); font-size: 11px; color: var(--colour-muted); }
 .develop-slow { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); color: var(--colour-out-of-date); }
 /* Above the button while the massing shown no longer matches the settings */
+.develop-empty-sites { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); color: var(--colour-error); }
 .develop-rebuild { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); font-weight: 600; color: var(--colour-out-of-date); }
