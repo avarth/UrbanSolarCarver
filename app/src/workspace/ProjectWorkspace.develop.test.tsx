@@ -84,7 +84,7 @@ test("floor areas read as a share of what FAR permits until FAR or m² is chosen
 
 test("while the massing shown no longer matches the settings, a line above the button says to build it again", async () => {
   await openDevelop({ ...BUILT, massing: "out_of_date" });
-  expect(container().querySelector(".develop-rebuild")!.textContent).toBe("Settings changed since this massing was built: build it again to update it.");
+  expect(container().querySelector(".develop-rebuild")!.textContent).toBe("Settings changed since this massing was built: build it again.");
 });
 
 test("a current massing has no such line", async () => {
@@ -252,7 +252,7 @@ test("the five steps from vertical to spread are drawn as blocks with the same r
                       step(1, 840, 40, 400, 2)] } };
   });
   const fold = panel().querySelector<HTMLDetailsElement>("details.develop-steps")!;
-  expect(fold.querySelector("summary")!.textContent).toBe("Vertical vs spread: five options");
+  expect(fold.querySelector("summary")!.textContent).toBe("Vertical vs spread");
   expect([...fold.querySelectorAll(".develop-step-tags td")].map((cell) => cell.textContent)).toEqual(["", "", "", "current", "", ""]);
   expect(fold.querySelector(".develop-step-axis")!.textContent).toBe("VerticalSpread");
   const chart = fold.querySelector("table.develop-steps-chart")!;

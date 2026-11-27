@@ -157,7 +157,7 @@
     },
     "apply_smoothing": {
       "label": "Smooth the envelope surface", "unit": "on/off",
-      "help": "Off: a stepped voxel surface. On: a smoothed surface.",
+      "help": "Off: the stepped voxel surface.",
       "step": "envelope_and_massing", "group": "Envelope", "essential": "all"
     },
     "smooth_iters": {
@@ -173,12 +173,12 @@
     },
     "ground_floor_height": {
       "label": "Ground floor height", "unit": "m",
-      "help": "Height of the ground floor.",
+      "help": "Floor to floor. Often taller than the upper floors, for shops or a lobby.",
       "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 2, "high": 10, "step": 0.1 }
     },
     "floor_height": {
       "label": "Upper floor height", "unit": "m",
-      "help": "Height of every floor above the ground floor.",
+      "help": "Floor to floor, the same for every storey above the ground floor.",
       "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 2, "high": 6, "step": 0.1 }
     },
     "min_plate_dimension": {

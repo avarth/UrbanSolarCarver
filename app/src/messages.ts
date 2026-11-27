@@ -236,7 +236,7 @@ export const messages = {
   openProject: "Open a project",
   noProjectsYet: "No projects yet.",
   tryExample: "Try an example",
-  tryExampleLead: "A project with its files and settings, ready to run.",
+  tryExampleLead: "A project with its files and settings.",
 
   // The projects folder and the menu of a project (R2 7.1, 7.2). The service's own reasons for a refusal are shown as it gives them.
   projectsFolderIs: "Projects folder: ",
@@ -814,7 +814,7 @@ export const messages = {
     `${sites} ${count === 1 ? "gets" : "get"} no floor area: with one set of rules for all sites, the other sites `
       + `take up ${taken ?? "the floor area"} first. Give each site its own rules (Rules apply to: Each site)`
       + `${step === null ? "" : `, or set Vertical vs spread development to ${step}`}.`,
-  developRebuild: "Settings changed since this massing was built: build it again to update it.",
+  developRebuild: "Settings changed since this massing was built: build it again.",
   developTable: {
     // Each column's name and, under it, its unit a line each, as the cells give their figures (the floor area's follows the unit chosen)
     headers: [["", []], ["GFA", []], ["Footprint", ["m²", "% of site"]], ["Storeys", []], ["Height", ["m"]]] as [string, string[]][],
@@ -859,7 +859,7 @@ export const messages = {
   developLimitedBy: (limit: string) => `Limited by ${limit}`,
   developTransfer: "Move what short sites cannot build to sites with room",
   developReceivers: "Receiving sites",
-  developStepsTitle: "Vertical vs spread: five options",
+  developStepsTitle: "Vertical vs spread",
   developStepCurrent: "current",
   developStepPick: "Click to build this option",
   developStepAxis: ["Vertical", "Spread"],
