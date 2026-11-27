@@ -812,8 +812,8 @@ export const messages = {
   // *sites* the names already joined ("Site 3 and Site 4"), *count* how many
   developEmptySites: (sites: string, count: number, taken: string | null, step: string | null) =>
     `${sites} ${count === 1 ? "gets" : "get"} no floor area: with one set of rules for all sites, the other sites `
-      + `take up ${taken ?? "the floor area"} first. Choose Each site under Rules apply to`
-      + `${step === null ? "" : `, or ${step} under Vertical vs spread development`}.`,
+      + `take up ${taken ?? "the floor area"} first. Give each site its own rules (Rules apply to: Each site)`
+      + `${step === null ? "" : `, or set Vertical vs spread development to ${step}`}.`,
   developRebuild: "Settings changed since this massing was built: build it again to update it.",
   developTable: {
     // Each column's name and, under it, its unit a line each, as the cells give their figures (the floor area's follows the unit chosen)
