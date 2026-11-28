@@ -62,7 +62,7 @@ export function criterionSettingsSummary(form: FormState, criterionKeys: Readonl
 }
 
 /**
- * "Carve 70 %" (Manual), "Cutoff 1.5 m²·h" (a fixed cutoff, in Shade allowed per voxel's unit or, in a weighted mode, the mode's score
+ * "Carve 70 %" (Manual), "View kept 75 %" (a view criterion's own rule), "Cutoff 1.5 m²·h" (a fixed cutoff, in Shade allowed per voxel's unit or, in a weighted mode, the mode's score
  * unit), "Automatic", or the angle rule's line.
  */
 export function carvingRuleSummary(form: FormState, scoreUnit = ""): string {
@@ -74,7 +74,12 @@ export function carvingRuleSummary(form: FormState, scoreUnit = ""): string {
     const cutoff = spec?.method === "cutoff" && typeof spec.value === "number" ? spec.value : 0;
     return messages.cutoffSummary(withUnit(formattedNumber(cutoff), control.name === "threshold" ? unitBesideValue(control) : scoreUnit));
   }
-  if (carvingRuleOf(form) === "headtail") return messages.carvingRuleChoices.headtail;
+  const rule = carvingRuleOf(form);
+  if (rule === "headtail") return messages.carvingRuleChoices.headtail;
+  if (rule === "view_kept") {
+    const viewKept = shownValue(form, "view_kept");
+    return typeof viewKept === "number" ? messages.viewKeptSummary(withUnit(formattedNumber(viewKept * 100), messages.units.percent)) : messages.carvingRuleChoices.view_kept;
+  }
   const carveAmount = manualCarveAmountOf(form, null);
   return carveAmount === null ? messages.carvingRuleChoices.carve_fraction
     : messages.carveAmountSummary(withUnit(formattedNumber(carveAmount * 100), messages.units.percent));

@@ -132,16 +132,23 @@
       "label_for_modes": { "time-based": "Shade allowed per voxel" },
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
-        "time-based": "How much shade one voxel may cast on the protected surfaces over the period. 0 removes any voxel that casts any shade; 5 allows 5 m² for one hour."
+        "time-based": "How much shade one voxel may cast on the protected surfaces over the period. 0 removes any voxel that casts any shade; 5 allows 5 m² for one hour.",
+        "view": "View kept (the default): the carving stops at the smallest cut that keeps the share of the view you set. Manual: you set the carve amount, a share of the total score. Automatic: the cutoff is found from the spread of the scores. Dragging the line on the histogram switches to Manual."
       },
       "step": "carving", "group": "How much to carve", "essential": ["time-based"],
-      "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling"], "widget": "threshold"
+      "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "widget": "threshold"
+    },
+    "view_kept": {
+      "label": "View kept", "unit": "%",
+      "help": "Config name view_kept. The carving stops at the smallest cut that keeps this share of the view the building would have on an empty site. Higher keeps more of the view and carves more.",
+      "step": "carving", "group": "How much to carve", "essential": ["view"],
+      "modes": ["view"], "display": "percent", "slider": { "low": 0.05, "high": 1, "step": 0.01 }
     },
     "carve_fraction": {
       "label": "Carve amount", "unit": "%",
       "help": "Share of the total obstruction to remove, not of the volume. Higher gives a slimmer, lower building.",
       "step": "carving", "group": "How much to carve", "essential": ["irradiance", "benefit", "daylight", "radiative_cooling"],
-      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling"], "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
+      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling", "view"], "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
     },
     "score_smoothing": {
       "label": "Score smoothing", "unit": "m",

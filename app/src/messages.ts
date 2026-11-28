@@ -760,6 +760,7 @@ export const messages = {
   startingValues: "Starting values",
   settingsChanged: (count: number) => `${count} ${count === 1 ? "setting" : "settings"} changed`,
   carveAmountSummary: (percentText: string) => `Carve ${percentText}`,
+  viewKeptSummary: (percentText: string) => `View kept ${percentText}`,
   cutoffSummary: (cutoffText: string) => `Cutoff ${cutoffText}`,
   angleRuleSummary: "Everything above the planes",
   histogramTitle: "Scores of the voxels",
@@ -1045,7 +1046,7 @@ export const messages = {
   meshFormatNames: { ply: "PLY", obj: "OBJ", stl: "STL", glb: "GLB" },
   timeBasisChoices: { standard: "Standard time", daylight_saving: "Daylight saving time", solar: "Solar time" },
   raysPerPatchChoices: { "1": "1, at the patch centre", "4": "4, spread over the patch", "9": "9, spread over the patch", "16": "16, spread over the patch" },
-  carvingRuleChoices: { carve_fraction: "Manual", headtail: "Automatic" },
+  carvingRuleChoices: { view_kept: "View kept", carve_fraction: "Manual", headtail: "Automatic" },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>
     `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to Manual.`,
