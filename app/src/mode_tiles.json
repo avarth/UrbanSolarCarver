@@ -45,6 +45,15 @@
     "symbol": "overcast_sky_dome"
   },
   {
+    "engine_name": "view",
+    "plain_name": "Views",
+    "one_line": "Sight lines to things you mark",
+    "tooltip": "Keeps the view from the test surfaces toward regions you mark, such as the sea or a ridge.",
+    "needs": "Uses view regions: bearing and altitude ranges.",
+    "protects_hint": "Windows, terraces or public places that look toward the view.",
+    "symbol": "eye_over_horizon"
+  },
+  {
     "engine_name": "radiative_cooling",
     "plain_name": "Night cooling",
     "one_line": "View of the cold night sky",

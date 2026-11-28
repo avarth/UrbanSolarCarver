@@ -19,6 +19,7 @@ Core Functions
 1. view_cells(regions, north_deg, cell_deg) → ViewCells
 2. cell_size_deg(voxel_size, far_distance_m, rays_per_patch) → float
 3. ray_side(rays_per_patch) → int
+4. outline_crosses_itself(outline) → bool
 """
 
 from __future__ import annotations
@@ -67,6 +68,25 @@ def _unwrapped_outline(outline: Sequence[Sequence[float]]) -> np.ndarray:
     for i in range(1, len(points)):
         points[i, 0] -= 360.0 * round((points[i, 0] - points[i - 1, 0]) / 360.0)
     return points
+
+
+def outline_crosses_itself(outline: Sequence[Sequence[float]]) -> bool:
+    """True when two non-adjacent edges of the unwrapped outline cross."""
+    points = _unwrapped_outline(outline)
+    n = len(points)
+
+    def side(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    for i in range(n):
+        a, b = points[i], points[(i + 1) % n]
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue  # the closing edge touches the first
+            c, d = points[j], points[(j + 1) % n]
+            if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+                return True
+    return False
 
 
 def _inside(polygon: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:

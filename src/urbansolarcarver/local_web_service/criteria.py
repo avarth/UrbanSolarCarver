@@ -56,6 +56,7 @@ MODE_LABELS = {
     "irradiance": "Solar energy",
     "benefit": "Solar heating",
     "daylight": "Daylight",
+    "view": "Views",
     "radiative_cooling": "Night cooling",
 }
 

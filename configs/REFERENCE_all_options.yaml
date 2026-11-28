@@ -9,7 +9,7 @@ epw_path:                    "Path\\to\\weather.epw"              # Weather data
 # Output
 out_dir:                     "Path\\to\\outputs"                  # Where carved meshes go
 final_mesh_format: ply        # Final mesh format. One of {'ply','obj','stl','glb'}
-# Carving Mode: {'time-based','irradiance','benefit','daylight','tilted_plane','radiative_cooling [experimental]'}
+# Carving Mode: {'time-based','irradiance','benefit','daylight','view','tilted_plane','radiative_cooling [experimental]'}
 mode:           'benefit'
 
 # Analysis period (usually heating season for benefit mode, only a handful of
@@ -102,7 +102,7 @@ plate_stacking: supported         # supported | free
 # 0    = disabled (no smoothing).
 # >0   = explicit radius in meters. Rule of thumb: 1.0–1.2× voxel_size.
 #         Over-smoothing (>2× voxel_size) rounds features excessively.
-# Only affects weighted-score modes (irradiance, benefit, daylight, radiative_cooling).
+# Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling).
 # Violation-count modes (time-based, tilted_plane) are unaffected.
 score_smoothing: null
 
@@ -145,3 +145,13 @@ device: 'auto'      # 'auto', 'cpu', or 'cuda'
 # Provide either a single number, or an 8-length list in the order [N, NE, E, SE, S, SW, W, NW]
 tilted_plane_angle_deg: 45.0 # or something like [30, 27, 24, 24, 27, 30, 30, 27]
 
+
+# Regions of the view, used only when mode: view. Each has a name and an outline of [bearing, altitude]
+# corners in degrees (bearing clockwise from north, altitude -90 to 90; at least three corners, none
+# crossing). A corner is taken within 180 degrees of the one before it.
+# starts_at_m: things nearer than this do not count as the view (above 0); level_m and colour are optional.
+view_regions:
+  - name: Sea
+    outline: [[190, -6], [260, -6], [260, 0], [190, 0]]
+    starts_at_m: 400.0
+    colour: "#1D9E75"

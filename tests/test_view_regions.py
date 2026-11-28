@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from urbansolarcarver.view_regions import MAX_VIEW_CELLS, cell_size_deg, ray_side, view_cells
+from urbansolarcarver.view_regions import MAX_VIEW_CELLS, cell_size_deg, outline_crosses_itself, ray_side, view_cells
 
 SEA = {"name": "Sea", "outline": [[190, -6], [260, -6], [260, 0], [190, 0]], "starts_at_m": 400.0}
 RIDGE = {"name": "Ridge", "outline": [[80, 0], [130, 0], [130, 6], [80, 6]]}
@@ -70,3 +70,10 @@ def test_an_outline_that_holds_no_cell_centre_is_refused_by_name():
     sliver = {"name": "Sliver", "outline": [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]]}
     with pytest.raises(ValueError, match="Sliver"):
         view_cells([sliver], 0.0, 1.0)
+
+
+def test_an_outline_that_crosses_itself_is_found_across_the_north_seam():
+    assert outline_crosses_itself([[0, 0], [10, 5], [10, 0], [0, 5]])
+    assert not outline_crosses_itself(SEA["outline"])
+    assert not outline_crosses_itself([[350, 0], [10, 0], [10, 6], [350, 6]])      # a rectangle over north
+    assert outline_crosses_itself([[350, 0], [10, 5], [10, 0], [350, 5]])

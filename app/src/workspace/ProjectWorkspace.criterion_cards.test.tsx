@@ -201,7 +201,7 @@ test("Add criterion with one criterion opens a menu of the modes; choosing one a
   act(() => buttonIn(stepRow("Criteria"), "Add criterion").click());
   expect(container().querySelector('.add-criterion [role="radio"]')).toBeNull();
   expect([...container().querySelectorAll('.add-criterion [role="menuitem"] .mode-menu-name')].map((name) => name.textContent))
-    .toEqual(["Angle rule", "Sun hours", "Solar energy", "Solar heating", "Daylight", "Night cooling"]);
+    .toEqual(["Angle rule", "Sun hours", "Solar energy", "Solar heating", "Daylight", "Views", "Night cooling"]);
   await act(async () => [...container().querySelectorAll<HTMLElement>('.add-criterion [role="menuitem"]')]
     .find((item) => item.querySelector(".mode-menu-name")!.textContent === "Daylight")!.click());
   await settle();

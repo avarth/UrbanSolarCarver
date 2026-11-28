@@ -12,6 +12,7 @@ export const ENGINE_SETTINGS_OF_MODE: Readonly<Record<string, readonly string[]>
   irradiance: [...WEATHER_AND_PERIOD, ...SKY_PATCH_RAYS],
   benefit: [...WEATHER_AND_PERIOD, ...SKY_PATCH_RAYS, "balance_temperature", "balance_offset", "include_harm", "simulated_weights_path"],
   daylight: SKY_PATCH_RAYS,
+  view: [...SKY_PATCH_RAYS, "view_regions"],
   radiative_cooling: [...SKY_PATCH_RAYS, "dew_point_celsius", "bliss_k", "min_sky_elevation_deg"],
   tilted_plane: ["tilted_plane_angle_deg"],
 };

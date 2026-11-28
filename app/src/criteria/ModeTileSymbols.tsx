@@ -63,6 +63,15 @@ const SYMBOLS: Record<string, ReactNode> = {
             stroke={MUTED_STROKE} />
     </>
   ),
+  // an eye above a horizon line: the eye in the accent, the line muted, the view in sky blue
+  eye_over_horizon: (
+    <>
+      <path d="M3 24h22" stroke={MUTED_STROKE} />
+      <path d="M4 12c2.5-4 5.7-6 10-6s7.5 2 10 6c-2.5 4-5.7 6-10 6s-7.5-2-10-6z" stroke={ACCENT_STROKE} />
+      <circle cx="14" cy="12" r="2.8" stroke={SKY_STROKE} />
+      <path d="M9 21.5h10" stroke={SKY_STROKE} />
+    </>
+  ),
   // a crescent moon with an upward arrow: the night sky's moon in the accent, the heat it takes in sky blue
   crescent_moon_with_arrow: (
     <>

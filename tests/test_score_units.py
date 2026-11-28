@@ -98,7 +98,7 @@ def test_an_edge_tapered_score_is_the_taper_weight_of_each_sample_point_times_it
 def test_every_mode_names_the_unit_of_its_scores():
     assert {name: spec.score_unit for name, spec in MODES.items()} == {
         "time-based": "m²·h", "irradiance": "kWh", "benefit": "kWh", "daylight": "m²", "radiative_cooling": "m²",
-        "tilted_plane": "rays",
+        "tilted_plane": "rays", "view": "m²",
     }
 
 

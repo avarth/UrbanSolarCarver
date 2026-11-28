@@ -18,7 +18,7 @@ function engineSettingsOf(mode: string): string[] {
 }
 
 test("the settings of each mode are the engine's extra_params of mode_registry.py", () => {
-  expect(Object.keys(ENGINE_SETTINGS_OF_MODE).sort()).toEqual(["benefit", "daylight", "irradiance", "radiative_cooling", "tilted_plane", "time-based"]);
+  expect(Object.keys(ENGINE_SETTINGS_OF_MODE).sort()).toEqual(["benefit", "daylight", "irradiance", "radiative_cooling", "tilted_plane", "time-based", "view"]);
   for (const [mode, settings] of Object.entries(ENGINE_SETTINGS_OF_MODE)) expect([...settings].sort(), mode).toEqual(engineSettingsOf(mode));
 });
 

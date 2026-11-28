@@ -145,7 +145,7 @@ test("Add criterion under the last card opens the menu of the modes, which it na
   expect(addButton.getAttribute("aria-expanded")).toBe("true");
   expect(document.getElementById(addButton.getAttribute("aria-controls")!)!.getAttribute("role")).toBe("menu");
   expect(rendered.container.querySelector('.add-criterion [role="radio"]')).toBeNull();     // no tile grid
-  expect(menuItems()).toHaveLength(6);
+  expect(menuItems()).toHaveLength(7);
   expect(document.activeElement).toBe(menuItems()[0]);
 });
 
@@ -204,7 +204,7 @@ test("the menu waits while a run is in progress: its items are disabled with the
   rendered = renderForTest(<CriterionList {...listProps({ onAdd })} />);
   click(buttonNamed(rendered.container, "Add criterion"));
   rendered.rerender(<CriterionList {...listProps({ onAdd, disabledReason: "A run is in progress." })} />);
-  expect(menuItems()).toHaveLength(6);
+  expect(menuItems()).toHaveLength(7);
   expect(menuItems().every((item) => item.getAttribute("aria-disabled") === "true")).toBe(true);
   expect(rendered.container.querySelector(".add-criterion .action-menu-reason")!.textContent).toBe("A run is in progress.");
   await act(async () => itemNamed("Daylight").click());

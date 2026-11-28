@@ -126,6 +126,76 @@
         ],
         "title": "ThresholdSpec",
         "type": "object"
+      },
+      "ViewRegion": {
+        "additionalProperties": false,
+        "description": "A region of the view that the view mode keeps: an outline in compass bearing and altitude (degrees).",
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "outline": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Outline",
+            "type": "array"
+          },
+          "starts_at_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Starts At M"
+          },
+          "level_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Level M"
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Colour"
+          }
+        },
+        "required": [
+          "name",
+          "outline"
+        ],
+        "title": "ViewRegion",
+        "type": "object"
       }
     },
     "additionalProperties": false,
@@ -302,7 +372,7 @@
       },
       "mode": {
         "default": "time-based",
-        "description": "Carving mode: time-based, irradiance, benefit, daylight, tilted_plane, or radiative_cooling [experimental]",
+        "description": "Carving mode: time-based, irradiance, benefit, daylight, view, tilted_plane, or radiative_cooling [experimental]",
         "title": "Mode",
         "type": "string"
       },
@@ -390,7 +460,7 @@
       },
       "rays_per_patch": {
         "default": 4,
-        "description": "Sky-patch modes (irradiance, benefit, daylight, radiative_cooling): rays traced per Tregenza sky patch from each test point. 1 = one ray to the patch centre. 4 (default), 9 or 16 = that many rays spread over the patch, one at a random place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of the patch weight; the places are drawn from the test point and the patch, so a run repeats exactly. Patch centres are 12° apart, so far from the test surfaces one ray per patch leaves voxels between the rays unscored, which shows as bands; more rays close the gaps. Tracing time grows about in proportion.",
+        "description": "Sky-patch modes (irradiance, benefit, daylight, view, radiative_cooling): rays traced per Tregenza sky patch from each test point. 1 = one ray to the patch centre. 4 (default), 9 or 16 = that many rays spread over the patch, one at a random place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of the patch weight; the places are drawn from the test point and the patch, so a run repeats exactly. Patch centres are 12° apart, so far from the test surfaces one ray per patch leaves voxels between the rays unscored, which shows as bands; more rays close the gaps. Tracing time grows about in proportion.",
         "enum": [
           1,
           4,
@@ -435,7 +505,7 @@
           }
         ],
         "default": null,
-        "description": "Radius (meters) of the Gaussian blur applied to the score volume before thresholding; it is used as the Gaussian sigma and averages over occupied voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner at fine voxel sizes. None (default) = auto: 1.1 × voxel_size, recommended for most runs. 0 = disabled (no smoothing). Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; above 2× voxel_size features get noticeably rounded). The radius is clipped to 0.5-8 voxels. Only affects weighted-score modes (irradiance, benefit, daylight, radiative_cooling). Violation-count modes (time-based, tilted_plane) are unaffected.",
+        "description": "Radius (meters) of the Gaussian blur applied to the score volume before thresholding; it is used as the Gaussian sigma and averages over occupied voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner at fine voxel sizes. None (default) = auto: 1.1 × voxel_size, recommended for most runs. 0 = disabled (no smoothing). Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; above 2× voxel_size features get noticeably rounded). The radius is clipped to 0.5-8 voxels. Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling). Violation-count modes (time-based, tilted_plane) are unaffected.",
         "title": "Score Smoothing"
       },
       "apply_smoothing": {
@@ -491,7 +561,7 @@
           }
         ],
         "default": null,
-        "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, radiative_cooling), off for time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
+        "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, view, radiative_cooling), off for time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
         "title": "Max Slope Deg"
       },
       "ground_floor_height": {
@@ -662,7 +732,7 @@
           }
         ],
         "default": null,
-        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'carve_fraction' (recommended): remove a fraction of the obstructing score mass (value from the carve_fraction parameter unless given). 'headtail': automatic split biased toward removing only the worst obstructors. Both are for weighted modes only. A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the tolerated shading in m²·h (shaded test-surface area x duration), for irradiance and benefit the kWh a voxel may block, for daylight and radiative_cooling the m² of fully hidden sky. Unset: mode default (carve_fraction for weighted modes, 0 for violation-count modes). The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
+        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'carve_fraction' (recommended): remove a fraction of the obstructing score mass (value from the carve_fraction parameter unless given). 'headtail': automatic split biased toward removing only the worst obstructors. Both are for weighted modes only. A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the tolerated shading in m²·h (shaded test-surface area x duration), for irradiance and benefit the kWh a voxel may block, for daylight, view and radiative_cooling the m² of fully hidden sky or view. Unset: mode default (carve_fraction for weighted modes, 0 for violation-count modes). The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
       },
       "carve_fraction": {
         "default": 0.7,
@@ -740,6 +810,22 @@
         "default": null,
         "description": "tilted_plane mode: tilt of the limiting plane above the horizontal, in degrees. Either a single number applied to all test surfaces, or a list of 8 numbers [N, NE, E, SE, S, SW, W, NW] chosen by the compass direction each test surface faces (taking north_deg into account).",
         "title": "Tilted Plane Angle Deg"
+      },
+      "view_regions": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/ViewRegion"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "view mode: the regions of the view to keep, each with a name and an outline of [bearing, altitude] corners in degrees (bearing clockwise from north, altitude -90 to 90). Optional starts_at_m (things nearer than this do not count as the view), level_m and colour.",
+        "title": "View Regions"
       }
     },
     "required": [
@@ -841,6 +927,17 @@
       "starting_values": {
         "tilted_plane_angle_deg": 45.0
       }
+    },
+    {
+      "name": "view",
+      "description": "Views toward regions you mark. Each region is a range of bearing and altitude, such as the sea or a ridge. A voxel's score is the view it hides from the test surfaces, in m² of fully hidden view. Geometry-only model: no weather data needed. Requires view regions.",
+      "needs_epw": false,
+      "needs_period": false,
+      "experimental": false,
+      "score_kind": "weighted_sum",
+      "weight_unit": "share of the view (sums to 1)",
+      "score_unit": "m²",
+      "starting_values": {}
     }
   ],
   "criterion_keys": [
@@ -871,6 +968,7 @@
     "test_surface_path",
     "threshold",
     "tilted_plane_angle_deg",
-    "time_basis"
+    "time_basis",
+    "view_regions"
   ]
 }

@@ -108,7 +108,7 @@ def test_rays_per_patch_defaults_to_4_and_accepts_square_counts():
 def test_rays_per_patch_is_read_only_by_the_sky_patch_modes():
     from urbansolarcarver.mode_registry import MODES
     readers = {name for name, spec in MODES.items() if "rays_per_patch" in spec.extra_params}
-    assert readers == {"irradiance", "benefit", "daylight", "radiative_cooling"}
+    assert readers == {"irradiance", "benefit", "daylight", "view", "radiative_cooling"}
     assert "rays_per_patch" in _settings().effective_values()
     assert "rays_per_patch" not in _settings(mode="tilted_plane", tilted_plane_angle_deg=45.0).effective_values()
 

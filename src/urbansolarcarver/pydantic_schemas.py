@@ -19,6 +19,7 @@ from typing import Annotated, Optional, Union, List, Tuple, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .run_context import report_issue
+from .view_regions import outline_crosses_itself
 from .mode_registry import (
     ALL_MODE_NAMES, EXPERIMENTAL_MODES, MODES, MODES_NEEDING_EPW, MODES_NEEDING_PERIOD,
 )
@@ -259,6 +260,33 @@ class DevelopmentSite(BaseModel):
     holes: list[list[list[float]]] = Field(default_factory=list)
 
 
+class ViewRegion(BaseModel):
+    """A region of the view that the view mode keeps: an outline in compass bearing and altitude (degrees)."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: str = Field(min_length=1)
+    outline: List[Tuple[float, float]]                      # [(bearing, altitude), ...]
+    starts_at_m: Optional[float] = None                     # nearer things do not count as this view
+    level_m: Optional[float] = None
+    colour: Optional[str] = None
+
+    @field_validator("starts_at_m")
+    @classmethod
+    def _starts_at_is_positive(cls, v: Optional[float]) -> Optional[float]:
+        if v is not None and not v > 0:
+            raise ValueError("starts_at_m must be above 0")
+        return v
+
+    @model_validator(mode="after")
+    def _check_outline(self) -> "ViewRegion":
+        if len(self.outline) < 3:
+            raise ValueError(f"view region '{self.name}': the outline needs at least three corners")
+        if any(not -90.0 <= altitude <= 90.0 for _, altitude in self.outline):
+            raise ValueError(f"view region '{self.name}': an altitude must lie within -90 to 90 degrees")
+        if outline_crosses_itself(self.outline):
+            raise ValueError(f"view region '{self.name}': the outline crosses itself")
+        return self
+
+
 class UserConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -310,7 +338,7 @@ class UserConfig(BaseModel):
     # carving mode
     mode: str = Field(
         'time-based',
-        description="Carving mode: time-based, irradiance, benefit, daylight, tilted_plane, or radiative_cooling [experimental]"
+        description="Carving mode: time-based, irradiance, benefit, daylight, view, tilted_plane, or radiative_cooling [experimental]"
     )
 
     # radiative cooling options
@@ -394,7 +422,7 @@ class UserConfig(BaseModel):
     rays_per_patch: Literal[1, 4, 9, 16] = Field(
         4,
         description=(
-            "Sky-patch modes (irradiance, benefit, daylight, radiative_cooling): rays traced "
+            "Sky-patch modes (irradiance, benefit, daylight, view, radiative_cooling): rays traced "
             "per Tregenza sky patch from each test point. 1 = one ray to the patch centre. "
             "4 (default), 9 or 16 = that many rays spread over the patch, one at a random "
             "place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of "
@@ -421,7 +449,7 @@ class UserConfig(BaseModel):
             "Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; "
             "above 2× voxel_size features get noticeably rounded). The radius is clipped "
             "to 0.5-8 voxels. "
-            "Only affects weighted-score modes (irradiance, benefit, daylight, radiative_cooling). "
+            "Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling). "
             "Violation-count modes (time-based, tilted_plane) are unaffected."
         ),
     )
@@ -463,7 +491,7 @@ class UserConfig(BaseModel):
             "cut down until they rise at most this steeply above a median-filtered "
             "height map, which turns one-voxel spires and tall cliffs into ramps. It "
             "only ever removes voxels. None (default): 75 for the weighted modes "
-            "(irradiance, benefit, daylight, radiative_cooling), off for time-based "
+            "(irradiance, benefit, daylight, view, radiative_cooling), off for time-based "
             "and tilted_plane. 90: off. Lower values give gentler ramps and remove "
             "more volume."
         ),
@@ -535,7 +563,7 @@ class UserConfig(BaseModel):
             "(inspect the score histogram first). It is in the mode's score unit: "
             "for time-based the tolerated shading in m²·h (shaded test-surface area "
             "x duration), for irradiance and benefit the kWh a voxel may block, for "
-            "daylight and radiative_cooling the m² of fully hidden sky. "
+            "daylight, view and radiative_cooling the m² of fully hidden sky or view. "
             "Unset: mode default (carve_fraction for weighted modes, 0 for "
             "violation-count modes). The field keeps what was written (None or a "
             "ThresholdSpec); UserConfig.resolved_threshold() gives the strategy "
@@ -642,6 +670,17 @@ class UserConfig(BaseModel):
             "Either a single number applied to all test surfaces, or a list of 8 numbers "
             "[N, NE, E, SE, S, SW, W, NW] chosen by the compass direction each test "
             "surface faces (taking north_deg into account)."
+        ),
+    )
+
+    # view parameter
+    view_regions: Optional[List[ViewRegion]] = Field(
+        None,
+        description=(
+            "view mode: the regions of the view to keep, each with a name and an outline of "
+            "[bearing, altitude] corners in degrees (bearing clockwise from north, altitude "
+            "-90 to 90). Optional starts_at_m (things nearer than this do not count as the "
+            "view), level_m and colour."
         ),
     )
 
@@ -796,6 +835,12 @@ class UserConfig(BaseModel):
                     raise ValueError("tilted_plane_angle_deg list must contain numeric values")
             elif not isinstance(spec, (int, float)):
                 raise ValueError("tilted_plane_angle_deg must be a number or an 8-length list")
+        return self
+
+    @model_validator(mode='after')
+    def _check_view_regions(self) -> 'UserConfig':
+        if self.mode == 'view' and not self.view_regions:
+            raise ValueError("view mode requires view_regions: at least one region with an outline")
         return self
 
     @model_validator(mode='after')

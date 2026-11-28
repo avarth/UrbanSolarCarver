@@ -17,6 +17,7 @@ const SKY_PATCH_WEIGHT_OF_MODE: Record<string, string> = {
   irradiance: "Solar energy from each sky patch, kWh/m²",
   benefit: "Useful solar heat from each sky patch, kWh/m²",
   daylight: "Share of the overcast sky in each patch",
+  view: "Share of the view in each cell",
   radiative_cooling: "Share of the night sky cooling in each patch",
 };
 
@@ -36,6 +37,7 @@ const SCORE_OF_MODE: Record<string, string> = {
   irradiance: "Solar energy each voxel blocks",
   benefit: "Useful solar heat each voxel blocks",
   daylight: "Overcast sky each voxel hides",
+  view: "View each voxel hides",
   radiative_cooling: "Night sky cooling each voxel hides",
 };
 

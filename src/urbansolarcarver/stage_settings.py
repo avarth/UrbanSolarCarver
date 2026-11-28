@@ -18,8 +18,8 @@ from pydantic import BaseModel, ConfigDict
 
 from .mode_registry import MODES
 from .pydantic_schemas import (
-    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, ThresholdSpec, UserConfig, resolve_grid_step, resolve_max_slope_deg,
-    resolve_threshold,
+    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, ThresholdSpec, UserConfig, ViewRegion, resolve_grid_step,
+    resolve_max_slope_deg, resolve_threshold,
 )
 
 PIPELINE_STAGES = ("preprocessing", "thresholding", "exporting", "massing")
@@ -130,6 +130,7 @@ class PreprocessingSettings(_StageSettings):
     simulated_weights_path: Optional[str]
     include_harm: bool
     tilted_plane_angle_deg: Optional[Union[float, List[float]]]
+    view_regions: Optional[List[ViewRegion]]
 
     @classmethod
     def from_config(cls, config: UserConfig):
