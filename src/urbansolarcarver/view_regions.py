@@ -128,7 +128,8 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
     degrees) and optionally ``starts_at_m`` and ``level_m``. A bearing is
     turned by *north_deg* into the model frame. Each corner of an outline is
     taken within 180 degrees of the one before, so a region wider than 180
-    degrees needs corners in between. Raises ``ValueError`` when the cells
+    degrees needs corners in between. The closing edge of an outline is
+    unwrapped like the others. Raises ``ValueError`` when the cells
     outnumber ``MAX_VIEW_CELLS`` or when a region's outline holds no cell.
     """
     n_cols = max(1, round(360.0 / cell_deg))

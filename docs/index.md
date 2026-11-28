@@ -37,7 +37,7 @@ Each stage reads the previous stage's manifest, so you can re-run thresholding w
     - [Installation](getting-started/installation.md): setup via `install/setup_env.py` or manual install
     - [Quick Start](getting-started/quick-start.md): Python API, CLI, and notebook tutorials
     - [Configuration](getting-started/configuration.md): YAML config reference with per-mode examples
-- **[Carving Modes](modes.md)**: the 6 analysis modes (tilted_plane, time-based, irradiance, benefit, daylight, radiative_cooling)
+- **[Carving Modes](modes.md)**: the 7 analysis modes (tilted_plane, time-based, irradiance, benefit, daylight, radiative_cooling, view)
 - **[Simulated Weights](simulated-weights.md)**: the building-simulation engine behind benefit mode's simulated weights
 - **[Simulate](simulate.md)**: the browser workspace that checks how much sun, solar energy or sky reaches test points on the maximum volume, the envelope and the massing
 - **[Inspect](inspect.md)**: the browser workspace that shows which way the test surfaces face, flips the ones that face the wrong way, and summarises each input mesh file

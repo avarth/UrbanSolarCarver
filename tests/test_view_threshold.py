@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import trimesh
 import yaml
 
 from _plot_scene import SCENE_SETTINGS, plot_scene
@@ -128,3 +129,47 @@ def test_the_run_report_lists_the_view_kept(tmp_path):
     assert "0 to 6 m: 80.0%, 6 to 12 m: -" in report
     assert "- **Test points with no view left:** 4 of 169" in report
     assert "- **Carve fraction found:** 0.438" in report
+
+
+def _kept_north_half(folder):
+    """A closed box over the plot's north half (y from 0 m, past the plot's north edge at 6 m, up to 20 m), as a PLY file in *folder*: the voxels
+    in it are never carved, and they lie between the facade and the south."""
+    box = trimesh.creation.box(bounds=[[-8.0, 0.0, -1.0], [8.0, 8.0, 20.0]])
+    path = Path(folder) / "kept.ply"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    box.export(path)
+    return path
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
+@pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
+def test_a_kept_volume_that_blocks_the_view_makes_the_target_unreachable(tmp_path):
+    """The kept north half is never carved, so even carve fraction 1 keeps less of the view than asked for."""
+    _, view, issues = _view(tmp_path, view_kept=0.9, kept_volume_path=_kept_north_half(tmp_path))
+    assert any(issue.code == "view_kept_not_reached" for issue in issues)
+    assert view["carve_fraction_found"] == 1.0 and view["view_kept"] < 0.9
+
+
+@pytest.mark.slow
+def test_thresholding_in_the_view_mode_without_the_measure_file_raises(tmp_path):
+    from urbansolarcarver import preprocessing, thresholding
+    from urbansolarcarver.errors import StageChainError
+    scene = plot_scene(tmp_path)
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH])
+    pre = preprocessing(config, tmp_path / "run" / "preprocessing")
+    manifest = json.loads((pre.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    (pre.out_dir / manifest["view_measure_path"]).unlink()
+    with pytest.raises(StageChainError, match="view measure file"):
+        thresholding(pre, config, tmp_path / "run" / "thresholding")
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
+@pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
+@pytest.mark.parametrize("values", [dict(threshold="headtail"), dict(threshold=0.01)])
+def test_headtail_and_a_cutoff_also_write_the_view_block(tmp_path, values):
+    _, view, _ = _view(tmp_path, **values)
+    assert view["carve_fraction_found"] is None
+    assert view["view_kept"] is not None and [region["name"] for region in view["regions"]] == ["South"]
+    assert view["by_height"]

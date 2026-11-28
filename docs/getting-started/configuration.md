@@ -6,7 +6,7 @@ From Python, `load_config(path, overrides)` reads a file and `build_config(value
 
 ## Minimal configs by mode
 
-Required parameters vary by mode. Every config needs `max_volume_path`, `test_surface_path`, and `out_dir`; `mode` defaults to `time-based`. The weather-dependent modes (`time-based`, `irradiance`, `benefit`) also require `epw_path` and an analysis period. `daylight`, `tilted_plane` and `radiative_cooling` need neither, and USC warns if you set settings the chosen mode does not use.
+Required parameters vary by mode. Every config needs `max_volume_path`, `test_surface_path`, and `out_dir`; `mode` defaults to `time-based`. The weather-dependent modes (`time-based`, `irradiance`, `benefit`) also require `epw_path` and an analysis period. `daylight`, `tilted_plane`, `radiative_cooling` and `view` need neither, and USC warns if you set settings the chosen mode does not use.
 
 Two optional meshes describe what is around (or inside) the site and stays, in every mode: `context_path` (existing buildings and large trees) and `terrain_path` (the ground, an open sheet is fine). Leave them out and the run is the same as without them. See [Context and terrain](../modes.md#context-and-terrain).
 
@@ -109,6 +109,22 @@ terrain_path: "path/to/terrain.ply"        # optional
     carve_fraction: 0.35   # cooling scores are diffuse; 0.7 over-carves
     ```
 
+=== "view"
+
+    ```yaml
+    max_volume_path: "path/to/maxVolume.ply"
+    test_surface_path: "path/to/testSurfaces.ply"
+    out_dir: "outputs"
+    mode: "view"
+    voxel_size: 1.0
+    threshold: "view_kept"
+    view_kept: 0.75        # keep 75 % of the view an empty site leaves
+    view_regions:
+      - name: Sea
+        outline: [[190, -6], [260, -6], [260, 0], [190, 0]]   # [bearing, altitude] corners, degrees
+        starts_at_m: 400.0
+    ```
+
 ## Key parameters
 
 | Parameter | Default | Description |
@@ -122,7 +138,7 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `voxel_size` | 1.0 | Voxel edge length in meters (0.01-100) |
 | `grid_step` | `null` | Surface sampling spacing in meters; `null` = half the voxel size. An explicit value must be <= voxel_size |
 | `ray_length` | 3000.0 | Maximum ray cast distance in meters. A ray stops where it leaves the voxel grid, so a length beyond the grid costs nothing |
-| `threshold` | mode default | `carve_fraction` for weighted modes, `0` for `time-based`, unset for `tilted_plane`. See [Thresholding strategies](#thresholding-strategies) below |
+| `threshold` | mode default | `carve_fraction` for weighted modes, `view_kept` for `view`, `0` for `time-based`, unset for `tilted_plane`. See [Thresholding strategies](#thresholding-strategies) below |
 | `carve_fraction` | 0.7 | Solar protection slider: 0.7 = aggressive (remove 70% of the obstruction weight, including what `carve_above` removes), 0.3 = conservative |
 | `score_smoothing` | `null` | Gaussian blur radius (m) on the scores before thresholding; `null` = 1.1 x voxel_size, 0 = off. Weighted modes only |
 | `carve_above` | true | Carve all occupied voxels above the lowest carved region in each column, so the result is a buildable height field without floating mass (empty cells such as a ground-floor passage never trigger it). `false` keeps mass that floats above carved zones but casts no violating shadow |
@@ -154,10 +170,12 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `simulated_weights_path` | `benefit` | Path to a `simulated_weights.json` artifact (`usc simulate-weights`): simulated hourly weights replace the balance-point rule ([details](../modes.md#simulated-weights)) |
 | `include_harm` | `benefit` | Experimental: subtract summer-overheating contributions per sky patch |
 | `tilted_plane_angle_deg` | `tilted_plane` | Cut angle in degrees (float or list of 8 for octants) |
+| `view_regions` | `view` | The regions of the view to keep, required: each has a `name`, an `outline` of `[bearing, altitude]` corners in degrees (bearing clockwise from north) and optionally `starts_at_m`, `level_m` and `colour` ([details](../modes.md#view)) |
+| `view_kept` | `view` | Share of the view an empty site leaves that the carving keeps (above 0, at most 1, default 0.75); used by the `view_kept` threshold, which searches the carve fraction for it |
 | `dew_point_celsius` | `radiative_cooling` | Night-time dew point (°C, default 14) |
 | `bliss_k` | `radiative_cooling` | Bliss angular-attenuation constant (default 1.8) |
 | `min_sky_elevation_deg` | `radiative_cooling` | Ignore sky patches below this elevation in degrees (default 0 = full hemisphere) |
-| `rays_per_patch` | weighted modes | Shared by every criterion of a chain (set it at the top level). Rays per Tregenza sky patch from each test point: 1 (the patch centre), 4 (default), 9 or 16 (spread over the patch, repeatable), which close the gaps between patch centres far from the test surfaces ([details](../modes.md#sky-patches-and-rays-per-patch-rays_per_patch)) |
+| `rays_per_patch` | weighted modes, `view` | Shared by every criterion of a chain (set it at the top level). Rays per Tregenza sky patch from each test point: 1 (the patch centre), 4 (default), 9 or 16 (spread over the patch, repeatable), which close the gaps between patch centres far from the test surfaces ([details](../modes.md#sky-patches-and-rays-per-patch-rays_per_patch)) |
 | `edge_taper` | weighted modes | Sample points closer than this (m) to their surface's edge count proportionally less (default 0 = off), so a cooling street or courtyard does not clear the mass right beside it. The browser UI shows it in Night cooling (`radiative_cooling`) only |
 
 ## Thresholding strategies

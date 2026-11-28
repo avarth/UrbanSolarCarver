@@ -18,6 +18,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **View mode (`view`)**: keeps the view from the test surfaces toward regions you mark, outlines of bearing and altitude
+  such as the sea or a ridge. The default threshold `view_kept` (default 0.75) searches the carve fraction for the least
+  carving that keeps that share of the view an empty site leaves. A region below the horizon takes `starts_at_m` and
+  `level_m`, and the terrain stops rays. The run report gives the view kept in all, per region and by height, the test
+  points with no view left and the carve fraction found. The view kept on voxels differed by 0.0003 from the same
+  measure on meshes on the test scene. See [Modes](docs/modes.md#view).
 - **Surfaces facing into the context**: in Inspect, a button finds the test surfaces of a file that lie on the context and face
   into it (their points are always shaded), draws them and stages their turns. It runs only when pressed.
 - **Preparing geometry**: a docs page on what a file should look like before it is imported.

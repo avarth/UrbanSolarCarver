@@ -1,6 +1,6 @@
 # Carving Modes
 
-USC supports six carving modes, each using a different strategy to determine which voxels to remove from the maximum buildable volume.
+USC supports seven carving modes, each using a different strategy to determine which voxels to remove from the maximum buildable volume.
 
 ## Mode overview
 
@@ -12,6 +12,7 @@ USC supports six carving modes, each using a different strategy to determine whi
 | `daylight` | Weighted | CIE overcast luminance | None (no EPW, no analysis period) |
 | `tilted_plane` | Binary | Geometric fixed angle | Angle specification only |
 | `radiative_cooling` | Weighted | Martin-Berdahl + Bliss | Dew point temperature (no EPW) |
+| `view` | Weighted | Solid angle of the view regions | `view_regions` (no EPW, no analysis period) |
 
 ## Sky patches and rays per patch (`rays_per_patch`)
 
@@ -112,7 +113,7 @@ the columns context took.
 
 ## Thresholding strategies
 
-USC supports three threshold strategies. The right choice depends on the mode.
+USC supports three threshold strategies, and in the `view` mode a fourth, `view_kept`. The right choice depends on the mode.
 
 ### For weighted modes (irradiance, benefit, daylight, radiative_cooling)
 
@@ -153,6 +154,10 @@ String strategies (`carve_fraction`, `headtail`) do **not apply** to violation c
 
 !!! tip "Physically interpretable thresholds"
     The time-based threshold has a direct meaning: `threshold: 0` means zero shadow tolerance during the analysis period; `threshold: 5` lets each voxel cast up to 5 m²·h of shadow on the protected surfaces. A numeric threshold of a weighted mode is read the same way in its unit: `threshold: 20` in `irradiance` keeps a voxel that blocks up to 20 kWh over the period.
+
+### For the view mode
+
+The `view` mode's default is `threshold: view_kept`, a share above 0 and at most 1 of the view an empty site leaves, set with `view_kept` (default 0.75) or `threshold: {method: view_kept, value: 0.6}`. It searches the carve fraction for the least carving that reaches it. `carve_fraction`, `headtail` and a numeric cutoff (in m² of fully hidden view) work as in the weighted modes. `view_kept` is refused in the other modes. See [view](#view).
 
 ## time-based
 
@@ -252,6 +257,44 @@ The angle can be a single float (applied uniformly) or a list of 8 floats (one p
 **Key parameter**: `tilted_plane_angle_deg`
 
 **Threshold semantics**: this mode is strictly binary: a voxel either protrudes above the cut plane or it does not. Do not set `threshold`; leave it unset (the default `None`). Setting any string method or a numeric value > 0 raises a validation error.
+
+## view
+
+Keeps the view from the test surfaces toward regions you mark: the sea, a ridge, a landmark. A voxel's score is the share of the view it hides from the test surfaces, in m² of fully hidden view. No weather file and no analysis period are needed.
+
+```yaml
+mode: view
+threshold: view_kept
+view_kept: 0.75
+view_regions:
+  - name: Sea
+    outline: [[190, -6], [260, -6], [260, 0], [190, 0]]
+    starts_at_m: 400.0
+```
+
+**A region** is an outline of corners `[bearing, altitude]` in degrees, with a name. The bearing runs clockwise from true north (with `north_deg` set, from the model's north), the altitude from -90 (down) to 90 above the horizon, negative below it. A rectangle is four corners. An outline has at least three corners and its edges must not cross. Each corner is taken within 180 degrees of the one before it, and the closing edge follows the same rule, so a region wider than 180 degrees needs corners in between. Optional per region: `starts_at_m`, `level_m` and `colour`.
+
+**The regions of a criterion count as one view.** The view is cut into direction cells, and a cell's weight is its solid angle, so a wide region counts more than a narrow one. There are no weights per region. A cell that lies in two regions belongs to the first. To give a small landmark its own say, make it a criterion of its own, a step of a [chain](criteria.md) with its own threshold.
+
+**The regions stand for distant things.** The same directions apply to every test point; a ray is not aimed at a place. The error of that is about the spread of the test points divided by the distance of the thing, in plan and in height. Test points 20 m apart looking at a ridge 2 km away differ in direction by about 0.6 degrees.
+
+**Views below the horizon.** The terrain stops rays as in every mode. For a region with altitudes below 0, `starts_at_m` drops a ray that comes down to the region's level closer than that distance from its own test point, so what is near does not count as the sea. `level_m` is the elevation of the thing seen, in model coordinates; without it the level is the lowest elevation of the terrain when the run has one, and of the maximum volume otherwise. The rule does not look at `ray_length`. A region that goes below the horizon with no terrain and no `starts_at_m` raises the warning `view_below_horizon_without_ground`, since nothing then tells its land from what lies beyond it. With terrain, a higher test point sees more of a thing below the horizon than a lower one.
+
+**The cell size** follows the voxel size, the largest distance from a test point to the voxel grid and `rays_per_patch` (shared by a chain): one voxel at that distance, times the rays per side, kept between 0.1 and 1 degree. A cell is as high as half its width. Views traces at least 4 rays per cell, so `rays_per_patch: 1` traces 4. A region smaller than one cell is refused with an error that names it, and so are regions that make more than 20,000 cells. Paint a larger region or raise `voxel_size`.
+
+**The threshold** is `view_kept`, the default of this mode. `view_kept: 0.75` asks for the least carving that keeps 75 % of the view the test points would have on an empty site (with only the context and the terrain). The `carve_fraction` is searched for it: thresholding tries fraction 0, then fraction 1, then halves between them up to 8 times, and stops once the view kept is at most 0.01 above the target. Carve_above and the slope limit are part of the mask it measures. `headtail`, a numeric cutoff and `carve_fraction` stay available; the view kept is reported for them too.
+
+**The report** gives, in the thresholding section, the view kept in all and at the start (before carving), the view kept toward each region, the view kept by height in bands of 6 m above the lowest test point, the test points with no view left (of those that had one on an empty site) and, for `view_kept`, the carve fraction found. The same figures are in `summary["view"]` of the thresholding diagnostics. Two issues can appear: `view_no_open_rays` when no test point sees any region on an empty site (nothing is carved), and `view_kept_not_reached` when even carve fraction 1 keeps less than asked (the result is carved at fraction 1).
+
+**View kept is measured on the voxel grid**, with the sub-rays the scores were made with, until the first occupied voxel. Against the same sub-rays tested on meshes (the context, and the context with the exported envelope), it differed by 0.0003 on the plot scene of the tests (South region, carve fraction 0.5, view kept 0.264 on voxels, 0.263 on meshes; `tests/test_view_measure_against_meshes.py`).
+
+**What the forms look like.** Sight lines to a distant horizon are nearly level, so only the lowest part of the volume, at the height of the test points, scores. `carve_above` then removes what stands above a carved voxel in its column. Without terrain, a view clears whole columns, as a corridor toward the region. With terrain and a thing below the horizon, the forms are height caps: a column may rise up to the sight line over the ground and no higher.
+
+**Views is not a Simulate metric.** A Simulate study made from a view criterion shows the sky view factor.
+
+**Use case**: sight lines from windows, terraces or public places toward the sea, a skyline or a landmark.
+
+**Key parameters**: `view_regions`, `view_kept`
 
 ## radiative_cooling (experimental)
 
