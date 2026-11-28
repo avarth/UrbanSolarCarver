@@ -1028,6 +1028,8 @@ export const messages = {
     colourOf: (name: string) => `Colour of ${name}`,
     delete: (name: string) => `Delete ${name}`,
     needsOne: "A view criterion needs one region",
+    nameEmpty: "Name is empty",
+    fillIn: (names: string[]) => `Fill in ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`}`,
     add: "Add region",
     outlineOfCorners: (count: number) => `Outline of ${count} corners`,
     altitudesProblem: "Bottom must be below top, and both between -90 and 90 °",

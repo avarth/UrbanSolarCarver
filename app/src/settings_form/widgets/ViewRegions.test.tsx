@@ -66,7 +66,7 @@ test("the only region cannot be deleted, one of several can", () => {
   const { container, onRegions } = show([SEA]);
   const only = container.querySelector<HTMLButtonElement>("button[aria-label='Delete Sea']")!;
   expect(only.disabled).toBe(true);
-  expect(only.title).toBe("A view criterion needs one region");
+  expect(container.querySelector(`#${only.getAttribute("aria-describedby")}`)!.textContent).toBe("A view criterion needs one region");
   rendered!.unmount();
   const several = show([SEA, TRIANGLE], onRegions);
   click(several.container.querySelector<HTMLButtonElement>("button[aria-label='Delete Sea']")!);
@@ -95,6 +95,7 @@ test("an empty or reversed field sends nothing and says why", () => {
   type(field(container, "Top"), "");
   expect(onRegions).not.toHaveBeenCalled();
   expect(field(container, "Top").getAttribute("aria-invalid")).toBe("true");
+  expect(container.querySelector(".setting-error")!.textContent).toBe("Fill in Top");
   type(field(container, "Top"), "-10");
   expect(onRegions).not.toHaveBeenCalled();
   expect(container.querySelector(".setting-error")!.textContent).toContain("Bottom must be below top");
@@ -107,4 +108,13 @@ test("a colour change keeps the region's other values", () => {
   const { container, onRegions } = show([SEA]);
   type(container.querySelector<HTMLInputElement>("input[type='color']")!, "#112233");
   expect(onRegions).toHaveBeenLastCalledWith([{ ...SEA, colour: "#112233" }]);
+});
+
+test("an empty name or several empty numbers are named under the row", () => {
+  const { container } = show([SEA]);
+  type(field(container, "From"), "");
+  type(field(container, "Bottom"), "");
+  expect(container.querySelector(".setting-error")!.textContent).toBe("Fill in From and Bottom");
+  type(field(container, "Name"), "");
+  expect(container.querySelector(".setting-error")!.textContent).toBe("Name is empty");
 });

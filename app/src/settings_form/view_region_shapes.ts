@@ -36,6 +36,8 @@ export function rectangleOfOutline(outline: readonly (readonly [number, number])
     if (topEdge[half - 1 - index][0] !== bottomEdge[index][0]) return null;
     if (index > 0 && !(bottomEdge[index][0] > bottomEdge[index - 1][0])) return null;
   }
+  // The engine reads each corner within 180 degrees of the one before, so a wider step is not the rectangle it looks like.
+  if (bottomEdge.some(([bearing], index) => index > 0 && bearing - bottomEdge[index - 1][0] > 180)) return null;
   const first = bottomEdge[0][0], last = bottomEdge[half - 1][0];
   const width = last - first;
   if (!(width > 0 && width < 360)) return null;

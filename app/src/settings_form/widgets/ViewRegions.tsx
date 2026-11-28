@@ -55,10 +55,16 @@ function fieldsOf(region: ViewRegion): RowFields {
 function problemsOf(fields: RowFields, isRectangle: boolean): { invalid: Set<keyof RowFields>; line: string | null } {
   const invalid = new Set<keyof RowFields>();
   let line: string | null = null;
-  if (fields.name.trim() === "") invalid.add("name");
+  if (fields.name.trim() === "") {
+    invalid.add("name");
+    line = messages.viewRegions.nameEmpty;
+  }
   if (!isRectangle) return { invalid, line };
-  for (const field of ["from", "to", "bottom", "top"] as const) if (fields[field] === null) invalid.add(field);
+  const missing = (["from", "to", "bottom", "top"] as const).filter((field) => fields[field] === null);
+  for (const field of missing) invalid.add(field);
+  if (line === null && missing.length > 0) line = messages.viewRegions.fillIn(missing.map((field) => messages.viewRegions[field]));
   const { from, to, bottom, top } = fields;
+  if (missing.length > 0) return { invalid, line };
   if (bottom !== null && top !== null && !(bottom < top && bottom >= -MAX_ALTITUDE && top <= MAX_ALTITUDE)) {
     invalid.add("bottom");
     invalid.add("top");
@@ -92,6 +98,7 @@ interface RegionRowProps {
   isOnly: boolean;
   levelUsed: number | null;
   firstInputId: string | undefined;
+  onlyHintId: string;
   invalid: boolean;
   describedBy: string | undefined;
   disabled: boolean;
@@ -99,7 +106,7 @@ interface RegionRowProps {
   onDelete: () => void;
 }
 
-function RegionRow({ region, index, isOnly, levelUsed, firstInputId, invalid, describedBy, disabled, onRegion, onDelete }: RegionRowProps) {
+function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId, invalid, describedBy, disabled, onRegion, onDelete }: RegionRowProps) {
   const lineId = useId();
   const isRectangle = rectangleOfOutline(region.outline) !== null;
   // The fields while one of them cannot be sent; dropped when the region changes from elsewhere or an edit makes it sendable.
@@ -143,7 +150,7 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, invalid, de
           <button type="button" className="view-region-icon-button view-region-toggle" aria-expanded={levelOpen} disabled={disabled}
                   aria-label={levelOpen ? text.hideLevel(fields.name) : text.showLevel(fields.name)} onClick={() => setLevelOpen(!levelOpen)} />
         )}
-        <button type="button" className="view-region-icon-button" aria-label={text.delete(fields.name)} title={isOnly ? text.needsOne : undefined}
+        <button type="button" className="view-region-icon-button" aria-label={text.delete(fields.name)} aria-describedby={isOnly ? onlyHintId : undefined}
                 disabled={disabled || isOnly} onClick={onDelete}><span aria-hidden="true">✕</span></button>
       </div>
       <div className="view-region-numbers">
@@ -177,6 +184,7 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, invalid, de
 
 export function ViewRegions({ value, onRegions, levelsUsed, inputId, labelId, invalid, describedBy, disabled }: ViewRegionsProps) {
   const regions = value ?? [];
+  const onlyHintId = useId();
   const add = () => onRegions([...regions, {
     name: nextRegionName(regions.map((region) => region.name)),
     colour: nextRegionColour(regions.map((region) => region.colour)),
@@ -187,11 +195,12 @@ export function ViewRegions({ value, onRegions, levelsUsed, inputId, labelId, in
       <ul className="view-region-list">
         {regions.map((region, index) => (
           <RegionRow key={index} region={region} index={index} isOnly={regions.length === 1} levelUsed={levelsUsed?.[index] ?? null}
-                     firstInputId={index === 0 ? inputId : undefined} invalid={invalid} describedBy={describedBy} disabled={disabled}
+                     firstInputId={index === 0 ? inputId : undefined} onlyHintId={onlyHintId} invalid={invalid} describedBy={describedBy} disabled={disabled}
                      onRegion={(next) => onRegions(regions.map((previous, position) => (position === index ? next : previous)))}
                      onDelete={() => onRegions(regions.filter((_, position) => position !== index))} />
         ))}
       </ul>
+      {regions.length === 1 && <p id={onlyHintId} className="setting-note">{messages.viewRegions.needsOne}</p>}
       <button type="button" className="view-region-add" disabled={disabled} onClick={add}>+ {messages.viewRegions.add}</button>
     </div>
   );
