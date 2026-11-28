@@ -12,7 +12,7 @@ afterEach(() => {
 
 const BAND = { points_with_view: 100, points_without_view_left: 10 };
 const VIEW: ViewKeptSummary = {
-  view_kept: 0.752, view_kept_start: 0.021, points_with_view: 8798, points_without_view_left: 2275, carve_fraction_found: 0.4,
+  view_kept: 0.752, view_kept_start: 0.021, points_with_view: 8798, points_without_view_left: 2275,
   regions: [{ name: "Sea", view_kept: 0.75, view_kept_start: 0.02, points_with_view: 8000, points_without_view_left: 2000 }],
   by_height: [
     { ...BAND, from_m: 0, to_m: 6, view_kept: 0.04, view_kept_start: 0.01 },

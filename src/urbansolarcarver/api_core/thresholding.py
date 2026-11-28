@@ -311,7 +311,7 @@ def thresholding(
     view kept now and at the start, per region and per height band
     (:func:`~urbansolarcarver.view_measure.view_summary`), the view kept
     by the counted points (``counted``, None unless the method is
-    ``view_from_height``), ``carve_fraction_found`` (always None) and
+    ``view_from_height``), and
     ``curve`` (None for the other methods, or when there is nothing to
     decide or no candidate cutoff): ``against`` (``"height_m"`` or
     ``"view_kept"``), at most 64 ``points`` of ``value``, ``view_kept``
@@ -763,7 +763,6 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             report_progress(_PROGRESS_UNITS, _PROGRESS_UNITS)     # the end, also when the final trace was not needed
         view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names,
                             counted_from_m=float(spec.value) if height_rule else None)
-        view["carve_fraction_found"] = None
         view["curve"] = curve
         counted_kept = None if view["counted"] is None else view["counted"]["view_kept"]
         if counted_kept is not None and counted_kept < 1.0 - _COUNTED_VIEW_TOLERANCE:

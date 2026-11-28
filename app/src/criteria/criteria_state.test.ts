@@ -135,7 +135,7 @@ test("the result line of an unweighted mode gives the share it removes of what r
 });
 
 test("the result line of a view criterion gives the view kept, and without a view block the line the other modes get", () => {
-  const view = { view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [], carve_fraction_found: 0.4 };
+  const view = { view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view }, null))).toBe("View kept 75 %");
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: null }, null))).toBe("Removes 70 % of the obstruction");
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: { ...view, view_kept: null } }, null))).toBe("Removes 70 % of the obstruction");

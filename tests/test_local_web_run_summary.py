@@ -112,12 +112,12 @@ def write_view_diagnostics(run, with_cells=True):
         "regions": [{"name": "Park", **view_figures(0.7, 0.95, 30, 1)}, {"name": "Sea", **view_figures(None, None, 0, 0)}],
         "by_height": [{"from_m": 0.0, "to_m": 6.0, **view_figures(0.5, 0.8, 20, 4)},
                       {"from_m": 6.0, "to_m": 12.0, **view_figures(0.7, 0.95, 20, 1)}],
-        "carve_fraction_found": 0.25}
+        "counted": None, "curve": None}
     write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding)
     if with_cells:
         write_diagnostic(run / "criteria" / "1" / "preprocessing", {
             "view": {"regions": ["Park", "Sea"], "cells": 1200, "cell_deg": 2.0, "cell_deg_wanted": 1.0,
-                     "levels": [None, 12.5], "protect_hidden_views": True}})
+                     "levels": [None, 12.5], "protect_hidden_views": True, "points_top_m": 24.0}})
 
 
 def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inputs):
@@ -128,10 +128,49 @@ def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inpu
     assert (view.view_kept, view.view_kept_start, view.points_with_view, view.points_without_view_left) == (0.6, 0.9, 40, 5)
     assert [(r.name, r.view_kept, r.points_with_view) for r in view.regions] == [("Park", 0.7, 30), ("Sea", None, 0)]
     assert [(b.from_m, b.to_m, b.view_kept, b.points_without_view_left) for b in view.by_height] == [(0.0, 6.0, 0.5, 4), (6.0, 12.0, 0.7, 1)]
-    assert view.carve_fraction_found == 0.25
+    assert view.counted is None and view.curve is None
     cells = criterion.view_cells
     assert (cells.regions, cells.cells, cells.cell_deg, cells.cell_deg_wanted) == (["Park", "Sea"], 1200, 2.0, 1.0)
-    assert cells.levels == [None, 12.5] and cells.protect_hidden_views is True
+    assert cells.levels == [None, 12.5] and cells.protect_hidden_views is True and cells.points_top_m == 24.0
+
+
+def curve_block(against, chosen):
+    return {"against": against, "chosen": chosen, "before_slope_limit": False,
+            "points": [{"value": 0.0, "view_kept": 0.4, "volume_kept": 0.9}, {"value": 6.0, "view_kept": 0.8, "volume_kept": 0.7}]}
+
+
+def test_the_summary_carries_the_curve_of_each_rule_and_the_counted_points_of_the_height_rule(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_view_diagnostics(run)
+    path = run / "criteria" / "1" / "thresholding" / "diagnostics" / "diagnostic.json"
+    diagnostic = json.loads(path.read_text(encoding="utf-8"))
+    diagnostic["view"]["curve"] = curve_block("height_m", 6.0)
+    diagnostic["view"]["counted"] = {"from_m": 6.0, "points": 91, "view_kept": 1.0}
+    path.write_text(json.dumps(diagnostic), encoding="utf-8")
+    view = build_run_summary(store, name).criteria[0].carving.view
+    assert view.curve.against == "height_m" and view.curve.chosen == 6.0 and view.curve.before_slope_limit is False
+    assert [(p.value, p.view_kept, p.volume_kept) for p in view.curve.points] == [(0.0, 0.4, 0.9), (6.0, 0.8, 0.7)]
+    assert (view.counted.from_m, view.counted.points, view.counted.view_kept) == (6.0, 91, 1.0)
+    diagnostic["view"]["curve"] = curve_block("view_kept", 0.75)
+    diagnostic["view"]["counted"] = None
+    path.write_text(json.dumps(diagnostic), encoding="utf-8")
+    view = build_run_summary(store, name).criteria[0].carving.view
+    assert view.curve.against == "view_kept" and view.curve.chosen == 0.75 and view.counted is None
+
+
+def test_a_view_diagnostic_from_before_the_curve_still_loads(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_view_diagnostics(run, with_cells=False)
+    path = run / "criteria" / "1" / "thresholding" / "diagnostics" / "diagnostic.json"
+    diagnostic = json.loads(path.read_text(encoding="utf-8"))
+    for key in ("curve", "counted"):
+        diagnostic["view"].pop(key, None)
+    path.write_text(json.dumps(diagnostic), encoding="utf-8")
+    criterion = build_run_summary(store, name).criteria[0]
+    assert criterion.carving.view.curve is None and criterion.carving.view.counted is None
+    assert criterion.view_cells is None
 
 
 def test_a_criterion_of_another_mode_has_no_view_figures(project_with_inputs):

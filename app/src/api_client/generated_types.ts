@@ -3019,6 +3019,46 @@ export interface components {
             levels: (number | null)[];
             /** Protect Hidden Views */
             protect_hidden_views: boolean;
+            /** Points Top M */
+            points_top_m?: number | null;
+        };
+        /**
+         * ViewCountedPoints
+         * @description Under view_from_height: the test points at or above the height, counted, and the view they keep.
+         */
+        ViewCountedPoints: {
+            /** From M */
+            from_m: number;
+            /** Points */
+            points: number;
+            /** View Kept */
+            view_kept: number | null;
+        };
+        /**
+         * ViewCurve
+         * @description The view and the volume kept at each candidate cutoff of a view threshold rule, and the cutoff chosen.
+         */
+        ViewCurve: {
+            /**
+             * Against
+             * @enum {string}
+             */
+            against: "height_m" | "view_kept";
+            /** Points */
+            points: components["schemas"]["ViewCurvePoint"][];
+            /** Chosen */
+            chosen: number;
+            /** Before Slope Limit */
+            before_slope_limit: boolean;
+        };
+        /** ViewCurvePoint */
+        ViewCurvePoint: {
+            /** Value */
+            value: number;
+            /** View Kept */
+            view_kept: number;
+            /** Volume Kept */
+            volume_kept: number;
         };
         /** ViewHeightBandKept */
         ViewHeightBandKept: {
@@ -3052,8 +3092,8 @@ export interface components {
             regions: components["schemas"]["ViewRegionKept"][];
             /** By Height */
             by_height: components["schemas"]["ViewHeightBandKept"][];
-            /** Carve Fraction Found */
-            carve_fraction_found: number | null;
+            counted?: components["schemas"]["ViewCountedPoints"] | null;
+            curve?: components["schemas"]["ViewCurve"] | null;
         };
         /** ViewRegionKept */
         ViewRegionKept: {

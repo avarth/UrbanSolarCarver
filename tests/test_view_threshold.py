@@ -95,7 +95,7 @@ def test_the_whole_view_takes_every_blocking_voxel(tmp_path):
 @pytest.mark.slow
 def test_the_other_methods_still_report_the_view(tmp_path):
     _, view, _ = _view(tmp_path, threshold="carve_fraction", carve_fraction=0.7)
-    assert view["carve_fraction_found"] is None and 0.0 < view["view_kept"] <= 1.0
+    assert 0.0 < view["view_kept"] <= 1.0
     assert view["view_kept"] > view["view_kept_start"]
 
 
@@ -135,7 +135,7 @@ def test_view_kept_after_a_criterion_that_left_nothing_says_only_that(tmp_path):
 def test_the_run_report_lists_the_view_kept(tmp_path):
     from urbansolarcarver.api_core._reporting import generate_run_report
     figures = dict(view_kept=0.8, view_kept_start=0.3, points_with_view=169, points_without_view_left=4)
-    view = dict(figures, carve_fraction_found=0.4375, regions=[dict(figures, name="South")],
+    view = dict(figures, regions=[dict(figures, name="South")],
                 by_height=[dict(figures, from_m=0.0, to_m=6.0), dict(figures, view_kept=None, from_m=6.0, to_m=12.0)])
     thr_dir = tmp_path / "thresholding"
     (thr_dir / "diagnostics").mkdir(parents=True)
@@ -146,7 +146,7 @@ def test_the_run_report_lists_the_view_kept(tmp_path):
     assert "- **View kept toward South:** 80.0%" in report
     assert "0 to 6 m: 80.0%, 6 to 12 m: -" in report
     assert "- **Test points with no view left:** 4 of 169" in report
-    assert "- **Carve fraction found:** 0.438" in report
+    assert "Carve fraction found" not in report
 
 
 def test_the_view_cells_line_says_when_the_cells_were_coarsened():
@@ -218,7 +218,6 @@ def test_thresholding_in_the_view_mode_without_the_measure_file_raises(tmp_path)
 @pytest.mark.parametrize("values", [dict(threshold="headtail"), dict(threshold=0.01)])
 def test_headtail_and_a_cutoff_also_write_the_view_block(tmp_path, values):
     _, view, _ = _view(tmp_path, **values)
-    assert view["carve_fraction_found"] is None
     assert view["view_kept"] is not None and [region["name"] for region in view["regions"]] == ["South"]
     assert view["by_height"]
 
@@ -397,7 +396,7 @@ def test_the_curve_point_at_the_chosen_value_matches_the_result_without_a_slope_
 def test_the_methods_set_in_a_config_only_report_no_curve(method, monkeypatch, thresholding_summary):
     curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_weight")
     view = thresholding_summary(threshold={"method": method, **({"value": 0.5} if method == "carve_fraction" else {})})["view"]
-    assert view["curve"] is None and view["carve_fraction_found"] is None
+    assert view["curve"] is None
     assert (len(curves), len(measures)) == (0, 2)
 
 
@@ -460,7 +459,6 @@ def test_counted_points_keep_their_whole_view(tmp_path):
     assert view["counted"]["view_kept"] == pytest.approx(1.0, abs=1e-6)
     assert view["counted"]["from_m"] == 6.0 and view["counted"]["points"] == 7 * 13
     assert 0 < kept < _occupied(tmp_path) and view["view_kept"] < 1.0
-    assert view["carve_fraction_found"] is None
     assert not any(issue.code == "view_counted_points_lose_view" for issue in issues)
 
 
@@ -572,7 +570,7 @@ def test_the_view_summary_counts_the_points_from_a_height():
 def test_the_run_report_lists_the_counted_points(tmp_path):
     from urbansolarcarver.api_core._reporting import generate_run_report
     figures = dict(view_kept=0.8, view_kept_start=0.3, points_with_view=169, points_without_view_left=4)
-    view = dict(figures, carve_fraction_found=None, regions=[dict(figures, name="South")], by_height=[],
+    view = dict(figures, regions=[dict(figures, name="South")], by_height=[],
                 counted=dict(from_m=6.0, points=91, view_kept=1.0))
     thr_dir = tmp_path / "thresholding"
     (thr_dir / "diagnostics").mkdir(parents=True)
@@ -587,7 +585,7 @@ def test_the_run_report_lists_the_counted_points(tmp_path):
 def test_the_view_block_of_a_chain_lists_the_counted_points():
     from urbansolarcarver.api_core._reporting import _chain_view_lines
     figures = dict(view_kept=0.8, view_kept_start=0.3, points_with_view=169, points_without_view_left=4)
-    view = dict(figures, carve_fraction_found=None, regions=[dict(figures, name="South")], by_height=[],
+    view = dict(figures, regions=[dict(figures, name="South")], by_height=[],
                 counted=dict(from_m=6.0, points=91, view_kept=1.0))
     lines = _chain_view_lines([{"name": "Sea view", "diag": {"threshold_method": "view_from_height", "view": view}}])
     assert ("- **Test points counted, from 6 m up:** 91 that have a view on an empty site; "

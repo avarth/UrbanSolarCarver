@@ -535,11 +535,33 @@ class ViewHeightBandKept(ViewKeptFigures):
     to_m: float
 
 
+class ViewCurvePoint(BaseModel):
+    value: float                        # a height in metres, or a share of the view kept, by ViewCurve.against
+    view_kept: float
+    volume_kept: float                  # share of the voxels the criterion started with
+
+
+class ViewCurve(BaseModel):
+    """The view and the volume kept at each candidate cutoff of a view threshold rule, and the cutoff chosen."""
+    against: Literal["height_m", "view_kept"]
+    points: list[ViewCurvePoint]
+    chosen: float                       # the height or the share asked for
+    before_slope_limit: bool            # true when a slope limit applied after the cut, so the final mask keeps less
+
+
+class ViewCountedPoints(BaseModel):
+    """Under view_from_height: the test points at or above the height, counted, and the view they keep."""
+    from_m: float
+    points: int
+    view_kept: float | None
+
+
 class ViewKeptSummary(ViewKeptFigures):
     """What thresholding reports for a view criterion: the view kept overall, per region and per height band."""
     regions: list[ViewRegionKept]
     by_height: list[ViewHeightBandKept]
-    carve_fraction_found: float | None  # the carve amount the view kept target found; None for the other methods
+    counted: ViewCountedPoints | None = None    # under view_from_height: the test points counted from the height; None otherwise
+    curve: ViewCurve | None = None      # under the two threshold rules: the view and volume kept at each cutoff; None otherwise
 
 
 class ViewCellsSummary(BaseModel):
@@ -550,6 +572,7 @@ class ViewCellsSummary(BaseModel):
     cell_deg_wanted: float | None = None    # the size asked for, only when the cells were made larger to stay within the cell limit
     levels: list[float | None]          # per region, the level of its ground rule in model coordinates; None without a start
     protect_hidden_views: bool
+    points_top_m: float | None = None   # the height of the highest test point above the lowest one
 
 
 class CarvingSummary(BaseModel):

@@ -822,7 +822,7 @@ test("a view criterion opens on View kept at 75 %, with Carve amount and Automat
 });
 
 const VIEW_KEPT = {
-  view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10, carve_fraction_found: 0.4,
+  view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10,
   regions: [{ name: "Sea", view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10 }],
   by_height: [{ from_m: 0, to_m: 6, view_kept: 0.5, view_kept_start: 0.1, points_with_view: 100, points_without_view_left: 10 }],
 };

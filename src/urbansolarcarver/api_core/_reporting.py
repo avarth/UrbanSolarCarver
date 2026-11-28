@@ -85,8 +85,6 @@ def _view_lines(view: dict, method: str) -> list:
     lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
                  f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
     lines.extend(_counted_lines(view, method))
-    if method == "view_kept" and view.get("carve_fraction_found") is not None:
-        lines.append(f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}")
     return lines
 
 
@@ -101,7 +99,7 @@ def _counted_lines(view: dict, method: str) -> list:
 
 def _chain_view_lines(rows: list) -> list:
     """A short view block for each view criterion of a chain: its regions and cells (from its preprocessing), the view
-    kept now and at the start, the carve fraction found, the test points with no view left, under view_from_height the
+    kept now and at the start, the test points with no view left, under view_from_height the
     test points counted and, with more than one region, the view kept toward each."""
     lines = []
     for position, row in enumerate(rows, start=1):
@@ -115,8 +113,6 @@ def _chain_view_lines(rows: list) -> list:
             if pre_view.get("protect_hidden_views"):
                 lines.append(_HIDDEN_VIEWS_LINE)
         lines.append(f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})")
-        if view.get("carve_fraction_found") is not None:
-            lines.append(f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}")
         lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
                      f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
         lines.extend(_counted_lines(view, row["diag"].get("threshold_method")))
