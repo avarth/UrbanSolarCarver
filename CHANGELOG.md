@@ -23,10 +23,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
   carving that keeps that share of the view an empty site leaves. A region below the horizon takes `starts_at_m` and
   `level_m`, and the terrain stops rays. The run report gives the view kept in all, per region and by height, the test
   points with no view left and the carve fraction found. The view kept on voxels differed by 0.0003 from the same
-  measure on meshes on the test scene. See [Modes](docs/modes.md#view).
+  measure on meshes on the test scene. In the app it is a seventh mode tile: the regions are typed in a list (from, to,
+  bottom, top, starts at, and a folded level), the carving step opens on View kept, and the results show the view kept in
+  all, per region and by height, with the share before carving. See [Modes](docs/modes.md#view) and
+  [the app's guide](docs/ui.md#a-views-criterion).
 - **Views that existing buildings already hide**: `protect_hidden_views` (off by default), a setting of a view criterion.
   On, the context hides no sight line of that criterion; the terrain and `starts_at_m` still do. The view kept is then
-  counted against the view with no building in the way. See [Modes](docs/modes.md#view).
+  counted against the view with no building in the way. In the app it is the switch Protect hidden views. See
+  [Modes](docs/modes.md#view).
 - **Surfaces facing into the context**: in Inspect, a button finds the test surfaces of a file that lie on the context and face
   into it (their points are always shaded), draws them and stages their turns. It runs only when pressed.
 - **Preparing geometry**: a docs page on what a file should look like before it is imported.

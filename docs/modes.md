@@ -300,6 +300,8 @@ view_regions:
 
 **Use case**: sight lines from windows and facades that look toward the sea, a skyline or a landmark. A test surface facing up sees only what lies above the horizon, and from its own plane, not from eye height.
 
+**In the app**, the regions are typed as rectangles (from and to a bearing, bottom and top an altitude) and an outline that is not a rectangle is shown as it is, with its corner count; see [A Views criterion](ui.md#a-views-criterion).
+
 **Key parameters**: `view_regions`, `view_kept`, `protect_hidden_views`
 
 ## radiative_cooling (experimental)
