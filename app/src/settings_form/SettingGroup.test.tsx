@@ -8,6 +8,7 @@ import { formReducer, initialFormState, type FormState } from "./form_state";
 import { settingsForStep } from "./presentation";
 import { SettingField } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
+import { SettingToFocusContext } from "./setting_to_focus";
 
 // The service's schema, with the slope limit's description holding a number of the test's own (60, where the engine says 75), so
 // a test sees SettingField read the automatic slope limit from the description and not from a number it knows.
@@ -155,6 +156,26 @@ test("a field error is shown under its field, and opens the fold that holds it",
   expect(invalidFields.every((field) => field.closest("[data-setting='max_slope_deg']") !== null)).toBe(true);
   expect(invalidFields.every((field) => field.getAttribute("aria-describedby")!.includes(error.id))).toBe(true);
   expect(rendered.container.querySelector("button.setting-fold")!.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("a link to a setting in a closed fold opens it, also when the group is first drawn for the link; one to a setting elsewhere does not", () => {
+  const [group] = settingsForStep("carving", "time-based");
+  const view = (request: { name: string } | null) => (
+    <SettingToFocusContext.Provider value={request}>
+      <SettingGroup group={group} form={formFor("time-based")} onChange={() => {}} />
+    </SettingToFocusContext.Provider>
+  );
+  const unfolded = () => rendered!.container.querySelector("button.setting-fold")!.getAttribute("aria-expanded");
+  rendered = renderForTest(view(null));
+  expect(unfolded()).toBe("false");
+  rendered.rerender(view({ name: "voxel_size" }));                      // not in this fold
+  expect(unfolded()).toBe("false");
+  rendered.rerender(view({ name: "max_slope_deg" }));
+  expect(unfolded()).toBe("true");
+  expect(rendered.container.querySelector('[data-setting="max_slope_deg"]')).not.toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(view({ name: "max_slope_deg" }));            // drawn in the render that asks (its section opens for the link)
+  expect(unfolded()).toBe("true");
 });
 
 test("an optional number left empty is sent as unset", () => {

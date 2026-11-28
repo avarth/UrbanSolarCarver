@@ -411,7 +411,7 @@ function CountingFromLine({ heightM, counted, onChange }: CountingFromLineProps)
     <p className="step-reason counting-from-line">
       <span>{counted === null ? messages.countingFrom(height) : messages.countingFromOf(height, groupedDigits(counted.points), groupedDigits(counted.total))}</span>
       {" "}
-      <button type="button" className="link-button" onClick={onChange}>{messages.changeCountedFrom}</button>
+      <button type="button" className="link-button" aria-label={messages.changeCountedFromName} onClick={onChange}>{messages.changeCountedFrom}</button>
     </p>
   );
 }
@@ -559,6 +559,7 @@ export function CarvingStep(props: CarvingStepProps) {
   useEffect(() => { if (unfoldRequest > 0) focusCountedFrom(); }, [unfoldRequest]);
   const topHeight = (props.viewCells?.points_top_m ?? 0) > 0 ? props.viewCells!.points_top_m! : null;
   const countedFromField = countedFromControl === null ? null : {
+    setting: COUNTED_FROM_SETTING,
     holdsAnError: fieldErrorOf(form, countedFromControl) !== undefined,
     content: (
       <ThresholdControl key={countedFromControl.name} view={countedFromControl} form={form} storedNumber={thresholdControlNumber(form, countedFromControl, null)}

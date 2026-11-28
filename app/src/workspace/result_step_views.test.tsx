@@ -17,6 +17,8 @@ import { initialRunState, runReducer, type RunLoop, type RunRecord } from "../co
 import { ScoreHistogram } from "../criteria/ScoreHistogram";
 import { createThresholdUpdateQueue } from "./threshold_queue";
 import { testSurfacesCutOf } from "./result_steps";
+import { SettingToFocusContext } from "../settings_form/setting_to_focus";
+import { messages } from "../messages";
 import { inProjectSession } from "../api_client/project_session_for_test";
 
 const SCHEMA = SERVICE_SCHEMA;
@@ -916,9 +918,26 @@ test("Change beside the height in use opens the fold and puts the focus in the h
   expect(heightField(container)).toBeNull();
   const change = countingLine(container)!.querySelector("button")!;
   expect(change.textContent).toBe("Change");
+  expect(change.getAttribute("aria-label")).toBe("Change the height test points are counted from");
   click(change);
   expect(heightField(container)).not.toBeNull();
   expect(document.activeElement).toBe(heightNumber(container));
+});
+
+test("a warning's link to the height opens the fold that holds it, so the workspace can focus the field", () => {
+  const view = (request: { name: string } | null) => (
+    <SettingToFocusContext.Provider value={request}><CarvingStep {...viewCarvingProps({ view_from_height_m: 40 })} /></SettingToFocusContext.Provider>
+  );
+  rendered = renderForTest(view(null));
+  expect(heightField(rendered.container)).toBeNull();
+  rendered.rerender(view({ name: "view_from_height_m" }));
+  expect(heightField(rendered.container)).not.toBeNull();
+  // the workspace focuses the input the field's label targets (data-input-id)
+  expect(document.getElementById(heightField(rendered.container)!.dataset.inputId!)).toBe(heightNumber(rendered.container));
+});
+
+test("the height's help ends with the sentence the step completes with the elevation of the lowest test point", () => {
+  expect(settingView("view_from_height_m", "view").help).toContain(messages.countedFromDatum);
 });
 
 test("the height the fold's control holds while it is moved reaches the step's caller, and null once it is handed on", () => {

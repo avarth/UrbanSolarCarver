@@ -21,6 +21,7 @@ import { activeCriteria } from "../criteria/criteria_state";
 import { SurfaceSetsBox } from "../common/SurfaceSetsBox";
 import { useGroundSurfaces, type GroundTool } from "./use_ground_surfaces";
 import { LastRemovalContext } from "../common/last_removal";
+import { SettingToFocusContext } from "../settings_form/setting_to_focus";
 import { CriteriaStep, type CriteriaShows } from "../criteria/CriteriaStep";
 import { firstCriteriaShows } from "../criteria/criteria_shows";
 import { CriterionPanel } from "../criteria/CriterionPanel";
@@ -1039,6 +1040,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   return (
     <LastRemovalContext.Provider value={lastRemoval}>
+    <SettingToFocusContext.Provider value={settingToFocus}>
     <div className="workspace">
       {settingsButtonElement}
       {settingsDialog}
@@ -1067,6 +1069,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     sceneTool={pickerTool ?? sceneTool} />
       </section>
     </div>
+    </SettingToFocusContext.Provider>
     </LastRemovalContext.Provider>
   );
 }

@@ -742,7 +742,7 @@ export const messages = {
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
     scoreSmoothingUnused: (label: string) =>
-      `${label} is not used: Whole view follows the sight lines exactly, so nothing is smoothed. Set it to 0, or choose Share of the view.`,
+      `${label} is not used: Whole view follows the sight lines exactly, so nothing is smoothed. It applies again under Share of the view, where it can be changed.`,
     viewHeightAbovePoints: (height: string, top: string) =>
       `Test points are to be counted from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and nothing was carved. Lower the height.`,
     viewCountedPointsLoseView: (height: string, kept: string) =>
@@ -1082,6 +1082,7 @@ export const messages = {
   countingFrom: (heightText: string) => `Counting test points from ${heightText} up`,
   countingFromOf: (heightText: string, counted: string, total: string) => `Counting test points from ${heightText} up: ${counted} of ${total}`,
   changeCountedFrom: "Change",
+  changeCountedFromName: "Change the height test points are counted from",
   // The last sentence of the height's help (setting_presentation.json), and the same with the elevation of the lowest test point of the last analysis.
   countedFromDatum: "Heights are above the criterion's lowest test point.",
   countedFromDatumAt: (elevationText: string) => `Heights are above the criterion's lowest test point (elevation ${elevationText} in the model).`,

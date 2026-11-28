@@ -1,14 +1,16 @@
 // One group of settings in a step (UX 5.4 to 5.6): a small header, the essential settings, and the others folded under a
 // link-styled button ("More carving settings"). A group without essential settings (the carving of the angle rule, which has no
 // threshold) is one fold titled with the group name. A fold holding a setting with an error stays open, so the message is never
-// hidden. A step may draw a control of its own first in the fold (*foldLead*: a view criterion's height) and open the fold
-// (*unfoldRequest*). Every field takes a row of its own, so a slider has the panel's width to be dragged along (the three massing sliders side
+// hidden, and so does a fold holding the setting a link asks to focus (SettingToFocusContext), so the focus lands on its field. A step
+// may draw a control of its own first in the fold (*foldLead*: a view criterion's height) and open the fold (*unfoldRequest*). Every
+// field takes a row of its own, so a slider has the panel's width to be dragged along (the three massing sliders side
 // by side were too narrow to set a value with).
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { shownValue, type FormState } from "./form_state";
 import type { SettingGroupView, SettingView } from "./presentation";
 import { fieldErrorOf, SettingField, type SettingFieldExtras } from "./SettingField";
+import { SettingToFocusContext } from "./setting_to_focus";
 import { Subheading } from "./Subheading";
 import "./settings_form.css";
 
@@ -27,8 +29,11 @@ interface SettingGroupProps {
   untitled?: boolean;
   /** The folded settings are shown after the essential ones, without their fold (a group already inside a fold of its own). */
   foldless?: boolean;
-  /** Drawn first in the fold, before its settings, and whether it holds an error, which keeps the fold open as a setting's does. */
-  foldLead?: { content: ReactNode; holdsAnError: boolean } | null;
+  /**
+   * Drawn first in the fold, before its settings: the setting it sets (a link to it opens the fold) and whether it holds an error, which
+   * keeps the fold open as a setting's does.
+   */
+  foldLead?: { content: ReactNode; setting: string; holdsAnError: boolean } | null;
   /** A new number opens the fold (the step's Change beside a setting in the fold); 0 asks for nothing. */
   unfoldRequest?: number;
 }
@@ -43,6 +48,12 @@ export function SettingGroup({ group, form, onChange, disabled = false, fieldExt
   const isShown = (view: SettingView) => view.shownWhenOn === undefined || shownValue(form, view.shownWhenOn) !== false;
   const folded = group.folded.filter(isShown);
   const foldHoldsAnError = folded.some((view) => fieldErrorOf(form, view) !== undefined) || (foldLead?.holdsAnError ?? false);
+  // A link to a setting in the fold opens it in the render that asks, also when that render first draws the group (its section opens
+  // for the link), as the criterion panel opens the section that holds it (usePanelSections).
+  const settingToFocus = useContext(SettingToFocusContext);
+  useChangedDuringRender(settingToFocus, () => {
+    if (settingToFocus !== null && (folded.some((view) => view.name === settingToFocus.name) || foldLead?.setting === settingToFocus.name)) setUnfoldedByUser(true);
+  }, { before: null });
   const unfolded = unfoldedByUser || foldHoldsAnError || foldless;
   return (
     <div className="setting-group">
