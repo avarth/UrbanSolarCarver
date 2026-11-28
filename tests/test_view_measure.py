@@ -1,0 +1,114 @@
+"""The view measure of the view mode on the plot scene (tests/_plot_scene.py): how much of each region's view every
+test point on the neighbour's facade keeps for a given voxel occupancy."""
+import json
+
+import numpy as np
+import pytest
+
+from _plot_scene import plot_scene
+from urbansolarcarver.view_measure import ViewMeasure, view_summary
+
+SOUTH = {"name": "South", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}
+EAST = {"name": "East", "outline": [[95, 0], [105, 0], [105, 20], [95, 20]]}
+
+
+def _measure_of_plot_scene(folder, **values):
+    """Preprocess the view mode on the plot scene in *folder*; return the loaded measure and the run's occupancy."""
+    from urbansolarcarver import preprocessing
+    scene = plot_scene(folder)
+    result = preprocessing(scene.config(folder / "run", "view", **values), folder / "run" / "preprocessing")
+    manifest = json.loads((result.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    measure = ViewMeasure.load(result.out_dir / manifest["view_measure_path"])
+    return measure, np.load(result.out_dir / "voxel_grid.npy")
+
+
+@pytest.mark.slow
+def test_an_empty_grid_is_open_and_the_full_plot_blocks(tmp_path):
+    measure, occupancy = _measure_of_plot_scene(tmp_path, view_regions=[SOUTH])
+    empty = measure.open_weight(np.zeros_like(occupancy), occupancy, "cpu")
+    full = measure.open_weight(occupancy, occupancy, "cpu")
+    assert empty.shape == (1, len(measure.points)) and empty.sum() > 0
+    assert (full <= empty + 1e-12).all() and full.sum() < 0.5 * empty.sum()
+
+
+@pytest.mark.slow
+def test_the_measure_survives_saving(tmp_path):
+    measure, occupancy = _measure_of_plot_scene(tmp_path, view_regions=[SOUTH, EAST])
+    again = ViewMeasure.load(tmp_path / "run" / "preprocessing" / "view_measure.npz")
+    assert again.region_names == ["South", "East"]
+    assert np.allclose(again.open_weight(occupancy, occupancy, "cpu"), measure.open_weight(occupancy, occupancy, "cpu"))
+
+
+@pytest.mark.slow
+def test_the_open_weight_is_the_same_whatever_the_part_size(tmp_path, monkeypatch):
+    whole, occupancy = _measure_of_plot_scene(tmp_path / "a", view_regions=[SOUTH, EAST])
+    from urbansolarcarver import carving
+    monkeypatch.setattr(carving, "VIEW_RAYS_PER_PART", 169 * 7)   # 7 cells of the 169 test points per part
+    in_parts, _ = _measure_of_plot_scene(tmp_path / "b", view_regions=[SOUTH, EAST])
+    assert len(in_parts.parts) > len(whole.parts) and all(bits is not None for bits in in_parts.skip_bits)
+    for grid in (np.zeros_like(occupancy), occupancy):
+        assert np.allclose(in_parts.open_weight(grid, occupancy, "cpu"), whole.open_weight(grid, occupancy, "cpu"))
+
+
+@pytest.mark.slow
+def test_a_saved_measure_reads_back_the_same(tmp_path):
+    measure, _ = _measure_of_plot_scene(tmp_path, view_regions=[SOUTH, EAST], edge_taper=2.0)
+    measure.save(tmp_path / "again.npz")
+    again = ViewMeasure.load(tmp_path / "again.npz")
+    assert again.point_weights is not None and np.array_equal(again.point_weights, measure.point_weights)
+    assert again.parts == measure.parts and len(again.skip_bits) == len(measure.parts)
+    assert all(np.array_equal(a, b) for a, b in zip(again.skip_bits, measure.skip_bits))
+    for name in measure.cells._fields:
+        assert np.array_equal(getattr(again.cells, name), getattr(measure.cells, name), equal_nan=True)
+    assert (again.ray_length, again.rays_per_patch, again.extent, again.resolution) == (
+        measure.ray_length, measure.rays_per_patch, measure.extent, measure.resolution)
+    assert np.array_equal(again.origin, measure.origin)
+
+
+@pytest.mark.slow
+# The facade's bottom row stands at the region's level, so every sub-ray of it lands at once.
+@pytest.mark.filterwarnings("ignore:preprocessing.*every ray blocked")
+def test_a_higher_point_holds_more_view_below_the_horizon(tmp_path):
+    """Region 150 to 210 degrees, 0 to -20 degrees, starts at 30 m: on an empty site a point 10 m up sees down to
+    about -18 degrees, a point 2 m up to about -4."""
+    below = {"name": "Sea", "outline": [[150, -20], [210, -20], [210, 0], [150, 0]], "starts_at_m": 30.0}
+    measure, occupancy = _measure_of_plot_scene(tmp_path, view_regions=[below])
+    empty = measure.open_weight(np.zeros_like(occupancy), occupancy, "cpu")[0]
+    z = measure.points[:, 2] - measure.points[:, 2].min()
+    assert empty[z > 8].mean() > 2 * empty[z < 4].mean() > 0
+
+
+def test_other_modes_write_no_measure(tmp_path):
+    from urbansolarcarver import preprocessing
+    scene = plot_scene(tmp_path)
+    result = preprocessing(scene.config(tmp_path / "run", "tilted_plane"), tmp_path / "run" / "preprocessing")
+    manifest = json.loads((result.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest.get("view_measure_path") is None
+    assert not (result.out_dir / "view_measure.npz").exists()
+
+
+def test_the_summary_counts_by_region_and_height():
+    empty = np.array([[1.0, 1.0, 0.0, 2.0]]); start = np.array([[0.0, 0.5, 0.0, 0.0]]); now = np.array([[0.0, 1.0, 0.0, 1.0]])
+    summary = view_summary(empty, start, now, point_z=np.array([0.0, 1.0, 2.0, 7.0]), region_names=["Sea"])
+    assert summary["view_kept"] == 0.5 and summary["view_kept_start"] == 0.125
+    assert summary["points_with_view"] == 3 and summary["points_without_view_left"] == 1
+    assert [band["view_kept"] for band in summary["by_height"]] == [0.5, 0.5]
+    assert summary["regions"][0]["name"] == "Sea"
+
+
+def test_no_view_on_an_empty_site_gives_none():
+    zero = np.zeros((1, 3))
+    assert view_summary(zero, zero, zero, np.zeros(3), ["Sea"])["view_kept"] is None
+
+
+def test_a_band_without_a_view_has_none():
+    empty = np.array([[1.0, 0.0, 1.0], [0.0, 0.0, 1.0]])
+    now = np.array([[1.0, 0.0, 0.5], [0.0, 0.0, 0.0]])
+    summary = view_summary(empty, empty, now, point_z=np.array([10.0, 17.0, 23.0]), region_names=["A", "B"])
+    bands = summary["by_height"]
+    assert [(band["from_m"], band["to_m"]) for band in bands] == [(0.0, 6.0), (6.0, 12.0), (12.0, 18.0)]
+    assert bands[1] == {"from_m": 6.0, "to_m": 12.0, "view_kept": None, "view_kept_start": None,
+                        "points_with_view": 0, "points_without_view_left": 0}
+    assert summary["regions"][1] == {"name": "B", "view_kept": 0.0, "view_kept_start": 1.0,
+                                     "points_with_view": 1, "points_without_view_left": 1}
+    assert summary["points_with_view"] == 2 and summary["points_without_view_left"] == 0

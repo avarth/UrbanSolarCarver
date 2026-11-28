@@ -35,13 +35,14 @@ from ..voxelization import voxelize
 from ..surface_sampling import SkippedSurfaces, sample_surface
 from ..mode_registry import MODES, MODES_NEEDING_PERIOD
 from ..view_regions import cells_of_run
+from ..view_measure import ViewMeasure
 
 log = logging.getLogger(__name__)
 
 # Everything preprocessing writes into its folder, besides manifest.json.
 _PREPROCESSING_OUTPUTS = (
     "scores.npy", "voxel_grid.npy", "patch_weights.npy", "test_points.npy",
-    "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json",
+    "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json", "view_measure.npz",
     "diagnostics/diagnostic.json", "diagnostics/config_snapshot.json",
     "diagnostics/score_histogram.png", "diagnostics/sky_patch_weights.png",
     "diagnostics/sky_patch_weights_intensity.png", "diagnostics/sky_patch_comparison.png",
@@ -248,6 +249,9 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         ground before a region starts; None when no ray was tested (no
         *blocking_mesh*, and in the view mode no region with a start) and
         for ``tilted_plane``.
+    view_traces : tuple | None
+        The view mode only: the carver's ``view_parts`` and
+        ``view_skip_bits``, which the view measure needs; None otherwise.
     """
     mode = settings.mode
     spec = MODES.get(mode)
@@ -294,7 +298,7 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
                 f"mode '{mode}' declares score_kind='violation_count' but has "
                 f"no carver wired in _compute_raw_scores_and_ray_drop"
             )
-        return counts.astype(np.float32), spec.score_kind, None, ray_drop
+        return counts.astype(np.float32), spec.score_kind, None, ray_drop, None
 
     # weighted_sum: all sky-patch modes and the view mode share one carver.
     if view_cells is not None:
@@ -312,7 +316,9 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     raw_scores = np.asarray(carve_out.raw_voxel_scores, dtype=np.float32) * np.float32(sample_area)
     # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh).
     tested = blocking_mesh is not None or view_cells is not None
-    return raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None
+    view_traces = None if view_cells is None else (carve_out.view_parts, carve_out.view_skip_bits)
+    return (raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None,
+            view_traces)
 
 
 def preprocessing(
@@ -405,6 +411,11 @@ def preprocessing(
         mesh, for diagnostics and Grasshopper display.
     ``patch_weights.npy``
         Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
+    ``view_measure.npz``
+        The view mode only: the view cells, the test points and the grid in
+        the local frame, and the parts the carver traced with their skip
+        masks (``view_measure.ViewMeasure``), so thresholding can measure
+        the view kept without a mesh.
     ``manifest.json``
         Machine-readable manifest (``PreprocessingManifest``) recording a
         random ``run_id`` (new on every run), grid shape, world origin, voxel
@@ -522,7 +533,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         if terrain_mesh is None:
             _warn_regions_below_the_horizon_without_ground(settings.view_regions or [])
 
-    raw_scores, scores_kind, patch_weights, ray_drop = _compute_raw_scores_and_ray_drop(
+    raw_scores, scores_kind, patch_weights, ray_drop, view_traces = _compute_raw_scores_and_ray_drop(
         voxel_grid, origin, extent, resolution, pts, norms, settings, options,
         point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid, view_cells=view_cells,
     )
@@ -542,6 +553,18 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
 
     scores_path = out_path / "scores.npy"
     np.save(scores_path, raw_scores, allow_pickle=False)
+
+    # The view measure stays in the local frame: thresholding traces it on this grid without a mesh.
+    view_measure_path = None
+    if view_cells is not None:
+        view_parts, view_skip_bits = view_traces
+        view_measure_path = out_path / "view_measure.npz"
+        ViewMeasure(
+            cells=view_cells, region_names=[region.name for region in settings.view_regions],
+            points=pts, normals=norms, point_weights=point_weights, parts=view_parts, skip_bits=view_skip_bits,
+            ray_length=float(settings.ray_length), rays_per_patch=int(settings.rays_per_patch),
+            origin=np.asarray(origin, dtype=np.float64), extent=float(extent), resolution=int(resolution),
+        ).save(view_measure_path)
 
     # Back to world coordinates for everything persisted.
     world_origin = np.asarray(origin, dtype=np.float64) + frame
@@ -606,6 +629,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         score_unit=MODES[mode].score_unit,
         footprint_path=stored_path(footprint_path, out_path),
         skipped_surfaces_path=stored_path(skipped_surfaces_path, out_path) if skipped_surfaces_path else None,
+        view_measure_path=stored_path(view_measure_path, out_path) if view_measure_path else None,
         max_volume_lowest_z=float(frame[2]),
         max_volume_highest_z=max_volume_highest_z,
         context_path=settings.context_path,

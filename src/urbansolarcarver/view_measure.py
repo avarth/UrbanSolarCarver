@@ -1,0 +1,217 @@
+"""
+UrbanSolarCarver View Measure Module
+
+How much of each region's view every test point keeps for a voxel
+occupancy. Preprocessing in the view mode writes a :class:`ViewMeasure` to
+``view_measure.npz``: the view cells, the test points and their normals in
+the grid's local frame, the grid, and the parts the carver traced with the
+skip mask of each part's sub-rays (the sub-rays the context or the ground
+before a region starts already block). :meth:`ViewMeasure.open_weight`
+traces every sub-ray to its first occupied voxel and sums, per region and
+test point, the weight of those that reach none. :func:`view_summary` turns
+three such arrays (an empty site, the max volume, a carved envelope) into
+the view kept, per region and per height band.
+
+Core Functions
+--------------
+1. ViewMeasure.save(path) / ViewMeasure.load(path)
+2. ViewMeasure.open_weight(occupancy, skin_occupancy, device) -> (regions, points)
+3. view_summary(open_empty, open_start, open_now, point_z, region_names, band_m) -> dict
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+import numpy as np
+import torch
+
+from .carving import _resolve_batch_size, _run_batches, view_cell_ray_set
+from .compute_device import resolve_compute_device
+from .ray_tracing import trace_point_access_dda
+from .view_regions import ViewCells
+from .warp_kernels import require_dda_backend
+
+# Below this a test point's open weight counts as no view left.
+NO_VIEW_TOLERANCE = 1e-12
+
+
+@dataclass
+class ViewMeasure:
+    """What :meth:`open_weight` needs to measure the view kept, without a mesh or a frame shift.
+
+    ``points`` and ``normals`` are the test points and their normals in the
+    grid's local frame, as the carver traced them. ``parts`` are the cell
+    ranges the carver traced, and ``skip_bits`` holds per part the
+    ``np.packbits`` of its sub-rays' skip mask, or None when nothing was
+    tested. ``origin``, ``extent`` and ``resolution`` are the grid's minimum
+    corner in the local frame, its cubic extent in metres and its voxels per
+    side.
+    """
+
+    cells: ViewCells
+    region_names: list
+    points: np.ndarray
+    normals: np.ndarray
+    point_weights: "np.ndarray | None"
+    parts: list
+    skip_bits: list
+    ray_length: float
+    rays_per_patch: int
+    origin: np.ndarray
+    extent: float
+    resolution: int
+
+    def save(self, path) -> None:
+        """Write the measure to one ``.npz`` file at *path*, readable without pickle."""
+        arrays = {f"cells_{name}": np.asarray(getattr(self.cells, name)) for name in ViewCells._fields}
+        arrays.update(
+            region_names=np.array(list(self.region_names), dtype=str),
+            points=np.asarray(self.points),
+            normals=np.asarray(self.normals),
+            parts=np.array(self.parts, dtype=np.int64).reshape(-1, 2),
+            ray_length=np.float64(self.ray_length),
+            rays_per_patch=np.int64(self.rays_per_patch),
+            origin=np.asarray(self.origin, dtype=np.float64),
+            extent=np.float64(self.extent),
+            resolution=np.int64(self.resolution),
+        )
+        if self.point_weights is not None:
+            arrays["point_weights"] = np.asarray(self.point_weights)
+        for index, bits in enumerate(self.skip_bits):
+            if bits is not None:
+                arrays[f"skip_bits_{index}"] = np.asarray(bits, dtype=np.uint8)
+        np.savez_compressed(path, **arrays)
+
+    @classmethod
+    def load(cls, path) -> "ViewMeasure":
+        """Read a measure written by :meth:`save`."""
+        with np.load(Path(path), allow_pickle=False) as data:
+            cells = ViewCells(*(data[f"cells_{name}"] for name in ViewCells._fields))
+            parts = [(int(low), int(high)) for low, high in data["parts"]]
+            return cls(
+                cells=cells,
+                region_names=[str(name) for name in data["region_names"]],
+                points=data["points"],
+                normals=data["normals"],
+                point_weights=data["point_weights"] if "point_weights" in data.files else None,
+                parts=parts,
+                skip_bits=[data[f"skip_bits_{index}"] if f"skip_bits_{index}" in data.files else None
+                           for index in range(len(parts))],
+                ray_length=float(data["ray_length"]),
+                rays_per_patch=int(data["rays_per_patch"]),
+                origin=data["origin"],
+                extent=float(data["extent"]),
+                resolution=int(data["resolution"]),
+            )
+
+    def open_weight(self, occupancy, skin_occupancy, device) -> np.ndarray:
+        """The open weight of every region and test point through *occupancy*: (regions, points), float64.
+
+        A sub-ray counts when the context and the ground leave it free and it
+        reaches no occupied voxel of *occupancy*. The skin rule reads
+        *skin_occupancy*, as in scoring. Both are (X, Y, Z) arrays or tensors
+        on the measure's grid, nonzero where occupied. An all-zero
+        *occupancy* gives the view an empty site leaves. The parts are traced
+        one at a time, so only one part's rays are in memory at once.
+
+        Raises
+        ------
+        ValueError
+            If a part's skip bits do not match its sub-rays.
+        """
+        device = resolve_compute_device(device)
+        require_dda_backend(device)
+        occ = _flat_occupancy(occupancy, device)
+        skin = _flat_occupancy(skin_occupancy, device)
+        num_points = len(self.points)
+        open_weight = np.zeros((len(self.region_names), num_points), dtype=np.float64)
+        min_corner = tuple(float(v) for v in self.origin)
+        traced_batch_size = _resolve_batch_size(device, ray_batch_size=0)
+
+        for part, bits in zip(self.parts, self.skip_bits):
+            rays = view_cell_ray_set(device, self.points, self.normals, self.cells, part, self.rays_per_patch,
+                                     self.point_weights)
+            per_ray = rays.sub_rays.count
+            threads = rays.origins.shape[0] * per_ray
+            skip = None
+            if bits is not None:
+                if len(bits) != math.ceil(threads / 8):
+                    raise ValueError(
+                        f"view measure: part {part} has {len(bits)} bytes of skip bits for {threads} sub-rays")
+                skip = torch.from_numpy(np.unpackbits(bits, count=threads)).to(device)
+            access = torch.zeros(2 * num_points, dtype=torch.float64, device=device)
+            batch_size = max(1, traced_batch_size // per_ray)
+            total = rays.origins.shape[0]
+
+            def _access_batch(start, end, buf, rays=rays, skip=skip, per_ray=per_ray):
+                trace_point_access_dda(
+                    min_corner, float(self.extent), int(self.resolution), rays.origins[start:end],
+                    rays.directions[start:end], rays.patch_ids[start:end], rays.patch_weights, buf,
+                    float(self.ray_length), occ, rays.point_ids[start:end], point_weights=rays.point_weights,
+                    surface_normals=rays.surface_normals, skin_occupancy=skin, sub_rays=rays.sub_rays,
+                    skip=None if skip is None else skip[start * per_ray:end * per_ray],
+                )
+
+            with torch.no_grad():
+                _run_batches([(start, min(start + batch_size, total)) for start in range(0, total, batch_size)],
+                             _access_batch, access, device, parallel=True)
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+            # A part never spans two regions.
+            open_weight[int(self.cells.region_of_cell[part[0]])] += access[:num_points].cpu().numpy()
+            del rays, skip, access
+        return open_weight
+
+
+def _flat_occupancy(grid, device) -> torch.Tensor:
+    """Flat contiguous uint8 copy of *grid* on *device*, 1 where occupied."""
+    tensor = grid if isinstance(grid, torch.Tensor) else torch.from_numpy(np.asarray(grid))
+    return (tensor.to(device).reshape(-1) != 0).to(torch.uint8).contiguous()
+
+
+def _figures(empty: np.ndarray, start: np.ndarray, now: np.ndarray) -> dict:
+    """The view kept now and at the start, and the points with a view and without one left, of per-point weights."""
+    total = float(empty.sum())
+    with_view = empty > 0.0
+    return {
+        "view_kept": float(now.sum()) / total if total > 0.0 else None,
+        "view_kept_start": float(start.sum()) / total if total > 0.0 else None,
+        "points_with_view": int(with_view.sum()),
+        "points_without_view_left": int((with_view & (now <= NO_VIEW_TOLERANCE)).sum()),
+    }
+
+
+def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequence[str], band_m: float = 6.0) -> dict:
+    """The view kept, overall, per region and per height band.
+
+    *open_empty*, *open_start* and *open_now* are (regions, points) open
+    weights (:meth:`ViewMeasure.open_weight`) on an empty site, at the
+    start and now. The view kept is the sum of a weight over the sum of the
+    empty-site weight, None when that sum is 0. A point has a view when its
+    empty-site weight is above 0, summed over the regions for the totals and
+    the bands, and its region's for a region; it has no view left when it
+    had one and its weight now is 0. The bands are *band_m* high, from the
+    lowest test point (*point_z*) up to the highest; ``from_m`` and ``to_m``
+    are heights above the lowest point.
+    """
+    empty, start, now = (np.asarray(a, dtype=np.float64).reshape(len(region_names), -1)
+                         for a in (open_empty, open_start, open_now))
+    z = np.asarray(point_z, dtype=np.float64).reshape(-1)
+    summary = _figures(empty.sum(axis=0), start.sum(axis=0), now.sum(axis=0))
+    summary["regions"] = [{"name": str(name), **_figures(empty[i], start[i], now[i])}
+                          for i, name in enumerate(region_names)]
+    bands = []
+    if len(z):
+        height = z - z.min()
+        band_of_point = np.floor(height / band_m).astype(np.int64)
+        point_totals = empty.sum(axis=0), start.sum(axis=0), now.sum(axis=0)
+        for band in range(int(band_of_point.max()) + 1):
+            mine = band_of_point == band
+            bands.append({"from_m": band * float(band_m), "to_m": (band + 1) * float(band_m),
+                          **_figures(*(total[mine] for total in point_totals))})
+    summary["by_height"] = bands
+    return summary
