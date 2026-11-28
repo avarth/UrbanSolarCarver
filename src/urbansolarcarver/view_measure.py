@@ -8,7 +8,10 @@ the grid's local frame, the grid, and the parts the carver traced with the
 skip mask of each part's sub-rays (the sub-rays the context or the ground
 before a region starts already block). :meth:`ViewMeasure.open_weight`
 traces every sub-ray to its first occupied voxel and sums, per region and
-test point, the weight of those that reach none. Preprocessing stores the
+test point, the weight of those that reach none; :meth:`ViewMeasure.open_curve`
+traces every sub-ray to its end and sums its weight by the smallest bin it
+crosses, which gives the view kept at every candidate cutoff in one trace
+(:mod:`view_curve`). Preprocessing stores the
 open weights of an empty site with the measure (``open_empty``), since
 they depend on nothing thresholding changes. :func:`view_summary` turns
 three such arrays (an empty site, the max volume, a carved envelope) into
@@ -18,7 +21,8 @@ Core Functions
 --------------
 1. ViewMeasure.save(path) / ViewMeasure.load(path)
 2. ViewMeasure.open_weight(occupancy, skin_occupancy, device) -> (regions, points)
-3. view_summary(open_empty, open_start, open_now, point_z, region_names, band_m) -> dict
+3. ViewMeasure.open_curve(bin_of_voxel, bin_count, skin_occupancy, device) -> (histogram, (regions, points))
+4. view_summary(open_empty, open_start, open_now, point_z, region_names, band_m) -> dict
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ import torch
 
 from .carving import _resolve_batch_size, _run_batches, view_cell_ray_set
 from .compute_device import resolve_compute_device
-from .ray_tracing import trace_point_access_dda
+from .ray_tracing import trace_min_bin_dda, trace_point_access_dda
 from .view_regions import ViewCells
 from .warp_kernels import require_dda_backend
 
@@ -159,19 +163,93 @@ class ViewMeasure:
         """
         device = resolve_compute_device(device)
         require_dda_backend(device)
+        self._check_cells(occupancy=occupancy, skin_occupancy=skin_occupancy)
+        occ = _flat_occupancy(occupancy, device)
+        skin = self._skin(skin_occupancy, device)
+        num_points = len(self.points)
+        open_weight = np.zeros((len(self.region_names), num_points), dtype=np.float64)
+
+        def _trace(rays, start, end, buf, skip):
+            trace_point_access_dda(
+                *self._grid(), rays.origins[start:end], rays.directions[start:end], rays.patch_ids[start:end],
+                rays.patch_weights, buf, float(self.ray_length), occ, rays.point_ids[start:end],
+                point_weights=rays.point_weights, surface_normals=rays.surface_normals, skin_occupancy=skin,
+                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip)
+
+        for part, access in self._trace_parts(_trace, 2 * num_points, device, progress):
+            # A part never spans two regions.
+            open_weight[int(self.cells.region_of_cell[part[0]])] += access[:num_points]
+        return open_weight
+
+    def open_curve(self, bin_of_voxel, bin_count: int, skin_occupancy=None, device=None,
+                   progress: Callable[[float], None] | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """The weight of the sub-rays by the smallest bin they cross, and the open weight, from one trace.
+
+        *bin_of_voxel* is an (X, Y, Z) int32 grid as
+        :func:`view_curve.bins_of` returns it, with *bin_count* =
+        ``len(candidates) + 1``: a voxel is occupied when its bin is below
+        *bin_count*. Returns the float64 histogram of length
+        ``bin_count + 1``, summed over the regions and parts: entry ``b``
+        holds the weight of the sub-rays whose smallest bin is ``b``, entry
+        ``bin_count`` those that cross no occupied voxel. Also returns the
+        (regions, points) open weight of those last sub-rays, what
+        :meth:`open_weight` gives for the occupied voxels. *skin_occupancy*,
+        *device* and *progress* are as in :meth:`open_weight`.
+
+        Raises
+        ------
+        ValueError
+            As :meth:`open_weight`, for *bin_of_voxel* in place of the occupancy.
+        """
+        device = resolve_compute_device(device)
+        require_dda_backend(device)
+        self._check_cells(bin_of_voxel=bin_of_voxel, skin_occupancy=skin_occupancy)
+        bins = bin_of_voxel if isinstance(bin_of_voxel, torch.Tensor) else torch.from_numpy(np.asarray(bin_of_voxel))
+        bins = bins.to(device=device, dtype=torch.int32).reshape(-1).contiguous()
+        skin = self._skin(skin_occupancy, device)
+        bin_count = int(bin_count)
+        histogram = np.zeros(bin_count + 1, dtype=np.float64)
+        open_weight = np.zeros((len(self.region_names), len(self.points)), dtype=np.float64)
+
+        def _trace(rays, start, end, buf, skip):
+            trace_min_bin_dda(
+                *self._grid(), rays.origins[start:end], rays.directions[start:end], rays.patch_ids[start:end],
+                rays.patch_weights, buf, float(self.ray_length), bins, bin_count, rays.point_ids[start:end],
+                point_weights=rays.point_weights, surface_normals=rays.surface_normals, skin_occupancy=skin,
+                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip)
+
+        for part, out in self._trace_parts(_trace, bin_count + 1 + len(self.points), device, progress):
+            histogram += out[:bin_count + 1]
+            # A part never spans two regions.
+            open_weight[int(self.cells.region_of_cell[part[0]])] += out[bin_count + 1:]
+        return histogram, open_weight
+
+    def _check_cells(self, **grids) -> None:
+        """Raise ValueError when one of the named *grids* given does not have ``resolution ** 3`` cells."""
         cells = int(self.resolution) ** 3
-        for name, grid in (("occupancy", occupancy), ("skin_occupancy", skin_occupancy)):
+        for name, grid in grids.items():
             if grid is not None and _cell_count(grid) != cells:
                 raise ValueError(
                     f"view measure: {name} has {_cell_count(grid)} cells, the measure's grid has {cells} "
                     f"({int(self.resolution)} per side)")
-        occ = _flat_occupancy(occupancy, device)
-        skin = _flat_occupancy(self.skin_mass() if skin_occupancy is None else skin_occupancy, device)
-        num_points = len(self.points)
-        open_weight = np.zeros((len(self.region_names), num_points), dtype=np.float64)
-        min_corner = tuple(float(v) for v in self.origin)
-        traced_batch_size = _resolve_batch_size(device, ray_batch_size=0)
 
+    def _skin(self, skin_occupancy, device) -> torch.Tensor:
+        """The skin mass the trace reads on *device*: *skin_occupancy* when given, else the stored one."""
+        return _flat_occupancy(self.skin_mass() if skin_occupancy is None else skin_occupancy, device)
+
+    def _grid(self) -> tuple:
+        """The grid arguments of the tracers: minimum corner, extent and resolution."""
+        return tuple(float(v) for v in self.origin), float(self.extent), int(self.resolution)
+
+    def _trace_parts(self, trace, size: int, device, progress):
+        """Trace every part's sub-rays into a fresh float64 buffer of *size* entries; yield ``(part, buffer)``.
+
+        Per part the rays are rebuilt, the sub-ray count and the skip bits
+        checked, and ``trace(rays, start, end, buffer, skip)`` called for
+        every batch of rays through :func:`carving._run_batches`, so the
+        buffer must only receive sums. The buffer is yielded as a NumPy array.
+        """
+        traced_batch_size = _resolve_batch_size(device, ray_batch_size=0)
         counts = self.sub_rays_of_part or [None] * len(self.parts)
         for index, (part, bits, count) in enumerate(zip(self.parts, self.skip_bits, counts)):
             rays = view_cell_ray_set(device, self.points, self.normals, self.cells, part, self.rays_per_patch,
@@ -188,32 +266,23 @@ class ViewMeasure:
                     raise ValueError(
                         f"view measure: part {part} has {len(bits)} bytes of skip bits for {threads} sub-rays")
                 skip = torch.from_numpy(np.unpackbits(bits, count=threads)).to(device)
-            access = torch.zeros(2 * num_points, dtype=torch.float64, device=device)
+            buffer = torch.zeros(size, dtype=torch.float64, device=device)
             batch_size = max(1, traced_batch_size // per_ray)
             total = rays.origins.shape[0]
 
-            def _access_batch(start, end, buf, rays=rays, skip=skip, per_ray=per_ray):
-                trace_point_access_dda(
-                    min_corner, float(self.extent), int(self.resolution), rays.origins[start:end],
-                    rays.directions[start:end], rays.patch_ids[start:end], rays.patch_weights, buf,
-                    float(self.ray_length), occ, rays.point_ids[start:end], point_weights=rays.point_weights,
-                    surface_normals=rays.surface_normals, skin_occupancy=skin, sub_rays=rays.sub_rays,
-                    incidence=rays.incidence,
-                    skip=None if skip is None else skip[start * per_ray:end * per_ray],
-                )
+            def _batch(start, end, buf, rays=rays, skip=skip, per_ray=per_ray):
+                trace(rays, start, end, buf, None if skip is None else skip[start * per_ray:end * per_ray])
 
             with torch.no_grad():
                 _run_batches([(start, min(start + batch_size, total)) for start in range(0, total, batch_size)],
-                             _access_batch, access, device, parallel=True,
+                             _batch, buffer, device, parallel=True,
                              progress=None if progress is None else
                              (lambda done, batches, index=index: progress((index * batches + done)
                                                                           / (len(self.parts) * batches))))
             if device.type == "cuda":
                 torch.cuda.synchronize()
-            # A part never spans two regions.
-            open_weight[int(self.cells.region_of_cell[part[0]])] += access[:num_points].cpu().numpy()
-            del rays, skip, access
-        return open_weight
+            yield part, buffer.cpu().numpy()
+            del rays, skip, buffer
 
 
 def _cell_count(grid) -> int:

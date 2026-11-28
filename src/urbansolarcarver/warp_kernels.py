@@ -892,6 +892,87 @@ if _warp_available:
         wp.atomic_add(access, pt, wp.float64(w))
 
     @wp.kernel
+    def _dda_min_bin_kernel(
+        # Ray data
+        ray_origins: wp.array(dtype=wp.vec3),
+        ray_dirs: wp.array(dtype=wp.vec3),
+        ray_patch_ids: wp.array(dtype=int),
+        ray_point_ids: wp.array(dtype=int),
+        point_normals: wp.array(dtype=wp.vec3),
+        front_test: int,                        # 1 = skip voxels behind the source surface
+        incidence: int,                         # 1 = weight times cos θ to the source surface (needs front_test)
+        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
+        bin_of_voxel: wp.array(dtype=wp.int32),  # bin per voxel [res^3]; bin_count where free
+        skin_occupancy: wp.array(dtype=wp.uint8),  # max volume the skin rule reads [res^3]
+        # Sky sub-rays, as in _dda_fused_score_kernel
+        sub_side: int,
+        patch_cells: wp.array(dtype=wp.vec4),
+        use_skip: int,                          # 1 = skip the threads whose skip entry is nonzero
+        skip: wp.array(dtype=wp.uint8),         # per thread: blocked by context or facing away
+        # Grid parameters
+        grid_origin: wp.vec3,
+        cell_size: float,
+        resolution: int,
+        max_t: float,
+        # Output (modified in place via atomic_add)
+        out: wp.array(dtype=wp.float64),        # [bin_count + 1] histogram, then [num_points] accessible
+        bin_count: int,
+        patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
+        use_point_weights: int,                 # 1 = multiply by point_weights (edge_taper)
+        point_weights: wp.array(dtype=float),   # weight per sample point (placeholder otherwise)
+    ):
+        """Trace one ray (or sky sub-ray) per thread to its end and add its
+        weight to the histogram entry of the smallest bin it crosses.
+
+        As _dda_first_hit_access_kernel, but the walk does not stop at the
+        first occupied voxel: over the voxels that count under the
+        front-face and skin rules and hold a bin below *bin_count* it keeps
+        the smallest bin, and adds the weight to ``out[smallest]``. A ray
+        that meets none adds its weight to ``out[bin_count]`` and to its
+        point's accessible weight ``out[bin_count + 1 + pt]``. Thresholding
+        at the cutoff whose index is ``j`` keeps the voxels of bins ``<= j``,
+        so a ray is open there exactly when its smallest bin is above ``j``.
+        """
+        tid = wp.tid()
+        sub = _sub_ray_count(sub_side)
+        k = tid // ray_origins.shape[0]
+        r = tid - k * ray_origins.shape[0]
+        if use_skip == 1:
+            if skip[r * sub + k] != wp.uint8(0):
+                return
+        pt = ray_point_ids[r]
+        pid = ray_patch_ids[r]
+        w = patch_weights[pid] / float(sub)
+        if use_point_weights == 1:
+            w = w * point_weights[pt]
+        o = ray_origins[r]
+        n = wp.vec3(0.0, 0.0, 0.0)
+        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
+            n = point_normals[pt]
+        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
+        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+            return  # not a ray of this point: it neither reaches the sky nor is blocked
+        if incidence == 1:
+            w = w * wp.max(wp.dot(n, d), 0.0)
+        res_sq = resolution * resolution
+        smallest = int(bin_count)
+        s = _dda_init(o, d, grid_origin, cell_size, resolution, max_t)
+        max_steps = 3 * resolution
+        for _step in range(max_steps):
+            if s.active == 0 or smallest == 0:
+                break
+            b = int(bin_of_voxel[s.vx * res_sq + s.vy * resolution + s.vz])
+            if b < smallest:
+                if (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
+                        or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
+                                                     o, n, skin_rule, skin_occupancy) == 1):
+                    smallest = b
+            s = _dda_step(s, resolution, max_t)
+        wp.atomic_add(out, smallest, wp.float64(w))
+        if smallest == bin_count:
+            wp.atomic_add(out, bin_count + 1 + pt, wp.float64(w))
+
+    @wp.kernel
     def _skin_follows_mass_behind_kernel(
         # Ray data
         ray_origins: wp.array(dtype=wp.vec3),

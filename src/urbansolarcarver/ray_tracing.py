@@ -12,7 +12,8 @@ Warp's CPU backend.  The fused wrappers (:func:`trace_and_score_dda`,
 :func:`trace_and_count_dda`) add each ray's weight or a count of 1
 directly into a per-voxel volume, so no list of hits is stored;
 :func:`trace_point_access_dda` adds each ray's weight to its test point when
-it reaches no occupied voxel.  :func:`mesh_blocks_rays` tests rays against the
+it reaches no occupied voxel, and :func:`trace_min_bin_dda` adds it to the
+histogram entry of the smallest bin it crosses.  :func:`mesh_blocks_rays` tests rays against the
 context and terrain meshes (a Warp BVH) instead of the grid.  In the sky-patch
 modes the wrappers can take a :class:`SkySubRays`: each ray then stands for
 several jittered sub-rays over its patch, whose directions the kernels compute,
@@ -37,7 +38,8 @@ if _warp_available:
     import warp as wp
     from .warp_kernels import (
         _dda_first_hit_access_kernel, _dda_fused_count_kernel, _dda_fused_score_kernel,
-        _dda_fused_score_max_kernel, _dda_fused_score_pw_kernel, _mesh_any_hit_kernel, _mesh_any_hit_sky_kernel,
+        _dda_fused_score_max_kernel, _dda_fused_score_pw_kernel, _dda_min_bin_kernel, _mesh_any_hit_kernel,
+        _mesh_any_hit_sky_kernel,
         _skin_follows_mass_behind_kernel, _sky_sub_ray_directions_kernel,
     )
 
@@ -396,6 +398,95 @@ def trace_point_access_dda(
             wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
             float(scale / resolution), int(resolution), float(ray_length),
             wp.from_torch(access, dtype=wp.float64), int(access.numel() // 2),
+            wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
+        ],
+        device=device_str,
+    )
+
+
+def trace_min_bin_dda(
+    min_corner: Tuple[float, float, float],
+    scale: float,
+    resolution: int,
+    origins: torch.Tensor,
+    ray_dirs: torch.Tensor,
+    patch_ids: torch.Tensor,
+    patch_weights: torch.Tensor,
+    out: torch.Tensor,
+    ray_length: float,
+    bin_of_voxel: torch.Tensor,
+    bin_count: int,
+    point_ids: torch.Tensor,
+    point_weights: "torch.Tensor | None" = None,
+    surface_normals: "torch.Tensor | None" = None,
+    skin_occupancy: "torch.Tensor | None" = None,
+    sub_rays: "SkySubRays | None" = None,
+    incidence: bool = False,
+    skip: "torch.Tensor | None" = None,
+) -> None:
+    """Trace rays to their end and add each ray's weight to the histogram
+    entry of the smallest bin it crosses, in ``out``.
+
+    The arguments are those of :func:`trace_point_access_dda`, with
+    *bin_of_voxel* in place of the occupancy: a voxel is occupied when its
+    bin is below *bin_count* (:func:`view_curve.bins_of` gives such a grid).
+    Voxels count under the same front-face and skin rules.
+
+    Parameters
+    ----------
+    out : torch.Tensor, shape (bin_count + 1 + num_points,)
+        Flat contiguous float64, modified in place: the weight of the rays
+        whose smallest bin is ``b`` at ``out[b]``, of those that cross no
+        occupied voxel at ``out[bin_count]``, then the accessible weight of
+        each sample point (the weight of its rays that cross none).
+    bin_of_voxel : torch.Tensor, shape (resolution**3,) or (res, res, res)
+        int32 bin per voxel.
+    skin_occupancy : torch.Tensor, optional
+        The max volume the skin rule reads; default the voxels whose bin is
+        below *bin_count*.
+
+    Raises
+    ------
+    ValueError
+        If ``out`` is not a contiguous float64 tensor of more than
+        ``bin_count + 1`` entries, *bin_of_voxel* is not int32,
+        *incidence* is given without ``surface_normals``, or *skip* has
+        another length or dtype.
+    """
+    num_rays = origins.shape[0]
+    if num_rays == 0:
+        return
+    if not out.is_contiguous() or out.dtype != torch.float64 or out.numel() <= bin_count + 1:
+        raise ValueError(
+            "trace_min_bin_dda: out must be a contiguous float64 tensor of bin_count + 1 + num_points entries")
+    if bin_of_voxel.dtype != torch.int32:
+        raise ValueError("trace_min_bin_dda: bin_of_voxel must be an int32 tensor")
+    _require_normals_for_incidence(incidence, surface_normals, "trace_min_bin_dda")
+    device_str = warp_device_name(origins.device)
+    bins = bin_of_voxel.reshape(-1).contiguous()
+    skin = (bins < bin_count) if skin_occupancy is None else skin_occupancy
+    wp_point_ids, wp_normals, front, skin_rule, wp_skin = _surface_args(
+        num_rays, point_ids, surface_normals, skin if surface_normals is not None else None,
+        device_str, "trace_min_bin_dda")
+    if point_weights is not None:
+        use_pw, wp_point_weights = 1, wp.from_torch(point_weights.contiguous().float())
+    else:
+        use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
+    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
+        sub_rays, skip, num_rays, surface_normals, device_str, "trace_min_bin_dda")
+
+    wp.launch(
+        _dda_min_bin_kernel,
+        dim=dim,
+        inputs=[
+            wp.from_torch(origins.contiguous().float(), dtype=wp.vec3),
+            wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3),
+            wp.from_torch(patch_ids.contiguous().int()), wp_point_ids, wp_normals, front, int(incidence), skin_rule,
+            wp.from_torch(bins, dtype=wp.int32), wp_skin,
+            side, cells, use_skip, wp_skip,
+            wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
+            float(scale / resolution), int(resolution), float(ray_length),
+            wp.from_torch(out, dtype=wp.float64), int(bin_count),
             wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
         ],
         device=device_str,
