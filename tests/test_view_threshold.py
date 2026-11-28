@@ -154,6 +154,40 @@ def test_the_run_report_lists_the_view_kept(tmp_path):
     assert "- **Carve fraction found:** 0.438" in report
 
 
+def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(tmp_path):
+    """A chain of two: view first (two regions), daylight second. The Thresholding section describes daylight, so the
+    view of the first criterion is in its own block after the Criteria table, and the Preprocessing section names the
+    cells of the run it describes."""
+    from urbansolarcarver.api_core._reporting import generate_run_report
+    figures = dict(view_kept=0.62, view_kept_start=0.3, points_with_view=169, points_without_view_left=7)
+    view = dict(figures, carve_fraction_found=0.5, by_height=[],
+                regions=[dict(figures, name="Sea", view_kept=0.7), dict(figures, name="Ridge", view_kept=0.4)])
+    criteria = tmp_path / "criteria"
+    for number, diag in (("1", {"threshold_method": "view_kept", "threshold_value": 0.2, "voxels_at_start": 100,
+                                "voxels_kept": 80, "view": view}),
+                         ("2", {"threshold_method": "carve_fraction", "threshold_value": 3.0, "voxels_at_start": 80,
+                                "voxels_kept": 60})):
+        (criteria / number / "thresholding" / "diagnostics").mkdir(parents=True)
+        (criteria / number / "thresholding" / "diagnostics" / "diagnostic.json").write_text(json.dumps(diag), encoding="utf-8")
+        (criteria / number / "thresholding" / "manifest.json").write_text(json.dumps({"run_id": f"thr{number}"}),
+                                                                          encoding="utf-8")
+    (criteria / "chain.json").write_text(json.dumps({"criteria": [
+        {"id": "1", "name": "Sea view", "mode": "view", "thresholding_run_id": "thr1"},
+        {"id": "2", "name": "Daylight", "mode": "daylight", "thresholding_run_id": "thr2"}]}), encoding="utf-8")
+    pre_dir = criteria / "1" / "preprocessing"
+    (pre_dir / "diagnostics").mkdir(parents=True)
+    (pre_dir / "diagnostics" / "diagnostic.json").write_text(json.dumps(
+        {"view": {"regions": ["Sea", "Ridge"], "cells": 2400, "cell_deg": 1.2, "cell_deg_wanted": 0.8}}), encoding="utf-8")
+    report = generate_run_report(tmp_path, pre_dir, criteria / "2" / "thresholding").read_text(encoding="utf-8")
+    block = report.split("### View of criterion 1: Sea view")[1].split("## Thresholding")[0]
+    assert "- **View kept:** 62.0% (at the start: 30.0%)" in block
+    assert "- **Carve fraction found:** 0.5" in block
+    assert "- **Test points with no view left:** 7 of 169" in block
+    assert "- **View kept toward Sea:** 70.0%" in block and "- **View kept toward Ridge:** 40.0%" in block
+    assert "View of criterion 2" not in report
+    assert "- **View regions:** Sea, Ridge; 2,400 cells 1.2 degrees wide (coarsened from 0.8 degrees" in report
+
+
 def _kept_north_half(folder):
     """A closed box over the plot's north half (y from 0 m, past the plot's north edge at 6 m, up to 20 m), as a PLY file in *folder*: the voxels
     in it are never carved, and they lie between the facade and the south."""

@@ -89,6 +89,38 @@ def _view_lines(view: dict, method: str) -> list:
     return lines
 
 
+def _chain_view_lines(rows: list) -> list:
+    """A short view block for each view criterion of a chain: the view kept now and at the start, the carve fraction
+    found, the test points with no view left and, with more than one region, the view kept toward each."""
+    lines = []
+    for position, row in enumerate(rows, start=1):
+        view = row["diag"].get("view") if row["diag"] else None
+        if not view:
+            continue
+        lines.append(f"### View of criterion {position}: {row['name']}\n")
+        lines.append(f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})")
+        if view.get("carve_fraction_found") is not None:
+            lines.append(f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}")
+        lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
+                     f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
+        regions = view.get("regions", [])
+        if len(regions) > 1:
+            for region in regions:
+                lines.append(f"- **View kept toward {region.get('name')}:** {_share(region.get('view_kept'))} "
+                             f"(at the start: {_share(region.get('view_kept_start'))})")
+        lines.append("")
+    return lines
+
+
+def _view_cells_line(view: dict) -> str:
+    """The view regions and their cells in the Preprocessing section, from preprocessing's ``summary["view"]``."""
+    regions = ", ".join(str(name) for name in view.get("regions", []))
+    line = f"- **View regions:** {regions or _DASH}; {view.get('cells', 0):,} cells {view.get('cell_deg', 0):.3g} degrees wide"
+    if view.get("cell_deg_wanted") is not None:
+        line += f" (coarsened from {view['cell_deg_wanted']:.3g} degrees, the most cells a run traces)"
+    return line
+
+
 def _leaf_stage_dir(stage_dir: Path, thresholding_run_id: str):
     """*stage_dir* if its manifest was built from the given thresholding run, else None."""
     manifest_path = stage_dir / "manifest.json"
@@ -262,6 +294,7 @@ def generate_run_report(
     chain_rows = _chain_rows(Path(out_dir), Path(thr_dir))
     if chain_rows:
         lines.extend(_criteria_lines(chain_rows))
+        lines.extend(_chain_view_lines(chain_rows))
         lines.extend(_chain_lines(chain_rows))
 
     # --- Preprocessing ---
@@ -280,6 +313,8 @@ def generate_run_report(
         pts = pre_summary.get("test_surface_points")
         if pts is not None:
             lines.append(f"- **Test surface sample points:** {pts:,}")
+        if pre_summary.get("view"):
+            lines.append(_view_cells_line(pre_summary["view"]))
         dev = pre_summary.get("device")
         if dev:
             lines.append(f"- **Compute device:** {dev}")
