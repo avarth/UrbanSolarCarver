@@ -49,7 +49,9 @@ class ViewMeasure:
     ``np.packbits`` of its sub-rays' skip mask, or None when nothing was
     tested. ``origin``, ``extent`` and ``resolution`` are the grid's minimum
     corner in the local frame, its cubic extent in metres and its voxels per
-    side.
+    side. ``skin_bits`` is the ``np.packbits`` of the solid mass scoring's
+    skin rule read, flat in the grid's C order: the max volume plus the
+    context and the ground when the run has them, else the max volume.
     """
 
     cells: ViewCells
@@ -64,6 +66,12 @@ class ViewMeasure:
     origin: np.ndarray
     extent: float
     resolution: int
+    skin_bits: np.ndarray
+
+    def skin_mass(self) -> np.ndarray:
+        """The solid mass scoring's skin rule read, as an (X, Y, Z) uint8 array, 1 where solid."""
+        count = int(self.resolution) ** 3
+        return np.unpackbits(self.skin_bits, count=count).reshape((int(self.resolution),) * 3)
 
     def save(self, path) -> None:
         """Write the measure to one ``.npz`` file at *path*, readable without pickle."""
@@ -78,6 +86,7 @@ class ViewMeasure:
             origin=np.asarray(self.origin, dtype=np.float64),
             extent=np.float64(self.extent),
             resolution=np.int64(self.resolution),
+            skin_bits=np.asarray(self.skin_bits, dtype=np.uint8),
         )
         if self.point_weights is not None:
             arrays["point_weights"] = np.asarray(self.point_weights)
@@ -106,17 +115,20 @@ class ViewMeasure:
                 origin=data["origin"],
                 extent=float(data["extent"]),
                 resolution=int(data["resolution"]),
+                skin_bits=data["skin_bits"],
             )
 
-    def open_weight(self, occupancy, skin_occupancy, device) -> np.ndarray:
+    def open_weight(self, occupancy, skin_occupancy=None, device=None) -> np.ndarray:
         """The open weight of every region and test point through *occupancy*: (regions, points), float64.
 
         A sub-ray counts when the context and the ground leave it free and it
-        reaches no occupied voxel of *occupancy*. The skin rule reads
-        *skin_occupancy*, as in scoring. Both are (X, Y, Z) arrays or tensors
-        on the measure's grid, nonzero where occupied. An all-zero
-        *occupancy* gives the view an empty site leaves. The parts are traced
-        one at a time, so only one part's rays are in memory at once.
+        reaches no occupied voxel of *occupancy*. The skin rule reads the
+        solid mass the measure stores, the one scoring read; a
+        *skin_occupancy* given here is read instead. Both grids are
+        (X, Y, Z) arrays or tensors on the measure's grid, nonzero where
+        occupied. An all-zero *occupancy* gives the view an empty site
+        leaves. *device* defaults to ``'auto'``. The parts are traced one at
+        a time, so only one part's rays are in memory at once.
 
         Raises
         ------
@@ -126,7 +138,7 @@ class ViewMeasure:
         device = resolve_compute_device(device)
         require_dda_backend(device)
         occ = _flat_occupancy(occupancy, device)
-        skin = _flat_occupancy(skin_occupancy, device)
+        skin = _flat_occupancy(self.skin_mass() if skin_occupancy is None else skin_occupancy, device)
         num_points = len(self.points)
         open_weight = np.zeros((len(self.region_names), num_points), dtype=np.float64)
         min_corner = tuple(float(v) for v in self.origin)
@@ -153,6 +165,7 @@ class ViewMeasure:
                     rays.directions[start:end], rays.patch_ids[start:end], rays.patch_weights, buf,
                     float(self.ray_length), occ, rays.point_ids[start:end], point_weights=rays.point_weights,
                     surface_normals=rays.surface_normals, skin_occupancy=skin, sub_rays=rays.sub_rays,
+                    incidence=rays.incidence,
                     skip=None if skip is None else skip[start * per_ray:end * per_ray],
                 )
 

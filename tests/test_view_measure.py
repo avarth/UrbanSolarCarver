@@ -51,6 +51,33 @@ def test_the_open_weight_is_the_same_whatever_the_part_size(tmp_path, monkeypatc
 
 
 @pytest.mark.slow
+def test_the_measure_keeps_the_skin_mass_scoring_read(tmp_path, monkeypatch):
+    """With a context inside the grid, scoring's skin rule reads the max volume plus the context's cells, which
+    ``voxel_grid.npy`` does not hold. The default skin mass of ``open_weight`` is that grid. The scene's neighbour
+    lies outside the 19 m grid, so the context here is a 2 m high box in the street, inside it."""
+    import trimesh
+    box = tmp_path / "street_box.ply"
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    trimesh.creation.box(bounds=[[-6.0, 8.0, 0.0], [6.0, 11.0, 2.0]]).export(box)
+    import importlib
+    stage = importlib.import_module("urbansolarcarver.api_core.preprocessing")   # the package exports a function of that name
+    carver, seen = stage.carve_with_sky_patch_rays, {}
+
+    def spy(*args, **kwargs):
+        seen["solid"] = kwargs["skin_occupancy"].cpu().numpy()
+        return carver(*args, **kwargs)
+
+    monkeypatch.setattr(stage, "carve_with_sky_patch_rays", spy)
+    measure, occupancy = _measure_of_plot_scene(tmp_path, view_regions=[SOUTH], context_path=box)
+    solid = seen["solid"]
+    assert (solid != 0).sum() > (occupancy != 0).sum()
+    assert np.array_equal(measure.skin_mass(), solid != 0)
+    assert np.array_equal(measure.open_weight(occupancy, device="cpu"), measure.open_weight(occupancy, solid, "cpu"))
+    measure.save(tmp_path / "again.npz")
+    assert np.array_equal(ViewMeasure.load(tmp_path / "again.npz").skin_mass(), solid != 0)
+
+
+@pytest.mark.slow
 def test_a_saved_measure_reads_back_the_same(tmp_path):
     measure, _ = _measure_of_plot_scene(tmp_path, view_regions=[SOUTH, EAST], edge_taper=2.0)
     measure.save(tmp_path / "again.npz")

@@ -559,11 +559,15 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     if view_cells is not None:
         view_parts, view_skip_bits = view_traces
         view_measure_path = out_path / "view_measure.npz"
+        # The mass the skin rule read: the max volume plus context and ground when the run has them.
+        skin_mass = voxel_grid if solid is None else solid
+        skin_mass = skin_mass.cpu().numpy() if hasattr(skin_mass, "cpu") else np.asarray(skin_mass)
         ViewMeasure(
             cells=view_cells, region_names=[region.name for region in settings.view_regions],
             points=pts, normals=norms, point_weights=point_weights, parts=view_parts, skip_bits=view_skip_bits,
             ray_length=float(settings.ray_length), rays_per_patch=int(settings.rays_per_patch),
             origin=np.asarray(origin, dtype=np.float64), extent=float(extent), resolution=int(resolution),
+            skin_bits=np.packbits(skin_mass.reshape(-1) != 0),
         ).save(view_measure_path)
 
     # Back to world coordinates for everything persisted.
