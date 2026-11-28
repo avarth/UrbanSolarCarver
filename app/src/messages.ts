@@ -689,6 +689,10 @@ export const messages = {
     everythingCarved: "Every voxel was carved: the cutoff is probably too low.",
     nothingCarved: "Nothing was carved: the cutoff is probably too high.",
     viewKeptEverythingCarved: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.",
+    viewHeightEverythingCarved: (height: string) =>
+      `Every voxel was carved: keeping every view from ${height} m up takes the whole volume. A greater height counts fewer test points and keeps more.`,
+    viewHeightNothingCarved: (height: string) =>
+      `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up. Lower the height to count more test points.`,
     viewKeptNothingCarved: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
     thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",

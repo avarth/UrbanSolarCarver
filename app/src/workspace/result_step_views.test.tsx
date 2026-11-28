@@ -828,6 +828,12 @@ test("a new view criterion opens on Views from a height at 0 m, with Share of th
   expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("view_from_height_m");
 });
 
+test("a highest test point at 0 m gives the height a number field and no slider", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { viewCells: { ...VIEW_CELLS, points_top_m: 0 } })} />);
+  expect(rendered.container.querySelector(".threshold-control input[type=range]")).toBeNull();
+  expect(controlNumber(rendered.container).value).toBe("0");
+});
+
 test("the height's slider runs from 0 to the highest test point of the analysis in steps of 1 m", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, { viewCells: { ...VIEW_CELLS, points_top_m: 30 } })} />);
   const slider = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;

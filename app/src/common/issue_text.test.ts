@@ -89,6 +89,17 @@ test("the view warnings read in plain words and point to their setting", () => {
   for (const [code, message] of [["view_height_above_points", VIEW_MESSAGES.aboveHighestPoint], ["view_counted_points_lose_view", VIEW_MESSAGES.countedLoseView]]) {
     expect(of(code, message).text).not.toMatch(/thresholding:|view_from_height/);
   }
+  expect(of("everything_carved", "Keeping every view from 12 m up removes the whole volume. Every voxel is carved. A greater height counts fewer test points and keeps more.")).toEqual({
+    text: "Every voxel was carved: keeping every view from 12 m up takes the whole volume. A greater height counts fewer test points and keeps more.",
+    setting: "view_from_height_m",
+  });
+  expect(of("nothing_carved", "No voxel stands on a sight line of the test points from 6 m up, so nothing is carved.")).toEqual({
+    text: "Nothing was carved: no voxel stands on a sight line of the test points from 6 m up. Lower the height to count more test points.",
+    setting: "view_from_height_m",
+  });
+  // another rule keeps the cutoff text
+  expect(of("everything_carved", "Thresholding produced an all-False mask (everything carved). Threshold value 0.12 may be too low.").text)
+    .toBe("Every voxel was carved: the cutoff is probably too low.");
   expect(of("threshold_value_disagrees", VIEW_MESSAGES.disagrees)).toEqual({
     text: "The cutoff and the view kept disagree; the cutoff is used.",
     setting: "view_kept",

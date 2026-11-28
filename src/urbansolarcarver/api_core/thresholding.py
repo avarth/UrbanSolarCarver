@@ -734,7 +734,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             message = (f"The view asked for is already kept without carving: "
                        f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept.")
         elif height_rule:
-            message = (f"No sight line of the test points from {float(spec.value):g} m up crosses the volume, so "
+            message = (f"No voxel stands on a sight line of the test points from {float(spec.value):g} m up, so "
                        f"nothing is carved.")
         else:
             message = (f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} "
@@ -745,7 +745,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             message = "Keeping the view asked for removes the whole volume. Every voxel is carved."
         elif height_rule:
             message = (f"Keeping every view from {float(spec.value):g} m up removes the whole volume. "
-                       f"Every voxel is carved.")
+                       f"Every voxel is carved. A greater height counts fewer test points and keeps more.")
         else:
             message = (f"Thresholding produced an all-False mask (everything carved). Threshold value {thr_val:.4g} "
                        f"may be too low.")

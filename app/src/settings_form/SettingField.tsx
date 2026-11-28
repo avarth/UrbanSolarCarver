@@ -116,6 +116,7 @@ export function roughDuration(seconds: number): string {
 const AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION = /None \(default\): (\d+(?:\.\d+)?) for the weighted modes/;
 
 /** A view criterion on the rule Views from a height (also its default, the threshold unset): the engine leaves the slope limit off there. */
+// The same reading of the threshold as carvingRuleOf (criteria/CarvingStep.tsx), which settings_form may not import.
 function isViewsFromAHeight(form: FormState): boolean {
   const method = (shownValue(form, "threshold") as { method?: string } | null)?.method;
   return form.mode === "view" && (method === undefined || method === "view_from_height");

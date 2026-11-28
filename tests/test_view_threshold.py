@@ -592,3 +592,34 @@ def test_the_view_block_of_a_chain_lists_the_counted_points():
             "they keep 100.0% of it") in lines
     share = _chain_view_lines([{"name": "Sea view", "diag": {"threshold_method": "view_kept", "view": view}}])
     assert not any("counted" in line for line in share)
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Keeping every view from")
+@pytest.mark.filterwarnings("ignore:thresholding. the test points from")
+def test_the_height_rule_says_in_its_own_words_when_everything_is_carved(tmp_path):
+    """The kept north half holds the sight lines of every counted point from 0 m up, so the cutoff of that height
+    carves every voxel it decides about."""
+    [(_, _, issues)] = _height_runs(tmp_path, [0.0], kept_volume_path=_kept_north_half(tmp_path / "kept"))
+    message = next(issue.message for issue in issues if issue.code == "everything_carved")
+    assert message == ("Keeping every view from 0 m up removes the whole volume. Every voxel is carved. "
+                       "A greater height counts fewer test points and keeps more.")
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:No voxel stands on a sight line")
+@pytest.mark.filterwarnings("ignore:thresholding. the test points from")
+def test_the_height_rule_says_in_its_own_words_when_nothing_is_carved(tmp_path):
+    """Every voxel's height is lowered to 5 m in the preprocessing folder, so a height of 6 m (below the highest test
+    point, 12 m) leaves every voxel on the kept side."""
+    from urbansolarcarver import preprocessing, thresholding
+    scene = plot_scene(tmp_path)
+    pre = preprocessing(scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold=HEIGHT_RULE),
+                        tmp_path / "run" / "preprocessing")
+    path = Path(pre.out_dir) / "view_heights.npy"
+    np.save(path, np.minimum(np.load(path), np.float32(5.0)), allow_pickle=False)
+    result = thresholding(pre, scene.config(tmp_path / "run", "view", view_regions=[SOUTH],
+                                            threshold={**HEIGHT_RULE, "value": 6.0}), tmp_path / "run" / "thresholding")
+    message = next(issue.message for issue in result.issues if issue.code == "nothing_carved")
+    assert message == "No voxel stands on a sight line of the test points from 6 m up, so nothing is carved."
+    assert "view_height_above_points" not in [issue.code for issue in result.issues]

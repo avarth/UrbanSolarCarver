@@ -505,7 +505,7 @@ export function CarvingStep(props: CarvingStepProps) {
             {switchedFromAutomatic && rule === "carve_fraction" && <p className="step-reason">{messages.ruleSwitchedFromAutomatic}</p>}
             {ruleControl === null ? <p className="step-reason">{usesRuleFromConfig(form) ? messages.viewRuleFromConfig : automaticLine}</p> : (
               <ThresholdControl key={ruleControl.name} view={ruleControl} form={form} storedNumber={thresholdControlNumber(form, ruleControl, ranked)}
-                                highestScore={highestScore} topHeight={props.viewCells?.points_top_m ?? null} autoUpdate={autoUpdating}
+                                highestScore={highestScore} topHeight={(props.viewCells?.points_top_m ?? 0) > 0 ? props.viewCells!.points_top_m! : null} autoUpdate={autoUpdating}
                                 disabled={thresholdDisabled} lockedUnlessError={analysisOutOfDate} previewNumber={previewNumber}
                                 onHeldNumberChange={setHeldControlNumber}
                                 onChangeValue={(shownNumber) => props.onChange(thresholdControlValues(ruleControl, shownNumber))}

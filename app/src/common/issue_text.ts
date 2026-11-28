@@ -33,9 +33,17 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
   switch (code) {
     case "everything_carved":
       if (message.includes("view asked for removes")) return { text: words.viewKeptEverythingCarved, setting: "view_kept" };
+      if (message.includes("Keeping every view from")) {
+        const height = between(message, "Keeping every view from ", " m up");
+        if (height !== null) return { text: words.viewHeightEverythingCarved(height), setting: "view_from_height_m" };
+      }
       return { text: words.everythingCarved, setting: "threshold" };
     case "nothing_carved":
       if (message.includes("view asked for is already kept")) return { text: words.viewKeptNothingCarved, setting: "view_kept" };
+      if (message.includes("No voxel stands on a sight line")) {
+        const height = between(message, "test points from ", " m up");
+        if (height !== null) return { text: words.viewHeightNothingCarved(height), setting: "view_from_height_m" };
+      }
       return { text: words.nothingCarved, setting: "threshold" };
     case "nothing_left_to_carve":
       return { text: words.nothingLeftToCarve, setting: null };
