@@ -3,7 +3,7 @@
 # A region is a range of compass bearing and altitude. A voxel's score is the share of the
 # view it hides from the test surfaces.
 # No EPW data or analysis period: the view is purely geometric.
-# Typical use: sight lines from windows, terraces or public places.
+# Typical use: sight lines from windows and facades that look toward the view.
 
 # --- Required paths ---
 max_volume_path:    "path/to/maxVolume.ply"

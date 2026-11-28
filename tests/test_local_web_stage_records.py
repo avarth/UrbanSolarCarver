@@ -225,7 +225,8 @@ def test_a_stage_with_an_output_file_gone_is_missing_so_a_run_writes_it_again(bu
     assert stage_status(store, name) == ALL_CURRENT
 
 
-@pytest.mark.parametrize("field_name", ["scores_path", "voxel_grid_path", "footprint_path", "patch_weights_path"])
+@pytest.mark.parametrize("field_name", ["scores_path", "voxel_grid_path", "footprint_path", "patch_weights_path",
+                                        "view_measure_path"])
 def test_preprocessing_with_an_output_file_gone_is_missing_so_a_run_writes_it_again(built_project, field_name):
     store, name, _worker = built_project
     manifest_path = store.open(name) / "run" / "criteria" / "1" / "preprocessing" / "manifest.json"

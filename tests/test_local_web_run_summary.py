@@ -231,6 +231,16 @@ def test_sky_dome_has_145_patches_or_is_none_for_a_run_without_them(project_with
     assert sum(dome.solid_angles) == pytest.approx(2 * 3.14159265, rel=1e-6)
 
 
+def test_a_view_run_has_no_sky_dome_though_it_writes_patch_weights(project_with_inputs):
+    """A view run writes one weight per view cell, not per Tregenza patch: no dome is drawn from them."""
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name), with_patch_weights=True)
+    manifest_path = run / "criteria" / "1" / "preprocessing" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_path.write_text(json.dumps({**manifest, "mode": "view"}), encoding="utf-8")
+    assert build_sky_dome(store, name) is None
+
+
 def test_the_sky_dome_defaults_to_the_last_active_criterion_and_can_name_another(project_with_inputs):
     store, name = project_with_inputs
     store.add_criterion(name, "daylight")
