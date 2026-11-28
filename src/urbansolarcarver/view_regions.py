@@ -20,6 +20,7 @@ Core Functions
 2. cell_size_deg(voxel_size, far_distance_m, rays_per_patch) → float
 3. ray_side(rays_per_patch) → int
 4. outline_crosses_itself(outline) → bool
+5. cells_of_run(settings, sample_points, grid_origin, grid_extent, frame_z, default_level) → ViewCells
 """
 
 from __future__ import annotations
@@ -178,3 +179,23 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
     return ViewCells(cells, centres, weights, region_of_cell,
                      starts[region_of_cell] if len(regions) else np.zeros(0),
                      levels[region_of_cell] if len(regions) else np.zeros(0))
+
+
+def cells_of_run(settings: Any, sample_points: np.ndarray, grid_origin: Sequence[float], grid_extent: float,
+                 frame_z: float, default_level: float) -> ViewCells:
+    """The cells of ``settings.view_regions`` for one run, in the run's local frame.
+
+    The cell size is one voxel (``settings.voxel_size``) seen from the far
+    distance, the largest distance from a sample point to a corner of the
+    cubic voxel grid, times the rays per side (``settings.rays_per_patch``).
+    A region's level is turned from world z into the local frame by taking
+    off *frame_z*; a region without a level takes *default_level*.
+    """
+    corners = np.asarray(grid_origin, dtype=np.float64) + float(grid_extent) * np.array(
+        [[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=np.float64)
+    points = np.asarray(sample_points, dtype=np.float64).reshape(-1, 3)
+    far = float(np.linalg.norm(points[:, None, :] - corners[None, :, :], axis=2).max())
+    size = cell_size_deg(float(settings.voxel_size), far, int(settings.rays_per_patch))
+    cells = view_cells(settings.view_regions or [], float(settings.north_deg), size)
+    level = np.where(np.isnan(cells.level_m), float(default_level), cells.level_m - float(frame_z))
+    return cells._replace(level_m=level)

@@ -34,6 +34,7 @@ from ..sun import sample_period
 from ..voxelization import voxelize
 from ..surface_sampling import SkippedSurfaces, sample_surface
 from ..mode_registry import MODES, MODES_NEEDING_PERIOD
+from ..view_regions import cells_of_run
 
 log = logging.getLogger(__name__)
 
@@ -188,13 +189,16 @@ def _ray_drop_report(ray_drop) -> dict:
 
 def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts, norms,
                                      settings: PreprocessingSettings, options: RunOptions,
-                                     point_weights=None, blocking_mesh=None, skin_occupancy=None):
+                                     point_weights=None, blocking_mesh=None, skin_occupancy=None,
+                                     view_cells=None):
     """Run the carver for ``settings.mode`` and return the per-voxel scores.
 
     Parameters
     ----------
     point_weights : np.ndarray (N,) | None
         Per-sample-point design weights (edge_taper); weighted modes only.
+    view_cells : view_regions.ViewCells | None
+        The cells of the view regions; the view mode only.
     blocking_mesh : context_geometry.BlockingMesh | None
         Context and terrain: the ray carvers drop the rays that hit it;
         ``tilted_plane`` does not read it.
@@ -211,7 +215,7 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         daylight and radiative_cooling).
     scores_kind : {"violation_count", "weighted_sum"}
     patch_weights : np.ndarray | torch.Tensor | None
-        Per-sky-patch weights (weighted modes only).
+        Per-sky-patch weights, or per view cell (weighted modes only).
     ray_drop : context_geometry.RayDrop | None
         What the context and terrain dropped; None without *blocking_mesh*
         and for ``tilted_plane``.
@@ -263,7 +267,9 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
             )
         return counts.astype(np.float32), spec.score_kind, None, ray_drop
 
-    # weighted_sum: all sky-patch modes share one carver.
+    # weighted_sum: all sky-patch modes and the view mode share one carver.
+    if view_cells is not None:
+        with_context["view_cells"] = view_cells
     carve_out = carve_with_sky_patch_rays(
         voxel_grid, origin, extent, resolution, pts, norms, settings, hoys,
         point_weights=point_weights, ray_batch_size=options.ray_batch_size, **with_context,
@@ -367,7 +373,7 @@ def preprocessing(
         Sample points (world coordinates), their normals, and the analysis
         mesh, for diagnostics and Grasshopper display.
     ``patch_weights.npy``
-        Per-sky-patch weights (sky-patch modes only).
+        Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
     ``manifest.json``
         Machine-readable manifest (``PreprocessingManifest``) recording a
         random ``run_id`` (new on every run), grid shape, world origin, voxel
@@ -477,9 +483,15 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         else:
             point_weights = sample_weights
 
+    view_cells = None
+    if mode == "view":
+        # The view regions' cells, sized from the run's voxels and its farthest grid corner.
+        default_level = float(terrain_mesh.bounds[0][2]) if terrain_mesh is not None else 0.0
+        view_cells = cells_of_run(settings, pts, origin, extent, frame_z=float(frame[2]), default_level=default_level)
+
     raw_scores, scores_kind, patch_weights, ray_drop = _compute_raw_scores_and_ray_drop(
         voxel_grid, origin, extent, resolution, pts, norms, settings, options,
-        point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid,
+        point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid, view_cells=view_cells,
     )
     if ray_drop is not None and ray_drop.test_points_fully_blocked:
         report_issue(
@@ -597,6 +609,12 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "mean_weight": round(float(sw.mean()), 4) if sw.size else None,
             "near_zero_fraction": round(float((sw < 0.1).mean()), 4) if sw.size else None,
             "components": taper_stats,
+        }
+    if view_cells is not None:
+        summary["view"] = {
+            "regions": [region.name for region in settings.view_regions],
+            "cells": int(len(view_cells.weights)),
+            "cell_deg": round(float(np.degrees(view_cells.cells[0, 3] - view_cells.cells[0, 2])), 6),
         }
     if settings.mode == "radiative_cooling" and settings.min_sky_elevation_deg > 0.0:
         summary["min_sky_elevation_deg"] = float(settings.min_sky_elevation_deg)
