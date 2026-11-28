@@ -9,14 +9,14 @@ import torch
 from _plot_scene import plot_scene
 
 
-def _status(height, altitude_deg, reach, level=0.0):
+def _status(height, altitude_deg, reach, level=0.0, mesh=None):
     """Status of the sub-rays of one cell 1 degree wide and 0.2 degree high around *altitude_deg*, facing south,
-    from a point *height* m up, with the ground rule alone (no mesh)."""
+    from a point *height* m up, with the ground rule and the blocking *mesh* (default none)."""
     from urbansolarcarver.ray_tracing import SkySubRays, mesh_blocks_sky_sub_rays
     low, high = math.radians(altitude_deg - 0.1), math.radians(altitude_deg + 0.1)
     cells = torch.tensor([[math.sin(low), math.sin(high), math.radians(179.5), math.radians(180.5)]])
     blocking = mesh_blocks_sky_sub_rays(
-        None, torch.tensor([[0.0, 0.0, height]]), torch.tensor([0]), torch.tensor([0], dtype=torch.int32),
+        mesh, torch.tensor([[0.0, 0.0, height]]), torch.tensor([0]), torch.tensor([0], dtype=torch.int32),
         torch.tensor([[0.0, -1.0, 0.0]]), SkySubRays(2, cells), torch.tensor([1.0]), 1000.0,
         ground=(torch.tensor([reach]), torch.tensor([level])))
     status = blocking.status
@@ -46,6 +46,16 @@ def test_rays_above_the_horizon_and_cells_without_a_start_are_untouched():
 
 def test_the_level_of_the_region_moves_the_landing():
     assert (_status(height=10.0, altitude_deg=-45.0, reach=20.0, level=-30.0) == 0).all()   # lands 40 m out
+
+
+def test_a_mesh_in_front_still_blocks_and_a_landed_ray_counts_once():
+    """A wall 5 m south of the point, 20 m high: it blocks the rays the ground rule leaves free (above the horizon),
+    and a ray both stop counts once in the blocked sums (``_status`` checks the sums against the status)."""
+    import trimesh
+    from urbansolarcarver.context_geometry import build_blocking_mesh
+    wall = build_blocking_mesh([trimesh.creation.box(bounds=[[-10.0, -5.5, 0.0], [10.0, -5.0, 20.0]])], torch.device("cpu"))
+    assert (_status(height=10.0, altitude_deg=3.0, reach=400.0, mesh=wall) == 1).all()
+    assert (_status(height=10.0, altitude_deg=-45.0, reach=20.0, mesh=wall) == 1).all()
 
 
 def _preprocess(folder, **values):
@@ -96,6 +106,21 @@ def test_points_whose_every_ray_lands_on_land_are_reported_with_the_ground(tmp_p
     result = _preprocess(tmp_path, context_path=None, view_regions=[{**SEA_WITH_A_START, "level_m": 5.0}])
     blocked = [issue.message for issue in result.issues if issue.code == "test_points_blocked"]
     assert len(blocked) == 1 and "the ground before a region starts" in blocked[0]
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")   # only the run of the sea alone
+def test_a_region_without_a_start_counts_in_the_ray_drop_beside_one_with_a_start(tmp_path):
+    """No context. The points below the sea's level (5 m) land every ray of the sea but keep the sky above it, which
+    has no start: no point is fully blocked, and the rays of the sky count in the total."""
+    sea = {**SEA_WITH_A_START, "level_m": 5.0}
+    sky = {"name": "Sky", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}
+    _preprocess(tmp_path / "sea", context_path=None, view_regions=[sea])
+    result = _preprocess(tmp_path / "both", context_path=None, view_regions=[sea, sky])
+    assert not any(issue.code == "test_points_blocked" for issue in result.issues)
+    alone, both = _context_summary(tmp_path / "sea"), _context_summary(tmp_path / "both")
+    assert alone["test_points_fully_blocked"] > 0 and both["test_points_fully_blocked"] == 0
+    assert both["rays_total"] > alone["rays_total"] and both["rays_dropped"] == alone["rays_dropped"]
 
 
 @pytest.mark.slow

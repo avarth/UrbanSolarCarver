@@ -688,8 +688,8 @@ def carve_with_sky_patch_rays(
     regions; the scores and the ray drop add up over the parts.  A
     sub-ray that goes down to its region's level closer than the region's
     "starts at" distance lands on land and is dropped like one the context
-    blocks, so a part whose region has a start is tested even without
-    *blocking_mesh*.
+    blocks; once any region has a start, every part is tested, even
+    without *blocking_mesh*.
 
     Procedure:
       1. Take the 145 Tregenza patch directions.
@@ -795,16 +795,14 @@ def carve_with_sky_patch_rays(
                                  view_cells=view_cells, cell_range=part)
 
     # The ground rule of the regions below the horizon: per cell, its region's
-    # "starts at" distance (0: none) and level, for the parts that have a start.
+    # "starts at" distance (0: none) and level.  Once any cell has a start,
+    # every part is tested with it (a reach of 0 leaves a cell's sub-rays
+    # free), so the ray drop counts the sub-rays of every region and every
+    # part has a skip mask.
     ground = None
     if view_cells is not None and np.any(view_cells.starts_at_m > 0.0):
         ground = (torch.as_tensor(view_cells.starts_at_m, dtype=torch.float32, device=device),
                   torch.as_tensor(view_cells.level_m, dtype=torch.float32, device=device))
-
-    def ground_of(part):
-        if ground is None or not np.any(view_cells.starts_at_m[part[0]:part[1]] > 0.0):
-            return None
-        return ground
 
     def progress_of(index):
         # Progress over all parts: part *index* of len(parts), each counted in its own batches.
@@ -823,7 +821,7 @@ def carve_with_sky_patch_rays(
         if context is not None:
             context.raise_if_cancelled()
         rays = rays_of(part)
-        rays, skip, drop = _drop_blocked(rays, blocking_mesh, ray_length, ground_of(part))
+        rays, skip, drop = _drop_blocked(rays, blocking_mesh, ray_length, ground)
         if isinstance(drop, RayDrop):
             ray_drop = drop
         elif drop is not None:
