@@ -740,7 +740,9 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             message = (f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} "
                        f"may be too high.")
         report_issue("nothing_carved", message)
-    elif not (mask & decide).any():
+    elif not ((masks.final if height_rule else mask) & decide).any():
+        # Under the height rule the envelope is what the user gets, after carve-above and the slope limit; the other methods
+        # report the cut of the cutoff itself.
         if spec.method == "view_kept":
             message = "Keeping the view asked for removes the whole volume. Every voxel is carved."
         elif height_rule:

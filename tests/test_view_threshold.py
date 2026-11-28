@@ -598,12 +598,15 @@ def test_the_view_block_of_a_chain_lists_the_counted_points():
 @pytest.mark.filterwarnings("ignore:Keeping every view from")
 @pytest.mark.filterwarnings("ignore:thresholding. the test points from")
 def test_the_height_rule_says_in_its_own_words_when_everything_is_carved(tmp_path):
-    """The kept north half holds the sight lines of every counted point from 0 m up, so the cutoff of that height
-    carves every voxel it decides about."""
-    [(_, _, issues)] = _height_runs(tmp_path, [0.0], kept_volume_path=_kept_north_half(tmp_path / "kept"))
+    """From 0 m every test point counts and the envelope that is left, after carve-above and the slope limit, is empty:
+    the issue reads the final mask, not the cut of the cutoff. From 6 m, with a kept volume, voxels survive and it is not raised."""
+    [(mask, _, issues)] = _height_runs(tmp_path / "plain", [0.0])
     message = next(issue.message for issue in issues if issue.code == "everything_carved")
     assert message == ("Keeping every view from 0 m up removes the whole volume. Every voxel is carved. "
                        "A greater height counts fewer test points and keeps more.")
+    assert not mask.any()
+    [(kept_mask, _, kept_issues)] = _height_runs(tmp_path / "kept", [6.0], kept_volume_path=_kept_north_half(tmp_path / "kept_volume"))
+    assert kept_mask.any() and "everything_carved" not in [issue.code for issue in kept_issues]
 
 
 @pytest.mark.slow
@@ -616,7 +619,7 @@ def test_the_height_rule_says_in_its_own_words_when_nothing_is_carved(tmp_path):
     scene = plot_scene(tmp_path)
     pre = preprocessing(scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold=HEIGHT_RULE),
                         tmp_path / "run" / "preprocessing")
-    path = Path(pre.out_dir) / "view_heights.npy"
+    path = Path(pre.out_dir) / "view_heights.npy"        # the file is edited on purpose: no scene gives this case otherwise
     np.save(path, np.minimum(np.load(path), np.float32(5.0)), allow_pickle=False)
     result = thresholding(pre, scene.config(tmp_path / "run", "view", view_regions=[SOUTH],
                                             threshold={**HEIGHT_RULE, "value": 6.0}), tmp_path / "run" / "thresholding")
