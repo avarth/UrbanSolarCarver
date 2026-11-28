@@ -363,7 +363,8 @@ export function CarvingStep(props: CarvingStepProps) {
   const [draggedCutoff, setDraggedCutoff] = useState<number | null>(null);
   const [heldControlNumber, setHeldControlNumber] = useState<number | null>(null);
   const [released, setReleased] = useState<ReleasedCutoff | null>(null);
-  const [switchedFromAutomatic, setSwitchedFromAutomatic] = useState(false);
+  // The rule a dragged cutoff line switched away from (Automatic, or View kept in a view criterion), for the note under the choice.
+  const [switchedFrom, setSwitchedFrom] = useState<CarvingRule | null>(null);
   useChangedDuringRender(summary, () => setReleased(null));
   const comparedScores = scorePoints?.comparedScores ?? null;
   const kept = scorePoints?.kept ?? null;
@@ -455,20 +456,21 @@ export function CarvingStep(props: CarvingStepProps) {
     const settingsKeyAfter = thresholdSettingsKey({ ...form.userValues, ...values });
     if (settingsKeyAfter === settingsKey) return;          // let go where it started: nothing to run
     setReleased({ cutoff, settingsKeys: [settingsKey, settingsKeyAfter] });
-    if (isWeightedMode && rule === "headtail") setSwitchedFromAutomatic(true);
+    if (isWeightedMode && (rule === "headtail" || rule === "view_kept")) setSwitchedFrom(rule);
     applyThreshold(values);
   };
   // Choosing Manual keeps the cut where it is: it starts from the amount the cutoff on the histogram carves (the mode's own amount
   // without a cut to start from). Automatic reads no carve amount; View kept reads neither it nor a method, so the threshold is unset.
   // Each rule leaves unset what the one it replaces had set and it does not read.
   const chooseRule = (next: CarvingRule) => {
-    setSwitchedFromAutomatic(false);
+    setSwitchedFrom(null);
     if (next === "headtail") applyThreshold(withoutViewKept(form.mode, { threshold: { method: "headtail" }, carve_fraction: null }));
     else if (next === "view_kept") applyThreshold({ threshold: null, carve_fraction: null });
     else applyThreshold(ranked === null || shownCutoff === null ? withoutViewKept(form.mode, manualSettings(form.mode))
       : settingsForCutoff(true, ranked, shownCutoff, 0, form.mode));
   };
-  const automaticLine = summary !== null && !formDiffersFromCarving ? messages.automaticCut(cutoffText(summary.threshold_value))
+  const manualRuleName = form.mode === VIEW_MODE ? messages.carvingRuleChoicesInView.carve_fraction : messages.carvingRuleChoices.carve_fraction;
+  const automaticLine = summary !== null && !formDiffersFromCarving ? messages.automaticCut(cutoffText(summary.threshold_value), manualRuleName)
     : messages.automaticBeforeCarving;
   return (
     <div className="carving-step">
@@ -484,7 +486,9 @@ export function CarvingStep(props: CarvingStepProps) {
         {thresholdView === null ? <p className="step-reason">{messages.angleRuleHasNoThreshold}</p> : (
           <>
             {isWeightedMode && <CarvingRuleChoice mode={form.mode} rule={rule} disabled={thresholdLocked} onChoose={chooseRule} />}
-            {switchedFromAutomatic && rule === "carve_fraction" && <p className="step-reason">{messages.ruleSwitchedToManual}</p>}
+            {switchedFrom !== null && rule === "carve_fraction" && (
+              <p className="step-reason">{switchedFrom === "view_kept" ? messages.ruleSwitchedFromViewKept : messages.ruleSwitchedFromAutomatic(manualRuleName)}</p>
+            )}
             {ruleControl === null ? <p className="step-reason">{automaticLine}</p> : (
               <ThresholdControl key={ruleControl.name} view={ruleControl} form={form} storedNumber={thresholdControlNumber(form, ruleControl, ranked)}
                                 highestScore={highestScore} autoUpdate={autoUpdating}

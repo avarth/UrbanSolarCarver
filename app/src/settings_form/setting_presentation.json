@@ -133,14 +133,14 @@
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
         "time-based": "How much shade one voxel may cast on the protected surfaces over the period. 0 removes any voxel that casts any shade; 5 allows 5 m² for one hour.",
-        "view": "View kept (the default): the carving stops at the smallest cut that keeps the share of the view you set. Manual: you set the carve amount, a share of the total score. Automatic: the cutoff is found from the spread of the scores. Dragging the line on the histogram switches to Manual."
+        "view": "View kept (the default): the carving stops at the smallest cut that keeps the share of the view you set. Carve amount: you set a share of the total score. Automatic: the cutoff is found from the spread of the scores. Dragging the line on the histogram switches to Carve amount."
       },
       "step": "carving", "group": "How much to carve", "essential": ["time-based"],
       "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "widget": "threshold"
     },
     "view_kept": {
       "label": "View kept", "unit": "%",
-      "help": "Config name view_kept. The carving stops at the smallest cut that keeps this share of the view the building would have on an empty site. Higher keeps more of the view and carves more.",
+      "help": "The carving stops at the smallest cut that keeps this share of the view the test surfaces have on an empty site. Higher keeps more of the view and carves more.",
       "step": "carving", "group": "How much to carve", "essential": ["view"],
       "modes": ["view"], "display": "percent", "slider": { "low": 0.05, "high": 1, "step": 0.01 }
     },

@@ -1,9 +1,12 @@
 // The regions of a view criterion (setting view_regions): one row per region with its colour, name, the rectangle it covers
-// (from and to a bearing, bottom and top an altitude), the distance it starts at and, folded, the level of what is seen.
+// (from and to a bearing, bottom and top an altitude), the distance it starts at and, beside it while it is set, the level of
+// what is seen. From 0 to 360 (two numbers for the same bearing) is the whole horizon.
 // A region whose outline is not a rectangle shows its corner count and keeps its outline. A row with a field that is empty or
 // not a number, or whose bottom is not below its top, sends nothing; the widget always sends the whole list.
 import { useId, useState } from "react";
+import { formattedNumber } from "../../format_numbers";
 import { messages } from "../../messages";
+import { SettingTooltip } from "../SettingTooltip";
 import {
   nextRegionColour, nextRegionName, outlineOfRectangle, rectangleOfOutline, regionColourOf, type RegionRectangle,
 } from "../view_region_shapes";
@@ -58,6 +61,10 @@ function problemsOf(fields: RowFields, isRectangle: boolean): { invalid: Set<key
     invalid.add("name");
     line = messages.viewRegions.nameEmpty;
   }
+  if (fields.startsAt !== null && !(fields.startsAt > 0)) {
+    invalid.add("startsAt");
+    line ??= messages.viewRegions.startsAtProblem;
+  }
   if (!isRectangle) return { invalid, line };
   const missing = (["from", "to", "bottom", "top"] as const).filter((field) => fields[field] === null);
   for (const field of missing) invalid.add(field);
@@ -68,7 +75,7 @@ function problemsOf(fields: RowFields, isRectangle: boolean): { invalid: Set<key
     invalid.add("bottom");
     invalid.add("top");
     line = messages.viewRegions.altitudesProblem;
-  } else if (from !== null && to !== null && bearingIn360(from) === bearingIn360(to)) {
+  } else if (from !== null && to !== null && from === to) {
     invalid.add("from");
     invalid.add("to");
     line = messages.viewRegions.bearingsProblem;
@@ -76,19 +83,30 @@ function problemsOf(fields: RowFields, isRectangle: boolean): { invalid: Set<key
   return { invalid, line };
 }
 
-/** The region the fields stand for: the rectangle's outline (the outline of another shape is kept), and the ground rule keys only when set. */
+/**
+ * The region the fields stand for: the rectangle's outline (the outline of another shape is kept), and the ground rule keys and the
+ * colour only when set. The keys come in the order the service returns them (name, outline, starts_at_m, level_m, colour).
+ */
 function regionOf(region: ViewRegion, fields: RowFields, isRectangle: boolean): ViewRegion {
-  const { starts_at_m: _startsAt, level_m: _level, colour: _colour, ...kept } = region;
-  const next: ViewRegion = { ...kept, name: fields.name };
+  let outline = region.outline;
   if (isRectangle) {
-    next.outline = outlineOfRectangle({ from: bearingIn360(fields.from!), to: bearingIn360(fields.to!), bottom: fields.bottom!, top: fields.top! });
+    const from = bearingIn360(fields.from!), to = bearingIn360(fields.to!);
+    // Two different numbers for one bearing (0 and 360) are the whole horizon: a full turn from the first.
+    outline = outlineOfRectangle({ from, to: fields.from! !== fields.to! && from === to ? from + 360 : to, bottom: fields.bottom!, top: fields.top! });
   }
-  if (fields.colour !== null) next.colour = fields.colour;
+  const next: ViewRegion = { name: fields.name, outline };
   if (fields.startsAt !== null) {
     next.starts_at_m = fields.startsAt;
     if (fields.level !== null) next.level_m = fields.level;
   }
+  if (fields.colour !== null) next.colour = fields.colour;
   return next;
+}
+
+interface FieldHelp {
+  text: string;
+  configName: string;
+  defaultText: string;
 }
 
 interface RegionRowProps {
@@ -107,11 +125,11 @@ interface RegionRowProps {
 
 function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId, invalid, describedBy, disabled, onRegion, onDelete }: RegionRowProps) {
   const lineId = useId();
+  const rowId = useId();
   const isRectangle = rectangleOfOutline(region.outline) !== null;
   // The fields while one of them cannot be sent; dropped when the region changes from elsewhere or an edit makes it sendable.
   const regionKey = JSON.stringify(region);
   const [draft, setDraft] = useState<{ of: string; fields: RowFields } | null>(null);
-  const [levelOpen, setLevelOpen] = useState(region.level_m !== undefined && region.level_m !== null);
   const fields = draft !== null && draft.of === regionKey ? draft.fields : fieldsOf(region);
   const { invalid: invalidFields, line } = problemsOf(fields, isRectangle);
   const edit = (change: Partial<RowFields>) => {
@@ -127,16 +145,19 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId,
   };
   const isInvalid = (field: keyof RowFields) => invalid || invalidFields.has(field);
   const text = messages.viewRegions;
-  const numberField = (field: NumberFieldName, label: string, unit: string, extra: { placeholder?: string; title?: string } = {}) => (
-    <label className="view-region-field" title={extra.title}>
-      <span className="view-region-field-label">{label}</span>
+  const numberField = (field: NumberFieldName | "level", label: string, unit: string, extra: { placeholder?: string; help?: FieldHelp } = {}) => (
+    <div className="view-region-field">
+      <span className="view-region-field-label-row">
+        <label htmlFor={`${rowId}-${field}`} className="view-region-field-label">{label}</label>
+        {extra.help && <SettingTooltip settingLabel={label} help={extra.help.text} configName={extra.help.configName} defaultText={extra.help.defaultText} />}
+      </span>
       <span className="view-region-field-input">
-        <NumberInput className="setting-number" ariaLabel={label} value={fields[field]} mayBeEmpty placeholder={extra.placeholder}
-                     invalid={isInvalid(field)} describedBy={line !== null && field !== "startsAt" ? lineId : describedBy}
+        <NumberInput id={`${rowId}-${field}`} className="setting-number" ariaLabel={label} value={fields[field]} mayBeEmpty placeholder={extra.placeholder}
+                     invalid={isInvalid(field)} describedBy={line !== null && (field !== "startsAt" || invalidFields.has("startsAt")) ? lineId : describedBy}
                      disabled={disabled} onValue={(value) => edit({ [field]: value })} />
         <span className="setting-unit">{unit}</span>
       </span>
-    </label>
+    </div>
   );
   return (
     <li className="view-region-row" data-region={index}>
@@ -145,10 +166,6 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId,
                disabled={disabled} onChange={(event) => edit({ colour: event.target.value })} />
         <input id={firstInputId} type="text" className="setting-number view-region-name" aria-label={text.name} value={fields.name}
                aria-invalid={isInvalid("name")} aria-describedby={describedBy} disabled={disabled} onChange={(event) => edit({ name: event.target.value })} />
-        {fields.startsAt !== null && (
-          <button type="button" className="view-region-icon-button view-region-toggle" aria-expanded={levelOpen} disabled={disabled}
-                  aria-label={levelOpen ? text.hideLevel(fields.name) : text.showLevel(fields.name)} onClick={() => setLevelOpen(!levelOpen)} />
-        )}
         <button type="button" className="view-region-icon-button" aria-label={text.delete(fields.name)} aria-describedby={isOnly ? onlyHintId : undefined}
                 disabled={disabled || isOnly} onClick={onDelete}><span aria-hidden="true">✕</span></button>
       </div>
@@ -161,18 +178,10 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId,
             {numberField("top", text.top, text.degrees)}
           </>
         ) : <span className="view-region-outline">{text.outlineOfCorners(region.outline.length)}</span>}
-        {numberField("startsAt", text.startsAt, text.metres, { placeholder: text.noStartingDistance, title: text.startsAtHelp })}
-        {levelOpen && fields.startsAt !== null && (
-          <label className="view-region-field" title={text.levelHelp}>
-            <span className="view-region-field-label">{text.level}</span>
-            <span className="view-region-field-input">
-              <NumberInput className="setting-number" ariaLabel={text.level} value={fields.level} mayBeEmpty
-                           placeholder={levelUsed === null ? undefined : String(levelUsed)}
-                           invalid={invalid} describedBy={describedBy} disabled={disabled} onValue={(value) => edit({ level: value })} />
-              <span className="setting-unit">{text.metres}</span>
-            </span>
-          </label>
-        )}
+        {numberField("startsAt", text.startsAt, text.metres,
+                     { placeholder: text.noStartingDistance, help: { text: text.startsAtHelp, configName: "starts_at_m", defaultText: text.noStartingDistance } })}
+        {fields.startsAt !== null && numberField("level", text.level, text.metres,
+                     { placeholder: levelUsed === null ? undefined : formattedNumber(levelUsed), help: { text: text.levelHelp, configName: "level_m", defaultText: text.levelDefault } })}
       </div>
       {line !== null && <p id={lineId} className="setting-error"><span>{line}</span></p>}
     </li>
@@ -182,10 +191,11 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId,
 export function ViewRegions({ value, onRegions, levelsUsed, inputId, labelId, invalid, describedBy, disabled }: ViewRegionsProps) {
   const regions = value ?? [];
   const onlyHintId = useId();
+  // The colours as shown: a region without a colour of its own shows the preset of its position, which the new one must not repeat.
   const add = () => onRegions([...regions, {
     name: nextRegionName(regions.map((region) => region.name)),
-    colour: nextRegionColour(regions.map((region) => region.colour)),
     outline: outlineOfRectangle(NEW_REGION_RECTANGLE),
+    colour: nextRegionColour(regions.map((region, index) => regionColourOf(region.colour, index))),
   }]);
   return (
     <div role="group" aria-labelledby={labelId} className="view-regions">

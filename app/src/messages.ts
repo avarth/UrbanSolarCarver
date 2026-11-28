@@ -577,7 +577,7 @@ export const messages = {
   inputsSizeTitle: "Overall size",
   inputsSize: (sideX: string, sideY: string, sideZ: string) => `${sideX} × ${sideY} × ${sideZ}\u00a0m`,
 
-  // Mode (5.3). The names, lines and tooltips of the six modes are in mode_tiles.json.
+  // Mode (5.3). The names, lines and tooltips of the modes are in mode_tiles.json.
   modeGroupLabel: "Mode",
   firstModeTitle: "Choose a mode for the first criterion",
   chooseModeSummary: "Choose a mode",
@@ -730,7 +730,7 @@ export const messages = {
       `${blocked} of ${total} test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
     viewNoOpenRays: "No test point sees any region, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the regions and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
-      `The view kept asked for cannot be reached: carving keeps at most ${reached}% of the view, and the result is the most it carves. Ask for less.`,
+      `The view kept you asked for cannot be reached. The carving removes all it can and ${reached} % is kept.`,
     viewBelowHorizonWithoutGround: (regionName: string) =>
       `Region ${regionName} reaches below the horizon, and the run has no terrain and the region has no \u201cstarts at\u201d distance. Add terrain or give the region a \u201cstarts at\u201d distance.`,
     viewCellsCoarsened: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
@@ -1035,21 +1035,21 @@ export const messages = {
     bottom: "Bottom",
     top: "Top",
     startsAt: "Starts at",
-    startsAtHelp: "Things nearer than this distance, measured in plan, do not count as the view. Empty: everything counts.",
+    startsAtHelp: "How far from the test surfaces the thing begins. Sight lines that land on the ground before that distance do not count.",
     noStartingDistance: "none",
     level: "Level",
-    levelHelp: "The elevation of what is seen, in the model's coordinates. Empty: the lowest elevation of the terrain, else of the maximum volume.",
-    showLevel: (name: string) => `Show the level of ${name}`,
-    hideLevel: (name: string) => `Hide the level of ${name}`,
+    levelHelp: "The height of the thing looked down on, in the model's coordinates, for example the water level of the sea. Empty: the lowest ground of the model.",
+    levelDefault: "the lowest ground",
     colourOf: (name: string) => `Colour of ${name}`,
     delete: (name: string) => `Delete ${name}`,
-    needsOne: "A view criterion needs one region",
+    needsOne: "A view criterion needs at least one region",
     nameEmpty: "Name is empty",
     fillIn: (names: string[]) => `Fill in ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`}`,
     add: "Add region",
     outlineOfCorners: (count: number) => `Outline of ${count} corners`,
     altitudesProblem: "Bottom must be below top, and both between -90 and 90 °",
-    bearingsProblem: "From and to must be different bearings",
+    bearingsProblem: "From and to must be different numbers (0 and 360 together are the whole horizon)",
+    startsAtProblem: "Starts at must be above 0; leave it empty for none",
     degrees: "°",
     metres: "m",
     regionCount: (count: number) => `${count} ${count === 1 ? "region" : "regions"}`,
@@ -1067,7 +1067,7 @@ export const messages = {
   // The results of a view criterion (criteria/ViewKeptResults.tsx)
   viewKeptResults: {
     viewKept: "View kept",
-    withMaximumVolume: "with the maximum volume",
+    withMaximumVolume: "before carving",
     pointsWithoutView: "test points have no view left",
     pointsOf: (without: string, all: string) => `${without} of ${all}`,
     byRegion: "By region",
@@ -1089,10 +1089,11 @@ export const messages = {
     existingBuildingsDoNotHide: "Existing buildings do not hide views",
   },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
-  automaticCut: (cutoffText: string) =>
-    `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to Manual.`,
+  automaticCut: (cutoffText: string, manualRuleName = "Manual") =>
+    `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to ${manualRuleName}.`,
   automaticBeforeCarving: "The cutoff is found from the spread of the scores when the carving runs.",
-  ruleSwitchedToManual: "Dragging the line switched the carving rule from Automatic to Manual.",
+  ruleSwitchedFromAutomatic: (manualRuleName = "Manual") => `Dragging the line switched the carving rule from Automatic to ${manualRuleName}.`,
+  ruleSwitchedFromViewKept: "Dragging the line switched the carving rule from View kept to Carve amount. The view kept is no longer used.",
   // The balance temperature strip: the names of its two handles, the two ends of the dead band.
   balanceLowerEnd: "Counts below",
   balanceUpperEnd: "Too warm above",

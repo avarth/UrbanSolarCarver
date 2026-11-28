@@ -36,7 +36,7 @@ test("shows the view kept with the share before carving and the points without a
   const container = show(VIEW);
   expect(pairsOf(container.querySelector(".view-kept-headline")!)).toEqual([
     [`75${nbsp}%`, "View kept"],
-    [`2${nbsp}%`, "with the maximum volume"],
+    [`2${nbsp}%`, "before carving"],
     [`2${thin}275 of 8${thin}798`, "test points have no view left"],
   ]);
 });

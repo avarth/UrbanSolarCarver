@@ -56,7 +56,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_regions",
   });
   expect(of("view_kept_not_reached", VIEW_MESSAGES.notReached)).toEqual({
-    text: "The view kept asked for cannot be reached: carving keeps at most 62.3% of the view, and the result is the most it carves. Ask for less.",
+    text: "The view kept you asked for cannot be reached. The carving removes all it can and 62.3 % is kept.",
     setting: "view_kept",
   });
   expect(of("view_below_horizon_without_ground", VIEW_MESSAGES.belowHorizon)).toEqual({

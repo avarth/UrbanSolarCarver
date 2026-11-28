@@ -2,7 +2,7 @@
 // the engine stores. A rectangle is written bottom edge first, with the bearings rising, and with a corner at least every 90
 // degrees: the engine reads each corner within 180 degrees of the one before, so a wider rectangle needs corners between.
 
-/** Bearings in degrees clockwise from north, each from 0 up to but not including 360; altitudes in degrees above the horizon. */
+/** Bearings in degrees clockwise from north, each from 0 up to but not including 360 (*to* is 360 more than *from* for the whole horizon); altitudes in degrees above the horizon. */
 export interface RegionRectangle {
   from: number;
   to: number;
@@ -15,9 +15,12 @@ const WIDEST_STEP = 90;
 const clean = (value: number) => Number(value.toFixed(10));
 const bearingOf = (value: number) => clean(((value % 360) + 360) % 360);
 
-/** Along the bottom from *from* to *to* (rising, across north when *to* is below *from*), then back along the top. */
+/**
+ * Along the bottom from *from* to *to* (rising, across north when *to* is below *from*), then back along the top. A *to* that is a
+ * different number from *from* but the same bearing (0 and 360) is the whole horizon: a full turn from *from*.
+ */
 export function outlineOfRectangle({ from, to, bottom, top }: RegionRectangle): [number, number][] {
-  const width = bearingOf(to - from);
+  const width = bearingOf(to - from) === 0 && to !== from ? 360 : bearingOf(to - from);
   const steps = Math.max(1, Math.ceil(width / WIDEST_STEP));
   const bearings = Array.from({ length: steps + 1 }, (_, index) => clean(from + (width * index) / steps));
   return [...bearings.map((bearing): [number, number] => [bearing, bottom]),
@@ -40,8 +43,9 @@ export function rectangleOfOutline(outline: readonly (readonly [number, number])
   if (bottomEdge.some(([bearing], index) => index > 0 && bearing - bottomEdge[index - 1][0] > 180)) return null;
   const first = bottomEdge[0][0], last = bottomEdge[half - 1][0];
   const width = last - first;
-  if (!(width > 0 && width < 360)) return null;
-  return { from: bearingOf(first), to: bearingOf(last), bottom, top };
+  if (!(width > 0 && width <= 360)) return null;
+  // A full turn reads back as the whole horizon: from the first bearing to that bearing plus 360 (0 to 360).
+  return { from: bearingOf(first), to: width === 360 ? bearingOf(first) + 360 : bearingOf(last), bottom, top };
 }
 
 /** The colours a new region takes in turn. */

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from urbansolarcarver.pydantic_schemas import ViewRegion
 from urbansolarcarver.view_regions import (
     MAX_VIEW_CELLS, MAX_VIEW_SUB_RAYS, cell_size_deg, cells_of_run, outline_crosses_itself, ray_side, view_cells,
 )
@@ -18,6 +19,15 @@ def test_a_rectangle_gives_one_cell_per_step_of_bearing_and_half_step_of_altitud
     assert np.degrees(cells.cells[:, 2]).min() == pytest.approx(190.0)
     assert np.degrees(np.arcsin(cells.cells[:, 0])).min() == pytest.approx(-6.0)
     assert (cells.starts_at_m == 400.0).all() and np.isnan(cells.level_m).all()
+
+
+def test_a_full_turn_written_from_0_to_360_is_the_whole_horizon():
+    # What the app writes for From 0 and To 360: a corner every 90 degrees, the last at 360, the closing edge back to 0.
+    whole = {"name": "All", "outline": [[0, 0], [90, 0], [180, 0], [270, 0], [360, 0], [360, 10], [270, 10], [180, 10], [90, 10], [0, 10]]}
+    ViewRegion(**whole)
+    cells = view_cells([whole], north_deg=17.0, cell_deg=1.0)
+    assert len(cells.cells) == 360 * 20
+    assert np.degrees(cells.cells[:, 2]).min() == pytest.approx(17.0)
 
 
 def test_a_cell_weighs_its_solid_angle_and_centres_are_unit_vectors():

@@ -480,18 +480,10 @@
 }
 .view-region-icon-button:hover:not(:disabled) { color: var(--colour-ink); background: var(--colour-chrome); }
 .view-region-icon-button:disabled { opacity: 0.4; cursor: default; }
-.view-region-toggle::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-}
-.view-region-toggle[aria-expanded="true"]::before { transform: translateY(1px) rotate(-135deg); }
-/* Two columns: From and To, Bottom and Top, then Starts at (with Level beside it when open). Nothing scrolls sideways in the narrow panel. */
+/* Two columns: From and To, Bottom and Top, then Starts at (with Level beside it while Starts at is set). Nothing scrolls sideways in the narrow panel. */
 .view-region-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--space-unit) calc(var(--space-unit) * 3); }
 .view-region-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.view-region-field-label-row { display: inline-flex; align-items: center; gap: var(--space-unit); }
 .view-region-field-label { color: var(--colour-muted); font-size: var(--text-secondary); }
 .view-region-field-input { display: inline-flex; align-items: center; gap: var(--space-unit); }
 .view-region-field .setting-number { width: 64px; }
