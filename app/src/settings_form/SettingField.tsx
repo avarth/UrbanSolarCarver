@@ -20,6 +20,7 @@ import { RangeSlider, spokenValue, type AutomaticValue } from "./widgets/RangeSl
 import { SunStepsPerHour } from "./widgets/SunStepsPerHour";
 import { ThresholdRule, type ThresholdSpec } from "./widgets/ThresholdRule";
 import { TiltedPlaneAngles } from "./widgets/TiltedPlaneAngles";
+import { ViewRegions, type ViewRegion } from "./widgets/ViewRegions";
 import "./settings_form.css";
 
 /** What a step adds under one of its fields: quiet lines, under its error too (the grid and the sample spacing under Voxel
@@ -167,6 +168,7 @@ export function defaultTextOf(view: SettingView, form: FormState, isShadowTolera
   if (typeof value === "boolean") return value ? messages.switchedOn : messages.switchedOff;
   if (typeof value === "string") return CHOICE_NAMES[view.name]?.[value] ?? value;
   if (typeof value === "number" && CHOICE_NAMES[view.name]?.[String(value)] !== undefined) return CHOICE_NAMES[view.name][String(value)];
+  if (Array.isArray(value) && value.every((item) => typeof item === "object" && item !== null)) return messages.viewRegions.regionCount(value.length);
   if (Array.isArray(value)) return withUnit(value.join(", "), unit);
   // A decimal setting reads like the engine's own default (1.0, not 1); a whole-number one stays whole.
   const isDecimalSetting = typesOf(form.schemaProperties[view.name]).includes("number") && view.display === undefined;
@@ -204,7 +206,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
   const changeTo = (value: unknown) => onChange({ [view.name]: fromDisplayValue(view.name, value, voxelSize) });
   // Controls made of several inputs are labelled as a group; the others are the target of their label.
   const isGroupOfInputs = view.widget === "analysis_period" || view.widget === "tilted_plane_angles" || view.widget === "mesh_format"
-    || view.widget === "balance_temperature" || view.widget === "plot_area";
+    || view.widget === "balance_temperature" || view.widget === "plot_area" || view.widget === "view_regions";
   // Without harm counted the balance strip has one handle, the temperature below which sun counts, and is named and explained as that.
   const harmCounted = shownValue(form, "include_harm") === true;
   const isOneEndOfBalance = view.widget === "balance_temperature" && !harmCounted;
@@ -227,6 +229,9 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
         <TiltedPlaneAngles {...control} value={shown as number | number[] | null} unit={unit} onAngles={changeTo}
                            startingAngle={typeof defaultValue(form, view.name) === "number" ? (defaultValue(form, view.name) as number) : null} />
       );
+      break;
+    case "view_regions":
+      controlElement = <ViewRegions {...control} value={shown as ViewRegion[] | null} onRegions={changeTo} />;
       break;
     case "sun_steps_per_hour":
       controlElement = <SunStepsPerHour {...control} value={shown as number | null} onSteps={changeTo} />;

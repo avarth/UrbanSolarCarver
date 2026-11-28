@@ -89,6 +89,16 @@
       "help": "Sky lower than this angle is not protected. 0 protects the whole sky.",
       "step": "settings", "group": "Mode specific", "essential": false, "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 85, "step": 1 }
     },
+    "view_regions": {
+      "label": "View regions", "unit": "list",
+      "help": "The parts of the view this criterion keeps, each a range of compass bearing and altitude. A region can ignore what is nearer than a distance, such as the shore in front of the sea.",
+      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"], "widget": "view_regions"
+    },
+    "protect_hidden_views": {
+      "label": "Protect hidden views", "unit": "on/off",
+      "help": "With it on, a view that an existing building already hides still counts, and the terrain still hides. With it off, a view the existing buildings hide does not count.",
+      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"]
+    },
     "voxel_size": {
       "label": "Voxel size", "unit": "m",
       "help": "Edge of the cubes the volume is divided into. Smaller is finer and slower: halving it makes 8 times as many voxels and 4 times as many sample points.",

@@ -19,7 +19,7 @@ const SCHEMA = {
                        "radiative_cooling), off for time-based and tilted_plane. 90: off." } },
 };
 
-const MODES = serviceModes("time-based", "daylight", "tilted_plane");
+const MODES = serviceModes("time-based", "daylight", "tilted_plane", "view");
 
 const GRID_PLAN = { resolution: 62, voxel_size: 1, total_voxels: 238328, extent: 62, budget_voxels: 500000000 };
 
@@ -410,4 +410,31 @@ test("Floors rest on floors below is a switch: on is supported, off is free", ()
   expect(floors.checked).toBe(true);
   click(floors);
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ plate_stacking: "free" });
+});
+
+function modeSpecificText(mode: string, form: FormState = formFor(mode)): string {
+  const groups = settingsForStep("settings", mode).filter((group) => group.title === "Mode specific");
+  rendered = renderForTest(<>{groups.map((group) => <SettingGroup key={group.title} group={group} form={form} onChange={() => {}} />)}</>);
+  const text = rendered.container.textContent!;
+  return text;
+}
+
+test("a view form shows the regions and the switch that protects hidden views, a daylight form neither", () => {
+  const view = modeSpecificText("view");
+  expect(view).toContain("View regions");
+  expect(view).toContain("Protect hidden views");
+  expect(rendered!.container.querySelector<HTMLInputElement>("input[aria-label='Name']")!.value).toBe("Region 1");
+  expect(rendered!.container.querySelector("input[type='checkbox'][role='switch']")).not.toBeNull();
+  rendered!.unmount();
+  const daylight = modeSpecificText("daylight");
+  expect(daylight).not.toContain("View regions");
+  expect(daylight).not.toContain("Protect hidden views");
+});
+
+test("an error of a region's outline shows under the list", () => {
+  let form = formFor("view");
+  form = formReducer(form, { type: "save_rejected", reply: { field_errors: [{ field: "view_regions.0.outline", message: "The outline crosses itself" }], grid_plan: null } });
+  modeSpecificText("view", form);
+  const error = rendered!.container.querySelector("[data-setting='view_regions'] > .setting-error")!;
+  expect(error.textContent).toContain("The outline crosses itself");
 });
