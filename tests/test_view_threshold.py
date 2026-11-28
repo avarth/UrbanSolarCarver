@@ -106,7 +106,6 @@ def test_the_other_methods_still_report_the_view(tmp_path):
 
 
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
 @pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 @pytest.mark.filterwarnings("ignore:thresholding. no test point sees")
 def test_regions_no_point_faces_carve_nothing_and_say_so(tmp_path):
@@ -131,7 +130,6 @@ def test_an_unset_threshold_in_the_view_mode_is_the_view_kept():
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
-@pytest.mark.filterwarnings("ignore:Keeping the view asked for removes")
 @pytest.mark.filterwarnings("ignore:thresholding. the previous criterion kept no voxel")
 def test_view_kept_after_a_criterion_that_left_nothing_does_not_search(tmp_path):
     """A chain: tilted_plane at 1 degree removes everything, then view."""
@@ -208,9 +206,8 @@ def _kept_north_half(folder):
 
 
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
-@pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
 @pytest.mark.filterwarnings("ignore:Keeping the view asked for removes")
+@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
 def test_a_kept_volume_that_blocks_the_view_makes_the_target_unreachable(tmp_path):
     """The kept north half is never carved, so even carve fraction 1 keeps less of the view than asked for."""
     _, view, issues = _view(tmp_path, view_kept=0.9, kept_volume_path=_kept_north_half(tmp_path))
@@ -233,9 +230,7 @@ def test_thresholding_in_the_view_mode_without_the_measure_file_raises(tmp_path)
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
-@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
-@pytest.mark.filterwarnings("ignore:Keeping the view asked for removes")
 @pytest.mark.parametrize("values", [dict(threshold="headtail"), dict(threshold=0.01)])
 def test_headtail_and_a_cutoff_also_write_the_view_block(tmp_path, values):
     _, view, _ = _view(tmp_path, **values)
@@ -297,6 +292,32 @@ def test_a_view_kept_run_reports_one_rising_progress(tmp_path):
 @pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 def test_a_view_the_volume_already_keeps_says_so_in_its_own_words(tmp_path):
     _, start, _ = _view(tmp_path / "a", threshold="carve_fraction", carve_fraction=0.0)
-    _, _, issues = _view(tmp_path / "b", view_kept=max(start["view_kept_start"] / 2, 1e-3))
+    _, view, issues = _view(tmp_path / "b", view_kept=max(start["view_kept_start"] / 2, 1e-3))
     message = next(issue.message for issue in issues if issue.code == "nothing_carved")
-    assert message.startswith("The view asked for is already kept without carving") and "threshold value" not in message.lower()
+    assert message == (f"The view asked for is already kept without carving: "
+                       f"{100 * view['view_kept']:.0f}% of the view is kept.")
+    assert view["view_kept"] == view["view_kept_start"]
+
+
+@pytest.mark.slow
+def test_the_progress_does_not_fall_when_the_search_traces_more_than_its_steps(tmp_path, monkeypatch):
+    """A search that traces 12 masks besides the start (more than the steps counted): the shares never fall and end at 1.0."""
+    from urbansolarcarver import run_pipeline
+    import importlib
+    stage = importlib.import_module("urbansolarcarver.api_core.thresholding")
+    from urbansolarcarver.run_context import RunContext
+
+    def many_traces(target, open_empty_total, mask_at, cutoff_of, open_total_of):
+        for index in range(1, 13):
+            fraction = index / 13
+            open_total_of(fraction, mask_at(cutoff_of(fraction)).final)
+        return 0.5
+
+    monkeypatch.setattr(stage, "_search_view_kept", many_traces)
+    events = []
+    context = RunContext(on_progress=lambda name, done, total: events.append((name, done / total)))
+    scene = plot_scene(tmp_path)
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], view_kept=0.6)
+    run_pipeline(config, tmp_path / "run", produce=("thresholding",), context=context)
+    shares = [share for name, share in events if name == "thresholding"]
+    assert shares[-1] == 1.0 and all(a <= b for a, b in zip(shares, shares[1:])), [(i, a, b) for i, (a, b) in enumerate(zip(shares, shares[1:])) if a > b]

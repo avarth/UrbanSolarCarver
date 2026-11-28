@@ -13,7 +13,7 @@ test("a warning the app knows is said in plain words with the setting that chang
 });
 
 test("under the view kept rule the carved-nothing and carved-everything warnings point to the view kept", () => {
-  expect(issueTextOf({ code: "nothing_carved", message: "The view asked for is already kept without carving: 60.0% of the view an empty site leaves is kept. Nothing is carved." }, labelOf))
+  expect(issueTextOf({ code: "nothing_carved", message: "The view asked for is already kept without carving: 82% of the view is kept." }, labelOf))
     .toEqual({ text: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.", setting: "view_kept" });
   expect(issueTextOf({ code: "everything_carved", message: "Keeping the view asked for removes the whole volume. Every voxel is carved." }, labelOf))
     .toEqual({ text: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.", setting: "view_kept" });

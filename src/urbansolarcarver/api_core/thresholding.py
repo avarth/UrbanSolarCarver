@@ -161,8 +161,8 @@ _VIEW_KEPT_TOLERANCE = 1e-9
 # The search for view_kept stops once the view kept is above the target by at most this much, or after this many halvings.
 _VIEW_KEPT_CLOSE_ENOUGH = 0.01
 _VIEW_KEPT_STEPS = 8
-# The progress of the search counts each trace (the start, fraction 1, the halvings) as one equal step of the stage.
-_VIEW_SEARCH_TRACES = 2 + _VIEW_KEPT_STEPS
+# The progress of the search counts each trace as one equal step of the stage.
+_VIEW_SEARCH_TRACES = 3 + _VIEW_KEPT_STEPS      # the start, fraction 0 when it is traced, fraction 1, the halvings
 _PROGRESS_UNITS = 1000
 
 
@@ -599,6 +599,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         view_kept_run = spec.method == "view_kept"
         searching = view_kept_run and not no_decision
         traces_done = [0]
+        last_units = [0]
 
         def trace_progress():
             if not view_kept_run:
@@ -607,8 +608,11 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 return lambda share: None
             step = min(traces_done[0], _VIEW_SEARCH_TRACES - 1)
             traces_done[0] += 1
-            return lambda share: report_progress(
-                int(_PROGRESS_UNITS * (step + share) / _VIEW_SEARCH_TRACES), _PROGRESS_UNITS)
+
+            def report(share):
+                last_units[0] = max(last_units[0], int(_PROGRESS_UNITS * (step + share) / _VIEW_SEARCH_TRACES))
+                report_progress(last_units[0], _PROGRESS_UNITS)     # never lower than a report already made
+            return report
 
         # Preprocessing measured the empty site; a measure written before it did is measured here.
         silent = None if not view_kept_run else (lambda share: None)
@@ -654,8 +658,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             "nothing_carved",
             (f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} may be too high."
              if spec.method != "view_kept" else
-             f"The view asked for is already kept without carving: {100 * float(spec.value):.1f}% of the view an "
-             f"empty site leaves is kept. Nothing is carved."),
+             f"The view asked for is already kept without carving: "
+             f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept."),
         )
     elif not (mask & decide).any():
         report_issue(
@@ -674,7 +678,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         elif np.array_equal(mask, occ):
             open_now = open_start
         else:
-            open_now = view_measure.open_weight(mask, device=options.device)
+            open_now = view_measure.open_weight(mask, device=options.device, progress=trace_progress())
         view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names)
         view["carve_fraction_found"] = carve_fraction_found
 
