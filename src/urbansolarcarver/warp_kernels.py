@@ -1064,7 +1064,11 @@ if _warp_available:
 
     @wp.kernel
     def _mesh_any_hit_sky_kernel(
-        mesh_id: wp.uint64,                       # BVH of the context and terrain
+        mesh_id: wp.uint64,                       # BVH of the context and terrain (unused when use_mesh is 0)
+        use_mesh: int,                            # 1 = the mesh blocks sub-rays
+        use_ground: int,                          # 1 = the ground rule of the view regions
+        ground_reach: wp.array(dtype=float),      # per patch: its region's "starts at" distance, 0 none (placeholder otherwise)
+        ground_level: wp.array(dtype=float),      # per patch: its region's level, local z (placeholder otherwise)
         origins: wp.array(dtype=wp.vec3),         # (R,) ray origins (the test points)
         patch_ids: wp.array(dtype=int),           # (R,) sky patch of each ray
         point_ids: wp.array(dtype=int),           # (R,) test point of each ray
@@ -1086,7 +1090,12 @@ if _warp_available:
     ):
         """_mesh_any_hit_kernel for the sky sub-rays, one thread per sub-ray
         (see the note above _lowbias32), adding up per test point what the
-        mesh blocks."""
+        mesh blocks.
+
+        With the ground rule, a sub-ray that goes down and reaches its
+        region's level closer than the region's "starts at" distance (in
+        plan) lands on land and is blocked; from at or below the level every
+        sub-ray that goes down is blocked."""
         tid = wp.tid()
         sub = sub_side * sub_side
         k = tid // origins.shape[0]   # sub-ray k of ray r, as in _dda_fused_score_kernel
@@ -1103,7 +1112,16 @@ if _warp_available:
             w = w * point_weights[pt]
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
-        hit = _mesh_blocks_ray(mesh_id, origins[r] + n * origin_offset, d, min_hit, max_t)
+        o = origins[r] + n * origin_offset
+        hit = wp.uint8(0)
+        if use_ground == 1 and ground_reach[pid] > 0.0 and d[2] < 0.0:
+            drop = o[2] - ground_level[pid]
+            if drop <= 0.0:
+                hit = wp.uint8(1)
+            elif drop / (-d[2]) * wp.sqrt(d[0] * d[0] + d[1] * d[1]) < ground_reach[pid]:
+                hit = wp.uint8(1)
+        if hit == wp.uint8(0) and use_mesh == 1:
+            hit = _mesh_blocks_ray(mesh_id, o, d, min_hit, max_t)
         status[r * sub + k] = hit
         wp.atomic_add(rays_of_point, pt, 1)
         wp.atomic_add(weight_of_point, pt, wp.float64(w))

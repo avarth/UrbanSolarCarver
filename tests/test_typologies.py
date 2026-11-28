@@ -219,7 +219,7 @@ def test_threaded_cpu_accumulation_matches_sequential(tmp_path, epw, mode, monke
     threaded = cases.run(scene, tmp_path / "t", epw, mode, **over)
     run_batches = C._run_batches
     monkeypatch.setattr(C, "_run_batches",
-                        lambda b, launch, out, device, parallel: run_batches(b, launch, out, device, False))
+                        lambda b, launch, out, device, parallel, **kw: run_batches(b, launch, out, device, False, **kw))
     sequential = cases.run(scene, tmp_path / "s", epw, mode, **over)
     if mode == "time-based":
         assert np.array_equal(threaded.scores, sequential.scores)

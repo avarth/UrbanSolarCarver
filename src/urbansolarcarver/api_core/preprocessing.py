@@ -110,6 +110,21 @@ def _max_volume_footprint(max_volume_mesh) -> list:
     return polygons
 
 
+def _warn_regions_below_the_horizon_without_ground(regions) -> None:
+    """Report ``view_below_horizon_without_ground`` for each region that goes below the horizon with no "starts at".
+
+    Called only when the run has no terrain: such a region then has nothing
+    to tell its land from what lies beyond it.
+    """
+    for region in regions:
+        if region.starts_at_m is None and any(altitude < 0.0 for _bearing, altitude in region.outline):
+            report_issue(
+                "view_below_horizon_without_ground",
+                f"preprocessing: view region '{region.name}' goes below the horizon, but the run has no terrain and "
+                f"the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
+            )
+
+
 def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, context_mesh, terrain_mesh,
                            device):
     """The max volume's occupancy without the context columns and the voxels below the ground.
@@ -488,6 +503,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         # The view regions' cells, sized from the run's voxels and its farthest grid corner.
         default_level = float(terrain_mesh.bounds[0][2]) if terrain_mesh is not None else 0.0
         view_cells = cells_of_run(settings, pts, origin, extent, frame_z=float(frame[2]), default_level=default_level)
+        if terrain_mesh is None:
+            _warn_regions_below_the_horizon_without_ground(settings.view_regions or [])
 
     raw_scores, scores_kind, patch_weights, ray_drop = _compute_raw_scores_and_ray_drop(
         voxel_grid, origin, extent, resolution, pts, norms, settings, options,
