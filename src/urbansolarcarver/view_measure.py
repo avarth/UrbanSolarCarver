@@ -239,8 +239,9 @@ def _figures(empty: np.ndarray, start: np.ndarray, now: np.ndarray) -> dict:
     }
 
 
-def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequence[str], band_m: float = 6.0) -> dict:
-    """The view kept, overall, per region and per height band.
+def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequence[str], band_m: float = 6.0,
+                 counted_from_m: float | None = None) -> dict:
+    """The view kept, overall, per region and per height band, and by the points counted from a height.
 
     *open_empty*, *open_start* and *open_now* are (regions, points) open
     weights (:meth:`ViewMeasure.open_weight`) on an empty site, at the
@@ -253,11 +254,27 @@ def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequen
     are heights above the lowest point. The last band is closed at the top: a
     point exactly at its upper edge stays in it, so a 12 m facade gives the
     bands 0 to 6 m and 6 to 12 m, not a third for its top row.
+
+    With *counted_from_m* (the view_from_height threshold) ``counted`` gives
+    the points at or above that height that have a view (``points``) and
+    their open weight now over their empty-site weight (``view_kept``, None
+    when no such point has a view). The heights are taken in float32, as
+    preprocessing takes them for the height field it cuts, with no
+    tolerance. Without it ``counted`` is None.
     """
     empty, start, now = (np.asarray(a, dtype=np.float64).reshape(len(region_names), -1)
                          for a in (open_empty, open_start, open_now))
     z = np.asarray(point_z, dtype=np.float64).reshape(-1)
     summary = _figures(empty.sum(axis=0), start.sum(axis=0), now.sum(axis=0))
+    summary["counted"] = None
+    if counted_from_m is not None:
+        z32 = np.asarray(point_z, dtype=np.float32).reshape(-1)
+        point_empty, point_now = empty.sum(axis=0), now.sum(axis=0)
+        counted = (z32 - z32.min() >= np.float32(counted_from_m)) if len(z32) else np.zeros(0, dtype=bool)
+        counted &= point_empty > 0.0
+        total = float(point_empty[counted].sum())
+        summary["counted"] = {"from_m": float(counted_from_m), "points": int(counted.sum()),
+                              "view_kept": float(point_now[counted].sum()) / total if total > 0.0 else None}
     summary["regions"] = [{"name": str(name), **_figures(empty[i], start[i], now[i])}
                           for i, name in enumerate(region_names)]
     bands = []

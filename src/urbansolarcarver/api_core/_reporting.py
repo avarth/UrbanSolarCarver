@@ -84,6 +84,10 @@ def _view_lines(view: dict, method: str) -> list:
             f"{band['from_m']:g} to {band['to_m']:g} m: {_share(band.get('view_kept'))}" for band in bands))
     lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
                  f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
+    counted = view.get("counted")
+    if method == "view_from_height" and counted:
+        lines.append(f"- **Test points counted, from {counted['from_m']:g} m up:** {counted.get('points', 0):,} that "
+                     f"have a view on an empty site; they keep {_share(counted.get('view_kept'))} of it")
     if method == "view_kept" and view.get("carve_fraction_found") is not None:
         lines.append(f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}")
     return lines

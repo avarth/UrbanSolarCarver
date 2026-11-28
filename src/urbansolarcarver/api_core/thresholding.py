@@ -1,7 +1,7 @@
 """Thresholding stage: decide which voxels to carve from their scores.
 
 Reads the preprocessing scores, optionally smooths them, applies the threshold (``carve_fraction``, ``headtail``, a
-number, or in the view mode ``view_kept``) together with ``carve_above`` and the slope limit, and writes the kept
+number, or in the view mode ``view_from_height``, which cuts the view height field, or ``view_kept``) together with ``carve_above`` and the slope limit, and writes the kept
 voxels to ``mask.npy``. With ``after`` (the previous criterion's result) it decides only among the voxels that
 criterion kept. It can be re-run with other threshold settings without tracing the rays again.
 """
@@ -164,6 +164,8 @@ _VIEW_KEPT_STEPS = 8
 # The progress of the search counts each trace as one equal step of the stage.
 _VIEW_SEARCH_TRACES = 3 + _VIEW_KEPT_STEPS      # the start, fraction 0 when it is traced, fraction 1, the halvings
 _PROGRESS_UNITS = 1000
+# Under view_from_height the counted test points keep their whole view within this much.
+_COUNTED_VIEW_TOLERANCE = 1e-6
 
 
 def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
@@ -175,6 +177,25 @@ def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
             f"The view measure file {'is not named' if path is None else f'{path} is missing'} in the preprocessing "
             f"manifest {pre.manifest_path}; thresholding in the view mode needs it. Re-run preprocessing.")
     return ViewMeasure.load(path)
+
+
+def _load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
+    """The view height field the preprocessing run in the view mode wrote, shaped as the grid; StageChainError when it
+    is missing or does not match the grid."""
+    stored = pre.manifest.view_heights_path
+    path = None if stored is None else pre.resolve(stored)
+    if path is None or not path.is_file():
+        raise StageChainError(
+            f"The view height file {'is not named' if path is None else f'{path} is missing'} in the preprocessing "
+            f"manifest {pre.manifest_path}; keeping the views from a height needs it. Re-run preprocessing.")
+    heights = np.load(path, allow_pickle=False)
+    if heights.ndim == 1 and heights.size == int(np.prod(grid_shape)):
+        return heights.reshape(grid_shape).astype(np.float32, copy=False)
+    if tuple(heights.shape) != grid_shape:
+        raise StageChainError(
+            f"View height array shape {tuple(heights.shape)} does not match the grid shape {grid_shape} recorded in "
+            f"{pre.manifest_path}; the files are from different runs. Re-run preprocessing.")
+    return heights.astype(np.float32, copy=False)
 
 
 def _search_view_kept(target: float, open_empty_total: float, mask_at, cutoff_of, open_total_of) -> float:
@@ -285,7 +306,19 @@ def thresholding(
       cutoff.  It finds the cutoff at which the removed voxels hold the
       given fraction of the building's total score mass, counting the
       voxels that carve_above removes along with them.
-    * ``view_kept`` (default for the view mode): the least carving whose
+    * ``view_from_height`` (default for the view mode): every test point at
+      or above the height (metres above the lowest test point) keeps every
+      sight line it has to the view regions.  The cut compares the view
+      height field (``view_heights.npy``) instead of the scores: a voxel is
+      kept when the highest test point whose sight line crosses it is below
+      the height.  ``carve_above`` and ``scores_compared_with_cutoff.npy``
+      read that field too; the scores are not smoothed, and the score
+      statistics and obstruction figures still read them.  A height above
+      the highest test point counts no point and carves nothing
+      (``view_height_above_points``); counted points that keep less than
+      their whole view (a kept volume on their sight lines) give
+      ``view_counted_points_lose_view``.
+    * ``view_kept``: the least carving whose
       test points keep the given share of the view an empty site leaves.
       The carve fraction is searched for it: fraction 0 first, then 1,
       then up to 8 halvings, stopping once the view kept is at most 0.01
@@ -296,8 +329,10 @@ def thresholding(
 
     In the view mode the diagnostics hold ``view`` for every method: the
     view kept now and at the start, per region and per height band
-    (:func:`~urbansolarcarver.view_measure.view_summary`), and
-    ``carve_fraction_found`` (None unless the method is ``view_kept``).
+    (:func:`~urbansolarcarver.view_measure.view_summary`), the view kept
+    by the counted points (``counted``, None unless the method is
+    ``view_from_height``) and ``carve_fraction_found`` (None unless the
+    method is ``view_kept``).
 
     All threshold statistics, retention counts and smoothing use occupied
     voxels only; the mask is False on empty cells.  With ``carve_above``
@@ -374,7 +409,8 @@ def thresholding(
         these are the cutoffs at which each voxel is removed
         (:func:`~urbansolarcarver.column_postprocessing.carve_above_scores`);
         otherwise the scores after score smoothing (the raw scores for the
-        violation-count modes).  A voxel is kept when it is occupied and its
+        violation-count modes, the view height field under
+        ``view_from_height``).  A voxel is kept when it is occupied and its
         value is at most the threshold.
     ``manifest.json``
         ``ThresholdingManifest`` recording a random ``run_id`` (new on every
@@ -530,15 +566,19 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         )
     no_decision = nothing_left or all_kept
 
+    effective = settings.effective_values(pre_manifest.mode, pre_manifest.voxel_size)
+    spec = ThresholdSpec.model_validate(effective["threshold"])
+    # view_from_height cuts the height field, not the scores: neither is smoothed.
+    height_rule = spec.method == "view_from_height"
     raw, _smooth_applied, _smooth_radius_m, _sigma_voxels = _apply_score_smoothing(
-        raw, kind, pre_manifest.voxel_size, settings.score_smoothing, occ=occ
+        raw, kind, pre_manifest.voxel_size, 0.0 if height_rule else settings.score_smoothing, occ=occ
     )
 
     scores = raw.astype(np.float32, copy=False)
     occ_scores = scores[occ]
     decided_scores = scores[decide]
-    effective = settings.effective_values(pre_manifest.mode, pre_manifest.voxel_size)
-    spec = ThresholdSpec.model_validate(effective["threshold"])
+    # The values the cutoff is compared with: the scores, or under view_from_height the height field.
+    cut_values = _load_view_heights(pre, grid_shape) if height_rule else scores.reshape(grid_shape)
     if kind == "violation_count" and spec.method != "cutoff":
         raise ValueError(
             f"Scores in {scores_path} are violation counts (preprocessing mode "
@@ -553,7 +593,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     # from or to carve: the mask stays empty.
     # A kept voxel never starts a carved run: its score is -inf for the column scan.
     carve_above = effective["carve_above"] and not no_decision
-    run_scores = scores.reshape(grid_shape)
+    run_scores = cut_values
     if kept_voxels.any():
         run_scores = np.where(kept_voxels, np.float32(-np.inf), run_scores)
     removal_scores = (carve_above_scores(run_scores, occ, effective["carve_above_min_consecutive"])
@@ -568,7 +608,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         and the retention reported below describe the envelope that gets exported. The slope limit turns cliffs and
         spires left by per-voxel cutoffs into ramps.
         """
-        by_cutoff = (occ if all_kept else occ & (scores <= cutoff).reshape(grid_shape)) | kept_voxels
+        by_cutoff = (occ if all_kept else occ & (cut_values <= cutoff)) | kept_voxels
         before_slope = (occ & (removal_scores <= cutoff)) | kept_voxels if carve_above else by_cutoff
         final = before_slope
         if max_slope is not None and not no_decision:
@@ -638,36 +678,54 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         report_progress(_PROGRESS_UNITS, _PROGRESS_UNITS)     # a search that ended early jumps to the end
         searching = False
         thr_val = cutoff_of(carve_fraction_found)
+    elif height_rule:
+        # A voxel is kept when its height is below the one asked for: the largest float32 below it is the cutoff of
+        # the "kept when at or below" comparison.
+        thr_val = float(np.nextafter(np.float32(spec.value), np.float32(-np.inf)))
     else:
         thr_val = _resolve_threshold(decided_scores, spec, decided_removal_scores)
 
     # The values the cutoff is applied to, for tools that show the cutoff
     # against them (the UI histogram). Saved before the slope limit, which
     # removes voxels without looking at scores.
-    compared_with_cutoff = (scores.reshape(grid_shape) if removal_scores is None
+    compared_with_cutoff = (cut_values if removal_scores is None
                             else removal_scores).astype(np.float32, copy=False)
     compared_with_cutoff_path = out_path / "scores_compared_with_cutoff.npy"
     np.save(compared_with_cutoff_path, compared_with_cutoff, allow_pickle=False)
 
+    points_top_m = pre_manifest.view_points_top_m
+    above_points = height_rule and points_top_m is not None and float(spec.value) > points_top_m
+    if above_points:
+        report_issue(
+            "view_height_above_points",
+            f"thresholding: views are to be kept from {float(spec.value):g} m up, above the highest test point "
+            f"({points_top_m:g} m above the lowest), so no test point is counted and nothing is carved.",
+        )
     masks = mask_at(thr_val)
     mask = masks.by_cutoff
-    if no_decision:
+    if no_decision or above_points:
         pass    # already reported
     elif (mask & decide).sum() == decide.sum():
-        report_issue(
-            "nothing_carved",
-            (f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} may be too high."
-             if spec.method != "view_kept" else
-             f"The view asked for is already kept without carving: "
-             f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept."),
-        )
+        if spec.method == "view_kept":
+            message = (f"The view asked for is already kept without carving: "
+                       f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept.")
+        elif height_rule:
+            message = (f"No sight line of the test points from {float(spec.value):g} m up crosses the volume, so "
+                       f"nothing is carved.")
+        else:
+            message = (f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} "
+                       f"may be too high.")
+        report_issue("nothing_carved", message)
     elif not (mask & decide).any():
-        report_issue(
-            "everything_carved",
-            (f"Thresholding produced an all-False mask (everything carved). Threshold value {thr_val:.4g} may be too low."
-             if spec.method != "view_kept" else
-             "Keeping the view asked for removes the whole volume. Every voxel is carved."),
-        )
+        if spec.method == "view_kept":
+            message = "Keeping the view asked for removes the whole volume. Every voxel is carved."
+        elif height_rule:
+            message = (f"Keeping every view from {float(spec.value):g} m up removes the whole volume. "
+                       f"Every voxel is carved.")
+        else:
+            message = (f"Thresholding produced an all-False mask (everything carved). Threshold value {thr_val:.4g} "
+                       f"may be too low.")
+        report_issue("everything_carved", message)
     carve_above_removed = int(masks.by_cutoff.sum()) - int(masks.before_slope.sum()) if carve_above else 0
     mask_before_slope, mask = masks.before_slope, masks.final
     slope_removed = int(mask_before_slope.sum()) - int(mask.sum())
@@ -679,8 +737,17 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             open_now = open_start
         else:
             open_now = view_measure.open_weight(mask, device=options.device, progress=trace_progress())
-        view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names)
+        view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names,
+                            counted_from_m=float(spec.value) if height_rule else None)
         view["carve_fraction_found"] = carve_fraction_found
+        counted_kept = None if view["counted"] is None else view["counted"]["view_kept"]
+        if counted_kept is not None and counted_kept < 1.0 - _COUNTED_VIEW_TOLERANCE:
+            report_issue(
+                "view_counted_points_lose_view",
+                f"thresholding: the test points from {float(spec.value):g} m up keep {100 * counted_kept:.1f}% of "
+                f"their view, not all of it. A kept volume on their sight lines (it is never carved) or a slope "
+                f"limit set for this criterion can cause this.",
+            )
 
     mask_path = out_path / "mask.npy"
     np.save(mask_path, mask, allow_pickle=False)
@@ -766,8 +833,9 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     write_thresholding_diagnostics(
         summary, diag_dir,
         ThresholdingPlotInputs(
-            occupied_scores=nn, threshold_value=float(thr_val),
-            method=threshold_method, score_unit=score_unit),
+            # Under view_from_height the line marks a height, so the histogram is of the heights it cut.
+            occupied_scores=cut_values[occ] if height_rule else nn, threshold_value=float(thr_val),
+            method=threshold_method, score_unit="m" if height_rule else score_unit),
         options.diagnostic_plots and not nothing_left,
     )
 
