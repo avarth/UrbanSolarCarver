@@ -1099,6 +1099,27 @@ export const messages = {
     metres: "m",
     degrees: "°",
     existingBuildingsDoNotHide: "Existing buildings do not hide views",
+    // The counted points under "Views from a height", and the share asked against the share reached under "Share of the view".
+    countedPoints: (from: string, points: string, kept: string) => `Counted points (from ${from} up): ${points} keep ${kept} of their view`,
+    countedPointsNoView: (from: string) => `No test point from ${from} up sees a region`,
+    askedAndReached: (asked: string, reached: string) => `Asked ${asked}, reached ${reached}`,
+  },
+  // The chart of the view and the volume kept along a view rule's value (ViewCurveChart).
+  viewCurve: {
+    title: "How the view and the volume change",
+    chartLabel: (against: string) => `View kept and volume kept against ${against}`,
+    againstHeight: "the height from which test points keep their view",
+    againstShare: "the share of the view asked",
+    axisHeight: "Height from which test points keep their view, m",
+    axisShare: "Share of the view asked, %",
+    viewLine: "View",
+    volumeLine: "Volume",
+    chosenAt: (value: string) => `Chosen: ${value}`,
+    beforeSlopeLimit: "Before the slope limit, which carves a little more.",
+    heightColumn: "Height, m",
+    shareColumn: "Share of the view asked",
+    viewColumn: "View kept",
+    volumeColumn: "Volume kept",
   },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>

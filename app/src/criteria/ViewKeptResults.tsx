@@ -2,9 +2,10 @@
 // before this criterion carved, a table by region when there are two or more, one bar per height band of the test points (highest
 // first, the share before carving marked on the bar), and folded the cells the regions were cut into.
 import type { ViewCellsSummary, ViewKeptSummary } from "../api_client/client";
-import { formatPercent, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
+import { formatNumber, formatPercent, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
 import { messages } from "../messages";
 import { Subheading } from "../settings_form/Subheading";
+import { ViewCurveChart } from "./ViewCurveChart";
 import "../theme/panels.css";
 
 const words = messages.viewKeptResults;
@@ -24,6 +25,26 @@ const shareText = (share: number | null) => (share === null ? words.none : forma
 const trackPercent = (share: number) => `${Number((Math.min(Math.max(share, 0), 1) * 100).toFixed(2))}%`;
 
 const degrees = (value: number) => withUnit(formattedNumber(value), words.degrees);
+
+/** What the rule counted (height rule) or the share it asked against the share it reached (share rule); nothing for an older run. */
+function RuleRow({ view }: { view: ViewKeptSummary }) {
+  const { counted, curve } = view;
+  if (counted != null) {
+    const from = withUnit(formattedNumber(counted.from_m), words.metres);
+    return (
+      <p className="view-kept-rule-row">
+        {counted.points === 0 || counted.view_kept === null
+          ? words.countedPointsNoView(from)
+          : words.countedPoints(from, groupedDigits(counted.points), formatPercent(counted.view_kept * 100))}
+      </p>
+    );
+  }
+  if (curve?.against === "view_kept") {
+    const reached = view.view_kept === null ? words.none : formatNumber(view.view_kept * 100, "%", 1);
+    return <p className="view-kept-rule-row">{words.askedAndReached(formatPercent(curve.chosen * 100), reached)}</p>;
+  }
+  return null;
+}
 
 function RegionTable({ view, colourOfRegion }: Pick<ViewKeptResultsProps, "view" | "colourOfRegion">) {
   return (
@@ -121,6 +142,8 @@ export function ViewKeptResults({ view, cells, colourOfRegion }: ViewKeptResults
           <span className="view-kept-caption">{words.pointsWithoutView}</span>
         </span>
       </div>
+      <RuleRow view={view} />
+      {view.curve != null && <ViewCurveChart curve={view.curve} />}
       {view.regions.length >= 2 && <RegionTable view={view} colourOfRegion={colourOfRegion} />}
       <HeightBands view={view} />
       {cells !== null && <CellDetails cells={cells} />}

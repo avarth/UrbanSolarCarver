@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import type { ViewCellsSummary, ViewKeptSummary } from "../api_client/client";
+import type { ViewCellsSummary, ViewCurve, ViewKeptSummary } from "../api_client/client";
 import { renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { ViewKeptResults } from "./ViewKeptResults";
 
@@ -105,6 +105,48 @@ test("without the cells of the run only the shares are shown", () => {
   const container = show(VIEW, null);
   expect(container.querySelector(".view-kept-details")).toBeNull();
   expect(container.querySelectorAll(".view-kept-band")).toHaveLength(4);
+});
+
+const HEIGHT_CURVE: ViewCurve = {
+  against: "height_m", chosen: 12, before_slope_limit: false,
+  points: [{ value: 0, view_kept: 0.2, volume_kept: 0.3 }, { value: 12, view_kept: 0.8, volume_kept: 0.9 }],
+};
+const SHARE_CURVE: ViewCurve = {
+  against: "view_kept", chosen: 0.75, before_slope_limit: false,
+  points: [{ value: 0, view_kept: 0, volume_kept: 1 }, { value: 1, view_kept: 1, volume_kept: 0.2 }],
+};
+const rowText = (container: Element) => text(container.querySelector(".view-kept-rule-row"));
+
+test("under the height rule a row counts the points from the height and the view they keep", () => {
+  const container = show({ ...VIEW, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
+  expect(rowText(container)).toBe(`Counted points (from 12${nbsp}m up): 3${thin}874 keep 100${nbsp}% of their view`);
+  expect(container.querySelector(".view-curve")).not.toBeNull();
+});
+
+test("when no counted point has a view, or none is counted, the row says no test point from the height sees a region", () => {
+  const none = `No test point from 12${nbsp}m up sees a region`;
+  expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 40, view_kept: null } }))).toBe(none);
+  rendered!.unmount();
+  expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 0, view_kept: 0.5 } }))).toBe(none);
+});
+
+test("under the share rule a row gives the share asked and the share reached to a decimal", () => {
+  const container = show({ ...VIEW, view_kept: 0.752, curve: SHARE_CURVE });
+  expect(rowText(container)).toBe(`Asked 75${nbsp}%, reached 75.2${nbsp}%`);
+});
+
+test("without counted points and without the share rule there is no such row", () => {
+  expect(show(VIEW).querySelector(".view-kept-rule-row")).toBeNull();
+  rendered!.unmount();
+  expect(show({ ...VIEW, curve: HEIGHT_CURVE }).querySelector(".view-kept-rule-row")).toBeNull();
+});
+
+test("a share rule that reached nothing says so in the row", () => {
+  expect(rowText(show({ ...VIEW, view_kept: null, curve: SHARE_CURVE }))).toBe(`Asked 75${nbsp}%, reached –`);
+});
+
+test("a summary without a curve draws no chart", () => {
+  expect(show(VIEW).querySelector(".view-curve")).toBeNull();
 });
 
 test("a view kept nobody has a view of shows a dash", () => {
