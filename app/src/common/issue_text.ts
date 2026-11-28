@@ -37,6 +37,7 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
     case "nothing_left_to_carve":
       return { text: words.nothingLeftToCarve, setting: null };
     case "threshold_value_disagrees":
+      if (message.includes("view_kept=")) return { text: words.viewKeptDisagrees, setting: "view_kept" };
       return { text: words.thresholdValueDisagrees, setting: "threshold" };
     case "carve_fraction_unused":
       return { text: words.settingUnused(labelOf("carve_fraction")), setting: null };
@@ -55,6 +56,10 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.edgeTaperExcluded, setting: "edge_taper" };
     case "test_points_blocked":
       if (n.length < 2) break;
+      // The view criterion's own wordings (preprocessing.py) name the ground and the regions, not the sky.
+      if (message.includes("before a region starts")) {
+        return { text: words.viewPointsBlocked(n[0], n[1], message.includes("Existing buildings do not hide")), setting: null };
+      }
       return { text: words.testPointsBlocked(n[0], n[1]), setting: null };
     case "test_surface_components_skipped": {
       const counts = between(message, "Test surface: ", " components");
@@ -99,6 +104,22 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.rayBatchClamped(n[1]), setting: "ray_batch_size" };
     case "mesh_cleanup_kept_largest_part":
       return { text: words.keptLargestPart, setting: null };
+    case "view_no_open_rays":
+      return { text: words.viewNoOpenRays, setting: "view_regions" };
+    case "view_kept_not_reached": {
+      const reached = between(message, "the view kept is ", "% at most");
+      if (reached === null) break;
+      return { text: words.viewKeptNotReached(reached), setting: "view_kept" };
+    }
+    case "view_below_horizon_without_ground": {
+      const name = between(message, "view region '", "' goes below");
+      if (name === null) break;
+      return { text: words.viewBelowHorizonWithoutGround(name), setting: "view_regions" };
+    }
+    case "view_cells_coarsened":
+      return { text: words.viewCellsCoarsened, setting: "voxel_size" };
+    case "view_kept_unused":
+      return { text: words.viewKeptUnused(labelOf("view_kept")), setting: "view_kept" };
     case "experimental_mode":
       return { text: words.experimentalMode, setting: null };
   }

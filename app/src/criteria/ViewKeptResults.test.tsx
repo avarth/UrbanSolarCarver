@@ -53,6 +53,12 @@ test("draws one bar per height band, highest first", () => {
   expect(rows[0].querySelector(".view-kept-bar")!.getAttribute("aria-label")).toBe(`18 to 24${nbsp}m: kept 90${nbsp}%, before carving 60${nbsp}%`);
 });
 
+test("without height bands the heading is not shown", () => {
+  const container = show({ ...VIEW, by_height: [] });
+  expect(container.querySelector(".view-kept-heights")).toBeNull();
+  expect(container.textContent).not.toContain("By height of the test points");
+});
+
 test("a band nobody sees from shows a dash and no bar", () => {
   const container = show({ ...VIEW, by_height: [{ ...VIEW.by_height[0], view_kept: null, view_kept_start: null }, VIEW.by_height[3]] });
   const rows = [...container.querySelectorAll(".view-kept-band")];

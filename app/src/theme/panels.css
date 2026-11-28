@@ -985,7 +985,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .view-kept-swatch-none { background: var(--colour-muted); opacity: 0.5; }
 .view-kept-bands { margin: 0; padding: 0; list-style: none; }
 .view-kept-band { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); margin: calc(var(--space-unit) * 1.5) 0; font-size: var(--text-secondary); }
-.view-kept-band-label { flex: none; width: 5.5em; color: var(--colour-muted); }
+.view-kept-band-label { flex: none; min-width: 7.5em; white-space: nowrap; color: var(--colour-muted); }
 .view-kept-band-figure { flex: none; width: 3.5em; text-align: right; }
 .view-kept-bar { position: relative; display: block; flex: 1; min-width: 0; height: 10px; background: color-mix(in srgb, var(--colour-line) 45%, transparent); border-radius: 2px; }
 .view-kept-fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--colour-accent); border-radius: 2px; }

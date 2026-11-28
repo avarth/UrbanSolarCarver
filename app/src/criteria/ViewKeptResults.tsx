@@ -57,6 +57,7 @@ function RegionTable({ view, colourOfRegion }: Pick<ViewKeptResultsProps, "view"
 }
 
 function HeightBands({ view }: { view: ViewKeptSummary }) {
+  if (view.by_height.length === 0) return null;
   const bands = [...view.by_height].sort((a, b) => b.from_m - a.from_m);
   return (
     <div className="view-kept-heights">

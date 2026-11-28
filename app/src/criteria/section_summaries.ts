@@ -81,7 +81,7 @@ export function carvingRuleSummary(form: FormState, scoreUnit = ""): string {
     return typeof viewKept === "number" ? messages.viewKeptSummary(withUnit(formattedNumber(viewKept * 100), messages.units.percent)) : messages.carvingRuleChoices.view_kept;
   }
   const carveAmount = manualCarveAmountOf(form, null);
-  return carveAmount === null ? messages.carvingRuleChoices.carve_fraction
+  return carveAmount === null ? (form.mode === "view" ? messages.carvingRuleChoicesInView : messages.carvingRuleChoices).carve_fraction
     : messages.carveAmountSummary(withUnit(formattedNumber(carveAmount * 100), messages.units.percent));
 }
 

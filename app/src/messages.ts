@@ -720,6 +720,16 @@ export const messages = {
     rayBatchClamped: (size: string) => `Rays per batch was too large and was lowered to ${size}.`,
     keptLargestPart: "Every part of the envelope mesh is smaller than the mesh cleanup keeps, so only the largest part was kept.",
     experimentalMode: "This mode is experimental and may change.",
+    viewKeptDisagrees: "The cutoff and the view kept disagree; the cutoff is used.",
+    viewPointsBlocked: (blocked: string, total: string, buildingsDoNotHide: boolean) =>
+      `${blocked} of ${total} test points keep no view: they lie ${buildingsDoNotHide ? "" : "inside the context, "}below the terrain or at a region\u2019s level, or every region they face is hidden${buildingsDoNotHide ? " by the terrain" : ""} or starts beyond the land before it. ${buildingsDoNotHide ? "Existing buildings do not hide views in this criterion. " : ""}Check the test surfaces there and the regions\u2019 \u201cstarts at\u201d and level.`,
+    viewNoOpenRays: "No test point sees any region, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the regions and the test surfaces.",
+    viewKeptNotReached: (reached: string) =>
+      `The view kept asked for cannot be reached: carving keeps at most ${reached}% of the view, and the result is the most it carves. Ask for less.`,
+    viewBelowHorizonWithoutGround: (regionName: string) =>
+      `Region ${regionName} reaches below the horizon, and the run has no terrain and the region has no \u201cstarts at\u201d distance. Add terrain or give the region a \u201cstarts at\u201d distance.`,
+    viewCellsCoarsened: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
+    viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not View kept.`,
   },
   warningCount: (count: number) => `${count} ${count === 1 ? "warning" : "warnings"}`,
   summaryWithWarnings: (summary: string, warningsText: string) => `${summary}, ${warningsText}`,
