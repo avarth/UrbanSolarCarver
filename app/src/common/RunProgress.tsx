@@ -62,8 +62,8 @@ function StageList({ state, onCancel, criterionNameOf, studyNameOf }: StageListP
           // A stage that counts its parts draws a bar: the ray tracing (its batches, also said) and the massing (its steps compared)
           const counted = progress.state === "running" && progress.total > 1;
           const stage = stageOfKey(key);
-          // The carving stage reports its progress in thousandths, so it is said as a share, not as batches: the search for the cutoff, or
-          // for a view criterion two traces of the sight lines (the first half and the second half of the thousandths).
+          // The carving stage reports its progress in thousandths, so it is said as a share, not as batches: for a view criterion two traces
+          // of the sight lines (the first half and the second half of the thousandths).
           const isShare = counted && stage === "thresholding";
           const isRayTracing = counted && stage !== "massing" && !isShare;
           return (

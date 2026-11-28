@@ -265,6 +265,10 @@ function ThresholdControl({ view, form, storedNumber: stored, highestScore, topH
   // A height has no top of its own: its slider ends at the highest test point, which the analysis reports, and without it is a number field.
   const highest = isCutoff ? Math.max(highestScore ?? 0, stored) : isHeight ? (topHeight ?? 0) : 100;
   const hasSlider = !isHeight || topHeight !== null;
+  // A height's slider steps by 1 m and its last stop is the highest test point itself, which is rarely a whole number of metres: the
+  // slider runs to the next whole metre and that stop stands for the top.
+  const sliderEnd = isHeight ? Math.ceil(highest / HEIGHT_STEP) * HEIGHT_STEP : highest;
+  const sliderValue = isHeight && shownNumber >= highest ? sliderEnd : Math.min(shownNumber, highest);
   const change = (value: number) => (autoUpdate ? setHeldNumber(value) : onChangeValue(value));
   const commit = () => {
     if (heldNumber === null) return;
@@ -286,9 +290,9 @@ function ThresholdControl({ view, form, storedNumber: stored, highestScore, topH
       </div>
       <div className="setting-control">
         {hasSlider && (
-          <input type="range" className="setting-range" min={lowest} max={highest} step={isCutoff ? cutoffStep(highest) : isHeight ? HEIGHT_STEP : 1}
-                 value={Math.min(shownNumber, highest)} aria-labelledby={labelId} aria-describedby={describedBy} disabled={disabled}
-                 onChange={(event) => change(Number(event.target.value))} onPointerUp={commit}
+          <input type="range" className="setting-range" min={lowest} max={sliderEnd} step={isCutoff ? cutoffStep(highest) : isHeight ? HEIGHT_STEP : 1}
+                 value={sliderValue} aria-labelledby={labelId} aria-describedby={describedBy} disabled={disabled}
+                 onChange={(event) => change(Math.min(Number(event.target.value), highest))} onPointerUp={commit}
                  onKeyUp={(event) => { if (SLIDER_KEYS.has(event.key)) commit(); }} />
         )}
         <span className="threshold-number" onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }}>

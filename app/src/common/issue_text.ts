@@ -135,6 +135,8 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.viewKeptUnused(labelOf("view_kept")), setting: "view_kept" };
     case "view_from_height_unused":
       return { text: words.viewFromHeightUnused(labelOf("view_from_height_m")), setting: "view_from_height_m" };
+    case "score_smoothing_unused":
+      return { text: words.scoreSmoothingUnused(labelOf("score_smoothing")), setting: "score_smoothing" };
     case "view_height_above_points": {
       const height = between(message, "kept from ", " m up"), top = between(message, "highest test point (", " m above");
       if (height === null || top === null) break;

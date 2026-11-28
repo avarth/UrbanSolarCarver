@@ -6,7 +6,8 @@ import type { ViewportTheme } from "../viewer/scene";
 import "./overlays.css";
 
 export interface LegendContent {
-  keptVoxels?: { title: string; mode?: string; heights?: boolean; cutoff: number; unit?: string; thinningStep: number };
+  /** *plain*: the kept voxels are drawn in one colour (keptVoxelColouring has no range), so the legend names them and draws no ramp. */
+  keptVoxels?: { title: string; mode?: string; heights?: boolean; plain?: boolean; cutoff: number; unit?: string; thinningStep: number };
   skyDome?: { title: string; lowestWeight: number; highestWeight: number };
   sunPath?: string;                               // sunPathLegend(sunPath)
   carvedByCriterion?: { criteria: { name: string; colour: string }[]; thinningStep: number };     // one swatch and name per criterion that was on
@@ -52,7 +53,7 @@ export function Legend({ content, theme }: LegendProps) {
     <div className="viewer-overlay viewer-legend" data-viewport-theme={theme} role="group" aria-label={messages.legend}>
       {keptVoxels && (
         <section>
-          {keptVoxels.mode === "tilted_plane" || (keptVoxels.mode === "time-based" && keptVoxels.cutoff === 0) ? (
+          {keptVoxels.plain || keptVoxels.mode === "tilted_plane" || (keptVoxels.mode === "time-based" && keptVoxels.cutoff === 0) ? (
             <>
               <h3>{messages.keptVoxelsPlain}</h3>
               {keptVoxels.mode === "time-based" && <p className="viewer-muted">{messages.keptVoxelsCastNoShade}</p>}

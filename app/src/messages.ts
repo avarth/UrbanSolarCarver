@@ -691,8 +691,9 @@ export const messages = {
     viewKeptEverythingCarved: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.",
     viewHeightEverythingCarved: (height: string) =>
       `Every voxel was carved: keeping every view from ${height} m up takes the whole volume. A greater height counts fewer test points and keeps more.`,
+    // At 0 m every test point is counted already: there is no lower height to suggest.
     viewHeightNothingCarved: (height: string) =>
-      `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up. Lower the height to count more test points.`,
+      `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up.${Number(height) > 0 ? " Lower the height to count more test points." : ""}`,
     viewKeptNothingCarved: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
     thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",
@@ -740,6 +741,8 @@ export const messages = {
     viewCellsCoarsened: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Views from a height.`,
+    scoreSmoothingUnused: (label: string) =>
+      `${label} is not used: Views from a height follows the sight lines exactly, so nothing is smoothed. Set it to 0, or choose Share of the view.`,
     viewHeightAbovePoints: (height: string, top: string) =>
       `Views are to be kept from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and nothing was carved. Lower the height.`,
     viewCountedPointsLoseView: (height: string, kept: string) =>

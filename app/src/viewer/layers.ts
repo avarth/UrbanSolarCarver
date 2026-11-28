@@ -8,7 +8,7 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import type { SkyDome } from "../api_client/client";
 import { messages } from "../messages";
 import { noBuildTolerance, OPEN_COLUMN, shareOfOpen, type StudyView } from "./study_values";
-import { cividis, colourToken, storeyColour, sunRamp, type ViewportTheme } from "./colour_scales";
+import { cividis, colourToken, keptScoreRange, storeyColour, sunRamp, type ViewportTheme } from "./colour_scales";
 import { studyPaletteColour, type StudyPalette } from "./study_palettes";
 import type { CarvedVoxels } from "./carved_by_criterion_decoder";
 import { layerHooks } from "./layer_hooks";
@@ -301,11 +301,32 @@ function seeThroughModules(geometry: THREE.BufferGeometry, colour: () => string,
 
 export interface VoxelSet {
   centres: Float32Array;      // x, y, z per voxel, local coordinates
-  scores: Float32Array;
+  scores: Float32Array;       // the value each voxel is coloured by (keptVoxelColouring)
 }
 
-/** The score points split by the mask into kept and carved voxels; without a mask (no carving yet) all are drawn as kept. */
-export function splitScorePoints(points: ScorePoints, centres: Float32Array): { kept: VoxelSet; carved: VoxelSet } {
+/** What the kept voxels are coloured by: a value per score point, and the range of the ramp or null for one colour, the ramp's low end. */
+export interface KeptVoxelColouring {
+  values: Float32Array;
+  range: [number, number] | null;
+}
+
+/**
+ * Under the rule Views from a height (*heightM*, the height asked for): the values compared with the cutoff, the height of the highest test
+ * point each voxel blocks, over 0 to the height; a voxel that blocks none (-1, or minus infinity in a kept volume) takes the low end. One
+ * colour (no range) when the height is 0 or no kept voxel blocks a test point. Otherwise (*heightM* null): the raw scores over 0 to the cutoff.
+ */
+export function keptVoxelColouring(points: ScorePoints, cutoff: number, heightM: number | null): KeptVoxelColouring {
+  if (heightM === null) return { values: points.scores, range: keptScoreRange(cutoff) };
+  const compared = points.comparedScores;
+  const keptBlocksAPoint = compared !== null && compared.some((value, point) => (points.kept === null || points.kept[point] === 1) && value >= 0);
+  return { values: compared ?? points.scores, range: heightM > 0 && keptBlocksAPoint ? [0, heightM] : null };
+}
+
+/**
+ * The score points split by the mask into kept and carved voxels; without a mask (no carving yet) all are drawn as kept. Each voxel carries
+ * its value of *values* (the raw scores unless given).
+ */
+export function splitScorePoints(points: ScorePoints, centres: Float32Array, values: Float32Array = points.scores): { kept: VoxelSet; carved: VoxelSet } {
   const keptFlags = points.kept;
   const keptCount = keptFlags ? keptFlags.reduce((count, flag) => count + (flag ? 1 : 0), 0) : points.scores.length;
   const kept = { centres: new Float32Array(keptCount * 3), scores: new Float32Array(keptCount) };
@@ -314,7 +335,7 @@ export function splitScorePoints(points: ScorePoints, centres: Float32Array): { 
   for (let point = 0; point < points.scores.length; point++) {
     const target = !keptFlags || keptFlags[point] ? kept : carved;
     const index = target === kept ? keptIndex++ : carvedIndex++;
-    target.scores[index] = points.scores[point];
+    target.scores[index] = values[point];
     target.centres.set(centres.subarray(point * 3, point * 3 + 3), index * 3);
   }
   return { kept, carved };
@@ -455,15 +476,16 @@ const CIVIDIS_COLOURS = Array.from({ length: 256 }, (_, index) => new THREE.Colo
 export interface KeptVoxelsDrawing {
   voxels: VoxelSet;
   voxelSize: number;
-  colourRange: [number, number];      // keptScoreRange(cutoff): 0 to the cutoff
+  colourRange: [number, number] | null;      // keptVoxelColouring's range; null: every voxel in the ramp's low colour
   voxelCount: number;                 // of the whole grid, before thinning
 }
 
-/** The kept voxels coloured by raw score with cividis over the colour range. */
-export function keptVoxelsLayer({ voxels, voxelSize, colourRange: [low, high], voxelCount }: KeptVoxelsDrawing): THREE.Object3D {
+/** The kept voxels coloured by their values with cividis over the colour range, or all in its low colour without one. */
+export function keptVoxelsLayer({ voxels, voxelSize, colourRange, voxelCount }: KeptVoxelsDrawing): THREE.Object3D {
+  const [low, high] = colourRange ?? [0, 0];
   const span = high > low ? high - low : 1;
-  const colours = Array.from(voxels.scores, (score) =>
-    CIVIDIS_COLOURS[Math.min(255, Math.max(0, Math.floor(((score - low) / span) * 256)))]);
+  const colours = Array.from(voxels.scores, (score) => (colourRange === null ? CIVIDIS_COLOURS[0]
+    : CIVIDIS_COLOURS[Math.min(255, Math.max(0, Math.floor(((score - low) / span) * 256)))]));
   const layer = voxelObject(voxels.centres, voxelSize, colours, "#ffffff", 1);
   layerHooks(layer).summary = messages.voxelCount(voxelCount);
   return layer;

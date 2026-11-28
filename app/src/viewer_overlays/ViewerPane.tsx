@@ -18,11 +18,11 @@ import type { RunSummary, SkippedSurfaces, SkyDome } from "../api_client/client"
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import { carvedVoxelsByCriterion, type CarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
-import { colourToken, keptScoreRange } from "../viewer/colour_scales";
+import { colourToken } from "../viewer/colour_scales";
 import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
 import {
-  buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelsLayer, maxVolumeLayer,
+  buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer,
   skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, volumeOutline, type InspectLayerFile, type MaxVolumeAppearance,
   type VolumeOutline,
 } from "../viewer/layers";
@@ -335,15 +335,21 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     return scene && sunPath && hemisphere && sunPathLayer(sunPathObjects(sunPath.path, hemisphere, northTurnDegrees), hemisphere);
   }, [scene, sunPath, hemisphere, northDegrees]);
 
+  // Under the rule Views from a height the kept voxels are coloured by heights of test points, in metres, up to the height asked for (the
+  // run's view block carries a curve against the height, or the counted points, only under that rule).
+  const heights = carving?.view?.curve?.against === "height_m" || carving?.view?.counted != null;
+  const heightAsked = carving !== null && heights ? (carving.view?.counted?.from_m ?? carving.threshold_value) : null;
+  const keptColouring = useMemo(() => (scorePoints === null || carving === null ? null : keptVoxelColouring(scorePoints, carving.threshold_value, heightAsked)),
+                                    [scorePoints, carving, heightAsked]);
   // The voxels need the mask and the cutoff of a carving: score points without them (the carving did not run) are not drawn.
   const voxels = useMemo(() => {
-    if (scorePoints === null || scorePoints.kept === null || carving === null) return null;
-    return splitScorePoints(scorePoints, voxelCentres(scorePoints.header, scorePoints.indices, origin));
-  }, [scorePoints, carving, origin]);
+    if (scorePoints === null || scorePoints.kept === null || carving === null || keptColouring === null) return null;
+    return splitScorePoints(scorePoints, voxelCentres(scorePoints.header, scorePoints.indices, origin), keptColouring.values);
+  }, [scorePoints, carving, origin, keptColouring]);
   const outline = useMemo(() => (maxVolume ? volumeOutline(maxVolume) : EMPTY_OUTLINE), [maxVolume]);
-  const keptVoxelsObject = useMemo(() => scene && voxels && carving && scorePoints && keptVoxelsLayer({
-    voxels: voxels.kept, voxelSize: scorePoints.header.voxel_size, colourRange: keptScoreRange(carving.threshold_value), voxelCount: carving.voxels_kept,
-  }), [scene, voxels, carving, scorePoints]);
+  const keptVoxelsObject = useMemo(() => scene && voxels && carving && scorePoints && keptColouring && keptVoxelsLayer({
+    voxels: voxels.kept, voxelSize: scorePoints.header.voxel_size, colourRange: keptColouring.range, voxelCount: carving.voxels_kept,
+  }), [scene, voxels, carving, scorePoints, keptColouring]);
   const carvedVoxelsObject = useMemo(() => scene && voxels && carving && scorePoints && carvedVoxelsLayer({
     voxels: voxels.carved, voxelSize: scorePoints.header.voxel_size, voxelCount: carving.voxels_removed, outline, keptTopAt: keptColumnTops(scorePoints, origin),
   }), [scene, voxels, carving, scorePoints, outline, origin]);
@@ -491,14 +497,11 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     onTestSurfacesShownChange?.([id], visible);
   };
   const shown = (name: LayerName) => present.includes(name) && isVisible(name);
-  // Under the rule Views from a height the values the voxels are coloured by are heights of test points, in metres (the run's view
-  // block carries a curve against the height, or the counted points, only under that rule).
-  const heights = carving?.view?.curve?.against === "height_m" || carving?.view?.counted != null;
   const legend: LegendContent = {
     sunPath: shown("sun_path") && sunPath ? sunPathLegend(sunPath.path) : undefined,
     keptVoxels: shown("kept_voxels") && scorePoints && carving
       ? { title: heights ? messages.keptVoxelsHeightTitle : messages.scoreOfModeWithUnit(scorePoints.header.mode, scorePoints.header.score_unit),
-          mode: scorePoints.header.mode, heights, cutoff: carving.threshold_value,
+          mode: scorePoints.header.mode, heights, cutoff: heightAsked ?? carving.threshold_value, plain: keptColouring?.range === null,
           unit: heights ? "m" : scorePoints.header.score_unit || undefined, thinningStep: scorePoints.header.thinning_step }
       : undefined,
     skyDome: shown("sky_dome") && skyDome

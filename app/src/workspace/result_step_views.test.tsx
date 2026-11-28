@@ -841,6 +841,21 @@ test("the height's slider runs from 0 to the highest test point of the analysis 
   expect(controlNumber(rendered.container).value).toBe("12");
 });
 
+test("the height's slider reaches a top that is not a whole number of metres: its last stop is the top itself", () => {
+  const onChange = vi.fn();
+  const props = viewCarvingProps({ view_from_height_m: 12 }, { viewCells: { ...VIEW_CELLS, points_top_m: 37.4 }, autoUpdate: false, onChange });
+  rendered = renderForTest(<CarvingStep {...props} />);
+  const slider = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
+  expect([slider.max, slider.step]).toEqual(["38", "1"]);
+  type(slider, "38");
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ view_from_height_m: 37.4 }));
+  type(slider, "37");
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ view_from_height_m: 37 }));
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 37.4 }, { viewCells: { ...VIEW_CELLS, points_top_m: 37.4 } })} />);
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!.value).toBe("38");   // at the top
+});
+
 const VIEW_KEPT = {
   view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10,
   regions: [{ name: "Sea", view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10 }],

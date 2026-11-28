@@ -97,6 +97,13 @@ test("the view warnings read in plain words and point to their setting", () => {
     text: "Nothing was carved: no voxel stands on a sight line of the test points from 6 m up. Lower the height to count more test points.",
     setting: "view_from_height_m",
   });
+  // At 0 m every point is counted: there is no lower height to suggest.
+  expect(of("nothing_carved", "No voxel stands on a sight line of the test points from 0 m up, so nothing is carved.").text)
+    .toBe("Nothing was carved: no voxel stands on a sight line of the test points from 0 m up.");
+  expect(of("score_smoothing_unused", "score_smoothing=1.5 is unused: mode 'view' thresholds with 'view_from_height 0.0', which cuts heights, not scores.")).toEqual({
+    text: "score_smoothing is not used: Views from a height follows the sight lines exactly, so nothing is smoothed. Set it to 0, or choose Share of the view.",
+    setting: "score_smoothing",
+  });
   // another rule keeps the cutoff text
   expect(of("everything_carved", "Thresholding produced an all-False mask (everything carved). Threshold value 0.12 may be too low.").text)
     .toBe("Every voxel was carved: the cutoff is probably too low.");

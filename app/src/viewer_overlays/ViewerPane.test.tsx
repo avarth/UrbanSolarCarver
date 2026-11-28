@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
 import type { SkyDome } from "../api_client/client";
 import { decodeCarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
+import { cividis } from "../viewer/colour_scales";
 import { packCarvedByCriterion } from "../viewer/packed_results_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
@@ -61,11 +62,11 @@ const DAYLIGHT_SCORE_POINTS: ScorePoints = {
   indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: null, comparedScores: null,
 };
 
-/** A view criterion's carving: kept voxels coloured by what the run saved as the compared value. */
+/** A view criterion's carving: one kept voxel with a view score of 0.5 m² that blocks a test point 5 m up (its compared value). */
 const VIEW_SCORE_POINTS: ScorePoints = {
   header: { ...DAYLIGHT_SCORE_POINTS.header, mode: "view", scores_kind: "violation_count", weight_unit: "", score_unit: "m²", score_max: 12,
             compared_score_max: 12, has_mask: true, has_compared_scores: true },
-  indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: Uint8Array.from([1]), comparedScores: Float32Array.from([-1]),
+  indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: Uint8Array.from([1]), comparedScores: Float32Array.from([5]),
 };
 const VIEW_CARVING = {
   threshold_value: 12, voxels_occupied: 1, voxels_kept: 1, voxels_removed: 0, retention_pct: 100, obstruction_fraction_carved: null,
@@ -73,25 +74,59 @@ const VIEW_CARVING = {
 };
 const VIEW_SUMMARY = { view_kept: 1, view_kept_start: 1, points_with_view: 1, points_without_view_left: 0, regions: [], by_height: [] };
 
-function viewCarvingLegend(view: object) {
+function viewCarvingLegend(view: object, scorePoints: ScorePoints = VIEW_SCORE_POINTS, thresholdValue = 12) {
   const props: ViewerPaneProps = { ...viewWithSkyDome("view"), shownByDefault: ["kept_voxels"], results: {
-    ...NO_VIEWER_RESULTS, scorePoints: VIEW_SCORE_POINTS, carving: { ...VIEW_CARVING, view: { ...VIEW_SUMMARY, ...view } } } };
+    ...NO_VIEWER_RESULTS, scorePoints, carving: { ...VIEW_CARVING, threshold_value: thresholdValue, view: { ...VIEW_SUMMARY, ...view } } } };
   rendered = renderForTest(<ViewerPane {...props} />);
   return rendered.container.querySelector(".viewer-legend")!.textContent!;
 }
 
-test("under Views from a height the kept voxels legend speaks of the highest test point each voxel blocks, in metres", () => {
-  const text = viewCarvingLegend({ counted: { from_m: 12, points: 3, view_kept: 1 }, curve: { against: "height_m", chosen: 12, before_slope_limit: false, points: [] } });
+const heightRule = (fromM: number) => ({ counted: { from_m: fromM, points: 3, view_kept: 1 },
+                                         curve: { against: "height_m", chosen: fromM, before_slope_limit: false, points: [] } });
+
+/** The colour of the one kept voxel the pane drew. */
+function keptVoxelColour(): string {
+  const colour = new THREE.Color();
+  (FakeViewerScene.latest!.layers.get("kept_voxels") as THREE.InstancedMesh).getColorAt(0, colour);
+  return colour.getHexString();
+}
+/** The colour of a value over 0 to *high*, binned as the kept voxels layer bins it. */
+const rampColour = (value: number, high: number) => new THREE.Color(cividis((Math.floor((value / high) * 256) + 0.5) / 256)).getHexString();
+
+test("under Views from a height the kept voxels are coloured by the highest test point they block, over 0 to the height, and the legend says so", () => {
+  const text = viewCarvingLegend(heightRule(12));
   expect(text).toContain("Highest test point each voxel blocks, m");
-  expect(text).toContain("Kept voxels. Carved voxels block a test point at 12 m or higher.");
-  expect(text).not.toContain("m²");
-  expect(text).not.toContain("-1");
+  expect(text).toContain("Kept voxels. Carved voxels block a test point at 12\u00a0m or higher.");
+  expect(text).not.toContain("m\u00b2");
+  expect(rendered!.container.querySelector(".viewer-legend-ramp-ends")!.textContent).toBe("012");
+  expect(keptVoxelColour()).toBe(rampColour(5, 12));                     // the height 5 m, not the score 0.5 m²
 });
 
-test("under Share of the view the kept voxels legend keeps the view score in square metres", () => {
+test("under Views from a height at 0 m, or with no kept voxel on a sight line, the kept voxels are one colour and the legend has no ramp", () => {
+  const lowColour = new THREE.Color(cividis(0)).getHexString();
+  // At 0 m the kept voxels block no test point: the comparison keeps only values below 0
+  const atZero = viewCarvingLegend(heightRule(0), { ...VIEW_SCORE_POINTS, comparedScores: Float32Array.from([-1]) }, 0);
+  expect(atZero).toContain("Kept voxels");
+  expect(atZero).not.toContain("Highest test point");
+  expect(rendered!.container.querySelector(".viewer-legend-ramp")).toBeNull();
+  expect(keptVoxelColour()).toBe(lowColour);
+  rendered!.unmount();
+  // From 12 m, a kept voxel that blocks no test point (-1), or one of a kept volume (minus infinity)
+  for (const compared of [-1, -Infinity]) {
+    const text = viewCarvingLegend(heightRule(12), { ...VIEW_SCORE_POINTS, comparedScores: Float32Array.from([compared]) });
+    expect(text).not.toContain("Highest test point");
+    expect(rendered!.container.querySelector(".viewer-legend-ramp")).toBeNull();
+    expect(keptVoxelColour()).toBe(lowColour);
+    rendered!.unmount();
+  }
+  rendered = null;
+});
+
+test("under Share of the view the kept voxels keep the view score in square metres, over 0 to the cutoff", () => {
   const text = viewCarvingLegend({ curve: { against: "view_kept", chosen: 0.75, before_slope_limit: false, points: [] } });
-  expect(text).toContain("View each voxel hides, m²");
-  expect(text).toContain("Carved voxels score above 12 m².");
+  expect(text).toContain("View each voxel hides, m\u00b2");
+  expect(text).toContain("Carved voxels score above 12\u00a0m\u00b2.");
+  expect(keptVoxelColour()).toBe(rampColour(0.5, 12));                   // the score, not the compared value
 });
 
 test("the sky dome keeps the words of the mode it was analysed in after the mode changes, or says no mode when that is not known", () => {
