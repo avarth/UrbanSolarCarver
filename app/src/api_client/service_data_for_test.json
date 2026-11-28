@@ -97,14 +97,15 @@
       },
       "ThresholdSpec": {
         "additionalProperties": false,
-        "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``carve_fraction``: carve the highest-scoring voxels that together\n    hold ``value`` (0-1) of the total score mass.\n* ``headtail``: head/tail breaks (Jiang 2013); takes no value.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.\n* ``view_kept`` (view mode only): the least carving whose test points\n    keep ``value`` (above 0, at most 1) of the view an empty site leaves;\n    thresholding searches the carve fraction for it.",
+        "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``carve_fraction``: carve the highest-scoring voxels that together\n    hold ``value`` (0-1) of the total score mass.\n* ``headtail``: head/tail breaks (Jiang 2013); takes no value.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.\n* ``view_kept`` (view mode only): the least carving whose test points\n    keep ``value`` (above 0, at most 1) of the view an empty site leaves;\n    thresholding searches the carve fraction for it.\n* ``view_from_height`` (view mode only): every test point at or above\n    ``value`` (metres above the lowest test point, >= 0) keeps every\n    sight line it has to the view regions.",
         "properties": {
           "method": {
             "enum": [
               "carve_fraction",
               "headtail",
               "cutoff",
-              "view_kept"
+              "view_kept",
+              "view_from_height"
             ],
             "title": "Method",
             "type": "string"
@@ -506,7 +507,7 @@
           }
         ],
         "default": null,
-        "description": "Radius (meters) of the Gaussian blur applied to the score volume before thresholding; it is used as the Gaussian sigma and averages over occupied voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner at fine voxel sizes. None (default) = auto: 1.1 × voxel_size, recommended for most runs. 0 = disabled (no smoothing). Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; above 2× voxel_size features get noticeably rounded). The radius is clipped to 0.5-8 voxels. Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling). Violation-count modes (time-based, tilted_plane) are unaffected.",
+        "description": "Radius (meters) of the Gaussian blur applied to the score volume before thresholding; it is used as the Gaussian sigma and averages over occupied voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner at fine voxel sizes. None (default) = auto: 1.1 × voxel_size, recommended for most runs. 0 = disabled (no smoothing). Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; above 2× voxel_size features get noticeably rounded). The radius is clipped to 0.5-8 voxels. Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling). Violation-count modes (time-based, tilted_plane) are unaffected, and so is the view mode's view_from_height threshold, which cuts heights, not scores.",
         "title": "Score Smoothing"
       },
       "apply_smoothing": {
@@ -562,7 +563,7 @@
           }
         ],
         "default": null,
-        "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, view, radiative_cooling), off for time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
+        "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, view, radiative_cooling), off for time-based and tilted_plane and for the view mode's view_from_height threshold. 90: off. Lower values give gentler ramps and remove more volume.",
         "title": "Max Slope Deg"
       },
       "ground_floor_height": {
@@ -733,11 +734,11 @@
           }
         ],
         "default": null,
-        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'carve_fraction' (recommended): remove a fraction of the obstructing score mass (value from the carve_fraction parameter unless given). 'headtail': automatic split biased toward removing only the worst obstructors. Both are for weighted modes only. A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the tolerated shading in m²·h (shaded test-surface area x duration), for irradiance and benefit the kWh a voxel may block, for daylight, view and radiative_cooling the m² of fully hidden sky or view. Unset: mode default (carve_fraction for the sky-patch weighted modes, view_kept for the view mode, 0 for violation-count modes). 'view_kept' (view mode only): the least carving that keeps a share of the view, value from the view_kept parameter unless given. The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
+        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'carve_fraction' (recommended): remove a fraction of the obstructing score mass (value from the carve_fraction parameter unless given). 'headtail': automatic split biased toward removing only the worst obstructors. Both are for weighted modes only. A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the tolerated shading in m²·h (shaded test-surface area x duration), for irradiance and benefit the kWh a voxel may block, for daylight, view and radiative_cooling the m² of fully hidden sky or view. Unset: mode default (carve_fraction for the sky-patch weighted modes, view_from_height for the view mode, 0 for violation-count modes). 'view_from_height' (view mode only): every test point at or above a height keeps every sight line to the view regions, value from the view_from_height_m parameter unless given. 'view_kept' (view mode only): the least carving that keeps a share of the view, value from the view_kept parameter unless given. The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
       },
       "carve_fraction": {
         "default": 0.7,
-        "description": "How aggressively to carve (0.0-1.0): the fraction of the building's total obstruction score to remove, not the fraction of voxels removed. Because a few highly-obstructing voxels dominate the score distribution, 0.7 typically removes far fewer than 70% of voxels. 0.7 = aggressive (removes the voxels holding 70% of the obstruction score; taller, slimmer volumes). 0.3 = conservative (removes 30%; bulkier volumes, more floor area). Used by the carve_fraction threshold method when the threshold gives no value of its own, which includes the default for the sky-patch weighted modes (the view mode's default is view_kept); set explicitly where it is not used (headtail, a numeric cutoff, view_kept, time-based, tilted_plane), it gives a warning.",
+        "description": "How aggressively to carve (0.0-1.0): the fraction of the building's total obstruction score to remove, not the fraction of voxels removed. Because a few highly-obstructing voxels dominate the score distribution, 0.7 typically removes far fewer than 70% of voxels. 0.7 = aggressive (removes the voxels holding 70% of the obstruction score; taller, slimmer volumes). 0.3 = conservative (removes 30%; bulkier volumes, more floor area). Used by the carve_fraction threshold method when the threshold gives no value of its own, which includes the default for the sky-patch weighted modes (the view mode's default is view_from_height); set explicitly where it is not used (headtail, a numeric cutoff, view_kept, view_from_height, time-based, tilted_plane), it gives a warning.",
         "maximum": 1.0,
         "minimum": 0.0,
         "title": "Carve Fraction",
@@ -745,10 +746,17 @@
       },
       "view_kept": {
         "default": 0.75,
-        "description": "view mode: the share of the view to keep (above 0, at most 1), of the view the test points would have toward the view regions on an empty site. Used by the view_kept threshold method when the threshold gives no value of its own, which includes the default of the view mode: thresholding finds the least carving that keeps this share.",
+        "description": "view mode: the share of the view to keep (above 0, at most 1), of the view the test points would have toward the view regions on an empty site. Used by the view_kept threshold method when the threshold gives no value of its own: thresholding finds the least carving that keeps this share.",
         "exclusiveMinimum": 0.0,
         "maximum": 1.0,
         "title": "View Kept",
+        "type": "number"
+      },
+      "view_from_height_m": {
+        "default": 0.0,
+        "description": "view mode: the height (m above the lowest test point) from which every test point keeps every sight line it has to the view regions; the points below are not counted, and 0 counts every point. Used by the view_from_height threshold method when the threshold gives no value of its own, which includes the default of the view mode.",
+        "minimum": 0.0,
+        "title": "View From Height M",
         "type": "number"
       },
       "balance_temperature": {
@@ -1009,6 +1017,7 @@
     "threshold",
     "tilted_plane_angle_deg",
     "time_basis",
+    "view_from_height_m",
     "view_kept",
     "view_regions"
   ]

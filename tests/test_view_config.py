@@ -2,6 +2,8 @@ import pytest
 from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
 from urbansolarcarver.load_config import build_config
 from urbansolarcarver.mode_registry import MODES, canonical_mode_name
+from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
+from urbansolarcarver.stage_settings import ThresholdingSettings
 
 from _plot_scene import plot_scene
 
@@ -51,3 +53,64 @@ def test_an_explicit_view_kept_that_nothing_reads_warns(base):
 def test_a_view_kept_value_beside_another_view_kept_warns(base):
     with pytest.warns(UrbanSolarCarverWarning, match="disagree"):
         build_config({**base, "view_regions": [SEA], "threshold": {"method": "view_kept", "value": 0.6}, "view_kept": 0.4})
+
+
+def _thresholding_settings(base, **values):
+    """The thresholding settings of a view config on the plot scene with *values*."""
+    return ThresholdingSettings.from_config(build_config({**base, "view_regions": [SEA], **values}))
+
+
+def test_view_mode_defaults_to_views_from_a_height():
+    assert resolve_threshold("view", None, 0.5) == ThresholdSpec(method="view_from_height", value=0.0)
+
+
+def test_view_from_height_takes_its_value_from_the_setting():
+    spec = resolve_threshold("view", ThresholdSpec(method="view_from_height"), 0.5, 0.75, 12.0)
+    assert spec.value == 12.0
+    assert resolve_threshold("view", None, 0.5, 0.75, 6.0).value == 6.0
+    assert resolve_threshold("view", ThresholdSpec(method="view_from_height", value=3.0), 0.5, 0.75, 6.0).value == 3.0
+
+
+def test_view_kept_is_still_a_method_of_the_view_mode():
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.5, 0.9).value == 0.9
+
+
+def test_view_from_height_is_refused_in_other_modes():
+    with pytest.raises(ValueError, match="only for the view mode"):
+        resolve_threshold("daylight", ThresholdSpec(method="view_from_height", value=3.0), 0.5)
+
+
+def test_a_negative_height_is_refused():
+    with pytest.raises(ValueError):
+        ThresholdSpec(method="view_from_height", value=-1.0)
+
+
+def test_the_shorthand_names_the_height_rule(base):
+    config = build_config({**base, "view_regions": [SEA], "threshold": "view_from_height", "view_from_height_m": 4.0})
+    assert config.resolved_threshold() == ThresholdSpec(method="view_from_height", value=4.0)
+
+
+def test_no_slope_limit_and_no_smoothing_by_default_under_the_height_rule(base):
+    values = _thresholding_settings(base).effective_values("view", 1.0)
+    assert values["max_slope_deg"] is None and values["score_smoothing_m"] == 0.0
+    # A smoothing radius the user sets does not apply either: a blur of heights means nothing.
+    assert _thresholding_settings(base, score_smoothing=2.0).effective_values("view", 1.0)["score_smoothing_m"] == 0.0
+
+
+def test_a_slope_limit_the_user_sets_applies_under_the_height_rule(base):
+    assert _thresholding_settings(base, max_slope_deg=60.0).effective_values("view", 1.0)["max_slope_deg"] == 60.0
+
+
+def test_the_share_rule_keeps_the_weighted_defaults(base):
+    values = _thresholding_settings(base, threshold="view_kept").effective_values("view", 1.0)
+    assert values["max_slope_deg"] == 75.0 and values["score_smoothing_m"] == pytest.approx(1.1)
+
+
+def test_an_explicit_height_that_nothing_reads_warns(base):
+    with pytest.warns(UrbanSolarCarverWarning, match="view_from_height_m"):
+        build_config({**base, "view_regions": [SEA], "threshold": "view_kept", "view_from_height_m": 6.0})
+
+
+def test_an_explicit_view_kept_under_the_height_rule_warns(base):
+    with pytest.warns(UrbanSolarCarverWarning, match="view_kept=0.6 is unused"):
+        build_config({**base, "view_regions": [SEA], "view_kept": 0.6})

@@ -19,11 +19,13 @@ DAYLIGHT = dict(max_volume_path="volume.ply", test_surface_path="facade.ply", co
 
 
 def _view(folder, **values):
-    """Run the plot scene in mode view with the SOUTH region; return (kept voxel count, the summary's "view" dict, issues)."""
+    """Run the plot scene in mode view with the SOUTH region and, unless *values* name another, the threshold method
+    view_kept; return (kept voxel count, the summary's "view" dict, issues)."""
     from urbansolarcarver import run_pipeline
     folder = Path(folder)
     scene = plot_scene(folder)
     values.setdefault("view_regions", [SOUTH])
+    values.setdefault("threshold", "view_kept")
     result = run_pipeline(scene.config(folder / "run", "view", **values), folder / "run", produce=("thresholding",))
     summary = json.loads((result.thresholding.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
     return result.thresholding.voxels_kept, summary["view"], result.issues
@@ -63,7 +65,8 @@ def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(folder / "run"),
                 **SCENE_SETTINGS, criteria=[
                     {"mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.4},
-                    {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH], "view_kept": 0.6},
+                    {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH],
+                     "threshold": "view_kept", "view_kept": 0.6},
                 ])
     path = folder / "chain.yaml"
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -119,8 +122,8 @@ def test_view_kept_is_refused_outside_the_view_mode():
         build_config({**DAYLIGHT, "threshold": "view_kept"})
 
 
-def test_an_unset_threshold_in_the_view_mode_is_the_view_kept():
-    assert resolve_threshold("view", None, 0.7) == ThresholdSpec(method="view_kept", value=0.75)
+def test_view_kept_without_a_value_takes_the_view_kept_setting():
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.7) == ThresholdSpec(method="view_kept", value=0.75)
     assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.7, view_kept=0.4).value == 0.4
     assert resolve_threshold("view", ThresholdSpec(method="view_kept", value=0.6), 0.7, view_kept=0.4).value == 0.6
     assert resolve_threshold("daylight", None, 0.7).method == "carve_fraction"
@@ -172,7 +175,7 @@ def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
                 **SCENE_SETTINGS, criteria=[
                     {"name": "Sea view", "mode": "view", "test_surface_path": str(scene.facade),
-                     "view_regions": [SOUTH, EAST], "view_kept": 0.6},
+                     "view_regions": [SOUTH, EAST], "threshold": "view_kept", "view_kept": 0.6},
                     {"name": "Daylight", "mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.3},
                 ])
     path = tmp_path / "chain.yaml"
@@ -248,7 +251,7 @@ def test_a_view_kept_run_traces_each_mask_once_and_never_the_empty_site(tmp_path
     from urbansolarcarver.api_core.thresholding import _VIEW_KEPT_STEPS
     from urbansolarcarver.view_measure import ViewMeasure
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], view_kept=0.6)
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold="view_kept", view_kept=0.6)
     pre = preprocessing(config, tmp_path / "run" / "preprocessing")
     grids = []
     measure = ViewMeasure.open_weight
@@ -279,7 +282,7 @@ def test_a_view_kept_run_reports_one_rising_progress(tmp_path):
     events = []
     context = RunContext(on_progress=lambda stage, done, total: events.append((stage, done / total)))
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], view_kept=0.6)
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold="view_kept", view_kept=0.6)
     run_pipeline(config, tmp_path / "run", produce=("thresholding",), context=context)
     shares = [share for stage, share in events if stage == "thresholding"]
     assert len(shares) > 3 and shares[-1] == 1.0
@@ -317,7 +320,7 @@ def test_the_progress_does_not_fall_when_the_search_traces_more_than_its_steps(t
     events = []
     context = RunContext(on_progress=lambda name, done, total: events.append((name, done / total)))
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], view_kept=0.6)
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold="view_kept", view_kept=0.6)
     run_pipeline(config, tmp_path / "run", produce=("thresholding",), context=context)
     shares = [share for name, share in events if name == "thresholding"]
     assert shares[-1] == 1.0 and all(a <= b for a, b in zip(shares, shares[1:])), [(i, a, b) for i, (a, b) in enumerate(zip(shares, shares[1:])) if a > b]

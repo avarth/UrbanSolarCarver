@@ -159,6 +159,7 @@ class ThresholdingSettings(_StageSettings):
     threshold: Optional[ThresholdSpec]
     carve_fraction: float
     view_kept: float
+    view_from_height_m: float
     score_smoothing: Optional[float]
     carve_above: bool
     carve_above_min_consecutive: int
@@ -168,13 +169,16 @@ class ThresholdingSettings(_StageSettings):
 
     def effective_values(self, mode: str, voxel_size: float) -> dict:
         """What thresholding applies for *mode* and *voxel_size*: the resolved
-        threshold, the smoothing radius in meters after clipping and the
-        resolved slope limit; the kept volume only when there is one."""
+        threshold, the smoothing radius in meters after clipping (0 under
+        ``view_from_height``, which cuts heights, not scores) and the resolved
+        slope limit; the kept volume only when there is one."""
+        threshold = resolve_threshold(mode, self.threshold, self.carve_fraction, self.view_kept,
+                                      self.view_from_height_m)
         values = {
-            "threshold": resolve_threshold(mode, self.threshold, self.carve_fraction, self.view_kept).model_dump(),
-            "score_smoothing_m": applied_smoothing_radius_m(
+            "threshold": threshold.model_dump(),
+            "score_smoothing_m": 0.0 if threshold.method == "view_from_height" else applied_smoothing_radius_m(
                 MODES[mode].score_kind, voxel_size, self.score_smoothing),
-            "max_slope_deg": resolve_max_slope_deg(mode, self.max_slope_deg),
+            "max_slope_deg": resolve_max_slope_deg(mode, self.max_slope_deg, threshold.method),
             "carve_above": self.carve_above,
             "carve_above_min_consecutive": self.carve_above_min_consecutive,
         }
