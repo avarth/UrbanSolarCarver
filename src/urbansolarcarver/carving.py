@@ -98,6 +98,7 @@ class SkyPatchCarvingResult(NamedTuple):
     view_parts: "list[tuple[int, int]] | None" = None          # cell range of each part; None for the sky modes
     view_skip_bits: "list[np.ndarray | None] | None" = None   # per part, np.packbits of its sub-rays' skip mask,
                                                               # None when nothing was tested; None for the sky modes
+    view_sub_rays: "list[int] | None" = None   # per part, the number of its sub-rays; None for the sky modes
 
 
 def _resolve_batch_size(device, *, ray_batch_size: int) -> int:
@@ -766,6 +767,8 @@ def carve_with_sky_patch_rays(
         - view_parts: the cell range of each part, or None without *view_cells*.
         - view_skip_bits: per part, the packed skip mask of its sub-rays
           (None when nothing was tested), or None without *view_cells*.
+        - view_sub_rays: per part, the number of its sub-rays, or None
+          without *view_cells*.
 
     Raises
     ------
@@ -782,7 +785,9 @@ def carve_with_sky_patch_rays(
     ray_length = float(settings.ray_length)
     occupancy = _occupancy_flat(voxel_grid if skin_occupancy is None else skin_occupancy)
     scores = torch.zeros(voxel_grid.numel(), device=device)  # float32, flat X*Y*Z
-    traced_batch_size = _resolve_batch_size(device, ray_batch_size=ray_batch_size)
+    # Resolved after the first part's rays and context test exist, so the
+    # automatic size reads the GPU memory those leave free.
+    traced_batch_size = None
 
     # --- 1) Parts: the sky modes have one, the view cells as many as memory needs
     if view_cells is None:
@@ -816,7 +821,7 @@ def carve_with_sky_patch_rays(
     # Only one part's rays and skip mask are alive at a time; the single part
     # keeps them for the skin pass.
     ray_drop, per_point = None, None   # per_point: sub-ray counts and weights per test point, summed over parts
-    skip_bits, traced, kept = [], [], None
+    skip_bits, sub_ray_counts, traced, kept = [], [], [], None
     for index, part in enumerate(parts):
         if context is not None:
             context.raise_if_cancelled()
@@ -827,10 +832,13 @@ def carve_with_sky_patch_rays(
         elif drop is not None:
             sums = (drop.rays_of_point, drop.blocked_of_point, drop.weight_of_point, drop.blocked_weight_of_point)
             per_point = sums if per_point is None else tuple(a + b for a, b in zip(per_point, sums))
+        if traced_batch_size is None:
+            traced_batch_size = _resolve_batch_size(device, ray_batch_size=ray_batch_size)
         _score_rays(rays, skip, scores, grid_origin, grid_extent_m, res, ray_length, occupancy, traced_batch_size,
                     progress=progress_of(index))
         if view_cells is not None:
             skip_bits.append(None if skip is None else np.packbits((skip != 0).cpu().numpy()))
+            sub_ray_counts.append(int(rays.origins.shape[0]) * int(rays.sub_rays.count))
         if return_rays:
             traced.append(_traced_rays(rays, skip))
         patch_weights = rays.patch_weights
@@ -875,6 +883,7 @@ def carve_with_sky_patch_rays(
         ray_drop=ray_drop,
         view_parts=None if view_cells is None else [tuple(part) for part in parts],
         view_skip_bits=None if view_cells is None else skip_bits,
+        view_sub_rays=None if view_cells is None else sub_ray_counts,
     )
 
 

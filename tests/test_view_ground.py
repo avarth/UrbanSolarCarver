@@ -129,3 +129,34 @@ def test_a_region_below_the_horizon_with_a_start_does_not_warn(tmp_path):
     result = _preprocess(tmp_path, view_regions=[{"name": "Sea", "outline": [[150, -20], [210, -20], [210, 0], [150, 0]],
                                                    "starts_at_m": 50.0}])
     assert not any(issue.code == "view_below_horizon_without_ground" for issue in result.issues)
+
+
+def _terrain_sheet(folder, z):
+    """A flat terrain sheet 400 m wide at elevation *z*, facing up, as a PLY file in *folder*."""
+    import trimesh
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "terrain.ply"
+    trimesh.Trimesh([[-200, -200, z], [200, -200, z], [200, 200, z], [-200, 200, z]], [[0, 1, 2], [0, 2, 3]]).export(path)
+    return path
+
+
+@pytest.mark.slow
+def test_with_terrain_a_region_below_the_horizon_needs_no_start_and_takes_the_terrains_lowest_level(tmp_path):
+    """A terrain sheet 2 m below the foot of the plot. Sea goes below the horizon with no start, Bay with one, Hill with
+    a start and a level of its own: no warning, the terrain drops the sub-rays going down, and the levels are the
+    terrain's lowest elevation where a region gives none."""
+    import numpy as np
+    from urbansolarcarver.view_measure import ViewMeasure
+    sea = {"name": "Sea", "outline": [[150, -20], [180, -20], [180, 0], [150, 0]]}
+    bay = {"name": "Bay", "outline": [[180, -20], [210, -20], [210, 0], [180, 0]], "starts_at_m": 50.0}
+    hill = {"name": "Hill", "outline": [[210, -20], [240, -20], [240, 0], [210, 0]], "starts_at_m": 50.0, "level_m": 5.0}
+    result = _preprocess(tmp_path, terrain_path=_terrain_sheet(tmp_path, -2.0), view_regions=[sea, bay, hill])
+    assert not any(issue.code == "view_below_horizon_without_ground" for issue in result.issues)
+    context = _context_summary(tmp_path)
+    assert context["terrain_used"] and 0 < context["rays_dropped"] < context["rays_total"]
+    summary = json.loads((tmp_path / "run" / "preprocessing" / "diagnostics" / "diagnostic.json").read_text())
+    assert summary["view"]["levels"] == [None, -2.0, 5.0]
+    measure = ViewMeasure.load(tmp_path / "run" / "preprocessing" / "view_measure.npz")
+    levels = measure.cells.level_m          # in the local frame, whose 0 is the foot of the plot
+    assert np.allclose(levels[measure.cells.region_of_cell == 0], -2.0)
+    assert np.allclose(levels[measure.cells.region_of_cell == 2], 5.0)

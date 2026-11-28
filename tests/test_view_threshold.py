@@ -52,6 +52,29 @@ def _chain_issues(folder):
 
 
 @pytest.mark.slow
+def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher_and_is_reached(tmp_path):
+    """A chain on the plot scene: daylight at carve fraction 0.4, then view at view_kept 0.6. The daylight carving opens
+    part of the view, so the view criterion starts from more of it than alone, and its search still reaches 0.6."""
+    from urbansolarcarver import run_chain
+    from urbansolarcarver.chain_config import load_chain
+    _, alone, _ = _view(tmp_path / "alone", view_kept=0.6)
+    folder = tmp_path / "chain"
+    scene = plot_scene(folder)
+    data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(folder / "run"),
+                **SCENE_SETTINGS, criteria=[
+                    {"mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.4},
+                    {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH], "view_kept": 0.6},
+                ])
+    path = folder / "chain.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    result = run_chain(load_chain(str(path)), folder / "run", produce=("thresholding",))
+    last = Path(result.criteria[-1].thresholding.out_dir)
+    view = json.loads((last / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))["view"]
+    assert view["view_kept_start"] > alone["view_kept_start"]
+    assert view["view_kept"] >= 0.6 - 1e-9 and view["carve_fraction_found"] is not None
+
+
+@pytest.mark.slow
 def test_the_view_asked_for_is_reached_with_the_least_carving(tmp_path):
     kept_half, view_half, _ = _view(tmp_path / "a", view_kept=0.5)
     kept_most, view_most, _ = _view(tmp_path / "b", view_kept=0.9)
@@ -173,3 +196,35 @@ def test_headtail_and_a_cutoff_also_write_the_view_block(tmp_path, values):
     assert view["carve_fraction_found"] is None
     assert view["view_kept"] is not None and [region["name"] for region in view["regions"]] == ["South"]
     assert view["by_height"]
+
+
+@pytest.mark.slow
+def test_a_view_kept_run_traces_each_mask_once_and_never_the_empty_site(tmp_path, monkeypatch):
+    """Preprocessing stores the empty site's open weights; thresholding traces the start once, reuses it for fraction 0
+    (nothing carved there, so its mask is the occupancy) and reuses the search's trace of the final mask. Wraps
+    ``ViewMeasure.open_weight`` to see every grid traced."""
+    from urbansolarcarver import preprocessing, thresholding
+    from urbansolarcarver.api_core.thresholding import _VIEW_KEPT_STEPS
+    from urbansolarcarver.view_measure import ViewMeasure
+    scene = plot_scene(tmp_path)
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], view_kept=0.6)
+    pre = preprocessing(config, tmp_path / "run" / "preprocessing")
+    grids = []
+    measure = ViewMeasure.open_weight
+
+    def counted(self, occupancy, *args, **kwargs):
+        grids.append(np.asarray(occupancy).astype(bool))
+        return measure(self, occupancy, *args, **kwargs)
+
+    monkeypatch.setattr(ViewMeasure, "open_weight", counted)
+    result = thresholding(pre, config, tmp_path / "run" / "thresholding")
+    summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
+    assert 0.0 < summary["view"]["carve_fraction_found"] < 1.0
+    # No grid twice: not the start for fraction 0, not the final mask again, and an empty grid at most once (fraction 1
+    # may carve every voxel here; the empty site's weights come from preprocessing).
+    assert all(not np.array_equal(a, b) for i, a in enumerate(grids) for b in grids[i + 1:])
+    assert np.array_equal(grids[0], np.load(pre.out_dir / "voxel_grid.npy") != 0)      # the start first
+    assert any(np.array_equal(grid, np.load(result.mask_path)) for grid in grids)       # the final mask, by the search
+    # The start, fraction 1 and at most the halvings: before the reuse there were also the empty site, fraction 0 and the
+    # final mask again.
+    assert 3 <= len(grids) <= 2 + _VIEW_KEPT_STEPS

@@ -177,21 +177,22 @@ def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
 def _search_view_kept(target: float, open_empty_total: float, mask_at, cutoff_of, open_total_of) -> float:
     """The smallest carve fraction whose mask keeps *target* of the view an empty site leaves.
 
-    *open_empty_total* is the open weight of the empty site; *open_total_of* gives the open weight through a mask, and
-    *mask_at* and *cutoff_of* turn a carve fraction into its masks. Fraction 0 (nothing carved) is tried first, then
-    fraction 1; between them the fraction is halved up to ``_VIEW_KEPT_STEPS`` times. With no open ray on the empty
-    site the fraction is 0 (``view_no_open_rays``); when fraction 1 falls short it is 1 (``view_kept_not_reached``).
+    *open_empty_total* is the open weight of the empty site; *open_total_of(fraction, mask)* gives the open weight
+    through the final mask of a carve fraction, and *mask_at* and *cutoff_of* turn a carve fraction into its masks.
+    Fraction 0 (nothing carved) is tried first, then fraction 1; between them the fraction is halved up to
+    ``_VIEW_KEPT_STEPS`` times. With no open ray on the empty site the fraction is 0 (``view_no_open_rays``); when
+    fraction 1 falls short it is 1 (``view_kept_not_reached``).
     """
     if open_empty_total <= 0.0:
         report_issue(
             "view_no_open_rays",
             "thresholding: no test point sees any view region on an empty site, so there is no view to keep. "
-            "Nothing is carved.",
+            "Nothing is carved. A test surface facing up sees no region below the horizon.",
         )
         return 0.0
 
     def view_kept_at(fraction):
-        return open_total_of(mask_at(cutoff_of(fraction)).final) / open_empty_total
+        return open_total_of(fraction, mask_at(cutoff_of(fraction)).final) / open_empty_total
 
     if view_kept_at(0.0) >= target - _VIEW_KEPT_TOLERANCE:
         return 0.0
@@ -587,9 +588,18 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
 
     # The view mode measures the view kept for every method; view_kept also searches the carve fraction with it.
     view_measure = _load_view_measure(pre) if pre_manifest.mode == "view" else None
+    open_of_fraction = {}       # the open weights the search traced, by carve fraction
     if view_measure is not None:
-        open_empty = view_measure.open_weight(np.zeros(grid_shape, dtype=np.uint8), device=options.device)
+        # Preprocessing measured the empty site; a measure written before it did is measured here.
+        open_empty = (view_measure.open_empty if view_measure.open_empty is not None
+                      else view_measure.open_weight(np.zeros(grid_shape, dtype=np.uint8), device=options.device))
         open_start = view_measure.open_weight(occ, device=options.device)
+
+        def open_total_of(fraction, grid):
+            """The open weight through *grid*, the final mask of *fraction*: the start's when it is the occupancy."""
+            open_of_fraction[fraction] = (open_start if np.array_equal(grid, occ)
+                                          else view_measure.open_weight(grid, device=options.device))
+            return float(open_of_fraction[fraction].sum())
     carve_fraction_found = None
     if no_decision:
         thr_val = 0.0
@@ -597,8 +607,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             carve_fraction_found = 0.0
     elif spec.method == "view_kept":
         carve_fraction_found = _search_view_kept(
-            float(spec.value), float(open_empty.sum()), mask_at, cutoff_of,
-            lambda grid: float(view_measure.open_weight(grid, device=options.device).sum()))
+            float(spec.value), float(open_empty.sum()), mask_at, cutoff_of, open_total_of)
         thr_val = cutoff_of(carve_fraction_found)
     else:
         thr_val = _resolve_threshold(decided_scores, spec, decided_removal_scores)
@@ -632,7 +641,12 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     slope_removed = int(mask_before_slope.sum()) - int(mask.sum())
     view = None
     if view_measure is not None:
-        open_now = open_start if np.array_equal(mask, occ) else view_measure.open_weight(mask, device=options.device)
+        if carve_fraction_found in open_of_fraction:
+            open_now = open_of_fraction[carve_fraction_found]     # the search traced this mask
+        elif np.array_equal(mask, occ):
+            open_now = open_start
+        else:
+            open_now = view_measure.open_weight(mask, device=options.device)
         view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names)
         view["carve_fraction_found"] = carve_fraction_found
 

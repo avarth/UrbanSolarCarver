@@ -134,6 +134,13 @@ def test_tilted_plane_is_refused():
                  _settings(mode="tilted_plane", tilted_plane_angle_deg=45.0))
 
 
+def test_the_view_mode_is_refused_with_the_view_measure_named():
+    from urbansolarcarver.access_evaluation import test_point_access_evaluation as evaluate
+    view = _settings(mode="view", view_regions=[{"name": "Sea", "outline": [[150, 0], [210, 0], [210, 10], [150, 10]]}])
+    with pytest.raises(ValueError, match="ViewMeasure"):
+        evaluate(np.zeros((RES,) * 3, bool), (0, 0, 0), EXTENT, RES, np.zeros((1, 3)), np.zeros((1, 3)), view)
+
+
 # ---------------------------------------------------------------------------
 # 2D street section: a block 24 m deep and 36 m tall in 3 m voxels, a 40 m
 # street with 20 ground receivers every 2 m and an 18 m building across it.

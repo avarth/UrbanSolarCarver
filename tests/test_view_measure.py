@@ -105,6 +105,33 @@ def test_a_higher_point_holds_more_view_below_the_horizon(tmp_path):
     assert empty[z > 8].mean() > 2 * empty[z < 4].mean() > 0
 
 
+def _small_measure(sub_rays_of_part=None):
+    """A measure of one test point facing the South region, on a grid of 4 voxels per side, without a run."""
+    from urbansolarcarver.view_regions import view_cells
+    cells = view_cells([SOUTH], 0.0, 1.0)
+    return ViewMeasure(
+        cells=cells, region_names=["South"], points=np.array([[2.0, 2.0, 2.0]]), normals=np.array([[0.0, -1.0, 0.0]]),
+        point_weights=None, parts=[(0, len(cells.weights))], skip_bits=[None], ray_length=10.0, rays_per_patch=4,
+        origin=np.zeros(3), extent=4.0, resolution=4, skin_bits=np.packbits(np.zeros(64, dtype=bool)),
+        sub_rays_of_part=sub_rays_of_part)
+
+
+def test_an_occupancy_of_another_grid_is_refused():
+    measure = _small_measure()
+    with pytest.raises(ValueError, match="occupancy has 125 cells"):
+        measure.open_weight(np.zeros((5, 5, 5), dtype=np.uint8), device="cpu")
+    with pytest.raises(ValueError, match="skin_occupancy has 27 cells"):
+        measure.open_weight(np.zeros((4, 4, 4), dtype=np.uint8), np.zeros((3, 3, 3), dtype=np.uint8), device="cpu")
+
+
+def test_a_part_rebuilt_with_other_sub_rays_is_refused():
+    measure = _small_measure()
+    traced = len(measure.cells.weights) * 4               # every cell faces the point's side, 4 sub-rays each
+    assert _small_measure([traced]).open_weight(np.zeros((4, 4, 4)), device="cpu").sum() > 0
+    with pytest.raises(ValueError, match=f"has {traced} sub-rays, the carver traced {traced + 4}"):
+        _small_measure([traced + 4]).open_weight(np.zeros((4, 4, 4)), device="cpu")
+
+
 def test_other_modes_write_no_measure(tmp_path):
     from urbansolarcarver import preprocessing
     scene = plot_scene(tmp_path)
@@ -121,6 +148,21 @@ def test_the_summary_counts_by_region_and_height():
     assert summary["points_with_view"] == 3 and summary["points_without_view_left"] == 1
     assert [band["view_kept"] for band in summary["by_height"]] == [0.5, 0.5]
     assert summary["regions"][0]["name"] == "Sea"
+
+
+def test_the_top_row_of_a_facade_whose_height_is_a_multiple_of_the_band_stays_in_the_last_band():
+    """A 12 m facade with a row of points at 0, 6 and 12 m: two bands, the row at 12 m in the second."""
+    weights = np.ones((1, 3))
+    summary = view_summary(weights, weights, weights, point_z=np.array([0.0, 6.0, 12.0]), region_names=["Sea"])
+    bands = summary["by_height"]
+    assert [(band["from_m"], band["to_m"]) for band in bands] == [(0.0, 6.0), (6.0, 12.0)]
+    assert [band["points_with_view"] for band in bands] == [1, 2]
+
+
+def test_points_at_one_height_make_one_band():
+    weights = np.ones((1, 2))
+    summary = view_summary(weights, weights, weights, point_z=np.array([3.0, 3.0]), region_names=["Sea"])
+    assert [(band["from_m"], band["to_m"]) for band in summary["by_height"]] == [(0.0, 6.0)]
 
 
 def test_no_view_on_an_empty_site_gives_none():

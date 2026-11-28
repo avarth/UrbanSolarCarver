@@ -28,6 +28,9 @@ def test_a_view_config_validates_and_keeps_its_regions(base):
     ([{"name": "High", "outline": [[0, 0], [10, 0], [10, 95]]}], "altitude"),       # within -90 to 90
     ([{"name": "Bow", "outline": [[0, 0], [10, 5], [10, 0], [0, 5]]}], "cross"),    # an outline that crosses itself
     ([dict(SEA, starts_at_m=0)], "starts_at_m"),
+    ([{"name": "Far", "outline": [[0, 0], [float("inf"), 0], [10, 5]]}], "not a finite number"),   # was OverflowError
+    ([{"name": "Lost", "outline": [[0, 0], [float("nan"), 0], [10, 5]]}], "not a finite number"),
+    ([{"name": "Up", "outline": [[0, 0], [10, float("nan")], [10, 5]]}], "not a finite number"),
 ])
 def test_bad_regions_are_refused_by_name(base, regions, word):
     with pytest.raises(ConfigError, match=word):

@@ -20,7 +20,7 @@ Core Functions
 2. cell_size_deg(voxel_size, far_distance_m, rays_per_patch) → float
 3. ray_side(rays_per_patch) → int
 4. outline_crosses_itself(outline) → bool
-5. cells_of_run(settings, sample_points, grid_origin, grid_extent, frame_z, default_level) → ViewCells
+5. cells_of_run(settings, sample_points, grid_origin, grid_extent, frame_z, default_level) → RunCells
 """
 
 from __future__ import annotations
@@ -30,7 +30,12 @@ from typing import Any, Mapping, NamedTuple, Sequence
 
 import numpy as np
 
-MAX_VIEW_CELLS = 20000
+# The most sub-rays per test point a run traces: cells times the rays per cell (20,000 cells at 16 rays).
+MAX_VIEW_SUB_RAYS = 320_000
+# The guard of view_cells: the most cells a run can have, MAX_VIEW_SUB_RAYS at the fewest rays per cell (4).
+MAX_VIEW_CELLS = MAX_VIEW_SUB_RAYS // 4
+# cells_of_run enlarges the cells by this factor again while the sub-rays are still above the limit.
+_COARSEN_STEP = 1.05
 MIN_CELL_DEG = 0.1
 MAX_CELL_DEG = 1.0
 
@@ -46,6 +51,14 @@ class ViewCells(NamedTuple):
     level_m: np.ndarray          # (C,) float64, NaN where the region gives none
 
 
+class RunCells(NamedTuple):
+    """The cells of one run, the cell size they were cut at and the size the voxel rule asked for."""
+
+    cells: ViewCells
+    cell_deg: float              # the width of the cells, in degrees
+    cell_deg_wanted: float       # the width the voxel rule gives; below cell_deg when the cells were coarsened
+
+
 def ray_side(rays_per_patch: int) -> int:
     """Rays per side of the square grid of sub-rays that traces one cell."""
     return max(2, math.isqrt(rays_per_patch))
@@ -55,6 +68,11 @@ def cell_size_deg(voxel_size: float, far_distance_m: float, rays_per_patch: int)
     """Cell width in degrees: one voxel at the far distance times the rays per side, within 0.1 to 1."""
     size = math.degrees(voxel_size / far_distance_m) * ray_side(rays_per_patch)
     return min(MAX_CELL_DEG, max(MIN_CELL_DEG, size))
+
+
+def _column_width(cell_deg: float) -> float:
+    """The width in degrees of the lattice's columns for a cell size of *cell_deg*: 360 over a whole number."""
+    return 360.0 / max(1, round(360.0 / cell_deg))
 
 
 def _field(region: Any, key: str, default: Any = None) -> Any:
@@ -128,10 +146,23 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
     degrees) and optionally ``starts_at_m`` and ``level_m``. A bearing is
     turned by *north_deg* into the model frame. Each corner of an outline is
     taken within 180 degrees of the one before, so a region wider than 180
-    degrees needs corners in between. The closing edge of an outline is
-    unwrapped like the others. Raises ``ValueError`` when the cells
-    outnumber ``MAX_VIEW_CELLS`` or when a region's outline holds no cell.
+    degrees needs corners in between. The closing edge is not unwrapped: the
+    last corner connects back to the first as their unwrapped bearings stand.
+    Raises ``ValueError`` when a region's outline holds no cell, and, as a
+    guard for a *cell_deg* given directly, when the cells outnumber
+    ``MAX_VIEW_CELLS`` (:func:`cells_of_run` sizes the cells of a run so it
+    stays within the limit).
     """
+    cells = _cut(regions, north_deg, cell_deg)
+    if len(cells.weights) > MAX_VIEW_CELLS:
+        raise ValueError(
+            f"view_cells: the view regions make {len(cells.weights)} direction cells at a cell size of "
+            f"{cell_deg:g} degrees, above the limit of {MAX_VIEW_CELLS}.")
+    return cells
+
+
+def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells:
+    """The cells of :func:`view_cells`, without the guard on their count."""
     n_cols = max(1, round(360.0 / cell_deg))
     n_rows = max(1, round(180.0 / (cell_deg / 2.0)))
     col_width, row_height = 360.0 / n_cols, 180.0 / n_rows
@@ -156,10 +187,6 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
     cols = np.concatenate(col_ids) if col_ids else np.zeros(0, dtype=np.int64)
     rows = np.concatenate(row_ids) if row_ids else np.zeros(0, dtype=np.int64)
     region_of_cell = np.concatenate(region_ids) if region_ids else np.zeros(0, dtype=np.int32)
-    if len(cols) > MAX_VIEW_CELLS:
-        raise ValueError(
-            f"The view regions make {len(cols)} direction cells, above the limit of {MAX_VIEW_CELLS}; "
-            "paint smaller regions or use a larger cell size.")
 
     turn = math.radians(north_deg)
     az_low = np.radians(cols * col_width) + turn
@@ -183,20 +210,34 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
 
 
 def cells_of_run(settings: Any, sample_points: np.ndarray, grid_origin: Sequence[float], grid_extent: float,
-                 frame_z: float, default_level: float) -> ViewCells:
+                 frame_z: float, default_level: float) -> RunCells:
     """The cells of ``settings.view_regions`` for one run, in the run's local frame.
 
-    The cell size is one voxel (``settings.voxel_size``) seen from the far
-    distance, the largest distance from a sample point to a corner of the
+    The cell size wanted is one voxel (``settings.voxel_size``) seen from the
+    far distance, the largest distance from a sample point to a corner of the
     cubic voxel grid, times the rays per side (``settings.rays_per_patch``).
-    A region's level is turned from world z into the local frame by taking
-    off *frame_z*; a region without a level takes *default_level*.
+    When the cells at that size need more than ``MAX_VIEW_SUB_RAYS`` sub-rays
+    (cells times the rays per side squared), they are cut again at the wanted
+    size times the square root of the sub-rays over the limit, enlarged by
+    ``_COARSEN_STEP`` while still above it; the 1 degree upper bound does not
+    apply then. A region's level is turned from world z into the local frame
+    by taking off *frame_z*; a region without a level takes *default_level*.
+    Raises ``ValueError`` when a region's outline holds no cell.
     """
     corners = np.asarray(grid_origin, dtype=np.float64) + float(grid_extent) * np.array(
         [[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=np.float64)
     points = np.asarray(sample_points, dtype=np.float64).reshape(-1, 3)
     far = float(np.linalg.norm(points[:, None, :] - corners[None, :, :], axis=2).max())
-    size = cell_size_deg(float(settings.voxel_size), far, int(settings.rays_per_patch))
-    cells = view_cells(settings.view_regions or [], float(settings.north_deg), size)
+    wanted = cell_size_deg(float(settings.voxel_size), far, int(settings.rays_per_patch))
+    regions, north_deg = settings.view_regions or [], float(settings.north_deg)
+    per_cell = ray_side(int(settings.rays_per_patch)) ** 2
+    size = wanted
+    cells = _cut(regions, north_deg, size)
+    if len(cells.weights) * per_cell > MAX_VIEW_SUB_RAYS:
+        size = wanted * math.sqrt(len(cells.weights) * per_cell / MAX_VIEW_SUB_RAYS)
+        cells = _cut(regions, north_deg, size)
+        while len(cells.weights) * per_cell > MAX_VIEW_SUB_RAYS:
+            size *= _COARSEN_STEP
+            cells = _cut(regions, north_deg, size)
     level = np.where(np.isnan(cells.level_m), float(default_level), cells.level_m - float(frame_z))
-    return cells._replace(level_m=level)
+    return RunCells(cells._replace(level_m=level), _column_width(size), _column_width(wanted))

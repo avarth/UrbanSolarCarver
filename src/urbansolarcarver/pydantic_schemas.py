@@ -14,6 +14,7 @@ Pydantic's default and ignore unknown keys.
 from __future__ import annotations
 
 import calendar
+import math
 import os
 from typing import Annotated, Optional, Union, List, Tuple, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
@@ -296,6 +297,8 @@ class ViewRegion(BaseModel):
     def _check_outline(self) -> "ViewRegion":
         if len(self.outline) < 3:
             raise ValueError(f"view region '{self.name}': the outline needs at least three corners")
+        if not all(math.isfinite(bearing) and math.isfinite(altitude) for bearing, altitude in self.outline):
+            raise ValueError(f"view region '{self.name}': a bearing or an altitude is not a finite number")
         if any(not -90.0 <= altitude <= 90.0 for _, altitude in self.outline):
             raise ValueError(f"view region '{self.name}': an altitude must lie within -90 to 90 degrees")
         if outline_crosses_itself(self.outline):
@@ -438,14 +441,17 @@ class UserConfig(BaseModel):
     rays_per_patch: Literal[1, 4, 9, 16] = Field(
         4,
         description=(
-            "Sky-patch modes (irradiance, benefit, daylight, view, radiative_cooling): rays traced "
+            "Sky-patch modes (irradiance, benefit, daylight, radiative_cooling): rays traced "
             "per Tregenza sky patch from each test point. 1 = one ray to the patch centre. "
             "4 (default), 9 or 16 = that many rays spread over the patch, one at a random "
             "place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of "
             "the patch weight; the places are drawn from the test point and the patch, so a "
             "run repeats exactly. Patch centres are 12° apart, so far from the test surfaces "
             "one ray per patch leaves voxels between the rays unscored, which shows as bands; "
-            "more rays close the gaps. Tracing time grows about in proportion."
+            "more rays close the gaps. Tracing time grows about in proportion. "
+            "View mode: the rays traced per view cell, at least 4 (1 traces 4); the cell is "
+            "one voxel at the far side of the site times the rays per side, so more rays make "
+            "fewer, larger cells."
         ),
     )
     min_altitude:  float = Field(5.0, ge=0, le=90, description="Minimum sun altitude (°)")
@@ -580,8 +586,10 @@ class UserConfig(BaseModel):
             "for time-based the tolerated shading in m²·h (shaded test-surface area "
             "x duration), for irradiance and benefit the kWh a voxel may block, for "
             "daylight, view and radiative_cooling the m² of fully hidden sky or view. "
-            "Unset: mode default (carve_fraction for weighted modes, 0 for "
-            "violation-count modes). The field keeps what was written (None or a "
+            "Unset: mode default (carve_fraction for the sky-patch weighted modes, "
+            "view_kept for the view mode, 0 for violation-count modes). 'view_kept' "
+            "(view mode only): the least carving that keeps a share of the view, "
+            "value from the view_kept parameter unless given. The field keeps what was written (None or a "
             "ThresholdSpec); UserConfig.resolved_threshold() gives the strategy "
             "applied, which thresholding records in its manifest."
         ),
@@ -599,9 +607,10 @@ class UserConfig(BaseModel):
             "taller, slimmer volumes). "
             "0.3 = conservative (removes 30%; bulkier volumes, more floor area). "
             "Used by the carve_fraction threshold method when the threshold gives no value "
-            "of its own, which includes the default for weighted modes; set explicitly "
-            "where it is not used (headtail, a numeric cutoff, time-based, tilted_plane), "
-            "it gives a warning."
+            "of its own, which includes the default for the sky-patch weighted modes (the "
+            "view mode's default is view_kept); set explicitly where it is not used "
+            "(headtail, a numeric cutoff, view_kept, time-based, tilted_plane), it gives a "
+            "warning."
         ),
     )
     view_kept: float = Field(

@@ -250,8 +250,8 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         *blocking_mesh*, and in the view mode no region with a start) and
         for ``tilted_plane``.
     view_traces : tuple | None
-        The view mode only: the carver's ``view_parts`` and
-        ``view_skip_bits``, which the view measure needs; None otherwise.
+        The view mode only: the carver's ``view_parts``, ``view_skip_bits``
+        and ``view_sub_rays``, which the view measure needs; None otherwise.
     """
     mode = settings.mode
     spec = MODES.get(mode)
@@ -316,7 +316,8 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     raw_scores = np.asarray(carve_out.raw_voxel_scores, dtype=np.float32) * np.float32(sample_area)
     # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh).
     tested = blocking_mesh is not None or view_cells is not None
-    view_traces = None if view_cells is None else (carve_out.view_parts, carve_out.view_skip_bits)
+    view_traces = None if view_cells is None else (
+        carve_out.view_parts, carve_out.view_skip_bits, carve_out.view_sub_rays)
     return (raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None,
             view_traces)
 
@@ -525,11 +526,19 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         else:
             point_weights = sample_weights
 
-    view_cells = None
+    view_cells, run_cells = None, None
     if mode == "view":
         # The view regions' cells, sized from the run's voxels and its farthest grid corner.
         default_level = float(terrain_mesh.bounds[0][2]) if terrain_mesh is not None else 0.0
-        view_cells = cells_of_run(settings, pts, origin, extent, frame_z=float(frame[2]), default_level=default_level)
+        run_cells = cells_of_run(settings, pts, origin, extent, frame_z=float(frame[2]), default_level=default_level)
+        view_cells = run_cells.cells
+        if run_cells.cell_deg != run_cells.cell_deg_wanted:
+            report_issue(
+                "view_cells_coarsened",
+                f"preprocessing: the view regions would need direction cells {run_cells.cell_deg_wanted:.3g} degrees "
+                f"wide, more than one run traces; they are cut {run_cells.cell_deg:.3g} degrees wide instead. Sight "
+                f"lines are then farther apart than one voxel at the far side of the site, so the scores can show "
+                f"bands. A larger voxel_size or smaller regions avoid it.")
         if terrain_mesh is None:
             _warn_regions_below_the_horizon_without_ground(settings.view_regions or [])
 
@@ -557,18 +566,22 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     # The view measure stays in the local frame: thresholding traces it on this grid without a mesh.
     view_measure_path = None
     if view_cells is not None:
-        view_parts, view_skip_bits = view_traces
+        view_parts, view_skip_bits, view_sub_rays = view_traces
         view_measure_path = out_path / "view_measure.npz"
         # The mass the skin rule read: the max volume plus context and ground when the run has them.
         skin_mass = voxel_grid if solid is None else solid
         skin_mass = skin_mass.cpu().numpy() if hasattr(skin_mass, "cpu") else np.asarray(skin_mass)
-        ViewMeasure(
+        measure = ViewMeasure(
             cells=view_cells, region_names=[region.name for region in settings.view_regions],
             points=pts, normals=norms, point_weights=point_weights, parts=view_parts, skip_bits=view_skip_bits,
+            sub_rays_of_part=view_sub_rays,
             ray_length=float(settings.ray_length), rays_per_patch=int(settings.rays_per_patch),
             origin=np.asarray(origin, dtype=np.float64), extent=float(extent), resolution=int(resolution),
             skin_bits=np.packbits(skin_mass.reshape(-1) != 0),
-        ).save(view_measure_path)
+        )
+        # The view an empty site leaves depends on preprocessing only: measured once here, read by every thresholding.
+        measure.open_empty = measure.open_weight(np.zeros((int(resolution),) * 3, dtype=np.uint8), device=resolved_device)
+        measure.save(view_measure_path)
 
     # Back to world coordinates for everything persisted.
     world_origin = np.asarray(origin, dtype=np.float64) + frame
@@ -686,7 +699,13 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "regions": [region.name for region in settings.view_regions],
             "cells": int(len(view_cells.weights)),
             "cell_deg": round(float(np.degrees(view_cells.cells[0, 3] - view_cells.cells[0, 2])), 6),
+            # Per region, the level of its ground rule in model coordinates; None for a region without a start.
+            "levels": [None if region.starts_at_m is None
+                       else float(region.level_m if region.level_m is not None else default_level + frame[2])
+                       for region in settings.view_regions],
         }
+        if run_cells.cell_deg != run_cells.cell_deg_wanted:
+            summary["view"]["cell_deg_wanted"] = round(run_cells.cell_deg_wanted, 6)
     if settings.mode == "radiative_cooling" and settings.min_sky_elevation_deg > 0.0:
         summary["min_sky_elevation_deg"] = float(settings.min_sky_elevation_deg)
     if settings.mode == "benefit" and settings.simulated_weights_path:

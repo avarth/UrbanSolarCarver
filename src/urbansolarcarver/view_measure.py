@@ -8,7 +8,9 @@ the grid's local frame, the grid, and the parts the carver traced with the
 skip mask of each part's sub-rays (the sub-rays the context or the ground
 before a region starts already block). :meth:`ViewMeasure.open_weight`
 traces every sub-ray to its first occupied voxel and sums, per region and
-test point, the weight of those that reach none. :func:`view_summary` turns
+test point, the weight of those that reach none. Preprocessing stores the
+open weights of an empty site with the measure (``open_empty``), since
+they depend on nothing thresholding changes. :func:`view_summary` turns
 three such arrays (an empty site, the max volume, a carved envelope) into
 the view kept, per region and per height band.
 
@@ -52,6 +54,11 @@ class ViewMeasure:
     side. ``skin_bits`` is the ``np.packbits`` of the solid mass scoring's
     skin rule read, flat in the grid's C order: the max volume plus the
     context and the ground when the run has them, else the max volume.
+    ``sub_rays_of_part`` holds per part the number of its sub-rays, so a
+    part rebuilt on another device is checked against it; None in a file
+    written before it was stored. ``open_empty`` is the
+    (regions, points) open weight of an empty site, or None when not
+    measured yet.
     """
 
     cells: ViewCells
@@ -67,6 +74,8 @@ class ViewMeasure:
     extent: float
     resolution: int
     skin_bits: np.ndarray
+    sub_rays_of_part: "list | None" = None
+    open_empty: "np.ndarray | None" = None
 
     def skin_mass(self) -> np.ndarray:
         """The solid mass scoring's skin rule read, as an (X, Y, Z) uint8 array, 1 where solid."""
@@ -90,6 +99,10 @@ class ViewMeasure:
         )
         if self.point_weights is not None:
             arrays["point_weights"] = np.asarray(self.point_weights)
+        if self.sub_rays_of_part is not None:
+            arrays["sub_rays_of_part"] = np.array(self.sub_rays_of_part, dtype=np.int64)
+        if self.open_empty is not None:
+            arrays["open_empty"] = np.asarray(self.open_empty, dtype=np.float64)
         for index, bits in enumerate(self.skip_bits):
             if bits is not None:
                 arrays[f"skip_bits_{index}"] = np.asarray(bits, dtype=np.uint8)
@@ -116,6 +129,9 @@ class ViewMeasure:
                 extent=float(data["extent"]),
                 resolution=int(data["resolution"]),
                 skin_bits=data["skin_bits"],
+                sub_rays_of_part=([int(count) for count in data["sub_rays_of_part"]]
+                                  if "sub_rays_of_part" in data.files else None),
+                open_empty=data["open_empty"] if "open_empty" in data.files else None,
             )
 
     def open_weight(self, occupancy, skin_occupancy=None, device=None) -> np.ndarray:
@@ -133,10 +149,18 @@ class ViewMeasure:
         Raises
         ------
         ValueError
-            If a part's skip bits do not match its sub-rays.
+            If *occupancy* or *skin_occupancy* does not have ``resolution ** 3``
+            cells, or a rebuilt part does not have the sub-rays the carver
+            traced (their count or its skip bits differ).
         """
         device = resolve_compute_device(device)
         require_dda_backend(device)
+        cells = int(self.resolution) ** 3
+        for name, grid in (("occupancy", occupancy), ("skin_occupancy", skin_occupancy)):
+            if grid is not None and _cell_count(grid) != cells:
+                raise ValueError(
+                    f"view measure: {name} has {_cell_count(grid)} cells, the measure's grid has {cells} "
+                    f"({int(self.resolution)} per side)")
         occ = _flat_occupancy(occupancy, device)
         skin = _flat_occupancy(self.skin_mass() if skin_occupancy is None else skin_occupancy, device)
         num_points = len(self.points)
@@ -144,11 +168,16 @@ class ViewMeasure:
         min_corner = tuple(float(v) for v in self.origin)
         traced_batch_size = _resolve_batch_size(device, ray_batch_size=0)
 
-        for part, bits in zip(self.parts, self.skip_bits):
+        counts = self.sub_rays_of_part or [None] * len(self.parts)
+        for part, bits, count in zip(self.parts, self.skip_bits, counts):
             rays = view_cell_ray_set(device, self.points, self.normals, self.cells, part, self.rays_per_patch,
                                      self.point_weights)
             per_ray = rays.sub_rays.count
             threads = rays.origins.shape[0] * per_ray
+            if count is not None and threads != count:
+                raise ValueError(
+                    f"view measure: part {part} rebuilt on {device} has {threads} sub-rays, the carver traced "
+                    f"{count}; re-run preprocessing on this device.")
             skip = None
             if bits is not None:
                 if len(bits) != math.ceil(threads / 8):
@@ -180,6 +209,11 @@ class ViewMeasure:
         return open_weight
 
 
+def _cell_count(grid) -> int:
+    """The number of cells of an array or a tensor."""
+    return int(grid.numel()) if isinstance(grid, torch.Tensor) else int(np.asarray(grid).size)
+
+
 def _flat_occupancy(grid, device) -> torch.Tensor:
     """Flat contiguous uint8 copy of *grid* on *device*, 1 where occupied."""
     tensor = grid if isinstance(grid, torch.Tensor) else torch.from_numpy(np.asarray(grid))
@@ -209,7 +243,9 @@ def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequen
     the bands, and its region's for a region; it has no view left when it
     had one and its weight now is 0. The bands are *band_m* high, from the
     lowest test point (*point_z*) up to the highest; ``from_m`` and ``to_m``
-    are heights above the lowest point.
+    are heights above the lowest point. The last band is closed at the top: a
+    point exactly at its upper edge stays in it, so a 12 m facade gives the
+    bands 0 to 6 m and 6 to 12 m, not a third for its top row.
     """
     empty, start, now = (np.asarray(a, dtype=np.float64).reshape(len(region_names), -1)
                          for a in (open_empty, open_start, open_now))
@@ -220,9 +256,11 @@ def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequen
     bands = []
     if len(z):
         height = z - z.min()
-        band_of_point = np.floor(height / band_m).astype(np.int64)
+        # The last band is closed at the top: a point at its upper edge stays in it.
+        bands_count = max(1, math.ceil(float(height.max()) / band_m))
+        band_of_point = np.minimum(np.floor(height / band_m).astype(np.int64), bands_count - 1)
         point_totals = empty.sum(axis=0), start.sum(axis=0), now.sum(axis=0)
-        for band in range(int(band_of_point.max()) + 1):
+        for band in range(bands_count):
             mine = band_of_point == band
             bands.append({"from_m": band * float(band_m), "to_m": (band + 1) * float(band_m),
                           **_figures(*(total[mine] for total in point_totals))})

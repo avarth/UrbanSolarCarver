@@ -1,6 +1,11 @@
+import math
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
-from urbansolarcarver.view_regions import MAX_VIEW_CELLS, cell_size_deg, outline_crosses_itself, ray_side, view_cells
+from urbansolarcarver.view_regions import (
+    MAX_VIEW_CELLS, MAX_VIEW_SUB_RAYS, cell_size_deg, cells_of_run, outline_crosses_itself, ray_side, view_cells,
+)
 
 SEA = {"name": "Sea", "outline": [[190, -6], [260, -6], [260, 0], [190, 0]], "starts_at_m": 400.0}
 RIDGE = {"name": "Ridge", "outline": [[80, 0], [130, 0], [130, 6], [80, 6]]}
@@ -58,12 +63,51 @@ def test_cell_size_follows_the_voxel_and_the_distance():
     assert ray_side(1) == 2 and ray_side(16) == 4
 
 
-def test_too_many_cells_are_refused_with_the_count():
-    # Corners step by under 180 degrees, so the outline winds across the whole range of bearing.
+def test_a_cell_size_given_directly_that_makes_too_many_cells_is_refused_with_the_count(monkeypatch):
+    monkeypatch.setattr("urbansolarcarver.view_regions.MAX_VIEW_CELLS", 100)
+    with pytest.raises(ValueError, match="600 direction cells .* above the limit of 100"):
+        view_cells([RIDGE], 0.0, 1.0)                        # 50 by 12 cells
+
+
+def test_the_guard_of_view_cells_admits_every_run_at_four_rays_per_cell():
+    assert MAX_VIEW_CELLS * 4 == MAX_VIEW_SUB_RAYS
+
+
+def _run_cells(far_m, rays_per_patch, region, voxel_size=1.0):
+    """The cells of a run with one test point at the origin whose farthest grid corner is *far_m* away."""
+    settings = SimpleNamespace(voxel_size=voxel_size, rays_per_patch=rays_per_patch, view_regions=[region], north_deg=0.0)
+    return cells_of_run(settings, np.zeros((1, 3)), (0.0, 0.0, 0.0), far_m / math.sqrt(3.0), frame_z=0.0,
+                        default_level=0.0)
+
+
+SKYLINE = {"name": "Skyline", "outline": [[90, 0], [270, 0], [270, 10], [90, 10]]}      # 180 by 10 degrees
+
+
+@pytest.mark.parametrize("far_m, rays_per_patch, region, cells", [
+    (306.0, 4, SKYLINE, 25974), (306.0, 16, SKYLINE, 6507), (600.0, 4, SEA, 22692)])
+def test_regions_within_the_sub_ray_limit_keep_the_cell_size_the_voxel_rule_gives(far_m, rays_per_patch, region, cells):
+    """Cases a limit of 20,000 cells refused at 4 rays per cell: they trace about 100,000 sub-rays per test point."""
+    run = _run_cells(far_m, rays_per_patch, region)
+    assert len(run.cells.weights) == cells
+    assert run.cell_deg == run.cell_deg_wanted
+
+
+@pytest.mark.parametrize("rays_per_patch", [4, 16])
+def test_regions_above_the_sub_ray_limit_get_larger_cells(rays_per_patch):
+    """Cases a limit of 20,000 cells refused at 4 and at 16 rays per cell. The cells grow only about as much as needed:
+    measured 2026-11-28, 319,644 sub-rays at 4 rays and 293,888 at 16."""
+    run = _run_cells(1200.0, rays_per_patch, SEA)
+    sub_rays = len(run.cells.weights) * ray_side(rays_per_patch) ** 2
+    assert 0.8 * MAX_VIEW_SUB_RAYS <= sub_rays <= MAX_VIEW_SUB_RAYS
+    assert run.cell_deg > run.cell_deg_wanted
+
+
+def test_coarsened_cells_may_be_wider_than_one_degree():
     everything = {"name": "All", "outline": [[0, -80], [120, -80], [240, -80], [359.9, -80],
                                               [359.9, 80], [240, 80], [120, 80], [0, 80]]}
-    with pytest.raises(ValueError, match=str(MAX_VIEW_CELLS)):
-        view_cells([everything], 0.0, 0.1)
+    run = _run_cells(50.0, 16, everything)
+    assert run.cell_deg_wanted == 1.0 and run.cell_deg > 1.0
+    assert len(run.cells.weights) * 16 <= MAX_VIEW_SUB_RAYS
 
 
 def test_an_outline_that_holds_no_cell_centre_is_refused_by_name():

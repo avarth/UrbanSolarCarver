@@ -11,9 +11,6 @@ from _plot_scene import FACADE_HEIGHT, FACADE_NORTHING, PLOT_HALF_WIDTH, assert_
 SOUTH = {"name": "South", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}
 EAST = {"name": "East", "outline": [[95, 0], [105, 0], [105, 20], [95, 20]]}      # passes east of the plot
 NORTH = {"name": "North", "outline": [[330, 0], [390, 0], [390, 20], [330, 20]]}  # behind the facade
-# Corners step by under 180 degrees, so the outline winds across the whole range of bearing (test_view_regions.py).
-EVERYTHING = {"name": "All", "outline": [[0, -80], [120, -80], [240, -80], [359.9, -80],
-                                         [359.9, 80], [240, 80], [120, 80], [0, 80]]}
 
 
 def _carve(folder, mode, epw_path=None, north_deg=0.0, **values):
@@ -102,6 +99,17 @@ def test_one_ray_per_patch_still_traces_four_per_cell(tmp_path):
 
 
 @pytest.mark.slow
-def test_too_many_cells_stop_preprocessing_with_the_count(tmp_path):
-    with pytest.raises(ValueError, match="cells"):
-        _scores(tmp_path, view_regions=[EVERYTHING], voxel_size=0.25, grid_step=0.25)
+@pytest.mark.filterwarnings("ignore:preprocessing. the view regions would need")
+def test_regions_above_the_sub_ray_limit_run_with_larger_cells_and_say_so(tmp_path, monkeypatch):
+    """The limit is lowered to 2,000 sub-rays so the run stays small: SOUTH at 1 degree is 60 by 40 cells, 9,600
+    sub-rays at the default 4 rays per cell."""
+    from urbansolarcarver import preprocessing
+    monkeypatch.setattr("urbansolarcarver.view_regions.MAX_VIEW_SUB_RAYS", 2000)
+    scene = plot_scene(tmp_path)
+    result = preprocessing(scene.config(tmp_path / "run", "view", view_regions=[SOUTH]), tmp_path / "run" / "preprocessing")
+    [issue] = [issue for issue in result.issues if issue.code == "view_cells_coarsened"]
+    assert "voxel_size" in issue.message and "bands" in issue.message
+    view = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text())["view"]
+    assert view["cell_deg"] > view["cell_deg_wanted"]
+    assert view["cells"] * 4 <= 2000
+    assert np.load(result.volume_path).max() > 0.0
