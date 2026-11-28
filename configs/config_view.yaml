@@ -18,7 +18,7 @@ voxel_size: 1.0
 # Thresholding. The default rule: every test point at or above this height (metres above the lowest
 # test point) keeps every sight line it has to the regions. 0 counts every test point.
 threshold: view_from_height
-view_from_height_m: 12.0
+view_from_height_m: 12.0   # 0 (the default) counts every test point; above the highest test point nothing is carved
 # The alternative: carve the least that keeps this share of the view an empty site would leave
 # (above 0, at most 1).
 # threshold: view_kept
