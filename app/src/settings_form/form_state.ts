@@ -101,7 +101,18 @@ export type FormAction =
   | { type: "project_opened"; start: FormStart }
   | { type: "form_restarted"; start: FormStart };
 
-const sameValue = (first: unknown, second: unknown) => JSON.stringify(first) === JSON.stringify(second);
+/** A value with the keys of every object in sorted order, so two values that are the same data have the same text (arrays keep their order). */
+function inKeyOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inKeyOrder);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))
+      .map(([key, item]) => [key, inKeyOrder(item)]));
+  }
+  return value;
+}
+
+/** Whether two setting values are the same data: an object's keys in another order are no difference (the service returns them in its own order). */
+export const sameValue = (first: unknown, second: unknown) => JSON.stringify(inKeyOrder(first)) === JSON.stringify(inKeyOrder(second));
 
 function startingValuesOf(state: Pick<FormState, "startingValuesByMode" | "mode">): Record<string, unknown> {
   return state.startingValuesByMode[state.mode] ?? {};
@@ -227,11 +238,21 @@ const ANALYSIS_SETTINGS = Object.keys(SETTING_PRESENTATIONS).filter((name) =>
 
 type SettingsOfMode = FormState["stored"];
 
+/** The part of a setting's value the analysis reads: a region's colour is for the display only (the engine's stage comparison ignores it). */
+function analysisPartOf(name: string, value: unknown): unknown {
+  if (name !== "view_regions" || !Array.isArray(value)) return value;
+  return value.map((region) => {
+    if (region === null || typeof region !== "object") return region;
+    const { colour: _colour, ...rest } = region as Record<string, unknown>;
+    return rest;
+  });
+}
+
 /** Whether two sets of settings give the analysis the same mode and the same values (the defaults of their mode filled in). */
 function sameAnalysisSettings(state: FormState, first: SettingsOfMode, second: SettingsOfMode): boolean {
   if (first.mode !== second.mode) return false;
   const valueIn = (settings: SettingsOfMode, name: string) => shownValue({ ...state, mode: settings.mode, userValues: settings.values }, name);
-  return ANALYSIS_SETTINGS.every((name) => sameValue(valueIn(first, name), valueIn(second, name)));
+  return ANALYSIS_SETTINGS.every((name) => sameValue(analysisPartOf(name, valueIn(first, name)), analysisPartOf(name, valueIn(second, name))));
 }
 
 /**

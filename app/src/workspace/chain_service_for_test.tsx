@@ -136,7 +136,8 @@ export class ChainService extends FakeService {
       const values = body.values as Record<string, unknown> | undefined;
       const startingValues = this.modes.find((candidate) => candidate.name === values?.mode)?.starting_values ?? {};
       const settings = values === undefined ? entry.settings
-        : Object.fromEntries(Object.entries({ ...startingValues, ...values }).filter(([name]) => CRITERION_KEYS.has(name)));
+        : Object.fromEntries(Object.entries({ ...startingValues, ...values }).filter(([name]) => CRITERION_KEYS.has(name))
+          .map(([name, value]) => [name, name === "view_regions" ? (value as Record<string, unknown>[]).map(inServiceOrder) : value]));
       return replace({ ...entry, settings, name: typeof body.name === "string" ? body.name : entry.name,
                        bypassed: typeof body.bypassed === "boolean" ? body.bypassed : entry.bypassed });
     }
@@ -181,6 +182,12 @@ export class ChainService extends FakeService {
   storedFileCount(name: string): number {
     return this.storedTestSurfaces.filter((file) => file.name === name).length;
   }
+}
+
+/** A view region with its keys in the order the service returns them (the order of its model), the unset ones left out. */
+function inServiceOrder(region: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(["name", "outline", "starts_at_m", "level_m", "colour"].filter((key) => region[key] !== undefined && region[key] !== null)
+    .map((key) => [key, region[key]]));
 }
 
 /** The names of the criteria that use a stored test surface file, as the service lists them in used_by. */

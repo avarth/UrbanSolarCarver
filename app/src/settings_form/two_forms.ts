@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { ApiError, configErrorOf, type ConfigErrorReply, type CriterionEntry } from "../api_client/client";
 import { messages } from "../messages";
 import { errorOfHiddenSetting, shownConfigErrorOf } from "./engine_errors";
-import { shownValue, storedValue, type FormAction, type FormState, type SaveOutcome, type SettingsForm } from "./form_state";
+import { sameValue, shownValue, storedValue, type FormAction, type FormState, type SaveOutcome, type SettingsForm } from "./form_state";
 import { presentedSettingOf } from "./presentation";
 
 /** Settings split into the shared ones and those of a criterion (the mode among them), by the criterion keys (GET criterion-keys). */
@@ -154,7 +154,7 @@ export function sharedChangeHeldBack(shared: FormState): boolean {
   if (shared.pendingSave) return false;
   if (Object.keys(shared.fieldErrors).length > 0 || shared.stepErrors.length > 0) return true;
   const names = new Set([...Object.keys(shared.userValues), ...Object.keys(shared.stored.values)]);
-  return [...names].some((name) => JSON.stringify(shownValue(shared, name)) !== JSON.stringify(storedValue(shared, name)));
+  return [...names].some((name) => !sameValue(shownValue(shared, name), storedValue(shared, name)));
 }
 
 /**

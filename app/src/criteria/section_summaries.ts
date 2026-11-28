@@ -2,7 +2,7 @@
 // closed, and the settings to fix in each. Carving rule starts open; Test surfaces, Mode and Settings start closed (Test surfaces opens when the criterion has none).
 import { messages } from "../messages";
 import { periodFromSettings, periodInWords, type AnalysisPeriodField } from "../settings_form/analysis_period";
-import { defaultValue, shownValue, type FormState } from "../settings_form/form_state";
+import { defaultValue, sameValue, shownValue, type FormState } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, unitBesideValue } from "../settings_form/presentation";
 import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
 import { carvingRuleOf, manualCarveAmountOf, thresholdControlOf } from "./CarvingStep";
@@ -17,8 +17,6 @@ export const PANEL_SECTIONS: readonly PanelSectionId[] = ["test_surfaces", "sett
 export const DEFAULT_OPEN_SECTIONS: ReadonlySet<PanelSectionId> = new Set(["carving"]);
 
 const PLANE_ANGLE = "tilted_plane_angle_deg";
-
-const sameValue = (first: unknown, second: unknown) => JSON.stringify(first) === JSON.stringify(second);
 
 /** The section whose field shows a setting: Carving rule for a carving setting, Settings for the others. */
 export function sectionOfSetting(name: string): PanelSectionId {

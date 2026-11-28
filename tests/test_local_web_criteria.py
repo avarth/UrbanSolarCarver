@@ -39,6 +39,22 @@ def test_a_view_criterion_is_added_with_one_starting_region(tmp_path):
     load_chain(str(_config_path(store, "p")))     # the engine reads the result
 
 
+def test_a_region_sent_in_any_key_order_comes_back_in_the_order_of_its_model(tmp_path):
+    # The app compares the stored settings with what it holds, so the shape it gets back is the shape its tests must use:
+    # name, outline, starts_at_m, level_m, colour, with the unset keys left out.
+    store = ProjectStore(tmp_path / "projects")
+    store.create("p", "daylight")
+    entry = store.add_criterion("p", "view")
+    outline = [[190.0, -6.0], [260.0, -6.0], [260.0, 0.0], [190.0, 0.0]]
+    sent = [{"colour": "#3d85c6", "level_m": 12.5, "starts_at_m": 400.0, "outline": outline, "name": "Sea"},
+            {"colour": "#81b29a", "outline": outline, "name": "Bay"}]
+    updated = store.update_criterion("p", entry.id, values={"mode": "view", "view_regions": sent})
+    expected = [["name", "outline", "starts_at_m", "level_m", "colour"], ["name", "outline", "colour"]]
+    assert [list(region) for region in updated.settings["view_regions"]] == expected
+    assert [list(region) for region in store.read_settings("p", entry.id)["view_regions"]] == expected
+    assert updated.settings["view_regions"][0]["starts_at_m"] == 400.0
+
+
 def test_a_new_project_has_one_criterion_and_a_chain_config(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("p", "time-based")
