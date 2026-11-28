@@ -31,8 +31,10 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
   const n = numbersIn(message);
   switch (code) {
     case "everything_carved":
+      if (message.includes("view asked for removes")) return { text: words.viewKeptEverythingCarved, setting: "view_kept" };
       return { text: words.everythingCarved, setting: "threshold" };
     case "nothing_carved":
+      if (message.includes("view asked for is already kept")) return { text: words.viewKeptNothingCarved, setting: "view_kept" };
       return { text: words.nothingCarved, setting: "threshold" };
     case "nothing_left_to_carve":
       return { text: words.nothingLeftToCarve, setting: null };

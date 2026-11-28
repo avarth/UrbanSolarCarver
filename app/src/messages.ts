@@ -687,6 +687,8 @@ export const messages = {
   issues: {
     everythingCarved: "Every voxel was carved: the cutoff is probably too low.",
     nothingCarved: "Nothing was carved: the cutoff is probably too high.",
+    viewKeptEverythingCarved: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.",
+    viewKeptNothingCarved: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
     thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",
     settingUnused: (label: string) => `${label} is not used by this mode.`,

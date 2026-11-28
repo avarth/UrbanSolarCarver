@@ -181,3 +181,16 @@ def test_a_band_without_a_view_has_none():
     assert summary["regions"][1] == {"name": "B", "view_kept": 0.0, "view_kept_start": 1.0,
                                      "points_with_view": 1, "points_without_view_left": 1}
     assert summary["points_with_view"] == 2 and summary["points_without_view_left"] == 0
+
+
+@pytest.mark.slow
+def test_open_weight_reports_a_progress_that_never_falls(tmp_path, monkeypatch):
+    """Several parts (VIEW_RAYS_PER_PART lowered): the shares reported rise from above 0 to 1.0 without a fall."""
+    from urbansolarcarver import carving
+    monkeypatch.setattr(carving, "VIEW_RAYS_PER_PART", 169 * 7)
+    measure, occupancy = _measure_of_plot_scene(tmp_path, view_regions=[SOUTH, EAST])
+    assert len(measure.parts) > 1
+    shares = []
+    measure.open_weight(occupancy, occupancy, "cpu", progress=shares.append)
+    assert shares and shares[0] > 0.0 and shares[-1] == pytest.approx(1.0)
+    assert all(a <= b for a, b in zip(shares, shares[1:])) and len(shares) >= len(measure.parts)

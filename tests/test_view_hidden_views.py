@@ -83,6 +83,7 @@ def test_the_summary_and_the_report_say_the_option_is_on(tmp_path):
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
+@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 def test_the_report_says_nothing_of_it_when_the_option_is_off(tmp_path):
     summary, report = _summary_and_report(tmp_path)
     assert summary["view"]["protect_hidden_views"] is False and "do not hide" not in report
@@ -91,6 +92,7 @@ def test_the_report_says_nothing_of_it_when_the_option_is_off(tmp_path):
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
+@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 @pytest.mark.filterwarnings("ignore:thresholding. no test point sees")
 def test_the_view_measure_counts_the_hidden_view(tmp_path):
     """With the wall as context: by default no test point has a view on an empty site (view kept is None, the issue
@@ -114,6 +116,7 @@ def test_the_option_in_another_mode_only_warns(tmp_path):
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
+@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 def test_a_daylight_criterion_in_the_same_chain_keeps_the_context_blocking(tmp_path):
     """A chain of daylight then view with protect_hidden_views on, the wall as context: the daylight criterion's
     preprocessing reports rays dropped by the context as it does alone."""

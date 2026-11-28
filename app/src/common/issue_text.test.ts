@@ -12,6 +12,15 @@ test("a warning the app knows is said in plain words with the setting that chang
     .toMatch(/^12 of 400 test points see no sky/);
 });
 
+test("under the view kept rule the carved-nothing and carved-everything warnings point to the view kept", () => {
+  expect(issueTextOf({ code: "nothing_carved", message: "The view asked for is already kept without carving: 60.0% of the view an empty site leaves is kept. Nothing is carved." }, labelOf))
+    .toEqual({ text: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.", setting: "view_kept" });
+  expect(issueTextOf({ code: "everything_carved", message: "Keeping the view asked for removes the whole volume. Every voxel is carved." }, labelOf))
+    .toEqual({ text: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.", setting: "view_kept" });
+  expect(issueTextOf({ code: "nothing_carved", message: "Thresholding produced an all-True mask (nothing carved). Threshold value 3 may be too high." }, labelOf))
+    .toEqual({ text: "Nothing was carved: the cutoff is probably too high.", setting: "threshold" });
+});
+
 test("the settings a mode does not use are named by their labels", () => {
   expect(issueTextOf({ code: "settings_unused_by_mode", message: "mode 'tilted_plane' does not use: edge_taper, voxel_size (ignored)" }, labelOf).text)
     .toBe("This mode does not use: Lower weight near edges, Voxel size.");

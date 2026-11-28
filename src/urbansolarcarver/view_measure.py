@@ -26,7 +26,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 import numpy as np
 import torch
@@ -134,7 +134,8 @@ class ViewMeasure:
                 open_empty=data["open_empty"] if "open_empty" in data.files else None,
             )
 
-    def open_weight(self, occupancy, skin_occupancy=None, device=None) -> np.ndarray:
+    def open_weight(self, occupancy, skin_occupancy=None, device=None,
+                    progress: Callable[[float], None] | None = None) -> np.ndarray:
         """The open weight of every region and test point through *occupancy*: (regions, points), float64.
 
         A sub-ray counts when the context and the ground leave it free and it
@@ -145,6 +146,9 @@ class ViewMeasure:
         occupied. An all-zero *occupancy* gives the view an empty site
         leaves. *device* defaults to ``'auto'``. The parts are traced one at
         a time, so only one part's rays are in memory at once.
+
+        *progress*, when given, is called with the share of the trace done, from 0 to 1 and never falling, counted
+        over all the parts and their batches; without it each part reports its own progress to the run context.
 
         Raises
         ------
@@ -169,7 +173,7 @@ class ViewMeasure:
         traced_batch_size = _resolve_batch_size(device, ray_batch_size=0)
 
         counts = self.sub_rays_of_part or [None] * len(self.parts)
-        for part, bits, count in zip(self.parts, self.skip_bits, counts):
+        for index, (part, bits, count) in enumerate(zip(self.parts, self.skip_bits, counts)):
             rays = view_cell_ray_set(device, self.points, self.normals, self.cells, part, self.rays_per_patch,
                                      self.point_weights)
             per_ray = rays.sub_rays.count
@@ -200,7 +204,10 @@ class ViewMeasure:
 
             with torch.no_grad():
                 _run_batches([(start, min(start + batch_size, total)) for start in range(0, total, batch_size)],
-                             _access_batch, access, device, parallel=True)
+                             _access_batch, access, device, parallel=True,
+                             progress=None if progress is None else
+                             (lambda done, batches, index=index: progress((index * batches + done)
+                                                                          / (len(self.parts) * batches))))
             if device.type == "cuda":
                 torch.cuda.synchronize()
             # A part never spans two regions.
