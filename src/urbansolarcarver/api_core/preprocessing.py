@@ -190,6 +190,18 @@ def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, co
             removed_columns, report)
 
 
+# The voxel part of ``summary["context"]`` for a run without context or terrain whose rays were still tested (the
+# ground rule of the view regions).
+_NO_CONTEXT_REPORT = {
+    "context_used": False,
+    "terrain_used": False,
+    "voxels_removed_by_context": 0,
+    "voxels_removed_below_ground": 0,
+    "volume_removed_m3": 0.0,
+    "share_of_max_volume_removed": 0.0,
+}
+
+
 def _ray_drop_report(ray_drop) -> dict:
     """The ray part of ``summary["context"]``; zeros for a mode that traces no rays against the context."""
     if ray_drop is None:
@@ -232,8 +244,10 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     patch_weights : np.ndarray | torch.Tensor | None
         Per-sky-patch weights, or per view cell (weighted modes only).
     ray_drop : context_geometry.RayDrop | None
-        What the context and terrain dropped; None without *blocking_mesh*
-        and for ``tilted_plane``.
+        What the context and terrain dropped, and in the view mode the
+        ground before a region starts; None when no ray was tested (no
+        *blocking_mesh*, and in the view mode no region with a start) and
+        for ``tilted_plane``.
     """
     mode = settings.mode
     spec = MODES.get(mode)
@@ -296,7 +310,9 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     # which does not change with the sample spacing.
     sample_area = float(settings.grid_step) ** 2
     raw_scores = np.asarray(carve_out.raw_voxel_scores, dtype=np.float32) * np.float32(sample_area)
-    return raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if blocking_mesh is not None else None
+    # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh).
+    tested = blocking_mesh is not None or view_cells is not None
+    return raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None
 
 
 def preprocessing(
@@ -511,12 +527,16 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid, view_cells=view_cells,
     )
     if ray_drop is not None and ray_drop.test_points_fully_blocked:
-        report_issue(
-            "test_points_blocked",
-            f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
-            f"blocked by the context or the terrain: they lie inside a context mass or below the terrain, or face "
-            f"into it, so they protect nothing. Check the test surfaces there.",
-        )
+        blocked = f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
+        if mode == "view":
+            message = (blocked + "blocked by the context, the terrain or the ground before a region starts: they lie "
+                       "inside a context mass, below the terrain or at a region's level, or every region they face is "
+                       "hidden or lands on land before it starts, so they keep no view. Check the test surfaces there "
+                       "and the regions' \"starts at\" and level.")
+        else:
+            message = (blocked + "blocked by the context or the terrain: they lie inside a context mass or below the "
+                       "terrain, or face into it, so they protect nothing. Check the test surfaces there.")
+        report_issue("test_points_blocked", message)
     warn_score_anomalies(raw_scores, context="preprocessing")
     _mark("ray_tracing")
 
@@ -614,9 +634,15 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         "scores_path": str(scores_path),
         "score_stats": score_statistics(rs, detailed=options.diagnostics),
     }
+    # In the view mode a region with a start drops the rays that land before it starts, with or without context.
+    ground_rule_used = view_cells is not None and bool(np.any(view_cells.starts_at_m > 0.0))
     if context_report is not None:
         summary["context"] = {**context_report, "context_blocks_rays": bool(settings.context_blocks_rays),
                               **_ray_drop_report(ray_drop)}
+    elif ray_drop is not None:
+        summary["context"] = {**_NO_CONTEXT_REPORT, **_ray_drop_report(ray_drop)}
+    if "context" in summary and mode == "view":
+        summary["context"]["ground_rule_used"] = ground_rule_used
     if settings.edge_taper > 0.0:
         # Taper transparency: record what the design constraint excluded.
         sw = np.asarray(sample_weights)

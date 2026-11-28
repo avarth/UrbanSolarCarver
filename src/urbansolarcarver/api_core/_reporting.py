@@ -43,8 +43,10 @@ def write_run_report(stage: str, stage_out_path: Path, pre_dir: Path, thr_dir: P
 
 def _context_lines(context: dict) -> list:
     """The "Context and terrain" block of the report, from preprocessing's ``summary["context"]``."""
-    used = [name for name, key in (("context", "context_used"), ("terrain", "terrain_used")) if context.get(key)]
-    lines = ["### Context and terrain\n", f"- **Used:** {' and '.join(used) or 'none'}"]
+    used = [name for name, key in (("context", "context_used"), ("terrain", "terrain_used"),
+                                   ("the ground before a view region starts", "ground_rule_used")) if context.get(key)]
+    named = ", ".join(used[:-1]) + " and " + used[-1] if len(used) > 1 else (used[0] if used else "none")
+    lines = ["### Context and terrain\n", f"- **Used:** {named}"]
     if context.get("context_closed") is False:
         lines.append("- **Context mesh not closed:** the columns removed may be too few or too many where it reaches the grid")
     lines.append(f"- **Voxels removed by context columns:** {context.get('voxels_removed_by_context', 0):,}")
@@ -52,7 +54,9 @@ def _context_lines(context: dict) -> list:
     lines.append(f"- **Volume removed:** {context.get('volume_removed_m3', 0.0):,.1f} m³ "
                  f"({100 * context.get('share_of_max_volume_removed', 0.0):.1f}% of the maximum volume)")
     if context.get("context_blocks_rays") is False:
-        lines.append("- **Account for context blocking:** off (no ray was tested against the context or the terrain)")
+        lines.append("- **Account for context blocking:** off (no ray was tested against the context or the terrain"
+                     + ("; rays that land before a view region starts are still dropped)"
+                        if context.get("ground_rule_used") else ")"))
     total = context.get("rays_total", 0)
     if total:
         dropped = context.get("rays_dropped", 0)

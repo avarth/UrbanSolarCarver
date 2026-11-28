@@ -1,5 +1,6 @@
 """The ground rule of the view mode: a sub-ray that comes down to a region's level closer than the region's "starts at"
 distance lands on land and is dropped, as if the context blocked it."""
+import json
 import math
 
 import pytest
@@ -59,6 +60,42 @@ def _preprocess(folder, **values):
 def test_below_the_horizon_without_ground_warns_by_region_name(tmp_path):
     result = _preprocess(tmp_path, view_regions=[{"name": "Sea", "outline": [[150, -20], [210, -20], [210, 0], [150, 0]]}])
     assert any(issue.code == "view_below_horizon_without_ground" and "Sea" in issue.message for issue in result.issues)
+
+
+SEA_WITH_A_START = {"name": "Sea", "outline": [[150, -20], [210, -20], [210, 0], [150, 0]], "starts_at_m": 50.0}
+
+
+def _context_summary(folder):
+    """The ``context`` block of the diagnostics of the run of ``_preprocess`` in *folder*."""
+    summary = json.loads((folder / "run" / "preprocessing" / "diagnostics" / "diagnostic.json").read_text())
+    return summary.get("context")
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")   # the lowest points stand at the level
+def test_without_context_the_land_drops_are_reported(tmp_path):
+    """No context and no terrain: the ground rule alone drops the rays that land within 50 m of the facade."""
+    _preprocess(tmp_path, context_path=None, view_regions=[SEA_WITH_A_START])
+    context = _context_summary(tmp_path)
+    assert context["rays_dropped"] > 0 and context["rays_dropped"] < context["rays_total"]
+    assert not context["context_used"] and not context["terrain_used"] and context["ground_rule_used"]
+
+
+def test_the_report_names_the_ground_and_no_context_when_only_the_ground_dropped_rays():
+    from urbansolarcarver.api_core._reporting import _context_lines
+    lines = _context_lines({"context_used": False, "terrain_used": False, "ground_rule_used": True,
+                            "rays_total": 100, "rays_dropped": 40, "weight_dropped_share": 0.4})
+    assert "- **Used:** the ground before a view region starts" in lines
+    assert not any("context blocking" in line or "not closed" in line for line in lines)
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")
+def test_points_whose_every_ray_lands_on_land_are_reported_with_the_ground(tmp_path):
+    """The region's level is 5 m up, so the test points below it see every ray of the sea land at once."""
+    result = _preprocess(tmp_path, context_path=None, view_regions=[{**SEA_WITH_A_START, "level_m": 5.0}])
+    blocked = [issue.message for issue in result.issues if issue.code == "test_points_blocked"]
+    assert len(blocked) == 1 and "the ground before a region starts" in blocked[0]
 
 
 @pytest.mark.slow
