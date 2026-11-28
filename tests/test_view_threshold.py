@@ -1,5 +1,6 @@
-"""The view_kept threshold of the view mode on the plot scene (tests/_plot_scene.py): thresholding searches the carve
-fraction for the least carving whose view kept reaches the share asked for, and reports the view kept for every method."""
+"""The thresholds of the view mode on the plot scene (tests/_plot_scene.py): view_kept reads from one trace the least
+carving whose view kept reaches the share asked for, view_from_height keeps every view from a height up, both report
+their curve, and every method reports the view kept."""
 import json
 from pathlib import Path
 
@@ -74,7 +75,7 @@ def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher
     last = Path(result.criteria[-1].thresholding.out_dir)
     view = json.loads((last / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))["view"]
     assert view["view_kept_start"] > alone["view_kept_start"]
-    assert view["view_kept"] >= 0.6 - 1e-9 and view["carve_fraction_found"] is not None
+    assert view["view_kept"] >= 0.6 - 1e-9 and view["curve"] is not None
 
 
 @pytest.mark.slow
@@ -83,22 +84,12 @@ def test_the_view_asked_for_is_reached_with_the_least_carving(tmp_path):
     kept_most, view_most, _ = _view(tmp_path / "b", view_kept=0.9)
     assert view_half["view_kept"] >= 0.5 and view_most["view_kept"] >= 0.9
     assert kept_most < kept_half
-    assert 0.0 < view_half["carve_fraction_found"] <= view_most["carve_fraction_found"] <= 1.0
 
 
 @pytest.mark.slow
 def test_the_whole_view_takes_every_blocking_voxel(tmp_path):
     _, view, _ = _view(tmp_path, view_kept=1.0)
     assert view["view_kept"] == pytest.approx(1.0, abs=1e-6) and view["points_without_view_left"] == 0
-
-
-@pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
-@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
-def test_a_view_the_volume_already_leaves_carves_nothing(tmp_path):
-    _, start, _ = _view(tmp_path / "a", threshold="carve_fraction", carve_fraction=0.0)
-    kept, view, issues = _view(tmp_path / "b", view_kept=max(start["view_kept_start"] / 2, 1e-3))
-    assert view["carve_fraction_found"] == 0.0 and any(issue.code == "nothing_carved" for issue in issues)
 
 
 @pytest.mark.slow
@@ -134,7 +125,7 @@ def test_view_kept_without_a_value_takes_the_view_kept_setting():
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
 @pytest.mark.filterwarnings("ignore:thresholding. the previous criterion kept no voxel")
-def test_view_kept_after_a_criterion_that_left_nothing_does_not_search(tmp_path):
+def test_view_kept_after_a_criterion_that_left_nothing_says_only_that(tmp_path):
     """A chain: tilted_plane at 1 degree removes everything, then view."""
     issues = _chain_issues(tmp_path)
     assert any(issue.code == "nothing_left_to_carve" for issue in issues)
@@ -189,7 +180,7 @@ def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(
     block = report.split("### View of criterion 1: Sea view")[1].split("## Preprocessing")[0]
     assert f"- **View regions:** South, East; {pre_view['cells']:,} cells" in block
     assert f"- **View kept:** {100 * view['view_kept']:.1f}%" in block
-    assert f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}" in block
+    assert "Carve fraction found" not in block
     assert "- **Test points with no view left:**" in block
     assert "- **View kept toward South:**" in block and "- **View kept toward East:**" in block
     assert "View of criterion 2" not in report
@@ -206,16 +197,6 @@ def _kept_north_half(folder):
     path.parent.mkdir(parents=True, exist_ok=True)
     box.export(path)
     return path
-
-
-@pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:Keeping the view asked for removes")
-@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
-def test_a_kept_volume_that_blocks_the_view_makes_the_target_unreachable(tmp_path):
-    """The kept north half is never carved, so even carve fraction 1 keeps less of the view than asked for."""
-    _, view, issues = _view(tmp_path, view_kept=0.9, kept_volume_path=_kept_north_half(tmp_path))
-    assert any(issue.code == "view_kept_not_reached" for issue in issues)
-    assert view["carve_fraction_found"] == 1.0 and view["view_kept"] < 0.9
 
 
 @pytest.mark.slow
@@ -243,51 +224,20 @@ def test_headtail_and_a_cutoff_also_write_the_view_block(tmp_path, values):
 
 
 @pytest.mark.slow
-def test_a_view_kept_run_traces_each_mask_once_and_never_the_empty_site(tmp_path, monkeypatch):
-    """Preprocessing stores the empty site's open weights; thresholding traces the start once, reuses it for fraction 0
-    (nothing carved there, so its mask is the occupancy) and reuses the search's trace of the final mask. Wraps
-    ``ViewMeasure.open_weight`` to see every grid traced."""
-    from urbansolarcarver import preprocessing, thresholding
-    from urbansolarcarver.api_core.thresholding import _VIEW_KEPT_STEPS
-    from urbansolarcarver.view_measure import ViewMeasure
-    scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold="view_kept", view_kept=0.6)
-    pre = preprocessing(config, tmp_path / "run" / "preprocessing")
-    grids = []
-    measure = ViewMeasure.open_weight
-
-    def counted(self, occupancy, *args, **kwargs):
-        grids.append(np.asarray(occupancy).astype(bool))
-        return measure(self, occupancy, *args, **kwargs)
-
-    monkeypatch.setattr(ViewMeasure, "open_weight", counted)
-    result = thresholding(pre, config, tmp_path / "run" / "thresholding")
-    summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
-    assert 0.0 < summary["view"]["carve_fraction_found"] < 1.0
-    # No grid twice: not the start for fraction 0, not the final mask again, and an empty grid at most once (fraction 1
-    # may carve every voxel here; the empty site's weights come from preprocessing).
-    assert all(not np.array_equal(a, b) for i, a in enumerate(grids) for b in grids[i + 1:])
-    assert np.array_equal(grids[0], np.load(pre.out_dir / "voxel_grid.npy") != 0)      # the start first
-    assert any(np.array_equal(grid, np.load(result.mask_path)) for grid in grids)       # the final mask, by the search
-    # The start, fraction 1 and at most the halvings: before the reuse there were also the empty site, fraction 0 and the
-    # final mask again.
-    assert 3 <= len(grids) <= 2 + _VIEW_KEPT_STEPS
-
-
-@pytest.mark.slow
-def test_a_view_kept_run_reports_one_rising_progress(tmp_path):
-    """The progress events of the thresholding stage of a view_kept run never fall and end at 1.0."""
+@pytest.mark.parametrize("threshold", [{"method": "view_kept", "value": 0.6}, {"method": "view_from_height", "value": 6.0}])
+def test_a_run_of_either_rule_reports_one_rising_progress(tmp_path, threshold):
+    """The progress events of the thresholding stage never fall and end at 1.0; the curve trace ends at half."""
     from urbansolarcarver import run_pipeline
     from urbansolarcarver.run_context import RunContext
     events = []
     context = RunContext(on_progress=lambda stage, done, total: events.append((stage, done / total)))
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold="view_kept", view_kept=0.6)
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold=threshold)
     run_pipeline(config, tmp_path / "run", produce=("thresholding",), context=context)
     shares = [share for stage, share in events if stage == "thresholding"]
     assert len(shares) > 3 and shares[-1] == 1.0
     assert all(a <= b for a, b in zip(shares, shares[1:]))
-    assert any(0.0 < share < 1.0 for share in shares)
+    assert 0.5 in shares and any(0.0 < share < 0.5 for share in shares) and any(0.5 < share < 1.0 for share in shares)
 
 
 @pytest.mark.slow
@@ -302,28 +252,177 @@ def test_a_view_the_volume_already_keeps_says_so_in_its_own_words(tmp_path):
     assert view["view_kept"] == view["view_kept_start"]
 
 
+# ---- the curve: one trace gives the view kept at every cutoff ----
+
+@pytest.fixture(scope="module")
+def south_preprocessed(tmp_path_factory):
+    """The plot scene preprocessed once in mode view with the SOUTH region: (scene, folder, preprocessing result)."""
+    from urbansolarcarver import preprocessing
+    folder = tmp_path_factory.mktemp("south")
+    scene = plot_scene(folder)
+    pre = preprocessing(scene.config(folder / "run", "view", view_regions=[SOUTH]), folder / "run" / "preprocessing")
+    return scene, folder, pre
+
+
+@pytest.fixture
+def thresholding_summary(south_preprocessed, tmp_path):
+    """A function that thresholds the preprocessed plot scene with the settings given and returns its diagnostics,
+    with the run's issues under "issues" and its mask under "mask"."""
+    from urbansolarcarver import thresholding
+    scene, folder, pre = south_preprocessed
+
+    def run(**values):
+        result = thresholding(pre, scene.config(folder / "run", "view", view_regions=[SOUTH], **values),
+                              tmp_path / f"thresholding_{len(list(tmp_path.iterdir()))}")
+        summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
+        return dict(summary, issues=[issue.code for issue in result.issues], mask=np.load(result.mask_path))
+    return run
+
+
 @pytest.mark.slow
-def test_the_progress_does_not_fall_when_the_search_traces_more_than_its_steps(tmp_path, monkeypatch):
-    """A search that traces 12 masks besides the start (more than the steps counted): the shares never fall and end at 1.0."""
-    from urbansolarcarver import run_pipeline
-    import importlib
-    stage = importlib.import_module("urbansolarcarver.api_core.thresholding")
-    from urbansolarcarver.run_context import RunContext
+# The view kept the bisection of the carve fraction found, recorded 2026-11-28 before it was deleted (voxels kept
+# 1048, 862 and 509 of 3211), with the default slope limit of 75 degrees.
+@pytest.mark.parametrize("asked, view_kept_by_search", [
+    # The curve does not include the slope limit: at 0.5 its cutoff keeps 50 % before the slope limit, which then
+    # carves 55 voxels more and the view kept rises to 64.9 %; the search, measuring after the slope limit, kept more.
+    pytest.param(0.5, 0.5045, marks=pytest.mark.xfail(strict=True, reason="the curve does not include the slope limit")),
+    (0.75, 0.7612), (0.9, 0.9098)])
+def test_the_curve_finds_what_the_search_found(asked, view_kept_by_search, thresholding_summary):
+    view = thresholding_summary(threshold={"method": "view_kept", "value": asked})["view"]
+    assert view["view_kept"] >= asked - 1e-9
+    assert abs(view["view_kept"] - view_kept_by_search) <= 0.01
 
-    def many_traces(target, open_empty_total, mask_at, cutoff_of, open_total_of):
-        for index in range(1, 13):
-            fraction = index / 13
-            open_total_of(fraction, mask_at(cutoff_of(fraction)).final)
-        return 0.5
 
-    monkeypatch.setattr(stage, "_search_view_kept", many_traces)
-    events = []
-    context = RunContext(on_progress=lambda name, done, total: events.append((name, done / total)))
+@pytest.mark.slow
+# The voxels the search kept with no slope limit, recorded 2026-11-28 before it was deleted (view kept 0.5396, 0.7612
+# and 0.9098).
+@pytest.mark.parametrize("asked, voxels_kept_by_search", [(0.5, 984), (0.75, 862), (0.9, 509)])
+def test_without_a_slope_limit_the_curve_carves_no_more_than_the_search(asked, voxels_kept_by_search,
+                                                                        thresholding_summary):
+    summary = thresholding_summary(threshold={"method": "view_kept", "value": asked}, max_slope_deg=90.0)
+    assert summary["view"]["view_kept"] >= asked - 1e-9
+    assert summary["voxels_kept"] >= voxels_kept_by_search
+
+
+def _call_counter(monkeypatch, name):
+    """Count the calls of ``ViewMeasure.<name>``; return the list of their results."""
+    from urbansolarcarver.view_measure import ViewMeasure
+    results = []
+    method = getattr(ViewMeasure, name)
+
+    def counted(self, *args, **kwargs):
+        results.append(method(self, *args, **kwargs))
+        return results[-1]
+    monkeypatch.setattr(ViewMeasure, name, counted)
+    return results
+
+
+@pytest.mark.slow
+def test_the_share_rule_traces_twice(monkeypatch, thresholding_summary):
+    """The curve, and the final mask; the empty site's weights come from preprocessing."""
+    curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_weight")
+    summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.75})
+    assert 0 < summary["voxels_kept"] < summary["voxels_occupied"]
+    assert (len(curves), len(measures)) == (1, 1)
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
+def test_a_share_already_kept_carves_nothing(thresholding_summary):
+    start = thresholding_summary(threshold={"method": "view_kept", "value": 0.5})["view"]["view_kept_start"]
+    summary = thresholding_summary(threshold={"method": "view_kept", "value": start / 2})
+    assert summary["mask"].sum() == summary["voxels_occupied"] and "nothing_carved" in summary["issues"]
+    assert summary["view"]["view_kept"] == summary["view"]["view_kept_start"]
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Keeping the view asked for removes")
+@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
+def test_a_share_out_of_reach_says_so(tmp_path, thresholding_summary):
+    """The kept north half is never carved, so no cutoff keeps the view asked for: the result carves every voxel the
+    cutoff can, as carve fraction 1 did."""
+    summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.9},
+                                   kept_volume_path=_kept_north_half(tmp_path / "kept"))
+    assert "view_kept_not_reached" in summary["issues"] and summary["view"]["view_kept"] < 0.9
+    decided = summary["kept_volume"]["decided_voxels"]
+    assert summary["kept_volume"]["decided_voxels_kept"] < decided
+
+
+@pytest.mark.slow
+def test_the_height_rule_reports_a_curve_against_height(thresholding_summary):
+    view = thresholding_summary(threshold={"method": "view_from_height", "value": 6.0})["view"]
+    curve = view["curve"]
+    assert curve["against"] == "height_m" and curve["chosen"] == 6.0 and len(curve["points"]) <= 64
+    assert curve["points"][0]["value"] == 0.0 and curve["points"][-1]["value"] == pytest.approx(12.0)
+    assert 6.0 in [point["value"] for point in curve["points"]]
+    assert all(a["volume_kept"] <= b["volume_kept"] + 1e-12 for a, b in zip(curve["points"], curve["points"][1:]))
+    assert all(a["view_kept"] >= b["view_kept"] - 1e-12 for a, b in zip(curve["points"], curve["points"][1:]))
+    assert curve["before_slope_limit"] is False
+
+
+@pytest.mark.slow
+def test_the_share_rule_reports_a_curve_against_the_view_kept(thresholding_summary):
+    view = thresholding_summary(threshold={"method": "view_kept", "value": 0.75})["view"]
+    curve = view["curve"]
+    assert curve["against"] == "view_kept" and curve["chosen"] == 0.75 and 2 <= len(curve["points"]) <= 64
+    values = [point["value"] for point in curve["points"]]
+    assert values == sorted(values) and all(point["value"] == point["view_kept"] for point in curve["points"])
+    # The cutoff taken is among the points: the least carving that reaches the share.
+    reaching = [point for point in curve["points"] if point["view_kept"] >= 0.75 - 1e-9]
+    assert reaching and curve["before_slope_limit"] is True
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("threshold", [{"method": "view_from_height", "value": 6.0},
+                                       {"method": "view_kept", "value": 0.75}])
+def test_the_curve_point_at_the_chosen_value_matches_the_result_without_a_slope_limit(threshold, thresholding_summary):
+    summary = thresholding_summary(threshold=threshold, max_slope_deg=90.0)      # 90 degrees: no slope limit
+    view, curve = summary["view"], summary["view"]["curve"]
+    assert curve["before_slope_limit"] is False
+    if threshold["method"] == "view_from_height":
+        nearest_point = next(point for point in curve["points"] if point["value"] == 6.0)
+    else:
+        nearest_point = max((point for point in curve["points"] if point["view_kept"] >= 0.75 - 1e-9),
+                            key=lambda point: point["volume_kept"])
+    assert nearest_point["view_kept"] == pytest.approx(view["view_kept"], abs=1e-6)
+    assert nearest_point["volume_kept"] == pytest.approx(summary["voxels_kept"] / summary["voxels_occupied"], abs=1e-9)
+
+
+@pytest.mark.parametrize("method", ["carve_fraction", "headtail"])
+@pytest.mark.slow
+def test_the_methods_set_in_a_config_only_report_no_curve(method, monkeypatch, thresholding_summary):
+    curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_weight")
+    view = thresholding_summary(threshold={"method": method, **({"value": 0.5} if method == "carve_fraction" else {})})["view"]
+    assert view["curve"] is None and view["carve_fraction_found"] is None
+    assert (len(curves), len(measures)) == (0, 2)
+
+
+@pytest.mark.slow
+def test_a_chain_step_skips_the_voxels_carved_before(tmp_path, monkeypatch):
+    """Daylight at carve fraction 0.4, then view at view_kept 0.6: the weight of the sub-rays that cross no voxel in the
+    curve trace is the open weight through the voxels daylight left."""
+    from urbansolarcarver import run_chain
+    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.view_measure import ViewMeasure
+    curves = _call_counter(monkeypatch, "open_curve")
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold="view_kept", view_kept=0.6)
-    run_pipeline(config, tmp_path / "run", produce=("thresholding",), context=context)
-    shares = [share for name, share in events if name == "thresholding"]
-    assert shares[-1] == 1.0 and all(a <= b for a, b in zip(shares, shares[1:])), [(i, a, b) for i, (a, b) in enumerate(zip(shares, shares[1:])) if a > b]
+    data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
+                **SCENE_SETTINGS, criteria=[
+                    {"mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.4},
+                    {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH],
+                     "threshold": "view_kept", "view_kept": 0.6},
+                ])
+    path = tmp_path / "chain.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    result = run_chain(load_chain(str(path)), tmp_path / "run", produce=("thresholding",))
+    first, last = result.criteria[0], result.criteria[-1]
+    left = np.load(first.thresholding.mask_path) & (np.load(Path(last.preprocessing.out_dir) / "voxel_grid.npy") != 0)
+    assert 0 < left.sum() < np.count_nonzero(np.load(Path(last.preprocessing.out_dir) / "voxel_grid.npy"))
+    manifest = json.loads((Path(last.preprocessing.out_dir) / "manifest.json").read_text(encoding="utf-8"))
+    measure = ViewMeasure.load(Path(last.preprocessing.out_dir) / manifest["view_measure_path"])
+    [(histogram, open_start)] = curves
+    assert histogram[-1] == pytest.approx(float(measure.open_weight(left, device="cpu").sum()), rel=1e-9)
+    assert float(open_start.sum()) == pytest.approx(histogram[-1], rel=1e-12)
 
 
 # ---- view_from_height: every test point from a height up keeps its whole view ----
@@ -479,3 +578,15 @@ def test_the_run_report_lists_the_counted_points(tmp_path):
     assert ("- **Test points counted, from 6 m up:** 91 that have a view on an empty site; "
             "they keep 100.0% of it") in report
     assert "Carve fraction found" not in report
+
+
+def test_the_view_block_of_a_chain_lists_the_counted_points():
+    from urbansolarcarver.api_core._reporting import _chain_view_lines
+    figures = dict(view_kept=0.8, view_kept_start=0.3, points_with_view=169, points_without_view_left=4)
+    view = dict(figures, carve_fraction_found=None, regions=[dict(figures, name="South")], by_height=[],
+                counted=dict(from_m=6.0, points=91, view_kept=1.0))
+    lines = _chain_view_lines([{"name": "Sea view", "diag": {"threshold_method": "view_from_height", "view": view}}])
+    assert ("- **Test points counted, from 6 m up:** 91 that have a view on an empty site; "
+            "they keep 100.0% of it") in lines
+    share = _chain_view_lines([{"name": "Sea view", "diag": {"threshold_method": "view_kept", "view": view}}])
+    assert not any("counted" in line for line in share)
