@@ -152,6 +152,7 @@ class PreprocessingSettings(_StageSettings):
 class ThresholdingSettings(_StageSettings):
     threshold: Optional[ThresholdSpec]
     carve_fraction: float
+    view_kept: float
     score_smoothing: Optional[float]
     carve_above: bool
     carve_above_min_consecutive: int
@@ -164,7 +165,7 @@ class ThresholdingSettings(_StageSettings):
         threshold, the smoothing radius in meters after clipping and the
         resolved slope limit; the kept volume only when there is one."""
         values = {
-            "threshold": resolve_threshold(mode, self.threshold, self.carve_fraction).model_dump(),
+            "threshold": resolve_threshold(mode, self.threshold, self.carve_fraction, self.view_kept).model_dump(),
             "score_smoothing_m": applied_smoothing_radius_m(
                 MODES[mode].score_kind, voxel_size, self.score_smoothing),
             "max_slope_deg": resolve_max_slope_deg(mode, self.max_slope_deg),

@@ -1,15 +1,15 @@
 """Thresholding stage: decide which voxels to carve from their scores.
 
-Reads the preprocessing scores, optionally smooths them, applies the threshold (``carve_fraction``, ``headtail`` or a
-number) together with ``carve_above`` and the slope limit, and writes the kept voxels to ``mask.npy``. With ``after``
-(the previous criterion's result) it decides only among the voxels that criterion kept. It can be re-run with other
-threshold settings without tracing the rays again.
+Reads the preprocessing scores, optionally smooths them, applies the threshold (``carve_fraction``, ``headtail``, a
+number, or in the view mode ``view_kept``) together with ``carve_above`` and the slope limit, and writes the kept
+voxels to ``mask.npy``. With ``after`` (the previous criterion's result) it decides only among the voxels that
+criterion kept. It can be re-run with other threshold settings without tracing the rays again.
 """
 from __future__ import annotations
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Union, overload
+from typing import TYPE_CHECKING, NamedTuple, Union, overload
 import numpy as np
 from ..load_config import user_config
 from ..errors import StageChainError
@@ -21,6 +21,7 @@ from ..mode_registry import MODES
 from ..compute_device import resolve_compute_device
 from ..context_geometry import context_occupancy
 from ..io import load_optional_mesh
+from ..view_measure import ViewMeasure, view_summary
 
 if TYPE_CHECKING:
     from .preprocessing import PreprocessingResult
@@ -148,6 +149,73 @@ def _kept_voxels(path, origin, voxel_size: float, grid_shape, device_name: str):
     return inside
 
 
+class _Masks(NamedTuple):
+    """The masks one cutoff gives: after the comparison with the cutoff, after carve_above, and the final one."""
+    by_cutoff: np.ndarray
+    before_slope: np.ndarray
+    final: np.ndarray
+
+
+# The view kept counts as reached within this much: the open weights are summed in varying order.
+_VIEW_KEPT_TOLERANCE = 1e-9
+# The search for view_kept stops once the view kept is above the target by at most this much, or after this many halvings.
+_VIEW_KEPT_CLOSE_ENOUGH = 0.01
+_VIEW_KEPT_STEPS = 8
+
+
+def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
+    """The view measure the preprocessing run in the view mode wrote; StageChainError when it is missing."""
+    stored = pre.manifest.view_measure_path
+    path = None if stored is None else pre.resolve(stored)
+    if path is None or not path.is_file():
+        raise StageChainError(
+            f"The view measure file {'is not named' if path is None else f'{path} is missing'} in the preprocessing "
+            f"manifest {pre.manifest_path}; thresholding in the view mode needs it. Re-run preprocessing.")
+    return ViewMeasure.load(path)
+
+
+def _search_view_kept(target: float, open_empty_total: float, mask_at, cutoff_of, open_total_of) -> float:
+    """The smallest carve fraction whose mask keeps *target* of the view an empty site leaves.
+
+    *open_empty_total* is the open weight of the empty site; *open_total_of* gives the open weight through a mask, and
+    *mask_at* and *cutoff_of* turn a carve fraction into its masks. Fraction 0 (nothing carved) is tried first, then
+    fraction 1; between them the fraction is halved up to ``_VIEW_KEPT_STEPS`` times. With no open ray on the empty
+    site the fraction is 0 (``view_no_open_rays``); when fraction 1 falls short it is 1 (``view_kept_not_reached``).
+    """
+    if open_empty_total <= 0.0:
+        report_issue(
+            "view_no_open_rays",
+            "thresholding: no test point sees any view region on an empty site, so there is no view to keep. "
+            "Nothing is carved.",
+        )
+        return 0.0
+
+    def view_kept_at(fraction):
+        return open_total_of(mask_at(cutoff_of(fraction)).final) / open_empty_total
+
+    if view_kept_at(0.0) >= target - _VIEW_KEPT_TOLERANCE:
+        return 0.0
+    most = view_kept_at(1.0)
+    if most < target - _VIEW_KEPT_TOLERANCE:
+        report_issue(
+            "view_kept_not_reached",
+            f"thresholding: the view kept is {100 * most:.1f}% at most, less than the {100 * target:.1f}% asked for. "
+            f"The result carves at carve fraction 1, the most this criterion can carve.",
+        )
+        return 1.0
+    low, high = 0.0, 1.0                      # high always reaches the target
+    for _ in range(_VIEW_KEPT_STEPS):
+        middle = 0.5 * (low + high)
+        kept = view_kept_at(middle)
+        if kept >= target - _VIEW_KEPT_TOLERANCE:
+            high = middle
+            if kept - target <= _VIEW_KEPT_CLOSE_ENOUGH:
+                break
+        else:
+            low = middle
+    return high
+
+
 def _resolve_threshold(scores, spec, removal_scores=None):
     """Resolve a validated :class:`ThresholdSpec` into a numeric cutoff.
 
@@ -213,6 +281,19 @@ def thresholding(
       cutoff.  It finds the cutoff at which the removed voxels hold the
       given fraction of the building's total score mass, counting the
       voxels that carve_above removes along with them.
+    * ``view_kept`` (default for the view mode): the least carving whose
+      test points keep the given share of the view an empty site leaves.
+      The carve fraction is searched for it: fraction 0 first, then 1,
+      then up to 8 halvings, stopping once the view kept is at most 0.01
+      above the share.  When fraction 1 falls short, the result is
+      fraction 1 with the issue ``view_kept_not_reached``; when no test
+      point sees a region on an empty site, nothing is carved and
+      ``view_no_open_rays`` is reported.
+
+    In the view mode the diagnostics hold ``view`` for every method: the
+    view kept now and at the start, per region and per height band
+    (:func:`~urbansolarcarver.view_measure.view_summary`), and
+    ``carve_fraction_found`` (None unless the method is ``view_kept``).
 
     All threshold statistics, retention counts and smoothing use occupied
     voxels only; the mask is False on empty cells.  With ``carve_above``
@@ -473,8 +554,54 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         run_scores = np.where(kept_voxels, np.float32(-np.inf), run_scores)
     removal_scores = (carve_above_scores(run_scores, occ, effective["carve_above_min_consecutive"])
                       if carve_above else None)
-    thr_val = 0.0 if no_decision else _resolve_threshold(
-        decided_scores, spec, None if removal_scores is None else removal_scores[decide])
+    decided_removal_scores = None if removal_scores is None else removal_scores[decide]
+    max_slope = effective["max_slope_deg"]
+
+    def mask_at(cutoff: float) -> _Masks:
+        """The mask a cutoff gives: the comparison with the cutoff, then carve_above, then the slope limit.
+
+        Empty cells are False: there is nothing to keep. Column post-processing belongs to the mask, so that mask.npy
+        and the retention reported below describe the envelope that gets exported. The slope limit turns cliffs and
+        spires left by per-voxel cutoffs into ramps.
+        """
+        by_cutoff = (occ if all_kept else occ & (scores <= cutoff).reshape(grid_shape)) | kept_voxels
+        before_slope = (occ & (removal_scores <= cutoff)) | kept_voxels if carve_above else by_cutoff
+        final = before_slope
+        if max_slope is not None and not no_decision:
+            final = limit_column_slope(before_slope, occ, max_slope) | kept_voxels
+        return _Masks(by_cutoff, before_slope, final)
+
+    def cutoff_of(fraction: float) -> float:
+        """The carve_fraction cutoff for *fraction*.
+
+        Fraction 1 is the largest cutoff below every voxel that holds score: carve_fraction_threshold can keep the
+        lowest such voxel there, when its float sum falls short of the total by rounding.
+        """
+        if fraction >= 1.0:
+            ranked = decided_scores if decided_removal_scores is None else decided_removal_scores
+            holding = ranked[(decided_scores > 0) & np.isfinite(ranked)]
+            if holding.size:
+                return float(np.nextafter(np.float32(holding.min()), np.float32(-np.inf)))
+        return _resolve_threshold(
+            decided_scores, ThresholdSpec(method="carve_fraction", value=fraction), decided_removal_scores)
+
+    # The view mode measures the view kept for every method; view_kept also searches the carve fraction with it.
+    view_measure = _load_view_measure(pre) if pre_manifest.mode == "view" else None
+    if view_measure is not None:
+        open_empty = view_measure.open_weight(np.zeros(grid_shape, dtype=np.uint8), device=options.device)
+        open_start = view_measure.open_weight(occ, device=options.device)
+    carve_fraction_found = None
+    if no_decision:
+        thr_val = 0.0
+        if spec.method == "view_kept":
+            carve_fraction_found = 0.0
+    elif spec.method == "view_kept":
+        carve_fraction_found = _search_view_kept(
+            float(spec.value), float(open_empty.sum()), mask_at, cutoff_of,
+            lambda grid: float(view_measure.open_weight(grid, device=options.device).sum()))
+        thr_val = cutoff_of(carve_fraction_found)
+    else:
+        thr_val = _resolve_threshold(decided_scores, spec, decided_removal_scores)
 
     # The values the cutoff is applied to, for tools that show the cutoff
     # against them (the UI histogram). Saved before the slope limit, which
@@ -484,8 +611,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     compared_with_cutoff_path = out_path / "scores_compared_with_cutoff.npy"
     np.save(compared_with_cutoff_path, compared_with_cutoff, allow_pickle=False)
 
-    # Threshold to mask. Empty cells are False: there is nothing to keep.
-    mask = (occ if all_kept else occ & (scores <= thr_val).reshape(grid_shape)) | kept_voxels
+    masks = mask_at(thr_val)
+    mask = masks.by_cutoff
     if no_decision:
         pass    # already reported
     elif (mask & decide).sum() == decide.sum():
@@ -500,19 +627,14 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             f"Thresholding produced an all-False mask (everything carved). "
             f"Threshold value {thr_val:.4g} may be too low.",
         )
-    # Column post-processing belongs to the mask, so that mask.npy and the
-    # retention reported below describe the envelope that gets exported.
-    carve_above_removed = 0
-    if carve_above:
-        kept_before = int(mask.sum())
-        mask = (occ & (removal_scores <= thr_val)) | kept_voxels
-        carve_above_removed = kept_before - int(mask.sum())
-    # Slope limit: turns cliffs and spires left by per-voxel cutoffs into ramps.
-    max_slope = effective["max_slope_deg"]
-    mask_before_slope = mask
-    if max_slope is not None and not no_decision:
-        mask = limit_column_slope(mask, occ, max_slope) | kept_voxels
+    carve_above_removed = int(masks.by_cutoff.sum()) - int(masks.before_slope.sum()) if carve_above else 0
+    mask_before_slope, mask = masks.before_slope, masks.final
     slope_removed = int(mask_before_slope.sum()) - int(mask.sum())
+    view = None
+    if view_measure is not None:
+        open_now = open_start if np.array_equal(mask, occ) else view_measure.open_weight(mask, device=options.device)
+        view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names)
+        view["carve_fraction_found"] = carve_fraction_found
 
     mask_path = out_path / "mask.npy"
     np.save(mask_path, mask, allow_pickle=False)
@@ -560,6 +682,9 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         # score smoothing when it is applied.
         "occupied_score_stats": score_statistics(nn, detailed=options.diagnostics),
     }
+    if view is not None:
+        # The view kept now, at the start and per region and height band, and the carve fraction view_kept found.
+        summary["view"] = view
     # Performance reporting, with the units from the mode registry
     weight_unit, score_unit = MODES[pre_manifest.mode].weight_unit, MODES[pre_manifest.mode].score_unit
     summary["score_unit"] = score_unit

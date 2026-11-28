@@ -108,15 +108,17 @@ score_smoothing: null
 
 # Thresholding and scoring for weighted carving.
 # Canonical form is a mapping:
-#   threshold: {method: carve_fraction, value: 0.7}   # methods: carve_fraction | headtail | cutoff
+#   threshold: {method: carve_fraction, value: 0.7}   # methods: carve_fraction | headtail | cutoff | view_kept
 # Shorthands are accepted and normalized:
 #   threshold: carve_fraction   # value taken from the carve_fraction key below
 #   threshold: headtail         # automatic split, no value
 #   threshold: 0.35             # bare number = score cutoff in the mode's score unit (kWh, m², m²·h)
 #                               # (for time-based: tolerated shading in m²·h, area x duration)
-# Unset = mode default (carve_fraction for weighted modes, 0 for count modes).
+#   threshold: view_kept        # view mode only: the least carving that keeps the view_kept share of the view
+# Unset = mode default (view_kept for the view mode, carve_fraction for the other weighted modes, 0 for count modes).
 threshold: 'carve_fraction'
 carve_fraction: 0.7
+view_kept: 0.75                # view mode: share of the view an empty site leaves to keep (above 0, at most 1)
 
 # Benefit mode settings (used when mode: benefit)
 balance_temperature: 15.0      # °C, free-running balance point; gains credited when outdoor T < balance - offset.

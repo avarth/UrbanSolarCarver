@@ -67,6 +67,28 @@ def _context_lines(context: dict) -> list:
     return lines
 
 
+def _share(value) -> str:
+    """A share (0 to 1) as a percentage, or a dash when there is none."""
+    return _DASH if value is None else f"{100 * value:.1f}%"
+
+
+def _view_lines(view: dict, method: str) -> list:
+    """The view kept in the Thresholding section of a view run, from thresholding's ``summary["view"]``."""
+    lines = [f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})"]
+    for region in view.get("regions", []):
+        lines.append(f"- **View kept toward {region.get('name')}:** {_share(region.get('view_kept'))} "
+                     f"(at the start: {_share(region.get('view_kept_start'))})")
+    bands = view.get("by_height", [])
+    if bands:
+        lines.append("- **View kept by height above the lowest test point:** " + ", ".join(
+            f"{band['from_m']:g} to {band['to_m']:g} m: {_share(band.get('view_kept'))}" for band in bands))
+    lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
+                 f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
+    if method == "view_kept" and view.get("carve_fraction_found") is not None:
+        lines.append(f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}")
+    return lines
+
+
 def _leaf_stage_dir(stage_dir: Path, thresholding_run_id: str):
     """*stage_dir* if its manifest was built from the given thresholding run, else None."""
     manifest_path = stage_dir / "manifest.json"
@@ -300,6 +322,8 @@ def generate_run_report(
             lines.append(f"- **Score unit:** {unit}")
         if thr_summary.get("weight_unit"):
             lines.append(f"- **Sky patch weight unit:** {thr_summary['weight_unit']}")
+        if thr_summary.get("view"):
+            lines.extend(_view_lines(thr_summary["view"], method))
     if thr_timing:
         lines.append(f"- **Time:** {thr_timing.get('wall_seconds', 0):.1f}s")
     lines.append("")

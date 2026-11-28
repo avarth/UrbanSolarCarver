@@ -97,13 +97,14 @@
       },
       "ThresholdSpec": {
         "additionalProperties": false,
-        "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``carve_fraction``: carve the highest-scoring voxels that together\n    hold ``value`` (0-1) of the total score mass.\n* ``headtail``: head/tail breaks (Jiang 2013); takes no value.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.",
+        "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``carve_fraction``: carve the highest-scoring voxels that together\n    hold ``value`` (0-1) of the total score mass.\n* ``headtail``: head/tail breaks (Jiang 2013); takes no value.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.\n* ``view_kept`` (view mode only): the least carving whose test points\n    keep ``value`` (above 0, at most 1) of the view an empty site leaves;\n    thresholding searches the carve fraction for it.",
         "properties": {
           "method": {
             "enum": [
               "carve_fraction",
               "headtail",
-              "cutoff"
+              "cutoff",
+              "view_kept"
             ],
             "title": "Method",
             "type": "string"
@@ -742,6 +743,14 @@
         "title": "Carve Fraction",
         "type": "number"
       },
+      "view_kept": {
+        "default": 0.75,
+        "description": "view mode: the share of the view to keep (above 0, at most 1), of the view the test points would have toward the view regions on an empty site. Used by the view_kept threshold method when the threshold gives no value of its own, which includes the default of the view mode: thresholding finds the least carving that keeps this share.",
+        "exclusiveMinimum": 0.0,
+        "maximum": 1.0,
+        "title": "View Kept",
+        "type": "number"
+      },
       "balance_temperature": {
         "default": 15.0,
         "description": "Free-running balance-point temperature (°C) for benefit mode: solar gains are credited only in hours with outdoor temperature below balance_temperature - balance_offset. Default 15 follows Ladybug (typical range: ~12 commercial to ~18 residential; older, poorly insulated stock can sit higher). Derive project-specific values with the Honeybee/E+ balance-point workflow.",
@@ -969,6 +978,7 @@
     "threshold",
     "tilted_plane_angle_deg",
     "time_basis",
+    "view_kept",
     "view_regions"
   ]
 }

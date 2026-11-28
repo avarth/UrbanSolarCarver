@@ -15,9 +15,10 @@ mode: view
 # Grid
 voxel_size: 1.0
 
-# Thresholding
-threshold: carve_fraction
-carve_fraction: 0.7
+# Thresholding: carve the least that keeps this share of the view an empty site would leave
+# (above 0, at most 1). Thresholding searches the carve fraction for it.
+threshold: view_kept
+view_kept: 0.75
 
 # --- The view: one entry per region --------------------------------------------
 view_regions:

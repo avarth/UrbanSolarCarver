@@ -52,10 +52,13 @@ class ThresholdSpec(BaseModel):
     * ``headtail``: head/tail breaks (Jiang 2013); takes no value.
     * ``cutoff``: carve voxels scoring strictly above ``value``; for
         time-based this is the tolerated shading in m²·h.
+    * ``view_kept`` (view mode only): the least carving whose test points
+        keep ``value`` (above 0, at most 1) of the view an empty site leaves;
+        thresholding searches the carve fraction for it.
     """
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    method: Literal["carve_fraction", "headtail", "cutoff"]
+    method: Literal["carve_fraction", "headtail", "cutoff", "view_kept"]
     value: Optional[float] = None
 
     @model_validator(mode="after")
@@ -71,6 +74,9 @@ class ThresholdSpec(BaseModel):
         elif self.method == "carve_fraction":
             if self.value is not None and not (0.0 <= self.value <= 1.0):
                 raise ValueError("carve_fraction threshold value must be in [0, 1]")
+        elif self.method == "view_kept":
+            if self.value is not None and not (0.0 < self.value <= 1.0):
+                raise ValueError("view_kept threshold value must be above 0 and at most 1")
         elif self.method == "headtail" and self.value is not None:
             raise ValueError("threshold method 'headtail' takes no value")
         return self
@@ -84,7 +90,7 @@ def _normalize_threshold(v):
 
     * ``None``: left as is; :func:`resolve_threshold` gives the mode default.
     * number: ``{method: cutoff, value: n}``. Booleans are rejected.
-    * ``'headtail'`` / ``'carve_fraction'``: ``{method: <name>}``.
+    * ``'headtail'`` / ``'carve_fraction'`` / ``'view_kept'``: ``{method: <name>}``.
     * mapping or :class:`ThresholdSpec`: passed on to :class:`ThresholdSpec`
       validation unchanged.
     """
@@ -101,11 +107,12 @@ def _normalize_threshold(v):
                 "threshold='numeric' requires an explicit number: set "
                 "threshold to the raw-score cutoff itself (e.g. threshold: 0.35)."
             )
-        if key in ("headtail", "carve_fraction"):
+        if key in ("headtail", "carve_fraction", "view_kept"):
             return {"method": key}
         raise ValueError(
             "threshold must be a number (raw-score cutoff), 'headtail', "
-            "'carve_fraction', or a mapping like {method: carve_fraction, value: 0.7}"
+            "'carve_fraction', 'view_kept' (view mode), or a mapping like "
+            "{method: carve_fraction, value: 0.7}"
         )
     return v
 
@@ -129,15 +136,17 @@ def threshold_reads_carve_fraction(threshold) -> bool:
 
 
 def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
-                      carve_fraction: float) -> ThresholdSpec:
+                      carve_fraction: float, view_kept: float = 0.75) -> ThresholdSpec:
     """The complete thresholding strategy for *mode*.
 
     *threshold* is the config's field as written: None takes the mode
-    default (carve_fraction with the *carve_fraction* value for the
-    weighted modes, cutoff 0 for the violation-count modes), and
-    ``carve_fraction`` without a value takes *carve_fraction*.  Raises
-    ValueError for a method the mode cannot use: violation-count scores
-    take only a cutoff, and tilted_plane only cutoff 0.
+    default (view_kept with the *view_kept* value for the view mode,
+    carve_fraction with the *carve_fraction* value for the other weighted
+    modes, cutoff 0 for the violation-count modes), ``carve_fraction``
+    without a value takes *carve_fraction* and ``view_kept`` without a
+    value takes *view_kept*.  Raises ValueError for a method the mode
+    cannot use: violation-count scores take only a cutoff, tilted_plane
+    only cutoff 0, and view_kept only the view mode.
     """
     if MODES[mode].score_kind == "violation_count":
         spec = threshold if threshold is not None else ThresholdSpec(method="cutoff", value=0.0)
@@ -158,6 +167,13 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
                 "or it does not (kept)."
             )
         return spec
+    if mode == "view" and (threshold is None or (threshold.method == "view_kept" and threshold.value is None)):
+        return ThresholdSpec(method="view_kept", value=view_kept)
+    if threshold is not None and threshold.method == "view_kept" and mode != "view":
+        raise ValueError(
+            f"threshold method 'view_kept' is only for the view mode, not for mode '{mode}': "
+            f"it measures the view the test points keep toward view regions."
+        )
     if threshold is None or (threshold.method == "carve_fraction" and threshold.value is None):
         return ThresholdSpec(method="carve_fraction", value=carve_fraction)
     return threshold
@@ -588,6 +604,18 @@ class UserConfig(BaseModel):
             "it gives a warning."
         ),
     )
+    view_kept: float = Field(
+        0.75,
+        gt=0.0,
+        le=1.0,
+        description=(
+            "view mode: the share of the view to keep (above 0, at most 1), of the view the "
+            "test points would have toward the view regions on an empty site. Used by the "
+            "view_kept threshold method when the threshold gives no value of its own, which "
+            "includes the default of the view mode: thresholding finds the least carving that "
+            "keeps this share."
+        ),
+    )
     # benefit parameters
     balance_temperature: float = Field(
         15.0,
@@ -711,7 +739,7 @@ class UserConfig(BaseModel):
 
     def resolved_threshold(self) -> ThresholdSpec:
         """The thresholding strategy this config applies; see :func:`resolve_threshold`."""
-        return resolve_threshold(self.mode, self.threshold, self.carve_fraction)
+        return resolve_threshold(self.mode, self.threshold, self.carve_fraction, self.view_kept)
 
     @model_validator(mode='after')
     def _check_threshold(self) -> 'UserConfig':

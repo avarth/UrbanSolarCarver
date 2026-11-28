@@ -1,0 +1,130 @@
+"""The view_kept threshold of the view mode on the plot scene (tests/_plot_scene.py): thresholding searches the carve
+fraction for the least carving whose view kept reaches the share asked for, and reports the view kept for every method."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+
+from _plot_scene import SCENE_SETTINGS, plot_scene
+from test_view_mode import NORTH, SOUTH
+from urbansolarcarver.errors import ConfigError
+from urbansolarcarver.load_config import build_config
+from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
+
+DAYLIGHT = dict(max_volume_path="volume.ply", test_surface_path="facade.ply", context_path="context.ply",
+                out_dir="run", mode="daylight", **SCENE_SETTINGS)
+
+
+def _view(folder, **values):
+    """Run the plot scene in mode view with the SOUTH region; return (kept voxel count, the summary's "view" dict, issues)."""
+    from urbansolarcarver import run_pipeline
+    folder = Path(folder)
+    scene = plot_scene(folder)
+    values.setdefault("view_regions", [SOUTH])
+    result = run_pipeline(scene.config(folder / "run", "view", **values), folder / "run", produce=("thresholding",))
+    summary = json.loads((result.thresholding.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
+    return result.thresholding.voxels_kept, summary["view"], result.issues
+
+
+def _occupied(folder):
+    """The set voxels of the run's ``voxel_grid.npy`` in *folder*."""
+    return int(np.count_nonzero(np.load(Path(folder) / "run" / "preprocessing" / "voxel_grid.npy")))
+
+
+def _chain_issues(folder):
+    """A chain on the plot scene: tilted_plane at 1 degree, which removes everything, then view; return its issues."""
+    from urbansolarcarver import run_chain
+    from urbansolarcarver.chain_config import load_chain
+    folder = Path(folder)
+    scene = plot_scene(folder)
+    data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(folder / "run"),
+                **SCENE_SETTINGS, criteria=[
+                    {"mode": "tilted_plane", "test_surface_path": str(scene.facade), "tilted_plane_angle_deg": 1.0},
+                    {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH],
+                     "threshold": "view_kept", "view_kept": 0.9},
+                ])
+    path = folder / "chain.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return run_chain(load_chain(str(path)), folder / "run", produce=("thresholding",)).issues
+
+
+@pytest.mark.slow
+def test_the_view_asked_for_is_reached_with_the_least_carving(tmp_path):
+    kept_half, view_half, _ = _view(tmp_path / "a", view_kept=0.5)
+    kept_most, view_most, _ = _view(tmp_path / "b", view_kept=0.9)
+    assert view_half["view_kept"] >= 0.5 and view_most["view_kept"] >= 0.9
+    assert kept_most < kept_half
+    assert 0.0 < view_half["carve_fraction_found"] <= view_most["carve_fraction_found"] <= 1.0
+
+
+@pytest.mark.slow
+def test_the_whole_view_takes_every_blocking_voxel(tmp_path):
+    _, view, _ = _view(tmp_path, view_kept=1.0)
+    assert view["view_kept"] == pytest.approx(1.0, abs=1e-6) and view["points_without_view_left"] == 0
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
+def test_a_view_the_volume_already_leaves_carves_nothing(tmp_path):
+    _, start, _ = _view(tmp_path / "a", threshold="carve_fraction", carve_fraction=0.0)
+    kept, view, issues = _view(tmp_path / "b", view_kept=max(start["view_kept_start"] / 2, 1e-3))
+    assert view["carve_fraction_found"] == 0.0 and any(issue.code == "nothing_carved" for issue in issues)
+
+
+@pytest.mark.slow
+def test_the_other_methods_still_report_the_view(tmp_path):
+    _, view, _ = _view(tmp_path, threshold="carve_fraction", carve_fraction=0.7)
+    assert view["carve_fraction_found"] is None and 0.0 < view["view_kept"] <= 1.0
+    assert view["view_kept"] > view["view_kept_start"]
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
+@pytest.mark.filterwarnings("ignore:thresholding. no test point sees")
+def test_regions_no_point_faces_carve_nothing_and_say_so(tmp_path):
+    kept, view, issues = _view(tmp_path, view_regions=[NORTH])
+    assert view["view_kept"] is None and any(issue.code == "view_no_open_rays" for issue in issues)
+    assert kept == _occupied(tmp_path)
+
+
+def test_view_kept_is_refused_outside_the_view_mode():
+    with pytest.raises(ConfigError, match="view_kept.*daylight|daylight.*view_kept"):
+        build_config({**DAYLIGHT, "threshold": "view_kept"})
+
+
+def test_an_unset_threshold_in_the_view_mode_is_the_view_kept():
+    assert resolve_threshold("view", None, 0.7) == ThresholdSpec(method="view_kept", value=0.75)
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.7, view_kept=0.4).value == 0.4
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept", value=0.6), 0.7, view_kept=0.4).value == 0.6
+    assert resolve_threshold("daylight", None, 0.7).method == "carve_fraction"
+    with pytest.raises(ValueError):
+        ThresholdSpec(method="view_kept", value=0.0)
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
+@pytest.mark.filterwarnings("ignore:thresholding. the previous criterion kept no voxel")
+def test_view_kept_after_a_criterion_that_left_nothing_does_not_search(tmp_path):
+    """A chain: tilted_plane at 1 degree removes everything, then view."""
+    issues = _chain_issues(tmp_path)
+    assert any(issue.code == "nothing_left_to_carve" for issue in issues)
+    assert not any(issue.code == "view_kept_not_reached" for issue in issues)
+
+
+def test_the_run_report_lists_the_view_kept(tmp_path):
+    from urbansolarcarver.api_core._reporting import generate_run_report
+    figures = dict(view_kept=0.8, view_kept_start=0.3, points_with_view=169, points_without_view_left=4)
+    view = dict(figures, carve_fraction_found=0.4375, regions=[dict(figures, name="South")],
+                by_height=[dict(figures, from_m=0.0, to_m=6.0), dict(figures, view_kept=None, from_m=6.0, to_m=12.0)])
+    thr_dir = tmp_path / "thresholding"
+    (thr_dir / "diagnostics").mkdir(parents=True)
+    (thr_dir / "diagnostics" / "diagnostic.json").write_text(
+        json.dumps({"threshold_method": "view_kept", "threshold_value": 0.1, "view": view}), encoding="utf-8")
+    report = generate_run_report(tmp_path, tmp_path / "preprocessing", thr_dir).read_text(encoding="utf-8")
+    assert "- **View kept:** 80.0% (at the start: 30.0%)" in report
+    assert "- **View kept toward South:** 80.0%" in report
+    assert "0 to 6 m: 80.0%, 6 to 12 m: -" in report
+    assert "- **Test points with no view left:** 4 of 169" in report
+    assert "- **Carve fraction found:** 0.438" in report
