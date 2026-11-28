@@ -117,8 +117,8 @@ terrain_path: "path/to/terrain.ply"        # optional
     out_dir: "outputs"
     mode: "view"
     voxel_size: 1.0
-    threshold: "view_kept"
-    view_kept: 0.75        # keep 75 % of the view an empty site leaves
+    threshold: "view_from_height"   # the default; "view_kept" keeps a share of the view instead
+    view_from_height_m: 12.0        # test points 12 m or more above the lowest one keep their whole view
     view_regions:
       - name: Sea
         outline: [[190, -6], [260, -6], [260, 0], [190, 0]]   # [bearing, altitude] corners, degrees
@@ -138,7 +138,7 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `voxel_size` | 1.0 | Voxel edge length in meters (0.01-100) |
 | `grid_step` | `null` | Surface sampling spacing in meters; `null` = half the voxel size. An explicit value must be <= voxel_size |
 | `ray_length` | 3000.0 | Maximum ray cast distance in meters. A ray stops where it leaves the voxel grid, so a length beyond the grid costs nothing |
-| `threshold` | mode default | `carve_fraction` for weighted modes, `view_kept` for `view`, `0` for `time-based`, unset for `tilted_plane`. See [Thresholding strategies](#thresholding-strategies) below |
+| `threshold` | mode default | `carve_fraction` for weighted modes, `view_from_height` for `view`, `0` for `time-based`, unset for `tilted_plane`. See [Thresholding strategies](#thresholding-strategies) below |
 | `carve_fraction` | 0.7 | Solar protection slider: 0.7 = aggressive (remove 70% of the obstruction weight, including what `carve_above` removes), 0.3 = conservative |
 | `score_smoothing` | `null` | Gaussian blur radius (m) on the scores before thresholding; `null` = 1.1 x voxel_size, 0 = off. Weighted modes only |
 | `carve_above` | true | Carve all occupied voxels above the lowest carved region in each column, so the result is a buildable height field without floating mass (empty cells such as a ground-floor passage never trigger it). `false` keeps mass that floats above carved zones but casts no violating shadow |
@@ -171,7 +171,8 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `include_harm` | `benefit` | Experimental: subtract summer-overheating contributions per sky patch |
 | `tilted_plane_angle_deg` | `tilted_plane` | Cut angle in degrees (float or list of 8 for octants) |
 | `view_regions` | `view` | The regions of the view to keep, required: each has a `name`, an `outline` of `[bearing, altitude]` corners in degrees (bearing clockwise from north) and optionally `starts_at_m`, `level_m` and `colour` ([details](../modes.md#view)) |
-| `view_kept` | `view` | Share of the view an empty site leaves that the carving keeps (above 0, at most 1, default 0.75); used by the `view_kept` threshold, which searches the carve fraction for it |
+| `view_from_height_m` | `view` | Height in metres above the lowest test point of the criterion from which every test point keeps every sight line to the regions (at least 0, default 0); used by the `view_from_height` threshold, the mode's default. Score smoothing is never applied under it, and the slope limit is off unless `max_slope_deg` is set ([details](../modes.md#view)) |
+| `view_kept` | `view` | Share of the view an empty site leaves that the carving keeps (above 0, at most 1, default 0.75); used by the `view_kept` threshold, which reads the cutoff from one trace that gives the view kept at every candidate cutoff |
 | `dew_point_celsius` | `radiative_cooling` | Night-time dew point (°C, default 14) |
 | `bliss_k` | `radiative_cooling` | Bliss angular-attenuation constant (default 1.8) |
 | `min_sky_elevation_deg` | `radiative_cooling` | Ignore sky patches below this elevation in degrees (default 0 = full hemisphere) |

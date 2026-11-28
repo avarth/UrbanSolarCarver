@@ -322,7 +322,7 @@ Run analysis does not need Calculate first: when it analyses an energy-weighted 
 
 ## A Views criterion
 
-A Views criterion keeps the view from its test surfaces toward regions you mark, such as the sea or a ridge (the engine side is in [Carving Modes: view](modes.md#view)). It needs no weather file and no analysis period. Its three parts are the regions in **Settings**, **View kept** in **Carving rule**, and the results under the histogram.
+A Views criterion keeps the view from its test surfaces toward regions you mark, such as the sea or a ridge (the engine side is in [Carving Modes: view](modes.md#view)). It needs no weather file and no analysis period. Its three parts are the regions in **Settings**, the carving rule (**Views from a height** or **Share of the view**) in **Carving rule**, and the results under it.
 
 **Regions.** The **View regions** setting, in **Settings**, is a list with a row for each region:
 
@@ -337,22 +337,27 @@ A region that came from a config and is not a rectangle shows **Outline of N cor
 
 **Protect hidden views** (on/off, in **Settings**) decides what an existing building in the context does to the view. Off, a view that an existing building already hides does not count. On, it still counts, and only the terrain hides it.
 
-**Carving rule.** The section opens on **View kept**. The rules are **View kept**, **Carve amount** and **Automatic**:
+**Carving rule.** The section opens on **Views from a height**. The two rules are **Views from a height** and **Share of the view**; the other rules of the weighted modes are not offered here. Choose the first to say who keeps the view, the second to get the most volume for a total.
 
-- **View kept** (the default; a slider and a field in %, from 5 %): the carving stops at the smallest cut that keeps this share of the view an empty site would leave. Higher keeps more of the view and carves more.
-- **Carve amount** is the Manual rule of the other weighted modes, a share of the total score.
-- **Automatic** finds the cut from the spread of the scores.
+- **Views from a height** (the default). The control **Keep every view from** (in m, a slider from 0 to the highest test point and a field) sets the height above the lowest test point of the criterion. Every test point at or above it keeps every sight line it has to the regions; the points below are not counted. 0 counts all the points. The viewer's legend then speaks of heights: the voxels carry the height of the highest test point they block, and the carved ones block a point at the height asked or higher. This rule applies no score smoothing, and no slope limit unless you set one in **Settings**.
+- **Share of the view** (a slider and a field in %, from 5 %): the carving stops at the smallest cut that keeps this share of the view an empty site would leave. Higher keeps more of the view and carves more. The slope limit (75 degrees by default under this rule) carves after the cut is chosen, so the view reached can be a little above the share asked.
 
-The histogram appears after the first run. With View kept there is no cutoff line before a run, since the engine searches for the cut. After a run the line shows where it fell, and dragging it switches the rule to Carve amount; the step says so, whether the rule was View kept or Automatic.
+A kept volume (one that is never carved) wins over both rules: a counted test point can lose view to it, and a warning says so.
 
-**Results.** Under the histogram, a run of a Views criterion shows:
+There is no score histogram in a Views criterion; the chart below shows the effect of the rule instead.
+
+**Results.** A run of a Views criterion shows:
 
 - **View kept**, the share of the view that is left, beside the share **before carving** (what the criteria before this one left of the view; the maximum volume for the first) and the number of test points that have no view left, of those that have a view on an empty site;
+- under **Views from a height**, a row **Counted points (from 12 m up)**: how many test points are counted and the share of their view they keep; under **Share of the view**, a row **Asked, reached** with the share asked and the share the carving reached;
+- the chart **How the view and the volume change**: the view kept and the volume kept along the value of the rule, the height under **Views from a height** and the share asked under **Share of the view**, with the value chosen marked. It notes when a slope limit carves a little more after the cut. A table of the same figures sits under it;
 - with two or more regions, a table **By region** with the columns Region, Kept and Before;
 - **By height of the test points**: one bar for each band of heights, the highest first. The bar is the share kept, and a mark on it is the share before carving. A band where no test point has a view shows an empty bar and a dash;
 - **Details**, folded: the number of cells the regions were cut into, their size (and the size wanted, when the cells had to be made larger), the level used for each region, and a note when existing buildings do not hide views.
 
-A share that no test point can have is shown as a dash. The criterion's card in the list shows "View kept 75 %", the result of the last run, in place of what the criterion removes; the closed Carving rule shows the view kept asked for. The warnings of a view run are in plain words, and most have a **Go to** link to their setting (the one about test points with no view has none, since no one setting changes it). Among them are: the cutoff and the view kept disagree, the view kept is not used because the carving rule is not View kept, the view kept asked for cannot be reached, nothing was carved because the volume already keeps the view, every voxel was carved, no test point sees any region, test points with no view (below the terrain, inside the context or at a region's level), a region below the horizon without ground, and regions cut into cells coarser than a voxel.
+On the Allatini example the height rule from 12 m keeps 54.4 % of the volume and 89.5 % of the view over all the test points, with the counted points at 100 %; the share rule asking 75 % keeps 56.6 % of the volume and reaches 75.1 %. The full table is in [Carving Modes: view](modes.md#view).
+
+A share that no test point can have is shown as a dash. The criterion's card in the list shows "View kept 75 %", the result of the last run, in place of what the criterion removes; the closed Carving rule shows the height or the share asked for. The warnings of a view run are in plain words, and most have a **Go to** link to their setting (the one about test points with no view has none, since no one setting changes it). Among them are: the cutoff and the view kept disagree, a setting is not used because the carving rule is the other one, the share of the view asked for cannot be reached, the height is above every test point so nothing was carved, the counted test points keep less than their whole view because of a kept volume, nothing was carved because the volume already keeps the view, every voxel was carved, no test point sees any region, test points with no view (below the terrain, inside the context or at a region's level), a region below the horizon without ground, and regions cut into cells coarser than a voxel.
 
 ## Criteria in a project
 

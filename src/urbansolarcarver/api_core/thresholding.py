@@ -690,7 +690,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             report_issue(
                 "view_kept_not_reached",
                 f"thresholding: the view kept is {100 * most:.1f}% at most, less than the {100 * target:.1f}% asked for. "
-                f"The result carves at carve fraction 1, the most this criterion can carve.",
+                "The result carves as much as this criterion can.",
             )
             if candidates.size:
                 chosen_index = 0

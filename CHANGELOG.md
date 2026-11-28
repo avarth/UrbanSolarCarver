@@ -19,14 +19,20 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **View mode (`view`)**: keeps the view from the test surfaces toward regions you mark, outlines of bearing and altitude
-  such as the sea or a ridge. The default threshold `view_kept` (default 0.75) searches the carve fraction for the least
-  carving that keeps that share of the view an empty site leaves. A region below the horizon takes `starts_at_m` and
-  `level_m`, and the terrain stops rays. The run report gives the view kept in all, per region and by height, the test
-  points with no view left and the carve fraction found. The view kept on voxels differed by 0.0003 from the same
-  measure on meshes on the test scene. In the app it is a seventh mode tile: the regions are typed in a list (from, to,
-  bottom, top, starts at, and a folded level), the carving step opens on View kept, and the results show the view kept in
-  all, per region and by height, with the share before carving. See [Modes](docs/modes.md#view) and
-  [the app's guide](docs/ui.md#a-views-criterion).
+  such as the sea or a ridge. It has two threshold rules. The default, `view_from_height` (`view_from_height_m`, metres above
+  the lowest test point, default 0), keeps every sight line of every test point at or above the height; the points below are
+  not counted. It applies no score smoothing, and no slope limit unless one is set. The alternative, `view_kept` (default
+  0.75), carves the least that keeps that share of the view an empty site leaves: one trace gives the view kept at every
+  candidate cutoff, so there is no search, and the results show the share asked and the share reached. Both rules report a
+  curve of the view and the volume kept (`view.curve`). A region below the horizon takes `starts_at_m` and `level_m`, and the
+  terrain stops rays. The run report gives the view kept in all, per region and by height, the test points with no view left
+  and, under the height rule, the counted points. On the Allatini example the height rule from 12 m keeps 54.4 % of the
+  volume and 89.5 % of the view, and the share rule asking 75 % keeps 56.6 % and reaches 75.1 %; the carving step takes 2 to
+  3 s. The view kept on voxels differed by 0.0003 from the same measure on meshes on the test scene. In the app it is a
+  seventh mode tile: the regions are typed in a list (from, to, bottom, top, starts at, and a folded level), the carving
+  step offers Views from a height (Keep every view from) and Share of the view, and the results show the view kept in all,
+  per region and by height, the chart How the view and the volume change, and the share before carving. See
+  [Modes](docs/modes.md#view) and [the app's guide](docs/ui.md#a-views-criterion).
 - **Views that existing buildings already hide**: `protect_hidden_views` (off by default), a setting of a view criterion.
   On, the context hides no sight line of that criterion; the terrain and `starts_at_m` still do. The view kept is then
   counted against the view with no building in the way. In the app it is the switch Protect hidden views. See

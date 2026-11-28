@@ -55,7 +55,8 @@ class ThresholdSpec(BaseModel):
         time-based this is the tolerated shading in m²·h.
     * ``view_kept`` (view mode only): the least carving whose test points
         keep ``value`` (above 0, at most 1) of the view an empty site leaves;
-        thresholding searches the carve fraction for it.
+        one trace gives the view kept at every candidate cutoff and the
+        cutoff is read from it.
     * ``view_from_height`` (view mode only): every test point at or above
         ``value`` (metres above the lowest test point, >= 0) keeps every
         sight line it has to the view regions.

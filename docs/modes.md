@@ -115,7 +115,7 @@ the columns context took.
 
 ## Thresholding strategies
 
-USC supports three threshold strategies, and in the `view` mode a fourth, `view_kept`. The right choice depends on the mode.
+USC supports three threshold strategies, and in the `view` mode two more, `view_from_height` and `view_kept`. The right choice depends on the mode.
 
 ### For weighted modes (irradiance, benefit, daylight, radiative_cooling)
 
@@ -159,7 +159,7 @@ String strategies (`carve_fraction`, `headtail`) do **not apply** to violation c
 
 ### For the view mode
 
-The `view` mode's default is `threshold: view_kept`, a share above 0 and at most 1 of the view an empty site leaves, set with `view_kept` (default 0.75) or `threshold: {method: view_kept, value: 0.6}`. It searches the carve fraction for the least carving that reaches it. `carve_fraction`, `headtail` and a numeric cutoff (in m² of fully hidden view) work as in the weighted modes. `view_kept` is refused in the other modes. See [view](#view).
+The `view` mode has two rules of its own. The default is `threshold: view_from_height`: every test point at or above a height keeps its whole view, set with `view_from_height_m` (metres above the lowest test point of the criterion, default 0) or `threshold: {method: view_from_height, value: 12}`. The other is `threshold: view_kept`: the least carving that keeps a share of the view, above 0 and at most 1, set with `view_kept` (default 0.75) or `threshold: {method: view_kept, value: 0.6}`. `carve_fraction`, `headtail` and a numeric cutoff (in m² of fully hidden view) still work in a config file, as in the weighted modes; the app offers only the two rules. `view_from_height` and `view_kept` are refused in the other modes. See [view](#view).
 
 ## time-based
 
@@ -266,8 +266,8 @@ Keeps the view from the test surfaces toward regions you mark: the sea, a ridge,
 
 ```yaml
 mode: view
-threshold: view_kept
-view_kept: 0.75
+threshold: view_from_height   # the default; view_kept is the alternative
+view_from_height_m: 12.0       # test points 12 m or more above the lowest one keep their whole view
 view_regions:
   - name: Sea
     outline: [[190, -6], [260, -6], [260, 0], [190, 0]]
@@ -288,9 +288,35 @@ view_regions:
 
 **Large regions get larger cells.** A run traces at most 320,000 sub-rays per test point (cells times rays per cell, 20,000 cells at 16 rays). When the regions need more at the cell size above, the cells are cut larger until they fit, also above 1 degree, and the run reports `view_cells_coarsened` with the cell size wanted and the one used. Sight lines are then farther apart than one voxel at the far side of the site, so the scores can show bands. A larger `voxel_size` or smaller regions avoid it. The run is not refused for this. The preprocessing diagnostics give `cells` and `cell_deg` in `summary["view"]`, with `cell_deg_wanted` when the cells were coarsened, and `levels`: per region, the level of its ground rule in model coordinates (null for a region without `starts_at_m`).
 
-**The threshold** is `view_kept`, the default of this mode. `view_kept: 0.75` asks for the least carving that keeps 75 % of the view the test points would have on an empty site (with only the context and the terrain; with `protect_hidden_views`, the terrain only). The `carve_fraction` is searched for it: thresholding tries fraction 0, then fraction 1, then halves between them up to 8 times, and stops once the view kept is at most 0.01 above the target. Carve_above and the slope limit are part of the mask it measures. The view an empty site leaves is measured once in preprocessing and stored in `view_measure.npz`; the search traces each mask once. `headtail`, a numeric cutoff and `carve_fraction` stay available; the view kept is reported for them too.
+**The threshold** has two rules, and each fits a different question. The height rule says who keeps the view: every test point it counts keeps all of it. The share rule gives the most volume for a total: the view kept over all the test points reaches the share asked, and some points may keep little.
 
-**The report** gives, in the thresholding section, the view kept in all and at the start (before carving), the view kept toward each region, the view kept by height in bands of 6 m above the lowest test point, the test points with no view left (of those that had one on an empty site) and, for `view_kept`, the carve fraction found. The same figures are in `summary["view"]` of the thresholding diagnostics. The Preprocessing section names the regions, the cells and their size. For a chain, the report also gives a short view block for each view criterion after the Criteria table, with its regions, cells and cell size, since the Preprocessing section describes the last criterion only. Two issues can appear: `view_no_open_rays` when no test point sees any region on an empty site (nothing is carved; a test surface facing up sees no region below the horizon), and `view_kept_not_reached` when even carve fraction 1 keeps less than asked (the result is carved at fraction 1).
+| Rule | Setting | Reads as | Fits |
+|---|---|---|---|
+| `view_from_height` (default) | `view_from_height_m`, in m, at least 0, default 0 | Every test point at or above this height keeps every sight line it has to the regions. The points below are not counted | The floors that must keep their view are known, as in a planning rule that protects the view from named viewpoints |
+| `view_kept` | `view_kept`, above 0 and at most 1, default 0.75 | The least carving that keeps this share of the view the test points have on an empty site | A share of the view is the aim and no point has to keep all of it |
+
+**Views kept from a height** (`view_from_height`). The height is in metres above the lowest test point of the criterion, the same datum as the height bands of the report. Height 0 counts every test point. A height above the highest test point counts none and carves nothing (`view_height_above_points`). Preprocessing writes `view_heights.npy` beside `scores.npy` and `view_measure.npz`: for each voxel, the height of the highest test point one of whose sight lines crosses it, and -1 where none does. The manifest names it (`view_heights_path`) and gives the height of the highest test point (`view_points_top_m`). Thresholding carves the voxels whose height is at or above the one asked for, then `carve_above` reads the same field. Changing the height re-runs thresholding only. A preprocessing folder without the field stops thresholding with a message to run preprocessing again. Under this rule score smoothing is never applied, and the slope limit is off unless `max_slope_deg` is set, because the result follows the rays exactly; a slope limit you set applies. A kept volume (`kept_volume_path`) is never carved, so a counted point can lose view to it: the results then give the view the counted points keep, and the issue `view_counted_points_lose_view` says so. An envelope carved whole says so in the rule's own words: keeping every view from that height removes the whole volume, and a greater height counts fewer test points. The counted points keep their whole view along the sight lines that were traced; measured with another sampling of the same surfaces, a few can keep 95 to 99 %.
+
+**Share of the view** (`view_kept`). `view_kept: 0.75` asks for the least carving, in the order of the summed scores, that keeps 75 % of the view the test points would have on an empty site (with only the context and the terrain; with `protect_hidden_views`, the terrain only). There is no search. One trace gives the view kept at every candidate cutoff (up to 4096), and the cutoff is read from it: the largest candidate that still reaches the share. A second trace measures the result. Carve_above is part of the mask it measures. Smoothing and the slope limit keep the defaults of the weighted modes (75 degrees), and the slope limit carves after the cutoff is chosen, so the view reached can be above the share asked. The results show both, asked and reached. The view an empty site leaves is measured once in preprocessing and stored in `view_measure.npz`.
+
+**The curve.** Both rules report how the view and the volume change along the value asked: `view.curve` in the thresholding diagnostic and in the run summary. It holds `against` (`height_m` or `view_kept`), up to 64 points of value, view kept and volume kept, the value chosen, and whether a slope limit applied after it. The app draws it as the chart "How the view and the volume change". Under the height rule the results also carry `view.counted`: from which height, how many test points and the view they keep.
+
+**Example.** The Allatini example (sea region, 1 m voxels, 16 rays per cell, an RTX 3060). Volume kept and view kept are over all the test points. The counted points kept 100 % of their view in every row of the first table. The carving step takes about 2 to 3 s.
+
+| Height rule, from | Volume kept | View kept |
+|---|---|---|
+| 0 m | 39.9 % | 100.0 % |
+| 6 m | 41.6 % | 97.9 % |
+| 12 m | 54.4 % | 89.5 % |
+| 18 m | 55.6 % | 76.8 % |
+
+| Share rule, asked | Volume kept | View reached |
+|---|---|---|
+| 50 % | 63.8 % | 50.2 % |
+| 75 % | 56.6 % | 75.1 % |
+| 90 % | 45.1 % | 90.1 % |
+
+**The report** gives, in the thresholding section, the view kept in all and at the start (before carving), the view kept toward each region, the view kept by height in bands of 6 m above the lowest test point, the test points with no view left (of those that had one on an empty site) and the curve. Under the height rule it adds the counted points, and under the share rule the share asked and the share reached. The same figures are in `summary["view"]` of the thresholding diagnostics. The Preprocessing section names the regions, the cells and their size. For a chain, the report also gives a short view block for each view criterion after the Criteria table, with its regions, cells and cell size, since the Preprocessing section describes the last criterion only. The issues of the mode are `view_no_open_rays` when no test point sees any region on an empty site (nothing is carved; a test surface facing up sees no region below the horizon), `view_kept_not_reached` when even the most this criterion can carve keeps less than asked (the result carves as much as it can), `view_height_above_points` and `view_counted_points_lose_view` under the height rule, `view_below_horizon_without_ground` and `view_cells_coarsened`.
 
 **View kept is measured on the voxel grid**, with the sub-rays the scores were made with, until the first occupied voxel. Against the same sub-rays tested on meshes (the context, and the context with the exported envelope), it differed by 0.0003 on the plot scene of the tests (South region, carve fraction 0.5, view kept 0.264 on voxels, 0.263 on meshes; `tests/test_view_measure_against_meshes.py`). On the Allatini example (19,193 test points, 1 m voxels, a Sea region below the horizon that starts at 400 m) the two agreed to 0.0001 at 50, 75 and 90 % view kept.
 
@@ -302,7 +328,7 @@ view_regions:
 
 **In the app**, the regions are typed as rectangles (from and to a bearing, bottom and top an altitude) and an outline that is not a rectangle is shown as it is, with its corner count; see [A Views criterion](ui.md#a-views-criterion).
 
-**Key parameters**: `view_regions`, `view_kept`, `protect_hidden_views`
+**Key parameters**: `view_regions`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
 
 ## radiative_cooling (experimental)
 
