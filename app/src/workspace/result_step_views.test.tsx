@@ -962,13 +962,13 @@ test("Score smoothing is hidden in the fold under Views from a height and shown 
   expect(rendered.container.querySelector('.carving-settings [data-setting="max_slope_deg"]')).not.toBeNull();
 });
 
-test("the slope limit left empty is off under Views from a height, as the engine has it, and the engine's number under Share of the view", () => {
+test("the slope limit left empty is off for a view criterion under either rule, as the engine has it", () => {
   const slope = settingView("max_slope_deg", "view");
-  expect(emptyMeaningOf(slope, formFor("view"))).toBe("Left empty, it is off under Views from a height.");
-  expect(emptyMeaningOf(slope, formFor("view", { threshold: { method: "view_from_height" } }))).toBe("Left empty, it is off under Views from a height.");
-  expect(emptyMeaningOf(slope, formFor("view", { threshold: { method: "view_kept" } }))).toMatch(/^Left empty, it is 75/);
-  expect(automaticValueOf(slope, formFor("view"))!.text).toBe("off");
-  expect(automaticValueOf(slope, formFor("view", { threshold: { method: "view_kept" } }))!.value).toBe(75);
+  for (const threshold of [undefined, { method: "view_from_height" }, { method: "view_kept" }]) {
+    const form = formFor("view", threshold === undefined ? {} : { threshold });
+    expect(emptyMeaningOf(slope, form)).toMatch(/^Left empty, it is off in /);
+    expect(automaticValueOf(slope, form)!.text).toBe("off");
+  }
 });
 
 test("a daylight criterion saves what it saved before", () => {

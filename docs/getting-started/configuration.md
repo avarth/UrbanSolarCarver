@@ -148,7 +148,7 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `min_plate_dimension` | 3.0 | Massing: side of the square module and minimum floor-plate width (m) |
 | `plate_tolerance` | 0.2 | Massing: largest share of a module's volume on a floor outside the carved envelope; plates never leave the maximum volume |
 | `plate_stacking` | supported | Massing: `supported` builds a module only where it is built on the floor below; `free` decides each floor on its own |
-| `max_slope_deg` | 75 (weighted modes), off otherwise | Steepest rise (degrees) allowed between neighbouring columns after carve_above; taller columns are cut into ramps, which removes cliffs and spires. `90` = off. The extra score it removes is reported, not counted in `carve_fraction` |
+| `max_slope_deg` | 75 (weighted modes except `view`), off otherwise | Steepest rise (degrees) allowed between neighbouring columns after carve_above; taller columns are cut into ramps, which removes cliffs and spires. `90` = off. The extra score it removes is reported, not counted in `carve_fraction` |
 | `apply_smoothing` | false | SDF smoothing + marching cubes instead of cubic mesh |
 | `min_voxels` | 300 | Remove connected voxel clusters smaller than this |
 | `final_mesh_format` | `"ply"` | Mesh format of the envelope and the massing plates: `ply`, `obj`, `stl`, or `glb` (massing writes `plates.obj` as well) |

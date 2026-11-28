@@ -294,9 +294,18 @@ def thresholding_summary(south_preprocessed, tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("asked", [0.5, 0.75, 0.9])
-def test_with_the_default_slope_limit_the_share_asked_is_reached(asked, thresholding_summary):
-    view = thresholding_summary(threshold={"method": "view_kept", "value": asked})["view"]
+def test_with_a_slope_limit_the_share_asked_is_reached(asked, thresholding_summary):
+    view = thresholding_summary(threshold={"method": "view_kept", "value": asked}, max_slope_deg=75.0)["view"]
     assert view["view_kept"] >= asked - 1e-9
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("asked", [0.5, 0.75, 0.9])
+def test_by_default_the_share_asked_is_reached_within_the_resolution_of_the_curve(asked, thresholding_summary):
+    """No slope limit unless one is set: nothing carves after the cut, so the view reached is the one the curve gives."""
+    summary = thresholding_summary(threshold={"method": "view_kept", "value": asked})
+    assert summary["view"]["curve"]["before_slope_limit"] is False
+    assert asked - 1e-9 <= summary["view"]["view_kept"] < asked + 0.02
 
 
 @pytest.mark.slow
@@ -317,8 +326,9 @@ def test_with_a_slope_limit_the_view_reached_can_be_above_the_share_asked(thresh
     above the value; the figure reported is the one measured on the final mask." The curve does not include the slope
     limit, so on the plot scene at 0.5 the slope limit carves more (938 voxels kept, where the bisection, which
     measured after the slope limit, kept 1048) and the view reached is well above 0.5."""
-    view = thresholding_summary(threshold={"method": "view_kept", "value": 0.5})["view"]
+    view = thresholding_summary(threshold={"method": "view_kept", "value": 0.5}, max_slope_deg=75.0)["view"]
     assert view["view_kept"] > 0.5 + 0.01
+    assert view["curve"]["before_slope_limit"] is True
 
 
 def _call_counter(monkeypatch, name):
@@ -386,7 +396,7 @@ def test_the_share_rule_reports_a_curve_against_the_view_kept(thresholding_summa
     assert values == sorted(values) and all(point["value"] == point["view_kept"] for point in curve["points"])
     # The cutoff taken is among the points: the least carving that reaches the share.
     reaching = [point for point in curve["points"] if point["view_kept"] >= 0.75 - 1e-9]
-    assert reaching and curve["before_slope_limit"] is True
+    assert reaching and curve["before_slope_limit"] is False
 
 
 @pytest.mark.slow

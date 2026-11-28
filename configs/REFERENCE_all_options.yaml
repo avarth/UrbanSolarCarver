@@ -84,7 +84,7 @@ carve_above: true                 # Column carve-above post-processing (default 
 carve_above_min_consecutive: 1    # Min consecutive carved voxels to trigger (2-3 ignore stray single voxels; they stay carved)
 # Slope limit after carve_above: columns may rise at most this steeply above
 # their neighbours (degrees), so cliffs and spires become ramps. null = 75 for
-# the weighted modes, off for time-based and tilted_plane; 90 = off.
+# the weighted modes except view, off for view, time-based and tilted_plane; 90 = off.
 max_slope_deg: null
 
 # Massing (stage 4, see docs/massing.md): stacked floor plates that follow the

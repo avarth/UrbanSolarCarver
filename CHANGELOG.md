@@ -21,9 +21,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **View mode (`view`)**: keeps the view from the test surfaces toward regions you mark, outlines of bearing and altitude
   such as the sea or a ridge. It has two threshold rules. The default, `view_from_height` (`view_from_height_m`, metres above
   the lowest test point, default 0), keeps every sight line of every test point at or above the height; the points below are
-  not counted. It applies no score smoothing, and no slope limit unless one is set. The alternative, `view_kept` (default
+  not counted. It applies no score smoothing. The alternative, `view_kept` (default
   0.75), carves the least that keeps that share of the view an empty site leaves: one trace gives the view kept at every
-  candidate cutoff, so there is no search, and the results show the share asked and the share reached. Both rules report a
+  candidate cutoff, so there is no search, and the results show the share asked and the share reached. A view criterion applies no slope limit unless one is set, under either rule. Both rules report a
   curve of the view and the volume kept (`view.curve`). A region below the horizon takes `starts_at_m` and `level_m`, and the
   terrain stops rays. The run report gives the view kept in all, per region and by height, the test points with no view left
   and, under the height rule, the counted points. On the Allatini example the height rule from 12 m keeps 54.4 % of the

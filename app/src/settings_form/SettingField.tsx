@@ -111,26 +111,23 @@ export function roughDuration(seconds: number): string {
   return withUnit(formattedNumber(Math.round(seconds / 360) / 10), messages.units.hours);
 }
 
-// The engine's automatic slope limit of the weighted modes, as the description of max_slope_deg in GET schema states it
-// (resolve_max_slope_deg; tests/test_schemas.py::TestSlopeLimit checks the two agree, with this same pattern).
+// The engine's automatic slope limit of the weighted modes other than view, as the description of max_slope_deg in GET schema states
+// it (resolve_max_slope_deg; tests/test_schemas.py::TestSlopeLimit checks the two agree, with this same pattern).
 const AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION = /None \(default\): (\d+(?:\.\d+)?) for the weighted modes/;
 
-/** A view criterion on the rule Views from a height (also its default, the threshold unset): the engine leaves the slope limit off there. */
-// The same reading of the threshold as carvingRuleOf (criteria/CarvingStep.tsx), which settings_form may not import.
-function isViewsFromAHeight(form: FormState): boolean {
-  const method = (shownValue(form, "threshold") as { method?: string } | null)?.method;
-  return form.mode === "view" && (method === undefined || method === "view_from_height");
+/** A view criterion's corridors have vertical sides, so the engine leaves its slope limit off unless one is set. */
+function isViewCriterion(form: FormState): boolean {
+  return form.mode === "view";
 }
 
 /**
  * What an empty setting does in the form's mode, for a setting whose empty value the engine fills by mode, or null. The slope
- * limit is the one: the engine's number in the weighted modes, off in Sun hours, the angle rule and a view criterion's Views from
- * a height (score smoothing says it in its help). Null in a weighted mode when the schema does not give the number.
+ * limit is the one: the engine's number in the weighted modes, off in Sun hours, the angle rule and Views (score smoothing says it
+ * in its help). Null in a weighted mode when the schema does not give the number.
  */
 export function emptyMeaningOf(view: SettingView, form: FormState): string | null {
   if (view.name !== "max_slope_deg") return null;
-  if (isViewsFromAHeight(form)) return messages.emptyMeansUnderRule(messages.switchedOff, messages.carvingRuleChoices.view_from_height);
-  if (form.scoreKindByMode[form.mode] !== "weighted_sum") return messages.emptyMeansInMode(messages.switchedOff, plainModeName(form.mode));
+  if (isViewCriterion(form) || form.scoreKindByMode[form.mode] !== "weighted_sum") return messages.emptyMeansInMode(messages.switchedOff, plainModeName(form.mode));
   const degrees = AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION.exec(form.schemaProperties.max_slope_deg?.description ?? "")?.[1];
   return degrees === undefined ? null : messages.emptyMeansInMode(withUnit(formattedNumber(Number(degrees)), unitBesideValue(view)), plainModeName(form.mode));
 }
@@ -154,7 +151,7 @@ export function automaticValueOf(view: SettingView, form: FormState): AutomaticV
   };
   const said = (value: number | null, text?: string) => (value === null ? null : { value, text: text ?? spokenValue(value, unitBesideValue(view)) });
   if (view.name === "max_slope_deg") {
-    return form.scoreKindByMode[form.mode] === "weighted_sum" && !isViewsFromAHeight(form) ? said(numberIn(AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION))
+    return form.scoreKindByMode[form.mode] === "weighted_sum" && !isViewCriterion(form) ? said(numberIn(AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION))
       : said(numberIn(SLOPE_LIMIT_OFF_IN_DESCRIPTION), messages.switchedOff);
   }
   if (view.name === "score_smoothing") {

@@ -190,20 +190,18 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
     return threshold
 
 
-def resolve_max_slope_deg(mode: str, max_slope_deg: Optional[float], method: Optional[str] = None) -> Optional[float]:
+def resolve_max_slope_deg(mode: str, max_slope_deg: Optional[float]) -> Optional[float]:
     """The slope limit thresholding applies for *mode*, or None when it is off.
 
     An explicit *max_slope_deg* applies as given (90 = off).  Unset, it is 75
     degrees for the weighted modes, whose per-voxel score cutoffs can leave
     cliffs and spires, and off for the violation-count modes (time-based,
-    tilted_plane) and for the threshold *method* ``view_from_height``, whose
-    results follow the rays exactly.
+    tilted_plane) and for the view mode, whose corridors have vertical sides
+    that a slope limit would turn into ramps.
     """
     if max_slope_deg is not None:
         return None if max_slope_deg >= 90.0 else float(max_slope_deg)
-    if method == "view_from_height":
-        return None
-    return 75.0 if MODES[mode].score_kind == "weighted_sum" else None
+    return 75.0 if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
 
 
 # An unset grid_step samples the test surfaces at this share of the voxel size.
@@ -527,8 +525,8 @@ class UserConfig(BaseModel):
             "cut down until they rise at most this steeply above a median-filtered "
             "height map, which turns one-voxel spires and tall cliffs into ramps. It "
             "only ever removes voxels. None (default): 75 for the weighted modes "
-            "(irradiance, benefit, daylight, view, radiative_cooling), off for time-based "
-            "and tilted_plane and for the view mode's view_from_height threshold. 90: off. Lower values give gentler ramps and remove "
+            "(irradiance, benefit, daylight, radiative_cooling), off for view, time-based "
+            "and tilted_plane. 90: off. Lower values give gentler ramps and remove "
             "more volume."
         ),
     )

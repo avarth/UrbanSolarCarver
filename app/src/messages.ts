@@ -974,7 +974,6 @@ export const messages = {
   automaticValue: (valueText: string) => `automatic, ${valueText}`,
   // What an empty setting does in the open mode, in its tooltip (UX 7): the engine's automatic value there.
   emptyMeansInMode: (valueText: string, modeName: string) => `Left empty, it is ${valueText} in ${modeName}.`,
-  emptyMeansUnderRule: (valueText: string, ruleName: string) => `Left empty, it is ${valueText} under ${ruleName}.`,
   // A number refused in its field (UX 11): what to use instead. An exclusive bound is not allowed itself ("above 0").
   useNumberInRange: (lower: { value: number; exclusive: boolean } | null, upper: { value: number; exclusive: boolean } | null) => {
     if (lower !== null && upper !== null) {

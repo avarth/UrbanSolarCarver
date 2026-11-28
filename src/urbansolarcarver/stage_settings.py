@@ -178,7 +178,7 @@ class ThresholdingSettings(_StageSettings):
             "threshold": threshold.model_dump(),
             "score_smoothing_m": 0.0 if threshold.method == "view_from_height" else applied_smoothing_radius_m(
                 MODES[mode].score_kind, voxel_size, self.score_smoothing),
-            "max_slope_deg": resolve_max_slope_deg(mode, self.max_slope_deg, threshold.method),
+            "max_slope_deg": resolve_max_slope_deg(mode, self.max_slope_deg),
             "carve_above": self.carve_above,
             "carve_above_min_consecutive": self.carve_above_min_consecutive,
         }

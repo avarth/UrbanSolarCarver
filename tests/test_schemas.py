@@ -107,14 +107,14 @@ class TestSlopeLimit:
         from urbansolarcarver.pydantic_schemas import resolve_max_slope_deg
         found = re.search(self.AUTOMATIC_LIMIT, self._description())
         assert found, "the app's pattern no longer finds the automatic slope limit in the description"
-        expected = float(found[1]) if MODES[mode].score_kind == "weighted_sum" else None
+        expected = float(found[1]) if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
         assert resolve_max_slope_deg(mode, None) == expected
 
-    def test_the_description_names_exactly_the_weighted_modes(self):
+    def test_the_description_names_exactly_the_weighted_modes_but_view(self):
         named = re.search(self.AUTOMATIC_LIMIT + r" \(([^)]*)\)", self._description())
         assert named
         assert {name.strip() for name in named[2].split(",")} == {
-            name for name, spec in MODES.items() if spec.score_kind == "weighted_sum"}
+            name for name, spec in MODES.items() if spec.score_kind == "weighted_sum" and name != "view"}
 
     def test_an_explicit_slope_limit_applies_as_given_and_90_switches_it_off(self):
         from urbansolarcarver.pydantic_schemas import resolve_max_slope_deg

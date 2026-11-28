@@ -103,9 +103,22 @@ def test_a_slope_limit_the_user_sets_applies_under_the_height_rule(base):
     assert _thresholding_settings(base, max_slope_deg=60.0).effective_values("view", 1.0)["max_slope_deg"] == 60.0
 
 
-def test_the_share_rule_keeps_the_weighted_defaults(base):
+def test_no_slope_limit_by_default_under_the_share_rule_and_the_smoothing_of_the_weighted_modes(base):
     values = _thresholding_settings(base, threshold="view_kept").effective_values("view", 1.0)
-    assert values["max_slope_deg"] == 75.0 and values["score_smoothing_m"] == pytest.approx(1.1)
+    assert values["max_slope_deg"] is None and values["score_smoothing_m"] == pytest.approx(1.1)
+
+
+@pytest.mark.parametrize("threshold", ["view_from_height", "view_kept", "carve_fraction", "headtail", 0.5])
+def test_a_slope_limit_the_user_sets_applies_under_every_rule_of_a_view_criterion(base, threshold):
+    settings = _thresholding_settings(base, threshold=threshold, max_slope_deg=60.0)
+    assert settings.effective_values("view", 1.0)["max_slope_deg"] == 60.0
+    assert _thresholding_settings(base, threshold=threshold).effective_values("view", 1.0)["max_slope_deg"] is None
+    assert _thresholding_settings(base, threshold=threshold, max_slope_deg=90.0).effective_values(
+        "view", 1.0)["max_slope_deg"] is None
+
+
+def test_another_weighted_mode_keeps_its_slope_limit_by_default(base):
+    assert _thresholding_settings(base).effective_values("daylight", 1.0)["max_slope_deg"] == 75.0
 
 
 def test_an_explicit_height_that_nothing_reads_warns(base):
