@@ -584,13 +584,15 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     np.save(scores_path, raw_scores, allow_pickle=False)
 
     # The view measure stays in the local frame: thresholding traces it on this grid without a mesh.
-    view_measure_path, view_heights_path, view_points_top_m = None, None, None
+    view_measure_path, view_heights_path, view_points_top_m, view_points_lowest_z = None, None, None, None
     if view_cells is not None:
         view_parts, view_skip_bits, view_sub_rays, view_heights = view_traces
         # Per voxel, the height above the lowest test point of the highest one whose sight line crosses it.
         view_heights_path = out_path / "view_heights.npy"
         np.save(view_heights_path, np.asarray(view_heights, dtype=np.float32), allow_pickle=False)
         view_points_top_m = float(pts[:, 2].max() - pts[:, 2].min())
+        # The lowest test point in the model's coordinates: the datum of the heights, which the app names where a height is set.
+        view_points_lowest_z = float(pts[:, 2].min() + frame[2])
         view_measure_path = out_path / "view_measure.npz"
         # The mass the skin rule read: the max volume plus context and ground when the run has them.
         skin_mass = voxel_grid if solid is None else solid
@@ -732,6 +734,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "protect_hidden_views": bool(settings.protect_hidden_views),
             # The highest test point above the lowest, in metres: the range of the height field.
             "points_top_m": view_points_top_m,
+            # The z of the lowest test point in the model's coordinates, from which those heights are measured.
+            "points_lowest_z": view_points_lowest_z,
         }
         if run_cells.cell_deg != run_cells.cell_deg_wanted:
             summary["view"]["cell_deg_wanted"] = round(run_cells.cell_deg_wanted, 6)

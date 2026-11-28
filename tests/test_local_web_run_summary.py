@@ -117,7 +117,7 @@ def write_view_diagnostics(run, with_cells=True):
     if with_cells:
         write_diagnostic(run / "criteria" / "1" / "preprocessing", {
             "view": {"regions": ["Park", "Sea"], "cells": 1200, "cell_deg": 2.0, "cell_deg_wanted": 1.0,
-                     "levels": [None, 12.5], "protect_hidden_views": True, "points_top_m": 24.0}})
+                     "levels": [None, 12.5], "protect_hidden_views": True, "points_top_m": 24.0, "points_lowest_z": 43.2}})
 
 
 def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inputs):
@@ -132,6 +132,7 @@ def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inpu
     cells = criterion.view_cells
     assert (cells.regions, cells.cells, cells.cell_deg, cells.cell_deg_wanted) == (["Park", "Sea"], 1200, 2.0, 1.0)
     assert cells.levels == [None, 12.5] and cells.protect_hidden_views is True and cells.points_top_m == 24.0
+    assert cells.points_lowest_z == 43.2
 
 
 def curve_block(against, chosen):
@@ -194,6 +195,16 @@ def test_cells_made_no_larger_have_no_wanted_size(project_with_inputs):
         "view": {"regions": ["Park"], "cells": 10, "cell_deg": 1.0, "levels": [3.0], "protect_hidden_views": False}})
     [criterion] = build_run_summary(store, name).criteria
     assert criterion.view_cells.cell_deg_wanted is None
+
+
+def test_cells_of_an_older_run_have_no_lowest_test_point(project_with_inputs):
+    """A preprocessing diagnostic written before the elevation of the lowest test point was reported still loads."""
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_diagnostic(run / "criteria" / "1" / "preprocessing", {
+        "view": {"regions": ["Park"], "cells": 10, "cell_deg": 1.0, "levels": [3.0], "protect_hidden_views": False, "points_top_m": 9.0}})
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.view_cells.points_top_m == 9.0 and criterion.view_cells.points_lowest_z is None
 
 
 def test_a_partial_or_unreadable_view_block_gives_none_not_an_error(project_with_inputs):

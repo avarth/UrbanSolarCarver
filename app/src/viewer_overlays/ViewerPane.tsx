@@ -239,6 +239,11 @@ export interface ViewerPaneProps {
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
+  /**
+   * The test surfaces of one criterion cut at an elevation (local coordinates, m): in its colour at and above, grey below, for a view
+   * criterion that counts its test points from a height; null: none cut.
+   */
+  testSurfacesCut?: { groupId: string; z: number } | null;
 }
 
 const NO_CAMERA: CameraState = { yawDegrees: 0, elevationDegrees: 90, metresPerPixel: 0 };
@@ -270,7 +275,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
-                             sceneTool = null, stampAction = null, massingLegend = false }: ViewerPaneProps) {
+                             sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -328,6 +333,15 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     const parts = testSurfaces.flatMap(({ id, colour, shown, geometry }) => (shown && geometry !== null ? [{ name: id, colour, geometry: geometry.clone() }] : []));
     return parts.length > 0 ? testSurfacesLayer(parts) : null;
   }, [scene, testSurfaces]);
+  // The cut moves in place (two clipping planes), so it follows the height's slider as it is dragged without making the layer again.
+  const cutGroup = testSurfacesCut?.groupId ?? null;
+  const cutZ = testSurfacesCut?.z ?? null;
+  const testSurfacesCutShown = cutGroup !== null && testSurfaces.some(({ id, shown, geometry }) => id === cutGroup && shown && geometry !== null);
+  useEffect(() => {
+    if (testSurfacesObject === null) return;
+    layerHooks(testSurfacesObject).cutAt?.(cutGroup === null || cutZ === null ? null : { part: cutGroup, z: cutZ });
+    scene?.redraw();
+  }, [scene, testSurfacesObject, cutGroup, cutZ]);
   const contextObject = useMemo(() => scene && context && contextLayer(context.clone()), [scene, context]);
   const terrainObject = useMemo(() => scene && terrain && terrainLayer(terrain.clone()), [scene, terrain]);
   const sunPathObject = useMemo(() => {
@@ -335,7 +349,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     return scene && sunPath && hemisphere && sunPathLayer(sunPathObjects(sunPath.path, hemisphere, northTurnDegrees), hemisphere);
   }, [scene, sunPath, hemisphere, northDegrees]);
 
-  // Under the rule Views from a height the kept voxels are coloured by heights of test points, in metres, up to the height asked for (the
+  // Under the rule Whole view the kept voxels are coloured by heights of test points, in metres, up to the height asked for (the
   // run's view block carries a curve against the height, or the counted points, only under that rule).
   const heights = carving?.view?.curve?.against === "height_m" || carving?.view?.counted != null;
   const heightAsked = carving !== null && heights ? (carving.view?.counted?.from_m ?? carving.threshold_value) : null;
@@ -475,8 +489,9 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const entries: LayersMenuEntry[] = [
     ...present.map((name) => (name === "test_surfaces" && testSurfaceParts
       ? { name, available: true, visible: testSurfaceParts.some((part) => part.visible), partlyVisible: testSurfaceParts.some((part) => part.visible)
-          && !testSurfaceParts.every((part) => part.visible), parts: testSurfaceParts }
-      : { name, available: true, visible: isVisible(name), note: name === "skipped_surfaces" && skippedSurfaces !== null ? skippedSurfacesLine(skippedSurfaces) : undefined })),
+          && !testSurfaceParts.every((part) => part.visible), parts: testSurfaceParts, note: testSurfacesCutShown ? messages.testSurfacesNotCounted : undefined }
+      : { name, available: true, visible: isVisible(name), note: name === "skipped_surfaces" && skippedSurfaces !== null ? skippedSurfacesLine(skippedSurfaces)
+          : name === "test_surfaces" && testSurfacesCutShown ? messages.testSurfacesNotCounted : undefined })),
     ...missingLayers.filter((name) => !present.includes(name)).map((name) => ({ name, available: false, visible: false, note: missingLayerNotes?.[name] })),
   ];
   const changeVisible = (name: LayerName, visible: boolean) => {

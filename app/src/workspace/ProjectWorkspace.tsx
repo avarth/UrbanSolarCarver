@@ -953,7 +953,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                            results: { ...(designResults ?? NO_VIEWER_RESULTS), skyDome: studyView.skyDome }, skyDomeTitle: studyView.skyDomeTitle,
                            dimmedLayers: studyView.studyOutOfDate ? ["sky_dome" as const] : [],
                            missingLayers: studyView.skyDomeMissing ? ["sky_dome" as const] : [],
-                           missingLayerNotes: { sky_dome: messages.studySkyDomeNeedsRun } };
+                           missingLayerNotes: { sky_dome: messages.studySkyDomeNeedsRun }, testSurfacesCut: null };
   const criteriaOutOfDate = activeCriteria(criteria.criteria).filter((criterion) => criterionStages[criterion.id]?.preprocessing === "out_of_date").length;
   const inspectNotice = (
     <>
@@ -972,7 +972,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
     terrain: files.terrain.length > 0,
   });
-  const developViewer = { overlayContent: null, dimmedLayers: [], massingLegend: true };
+  // The cut of a view criterion's test surfaces belongs to its carving rule in Carve: Simulate and Develop draw them whole.
+  const developViewer = { overlayContent: null, dimmedLayers: [], massingLegend: true, testSurfacesCut: null };
   const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
 

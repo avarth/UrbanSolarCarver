@@ -1,5 +1,5 @@
 // How the view kept and the volume kept change along the value of a view rule (the curve the run summary carries): against the
-// height from which test points keep their view, two lines (view, volume); against the share of the view asked, one line (volume,
+// height from which test points are counted, two lines (view, volume); against the share of the view asked, one line (volume,
 // since the view kept is the axis). Each line is named at its end, in a different stroke, so colour is not needed to tell them
 // apart; a dotted vertical mark shows the value chosen. The same points are in a table for screen readers. Drawn as SVG.
 import { formatPercent, formattedNumber, withUnit } from "../format_numbers";

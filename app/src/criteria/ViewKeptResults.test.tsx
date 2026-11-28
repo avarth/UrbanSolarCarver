@@ -117,10 +117,15 @@ const SHARE_CURVE: ViewCurve = {
 };
 const rowText = (container: Element) => text(container.querySelector(".view-kept-rule-row"));
 
-test("under the height rule a row counts the points from the height and the view they keep", () => {
-  const container = show({ ...VIEW, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
-  expect(rowText(container)).toBe(`Counted points (from 12${nbsp}m up): 3${thin}874 keep 100${nbsp}% of their view`);
+test("under Whole view from a height a row counts the points from the height out of all with a view, and the view they keep", () => {
+  const container = show({ ...VIEW, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
+  expect(rowText(container)).toBe(`Counted points (from 12${nbsp}m up): 3${thin}874 of 10${thin}416 keep 100${nbsp}% of their view`);
   expect(container.querySelector(".view-curve")).not.toBeNull();
+});
+
+test("under Whole view at 0 m the row says every test point with a view keeps it", () => {
+  const container = show({ ...VIEW, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 0, points: 10416, view_kept: 1 } });
+  expect(rowText(container)).toBe(`All 10${thin}416 test points keep 100${nbsp}% of their view`);
 });
 
 test("when no counted point has a view, or none is counted, the row says no test point from the height sees a region", () => {

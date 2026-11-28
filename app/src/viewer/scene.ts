@@ -197,6 +197,7 @@ export class ViewerScene {
     this.renderer.shadowMap.enabled = true;          // only Simulate's sun casts shadows, and only while asked to
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;      // drawn again when the sun casts (SunShading.prepare)
+    this.renderer.localClippingEnabled = true;       // the test surfaces of a view criterion cut at the height it counts from
     const canvas = this.renderer.domElement;
     canvas.style.display = "block";
     canvas.style.width = "100%";

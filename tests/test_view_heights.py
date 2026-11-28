@@ -159,6 +159,28 @@ def test_preprocessing_writes_the_height_field(tmp_path):
 
 
 @pytest.mark.slow
+def test_preprocessing_reports_the_lowest_test_point_in_model_coordinates(tmp_path):
+    """The plot scene moved 500 m east, 300 m south and 40 m up: preprocessing works in a frame at the max volume's corner, and
+    the elevation it reports is back in the file's coordinates."""
+    import trimesh
+    from _plot_scene import plot_scene
+    from urbansolarcarver import run_pipeline
+    scene = plot_scene(tmp_path / "scene")
+    for path in (scene.volume, scene.facade, scene.context):
+        mesh = trimesh.load(path, force="mesh")
+        mesh.apply_translation([500.0, -300.0, 40.0])
+        mesh.export(path)
+    south = {"name": "South", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}
+    result = run_pipeline(scene.config(tmp_path / "run", "view", view_regions=[south]), tmp_path / "run", produce=("preprocessing",))
+    out = result.preprocessing.out_dir
+    view = json.loads((out / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))["view"]
+    z = np.load(out / "test_points.npy")[:, 2]
+    assert z.min() > 39.0
+    assert view["points_lowest_z"] == pytest.approx(z.min())
+    assert view["points_lowest_z"] + view["points_top_m"] == pytest.approx(z.max())
+
+
+@pytest.mark.slow
 def test_the_height_field_is_the_same_whatever_the_part_size(tmp_path, monkeypatch):
     """At 169 * 7 pairs a part holds 7 cells of the 169 test points; a maximum does not depend on the order."""
     south = {"name": "South", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}

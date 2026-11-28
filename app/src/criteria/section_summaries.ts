@@ -60,7 +60,7 @@ export function criterionSettingsSummary(form: FormState, criterionKeys: Readonl
 }
 
 /**
- * "Carve 70 %" (Manual), "Views kept from 12 m up" or "View kept 75 %" (a view criterion's own rules), "Cutoff 1.5 m²·h" (a fixed cutoff, in Shade allowed per voxel's unit or, in a weighted mode, the mode's score
+ * "Carve 70 %" (Manual), "Whole view kept", "Whole view kept from 12 m up" or "View kept 75 %" (a view criterion's own rules), "Cutoff 1.5 m²·h" (a fixed cutoff, in Shade allowed per voxel's unit or, in a weighted mode, the mode's score
  * unit), "Automatic", or the angle rule's line.
  */
 export function carvingRuleSummary(form: FormState, scoreUnit = ""): string {
@@ -76,7 +76,7 @@ export function carvingRuleSummary(form: FormState, scoreUnit = ""): string {
   if (rule === "headtail") return messages.carvingRuleChoices.headtail;
   if (rule === "view_from_height") {
     const height = shownValue(form, "view_from_height_m");
-    return typeof height === "number" ? messages.viewsKeptFromSummary(withUnit(formattedNumber(height), messages.units.metres)) : messages.carvingRuleChoices.view_from_height;
+    return typeof height === "number" && height > 0 ? messages.wholeViewKeptFromSummary(withUnit(formattedNumber(height), messages.units.metres)) : messages.wholeViewKeptSummary;
   }
   if (rule === "view_kept") {
     const viewKept = shownValue(form, "view_kept");

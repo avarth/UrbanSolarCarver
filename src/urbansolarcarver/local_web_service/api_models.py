@@ -573,6 +573,7 @@ class ViewCellsSummary(BaseModel):
     levels: list[float | None]          # per region, the level of its ground rule in model coordinates; None without a start
     protect_hidden_views: bool
     points_top_m: float | None = None   # the height of the highest test point above the lowest one
+    points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates; None from an older run
 
 
 class CarvingSummary(BaseModel):

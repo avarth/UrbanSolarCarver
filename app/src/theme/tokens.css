@@ -65,6 +65,8 @@
   /* The existing surroundings (neutral grey massing) and the terrain (a ground surface) */
   --colour-context: #b9c1c4;
   --colour-terrain: #cfc8b8;
+  /* A view criterion's test surfaces below the height it counts from: a grey darker than the context, so it reads on a context facade */
+  --colour-test-surface-not-counted: #7d878c;
 
   /* Simulate: a study's points below its target, a muted mauve apart from the greys of the surroundings, terrain and volumes */
   --colour-below-target: #8e7b88;

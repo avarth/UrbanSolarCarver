@@ -11,7 +11,7 @@ import { noBuildTolerance, OPEN_COLUMN, shareOfOpen, type StudyView } from "./st
 import { cividis, colourToken, keptScoreRange, storeyColour, sunRamp, type ViewportTheme } from "./colour_scales";
 import { studyPaletteColour, type StudyPalette } from "./study_palettes";
 import type { CarvedVoxels } from "./carved_by_criterion_decoder";
-import { layerHooks } from "./layer_hooks";
+import { layerHooks, type TestSurfacesCut } from "./layer_hooks";
 import type { Point3 } from "./local_origin";
 import type { ScorePoints } from "./score_points_decoder";
 import { pointOnHemisphere, skyPatchOutline, skyPatchShares, type Hemisphere } from "./sky_dome";
@@ -186,18 +186,48 @@ export interface TestSurfacesPart {
  * The test surfaces, one mesh per part at full strength in the part's colour. A part without a colour takes the accent colour, a
  * lighter blue on the dark viewport; a criterion's colour does not change with the theme. They usually lie on a context facade or
  * on the maximum volume, so they are pulled forward in depth to draw over that face instead of flickering through it.
+ * One part can be cut at a height (cutAt, a view criterion counting its test points from a height): the part's mesh is clipped to keep
+ * what is at and above the plane, and a grey twin sharing its geometry, made at its first cut, is clipped to keep what is below. Moving
+ * the cut moves the two planes and draws again, with no new geometry, so it follows a slider as it is dragged.
  */
 export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Object3D {
   const layer = new THREE.Group();
   const accentMaterials: THREE.MeshLambertMaterial[] = [];
+  const above = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);       // keeps z >= the cut
+  const below = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);      // keeps z <= the cut
+  type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  const cuttable: { name: string; surfaces: Surfaces; notCounted: Surfaces | null }[] = [];
   for (const { name, colour, geometry } of parts) {
     const material = solidMaterial(colour ?? colourToken("accent"), 1, THREE.DoubleSide, true);
     const surfaces = new THREE.Mesh(geometry, material);
     surfaces.name = name;
     if (colour === null) accentMaterials.push(material);
+    cuttable.push({ name, surfaces, notCounted: null });
     layer.add(surfaces);
   }
-  layerHooks(layer).applyTheme = (theme: ViewportTheme) => accentMaterials.forEach((material) => material.color.set(colourToken(theme === "dark" ? "test-surface-on-dark" : "accent")));
+  // The grey twin of a part, drawn as the part is (dimmed with it when the layer is out of date).
+  const notCountedTwin = (surfaces: Surfaces): Surfaces => {
+    const material = solidMaterial(colourToken("test-surface-not-counted"), 1, THREE.DoubleSide, true);
+    material.clippingPlanes = [below];
+    material.opacity = surfaces.material.opacity;
+    material.transparent = surfaces.material.transparent;
+    material.userData.desaturation.value = surfaces.material.userData.desaturation.value;
+    const twin = new THREE.Mesh(surfaces.geometry, material);
+    layer.add(twin);
+    return twin;
+  };
+  const hooks = layerHooks(layer);
+  hooks.applyTheme = (theme: ViewportTheme) => accentMaterials.forEach((material) => material.color.set(colourToken(theme === "dark" ? "test-surface-on-dark" : "accent")));
+  hooks.cutAt = (cut: TestSurfacesCut | null) => {
+    above.constant = cut === null ? 0 : -cut.z;
+    below.constant = cut === null ? 0 : cut.z;
+    for (const part of cuttable) {
+      const isCut = cut !== null && cut.part === part.name;
+      part.surfaces.material.clippingPlanes = isCut ? [above] : null;
+      if (isCut && part.notCounted === null) part.notCounted = notCountedTwin(part.surfaces);
+      if (part.notCounted !== null) part.notCounted.visible = isCut;
+    }
+  };
   return layer;
 }
 
@@ -311,7 +341,7 @@ export interface KeptVoxelColouring {
 }
 
 /**
- * Under the rule Views from a height (*heightM*, the height asked for): the values compared with the cutoff, the height of the highest test
+ * Under the rule Whole view (view_from_height; *heightM*, the height asked for): the values compared with the cutoff, the height of the highest test
  * point each voxel blocks, over 0 to the height; a voxel that blocks none (-1, or minus infinity in a kept volume) takes the low end. One
  * colour (no range) when the height is 0 or no kept voxel blocks a test point. Otherwise (*heightM* null): the raw scores over 0 to the cutoff.
  */

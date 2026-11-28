@@ -133,15 +133,15 @@
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
         "time-based": "How much shade one voxel may cast on the protected surfaces over the period. 0 removes any voxel that casts any shade; 5 allows 5 m² for one hour.",
-        "view": "Views from a height (the default): every test point from the height you set up keeps its whole view. Share of the view: the carving stops at the smallest cut that keeps the share of the total view you set."
+        "view": "Whole view (the default): every counted test point keeps its whole view of the regions. All test points of this criterion count unless a height is set under More carving settings. Share of the view: the carving stops at the smallest cut that keeps the share of the total view you set."
       },
       "step": "carving", "group": "How much to carve", "essential": ["time-based"],
       "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "widget": "threshold"
     },
     "view_from_height_m": {
-      "label": "Keep every view from", "unit": "m",
-      "help": "Test points at this height or higher keep every sight line to the regions; points below are not counted. Heights are above the lowest test point.",
-      "step": "carving", "group": "How much to carve", "essential": ["view"], "modes": ["view"]
+      "label": "Count test points from", "unit": "m",
+      "help": "0 counts every test point of this criterion. A height counts only the test points at that height or higher; the others are left out and shown grey in the 3D view. Heights are above the criterion's lowest test point.",
+      "step": "carving", "group": "How much to carve", "essential": false, "modes": ["view"]
     },
     "view_kept": {
       "label": "View kept", "unit": "%",

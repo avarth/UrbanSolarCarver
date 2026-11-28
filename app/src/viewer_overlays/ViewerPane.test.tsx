@@ -93,7 +93,7 @@ function keptVoxelColour(): string {
 /** The colour of a value over 0 to *high*, binned as the kept voxels layer bins it. */
 const rampColour = (value: number, high: number) => new THREE.Color(cividis((Math.floor((value / high) * 256) + 0.5) / 256)).getHexString();
 
-test("under Views from a height the kept voxels are coloured by the highest test point they block, over 0 to the height, and the legend says so", () => {
+test("under Whole view the kept voxels are coloured by the highest test point they block, over 0 to the height, and the legend says so", () => {
   const text = viewCarvingLegend(heightRule(12));
   expect(text).toContain("Highest test point each voxel blocks, m");
   expect(text).toContain("Kept voxels. Carved voxels block a test point at 12\u00a0m or higher.");
@@ -102,7 +102,7 @@ test("under Views from a height the kept voxels are coloured by the highest test
   expect(keptVoxelColour()).toBe(rampColour(5, 12));                     // the height 5 m, not the score 0.5 m²
 });
 
-test("under Views from a height at 0 m, or with no kept voxel on a sight line, the kept voxels are one colour and the legend has no ramp", () => {
+test("under Whole view at 0 m, or with no kept voxel on a sight line, the kept voxels are one colour and the legend has no ramp", () => {
   const lowColour = new THREE.Color(cividis(0)).getHexString();
   // At 0 m the kept voxels block no test point: the comparison keeps only values below 0
   const atZero = viewCarvingLegend(heightRule(0), { ...VIEW_SCORE_POINTS, comparedScores: Float32Array.from([-1]) }, 0);
@@ -283,6 +283,29 @@ test("each criterion's test surfaces are one mesh in its colour, all at full str
   expect(meshes().map(({ name }) => name)).toEqual(["1"]);
   rendered.rerender(<ViewerPane {...testSurfacesView([group("1", "#4477aa", null, { shown: false }), group("2", "#ee6677", null, { shown: false })])} />);
   expect(FakeViewerScene.latest!.layers.get("test_surfaces") ?? null).toBeNull();
+});
+
+test("a cut test surface is drawn in its colour above the elevation and grey below, the cut follows the elevation in place, and the menu says grey is not counted", () => {
+  const groups = TWO_GROUPS();
+  const view = (cut: ViewerPaneProps["testSurfacesCut"]) => <ViewerPane {...testSurfacesView(groups)} testSurfacesCut={cut} />;
+  rendered = renderForTest(view({ groupId: "1", z: 15.2 }));
+  const layer = FakeViewerScene.latest!.layers.get("test_surfaces")!;
+  type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  const [coloured, otherColoured, grey] = layer.children as Surfaces[];
+  expect(layer.children).toHaveLength(3);                                                 // a grey twin for the cut criterion only
+  expect([coloured.name, coloured.material.color.getHexString(), grey.visible, grey.geometry === coloured.geometry]).toEqual(["1", hexOf("#4477aa"), true, true]);
+  const kept = (mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>, z: number) =>
+    (mesh.material.clippingPlanes ?? []).every((plane) => plane.distanceToPoint(new THREE.Vector3(0, 0, z)) >= 0);
+  expect([kept(coloured, 16), kept(coloured, 14), kept(grey, 16), kept(grey, 14)]).toEqual([true, false, false, true]);
+  expect(otherColoured.material.clippingPlanes ?? []).toEqual([]);                       // the other criterion is whole
+  openLayersMenu();
+  expect(rendered.container.querySelector(".viewer-layer-note")!.textContent).toBe("Grey parts are not counted");
+  rendered.rerender(view({ groupId: "1", z: 20 }));
+  expect(FakeViewerScene.latest!.layers.get("test_surfaces")).toBe(layer);                // moved in place, not made again
+  expect([kept(coloured, 21), kept(coloured, 19), kept(grey, 19)]).toEqual([true, false, true]);
+  rendered.rerender(view(null));
+  expect([coloured.material.clippingPlanes ?? [], grey.visible]).toEqual([[], false]);
+  expect(rendered.container.querySelector(".viewer-layer-note")).toBeNull();
 });
 
 test("a criterion's test surfaces, with no maximum volume, still make the test surfaces layer", () => {

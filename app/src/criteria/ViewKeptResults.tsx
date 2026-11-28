@@ -26,16 +26,20 @@ const trackPercent = (share: number) => `${Number((Math.min(Math.max(share, 0), 
 
 const degrees = (value: number) => withUnit(formattedNumber(value), words.degrees);
 
-/** What the rule counted (height rule) or the share it asked against the share it reached (share rule); nothing for an older run. */
+/**
+ * What the rule counted (Whole view: every test point with a view at 0, those from the height up above it, out of all with a view) or the
+ * share it asked against the share it reached (Share of the view); nothing for an older run.
+ */
 function RuleRow({ view }: { view: ViewKeptSummary }) {
   const { counted, curve } = view;
   if (counted != null) {
     const from = withUnit(formattedNumber(counted.from_m), words.metres);
+    const kept = counted.view_kept === null ? "" : formatPercent(counted.view_kept * 100);
     return (
       <p className="view-kept-rule-row">
-        {counted.points === 0 || counted.view_kept === null
-          ? words.countedPointsNoView(from)
-          : words.countedPoints(from, groupedDigits(counted.points), formatPercent(counted.view_kept * 100))}
+        {counted.points === 0 || counted.view_kept === null ? words.countedPointsNoView(from)
+          : counted.from_m > 0 ? words.countedPoints(from, groupedDigits(counted.points), groupedDigits(view.points_with_view), kept)
+          : words.allPoints(groupedDigits(view.points_with_view), kept)}
       </p>
     );
   }

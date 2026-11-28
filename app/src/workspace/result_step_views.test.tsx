@@ -16,6 +16,7 @@ import { RunReportPanel } from "../steps/RunReportPanel";
 import { initialRunState, runReducer, type RunLoop, type RunRecord } from "../common/run_state";
 import { ScoreHistogram } from "../criteria/ScoreHistogram";
 import { createThresholdUpdateQueue } from "./threshold_queue";
+import { testSurfacesCutOf } from "./result_steps";
 import { inProjectSession } from "../api_client/project_session_for_test";
 
 const SCHEMA = SERVICE_SCHEMA;
@@ -800,6 +801,11 @@ function viewCarvingProps(settings: Record<string, unknown>, overrides: Partial<
   return carvingProps({ form: formFor("view", settings), isWeightedMode: true, scorePoints: DAYLIGHT_POINTS, ...overrides });
 }
 const controlNumber = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+// The height from which a view criterion counts its test points: first in the fold of the carving settings, under Whole view.
+const heightField = (container: HTMLElement) => container.querySelector<HTMLElement>('.carving-settings [data-setting="view_from_height_m"]');
+const heightNumber = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[type=number]")!;
+const heightSlider = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[type=range]");
+const countingLine = (container: HTMLElement) => container.querySelector<HTMLElement>(".counting-from-line");
 
 test("the two rules of a view criterion share one row in equal columns; the two of another mode keep their own look", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
@@ -809,43 +815,70 @@ test("the two rules of a view criterion share one row in equal columns; the two 
   expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-view")).toBe(false);
 });
 
-test("a new view criterion opens on Views from a height at 0 m, with Share of the view beside it and no slider before an analysis", () => {
+test("a new view criterion opens on Whole view, with Share of the view beside it, no control and no height line in the main view", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   const container = rendered.container;
   expect(ruleChoices(container).map((choice) => [choice.parentElement!.textContent, choice.checked]))
-    .toEqual([["Views from a height", true], ["Share of the view", false]]);
-  expect(container.querySelector(".threshold-control label")!.textContent).toBe("Keep every view from");
-  expect(container.querySelector(".threshold-control .setting-unit")!.textContent).toBe("m");
-  expect(controlNumber(container).value).toBe("0");
-  expect(container.querySelector(".threshold-control input[type=range]")).toBeNull();
-  // The control is the setting: it is not drawn again in the fold.
-  expect(container.querySelector('.carving-settings [data-setting="view_from_height_m"]')).toBeNull();
-  expect(container.querySelector('.carving-settings [data-setting="view_kept"]')).toBeNull();
-  expect(container.querySelector('.carving-settings [data-setting="carve_fraction"]')).toBeNull();
-  click(container.querySelector<HTMLButtonElement>('.threshold-control button[aria-label^="About "]')!);
+    .toEqual([["Whole view", true], ["Share of the view", false]]);
+  expect(container.querySelector(".carving-content .threshold-control")).toBeNull();
+  expect(countingLine(container)).toBeNull();                 // at 0 every test point counts: nothing to say
+  expect(heightField(container)).toBeNull();                  // the fold is closed
+  click(container.querySelector<HTMLButtonElement>('.carving-rule-choice button[aria-label^="About "]')!);
   expect(document.querySelector('[role="tooltip"]')!.textContent).toContain(
-    "Test points at this height or higher keep every sight line to the regions; points below are not counted. Heights are above the lowest test point.");
-  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("view_from_height_m");
+    "Whole view (the default): every counted test point keeps its whole view of the regions. All test points of this criterion count unless a height is set under More carving settings.");
 });
 
-test("a highest test point at 0 m gives the height a number field and no slider", () => {
+test("the fold holds Count test points from first, in m at 0, a number field before an analysis; the view kept and the carve amount are not there", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
+  const container = rendered.container;
+  unfoldCarvingSettings(container);
+  const field = heightField(container)!;
+  expect(container.querySelector(".setting-group-folded")!.firstElementChild).toBe(field);
+  expect(field.querySelector("label")!.textContent).toBe("Count test points from");
+  expect(field.querySelector(".setting-unit")!.textContent).toBe("m");
+  expect(heightNumber(container).value).toBe("0");
+  expect(heightSlider(container)).toBeNull();
+  expect(container.querySelector('.carving-settings [data-setting="view_kept"]')).toBeNull();
+  expect(container.querySelector('.carving-settings [data-setting="carve_fraction"]')).toBeNull();
+  // A highest test point at 0 m gives no slider either.
+  rendered.unmount();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { viewCells: { ...VIEW_CELLS, points_top_m: 0 } })} />);
-  expect(rendered.container.querySelector(".threshold-control input[type=range]")).toBeNull();
-  expect(controlNumber(rendered.container).value).toBe("0");
+  unfoldCarvingSettings(rendered.container);
+  expect(heightSlider(rendered.container)).toBeNull();
+});
+
+test("the height's tooltip names the elevation of the lowest test point once the analysis reported it, and its config key", () => {
+  const help = "0 counts every test point of this criterion. A height counts only the test points at that height or higher; the others are left out and shown grey in the 3D view.";
+  const tooltipAfterOpening = (container: HTMLElement) => {
+    unfoldCarvingSettings(container);
+    click(heightField(container)!.querySelector<HTMLButtonElement>('button[aria-label^="About "]')!);
+    return document.querySelector('[role="tooltip"]')!.textContent!;
+  };
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { viewCells: { ...VIEW_CELLS, points_top_m: 30, points_lowest_z: 43.2 } })} />);
+  const withElevation = tooltipAfterOpening(rendered.container);
+  expect(withElevation).toContain(`${help} Heights are above the criterion's lowest test point (elevation 43.2\u00a0m in the model).`);
+  expect(withElevation).toContain("view_from_height_m");
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
+  const before = tooltipAfterOpening(rendered.container);
+  expect(before).toContain(`${help} Heights are above the criterion's lowest test point.`);
+  expect(before).not.toContain("elevation");
 });
 
 test("the height's slider runs from 0 to the highest test point of the analysis in steps of 1 m", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, { viewCells: { ...VIEW_CELLS, points_top_m: 30 } })} />);
-  const slider = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
+  unfoldCarvingSettings(rendered.container);
+  const slider = heightSlider(rendered.container)!;
   expect([slider.min, slider.max, slider.step, slider.value]).toEqual(["0", "30", "1", "12"]);
-  expect(controlNumber(rendered.container).value).toBe("12");
+  expect(heightNumber(rendered.container).value).toBe("12");
 });
 
 test("the height's slider reaches a top that is not a whole number of metres: its last stop is the top itself", () => {
   const onChange = vi.fn();
   const props = viewCarvingProps({ view_from_height_m: 12 }, { viewCells: { ...VIEW_CELLS, points_top_m: 37.4 }, autoUpdate: false, onChange });
   rendered = renderForTest(<CarvingStep {...props} />);
-  const slider = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
+  unfoldCarvingSettings(rendered.container);
+  const slider = heightSlider(rendered.container)!;
   expect([slider.max, slider.step]).toEqual(["38", "1"]);
   type(slider, "38");
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ view_from_height_m: 37.4 }));
@@ -853,7 +886,48 @@ test("the height's slider reaches a top that is not a whole number of metres: it
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ view_from_height_m: 37 }));
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 37.4 }, { viewCells: { ...VIEW_CELLS, points_top_m: 37.4 } })} />);
-  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!.value).toBe("38");   // at the top
+  unfoldCarvingSettings(rendered.container);
+  expect(heightSlider(rendered.container)!.value).toBe("38");   // at the top
+});
+
+test("a height above 0 is said under the rule, with the points counted when the results are in date with it", () => {
+  const view = { ...VIEW_KEPT, points_with_view: 10416, counted: { from_m: 12, points: 3874, view_kept: 1 } };
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, { summary: { ...CARVING, view } })} />);
+  const lineText = () => countingLine(rendered!.container)!.querySelector("span")!.textContent;
+  expect(lineText()).toBe("Counting test points from 12\u00a0m up: 3\u202f874 of 10\u202f416");
+  rendered.unmount();
+  // without results, with results of another height, or with results dimmed: the height alone
+  for (const overrides of [{ summary: null }, { summary: { ...CARVING, view: { ...view, counted: { ...view.counted, from_m: 8 } } } },
+                           { summary: { ...CARVING, view }, carvingDimmed: true }]) {
+    rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, overrides)} />);
+    expect(lineText()).toBe("Counting test points from 12\u00a0m up");
+    rendered.unmount();
+  }
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 0 }, { summary: { ...CARVING, view } })} />);
+  expect(countingLine(rendered.container)).toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" }, view_from_height_m: 12 })} />);
+  expect(countingLine(rendered.container)).toBeNull();
+});
+
+test("Change beside the height in use opens the fold and puts the focus in the height's field", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 })} />);
+  const container = rendered.container;
+  expect(heightField(container)).toBeNull();
+  const change = countingLine(container)!.querySelector("button")!;
+  expect(change.textContent).toBe("Change");
+  click(change);
+  expect(heightField(container)).not.toBeNull();
+  expect(document.activeElement).toBe(heightNumber(container));
+});
+
+test("the height the fold's control holds while it is moved reaches the step's caller, and null once it is handed on", () => {
+  const onHeldHeightChange = vi.fn();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { viewCells: { ...VIEW_CELLS, points_top_m: 30 }, onHeldHeightChange })} />);
+  unfoldCarvingSettings(rendered.container);
+  type(heightSlider(rendered.container)!, "9");
+  expect(onHeldHeightChange).toHaveBeenLastCalledWith(9);
+  expect(countingLine(rendered.container)!.textContent).toContain("Counting test points from 9\u00a0m up");    // the line follows at once
 });
 
 const VIEW_KEPT = {
@@ -870,8 +944,8 @@ test("a view criterion with a view block shows what it kept under its rule, colo
   const container = rendered.container;
   const results = container.querySelector(".view-kept-results")!;
   expect(results).not.toBeNull();
-  // after the control of the rule, before the folded carving settings
-  expect(container.querySelector(".threshold-control")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // after the rule, before the folded carving settings
+  expect(container.querySelector(".carving-rule-choice")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(results.compareDocumentPosition(container.querySelector(".carving-settings")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const swatches = [...results.querySelectorAll<HTMLElement>(".view-kept-regions .view-kept-swatch")];
   expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", "rgb(61, 133, 198)"]);       // Park has none: the preset of its position, #3d85c6
@@ -909,10 +983,11 @@ test("Share of the view keeps its label, its 5 to 100 % slider and refuses a 0",
   expect(container.querySelector(".threshold-control .setting-error")).not.toBeNull();
 });
 
-test("moving the height to 12 m saves the rule, the height and nothing of the other rule", () => {
+test("moving the height to 12 m in the fold saves the rule, the height and nothing of the other rule", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { onThresholdCommit })} />);
-  typeAndLeave(controlNumber(rendered.container), "12");
+  unfoldCarvingSettings(rendered.container);
+  typeAndLeave(heightNumber(rendered.container), "12");
   expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_from_height" }, view_from_height_m: 12, view_kept: null, carve_fraction: null });
 });
 
@@ -950,7 +1025,7 @@ test("a view criterion whose config names another rule shows neither rule chosen
   rendered = null;
 });
 
-test("Score smoothing is hidden in the fold under Views from a height and shown under Share of the view; the slope limit stays", () => {
+test("Score smoothing is hidden in the fold under Whole view and shown under Share of the view, where the height is not; the slope limit stays", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   unfoldCarvingSettings(rendered.container);
   expect(rendered.container.querySelector('.carving-settings [data-setting="score_smoothing"]')).toBeNull();
@@ -958,6 +1033,7 @@ test("Score smoothing is hidden in the fold under Views from a height and shown 
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } })} />);
   unfoldCarvingSettings(rendered.container);
+  expect(heightField(rendered.container)).toBeNull();
   expect(rendered.container.querySelector('.carving-settings [data-setting="score_smoothing"]')).not.toBeNull();
   expect(rendered.container.querySelector('.carving-settings [data-setting="max_slope_deg"]')).not.toBeNull();
 });
@@ -969,6 +1045,28 @@ test("the slope limit left empty is off for a view criterion under either rule, 
     expect(emptyMeaningOf(slope, form)).toMatch(/^Left empty, it is off in /);
     expect(automaticValueOf(slope, form)!.text).toBe("off");
   }
+});
+
+test("the 3D view cuts the selected criterion's test surfaces only on Whole view with a height above 0 and a known lowest elevation", () => {
+  const cells = { ...VIEW_CELLS, points_top_m: 30, points_lowest_z: 43.2 };
+  const origin = [500, -300, 40] as [number, number, number];
+  const cut = testSurfacesCutOf(formFor("view", { view_from_height_m: 12 }), "c1", null, cells, origin);
+  expect(cut!.groupId).toBe("c1");
+  expect(cut!.z).toBeCloseTo(43.2 + 12 - 40);                                            // in the meshes' local coordinates
+  // it follows the height the control holds while it is moved, before the form has it
+  expect(testSurfacesCutOf(formFor("view", { view_from_height_m: 12 }), "c1", 20, cells, origin)!.z).toBeCloseTo(43.2 + 20 - 40);
+  expect(testSurfacesCutOf(formFor("view", {}), "c1", 5, cells, origin)!.z).toBeCloseTo(43.2 + 5 - 40);
+  for (const [form, held, cellsOf] of [
+    [formFor("view", {}), null, cells],                                                    // at 0 every test point counts
+    [formFor("view", { view_from_height_m: 12 }), 0, cells],                               // moved back to 0
+    [formFor("view", { threshold: { method: "view_kept" }, view_from_height_m: 12 }), null, cells],
+    [formFor("daylight", {}), null, cells],
+    [formFor("view", { view_from_height_m: 12 }), null, { ...cells, points_lowest_z: null }],   // an older analysis
+    [formFor("view", { view_from_height_m: 12 }), null, null],                             // no analysis
+  ] as const) {
+    expect(testSurfacesCutOf(form, "c1", held, cellsOf, origin)).toBeNull();
+  }
+  expect(testSurfacesCutOf(formFor("view", { view_from_height_m: 12 }), undefined, null, cells, origin)).toBeNull();
 });
 
 test("a daylight criterion saves what it saved before", () => {

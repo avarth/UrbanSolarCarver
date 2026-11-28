@@ -75,7 +75,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_kept",
   });
   expect(of("view_height_above_points", VIEW_MESSAGES.aboveHighestPoint)).toEqual({
-    text: "Views are to be kept from 40 m up, but the highest test point is 30 m above the lowest, so no test point is counted and nothing was carved. Lower the height.",
+    text: "Test points are to be counted from 40 m up, but the highest test point is 30 m above the lowest, so no test point is counted and nothing was carved. Lower the height.",
     setting: "view_from_height_m",
   });
   expect(of("view_counted_points_lose_view", VIEW_MESSAGES.countedLoseView)).toEqual({
@@ -83,14 +83,14 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_from_height_m",
   });
   expect(of("view_from_height_unused", VIEW_MESSAGES.heightUnused)).toEqual({
-    text: "view_from_height_m is not used: the carving rule is not Views from a height.",
+    text: "view_from_height_m is not used: the carving rule is not Whole view.",
     setting: "view_from_height_m",
   });
   for (const [code, message] of [["view_height_above_points", VIEW_MESSAGES.aboveHighestPoint], ["view_counted_points_lose_view", VIEW_MESSAGES.countedLoseView]]) {
     expect(of(code, message).text).not.toMatch(/thresholding:|view_from_height/);
   }
   expect(of("everything_carved", "Keeping every view from 12 m up removes the whole volume. Every voxel is carved. A greater height counts fewer test points and keeps more.")).toEqual({
-    text: "Every voxel was carved: keeping every view from 12 m up takes the whole volume. A greater height counts fewer test points and keeps more.",
+    text: "Every voxel was carved: keeping the whole view of the test points from 12 m up takes the whole volume. A greater height counts fewer test points and keeps more.",
     setting: "view_from_height_m",
   });
   expect(of("nothing_carved", "No voxel stands on a sight line of the test points from 6 m up, so nothing is carved.")).toEqual({
@@ -101,7 +101,7 @@ test("the view warnings read in plain words and point to their setting", () => {
   expect(of("nothing_carved", "No voxel stands on a sight line of the test points from 0 m up, so nothing is carved.").text)
     .toBe("Nothing was carved: no voxel stands on a sight line of the test points from 0 m up.");
   expect(of("score_smoothing_unused", "score_smoothing=1.5 is unused: mode 'view' thresholds with 'view_from_height 0.0', which cuts heights, not scores.")).toEqual({
-    text: "score_smoothing is not used: Views from a height follows the sight lines exactly, so nothing is smoothed. Set it to 0, or choose Share of the view.",
+    text: "score_smoothing is not used: Whole view follows the sight lines exactly, so nothing is smoothed. Set it to 0, or choose Share of the view.",
     setting: "score_smoothing",
   });
   // another rule keeps the cutoff text

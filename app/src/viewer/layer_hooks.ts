@@ -5,6 +5,12 @@ import type * as THREE from "three";
 import type { ViewportTheme } from "./colour_scales";
 import type { StudyView } from "./study_values";
 
+/** Where the test surfaces of one part are cut: in its colour at and above *z* (local coordinates, m), grey below it. */
+export interface TestSurfacesCut {
+  part: string;
+  z: number;
+}
+
 export interface LayerHooks {
   /** Colours that follow the viewport theme (edges, labels, the accent colour). */
   applyTheme?: (theme: ViewportTheme) => void;
@@ -22,6 +28,8 @@ export interface LayerHooks {
   /** Inspect's surface orientation: the file and the surface a hit on one of its meshes landed on, or null. */
   fileAndSurfaceOf?: (intersection: THREE.Intersection) => { fileName: string; surface: number } | null;
   arrowCount?: number;
+  /** The test surfaces: cuts one part at a height (in its colour above, grey below), or none (null). */
+  cutAt?: (cut: TestSurfacesCut | null) => void;
 }
 
 export function layerHooks(object: THREE.Object3D): LayerHooks {

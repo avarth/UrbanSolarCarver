@@ -1,9 +1,10 @@
 // A criterion's carving rule (UX 5.5, 11; once the Carving step, now in the criterion's panel, CriterionPanel): in the weighted
-// modes the carving rule at the top (Manual or Automatic; a view criterion offers Views from a height, which it opens on, and Share of
-// the view), then the control of the rule (Shade allowed per voxel in m²·h for Sun hours, Carve amount in % under Manual, the height in
-// m or the share in %, a line for Automatic; the angle rule's message), the histogram with its cutoff line (not in a view criterion,
-// whose rules are not a cutoff on the scores), and the other carving settings folded last. What the carving removed is on the
-// criterion's card (cardResultLine).
+// modes the carving rule at the top (Manual or Automatic; a view criterion offers Whole view, which it opens on, and Share of the
+// view), then the control of the rule (Shade allowed per voxel in m²·h for Sun hours, Carve amount in % under Manual, the share in %,
+// a line for Automatic; the angle rule's message), the histogram with its cutoff line (not in a view criterion, whose rules are not a
+// cutoff on the scores), and the other carving settings folded last. Whole view has no control in the main view: the height from which
+// test points are counted is first in the fold, 0 (every test point) by default, and a height above 0 is said in one line under the
+// rule, with a Change that opens the fold at it. What the carving removed is on the criterion's card (cardResultLine).
 // With the project's "Update the carving as I change its settings" on (Settings > Carving, kept in project.json), letting go of the
 // slider, of the line on the histogram or leaving the number field reruns the carving, as does a change of another carving setting (a
 // switch or a choice at once, a number field when the user leaves it, a slider when it is let go); off, Update carving in the pinned
@@ -29,23 +30,24 @@ import type { ViewRegion } from "../settings_form/widgets/ViewRegions";
 import { regionColourOf } from "../settings_form/view_region_shapes";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { carveAmountAt, cutoffForCarveAmount, cutoffStep, keptShareAt, rankScorePoints, roundedToStep, type RankedScorePoints } from "./cutoff_preview";
-import { formatNumber, formattedNumber, withUnit } from "../format_numbers";
+import { formatNumber, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
 import { ScoreHistogram } from "./ScoreHistogram";
 import { ViewKeptResults } from "./ViewKeptResults";
 import "../theme/panels.css";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
-/** The carving rule of a weighted mode: Manual (a carve amount), Automatic (head/tail breaks), or in a view criterion Views from a height or Share of the view. */
+/** The carving rule of a weighted mode: Manual (a carve amount), Automatic (head/tail breaks), or in a view criterion Whole view or Share of the view. */
 type CarvingRule = "view_from_height" | "view_kept" | "carve_fraction" | "headtail";
 
 const AUTO_UPDATE_STORAGE_PREFIX = "usc.autoUpdate.";
 const CARVING_GROUP = "How much to carve";
 const VIEW_MODE = "view";
-// A view criterion offers its own two rules and no other; in it an unset threshold means Views from a height.
+// A view criterion offers its own two rules and no other; in it an unset threshold means Whole view.
 const CARVING_RULES: readonly CarvingRule[] = ["carve_fraction", "headtail"];
 const VIEW_CARVING_RULES: readonly CarvingRule[] = ["view_from_height", "view_kept"];
 // The settings that decide the cutoff: the rule (and its value), the carve amount, the view kept and the height.
 const THRESHOLD_SETTINGS = ["threshold", "carve_fraction", "view_kept", "view_from_height_m"] as const;
+const COUNTED_FROM_SETTING = "view_from_height_m";
 // A height's slider moves in steps of one metre.
 const HEIGHT_STEP = 1;
 // A carve amount set from the line on the histogram is rounded to a tenth of a percent.
@@ -95,14 +97,14 @@ export function carvingRulesOf(mode: string): readonly CarvingRule[] {
   return mode === VIEW_MODE ? VIEW_CARVING_RULES : CARVING_RULES;
 }
 
-/** The setting the threshold control sets in *mode*: Shade allowed per voxel (threshold), Carve amount (carve_fraction), a view criterion's height (its first rule), or none. */
+/** The setting the threshold control sets in *mode*: Shade allowed per voxel (threshold), Carve amount (carve_fraction), a view criterion's share (view_kept), or none. */
 export function thresholdControlOf(mode: string): SettingView | null {
   return settingsForStep("carving", mode).find((group) => group.title === CARVING_GROUP)?.essential[0] ?? null;
 }
 
 /**
  * The carving rule the form holds in a weighted mode: Automatic for head/tail breaks, else Manual, which is also how a cutoff the
- * config holds is shown. In a view criterion an unset threshold, or the method view_from_height, is Views from a height; a method it
+ * config holds is shown. In a view criterion an unset threshold, or the method view_from_height, is Whole view; a method it
  * does not offer (a carve amount, head/tail breaks, a cutoff) is reported as it is, and matches none of its two rules.
  */
 export function carvingRuleOf(form: FormState): CarvingRule {
@@ -118,16 +120,38 @@ function usesRuleFromConfig(form: FormState): boolean {
 }
 
 /**
- * The control of the carving rule: Shade allowed per voxel (Sun hours), Carve amount (Manual), the height or the share of a view
- * criterion's rules; null for Automatic, which has no setting, for the angle rule, and for a view criterion whose config holds a rule
- * the app does not offer.
+ * The control of the carving rule in the main view: Shade allowed per voxel (Sun hours), Carve amount (Manual), the share of Share of the
+ * view; null for Automatic, which has no setting, for the angle rule, for Whole view, whose height is in the fold (countedFromControlOf),
+ * and for a view criterion whose config holds a rule the app does not offer.
  */
 export function ruleControlOf(form: FormState): SettingView | null {
   const control = thresholdControlOf(form.mode);
   if (control === null || control.name === "threshold") return control;
   const rule = carvingRuleOf(form);
-  if (form.mode === VIEW_MODE) return rule === "view_from_height" ? settingView("view_from_height_m", form.mode) : rule === "view_kept" ? settingView("view_kept", form.mode) : null;
+  if (form.mode === VIEW_MODE) return rule === "view_kept" ? control : null;
   return rule === "headtail" ? null : control;
+}
+
+/** The height from which test points are counted, drawn first in the fold under Whole view; null under another rule or mode. */
+export function countedFromControlOf(form: FormState): SettingView | null {
+  return form.mode === VIEW_MODE && carvingRuleOf(form) === "view_from_height" ? settingView(COUNTED_FROM_SETTING, form.mode) : null;
+}
+
+/**
+ * The height (m) from which a view criterion on Whole view counts its test points: the number moved or typed in the fold and not handed
+ * on yet (*heldHeight*), else the form's; null when it counts every test point (0) or is not on Whole view.
+ */
+export function countedFromHeightOf(form: FormState, heldHeight: number | null): number | null {
+  if (countedFromControlOf(form) === null) return null;
+  const stored = shownValue(form, COUNTED_FROM_SETTING);
+  const height = heldHeight ?? (typeof stored === "number" ? stored : 0);
+  return height > 0 ? height : null;
+}
+
+/** The help of the height, naming the elevation of the lowest test point in the model when the analysis reported it. */
+function countedFromHelp(view: SettingView, lowestZ: number | null | undefined): string {
+  return lowestZ == null ? view.help
+    : view.help.replace(messages.countedFromDatum, messages.countedFromDatumAt(withUnit(formattedNumber(lowestZ), messages.units.metres)));
 }
 
 /** The carve amount a cutoff stands for among the score points, to a tenth of a percent. */
@@ -218,6 +242,8 @@ interface ThresholdControlProps {
   highestScore: number | null;
   /** The highest test point above the lowest, in m: the top of a height's slider; null before the analysis has run, when the height has none. */
   topHeight: number | null;
+  /** The tooltip's text, where it is not the setting's help (the height names the elevation of its datum). */
+  help?: string;
   autoUpdate: boolean;
   disabled: boolean;
   /** The analysis is out of date: the control is disabled unless it holds an error, which stays open to be fixed. */
@@ -236,8 +262,8 @@ interface ThresholdControlProps {
  * form only when its run is next (it may wait behind a run in progress), so going back to the stored number is handed on too
  * while an earlier one is still on its way: it replaces the waiting one, and the run uses the number the user is at.
  */
-function ThresholdControl({ view, form, storedNumber: stored, highestScore, topHeight, autoUpdate, disabled: disabledOtherwise, lockedUnlessError = false, previewNumber = null,
-                            onHeldNumberChange, onChangeValue, onCommit }: ThresholdControlProps) {
+function ThresholdControl({ view, form, storedNumber: stored, highestScore, topHeight, help = view.help, autoUpdate, disabled: disabledOtherwise, lockedUnlessError = false,
+                            previewNumber = null, onHeldNumberChange, onChangeValue, onCommit }: ThresholdControlProps) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const errorId = `${inputId}-error`;
@@ -285,7 +311,7 @@ function ThresholdControl({ view, form, storedNumber: stored, highestScore, topH
     <div className="setting-field threshold-control" data-setting={view.name} data-input-id={inputId}>
       <div className="setting-label-row">
         <label id={labelId} htmlFor={inputId} className="setting-label">{view.label}</label>
-        <SettingTooltip settingLabel={view.label} help={view.help} configName={view.name}
+        <SettingTooltip settingLabel={view.label} help={help} configName={view.name}
                         defaultText={defaultTextOf(view, form, thresholdIsShadowToleratedIn(form.mode))} />
       </div>
       <div className="setting-control">
@@ -320,7 +346,7 @@ interface CarvingRuleChoiceProps {
   onChoose: (rule: CarvingRule) => void;
 }
 
-/** The carving rule of a weighted mode (UX 5.5): Manual or Automatic, in a view criterion Views from a height or Share of the view, side by side at the top. */
+/** The carving rule of a weighted mode (UX 5.5): Manual or Automatic, in a view criterion Whole view or Share of the view, side by side at the top. */
 function CarvingRuleChoice({ mode, rule, disabled, onChoose }: CarvingRuleChoiceProps) {
   const labelId = useId();
   const view = settingView("threshold", mode);
@@ -367,6 +393,27 @@ export interface CarvingStepProps {
   onCarvingSettingCommit: () => void;
   /** Whether the reason the controls are disabled is written over them; false where Run analysis says it (the Criteria step's pinned bar). */
   showsDisabledReason?: boolean;
+  /** The height moved or typed in the fold under Whole view and not handed on yet, or null: the 3D view cuts the test surfaces at it. */
+  onHeldHeightChange?: (heldHeight: number | null) => void;
+}
+
+interface CountingFromLineProps {
+  heightM: number;
+  /** The test points counted from that height and those with a view, from results in date with it; null without. */
+  counted: { points: number; total: number } | null;
+  onChange: () => void;
+}
+
+/** Under Whole view with a height above 0: the height in use, never out of sight, with the points counted and a Change that opens the fold at it. */
+function CountingFromLine({ heightM, counted, onChange }: CountingFromLineProps) {
+  const height = withUnit(formattedNumber(heightM), messages.units.metres);
+  return (
+    <p className="step-reason counting-from-line">
+      <span>{counted === null ? messages.countingFrom(height) : messages.countingFromOf(height, groupedDigits(counted.points), groupedDigits(counted.total))}</span>
+      {" "}
+      <button type="button" className="link-button" onClick={onChange}>{messages.changeCountedFrom}</button>
+    </p>
+  );
 }
 
 /** A cutoff let go on the histogram: drawn until the carving it starts comes back, while the form holds the settings before it or those it set. */
@@ -383,6 +430,9 @@ export function CarvingStep(props: CarvingStepProps) {
   const [released, setReleased] = useState<ReleasedCutoff | null>(null);
   // A dragged cutoff line switched the rule away from Automatic: the note under the choice says so.
   const [switchedFromAutomatic, setSwitchedFromAutomatic] = useState(false);
+  // Change beside the height in use opens the fold and moves the focus to the height's field.
+  const [unfoldRequest, setUnfoldRequest] = useState(0);
+  const carvingSettings = useRef<HTMLDivElement>(null);
   useChangedDuringRender(summary, () => setReleased(null));
   const comparedScores = scorePoints?.comparedScores ?? null;
   const kept = scorePoints?.kept ?? null;
@@ -397,12 +447,14 @@ export function CarvingStep(props: CarvingStepProps) {
   const thresholdView = thresholdControlOf(form.mode);
   const rule = carvingRuleOf(form);
   const ruleControl = ruleControlOf(form);
+  const countedFromControl = countedFromControlOf(form);
   const groups = settingsForStep("carving", form.mode).map((group) => ({
-    // The control of the rule is the threshold, the height, the view kept or the carve amount: none is drawn again in the fold. A view
-    // criterion's carve amount is not essential, so only there is it in the fold to take out, and its score smoothing does not apply
-    // to Views from a height.
-    ...group, essential: [], folded: group.folded.filter((view) => view.name !== "threshold" && !(form.mode === VIEW_MODE && view.name === "carve_fraction")
-      && !(rule === "view_from_height" && view.name === "score_smoothing")),
+    // The control of the rule is the threshold, the view kept or the carve amount: none is drawn again in the fold. A view criterion's
+    // carve amount is not essential, so only there is it in the fold to take out; its height is drawn by this step first in the fold
+    // under Whole view (with the slider the analysis gives it) and not under Share of the view, and its score smoothing does not apply to
+    // Whole view.
+    ...group, essential: [], folded: group.folded.filter((view) => view.name !== "threshold" && view.name !== COUNTED_FROM_SETTING
+      && !(form.mode === VIEW_MODE && view.name === "carve_fraction") && !(rule === "view_from_height" && view.name === "score_smoothing")),
     foldLabel: messages.moreSettingsOfGroup[group.title as keyof typeof messages.moreSettingsOfGroup] ?? group.foldLabel,
   }));
   const thresholdDisabled = props.thresholdDisabledReason !== null;
@@ -492,6 +544,31 @@ export function CarvingStep(props: CarvingStepProps) {
     else applyThreshold(ranked === null || shownCutoff === null ? manualSettings() : settingsForCutoff(true, ranked, shownCutoff, 0));
   };
   const automaticLine = summary !== null && !formDiffersFromCarving ? messages.automaticCut(cutoffText(summary.threshold_value)) : messages.automaticBeforeCarving;
+  // Under Whole view: the height the fold's control shows, and the points the results counted from it while they are in date with it.
+  const heldHeight = countedFromControl === null ? null : heldControlNumber;
+  const countedFromHeight = countedFromHeightOf(form, heldHeight);
+  const countedByRun = summary?.view?.counted ?? null;
+  const countedInDate = countedByRun != null && countedByRun.from_m === countedFromHeight && !props.carvingDimmed && !analysisOutOfDate
+    ? { points: countedByRun.points, total: summary!.view!.points_with_view } : null;
+  const tellHeldHeight = useEffectEvent((height: number | null) => props.onHeldHeightChange?.(height));
+  useEffect(() => tellHeldHeight(heldHeight), [heldHeight]);
+  useEffect(() => () => tellHeldHeight(null), []);
+  const focusCountedFrom = useEffectEvent(() => {
+    carvingSettings.current?.querySelector<HTMLInputElement>(`[data-setting="${COUNTED_FROM_SETTING}"] input[type=number]`)?.focus();
+  });
+  useEffect(() => { if (unfoldRequest > 0) focusCountedFrom(); }, [unfoldRequest]);
+  const topHeight = (props.viewCells?.points_top_m ?? 0) > 0 ? props.viewCells!.points_top_m! : null;
+  const countedFromField = countedFromControl === null ? null : {
+    holdsAnError: fieldErrorOf(form, countedFromControl) !== undefined,
+    content: (
+      <ThresholdControl key={countedFromControl.name} view={countedFromControl} form={form} storedNumber={thresholdControlNumber(form, countedFromControl, null)}
+                        highestScore={null} topHeight={topHeight} help={countedFromHelp(countedFromControl, props.viewCells?.points_lowest_z)}
+                        autoUpdate={autoUpdating} disabled={thresholdDisabled} lockedUnlessError={analysisOutOfDate}
+                        onHeldNumberChange={setHeldControlNumber}
+                        onChangeValue={(shownNumber) => props.onChange(thresholdControlValues(countedFromControl, shownNumber))}
+                        onCommit={(shownNumber) => props.onThresholdCommit(thresholdControlValues(countedFromControl, shownNumber))} />
+    ),
+  };
   return (
     <div className="carving-step">
       {analysisOutOfDate && (
@@ -507,9 +584,11 @@ export function CarvingStep(props: CarvingStepProps) {
           <>
             {isWeightedMode && <CarvingRuleChoice mode={form.mode} rule={rule} disabled={thresholdLocked} onChoose={chooseRule} />}
             {switchedFromAutomatic && rule === "carve_fraction" && <p className="step-reason">{messages.ruleSwitchedFromAutomatic}</p>}
-            {ruleControl === null ? <p className="step-reason">{usesRuleFromConfig(form) ? messages.viewRuleFromConfig : automaticLine}</p> : (
+            {countedFromControl !== null ? (countedFromHeight !== null && (
+              <CountingFromLine heightM={countedFromHeight} counted={countedInDate} onChange={() => setUnfoldRequest((request) => request + 1)} />
+            )) : ruleControl === null ? <p className="step-reason">{usesRuleFromConfig(form) ? messages.viewRuleFromConfig : automaticLine}</p> : (
               <ThresholdControl key={ruleControl.name} view={ruleControl} form={form} storedNumber={thresholdControlNumber(form, ruleControl, ranked)}
-                                highestScore={highestScore} topHeight={(props.viewCells?.points_top_m ?? 0) > 0 ? props.viewCells!.points_top_m! : null} autoUpdate={autoUpdating}
+                                highestScore={highestScore} topHeight={null} autoUpdate={autoUpdating}
                                 disabled={thresholdDisabled} lockedUnlessError={analysisOutOfDate} previewNumber={previewNumber}
                                 onHeldNumberChange={setHeldControlNumber}
                                 onChangeValue={(shownNumber) => props.onChange(thresholdControlValues(ruleControl, shownNumber))}
@@ -533,11 +612,12 @@ export function CarvingStep(props: CarvingStepProps) {
           )}
         </div>
       )}
-      <div className="carving-settings" onChange={commitChoice} onBlur={commitNumberOnLeave} onKeyDown={commitNumberOnEnter}
+      <div ref={carvingSettings} className="carving-settings" onChange={commitChoice} onBlur={commitNumberOnLeave} onKeyDown={commitNumberOnEnter}
            onPointerUp={commitSliderOnRelease} onKeyUp={commitSliderAfterKey}>
         {groups.map((group) => (
           <SettingGroup key={group.title} group={group} form={form} onChange={changeCarvingSetting} disabled={settingsDisabled}
-                        fieldsWithErrorEditable={fieldsWithErrorEditable} />
+                        fieldsWithErrorEditable={fieldsWithErrorEditable} foldLead={group.title === CARVING_GROUP ? countedFromField : null}
+                        unfoldRequest={group.title === CARVING_GROUP ? unfoldRequest : 0} />
         ))}
       </div>
     </div>

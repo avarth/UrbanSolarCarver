@@ -30,7 +30,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
   counted points. On the Allatini example the height rule from 12 m keeps 54.4 % of the volume and 89.5 % of the view, and
   the share rule asking 75 % keeps 68.2 % and reaches 75.1 %; the carving step takes 2 to 3 s. The view kept on voxels differed by 0.0003 from the same measure on meshes on the test scene. In the app it is a
   seventh mode tile: the regions are typed in a list (from, to, bottom, top, starts at, and a folded level), the carving
-  step offers Views from a height (Keep every view from) and Share of the view, and the results show the view kept in all,
+  step offers Whole view and Share of the view. Under Whole view every test point counts unless a height is set under More
+  carving settings (Count test points from); a height above 0 is said in the main view with the points it counts, and the
+  3D view draws the test surfaces below it grey. The results show the view kept in all,
   per region and by height, the chart How the view and the volume change, and the share before carving. See
   [Modes](docs/modes.md#view) and [the app's guide](docs/ui.md#a-views-criterion).
 - **Views that existing buildings already hide**: `protect_hidden_views` (off by default), a setting of a view criterion.

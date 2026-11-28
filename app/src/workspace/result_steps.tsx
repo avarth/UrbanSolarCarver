@@ -14,7 +14,7 @@ import type { StepFormAction } from "../settings_form/two_forms";
 import type { Point3 } from "../viewer/local_origin";
 import type { LayerName } from "../viewer/scene";
 import type { ViewerPaneProps } from "../viewer_overlays/ViewerPane";
-import { CarvingStep, thresholdControlOf } from "../criteria/CarvingStep";
+import { CarvingStep, countedFromHeightOf, thresholdControlOf } from "../criteria/CarvingStep";
 import { CriteriaRunBar } from "../criteria/CriteriaRunBar";
 import { carvingUpdatedText, runActionOf } from "../criteria/criteria_state";
 import type { CriteriaOfResults } from "../criteria/use_workspace_criteria";
@@ -161,6 +161,19 @@ export function regionLevelsOf(cells: ViewCellsSummary | null): Record<string, n
   return cells === null ? undefined : Object.fromEntries(cells.regions.map((name, index) => [name, cells.levels[index] ?? null]));
 }
 
+/**
+ * Where the 3D view cuts the selected criterion's test surfaces: for a view criterion on Whole view that counts its test points from a
+ * height above 0 (the one the fold's control shows, *heldHeight* while it is moved), at the elevation of its lowest test point plus that
+ * height, in the local coordinates of the meshes; null in every other case, and before an analysis has reported that elevation.
+ */
+export function testSurfacesCutOf(form: FormState, criterionId: string | undefined, heldHeight: number | null, cells: ViewCellsSummary | null,
+                                  origin: Point3): { groupId: string; z: number } | null {
+  const height = countedFromHeightOf(form, heldHeight);
+  const lowestZ = cells?.points_lowest_z ?? null;
+  if (height === null || lowestZ === null || criterionId === undefined) return null;
+  return { groupId: criterionId, z: lowestZ + height - origin[2] };
+}
+
 export interface ResultStepsContext extends CriteriaOfResults {
   /** The selected criterion, whose carving, score points and sky dome are shown; absent: the service's default. */
   criterionId?: string;
@@ -209,7 +222,7 @@ export interface ResultSteps {
   viewCells: ViewCellsSummary | null;
   /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
   pinnedAction: Partial<Record<StepName, ReactNode>>;
-  viewer: Pick<ViewerPaneProps, "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent">;
+  viewer: Pick<ViewerPaneProps, "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent" | "testSurfacesCut">;
   /** On the view's Out of date stamp in Carve: the run the pinned bar offers (Update carving or Run analysis), never a study; null
    *  when none is needed or one is running. */
   stampAction: ReactNode;
@@ -237,6 +250,8 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   });
   const autoUpdate = context.carvingUpdatesItself;
   const [runReportOpen, setRunReportOpen] = useState(false);
+  // The height moved in the carving step's fold and not handed on yet: the 3D view's cut of the test surfaces follows it.
+  const [heldCountedFromHeight, setHeldCountedFromHeight] = useState<number | null>(null);
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
   const [fetchesUnderWay, setFetchesUnderWay] = useState<Partial<Record<PipelineStage, number>>>({});
   const record: RunRecord | null = pipelineRecordOf(runs, project);
@@ -427,7 +442,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                    onChange={changeSettings}
                    onThresholdCommit={submitThreshold}
                    onCarvingSettingCommit={() => { if (thresholdView !== null) submitThreshold({}); }}
-                   showsDisabledReason={false} />
+                   showsDisabledReason={false} onHeldHeightChange={setHeldCountedFromHeight} />
     </>
   );
   // Criteria's pinned bar: the run the project needs and the build, with the progress and outcome of Run analysis and of a carving
@@ -515,6 +530,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                                   ...(Object.keys(unreadableNotes) as LayerName[]),
                                   ...(context.carvedByCriterionWanted === true && viewerResults.carvedByCriterion === null ? ["carved_by_criterion" as const] : [])])],
       missingLayerNotes: unreadableNotes,
+      testSurfacesCut: testSurfacesCutOf(form, context.criterionId, heldCountedFromHeight, viewCells, context.origin),
       runProgress: running ? runProgressShare(record.state) : carvingUpdatePending ? 0 : null,
       overlayContent: runReportOpen
         ? <RunReportPanel onClose={() => setRunReportOpen(false)} />

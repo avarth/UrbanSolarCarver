@@ -690,7 +690,7 @@ export const messages = {
     nothingCarved: "Nothing was carved: the cutoff is probably too high.",
     viewKeptEverythingCarved: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.",
     viewHeightEverythingCarved: (height: string) =>
-      `Every voxel was carved: keeping every view from ${height} m up takes the whole volume. A greater height counts fewer test points and keeps more.`,
+      `Every voxel was carved: keeping the whole view of the test points from ${height} m up takes the whole volume. A greater height counts fewer test points and keeps more.`,
     // At 0 m every test point is counted already: there is no lower height to suggest.
     viewHeightNothingCarved: (height: string) =>
       `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up.${Number(height) > 0 ? " Lower the height to count more test points." : ""}`,
@@ -740,11 +740,11 @@ export const messages = {
       `Region ${regionName} reaches below the horizon, and the run has no terrain and the region has no \u201cstarts at\u201d distance. Add terrain or give the region a \u201cstarts at\u201d distance.`,
     viewCellsCoarsened: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
-    viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Views from a height.`,
+    viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
     scoreSmoothingUnused: (label: string) =>
-      `${label} is not used: Views from a height follows the sight lines exactly, so nothing is smoothed. Set it to 0, or choose Share of the view.`,
+      `${label} is not used: Whole view follows the sight lines exactly, so nothing is smoothed. Set it to 0, or choose Share of the view.`,
     viewHeightAbovePoints: (height: string, top: string) =>
-      `Views are to be kept from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and nothing was carved. Lower the height.`,
+      `Test points are to be counted from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and nothing was carved. Lower the height.`,
     viewCountedPointsLoseView: (height: string, kept: string) =>
       `The test points from ${height} m up keep ${kept} % of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.`,
   },
@@ -788,7 +788,9 @@ export const messages = {
   settingsChanged: (count: number) => `${count} ${count === 1 ? "setting" : "settings"} changed`,
   carveAmountSummary: (percentText: string) => `Carve ${percentText}`,
   viewKeptSummary: (percentText: string) => `View kept ${percentText}`,
-  viewsKeptFromSummary: (heightText: string) => `Views kept from ${heightText} up`,
+  // A view criterion on the rule Whole view: every test point counted, or those from a height up.
+  wholeViewKeptSummary: "Whole view kept",
+  wholeViewKeptFromSummary: (heightText: string) => `Whole view kept from ${heightText} up`,
   cutoffSummary: (cutoffText: string) => `Cutoff ${cutoffText}`,
   angleRuleSummary: "Everything above the planes",
   histogramTitle: "Scores of the voxels",
@@ -1075,7 +1077,14 @@ export const messages = {
   timeBasisChoices: { standard: "Standard time", daylight_saving: "Daylight saving time", solar: "Solar time" },
   raysPerPatchChoices: { "1": "1, at the patch centre", "4": "4, spread over the patch", "9": "9, spread over the patch", "16": "16, spread over the patch" },
   // The first two are the rules of a view criterion, the last two those of the other weighted modes.
-  carvingRuleChoices: { view_from_height: "Views from a height", view_kept: "Share of the view", carve_fraction: "Manual", headtail: "Automatic" },
+  carvingRuleChoices: { view_from_height: "Whole view", view_kept: "Share of the view", carve_fraction: "Manual", headtail: "Automatic" },
+  // Under Whole view with a height above 0, in the main view: the height in use, with the test points counted when the results are in date.
+  countingFrom: (heightText: string) => `Counting test points from ${heightText} up`,
+  countingFromOf: (heightText: string, counted: string, total: string) => `Counting test points from ${heightText} up: ${counted} of ${total}`,
+  changeCountedFrom: "Change",
+  // The last sentence of the height's help (setting_presentation.json), and the same with the elevation of the lowest test point of the last analysis.
+  countedFromDatum: "Heights are above the criterion's lowest test point.",
+  countedFromDatumAt: (elevationText: string) => `Heights are above the criterion's lowest test point (elevation ${elevationText} in the model).`,
   // A view criterion whose config names a rule the app does not offer (a carve amount, automatic, a cutoff).
   viewRuleFromConfig: "This criterion uses a rule set in its config file. Choose a rule here to replace it.",
   // The results of a view criterion (criteria/ViewKeptResults.tsx)
@@ -1101,8 +1110,10 @@ export const messages = {
     metres: "m",
     degrees: "°",
     existingBuildingsDoNotHide: "Existing buildings do not hide views",
-    // The counted points under "Views from a height", and the share asked against the share reached under "Share of the view".
-    countedPoints: (from: string, points: string, kept: string) => `Counted points (from ${from} up): ${points} keep ${kept} of their view`,
+    // The counted points under "Whole view" (all of them at 0, those from a height up above it), and the share asked against the share
+    // reached under "Share of the view".
+    allPoints: (points: string, kept: string) => `All ${points} test points keep ${kept} of their view`,
+    countedPoints: (from: string, points: string, total: string, kept: string) => `Counted points (from ${from} up): ${points} of ${total} keep ${kept} of their view`,
     countedPointsNoView: (from: string) => `No test point from ${from} up sees a region`,
     askedAndReached: (asked: string, reached: string) => `Asked ${asked}, reached ${reached}`,
   },
@@ -1110,9 +1121,9 @@ export const messages = {
   viewCurve: {
     title: "How the view and the volume change",
     chartLabel: (against: string) => `View kept and volume kept against ${against}`,
-    againstHeight: "the height from which test points keep their view",
+    againstHeight: "the height from which test points are counted",
     againstShare: "the share of the view asked",
-    axisHeight: "Height from which test points keep their view, m",
+    axisHeight: "Height from which test points are counted, m",
     axisShare: "Share of the view asked, %",
     viewLine: "View",
     volumeLine: "Volume",
@@ -1206,8 +1217,10 @@ export const messages = {
   flatPanelsHint: "Flat surfaces only.",
   exampleDetail: (modeName: string, description: string) => `${modeName}. ${description}`,
   keptVoxelsNote: (cutoff: string) => `Kept voxels. Carved voxels score above ${cutoff}.`,
-  // A view criterion on the rule Views from a height: the voxels carry the height of the highest test point they block, not a score.
+  // A view criterion on the rule Whole view: the voxels carry the height of the highest test point they block, not a score.
   keptVoxelsHeightTitle: "Highest test point each voxel blocks, m",
+  // Under the test surfaces in the layers menu while a view criterion counts its test points from a height.
+  testSurfacesNotCounted: "Grey parts are not counted",
   keptVoxelsHeightNote: (height: string) => `Kept voxels. Carved voxels block a test point at ${height} or higher.`,
   keptVoxelsSingleValue: (valueWithUnit: string) => `All kept voxels: ${valueWithUnit}`,
   thinnedVoxels: (step: number) => `Showing 1 of every ${groupedDigits(step)} voxels`,

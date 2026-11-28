@@ -134,10 +134,10 @@ test("the result line of an unweighted mode gives the share it removes of what r
   expect(cardResultLine(summary({ ...CARVING, retention_pct: 60.5 }, null))).toBe("Removes 39 % of the remaining volume");     // 100 minus the kept 61 %
 });
 
-test("the result line of a view criterion counting from a height gives the height; the one with a share gives the share", () => {
+test("the result line of a view criterion on Whole view gives the height above 0 and none at 0; the one with a share gives the share", () => {
   const view = { view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
-  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 12, points: 40, view_kept: 1 } } }, null))).toBe("Views kept from 12 m up");
-  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 0, points: 90, view_kept: 0.9 } } }, null))).toBe("Views kept from 0 m up");
+  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 12, points: 40, view_kept: 1 } } }, null))).toBe("Whole view kept from 12 m up");
+  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 0, points: 90, view_kept: 0.9 } } }, null))).toBe("Whole view kept");
   expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: null } }, null))).toBe("View kept 75 %");
 });
 

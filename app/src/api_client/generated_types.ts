@@ -3021,6 +3021,8 @@ export interface components {
             protect_hidden_views: boolean;
             /** Points Top M */
             points_top_m?: number | null;
+            /** Points Lowest Z */
+            points_lowest_z?: number | null;
         };
         /**
          * ViewCountedPoints
