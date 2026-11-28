@@ -679,6 +679,89 @@ if _warp_available:
             s = _dda_step(s, resolution, max_t)
 
     @wp.kernel
+    def _dda_fused_score_max_kernel(
+        # Ray data
+        ray_origins: wp.array(dtype=wp.vec3),
+        ray_dirs: wp.array(dtype=wp.vec3),
+        ray_patch_ids: wp.array(dtype=int),
+        ray_point_ids: wp.array(dtype=int),
+        point_normals: wp.array(dtype=wp.vec3),
+        front_test: int,                        # 1 = skip voxels behind the source surface
+        incidence: int,                         # 1 = weight times cos θ to the source surface (needs front_test)
+        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
+        occupancy: wp.array(dtype=wp.uint8),    # max volume occupancy [res^3] (placeholder if skin_rule == 0)
+        # Sky sub-rays, as in _dda_fused_score_kernel
+        sub_side: int,
+        patch_cells: wp.array(dtype=wp.vec4),
+        use_skip: int,
+        skip: wp.array(dtype=wp.uint8),
+        # Grid parameters
+        grid_origin: wp.vec3,
+        cell_size: float,
+        resolution: int,
+        max_t: float,
+        # Scoring arrays (modified in place via atomic_add and atomic_max)
+        scores: wp.array(dtype=float),          # flat score volume [res^3]
+        patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
+        use_point_weights: int,                 # 1 = weight times point_weights[pt]
+        point_weights: wp.array(dtype=float),   # weight per sample point (placeholder if use_point_weights == 0)
+        max_values: wp.array(dtype=float),      # flat volume [res^3]: the largest point value of the rays that cross it
+        point_values: wp.array(dtype=float),    # value per sample point [num_points]
+    ):
+        """Same as _dda_fused_score_kernel (times the point weight with
+        use_point_weights, as _dda_fused_score_pw_kernel), and every voxel
+        scored also takes the maximum of its max_values entry and the ray's
+        point value.
+
+        The view mode keeps in max_values the height of the highest test
+        point whose sight line crosses each voxel.  The maximum does not
+        depend on the order the rays arrive in, but the CPU caveat of
+        atomic_add (see the note above _DDAState) holds for atomic_max too.
+        """
+        tid = wp.tid()
+        sub = _sub_ray_count(sub_side)
+        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
+        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
+        k = tid // ray_origins.shape[0]
+        r = tid - k * ray_origins.shape[0]
+        if use_skip == 1:
+            if skip[r * sub + k] != wp.uint8(0):
+                return
+        pt = ray_point_ids[r]
+        pid = ray_patch_ids[r]
+        w = patch_weights[pid] / float(sub)
+        if use_point_weights == 1:
+            w = patch_weights[pid] * point_weights[pt] / float(sub)
+        value = point_values[pt]
+        o = ray_origins[r]
+        n = wp.vec3(0.0, 0.0, 0.0)
+        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
+            n = point_normals[pt]
+        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
+        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+            return
+        if incidence == 1:
+            w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
+        res_sq = resolution * resolution
+        s = _dda_init(o, d, grid_origin,
+                      cell_size, resolution, max_t)
+
+        # --- Walk, score and keep the largest point value ---
+        max_steps = 3 * resolution
+        for _step in range(max_steps):
+            if s.active == 0:
+                return
+            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
+                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
+                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
+                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
+                                                      o, n, skin_rule, occupancy) == 1)):
+                flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
+                wp.atomic_add(scores, flat_idx, w)
+                wp.atomic_max(max_values, flat_idx, value)
+            s = _dda_step(s, resolution, max_t)
+
+    @wp.kernel
     def _dda_fused_count_kernel(
         # Ray data
         ray_origins: wp.array(dtype=wp.vec3),

@@ -43,6 +43,7 @@ log = logging.getLogger(__name__)
 _PREPROCESSING_OUTPUTS = (
     "scores.npy", "voxel_grid.npy", "patch_weights.npy", "test_points.npy",
     "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json", "view_measure.npz",
+    "view_heights.npy",
     "diagnostics/diagnostic.json", "diagnostics/config_snapshot.json",
     "diagnostics/score_histogram.png", "diagnostics/sky_patch_weights.png",
     "diagnostics/sky_patch_weights_intensity.png", "diagnostics/sky_patch_comparison.png",
@@ -256,7 +257,8 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         for ``tilted_plane``.
     view_traces : tuple | None
         The view mode only: the carver's ``view_parts``, ``view_skip_bits``
-        and ``view_sub_rays``, which the view measure needs; None otherwise.
+        and ``view_sub_rays``, which the view measure needs, and its
+        ``view_heights``; None otherwise.
     """
     mode = settings.mode
     spec = MODES.get(mode)
@@ -322,7 +324,7 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh).
     tested = blocking_mesh is not None or view_cells is not None
     view_traces = None if view_cells is None else (
-        carve_out.view_parts, carve_out.view_skip_bits, carve_out.view_sub_rays)
+        carve_out.view_parts, carve_out.view_skip_bits, carve_out.view_sub_rays, carve_out.view_heights)
     return (raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None,
             view_traces)
 
@@ -423,6 +425,11 @@ def preprocessing(
         the local frame, and the parts the carver traced with their skip
         masks (``view_measure.ViewMeasure``), so thresholding can measure
         the view kept without a mesh.
+    ``view_heights.npy``
+        The view mode only: flat ``float32`` like ``scores.npy``, per voxel
+        the height above the lowest test point of the highest one whose
+        sight line crosses it, -1.0 where none does
+        (``carving.VIEW_HEIGHT_NONE``).
     ``manifest.json``
         Machine-readable manifest (``PreprocessingManifest``) recording a
         random ``run_id`` (new on every run), grid shape, world origin, voxel
@@ -577,9 +584,13 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     np.save(scores_path, raw_scores, allow_pickle=False)
 
     # The view measure stays in the local frame: thresholding traces it on this grid without a mesh.
-    view_measure_path = None
+    view_measure_path, view_heights_path, view_points_top_m = None, None, None
     if view_cells is not None:
-        view_parts, view_skip_bits, view_sub_rays = view_traces
+        view_parts, view_skip_bits, view_sub_rays, view_heights = view_traces
+        # Per voxel, the height above the lowest test point of the highest one whose sight line crosses it.
+        view_heights_path = out_path / "view_heights.npy"
+        np.save(view_heights_path, np.asarray(view_heights, dtype=np.float32), allow_pickle=False)
+        view_points_top_m = float(pts[:, 2].max() - pts[:, 2].min())
         view_measure_path = out_path / "view_measure.npz"
         # The mass the skin rule read: the max volume plus context and ground when the run has them.
         skin_mass = voxel_grid if solid is None else solid
@@ -660,6 +671,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         footprint_path=stored_path(footprint_path, out_path),
         skipped_surfaces_path=stored_path(skipped_surfaces_path, out_path) if skipped_surfaces_path else None,
         view_measure_path=stored_path(view_measure_path, out_path) if view_measure_path else None,
+        view_heights_path=stored_path(view_heights_path, out_path) if view_heights_path else None,
+        view_points_top_m=view_points_top_m,
         max_volume_lowest_z=float(frame[2]),
         max_volume_highest_z=max_volume_highest_z,
         context_path=settings.context_path,
@@ -717,6 +730,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
                        else float(region.level_m if region.level_m is not None else default_level + frame[2])
                        for region in settings.view_regions],
             "protect_hidden_views": bool(settings.protect_hidden_views),
+            # The highest test point above the lowest, in metres: the range of the height field.
+            "points_top_m": view_points_top_m,
         }
         if run_cells.cell_deg != run_cells.cell_deg_wanted:
             summary["view"]["cell_deg_wanted"] = round(run_cells.cell_deg_wanted, 6)

@@ -81,6 +81,8 @@ from typing import NamedTuple, Sequence
 # The most point and cell pairs one part of the view cells holds: the rays of
 # a part, its sub-rays' skip mask and its context test fit in memory at once.
 VIEW_RAYS_PER_PART = 20_000_000
+# The view height field's value where no sight line crosses the voxel; heights are metres above the lowest test point.
+VIEW_HEIGHT_NONE = -1.0
 
 
 class SkyPatchCarvingResult(NamedTuple):
@@ -99,6 +101,8 @@ class SkyPatchCarvingResult(NamedTuple):
     view_skip_bits: "list[np.ndarray | None] | None" = None   # per part, np.packbits of its sub-rays' skip mask,
                                                               # None when nothing was tested; None for the sky modes
     view_sub_rays: "list[int] | None" = None   # per part, the number of its sub-rays; None for the sky modes
+    view_heights: "np.ndarray | None" = None   # (X*Y*Z,) float32, per voxel the height of the highest test point whose
+                                               # sight line crosses it (VIEW_HEIGHT_NONE: none); None for the sky modes
 
 
 def _resolve_batch_size(device, *, ray_batch_size: int) -> int:
@@ -769,6 +773,10 @@ def carve_with_sky_patch_rays(
           (None when nothing was tested), or None without *view_cells*.
         - view_sub_rays: per part, the number of its sub-rays, or None
           without *view_cells*.
+        - view_heights (X*Y*Z,): per voxel, the height above the lowest
+          sample point of the highest one whose sight line crosses it
+          (``VIEW_HEIGHT_NONE`` where none does), traced with the scores
+          under the same rules, or None without *view_cells*.
 
     Raises
     ------
@@ -785,6 +793,13 @@ def carve_with_sky_patch_rays(
     ray_length = float(settings.ray_length)
     occupancy = _occupancy_flat(voxel_grid if skin_occupancy is None else skin_occupancy)
     scores = torch.zeros(voxel_grid.numel(), device=device)  # float32, flat X*Y*Z
+    # The view mode's height field, traced with the scores: per voxel, the height above the lowest test point of the
+    # highest point whose sight line crosses it.
+    heights, point_heights = None, None
+    if view_cells is not None:
+        point_z = torch.as_tensor(np.asarray(sample_points)[:, 2], dtype=torch.float32, device=device)
+        point_heights = point_z - point_z.min()
+        heights = torch.full_like(scores, VIEW_HEIGHT_NONE)
     # Resolved after the first part's rays and context test exist, so the
     # automatic size reads the GPU memory those leave free.
     traced_batch_size = None
@@ -835,7 +850,7 @@ def carve_with_sky_patch_rays(
         if traced_batch_size is None:
             traced_batch_size = _resolve_batch_size(device, ray_batch_size=ray_batch_size)
         _score_rays(rays, skip, scores, grid_origin, grid_extent_m, res, ray_length, occupancy, traced_batch_size,
-                    progress=progress_of(index))
+                    progress=progress_of(index), heights=heights, point_heights=point_heights)
         if view_cells is not None:
             skip_bits.append(None if skip is None else np.packbits((skip != 0).cpu().numpy()))
             sub_ray_counts.append(int(rays.origins.shape[0]) * int(rays.sub_rays.count))
@@ -851,16 +866,22 @@ def carve_with_sky_patch_rays(
     # --- 3) Own skin scores at least as much as the mass behind it ---------
     # So it is never kept once that mass is carved.  The skin pass reads the
     # finished scores: with several parts each part's rays are built again
-    # and the largest value any part gives is kept.
+    # and the largest value any part gives is kept.  The height field gets
+    # the same pass, so own skin holds at least the height of the mass
+    # behind it.
     with torch.no_grad():
         if len(parts) == 1:
             rays, skip = kept
             del kept
             scores = _follow_mass_behind_skin_of(rays, skip, scores, grid_origin, grid_extent_m, res, occupancy,
                                                  ray_length)
+            if heights is not None:
+                heights = _follow_mass_behind_skin_of(rays, skip, heights, grid_origin, grid_extent_m, res, occupancy,
+                                                      ray_length)
         else:
-            finished = scores
+            finished, finished_heights = scores, heights
             scores = finished.clone()
+            heights = None if finished_heights is None else finished_heights.clone()
             for part, bits in zip(parts, skip_bits):
                 if context is not None:
                     context.raise_if_cancelled()
@@ -871,6 +892,9 @@ def carve_with_sky_patch_rays(
                     skip = torch.from_numpy(np.unpackbits(bits, count=count)).to(device)
                 scores = torch.maximum(scores, _follow_mass_behind_skin_of(
                     rays, skip, finished, grid_origin, grid_extent_m, res, occupancy, ray_length))
+                if heights is not None:
+                    heights = torch.maximum(heights, _follow_mass_behind_skin_of(
+                        rays, skip, finished_heights, grid_origin, grid_extent_m, res, occupancy, ray_length))
                 del rays, skip
 
     # Thresholding lives in api_core.thresholding, so users can re-threshold
@@ -884,6 +908,7 @@ def carve_with_sky_patch_rays(
         view_parts=None if view_cells is None else [tuple(part) for part in parts],
         view_skip_bits=None if view_cells is None else skip_bits,
         view_sub_rays=None if view_cells is None else sub_ray_counts,
+        view_heights=None if heights is None else heights.cpu().numpy(),
     )
 
 
@@ -933,10 +958,15 @@ def _drop_blocked(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ra
 
 
 def _score_rays(rays: SkyPatchRaySet, skip, scores, grid_origin, grid_extent_m: float, res: int,
-                ray_length: float, occupancy, traced_batch_size: int, progress=None) -> None:
+                ray_length: float, occupancy, traced_batch_size: int, progress=None, heights=None,
+                point_heights=None) -> None:
     """Trace *rays* (less the sub-rays *skip* marks) and add their weights to *scores* in place.
 
     *progress* is called with the batches done and their total after each batch (default :func:`report_progress`).
+    With *heights* and *point_heights* (per sample point) each voxel scored also keeps in *heights* the largest
+    point height of the rays that cross it.  The batches then run one after another on the CPU too: the parallel
+    CPU workers each get a zeroed buffer that is added up at the end, which does not give a maximum, and Warp's CPU
+    atomics are not atomic across threads, so the workers cannot share *heights* either.
     """
     device = scores.device
     per_ray = 1 if rays.sub_rays is None else rays.sub_rays.count  # traced rays (threads) per ray of the set
@@ -957,6 +987,8 @@ def _score_rays(rays: SkyPatchRaySet, skip, scores, grid_origin, grid_extent_m: 
             sub_rays=rays.sub_rays,
             skip=None if skip is None else skip[start * per_ray:end * per_ray],
             incidence=rays.incidence,
+            max_values=heights,
+            point_values=point_heights,
         )
 
     batch_ranges = [
@@ -964,7 +996,7 @@ def _score_rays(rays: SkyPatchRaySet, skip, scores, grid_origin, grid_extent_m: 
         for start in range(0, total_rays, batch_size)
     ]
     with torch.no_grad():
-        _run_batches(batch_ranges, _score_batch, scores, device, parallel=True, progress=progress)
+        _run_batches(batch_ranges, _score_batch, scores, device, parallel=heights is None, progress=progress)
 
     # Warp launches run on Warp's own CUDA stream; wait for them before
     # torch reads the shared scores buffer.

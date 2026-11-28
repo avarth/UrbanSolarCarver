@@ -955,6 +955,10 @@ class PreprocessingManifest(BaseModel):
     skipped_surfaces_path: Optional[str] = None
     # The view mode's view measure (view_measure.ViewMeasure); None in the other modes.
     view_measure_path: Optional[str] = None
+    # The view mode's height field (per voxel, the height of the highest test point whose sight line crosses it) and
+    # the highest test point above the lowest, in metres; None in the other modes.
+    view_heights_path: Optional[str] = None
+    view_points_top_m: Optional[float] = None
     # The max volume's lowest and highest points (world z): massing starts the
     # ground floor at the lowest and ends the floors at or below the highest.
     max_volume_lowest_z: float

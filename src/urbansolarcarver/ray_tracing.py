@@ -37,7 +37,7 @@ if _warp_available:
     import warp as wp
     from .warp_kernels import (
         _dda_first_hit_access_kernel, _dda_fused_count_kernel, _dda_fused_score_kernel,
-        _dda_fused_score_pw_kernel, _mesh_any_hit_kernel, _mesh_any_hit_sky_kernel,
+        _dda_fused_score_max_kernel, _dda_fused_score_pw_kernel, _mesh_any_hit_kernel, _mesh_any_hit_sky_kernel,
         _skin_follows_mass_behind_kernel, _sky_sub_ray_directions_kernel,
     )
 
@@ -140,6 +140,8 @@ def trace_and_score_dda(
     sub_rays: "SkySubRays | None" = None,
     skip: "torch.Tensor | None" = None,
     incidence: bool = False,
+    max_values: "torch.Tensor | None" = None,
+    point_values: "torch.Tensor | None" = None,
 ) -> None:
     """Trace rays with the Warp DDA kernel and add each ray's weight to every
     voxel it visits, directly into ``scores``.
@@ -195,6 +197,14 @@ def trace_and_score_dda(
         Multiply each ray's weight by cos θ, the cosine between its traced
         direction (the sub-ray's, with *sub_rays*) and its source surface's
         normal; requires ``surface_normals``.
+    max_values : torch.Tensor, shape (resolution**3,), optional
+        Flat contiguous float32 volume, modified in place: every voxel that
+        gets a ray's weight also takes the maximum of its value and the
+        ray's ``point_values`` entry.  Given with ``point_values`` and
+        ``point_ids``; the scores are the same with or without it.
+    point_values : torch.Tensor, shape (num_points,), optional
+        Value per sample point for ``max_values`` (the view mode: the
+        point's height above the lowest test point).
 
     Raises
     ------
@@ -204,8 +214,18 @@ def trace_and_score_dda(
         ``point_weights`` nor ``surface_normals``, or if either of those
         is given without ``point_ids``, or if ``occupancy`` is given
         without ``surface_normals``, or *sub_rays* or *incidence* without
-        ``surface_normals``, or *skip* of another length.
+        ``surface_normals``, or *skip* of another length, or if only one
+        of ``max_values`` and ``point_values`` is given, either without
+        ``point_ids``, or ``max_values`` is not a contiguous float32 tensor.
     """
+    if (max_values is None) != (point_values is None):
+        raise ValueError("trace_and_score_dda: max_values and point_values must be provided together")
+    if max_values is not None:
+        if point_ids is None:
+            raise ValueError("trace_and_score_dda: max_values and point_values need point_ids")
+        if not max_values.is_contiguous() or max_values.dtype != torch.float32:
+            raise ValueError("trace_and_score_dda: max_values must be a contiguous float32 tensor "
+                             "(in-place update would silently fail on a copy)")
     num_rays = origins.shape[0]
     if num_rays == 0:
         return
@@ -239,6 +259,24 @@ def trace_and_score_dda(
         num_rays, point_ids, surface_normals, occupancy, device_str, "trace_and_score_dda")
     dim, side, cells, use_skip, wp_skip = _sub_ray_args(
         sub_rays, skip, num_rays, surface_normals, device_str, "trace_and_score_dda")
+
+    if max_values is not None:
+        use_point_weights = 0 if point_weights is None else 1
+        wp_point_weights = (wp.zeros(1, dtype=float, device=device_str) if point_weights is None
+                            else wp.from_torch(point_weights.contiguous().float()))
+        wp.launch(
+            _dda_fused_score_max_kernel,
+            dim=dim,
+            inputs=[
+                wp_origins, wp_dirs, wp_patch_ids, wp_point_ids, wp_normals, front, int(incidence),
+                skin_rule, wp_occ, side, cells, use_skip, wp_skip,
+                grid_origin_wp, float(cell_size), int(resolution), float(ray_length),
+                wp_scores, wp_weights, use_point_weights, wp_point_weights,
+                wp.from_torch(max_values), wp.from_torch(point_values.contiguous().float()),
+            ],
+            device=device_str,
+        )
+        return
 
     if point_weights is not None:
         wp_point_weights = wp.from_torch(point_weights.contiguous().float())
