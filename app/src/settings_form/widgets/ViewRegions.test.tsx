@@ -110,6 +110,22 @@ test("a colour change keeps the region's other values", () => {
   expect(onRegions).toHaveBeenLastCalledWith([{ ...SEA, colour: "#112233" }]);
 });
 
+test("a region without a colour shows the preset of its position in the list, and writes nothing", () => {
+  const { container, onRegions } = show([{ ...SEA, colour: undefined }, { ...TRIANGLE }, { ...SEA, name: "Lake", colour: "#112233" }]);
+  const swatches = [...container.querySelectorAll<HTMLInputElement>("input[type='color']")].map((swatch) => swatch.value);
+  expect(swatches).toEqual([REGION_COLOURS[0], REGION_COLOURS[1], "#112233"]);
+  expect(onRegions).not.toHaveBeenCalled();
+});
+
+test("From and To, Bottom and Top, then Starts at come in that order, with the level after Starts at", () => {
+  const { container } = show([SEA]);
+  const labels = () => [...container.querySelectorAll(".view-region-numbers .view-region-field-label")].map((label) => label.textContent);
+  expect(labels()).toEqual(["From", "To", "Bottom", "Top", "Starts at"]);
+  click(container.querySelector(".view-region-toggle")!);
+  expect(labels()).toEqual(["From", "To", "Bottom", "Top", "Starts at", "Level"]);
+  expect(container.querySelectorAll(".view-region-numbers")).toHaveLength(1);
+});
+
 test("an empty name or several empty numbers are named under the row", () => {
   const { container } = show([SEA]);
   type(field(container, "From"), "");

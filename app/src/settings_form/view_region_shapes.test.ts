@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { nextRegionColour, nextRegionName, outlineOfRectangle, rectangleOfOutline, REGION_COLOURS } from "./view_region_shapes";
+import { nextRegionColour, nextRegionName, outlineOfRectangle, rectangleOfOutline, regionColourOf, REGION_COLOURS } from "./view_region_shapes";
 
 test("a rectangle is four corners, bottom first", () => {
   expect(outlineOfRectangle({ from: 190, to: 260, bottom: -6, top: 0 }))
@@ -39,4 +39,11 @@ test("the next name and colour are the first not in use", () => {
   expect(nextRegionName(["Region 1", "Sea"])).toBe("Region 2");
   expect(nextRegionColour([REGION_COLOURS[0]])).toBe(REGION_COLOURS[1]);
   expect(nextRegionColour(REGION_COLOURS)).toBe(REGION_COLOURS[0]);
+});
+
+test("a region without a colour takes the preset of its position, round the list; its own colour wins", () => {
+  expect(regionColourOf(undefined, 0)).toBe(REGION_COLOURS[0]);
+  expect(regionColourOf(null, 1)).toBe(REGION_COLOURS[1]);
+  expect(regionColourOf(undefined, REGION_COLOURS.length + 2)).toBe(REGION_COLOURS[2]);
+  expect(regionColourOf("#112233", 0)).toBe("#112233");
 });

@@ -2,6 +2,7 @@
 // (config names, "all-False mask"). The app says it by its code, with numbers read from the message, and names the setting that
 // changes it, which the run panel links to. A code the app does not know shows the engine's message as written.
 import { messages } from "../messages";
+import { groupedDigits } from "../format_numbers";
 import type { RunIssue } from "./run_state";
 
 export interface IssueText {
@@ -60,7 +61,9 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       if (n.length < 2) break;
       // The view criterion's own wordings (preprocessing.py) name the ground and the regions, not the sky.
       if (message.includes("before a region starts")) {
-        return { text: words.viewPointsBlocked(n[0], n[1], message.includes("Existing buildings do not hide")), setting: null };
+        const [blocked, total] = [groupedDigits(Number(n[0])), groupedDigits(Number(n[1]))];
+        const text = message.includes("Existing buildings do not hide") ? words.viewPointsBlockedBuildingsDoNotHide(blocked, total) : words.viewPointsBlocked(blocked, total);
+        return { text, setting: null };
       }
       return { text: words.testPointsBlocked(n[0], n[1]), setting: null };
     case "test_surface_components_skipped": {

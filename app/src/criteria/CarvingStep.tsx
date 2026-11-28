@@ -25,6 +25,7 @@ import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { NumberInput } from "../settings_form/widgets/NumberInput";
 import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
 import type { ViewRegion } from "../settings_form/widgets/ViewRegions";
+import { regionColourOf } from "../settings_form/view_region_shapes";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { carveAmountAt, cutoffForCarveAmount, cutoffStep, keptShareAt, rankScorePoints, roundedToStep, type RankedScorePoints } from "./cutoff_preview";
 import { formatNumber, formattedNumber, withUnit } from "../format_numbers";
@@ -305,12 +306,13 @@ interface CarvingRuleChoiceProps {
 function CarvingRuleChoice({ mode, rule, disabled, onChoose }: CarvingRuleChoiceProps) {
   const labelId = useId();
   const view = settingView("threshold", mode);
+  const choices = carvingRulesOf(mode);
   return (
     <div className="setting-field carving-rule-choice" data-setting="threshold">
       {/* The panel's section is titled Carving rule already: the label names the choice for screen readers. */}
       <span id={labelId} className="setting-label visually-hidden">{view.label}</span>
-      <div role="radiogroup" aria-labelledby={labelId} className="carving-rule-options">
-        {carvingRulesOf(mode).map((choice) => (
+      <div role="radiogroup" aria-labelledby={labelId} className={choices.length > 2 ? "carving-rule-options carving-rule-options-three" : "carving-rule-options"}>
+        {choices.map((choice) => (
           <label key={choice}>
             <input type="radio" name={labelId} value={choice} checked={rule === choice} disabled={disabled} onChange={() => onChoose(choice)} />
             {(mode === VIEW_MODE ? messages.carvingRuleChoicesInView : messages.carvingRuleChoices)[choice]}
@@ -382,7 +384,8 @@ export function CarvingStep(props: CarvingStepProps) {
   }));
   const thresholdDisabled = props.thresholdDisabledReason !== null;
   // A region's colour is the one in the criterion's settings now, by name; a region the run knew and the list no longer has has none.
-  const regionColours = new Map(((shownValue(form, "view_regions") as ViewRegion[] | null) ?? []).map((region) => [region.name, region.colour ?? undefined]));
+  // One without a colour shows the preset of its position in the list, as the list's swatch does.
+  const regionColours = new Map(((shownValue(form, "view_regions") as ViewRegion[] | null) ?? []).map((region, index) => [region.name, regionColourOf(region.colour, index)]));
   const colourOfRegion = (name: string) => regionColours.get(name);
   // While the analysis is out of date the carving settings wait for Run analysis, except one with an error, which stays open to
   // be fixed (SettingGroup fieldsWithErrorEditable); a change there is saved but runs nothing.

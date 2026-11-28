@@ -5,7 +5,7 @@
 import { useId, useState } from "react";
 import { messages } from "../../messages";
 import {
-  nextRegionColour, nextRegionName, outlineOfRectangle, rectangleOfOutline, type RegionRectangle,
+  nextRegionColour, nextRegionName, outlineOfRectangle, rectangleOfOutline, regionColourOf, type RegionRectangle,
 } from "../view_region_shapes";
 import { NumberInput, type ControlProps } from "./NumberInput";
 
@@ -26,7 +26,6 @@ interface ViewRegionsProps extends ControlProps {
 }
 
 const NEW_REGION_RECTANGLE: RegionRectangle = { from: 135, to: 225, bottom: 0, top: 10 };
-const NO_COLOUR_SWATCH = "#808080";
 const MAX_ALTITUDE = 90;
 
 /** What a row holds while it is edited: the fields as typed, a number field that is empty or not a number as null. */
@@ -142,7 +141,7 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId,
   return (
     <li className="view-region-row" data-region={index}>
       <div className="view-region-main">
-        <input type="color" className="view-region-colour" aria-label={text.colourOf(fields.name)} value={fields.colour ?? NO_COLOUR_SWATCH}
+        <input type="color" className="view-region-colour" aria-label={text.colourOf(fields.name)} value={regionColourOf(fields.colour, index)}
                disabled={disabled} onChange={(event) => edit({ colour: event.target.value })} />
         <input id={firstInputId} type="text" className="setting-number view-region-name" aria-label={text.name} value={fields.name}
                aria-invalid={isInvalid("name")} aria-describedby={describedBy} disabled={disabled} onChange={(event) => edit({ name: event.target.value })} />
@@ -163,9 +162,7 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId,
           </>
         ) : <span className="view-region-outline">{text.outlineOfCorners(region.outline.length)}</span>}
         {numberField("startsAt", text.startsAt, text.metres, { placeholder: text.noStartingDistance, title: text.startsAtHelp })}
-      </div>
-      {levelOpen && fields.startsAt !== null && (
-        <div className="view-region-numbers">
+        {levelOpen && fields.startsAt !== null && (
           <label className="view-region-field" title={text.levelHelp}>
             <span className="view-region-field-label">{text.level}</span>
             <span className="view-region-field-input">
@@ -175,8 +172,8 @@ function RegionRow({ region, index, isOnly, levelUsed, firstInputId, onlyHintId,
               <span className="setting-unit">{text.metres}</span>
             </span>
           </label>
-        </div>
-      )}
+        )}
+      </div>
       {line !== null && <p id={lineId} className="setting-error"><span>{line}</span></p>}
     </li>
   );

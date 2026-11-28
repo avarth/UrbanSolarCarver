@@ -345,6 +345,16 @@ test("under the button that started it: the stages with their states, the batche
   expect(rendered.container.textContent).toBe("");
 });
 
+test("the carving stage shows its progress as a whole percentage, not as batches", () => {
+  let state = initialRunState(["preprocessing", "thresholding"]);
+  state = runReducer(state, { type: "stage_progress", stage: "thresholding", criterion: null, done: 181, total: 1000 });
+  const loop = runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state, refusal: null });
+  rendered = renderForTest(<RunProgress runs={loop} project="p" origin="carving_run_analysis" mode="view" onGoToSetting={vi.fn()} />);
+  expect(rendered.container.querySelectorAll(".run-stage")[1].textContent).toBe("Carving18 %");
+  const bar = rendered.container.querySelector<HTMLProgressElement>(".run-stage-running progress")!;
+  expect([bar.value, bar.max]).toEqual([181, 1000]);
+});
+
 test("a stage that counts its parts draws a bar: the massing through the steps of height or spread it compares", () => {
   let state = initialRunState(["massing"]);
   state = runReducer(state, { type: "stage_progress", stage: "massing", criterion: null, done: 2, total: 6 });
@@ -789,6 +799,14 @@ function viewCarvingProps(settings: Record<string, unknown>, overrides: Partial<
 }
 const controlNumber = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
 
+test("the three rules of a view criterion share one row in equal columns; the two of another mode keep their own look", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
+  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-three")).toBe(true);
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({})} />);
+  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-three")).toBe(false);
+});
+
 test("a view criterion opens on View kept at 75 %, with Carve amount and Automatic beside it", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   const container = rendered.container;
@@ -821,7 +839,7 @@ test("a view criterion with a view block shows what it kept under the histogram,
   expect(container.querySelector(".score-histogram")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(results.compareDocumentPosition(container.querySelector(".carving-settings")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const swatches = [...results.querySelectorAll<HTMLElement>(".view-kept-regions .view-kept-swatch")];
-  expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", ""]);
+  expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", "rgb(61, 133, 198)"]);       // Park has none: the preset of its position, #3d85c6
   expect(results.querySelector(".view-kept-details")).not.toBeNull();
 });
 

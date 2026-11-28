@@ -61,11 +61,14 @@ function StageList({ state, onCancel, criterionNameOf, studyNameOf }: StageListP
           const progress = state.stages[key];
           // A stage that counts its parts draws a bar: the ray tracing (its batches, also said) and the massing (its steps compared)
           const counted = progress.state === "running" && progress.total > 1;
-          const isRayTracing = counted && stageOfKey(key) !== "massing";
+          const stage = stageOfKey(key);
+          // The carving stage reports its progress in thousandths (the search for the cutoff), so it is said as a share, not as batches.
+          const isShare = counted && stage === "thresholding";
+          const isRayTracing = counted && stage !== "massing" && !isShare;
           return (
             <li key={key} className={`run-stage run-stage-${progress.state}`}>
               <span className="run-stage-name">{stageOfKey(key) === SIMULATE_STAGE && studyName !== null ? studyName : stageLabel(key, criterionNameOf)}</span>
-              <span className="run-stage-state">{isRayTracing ? messages.rayBatches(progress.done, progress.total) : messages.stageStates[progress.state]}</span>
+              <span className="run-stage-state">{isShare ? messages.carvingPercentDone(progress.done / progress.total) : isRayTracing ? messages.rayBatches(progress.done, progress.total) : messages.stageStates[progress.state]}</span>
               {counted && <progress className="run-stage-bar" value={progress.done} max={progress.total} aria-label={stageLabel(key, criterionNameOf)} />}
             </li>
           );

@@ -1,7 +1,7 @@
 // The interface texts of UX spec sections 4, 5, 6.1, 7, 8 and 11, in one place. A text that takes values is a function.
 // Texts that the engine writes (a file that cannot be read, why Warp cannot run, the message of a failed run) are shown as the
 // engine gives them and have no entry here. A unit follows its number after a no-break space (\u00a0), as in format_numbers.ts.
-import { formattedNumber, groupedDigits, withUnit } from "./format_numbers";
+import { formattedNumber, formatPercent, groupedDigits, withUnit } from "./format_numbers";
 
 // The words for an input role inside a sentence.
 const INPUT_ROLE_WORDS: Record<string, string> = {
@@ -667,6 +667,7 @@ export const messages = {
   viewerStampUpdatingNote: "The dimmed results are being replaced.",
   stageStates: { waiting: "waiting", running: "running", done: "done" },
   rayBatches: (done: number, total: number) => `${groupedDigits(done)} of ${groupedDigits(total)} batches`,
+  carvingPercentDone: (share: number) => formatPercent(Math.floor(share * 100)),
   elapsedTime: (secondsText: string) => `Elapsed ${secondsText}`,
   cancelRun: "Cancel",
   runFailed: "The run stopped on an error.",
@@ -723,8 +724,10 @@ export const messages = {
     keptLargestPart: "Every part of the envelope mesh is smaller than the mesh cleanup keeps, so only the largest part was kept.",
     experimentalMode: "This mode is experimental and may change.",
     viewKeptDisagrees: "The cutoff and the view kept disagree; the cutoff is used.",
-    viewPointsBlocked: (blocked: string, total: string, buildingsDoNotHide: boolean) =>
-      `${blocked} of ${total} test points keep no view: they lie ${buildingsDoNotHide ? "" : "inside the context, "}below the terrain or at a region\u2019s level, or every region they face is hidden${buildingsDoNotHide ? " by the terrain" : ""} or starts beyond the land before it. ${buildingsDoNotHide ? "Existing buildings do not hide views in this criterion. " : ""}Check the test surfaces there and the regions\u2019 \u201cstarts at\u201d and level.`,
+    viewPointsBlocked: (blocked: string, total: string) =>
+      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the regions they face are hidden by existing buildings or by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
+    viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
+      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
     viewNoOpenRays: "No test point sees any region, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the regions and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
       `The view kept asked for cannot be reached: carving keeps at most ${reached}% of the view, and the result is the most it carves. Ask for less.`,

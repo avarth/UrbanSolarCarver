@@ -76,7 +76,9 @@ test("arrow keys move the focus, Space or Enter chooses", () => {
   expect(document.activeElement).toBe(tile("Sun hours"));
   expect(onChoose).not.toHaveBeenCalled();
   press(tile("Sun hours"), "ArrowDown");
-  expect(document.activeElement).toBe(tile("Views"));            // the fifth tile, under the second
+  expect(document.activeElement).toBe(tile("Daylight"));         // the fifth tile, under the second
+  press(tile("Daylight"), "ArrowRight");
+  expect(document.activeElement).toBe(tile("Views"));
   press(tile("Views"), "ArrowLeft");
   expect(document.activeElement).toBe(tile("Daylight"));
   press(tile("Daylight"), " ");
@@ -88,13 +90,16 @@ test("arrow keys move the focus, Space or Enter chooses", () => {
 });
 
 test("the arrows go round a row and stay in a column", () => {
-  // Seven tiles in rows of four and three.
-  expect(tileAfterArrowKey(0, "ArrowDown", 7)).toBe(4);
-  expect(tileAfterArrowKey(2, "ArrowDown", 7)).toBe(6);
-  expect(tileAfterArrowKey(3, "ArrowDown", 7)).toBeNull();     // no tile under the fourth
-  expect(tileAfterArrowKey(4, "ArrowUp", 7)).toBe(0);
-  expect(tileAfterArrowKey(1, "ArrowUp", 7)).toBeNull();
-  expect(tileAfterArrowKey(3, "ArrowRight", 7)).toBe(4);
+  // Seven tiles in rows of three, three and one.
+  expect(tileAfterArrowKey(0, "ArrowDown", 7)).toBe(3);
+  expect(tileAfterArrowKey(3, "ArrowDown", 7)).toBe(6);
+  expect(tileAfterArrowKey(2, "ArrowDown", 7)).toBe(5);
+  expect(tileAfterArrowKey(4, "ArrowDown", 7)).toBeNull();     // no tile under the fifth
+  expect(tileAfterArrowKey(6, "ArrowDown", 7)).toBeNull();
+  expect(tileAfterArrowKey(6, "ArrowUp", 7)).toBe(3);
+  expect(tileAfterArrowKey(4, "ArrowUp", 7)).toBe(1);
+  expect(tileAfterArrowKey(2, "ArrowUp", 7)).toBeNull();
+  expect(tileAfterArrowKey(2, "ArrowRight", 7)).toBe(3);
   expect(tileAfterArrowKey(6, "ArrowRight", 7)).toBe(0);
   expect(tileAfterArrowKey(0, "ArrowLeft", 7)).toBe(6);
   expect(tileAfterArrowKey(4, "Tab", 7)).toBeNull();

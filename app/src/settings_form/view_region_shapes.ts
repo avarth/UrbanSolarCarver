@@ -47,6 +47,11 @@ export function rectangleOfOutline(outline: readonly (readonly [number, number])
 /** The colours a new region takes in turn. */
 export const REGION_COLOURS: readonly string[] = ["#e07a5f", "#3d85c6", "#81b29a", "#f2cc8f", "#9b72aa", "#e9c46a", "#5aa9a3", "#b5838d"];
 
+/** The colour a region shows: its own, or the preset of its position in the list while it has none (nothing is stored until one is picked). */
+export function regionColourOf(colour: string | null | undefined, index: number): string {
+  return colour ?? REGION_COLOURS[index % REGION_COLOURS.length];
+}
+
 /** The first of REGION_COLOURS not in *used*, or the first of them when all are. */
 export function nextRegionColour(used: readonly (string | null | undefined)[]): string {
   const taken = new Set(used.map((colour) => colour?.toLowerCase()));

@@ -81,7 +81,9 @@ test("the view warnings read in plain words and point to their setting", () => {
 test("test points blocked in a view criterion are not said to see no sky", () => {
   const of = (message: string) => issueTextOf({ code: "test_points_blocked", message }, labelOf).text;
   expect(of(VIEW_MESSAGES.blockedView)).toBe(
-    "12 of 400 test points keep no view: they lie inside the context, below the terrain or at a region\u2019s level, or every region they face is hidden or starts beyond the land before it. Check the test surfaces there and the regions\u2019 \u201cstarts at\u201d and level.");
+    "12 of 400 test points keep no view: they lie inside the context or below the terrain, or the regions they face are hidden by existing buildings or by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.");
   expect(of(VIEW_MESSAGES.blockedHidden)).toBe(
-    "12 of 400 test points keep no view: they lie below the terrain or at a region\u2019s level, or every region they face is hidden by the terrain or starts beyond the land before it. Existing buildings do not hide views in this criterion. Check the test surfaces there and the regions\u2019 \u201cstarts at\u201d and level.");
+    "12 of 400 test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.");
+  // Digits are grouped like the rest of the app.
+  expect(of(VIEW_MESSAGES.blockedView.replace("12 of 400", "2826 of 19193"))).toMatch(/^2 826 of 19 193 test points/);
 });
