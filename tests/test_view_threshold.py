@@ -280,28 +280,32 @@ def thresholding_summary(south_preprocessed, tmp_path):
 
 
 @pytest.mark.slow
-# The view kept the bisection of the carve fraction found, recorded 2026-11-28 before it was deleted (voxels kept
-# 1048, 862 and 509 of 3211), with the default slope limit of 75 degrees.
-@pytest.mark.parametrize("asked, view_kept_by_search", [
-    # The curve does not include the slope limit: at 0.5 its cutoff keeps 50 % before the slope limit, which then
-    # carves 55 voxels more and the view kept rises to 64.9 %; the search, measuring after the slope limit, kept more.
-    pytest.param(0.5, 0.5045, marks=pytest.mark.xfail(strict=True, reason="the curve does not include the slope limit")),
-    (0.75, 0.7612), (0.9, 0.9098)])
-def test_the_curve_finds_what_the_search_found(asked, view_kept_by_search, thresholding_summary):
+@pytest.mark.parametrize("asked", [0.5, 0.75, 0.9])
+def test_with_the_default_slope_limit_the_share_asked_is_reached(asked, thresholding_summary):
     view = thresholding_summary(threshold={"method": "view_kept", "value": asked})["view"]
     assert view["view_kept"] >= asked - 1e-9
-    assert abs(view["view_kept"] - view_kept_by_search) <= 0.01
 
 
 @pytest.mark.slow
-# The voxels the search kept with no slope limit, recorded 2026-11-28 before it was deleted (view kept 0.5396, 0.7612
-# and 0.9098).
-@pytest.mark.parametrize("asked, voxels_kept_by_search", [(0.5, 984), (0.75, 862), (0.9, 509)])
-def test_without_a_slope_limit_the_curve_carves_no_more_than_the_search(asked, voxels_kept_by_search,
-                                                                        thresholding_summary):
+# Recorded from the bisection before it was deleted (commit 2b63506), with the slope limit off (max_slope_deg 90):
+# the view it reached (to 4 decimals) and the voxels it kept, of 3211.
+@pytest.mark.parametrize("asked, view_kept_by_search, voxels_kept_by_search",
+                         [(0.5, 0.5396, 984), (0.75, 0.7612, 862), (0.9, 0.9098, 509)])
+def test_without_a_slope_limit_the_curve_carves_no_more_than_the_search(asked, view_kept_by_search,
+                                                                        voxels_kept_by_search, thresholding_summary):
     summary = thresholding_summary(threshold={"method": "view_kept", "value": asked}, max_slope_deg=90.0)
-    assert summary["view"]["view_kept"] >= asked - 1e-9
+    assert asked - 1e-9 <= summary["view"]["view_kept"] <= view_kept_by_search + 1e-9
     assert summary["voxels_kept"] >= voxels_kept_by_search
+
+
+@pytest.mark.slow
+def test_with_a_slope_limit_the_view_reached_can_be_above_the_share_asked(thresholding_summary):
+    """design/preserve-views.md, rule 2: "The slope limit, when on, only removes more, so the view kept is then at or
+    above the value; the figure reported is the one measured on the final mask." The curve does not include the slope
+    limit, so on the plot scene at 0.5 the slope limit carves more (938 voxels kept, where the bisection, which
+    measured after the slope limit, kept 1048) and the view reached is well above 0.5."""
+    view = thresholding_summary(threshold={"method": "view_kept", "value": 0.5})["view"]
+    assert view["view_kept"] > 0.5 + 0.01
 
 
 def _call_counter(monkeypatch, name):
