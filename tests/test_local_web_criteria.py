@@ -31,6 +31,14 @@ def _ids_in_config(store, name):
     return [criterion["id"] for criterion in _stored(store, name)["criteria"]]
 
 
+def test_a_view_criterion_is_added_with_one_starting_region(tmp_path):
+    store = ProjectStore(tmp_path / "projects")
+    store.create("p", "daylight")
+    entry = store.add_criterion("p", "view")
+    assert [r["name"] for r in entry.settings["view_regions"]] == ["Region 1"]
+    load_chain(str(_config_path(store, "p")))     # the engine reads the result
+
+
 def test_a_new_project_has_one_criterion_and_a_chain_config(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("p", "time-based")

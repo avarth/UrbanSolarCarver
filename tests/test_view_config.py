@@ -41,3 +41,13 @@ def test_regions_in_another_mode_only_warn(base):
     with pytest.warns(UrbanSolarCarverWarning, match="does not use: view_regions"):
         config = build_config({**base, "mode": "daylight", "view_regions": [SEA]})
     assert config.mode == "daylight"
+
+
+def test_an_explicit_view_kept_that_nothing_reads_warns(base):
+    with pytest.warns(UrbanSolarCarverWarning, match="view_kept"):
+        build_config({**base, "view_regions": [SEA], "threshold": "carve_fraction", "view_kept": 0.6})
+
+
+def test_a_view_kept_value_beside_another_view_kept_warns(base):
+    with pytest.warns(UrbanSolarCarverWarning, match="disagree"):
+        build_config({**base, "view_regions": [SEA], "threshold": {"method": "view_kept", "value": 0.6}, "view_kept": 0.4})

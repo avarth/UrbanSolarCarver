@@ -528,3 +528,20 @@ def test_removing_the_context_drops_the_path_and_marks_the_run_out_of_date(proje
     assert stage_status(store, name)["preprocessing"] == "out_of_date"
     assert run_and_wait(worker, name, ["preprocessing"]).stages == ["preprocessing"]
     assert stage_status(store, name)["preprocessing"] == "current"
+
+
+def test_a_region_colour_alone_leaves_the_stages_current(chain_of_three):
+    """After a recorded run with a view criterion, the same settings with only a region's colour changed: nothing is out of date.
+    With the region's outline changed, the view criterion's preprocessing is out of date."""
+    store, name = chain_of_three
+    entry = store.add_criterion(name, "view")
+    store.add_criterion_test_surface(name, entry.id, "surface_view.ply", box_bytes([9, 0, 0], extents=(6, 6, 0.1)))
+    write_fake_chain_run(store, name, ["1", "2", "3", entry.id])
+    assert criterion_status(store, name)[entry.id] == CURRENT
+    region = store.read_settings(name, entry.id)["view_regions"][0]
+    store.update_criterion(name, entry.id, values={"view_regions": [{**region, "colour": "#1D9E75"}]})
+    assert criterion_status(store, name)[entry.id] == CURRENT
+    assert stage_status(store, name) == ALL_CURRENT
+    moved = {**region, "outline": [[100.0, 0.0], [225.0, 0.0], [225.0, 10.0], [100.0, 10.0]]}
+    store.update_criterion(name, entry.id, values={"view_regions": [moved]})
+    assert criterion_status(store, name)[entry.id] == ANALYSIS_OUT_OF_DATE

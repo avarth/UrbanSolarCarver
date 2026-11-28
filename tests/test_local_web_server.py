@@ -167,6 +167,8 @@ def test_schema_and_modes(client):
                                "starting_values"}
     assert time_based["needs_epw"] is True and time_based["starting_values"]["start_month"] == 12
     assert next(mode for mode in modes if mode["name"] == "radiative_cooling")["experimental"] is True
+    assert next(mode for mode in modes if mode["name"] == "view")["starting_values"]["view_regions"] == [
+        {"name": "Region 1", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]
 
 
 def test_the_openapi_document_describes_the_routes():

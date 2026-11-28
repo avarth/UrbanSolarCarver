@@ -785,6 +785,19 @@ class UserConfig(BaseModel):
                 f"carve_fraction={self.carve_fraction} is unused: mode '{self.mode}' "
                 f"thresholds with '{spec}'.",
             )
+        if (spec.method == "view_kept" and self.threshold is not None and self.threshold.value is not None
+                and "view_kept" in self.model_fields_set and spec.value != self.view_kept):
+            report_issue(
+                "threshold_value_disagrees",
+                f"threshold value {spec.value} and view_kept={self.view_kept} "
+                f"disagree; using the threshold value {spec.value}.",
+            )
+        elif spec.method != "view_kept" and "view_kept" in self.model_fields_set:
+            report_issue(
+                "view_kept_unused",
+                f"view_kept={self.view_kept} is unused: mode '{self.mode}' "
+                f"thresholds with '{spec}'.",
+            )
         return self
 
     @model_validator(mode='after')

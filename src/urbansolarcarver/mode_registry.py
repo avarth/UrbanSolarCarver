@@ -212,6 +212,9 @@ MODES: Dict[str, ModeSpec] = {
             "view it hides from the test surfaces, in m² of fully hidden view. "
             "Geometry-only model: no weather data needed. Requires view regions."
         ),
+        # The south quarter of the horizon, 10 degrees high: the engine needs at least one region.
+        starting_values={"view_regions": [
+            {"name": "Region 1", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]},
     ),
 }
 

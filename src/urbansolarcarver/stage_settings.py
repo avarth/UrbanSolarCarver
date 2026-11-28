@@ -147,7 +147,12 @@ class PreprocessingSettings(_StageSettings):
         unread = set(_MODE_SPECIFIC_FIELDS - MODES[self.mode].extra_params)
         if (self.context_path is None and self.terrain_path is None) or self.mode == "tilted_plane":
             unread.add("context_blocks_rays")
-        return {name: value for name, value in self.model_dump().items() if name not in unread}
+        values = {name: value for name, value in self.model_dump().items() if name not in unread}
+        if values.get("view_regions"):
+            # A region's colour is only how the app draws it; it changes no score.
+            values["view_regions"] = [{k: v for k, v in region.items() if k != "colour"}
+                                      for region in values["view_regions"]]
+        return values
 
 
 class ThresholdingSettings(_StageSettings):
