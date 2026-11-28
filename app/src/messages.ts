@@ -656,7 +656,7 @@ export const messages = {
   modelLessThan1M: "This model is less than 1\u00a0m across. Is it in metres?",
 
   // Units written after the numbers of the run steps (UX 5.5 to 5.7, 9)
-  units: { shadeHours: "m²·h", percent: "%", squareMetres: "m²", cubicMetres: "m³", seconds: "s", minutes: "min", hours: "h" },
+  units: { shadeHours: "m²·h", percent: "%", metres: "m", squareMetres: "m²", cubicMetres: "m³", seconds: "s", minutes: "min", hours: "h" },
 
   // Runs and their progress (6.2 to 6.4, 11)
   runProgress: "Run progress",
@@ -730,11 +730,16 @@ export const messages = {
       `${blocked} of ${total} test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
     viewNoOpenRays: "No test point sees any region, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the regions and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
-      `The view kept you asked for cannot be reached. The carving removes all it can and ${reached} % is kept.`,
+      `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
     viewBelowHorizonWithoutGround: (regionName: string) =>
       `Region ${regionName} reaches below the horizon, and the run has no terrain and the region has no \u201cstarts at\u201d distance. Add terrain or give the region a \u201cstarts at\u201d distance.`,
     viewCellsCoarsened: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
-    viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not View kept.`,
+    viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
+    viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Views from a height.`,
+    viewHeightAbovePoints: (height: string, top: string) =>
+      `Views are to be kept from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and nothing was carved. Lower the height.`,
+    viewCountedPointsLoseView: (height: string, kept: string) =>
+      `The test points from ${height} m up keep ${kept} % of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.`,
   },
   warningCount: (count: number) => `${count} ${count === 1 ? "warning" : "warnings"}`,
   summaryWithWarnings: (summary: string, warningsText: string) => `${summary}, ${warningsText}`,
@@ -776,6 +781,7 @@ export const messages = {
   settingsChanged: (count: number) => `${count} ${count === 1 ? "setting" : "settings"} changed`,
   carveAmountSummary: (percentText: string) => `Carve ${percentText}`,
   viewKeptSummary: (percentText: string) => `View kept ${percentText}`,
+  viewsKeptFromSummary: (heightText: string) => `Views kept from ${heightText} up`,
   cutoffSummary: (cutoffText: string) => `Cutoff ${cutoffText}`,
   angleRuleSummary: "Everything above the planes",
   histogramTitle: "Scores of the voxels",
@@ -961,6 +967,7 @@ export const messages = {
   automaticValue: (valueText: string) => `automatic, ${valueText}`,
   // What an empty setting does in the open mode, in its tooltip (UX 7): the engine's automatic value there.
   emptyMeansInMode: (valueText: string, modeName: string) => `Left empty, it is ${valueText} in ${modeName}.`,
+  emptyMeansUnderRule: (valueText: string, ruleName: string) => `Left empty, it is ${valueText} under ${ruleName}.`,
   // A number refused in its field (UX 11): what to use instead. An exclusive bound is not allowed itself ("above 0").
   useNumberInRange: (lower: { value: number; exclusive: boolean } | null, upper: { value: number; exclusive: boolean } | null) => {
     if (lower !== null && upper !== null) {
@@ -1061,9 +1068,10 @@ export const messages = {
   meshFormatNames: { ply: "PLY", obj: "OBJ", stl: "STL", glb: "GLB" },
   timeBasisChoices: { standard: "Standard time", daylight_saving: "Daylight saving time", solar: "Solar time" },
   raysPerPatchChoices: { "1": "1, at the patch centre", "4": "4, spread over the patch", "9": "9, spread over the patch", "16": "16, spread over the patch" },
-  carvingRuleChoices: { view_kept: "View kept", carve_fraction: "Manual", headtail: "Automatic" },
-  // A view criterion calls its Manual rule by the setting it sets.
-  carvingRuleChoicesInView: { view_kept: "View kept", carve_fraction: "Carve amount", headtail: "Automatic" },
+  // The first two are the rules of a view criterion, the last two those of the other weighted modes.
+  carvingRuleChoices: { view_from_height: "Views from a height", view_kept: "Share of the view", carve_fraction: "Manual", headtail: "Automatic" },
+  // A view criterion whose config names a rule the app does not offer (a carve amount, automatic, a cutoff).
+  viewRuleFromConfig: "This criterion uses a rule set in its config file. Choose a rule here to replace it.",
   // The results of a view criterion (criteria/ViewKeptResults.tsx)
   viewKeptResults: {
     viewKept: "View kept",
@@ -1089,11 +1097,10 @@ export const messages = {
     existingBuildingsDoNotHide: "Existing buildings do not hide views",
   },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
-  automaticCut: (cutoffText: string, manualRuleName = "Manual") =>
-    `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to ${manualRuleName}.`,
+  automaticCut: (cutoffText: string) =>
+    `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to Manual.`,
   automaticBeforeCarving: "The cutoff is found from the spread of the scores when the carving runs.",
-  ruleSwitchedFromAutomatic: (manualRuleName = "Manual") => `Dragging the line switched the carving rule from Automatic to ${manualRuleName}.`,
-  ruleSwitchedFromViewKept: "Dragging the line switched the carving rule from View kept to Carve amount. The view kept is no longer used.",
+  ruleSwitchedFromAutomatic: "Dragging the line switched the carving rule from Automatic to Manual.",
   // The balance temperature strip: the names of its two handles, the two ends of the dead band.
   balanceLowerEnd: "Counts below",
   balanceUpperEnd: "Too warm above",

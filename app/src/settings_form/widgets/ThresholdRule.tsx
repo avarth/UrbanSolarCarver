@@ -5,7 +5,7 @@ import { NumberInput, type ControlProps } from "./NumberInput";
 
 /** The engine's ThresholdSpec as the config stores it. */
 export interface ThresholdSpec {
-  method: "carve_fraction" | "headtail" | "cutoff" | "view_kept";
+  method: "carve_fraction" | "headtail" | "cutoff" | "view_kept" | "view_from_height";
   value?: number | null;
 }
 

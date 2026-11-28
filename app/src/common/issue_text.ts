@@ -125,6 +125,18 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.viewCellsCoarsened, setting: "voxel_size" };
     case "view_kept_unused":
       return { text: words.viewKeptUnused(labelOf("view_kept")), setting: "view_kept" };
+    case "view_from_height_unused":
+      return { text: words.viewFromHeightUnused(labelOf("view_from_height_m")), setting: "view_from_height_m" };
+    case "view_height_above_points": {
+      const height = between(message, "kept from ", " m up"), top = between(message, "highest test point (", " m above");
+      if (height === null || top === null) break;
+      return { text: words.viewHeightAbovePoints(height, top), setting: "view_from_height_m" };
+    }
+    case "view_counted_points_lose_view": {
+      const height = between(message, "test points from ", " m up"), kept = between(message, " m up keep ", "% of");
+      if (height === null || kept === null) break;
+      return { text: words.viewCountedPointsLoseView(height, kept), setting: "view_from_height_m" };
+    }
     case "experimental_mode":
       return { text: words.experimentalMode, setting: null };
   }

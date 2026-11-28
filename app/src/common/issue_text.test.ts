@@ -40,10 +40,13 @@ test("an unknown code, or a message whose numbers cannot be read, keeps the engi
 
 const VIEW_MESSAGES = {
   noOpenRays: "thresholding: no test point sees any view region on an empty site, so there is no view to keep. Nothing is carved. A test surface facing up sees no region below the horizon.",
-  notReached: "thresholding: the view kept is 62.3% at most, less than the 75.0% asked for. The result carves at carve fraction 1, the most this criterion can carve.",
+  notReached: "thresholding: the view kept is 62.3% at most, less than the 75.0% asked for. The result carves as much as this criterion can.",
   belowHorizon: "preprocessing: view region 'Sea' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
   coarsened: "preprocessing: the view regions would need direction cells 0.25 degrees wide, more than one run traces; they are cut 0.5 degrees wide instead. Sight lines are then farther apart than one voxel at the far side of the site, so the scores can show bands. A larger voxel_size or smaller regions avoid it.",
   unused: "view_kept=0.75 is unused: mode 'view' thresholds with 'carve_fraction'.",
+  aboveHighestPoint: "thresholding: views are to be kept from 40 m up, above the highest test point (30 m above the lowest), so no test point is counted and nothing is carved.",
+  countedLoseView: "thresholding: the test points from 12 m up keep 80.5% of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.",
+  heightUnused: "view_from_height_m=12.0 is unused: mode 'view' thresholds with 'view_kept'.",
   disagrees: "threshold value 0.8 and view_kept=0.75 disagree; using the threshold value 0.8.",
   blockedHidden: "preprocessing: 12 of 400 test points have every ray blocked by the terrain or the ground before a region starts: they lie below the terrain or at a region's level, or every region they face is hidden by the terrain or lands on land before it starts, so they keep no view. Existing buildings do not hide sight lines in this criterion. Check the test surfaces there and the regions' \"starts at\" and level.",
   blockedView: "preprocessing: 12 of 400 test points have every ray blocked by the context, the terrain or the ground before a region starts: they lie inside a context mass, below the terrain or at a region's level, or every region they face is hidden or lands on land before it starts, so they keep no view. Check the test surfaces there and the regions' \"starts at\" and level.",
@@ -56,7 +59,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_regions",
   });
   expect(of("view_kept_not_reached", VIEW_MESSAGES.notReached)).toEqual({
-    text: "The view kept you asked for cannot be reached. The carving removes all it can and 62.3 % is kept.",
+    text: "The share of the view you asked for cannot be reached. The result carves as much as this criterion can and 62.3 % of the view is kept.",
     setting: "view_kept",
   });
   expect(of("view_below_horizon_without_ground", VIEW_MESSAGES.belowHorizon)).toEqual({
@@ -68,9 +71,24 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "voxel_size",
   });
   expect(of("view_kept_unused", VIEW_MESSAGES.unused)).toEqual({
-    text: "view_kept is not used: the carving rule is not View kept.",
+    text: "view_kept is not used: the carving rule is not Share of the view.",
     setting: "view_kept",
   });
+  expect(of("view_height_above_points", VIEW_MESSAGES.aboveHighestPoint)).toEqual({
+    text: "Views are to be kept from 40 m up, but the highest test point is 30 m above the lowest, so no test point is counted and nothing was carved. Lower the height.",
+    setting: "view_from_height_m",
+  });
+  expect(of("view_counted_points_lose_view", VIEW_MESSAGES.countedLoseView)).toEqual({
+    text: "The test points from 12 m up keep 80.5 % of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.",
+    setting: "view_from_height_m",
+  });
+  expect(of("view_from_height_unused", VIEW_MESSAGES.heightUnused)).toEqual({
+    text: "view_from_height_m is not used: the carving rule is not Views from a height.",
+    setting: "view_from_height_m",
+  });
+  for (const [code, message] of [["view_height_above_points", VIEW_MESSAGES.aboveHighestPoint], ["view_counted_points_lose_view", VIEW_MESSAGES.countedLoseView]]) {
+    expect(of(code, message).text).not.toMatch(/thresholding:|view_from_height/);
+  }
   expect(of("threshold_value_disagrees", VIEW_MESSAGES.disagrees)).toEqual({
     text: "The cutoff and the view kept disagree; the cutoff is used.",
     setting: "view_kept",

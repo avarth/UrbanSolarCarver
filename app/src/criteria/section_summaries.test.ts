@@ -43,11 +43,13 @@ test("the carving rule in one line: the carve amount, a fixed cutoff, Automatic,
   expect(carvingRuleSummary(formFor({ mode: "time-based", threshold: { method: "cutoff", value: 1.5 } }))).toBe("Cutoff 1.5 m²·h");
   expect(carvingRuleSummary(formFor({ mode: "time-based" }))).toBe("Cutoff 0 m²·h");       // unset: the engine cuts at 0
   expect(carvingRuleSummary(formFor({ mode: "tilted_plane" }))).toBe("Everything above the planes");
-  expect(carvingRuleSummary(formFor({ mode: "view" }))).toBe("View kept 75\u00a0%");
-  expect(carvingRuleSummary(formFor({ mode: "view", view_kept: 0.6 }))).toBe("View kept 60\u00a0%");
+  expect(carvingRuleSummary(formFor({ mode: "view" }))).toBe("Views kept from 0\u00a0m up");
+  expect(carvingRuleSummary(formFor({ mode: "view", view_from_height_m: 12 }))).toBe("Views kept from 12\u00a0m up");
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" } }))).toBe("View kept 75\u00a0%");
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" }, view_kept: 0.6 }))).toBe("View kept 60\u00a0%");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: 0.4 }))).toBe("Carve 40\u00a0%");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "headtail" } }))).toBe("Automatic");
-  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: null }))).toBe("Carve amount");     // the radio's label in a view criterion
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: null }))).toBe("Manual");
 });
 
 test("the section that holds a setting: Carving rule for a carving setting, Settings for the others", () => {

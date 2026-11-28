@@ -2,7 +2,7 @@
 // line, where the selection goes when a card is removed, the order after a card is moved, and the files of the other criteria.
 import type { ChainSummary, CriterionCarvingSummary, CriterionEntry } from "../api_client/client";
 import { messages } from "../messages";
-import { formatPercent, groupedDigits } from "../format_numbers";
+import { formattedNumber, formatPercent, groupedDigits, withUnit } from "../format_numbers";
 import type { StageRunState } from "../common/run_state";
 import type { StageState } from "../stages";
 
@@ -120,13 +120,16 @@ export function cardStatusText(status: CardStatus): string | null {
 }
 
 /**
- * "View kept 75 %" for a view criterion whose run reports it, "Removes 70 % of the obstruction" for a weighted mode (it reports the obstruction fraction it carved), "Removes 39 % of what
+ * "Views kept from 12 m up" for a view criterion that counts its test points from a height, "View kept 75 %" for one whose run reports the share, "Removes 70 % of the obstruction" for a weighted mode (it reports the obstruction fraction it carved), "Removes 39 % of what
  * reached it" for the others; null while the criterion has no numbers. The share removed is 100 minus the kept share rounded to a
  * whole percent, so the two add up to 100.
  */
 export function cardResultLine(summary: CriterionCarvingSummary): string | null {
   const carving = summary.carving;
   if (carving === null) return null;
+  // Under Views from a height the run counts the test points from the height up; under Share of the view it reports the share kept.
+  const counted = carving.view?.counted ?? null;
+  if (counted !== null) return messages.viewsKeptFromSummary(withUnit(formattedNumber(counted.from_m), messages.units.metres));
   const viewKept = carving.view?.view_kept ?? null;
   if (viewKept !== null) return messages.viewKeptSummary(formatPercent(viewKept * 100));
   const removed = carving.obstruction_fraction_carved !== null

@@ -3,6 +3,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { RunSummary } from "../api_client/client";
 import { SERVICE_CRITERION_KEYS, SERVICE_SCHEMA, serviceModes } from "../api_client/service_data_for_test";
 import { formReducer, initialFormState, type FormState } from "../settings_form/form_state";
+import { settingView } from "../settings_form/presentation";
+import { automaticValueOf, emptyMeaningOf } from "../settings_form/SettingField";
 import { addStyleSheetForTest, click, press, renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { CarvingStep, browserAutoUpdateChoice, forgetBrowserAutoUpdateChoice, type CarvingStepProps } from "../criteria/CarvingStep";
@@ -799,26 +801,38 @@ function viewCarvingProps(settings: Record<string, unknown>, overrides: Partial<
 }
 const controlNumber = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
 
-test("the three rules of a view criterion share one row in equal columns; the two of another mode keep their own look", () => {
+test("the two rules of a view criterion share one row in equal columns; the two of another mode keep their own look", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
-  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-three")).toBe(true);
+  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-view")).toBe(true);
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({})} />);
-  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-three")).toBe(false);
+  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-view")).toBe(false);
 });
 
-test("a view criterion opens on View kept at 75 %, with Carve amount and Automatic beside it", () => {
+test("a new view criterion opens on Views from a height at 0 m, with Share of the view beside it and no slider before an analysis", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   const container = rendered.container;
   expect(ruleChoices(container).map((choice) => [choice.parentElement!.textContent, choice.checked]))
-    .toEqual([["View kept", true], ["Carve amount", false], ["Automatic", false]]);
-  expect(container.querySelector(".threshold-control label")!.textContent).toBe("View kept");
-  expect(controlNumber(container).value).toBe("75");
-  const slider = container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
-  expect([slider.min, slider.max]).toEqual(["5", "100"]);
+    .toEqual([["Views from a height", true], ["Share of the view", false]]);
+  expect(container.querySelector(".threshold-control label")!.textContent).toBe("Keep every view from");
+  expect(container.querySelector(".threshold-control .setting-unit")!.textContent).toBe("m");
+  expect(controlNumber(container).value).toBe("0");
+  expect(container.querySelector(".threshold-control input[type=range]")).toBeNull();
   // The control is the setting: it is not drawn again in the fold.
+  expect(container.querySelector('.carving-settings [data-setting="view_from_height_m"]')).toBeNull();
   expect(container.querySelector('.carving-settings [data-setting="view_kept"]')).toBeNull();
   expect(container.querySelector('.carving-settings [data-setting="carve_fraction"]')).toBeNull();
+  click(container.querySelector<HTMLButtonElement>('.threshold-control button[aria-label^="About "]')!);
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain(
+    "Test points at this height or higher keep every sight line to the regions; points below are not counted. Heights are above the lowest test point.");
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("view_from_height_m");
+});
+
+test("the height's slider runs from 0 to the highest test point of the analysis in steps of 1 m", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, { viewCells: { ...VIEW_CELLS, points_top_m: 30 } })} />);
+  const slider = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
+  expect([slider.min, slider.max, slider.step, slider.value]).toEqual(["0", "30", "1", "12"]);
+  expect(controlNumber(rendered.container).value).toBe("12");
 });
 
 const VIEW_KEPT = {
@@ -828,15 +842,15 @@ const VIEW_KEPT = {
 };
 const VIEW_CELLS = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, levels: [null], protect_hidden_views: false };
 
-test("a view criterion with a view block shows what it kept under the histogram, coloured by its settings", () => {
+test("a view criterion with a view block shows what it kept under its rule, coloured by its settings", () => {
   const regions = [{ name: "Sea", outline: [[0, 0], [90, 0], [90, 10], [0, 10]], colour: "#3366cc" }, { name: "Park", outline: [[100, 0], [190, 0], [190, 10], [100, 10]] }];
   const summary = { ...CARVING, view: { ...VIEW_KEPT, regions: [...VIEW_KEPT.regions, { ...VIEW_KEPT.regions[0], name: "Park" }] } };
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_regions: regions }, { summary, viewCells: VIEW_CELLS })} />);
   const container = rendered.container;
   const results = container.querySelector(".view-kept-results")!;
   expect(results).not.toBeNull();
-  // under the histogram, before the folded carving settings
-  expect(container.querySelector(".score-histogram")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // after the control of the rule, before the folded carving settings
+  expect(container.querySelector(".threshold-control")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(results.compareDocumentPosition(container.querySelector(".carving-settings")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const swatches = [...results.querySelectorAll<HTMLElement>(".view-kept-regions .view-kept-swatch")];
   expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", "rgb(61, 133, 198)"]);       // Park has none: the preset of its position, #3d85c6
@@ -851,80 +865,89 @@ test("no results block for another mode, or for a view criterion whose summary h
   expect(rendered.container.querySelector(".view-kept-results")).toBeNull();
 });
 
-test("a 0 in the View kept field is refused: its minimum is the slider's 5 %", () => {
-  const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { onThresholdCommit })} />);
-  typeAndLeave(controlNumber(rendered.container), "0");
-  expect(onThresholdCommit).not.toHaveBeenCalled();
-  expect(rendered.container.querySelector(".threshold-control .setting-error")).not.toBeNull();
-});
-
-test("moving View kept to 60 % saves view_kept 0.6 and an unset threshold", () => {
-  const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { onThresholdCommit })} />);
-  typeAndLeave(controlNumber(rendered.container), "60");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, view_kept: 0.6 });
-});
-
-test("choosing Carve amount in a view criterion writes the method and gives up the view kept", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { autoUpdate: false, onChange })} />);
-  click(ruleChoices(rendered.container)[1]);
-  // The last carving's cut at 1.5 carves the points scoring 5 and 9.6: a carve amount of 93.6 %.
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "carve_fraction" }, carve_fraction: 0.936, view_kept: null });
-  rendered.unmount();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { autoUpdate: false, onChange, summary: null })} />);
-  click(ruleChoices(rendered.container)[1]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "carve_fraction" }, view_kept: null });
-  rendered.unmount();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { autoUpdate: false, onChange })} />);
-  click(ruleChoices(rendered.container)[2]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "headtail" }, carve_fraction: null, view_kept: null });
-});
-
-test("choosing View kept again unsets the threshold and the carve amount", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "carve_fraction" }, carve_fraction: 0.4 }, { autoUpdate: false, onChange })} />);
-  click(ruleChoices(rendered.container)[0]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: null, carve_fraction: null });
-});
-
-test("a view criterion saved with a carve_fraction method opens on Carve amount, and its slider saves the method", () => {
-  const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "carve_fraction" }, carve_fraction: 0.4 }, { onThresholdCommit })} />);
-  const container = rendered.container;
-  expect(ruleChoices(container).map((choice) => choice.checked)).toEqual([false, true, false]);
-  expect(container.querySelector(".threshold-control label")!.textContent).toBe("Carve amount");
-  expect(controlNumber(container).value).toBe("40");
-  expect(container.querySelector('.carving-settings [data-setting="carve_fraction"]')).toBeNull();
-  typeAndLeave(controlNumber(container), "50");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "carve_fraction" }, carve_fraction: 0.5 });
-});
-
-test("no cutoff line is predicted for View kept: the line stays at the last carving's until a run gives another", () => {
-  // A daylight criterion whose form differs from the carving previews where its amount cuts; a view criterion on View kept cannot.
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_kept: 0.5 }, { carvingDimmed: true })} />);
-  expect(rendered.container.querySelector(".score-histogram-preview")).toBeNull();
-  expect(rendered.container.querySelector(".score-histogram-preview-note")).toBeNull();
-  expect(cutoffHandle(rendered.container).getAttribute("aria-valuenow")).toBe("1.5");
-  type(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!, "60");
-  expect(cutoffHandle(rendered.container).getAttribute("aria-valuenow")).toBe("1.5");
-  expect(rendered.container.querySelector(".score-histogram-preview-note")).toBeNull();
-  rendered.unmount();
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_kept: 0.5 }, { summary: null })} />);
+test("a view criterion draws no histogram, whatever points the run holds; a daylight criterion draws one", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   expect(rendered.container.querySelector(".score-histogram")).toBeNull();
+  expect(rendered.container.querySelector(".histogram-cutoff-handle")).toBeNull();
   rendered.unmount();
-  // Under Carve amount the cut is the form's, as in the other modes.
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "carve_fraction" }, carve_fraction: 0.95 }, { carvingDimmed: true })} />);
-  expect(cutoffHandle(rendered.container).getAttribute("aria-valuenow")).toBe("1");
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({})} />);
+  expect(rendered.container.querySelector(".score-histogram")).not.toBeNull();
 });
 
-test("the line on the histogram sets Carve amount in a view criterion, with the method written", () => {
+test("Share of the view keeps its label, its 5 to 100 % slider and refuses a 0", () => {
+  const onThresholdCommit = vi.fn();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } }, { onThresholdCommit })} />);
+  const container = rendered.container;
+  expect(ruleChoices(container).map((choice) => choice.checked)).toEqual([false, true]);
+  expect(container.querySelector(".threshold-control label")!.textContent).toBe("View kept");
+  expect(controlNumber(container).value).toBe("75");
+  const slider = container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
+  expect([slider.min, slider.max]).toEqual(["5", "100"]);
+  typeAndLeave(controlNumber(container), "0");
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+  expect(container.querySelector(".threshold-control .setting-error")).not.toBeNull();
+});
+
+test("moving the height to 12 m saves the rule, the height and nothing of the other rule", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { onThresholdCommit })} />);
-  pressHandleKey(rendered.container, "PageUp");
-  releaseHandleKey(rendered.container, "PageUp");
-  expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: { method: "carve_fraction" }, carve_fraction: 0.936, view_kept: null });
+  typeAndLeave(controlNumber(rendered.container), "12");
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_from_height" }, view_from_height_m: 12, view_kept: null, carve_fraction: null });
+});
+
+test("moving the share to 60 % saves the rule, the share and nothing of the other rule", () => {
+  const onThresholdCommit = vi.fn();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } }, { onThresholdCommit })} />);
+  typeAndLeave(controlNumber(rendered.container), "60");
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null, carve_fraction: null });
+});
+
+test("choosing a rule saves exactly its settings, starting at the setting's default unless the form holds a value", () => {
+  const onChange = vi.fn();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { autoUpdate: false, onChange })} />);
+  click(ruleChoices(rendered.container)[1]);
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.75, view_from_height_m: null, carve_fraction: null });
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" }, view_kept: 0.5 }, { autoUpdate: false, onChange })} />);
+  click(ruleChoices(rendered.container)[0]);
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 0, view_kept: null, carve_fraction: null });
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" }, view_kept: 0.5, view_from_height_m: 8 }, { autoUpdate: false, onChange })} />);
+  click(ruleChoices(rendered.container)[0]);
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null, carve_fraction: null });
+});
+
+test("a view criterion whose config names another rule shows neither rule chosen and says it can be replaced", () => {
+  const line = "This criterion uses a rule set in its config file. Choose a rule here to replace it.";
+  for (const settings of [{ threshold: { method: "carve_fraction" } }, { threshold: { method: "headtail" } }, { threshold: { method: "cutoff", value: 1.5 } }]) {
+    rendered = renderForTest(<CarvingStep {...viewCarvingProps(settings)} />);
+    expect(ruleChoices(rendered.container).map((choice) => choice.checked)).toEqual([false, false]);
+    expect(rendered.container.querySelector(".threshold-control")).toBeNull();
+    expect(rendered.container.querySelector(".step-reason")!.textContent).toBe(line);
+    rendered.unmount();
+  }
+  rendered = null;
+});
+
+test("Score smoothing is hidden in the fold under Views from a height and shown under Share of the view; the slope limit stays", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
+  unfoldCarvingSettings(rendered.container);
+  expect(rendered.container.querySelector('.carving-settings [data-setting="score_smoothing"]')).toBeNull();
+  expect(rendered.container.querySelector('.carving-settings [data-setting="max_slope_deg"]')).not.toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } })} />);
+  unfoldCarvingSettings(rendered.container);
+  expect(rendered.container.querySelector('.carving-settings [data-setting="score_smoothing"]')).not.toBeNull();
+  expect(rendered.container.querySelector('.carving-settings [data-setting="max_slope_deg"]')).not.toBeNull();
+});
+
+test("the slope limit left empty is off under Views from a height, as the engine has it, and the engine's number under Share of the view", () => {
+  const slope = settingView("max_slope_deg", "view");
+  expect(emptyMeaningOf(slope, formFor("view"))).toBe("Left empty, it is off under Views from a height.");
+  expect(emptyMeaningOf(slope, formFor("view", { threshold: { method: "view_from_height" } }))).toBe("Left empty, it is off under Views from a height.");
+  expect(emptyMeaningOf(slope, formFor("view", { threshold: { method: "view_kept" } }))).toMatch(/^Left empty, it is 75/);
+  expect(automaticValueOf(slope, formFor("view"))!.text).toBe("off");
+  expect(automaticValueOf(slope, formFor("view", { threshold: { method: "view_kept" } }))!.value).toBe(75);
 });
 
 test("a daylight criterion saves what it saved before", () => {
