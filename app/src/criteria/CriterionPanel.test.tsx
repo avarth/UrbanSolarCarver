@@ -45,6 +45,16 @@ test("the panel holds the test surfaces, the criterion's settings and the carvin
   expect(switches.map((input) => [input.getAttribute("aria-label"), input.checked])).toEqual([["Use roofs.ply", false], ["Use windows.ply", true]]);
 });
 
+test("a view criterion's region list shows the level each region used, matched by name", () => {
+  const rectangle = (from: number, to: number) => [[from, 0], [to, 0], [to, 10], [from, 10]];
+  const form = initialFormState({ schema: SCHEMA, modes: MODES, gridPlan: null,
+                                  settings: { mode: "view", view_regions: [{ name: "Sea", outline: rectangle(0, 90), starts_at_m: 100 }, { name: "Park", outline: rectangle(100, 190), starts_at_m: 100 }] } });
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form, regionLevels: { Park: 4.5, Gone: 9 } })} />);
+  for (const button of rendered.container.querySelectorAll<HTMLButtonElement>('[aria-label^="Show the level of"]')) click(button);
+  const placeholders = [...rendered.container.querySelectorAll<HTMLInputElement>('input[aria-label="Level"]')].map((input) => input.placeholder);
+  expect(placeholders).toEqual(["", "4.5"]);
+});
+
 test("a switch of the panel switches the set on or off for the criterion", async () => {
   const onToggleTestSurface = vi.fn(async (_fileName: string, _on: boolean) => null as string | null);
   rendered = renderForTest(<CriterionPanel {...panelProps({ onToggleTestSurface })} />);

@@ -120,13 +120,15 @@ export function cardStatusText(status: CardStatus): string | null {
 }
 
 /**
- * "Removes 70 % of the obstruction" for a weighted mode (it reports the obstruction fraction it carved), "Removes 39 % of what
+ * "View kept 75 %" for a view criterion whose run reports it, "Removes 70 % of the obstruction" for a weighted mode (it reports the obstruction fraction it carved), "Removes 39 % of what
  * reached it" for the others; null while the criterion has no numbers. The share removed is 100 minus the kept share rounded to a
  * whole percent, so the two add up to 100.
  */
 export function cardResultLine(summary: CriterionCarvingSummary): string | null {
   const carving = summary.carving;
   if (carving === null) return null;
+  const viewKept = carving.view?.view_kept ?? null;
+  if (viewKept !== null) return messages.viewKeptSummary(formatPercent(viewKept * 100));
   const removed = carving.obstruction_fraction_carved !== null
     ? messages.criterionScoreCarved(formatPercent(carving.obstruction_fraction_carved * 100))
     : messages.criterionVolumeCarved(formatPercent(100 - Math.round(carving.retention_pct)));

@@ -134,6 +134,13 @@ test("the result line of an unweighted mode gives the share it removes of what r
   expect(cardResultLine(summary({ ...CARVING, retention_pct: 60.5 }, null))).toBe("Removes 39 % of the remaining volume");     // 100 minus the kept 61 %
 });
 
+test("the result line of a view criterion gives the view kept, and without a view block the line the other modes get", () => {
+  const view = { view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [], carve_fraction_found: 0.4 };
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view }, null))).toBe("View kept 75 %");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: null }, null))).toBe("Removes 70 % of the obstruction");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: { ...view, view_kept: null } }, null))).toBe("Removes 70 % of the obstruction");
+});
+
 test("the combined result gives the share of the maximum volume kept with two or more criteria, and the volume above a base height", () => {
   const chain = { volume_after_each_m3: [4800, 2900], share_of_max_volume_kept: 0.612 };
   const based = { ...CARVING, kept_volume: { volume_m3: 54000, score_mass_share: 0.1, decided_volume_m3: 31000, decided_volume_kept_m3: 12400.4 } };

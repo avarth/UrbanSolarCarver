@@ -793,7 +793,7 @@ test("a view criterion opens on View kept at 75 %, with Carve amount and Automat
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   const container = rendered.container;
   expect(ruleChoices(container).map((choice) => [choice.parentElement!.textContent, choice.checked]))
-    .toEqual([["View kept", true], ["Manual", false], ["Automatic", false]]);
+    .toEqual([["View kept", true], ["Carve amount", false], ["Automatic", false]]);
   expect(container.querySelector(".threshold-control label")!.textContent).toBe("View kept");
   expect(controlNumber(container).value).toBe("75");
   const slider = container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
@@ -801,6 +801,44 @@ test("a view criterion opens on View kept at 75 %, with Carve amount and Automat
   // The control is the setting: it is not drawn again in the fold.
   expect(container.querySelector('.carving-settings [data-setting="view_kept"]')).toBeNull();
   expect(container.querySelector('.carving-settings [data-setting="carve_fraction"]')).toBeNull();
+});
+
+const VIEW_KEPT = {
+  view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10, carve_fraction_found: 0.4,
+  regions: [{ name: "Sea", view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10 }],
+  by_height: [{ from_m: 0, to_m: 6, view_kept: 0.5, view_kept_start: 0.1, points_with_view: 100, points_without_view_left: 10 }],
+};
+const VIEW_CELLS = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, levels: [null], protect_hidden_views: false };
+
+test("a view criterion with a view block shows what it kept under the histogram, coloured by its settings", () => {
+  const regions = [{ name: "Sea", outline: [[0, 0], [90, 0], [90, 10], [0, 10]], colour: "#3366cc" }, { name: "Park", outline: [[100, 0], [190, 0], [190, 10], [100, 10]] }];
+  const summary = { ...CARVING, view: { ...VIEW_KEPT, regions: [...VIEW_KEPT.regions, { ...VIEW_KEPT.regions[0], name: "Park" }] } };
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_regions: regions }, { summary, viewCells: VIEW_CELLS })} />);
+  const container = rendered.container;
+  const results = container.querySelector(".view-kept-results")!;
+  expect(results).not.toBeNull();
+  // under the histogram, before the folded carving settings
+  expect(container.querySelector(".score-histogram")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(results.compareDocumentPosition(container.querySelector(".carving-settings")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const swatches = [...results.querySelectorAll<HTMLElement>(".view-kept-regions .view-kept-swatch")];
+  expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", ""]);
+  expect(results.querySelector(".view-kept-details")).not.toBeNull();
+});
+
+test("no results block for another mode, or for a view criterion whose summary has no view block", () => {
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: { ...CARVING, view: VIEW_KEPT } })} />);
+  expect(rendered.container.querySelector(".view-kept-results")).toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { summary: { ...CARVING, view: null } })} />);
+  expect(rendered.container.querySelector(".view-kept-results")).toBeNull();
+});
+
+test("a 0 in the View kept field is refused: its minimum is the slider's 5 %", () => {
+  const onThresholdCommit = vi.fn();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { onThresholdCommit })} />);
+  typeAndLeave(controlNumber(rendered.container), "0");
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+  expect(rendered.container.querySelector(".threshold-control .setting-error")).not.toBeNull();
 });
 
 test("moving View kept to 60 % saves view_kept 0.6 and an unset threshold", () => {

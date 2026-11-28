@@ -36,6 +36,8 @@ export interface SettingFieldExtras {
   disabled?: boolean;
   /** The maximum volume's footprint (m2) the plot area stands for when none is typed (Develop); null until a massing is built. */
   footprintArea?: number | null;
+  /** The level each view region's ground rule used in the last run (m), by region name; a region of the list that is not here has none. */
+  levelsOfRegions?: Readonly<Record<string, number | null>>;
 }
 
 export interface SettingFieldProps {
@@ -231,7 +233,10 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       );
       break;
     case "view_regions":
-      controlElement = <ViewRegions {...control} value={shown as ViewRegion[] | null} onRegions={changeTo} />;
+      controlElement = (
+        <ViewRegions {...control} value={shown as ViewRegion[] | null} onRegions={changeTo}
+                     levelsUsed={extras?.levelsOfRegions === undefined ? undefined : ((shown as ViewRegion[] | null) ?? []).map((region) => extras.levelsOfRegions![region.name] ?? null)} />
+      );
       break;
     case "sun_steps_per_hour":
       controlElement = <SunStepsPerHour {...control} value={shown as number | null} onSteps={changeTo} />;

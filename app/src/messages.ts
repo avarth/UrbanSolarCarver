@@ -1047,6 +1047,32 @@ export const messages = {
   timeBasisChoices: { standard: "Standard time", daylight_saving: "Daylight saving time", solar: "Solar time" },
   raysPerPatchChoices: { "1": "1, at the patch centre", "4": "4, spread over the patch", "9": "9, spread over the patch", "16": "16, spread over the patch" },
   carvingRuleChoices: { view_kept: "View kept", carve_fraction: "Manual", headtail: "Automatic" },
+  // A view criterion calls its Manual rule by the setting it sets.
+  carvingRuleChoicesInView: { view_kept: "View kept", carve_fraction: "Carve amount", headtail: "Automatic" },
+  // The results of a view criterion (criteria/ViewKeptResults.tsx)
+  viewKeptResults: {
+    viewKept: "View kept",
+    withMaximumVolume: "with the maximum volume",
+    pointsWithoutView: "test points have no view left",
+    pointsOf: (without: string, all: string) => `${without} of ${all}`,
+    byRegion: "By region",
+    regionColumn: "Region",
+    keptColumn: "Kept",
+    beforeColumn: "Before",
+    byHeight: "By height of the test points",
+    band: (from: string, to: string) => `${from} to ${to} m`,
+    bandBar: (band: string, kept: string, before: string) => `${band}: kept ${kept}, before carving ${before}`,
+    noView: "No test point has a view here",
+    none: "–",
+    details: "Details",
+    cells: "Cells",
+    cellSize: "Cell size",
+    cellSizeWanted: "Cell size wanted",
+    levelOf: (name: string) => `Level of ${name}`,
+    metres: "m",
+    degrees: "°",
+    existingBuildingsDoNotHide: "Existing buildings do not hide views",
+  },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>
     `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to Manual.`,

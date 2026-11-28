@@ -56,6 +56,8 @@ export interface CriterionPanelProps extends PanelSections {
   weatherChangeNotice?: WeatherChangeNoticeContent | null;
   /** The criterion's carving rule, or why it waits for an analysis. */
   carvingRule: ReactNode;
+  /** The level each view region used in the last run (m), by region name; absent without one. */
+  regionLevels?: Readonly<Record<string, number | null>>;
   /** The unit of the mode's scores, for a cutoff in the carving rule's summary; absent: none. */
   scoreUnit?: string;
   /** Which hours count and the typical building, shown in Solar heating; absent: neither is shown. */
@@ -192,7 +194,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
           )}
           <SettingsStep form={form} stepErrors={props.stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={props.inputRoles}
                         coldPeriod={energyWeighted ? null : props.coldPeriod} hemisphere={props.hemisphere}
-                        settingShown={(name) => readKeys.has(name)}
+                        settingShown={(name) => readKeys.has(name)} fieldExtras={props.regionLevels === undefined ? undefined : { view_regions: { levelsOfRegions: props.regionLevels } }}
                         showsDisabledReason={false} />
         </>
       ), (

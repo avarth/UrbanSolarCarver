@@ -5,7 +5,7 @@
 // stage). ProjectWorkspace gives them the project's form, stage status and run loop; the results are fetched here and again as
 // each stage of a run is done.
 import { useRef, useState, type ReactNode } from "react";
-import { downloadWithToken, failureTextOf, reportServiceProblem, type RunSummary } from "../api_client/client";
+import { downloadWithToken, failureTextOf, reportServiceProblem, type RunSummary, type ViewCellsSummary } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
@@ -149,6 +149,18 @@ export function carvingOfCriterion(summary: RunSummary | null, criterionId?: str
   return entries.find((entry) => entry.id === criterionId)?.carving ?? null;
 }
 
+/** How the selected criterion's view regions were cut into cells in the run summary (a view criterion's entry); null for another mode or no run. */
+export function viewCellsOfCriterion(summary: RunSummary | null, criterionId?: string): ViewCellsSummary | null {
+  const entries = summary?.criteria ?? [];
+  const entry = criterionId === undefined ? entries[entries.length - 1] : entries.find((candidate) => candidate.id === criterionId);
+  return entry?.view_cells ?? null;
+}
+
+/** The level each region used (m), by region name, from the cells of a run; undefined without cells. `levels` runs in the order of `regions`. */
+export function regionLevelsOf(cells: ViewCellsSummary | null): Record<string, number | null> | undefined {
+  return cells === null ? undefined : Object.fromEntries(cells.regions.map((name, index) => [name, cells.levels[index] ?? null]));
+}
+
 export interface ResultStepsContext extends CriteriaOfResults {
   /** The selected criterion, whose carving, score points and sky dome are shown; absent: the service's default. */
   criterionId?: string;
@@ -193,6 +205,8 @@ export interface ResultSteps {
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
   carvingRule: ReactNode;
+  /** How the selected criterion's view regions were cut in the last run, for the level each region used; null without one. */
+  viewCells: ViewCellsSummary | null;
   /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
   pinnedAction: Partial<Record<StepName, ReactNode>>;
   viewer: Pick<ViewerPaneProps, "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent">;
@@ -386,6 +400,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   // The stages the run under way has still to finish: each removes its old files when it begins, so Export does not offer them.
   const stagesStillToFinish = running ? runStages(record.state).filter((stage) => stageRunState(record.state, stage) !== "done") : [];
   const criterionCarving = carvingOfCriterion(results.summary, context.criterionId);
+  const viewCells = viewCellsOfCriterion(results.summary, context.criterionId);
   // A carving change of the selected criterion waits for another criterion's analysis: said over the carving when it updates on
   // its own, at Update carving otherwise.
   const waitsFor = context.analysisWaitsFor ?? null;
@@ -404,7 +419,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   ) : (
     <>
       {carvingWaitReason !== null && carvingUpdatesOnItsOwn && <p className="step-reason">{carvingWaitReason}</p>}
-      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} scorePoints={results.scorePoints}
+      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} scorePoints={results.scorePoints}
                    analysisOutOfDate={analysisOutOfDate}
                    carvingDimmed={isStageDimmed("thresholding", record, ownStages, stagesBeingFetched, context.criterionId)}
                    autoUpdate={autoUpdate}
@@ -485,6 +500,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     content,
     develop,
     carvingRule,
+    viewCells,
     pinnedAction: { criteria: criteriaRunBar },
     stampAction,
     viewer: {

@@ -14,7 +14,7 @@
 // When the analysis is out of date the histogram of the last carving is shown dimmed, its controls disabled, with a
 // line that says so (Run analysis is in the bar pinned under the Criteria step).
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
-import type { RunSummary } from "../api_client/client";
+import type { RunSummary, ViewCellsSummary } from "../api_client/client";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
@@ -24,10 +24,12 @@ import { SettingGroup } from "../settings_form/SettingGroup";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { NumberInput } from "../settings_form/widgets/NumberInput";
 import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
+import type { ViewRegion } from "../settings_form/widgets/ViewRegions";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { carveAmountAt, cutoffForCarveAmount, cutoffStep, keptShareAt, rankScorePoints, roundedToStep, type RankedScorePoints } from "./cutoff_preview";
 import { formatNumber, formattedNumber, withUnit } from "../format_numbers";
 import { ScoreHistogram } from "./ScoreHistogram";
+import { ViewKeptResults } from "./ViewKeptResults";
 import "../theme/panels.css";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
@@ -275,7 +277,7 @@ function ThresholdControl({ view, form, storedNumber: stored, highestScore, auto
                onChange={(event) => change(Number(event.target.value))} onPointerUp={commit}
                onKeyUp={(event) => { if (SLIDER_KEYS.has(event.key)) commit(); }} />
         <span className="threshold-number" onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }}>
-          <NumberInput id={inputId} className="setting-number setting-number-short" value={shownNumber} mayBeEmpty={false} minimum={0}
+          <NumberInput id={inputId} className="setting-number setting-number-short" value={shownNumber} mayBeEmpty={false} minimum={lowest}
                        maximum={isCutoff ? undefined : 100} invalid={error !== undefined} describedBy={describedBy} disabled={disabled}
                        onValue={(typed) => change(typed!)} onRefused={setRefusedInput} />
         </span>
@@ -311,7 +313,7 @@ function CarvingRuleChoice({ mode, rule, disabled, onChoose }: CarvingRuleChoice
         {carvingRulesOf(mode).map((choice) => (
           <label key={choice}>
             <input type="radio" name={labelId} value={choice} checked={rule === choice} disabled={disabled} onChange={() => onChoose(choice)} />
-            {messages.carvingRuleChoices[choice]}
+            {(mode === VIEW_MODE ? messages.carvingRuleChoicesInView : messages.carvingRuleChoices)[choice]}
           </label>
         ))}
       </div>
@@ -325,6 +327,8 @@ export interface CarvingStepProps {
   form: FormState;
   isWeightedMode: boolean;
   summary: CarvingSummary | null;
+  /** How the criterion's regions were cut into cells in the last run (a view criterion); null or absent without one. */
+  viewCells?: ViewCellsSummary | null;
   scorePoints: ScorePoints | null;
   /** The analysis is out of date (preprocessing not current): the carving is locked until it runs again. */
   analysisOutOfDate: boolean;
@@ -377,6 +381,9 @@ export function CarvingStep(props: CarvingStepProps) {
     foldLabel: messages.moreSettingsOfGroup[group.title as keyof typeof messages.moreSettingsOfGroup] ?? group.foldLabel,
   }));
   const thresholdDisabled = props.thresholdDisabledReason !== null;
+  // A region's colour is the one in the criterion's settings now, by name; a region the run knew and the list no longer has has none.
+  const regionColours = new Map(((shownValue(form, "view_regions") as ViewRegion[] | null) ?? []).map((region) => [region.name, region.colour ?? undefined]));
+  const colourOfRegion = (name: string) => regionColours.get(name);
   // While the analysis is out of date the carving settings wait for Run analysis, except one with an error, which stays open to
   // be fixed (SettingGroup fieldsWithErrorEditable); a change there is saved but runs nothing.
   const settingsDisabled = analysisOutOfDate || props.settingsDisabledReason !== null;
@@ -495,6 +502,9 @@ export function CarvingStep(props: CarvingStepProps) {
                             slopeLimitVoxelsRemoved={summary.slope_limit_extra_voxels_removed} previewNote={previewNote}
                             cutoffValueText={(cutoff) => messages.cutoffHandleValue(cutoffText(cutoff), keptText(cutoff))}
                             cutoffDisabled={thresholdLocked || ranked === null} onCutoffMove={setDraggedCutoff} onCutoffRelease={releaseCutoff} />
+          )}
+          {form.mode === VIEW_MODE && summary.view != null && (
+            <ViewKeptResults view={summary.view} cells={props.viewCells ?? null} colourOfRegion={colourOfRegion} />
           )}
         </div>
       )}

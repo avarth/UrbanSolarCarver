@@ -53,7 +53,7 @@ import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole } from "../common/InputBox";
-import { useResultSteps } from "./result_steps";
+import { regionLevelsOf, useResultSteps } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
 import { placeOfSetting, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
@@ -877,7 +877,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         weatherDropZone={criterionOn && modeNeedsWeatherFile && !hasWeatherFile ? weatherBox : null} inputRoles={inputRolesWithFiles}
                         coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(weather.latitude)}
                         weatherChangeNotice={weatherChangeSuggestionNow === null ? null : { suggestion: weatherChangeSuggestionNow, onDismiss: endWeatherChangeNotice }}
-                        carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit}
+                        carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit} regionLevels={regionLevelsOf(resultSteps.viewCells)}
                         hoursCounted={{ energyWeighted, onChange: changeEnergyWeighted, building: typicalBuilding, hasWeatherFile }} />
       } />
     ),
