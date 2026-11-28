@@ -157,3 +157,6 @@ view_regions:
     outline: [[190, -6], [260, -6], [260, 0], [190, 0]]
     starts_at_m: 400.0
     colour: "#1D9E75"
+# View mode: also protect the views that existing buildings (the context) already hide. The terrain and
+# starts_at_m still hide sight lines; the context still removes its voxels. false: a hidden view does not count.
+protect_hidden_views:        false

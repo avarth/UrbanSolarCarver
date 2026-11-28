@@ -24,6 +24,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
   `level_m`, and the terrain stops rays. The run report gives the view kept in all, per region and by height, the test
   points with no view left and the carve fraction found. The view kept on voxels differed by 0.0003 from the same
   measure on meshes on the test scene. See [Modes](docs/modes.md#view).
+- **Views that existing buildings already hide**: `protect_hidden_views` (off by default), a setting of a view criterion.
+  On, the context hides no sight line of that criterion; the terrain and `starts_at_m` still do. The view kept is then
+  counted against the view with no building in the way. See [Modes](docs/modes.md#view).
 - **Surfaces facing into the context**: in Inspect, a button finds the test surfaces of a file that lie on the context and face
   into it (their points are always shaded), draws them and stages their turns. It runs only when pressed.
 - **Preparing geometry**: a docs page on what a file should look like before it is imported.

@@ -9,7 +9,7 @@ import trimesh
 import yaml
 
 from _plot_scene import SCENE_SETTINGS, plot_scene
-from test_view_mode import NORTH, SOUTH
+from test_view_mode import EAST, NORTH, SOUTH
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.load_config import build_config
 from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
@@ -154,38 +154,44 @@ def test_the_run_report_lists_the_view_kept(tmp_path):
     assert "- **Carve fraction found:** 0.438" in report
 
 
+def test_the_view_cells_line_says_when_the_cells_were_coarsened():
+    from urbansolarcarver.api_core._reporting import _view_cells_line
+    line = _view_cells_line({"regions": ["Sea", "Ridge"], "cells": 2400, "cell_deg": 1.2, "cell_deg_wanted": 0.8})
+    assert line.startswith("- **View regions:** Sea, Ridge; 2,400 cells 1.2 degrees wide (coarsened from 0.8 degrees")
+
+
+@pytest.mark.slow
 def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(tmp_path):
-    """A chain of two: view first (two regions), daylight second. The Thresholding section describes daylight, so the
-    view of the first criterion is in its own block after the Criteria table, and the Preprocessing section names the
-    cells of the run it describes."""
-    from urbansolarcarver.api_core._reporting import generate_run_report
-    figures = dict(view_kept=0.62, view_kept_start=0.3, points_with_view=169, points_without_view_left=7)
-    view = dict(figures, carve_fraction_found=0.5, by_height=[],
-                regions=[dict(figures, name="Sea", view_kept=0.7), dict(figures, name="Ridge", view_kept=0.4)])
-    criteria = tmp_path / "criteria"
-    for number, diag in (("1", {"threshold_method": "view_kept", "threshold_value": 0.2, "voxels_at_start": 100,
-                                "voxels_kept": 80, "view": view}),
-                         ("2", {"threshold_method": "carve_fraction", "threshold_value": 3.0, "voxels_at_start": 80,
-                                "voxels_kept": 60})):
-        (criteria / number / "thresholding" / "diagnostics").mkdir(parents=True)
-        (criteria / number / "thresholding" / "diagnostics" / "diagnostic.json").write_text(json.dumps(diag), encoding="utf-8")
-        (criteria / number / "thresholding" / "manifest.json").write_text(json.dumps({"run_id": f"thr{number}"}),
-                                                                          encoding="utf-8")
-    (criteria / "chain.json").write_text(json.dumps({"criteria": [
-        {"id": "1", "name": "Sea view", "mode": "view", "thresholding_run_id": "thr1"},
-        {"id": "2", "name": "Daylight", "mode": "daylight", "thresholding_run_id": "thr2"}]}), encoding="utf-8")
-    pre_dir = criteria / "1" / "preprocessing"
-    (pre_dir / "diagnostics").mkdir(parents=True)
-    (pre_dir / "diagnostics" / "diagnostic.json").write_text(json.dumps(
-        {"view": {"regions": ["Sea", "Ridge"], "cells": 2400, "cell_deg": 1.2, "cell_deg_wanted": 0.8}}), encoding="utf-8")
-    report = generate_run_report(tmp_path, pre_dir, criteria / "2" / "thresholding").read_text(encoding="utf-8")
-    block = report.split("### View of criterion 1: Sea view")[1].split("## Thresholding")[0]
-    assert "- **View kept:** 62.0% (at the start: 30.0%)" in block
-    assert "- **Carve fraction found:** 0.5" in block
-    assert "- **Test points with no view left:** 7 of 169" in block
-    assert "- **View kept toward Sea:** 70.0%" in block and "- **View kept toward Ridge:** 40.0%" in block
+    """A chain of two on the plot scene, run to exporting: view first (two regions), daylight second. The Thresholding
+    and Preprocessing sections describe daylight, so the view of the first criterion, its regions and cells included,
+    is in its own block after the Criteria table."""
+    from urbansolarcarver import run_chain
+    from urbansolarcarver.chain_config import load_chain
+    scene = plot_scene(tmp_path)
+    data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
+                **SCENE_SETTINGS, criteria=[
+                    {"name": "Sea view", "mode": "view", "test_surface_path": str(scene.facade),
+                     "view_regions": [SOUTH, EAST], "view_kept": 0.6},
+                    {"name": "Daylight", "mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.3},
+                ])
+    path = tmp_path / "chain.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    result = run_chain(load_chain(str(path)), tmp_path / "run")
+    view = json.loads((Path(result.criteria[0].thresholding.out_dir) / "diagnostics" / "diagnostic.json")
+                      .read_text(encoding="utf-8"))["view"]
+    pre_view = json.loads((Path(result.criteria[0].preprocessing.out_dir) / "diagnostics" / "diagnostic.json")
+                          .read_text(encoding="utf-8"))["view"]
+    report = (tmp_path / "run" / "run_report.md").read_text(encoding="utf-8")
+    block = report.split("### View of criterion 1: Sea view")[1].split("## Preprocessing")[0]
+    assert f"- **View regions:** South, East; {pre_view['cells']:,} cells" in block
+    assert f"- **View kept:** {100 * view['view_kept']:.1f}%" in block
+    assert f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}" in block
+    assert "- **Test points with no view left:**" in block
+    assert "- **View kept toward South:**" in block and "- **View kept toward East:**" in block
     assert "View of criterion 2" not in report
-    assert "- **View regions:** Sea, Ridge; 2,400 cells 1.2 degrees wide (coarsened from 0.8 degrees" in report
+    assert "do not hide" not in report
+    # The Preprocessing section describes daylight's run, which has no view regions.
+    assert "View regions" not in report.split("## Preprocessing")[1]
 
 
 def _kept_north_half(folder):

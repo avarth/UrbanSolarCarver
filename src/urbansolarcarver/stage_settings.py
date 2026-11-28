@@ -131,6 +131,7 @@ class PreprocessingSettings(_StageSettings):
     include_harm: bool
     tilted_plane_angle_deg: Optional[Union[float, List[float]]]
     view_regions: Optional[List[ViewRegion]]
+    protect_hidden_views: bool
 
     @classmethod
     def from_config(cls, config: UserConfig):

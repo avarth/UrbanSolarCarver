@@ -90,14 +90,20 @@ def _view_lines(view: dict, method: str) -> list:
 
 
 def _chain_view_lines(rows: list) -> list:
-    """A short view block for each view criterion of a chain: the view kept now and at the start, the carve fraction
-    found, the test points with no view left and, with more than one region, the view kept toward each."""
+    """A short view block for each view criterion of a chain: its regions and cells (from its preprocessing), the view
+    kept now and at the start, the carve fraction found, the test points with no view left and, with more than one
+    region, the view kept toward each."""
     lines = []
     for position, row in enumerate(rows, start=1):
         view = row["diag"].get("view") if row["diag"] else None
         if not view:
             continue
         lines.append(f"### View of criterion {position}: {row['name']}\n")
+        pre_view = row.get("pre_view")
+        if pre_view:
+            lines.append(_view_cells_line(pre_view))
+            if pre_view.get("protect_hidden_views"):
+                lines.append(_HIDDEN_VIEWS_LINE)
         lines.append(f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})")
         if view.get("carve_fraction_found") is not None:
             lines.append(f"- **Carve fraction found:** {view['carve_fraction_found']:.3g}")
@@ -112,8 +118,14 @@ def _chain_view_lines(rows: list) -> list:
     return lines
 
 
+# For a view criterion with protect_hidden_views on.
+_HIDDEN_VIEWS_LINE = ("- **Views existing buildings hide:** protected. Existing buildings do not hide sight lines in this "
+                      "criterion; the terrain and the ground before a region starts still do")
+
+
 def _view_cells_line(view: dict) -> str:
-    """The view regions and their cells in the Preprocessing section, from preprocessing's ``summary["view"]``."""
+    """The view regions and their cells, in the Preprocessing section and a chain's view blocks, from preprocessing's
+    ``summary["view"]``."""
     regions = ", ".join(str(name) for name in view.get("regions", []))
     line = f"- **View regions:** {regions or _DASH}; {view.get('cells', 0):,} cells {view.get('cell_deg', 0):.3g} degrees wide"
     if view.get("cell_deg_wanted") is not None:
@@ -147,7 +159,8 @@ def _read_json(path: Path) -> dict:
 def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
     """The criteria of a chain run, from ``criteria/chain.json`` and each criterion's folders: one dict per criterion, in
     order, with its ``name``, ``mode``, thresholding diagnostics (``diag``), preprocessing and thresholding wall time
-    (``seconds``) and the voxel size of its grid (``voxel_size``); an empty dict or None for what a folder does not hold.
+    (``seconds``), the voxel size of its grid (``voxel_size``) and the ``view`` block of its preprocessing summary
+    (``pre_view``); an empty dict or None for what a folder does not hold.
     Empty when there is no chain file, or its last criterion is not the thresholding run this report describes (the file
     belongs to an earlier run)."""
     criteria_folder = Path(report_folder) / "criteria"
@@ -165,7 +178,8 @@ def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
         pre_diag = _read_json(folder / "preprocessing" / "diagnostics" / "diagnostic.json")
         seconds = sum(d.get("timings", {}).get("wall_seconds", 0) for d in (pre_diag, diag))
         rows.append({"name": str(row.get("name", row["id"])), "mode": str(row.get("mode", _DASH)), "diag": diag,
-                     "seconds": seconds, "voxel_size": _read_json(folder / "preprocessing" / "manifest.json").get("voxel_size")})
+                     "seconds": seconds, "voxel_size": _read_json(folder / "preprocessing" / "manifest.json").get("voxel_size"),
+                     "pre_view": pre_diag.get("view")})
     return rows
 
 
@@ -315,6 +329,8 @@ def generate_run_report(
             lines.append(f"- **Test surface sample points:** {pts:,}")
         if pre_summary.get("view"):
             lines.append(_view_cells_line(pre_summary["view"]))
+            if pre_summary["view"].get("protect_hidden_views"):
+                lines.append(_HIDDEN_VIEWS_LINE)
         dev = pre_summary.get("device")
         if dev:
             lines.append(f"- **Compute device:** {dev}")

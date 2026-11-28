@@ -835,6 +835,12 @@
         "default": null,
         "description": "view mode: the regions of the view to keep, each with a name and an outline of [bearing, altitude] corners in degrees (bearing clockwise from north, altitude -90 to 90). Optional starts_at_m (things nearer than this do not count as the view), level_m and colour.",
         "title": "View Regions"
+      },
+      "protect_hidden_views": {
+        "default": false,
+        "description": "view mode: also protect the views that existing buildings already hide. On: the context hides no sight line of this criterion, while the terrain and each region's starts_at_m still do. The context still removes its voxels and counts as solid. Off: a view the context already hides does not count",
+        "title": "Protect Hidden Views",
+        "type": "boolean"
       }
     },
     "required": [
@@ -968,6 +974,7 @@
     "min_sky_elevation_deg",
     "mode",
     "name",
+    "protect_hidden_views",
     "score_smoothing",
     "simulated_weights_path",
     "start_day",

@@ -720,6 +720,14 @@ class UserConfig(BaseModel):
             "view), level_m and colour."
         ),
     )
+    protect_hidden_views: bool = Field(
+        False,
+        description=(
+            "view mode: also protect the views that existing buildings already hide. On: the context hides no sight "
+            "line of this criterion, while the terrain and each region's starts_at_m still do. The context still "
+            "removes its voxels and counts as solid. Off: a view the context already hides does not count"
+        ),
+    )
 
     @field_validator('mode')
     def _validate_mode(cls, v: str) -> str:

@@ -203,6 +203,11 @@ _NO_CONTEXT_REPORT = {
 }
 
 
+def _protects_hidden_views(settings: PreprocessingSettings) -> bool:
+    """Whether the context hides no sight line of this run: a view criterion with ``protect_hidden_views`` on."""
+    return settings.mode == "view" and bool(settings.protect_hidden_views)
+
+
 def _ray_drop_report(ray_drop) -> dict:
     """The ray part of ``summary["context"]``; zeros for a mode that traces no rays against the context."""
     if ray_drop is None:
@@ -363,8 +368,9 @@ def preprocessing(
     (``cfg.terrain_path``) meshes, step 1 also removes every voxel column the
     context overlaps and the voxels below the ground, and in the ray-based
     modes step 3 drops every ray that hits the context or the terrain before
-    scoring (unless ``cfg.context_blocks_rays`` is off).  ``tilted_plane``
-    loses the voxels only.
+    scoring (unless ``cfg.context_blocks_rays`` is off; a view run with
+    ``cfg.protect_hidden_views`` on drops only the rays that hit the terrain).
+    ``tilted_plane`` loses the voxels only.
 
     Parameters
     ----------
@@ -493,9 +499,11 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     if context_mesh is not None or terrain_mesh is not None:
         voxel_grid, solid, removed_columns, context_report = _remove_context_voxels(
             voxel_grid, origin, resolution, settings.voxel_size, context_mesh, terrain_mesh, resolved_device)
-        # The angle rule traces no rays to the sky; with context_blocks_rays off the rays are not tested.
+        # The angle rule traces no rays to the sky; with context_blocks_rays off the rays are not tested. A view
+        # criterion that protects hidden views tests its rays against the terrain only.
         if settings.mode != "tilted_plane" and settings.context_blocks_rays:
-            blocking_mesh = build_blocking_mesh([context_mesh, terrain_mesh], resolved_device)
+            blocking_mesh = build_blocking_mesh(
+                [terrain_mesh] if _protects_hidden_views(settings) else [context_mesh, terrain_mesh], resolved_device)
     _mark("voxelize")
     skipped_surfaces = SkippedSurfaces()
     pts, norms, analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
@@ -548,7 +556,12 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     )
     if ray_drop is not None and ray_drop.test_points_fully_blocked:
         blocked = f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
-        if mode == "view":
+        if _protects_hidden_views(settings):
+            message = (blocked + "blocked by the terrain or the ground before a region starts: they lie below the "
+                       "terrain or at a region's level, or every region they face is hidden by the terrain or lands on "
+                       "land before it starts, so they keep no view. Existing buildings do not hide sight lines in this "
+                       "criterion. Check the test surfaces there and the regions' \"starts at\" and level.")
+        elif mode == "view":
             message = (blocked + "blocked by the context, the terrain or the ground before a region starts: they lie "
                        "inside a context mass, below the terrain or at a region's level, or every region they face is "
                        "hidden or lands on land before it starts, so they keep no view. Check the test surfaces there "
@@ -703,6 +716,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "levels": [None if region.starts_at_m is None
                        else float(region.level_m if region.level_m is not None else default_level + frame[2])
                        for region in settings.view_regions],
+            "protect_hidden_views": bool(settings.protect_hidden_views),
         }
         if run_cells.cell_deg != run_cells.cell_deg_wanted:
             summary["view"]["cell_deg_wanted"] = round(run_cells.cell_deg_wanted, 6)

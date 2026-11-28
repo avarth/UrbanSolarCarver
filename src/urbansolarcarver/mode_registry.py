@@ -205,7 +205,7 @@ MODES: Dict[str, ModeSpec] = {
         score_kind="weighted_sum",
         weight_unit="share of the view (sums to 1)",
         score_unit="m²",
-        extra_params=_SKY_PATCH_RAYS | {"view_regions"},
+        extra_params=_SKY_PATCH_RAYS | {"view_regions", "protect_hidden_views"},
         description=(
             "Views toward regions you mark. Each region is a range of bearing "
             "and altitude, such as the sea or a ridge. A voxel's score is the "
