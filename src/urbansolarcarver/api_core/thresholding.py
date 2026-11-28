@@ -745,8 +745,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             report_issue(
                 "view_counted_points_lose_view",
                 f"thresholding: the test points from {float(spec.value):g} m up keep {100 * counted_kept:.1f}% of "
-                f"their view, not all of it. A kept volume on their sight lines (it is never carved) or a slope "
-                f"limit set for this criterion can cause this.",
+                f"their view, not all of it. The kept volume holds voxels on their sight lines, and these are "
+                f"never carved.",
             )
 
     mask_path = out_path / "mask.npy"
