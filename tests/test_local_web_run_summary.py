@@ -100,6 +100,75 @@ def test_the_summary_gives_the_volume_each_criterion_removed(project_with_inputs
     assert second.volume_removed_m3 is None and second.voxels_at_start is None
 
 
+def view_figures(kept, kept_start, with_view, without_left):
+    return {"view_kept": kept, "view_kept_start": kept_start, "points_with_view": with_view, "points_without_view_left": without_left}
+
+
+def write_view_diagnostics(run, with_cells=True):
+    """The view blocks the engine writes for criterion 1: thresholding's (two regions, two height bands) and preprocessing's."""
+    thresholding = thresholding_diagnostic()
+    thresholding["view"] = {
+        **view_figures(0.6, 0.9, 40, 5),
+        "regions": [{"name": "Park", **view_figures(0.7, 0.95, 30, 1)}, {"name": "Sea", **view_figures(None, None, 0, 0)}],
+        "by_height": [{"from_m": 0.0, "to_m": 6.0, **view_figures(0.5, 0.8, 20, 4)},
+                      {"from_m": 6.0, "to_m": 12.0, **view_figures(0.7, 0.95, 20, 1)}],
+        "carve_fraction_found": 0.25}
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding)
+    if with_cells:
+        write_diagnostic(run / "criteria" / "1" / "preprocessing", {
+            "view": {"regions": ["Park", "Sea"], "cells": 1200, "cell_deg": 2.0, "cell_deg_wanted": 1.0,
+                     "levels": [None, 12.5], "protect_hidden_views": True}})
+
+
+def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inputs):
+    store, name = project_with_inputs
+    write_view_diagnostics(write_fake_run(store.open(name)))
+    [criterion] = build_run_summary(store, name).criteria
+    view = criterion.carving.view
+    assert (view.view_kept, view.view_kept_start, view.points_with_view, view.points_without_view_left) == (0.6, 0.9, 40, 5)
+    assert [(r.name, r.view_kept, r.points_with_view) for r in view.regions] == [("Park", 0.7, 30), ("Sea", None, 0)]
+    assert [(b.from_m, b.to_m, b.view_kept, b.points_without_view_left) for b in view.by_height] == [(0.0, 6.0, 0.5, 4), (6.0, 12.0, 0.7, 1)]
+    assert view.carve_fraction_found == 0.25
+    cells = criterion.view_cells
+    assert (cells.regions, cells.cells, cells.cell_deg, cells.cell_deg_wanted) == (["Park", "Sea"], 1200, 2.0, 1.0)
+    assert cells.levels == [None, 12.5] and cells.protect_hidden_views is True
+
+
+def test_a_criterion_of_another_mode_has_no_view_figures(project_with_inputs):
+    store, name = project_with_inputs
+    write_chain_of_two_with_results(store, name)
+    for criterion in build_run_summary(store, name).criteria:
+        assert criterion.carving.view is None and criterion.view_cells is None
+
+
+def test_a_view_block_without_the_preprocessing_diagnostic_still_gives_the_view_kept(project_with_inputs):
+    store, name = project_with_inputs
+    write_view_diagnostics(write_fake_run(store.open(name)), with_cells=False)
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.carving.view is not None and criterion.view_cells is None
+
+
+def test_cells_made_no_larger_have_no_wanted_size(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_diagnostic(run / "criteria" / "1" / "preprocessing", {
+        "view": {"regions": ["Park"], "cells": 10, "cell_deg": 1.0, "levels": [3.0], "protect_hidden_views": False}})
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.view_cells.cell_deg_wanted is None
+
+
+def test_a_partial_or_unreadable_view_block_gives_none_not_an_error(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    thresholding = thresholding_diagnostic()
+    thresholding["view"] = {"view_kept": 0.5}       # no regions, no bands
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding)
+    (run / "criteria" / "1" / "preprocessing" / "diagnostics").mkdir(parents=True)
+    (run / "criteria" / "1" / "preprocessing" / "diagnostics" / "diagnostic.json").write_text("{not json", encoding="utf-8")
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.carving.threshold_value == 3.5 and criterion.carving.view is None and criterion.view_cells is None
+
+
 def test_a_bypassed_criterion_is_left_out_of_the_summary(project_with_inputs):
     store, name = project_with_inputs
     write_chain_of_two_with_results(store, name)

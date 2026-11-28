@@ -17,7 +17,7 @@ from ..stage_settings import stage_folder
 from .api_models import (
     CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, RunSummary,
     SkippedSurfaces, SkyDome,
-    SunMarker, SunPath, SunPathDay,
+    SunMarker, SunPath, SunPathDay, ViewCellsSummary, ViewKeptSummary,
 )
 from .project_names import ProjectError
 from .projects import RUN_FOLDER, ProjectStore
@@ -73,7 +73,8 @@ def _criterion_results(run_folder: Path, criterion: CriterionEntry) -> tuple[Cri
                       else (voxels_at_start - carving.voxels_kept) * voxel_size ** 3)
     return CriterionCarvingSummary(
         id=criterion.id, name=criterion.name, colour=criterion.colour, mode=canonical_mode_name(criterion.settings.get("mode")),
-        carving=carving, voxels_at_start=voxels_at_start, volume_kept_m3=volume_kept, volume_removed_m3=volume_removed), voxel_size
+        carving=carving, voxels_at_start=voxels_at_start, volume_kept_m3=volume_kept, volume_removed_m3=volume_removed,
+        view_cells=_view_cells_summary(_read_json(criterion_run_folder(run_folder, criterion.id, "preprocessing") / DIAGNOSTIC_PATH))), voxel_size
 
 
 def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) -> ChainSummary | None:
@@ -99,7 +100,24 @@ def _carving_summary(diagnostic: dict) -> CarvingSummary:
         kept_volume=None if not (kept := diagnostic.get("kept_volume")) else KeptVolumeSummary(
             volume_m3=kept["volume_m3"], score_mass_share=kept["score_mass_share"], decided_volume_m3=kept["decided_volume_m3"],
             decided_volume_kept_m3=kept["decided_volume_kept_m3"]),
+        view=_view_block(diagnostic, ViewKeptSummary),
     )
+
+
+def _view_cells_summary(diagnostic: dict | None) -> ViewCellsSummary | None:
+    """How a view criterion's regions were cut into cells, from its preprocessing diagnostic; None without the block."""
+    return None if diagnostic is None else _view_block(diagnostic, ViewCellsSummary)
+
+
+def _view_block(diagnostic: dict, model: type[ViewKeptSummary] | type[ViewCellsSummary]):
+    """The ``view`` block of a stage diagnostic as *model*; None when it is missing, partial or from an older run."""
+    block = diagnostic.get("view") if isinstance(diagnostic, dict) else None
+    if not isinstance(block, dict):
+        return None
+    try:
+        return model.model_validate(block)
+    except ValueError:      # pydantic's ValidationError is one
+        return None
 
 
 def _envelope_summary(run_folder: Path, voxel_size: float | None) -> EnvelopeSummary | None:

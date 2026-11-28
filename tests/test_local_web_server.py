@@ -1648,6 +1648,7 @@ def test_a_rejected_criterion_change_names_the_criterion_in_the_reply(client_wit
     assert "criterion" in schema["ConfigErrorReply"]["properties"]
     assert {"criterion_id", "settings"} <= set(schema["CriterionSettingsReply"]["properties"])
     assert "volume_removed_m3" in schema["CriterionCarvingSummary"]["properties"]
+    assert "view_cells" in schema["CriterionCarvingSummary"]["properties"] and "view" in schema["CarvingSummary"]["properties"]
 
 
 def test_a_project_created_without_a_mode_asks_for_one_until_it_is_chosen(client):

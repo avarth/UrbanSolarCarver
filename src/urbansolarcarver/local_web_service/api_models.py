@@ -518,6 +518,40 @@ class KeptVolumeSummary(BaseModel):
     decided_volume_kept_m3: float       # of those, the ones kept: what is built above the base
 
 
+class ViewKeptFigures(BaseModel):
+    """The view kept of some test points of a view criterion: now and at the start, and the points with a view and without one left."""
+    view_kept: float | None             # the open weight now over that on an empty site, 0 to 1; None when no point sees a region
+    view_kept_start: float | None       # the same before the carving step
+    points_with_view: int               # the points that see a region on an empty site
+    points_without_view_left: int       # of those, the ones that see none now
+
+
+class ViewRegionKept(ViewKeptFigures):
+    name: str
+
+
+class ViewHeightBandKept(ViewKeptFigures):
+    from_m: float                       # heights above the lowest test point
+    to_m: float
+
+
+class ViewKeptSummary(ViewKeptFigures):
+    """What thresholding reports for a view criterion: the view kept overall, per region and per height band."""
+    regions: list[ViewRegionKept]
+    by_height: list[ViewHeightBandKept]
+    carve_fraction_found: float | None  # the carve amount the view kept target found; None for the other methods
+
+
+class ViewCellsSummary(BaseModel):
+    """What preprocessing reports for a view criterion: how its regions were cut into cells."""
+    regions: list[str]                  # the region names, in the order of levels
+    cells: int
+    cell_deg: float                     # the cell size used, in degrees
+    cell_deg_wanted: float | None = None    # the size asked for, only when the cells were made larger to stay within the cell limit
+    levels: list[float | None]          # per region, the level of its ground rule in model coordinates; None without a start
+    protect_hidden_views: bool
+
+
 class CarvingSummary(BaseModel):
     """The numbers thresholding reports for the run summary of the carving screen."""
     threshold_value: float
@@ -529,6 +563,7 @@ class CarvingSummary(BaseModel):
     carve_above_extra_voxels_removed: int
     slope_limit_extra_voxels_removed: int
     kept_volume: KeptVolumeSummary | None = None     # with a base height only
+    view: ViewKeptSummary | None = None              # the view mode only
 
 
 class EnvelopeSummary(BaseModel):
@@ -558,6 +593,7 @@ class CriterionCarvingSummary(BaseModel):
     voxels_at_start: int | None         # the voxels it could carve: the previous criterion's kept voxels, the max volume's filled ones for the first
     volume_kept_m3: float | None        # its kept voxels times the voxel size cubed; None without a thresholding and a preprocessing manifest
     volume_removed_m3: float | None = None      # the voxels it started with minus those it kept, times the voxel size cubed; None when either is unknown
+    view_cells: ViewCellsSummary | None = None  # the view mode only: how its regions were cut into cells
 
 
 class ChainSummary(BaseModel):

@@ -1723,6 +1723,7 @@ export interface components {
             /** Slope Limit Extra Voxels Removed */
             slope_limit_extra_voxels_removed: number;
             kept_volume?: components["schemas"]["KeptVolumeSummary"] | null;
+            view?: components["schemas"]["ViewKeptSummary"] | null;
         };
         /**
          * CarvingUpdatesRequest
@@ -1875,6 +1876,7 @@ export interface components {
             volume_kept_m3: number | null;
             /** Volume Removed M3 */
             volume_removed_m3?: number | null;
+            view_cells?: components["schemas"]["ViewCellsSummary"] | null;
         };
         /**
          * CriterionEntry
@@ -2999,6 +3001,72 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * ViewCellsSummary
+         * @description What preprocessing reports for a view criterion: how its regions were cut into cells.
+         */
+        ViewCellsSummary: {
+            /** Regions */
+            regions: string[];
+            /** Cells */
+            cells: number;
+            /** Cell Deg */
+            cell_deg: number;
+            /** Cell Deg Wanted */
+            cell_deg_wanted?: number | null;
+            /** Levels */
+            levels: (number | null)[];
+            /** Protect Hidden Views */
+            protect_hidden_views: boolean;
+        };
+        /** ViewHeightBandKept */
+        ViewHeightBandKept: {
+            /** View Kept */
+            view_kept: number | null;
+            /** View Kept Start */
+            view_kept_start: number | null;
+            /** Points With View */
+            points_with_view: number;
+            /** Points Without View Left */
+            points_without_view_left: number;
+            /** From M */
+            from_m: number;
+            /** To M */
+            to_m: number;
+        };
+        /**
+         * ViewKeptSummary
+         * @description What thresholding reports for a view criterion: the view kept overall, per region and per height band.
+         */
+        ViewKeptSummary: {
+            /** View Kept */
+            view_kept: number | null;
+            /** View Kept Start */
+            view_kept_start: number | null;
+            /** Points With View */
+            points_with_view: number;
+            /** Points Without View Left */
+            points_without_view_left: number;
+            /** Regions */
+            regions: components["schemas"]["ViewRegionKept"][];
+            /** By Height */
+            by_height: components["schemas"]["ViewHeightBandKept"][];
+            /** Carve Fraction Found */
+            carve_fraction_found: number | null;
+        };
+        /** ViewRegionKept */
+        ViewRegionKept: {
+            /** View Kept */
+            view_kept: number | null;
+            /** View Kept Start */
+            view_kept_start: number | null;
+            /** Points With View */
+            points_with_view: number;
+            /** Points Without View Left */
+            points_without_view_left: number;
+            /** Name */
+            name: string;
         };
         /**
          * WarmUpState
