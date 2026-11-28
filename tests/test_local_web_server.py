@@ -1377,6 +1377,25 @@ def test_a_criterion_is_added_changed_duplicated_ordered_and_deleted(client_with
     assert add_criterion(client)["id"] == "4"       # an id is not used again
 
 
+def test_a_view_criterion_is_added_with_its_starting_region_and_two_regions_read_back(client_with_inputs):
+    client = client_with_inputs
+    reply = client.post("/api/projects/p/criteria", json={"mode": "view"})
+    assert reply.status_code == 200, reply.text
+    added = reply.json()
+    assert added["settings"]["mode"] == "view"
+    assert added["settings"]["view_regions"] == [
+        {"name": "Region 1", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]
+    regions = [
+        {"name": "Sea", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]},
+        {"name": "Ridge", "outline": [[10.0, 5.0], [60.0, 5.0], [60.0, 20.0], [10.0, 20.0]], "starts_at_m": 200.0},
+    ]
+    patched = client.patch(f"/api/projects/p/criteria/{added['id']}", json={"values": {"mode": "view", "view_regions": regions}})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["settings"]["view_regions"] == regions
+    stored = {entry["id"]: entry for entry in criteria_of(client)}[added["id"]]
+    assert stored["settings"]["view_regions"] == regions
+
+
 def test_the_only_criterion_is_not_deleted(client_with_inputs):
     client = client_with_inputs
     refused = client.delete("/api/projects/p/criteria/1")

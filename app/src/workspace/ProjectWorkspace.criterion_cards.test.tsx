@@ -218,6 +218,20 @@ test("Add criterion with one criterion opens a menu of the modes; choosing one a
   expect(service.requests.filter((request) => request.includes("criterion=2") && request.includes("/run/"))).toEqual([]);
 });
 
+test("choosing Views in the add menu adds a criterion of the mode view, selected, its form showing the starting region", async () => {
+  await openChain([FACADES]);
+  showCriterionCards();
+  act(() => buttonIn(stepRow("Criteria"), "Add criterion").click());
+  await act(async () => [...container().querySelectorAll<HTMLElement>('.add-criterion [role="menuitem"]')]
+    .find((item) => item.querySelector(".mode-menu-name")!.textContent === "Views")!.click());
+  await settle();
+  expect(service.requests).toContain("POST /criteria");
+  expect(cardNames()).toEqual(["Winter sun on facades", "Views"]);
+  expect(selectedCardName()).toBe("Views");
+  openPanelSection("Settings");
+  expect(container().querySelector<HTMLInputElement>("input[aria-label='Name']")!.value).toBe("Region 1");
+});
+
 test("while a card's settings are on their way its panel waits, and a reply for a card pressed before is not used", async () => {
   await openChain([FACADES, WINDOWS, ROOFS]);
   let answerWindows = () => {};

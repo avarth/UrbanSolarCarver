@@ -158,6 +158,15 @@ test("choosing a mode adds a criterion of it and closes the menu", async () => {
   expect(menuItems()).toEqual([]);     // closed once added
 });
 
+test("choosing Views adds a criterion of the mode view", async () => {
+  const onAdd = vi.fn(async (_mode: string) => null as string | null);
+  rendered = renderForTest(<CriterionList {...listProps({ onAdd })} />);
+  click(buttonNamed(rendered.container, "Add criterion"));
+  await act(async () => itemNamed("Views").click());
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith("view");
+  expect(menuItems()).toEqual([]);
+});
+
 test("a refused add closes the menu and is said under Add criterion, which has the focus", async () => {
   rendered = renderForTest(<CriterionList {...listProps({ onAdd: async () => "A run of this project is in progress." })} />);
   click(buttonNamed(rendered.container, "Add criterion"));

@@ -53,6 +53,16 @@ test("choosing a mode fills its starting values and keeps the shared ones the us
   expect(valuesToSend(state)).toEqual({ mode: "radiative_cooling", voxel_size: 0.5, north_deg: 20 });
 });
 
+test("a daylight criterion changed to Views and back is saved without the regions", () => {
+  let state = storedProjectState({ mode: "daylight" });
+  state = formReducer(state, { type: "mode_chosen", mode: "view" });
+  expect(shownValue(state, "view_regions")).toEqual([{ name: "Region 1", outline: [[135, 0], [225, 0], [225, 10], [135, 10]] }]);
+  state = formReducer(state, { type: "values_changed", values: { view_regions: [{ name: "Sea", outline: [[100, 0], [200, 0], [200, 5]] }], protect_hidden_views: true } });
+  state = formReducer(state, { type: "mode_chosen", mode: "daylight" });
+  expect(valuesToSend(state)).toEqual({ mode: "daylight" });
+  expect(shownValue(state, "view_regions")).toBeNull();
+});
+
 test("a change of a setting the user set back to empty unsets it", () => {
   let state = storedProjectState({ mode: "daylight" });
   state = formReducer(state, { type: "values_changed", values: { score_smoothing: 1.5 } });

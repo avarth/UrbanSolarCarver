@@ -1,4 +1,4 @@
-// The symbols of the six mode tiles (UX 5.3, screens; R2 3): 28 px line icons in colour. Sun discs are filled in the sun colour,
+// The symbols of the seven mode tiles (UX 5.3, screens; R2 3): 28 px line icons in colour. Sun discs are filled in the sun colour,
 // with rays in it; planes and skies are drawn in the accent or the sky blue of the test surfaces; ground lines and the other
 // parts of a scene are muted, so no symbol is black and white.
 import type { ReactNode } from "react";

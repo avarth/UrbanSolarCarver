@@ -76,6 +76,8 @@ test("arrow keys move the focus, Space or Enter chooses", () => {
   expect(document.activeElement).toBe(tile("Sun hours"));
   expect(onChoose).not.toHaveBeenCalled();
   press(tile("Sun hours"), "ArrowDown");
+  expect(document.activeElement).toBe(tile("Views"));            // the fifth tile, under the second
+  press(tile("Views"), "ArrowLeft");
   expect(document.activeElement).toBe(tile("Daylight"));
   press(tile("Daylight"), " ");
   expect(onChoose).toHaveBeenLastCalledWith("daylight");
@@ -86,11 +88,16 @@ test("arrow keys move the focus, Space or Enter chooses", () => {
 });
 
 test("the arrows go round a row and stay in a column", () => {
-  expect(tileAfterArrowKey(2, "ArrowRight", 6)).toBe(3);
-  expect(tileAfterArrowKey(0, "ArrowLeft", 6)).toBe(5);
-  expect(tileAfterArrowKey(1, "ArrowUp", 6)).toBeNull();
-  expect(tileAfterArrowKey(4, "ArrowDown", 6)).toBeNull();
-  expect(tileAfterArrowKey(4, "Tab", 6)).toBeNull();
+  // Seven tiles in rows of four and three.
+  expect(tileAfterArrowKey(0, "ArrowDown", 7)).toBe(4);
+  expect(tileAfterArrowKey(2, "ArrowDown", 7)).toBe(6);
+  expect(tileAfterArrowKey(3, "ArrowDown", 7)).toBeNull();     // no tile under the fourth
+  expect(tileAfterArrowKey(4, "ArrowUp", 7)).toBe(0);
+  expect(tileAfterArrowKey(1, "ArrowUp", 7)).toBeNull();
+  expect(tileAfterArrowKey(3, "ArrowRight", 7)).toBe(4);
+  expect(tileAfterArrowKey(6, "ArrowRight", 7)).toBe(0);
+  expect(tileAfterArrowKey(0, "ArrowLeft", 7)).toBe(6);
+  expect(tileAfterArrowKey(4, "Tab", 7)).toBeNull();
 });
 
 test("focus on a tile shows its tooltip in the spec's order; Escape closes it", () => {
