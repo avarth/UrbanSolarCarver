@@ -285,6 +285,7 @@ def trace_point_access_dda(
     skin_occupancy: "torch.Tensor | None" = None,
     sub_rays: "SkySubRays | None" = None,
     incidence: bool = False,
+    skip: "torch.Tensor | None" = None,
 ) -> None:
     """Trace rays until the first occupied voxel and add each ray's weight
     to its sample point's accessible or blocked weight in ``access``.
@@ -311,12 +312,17 @@ def trace_point_access_dda(
         face counts as neither accessible nor blocked.
     incidence : bool, default False
         As in :func:`trace_and_score_dda`.
+    skip : torch.Tensor, optional
+        uint8, one entry per traced thread (R, or R * sub_rays.count), as in
+        :func:`trace_and_score_dda`: a thread whose entry is nonzero is not
+        traced and adds to neither the accessible nor the blocked weight.
 
     Raises
     ------
     ValueError
-        If ``access`` is not a contiguous float64 tensor of even length, or
-        *incidence* is given without ``surface_normals``.
+        If ``access`` is not a contiguous float64 tensor of even length,
+        *incidence* is given without ``surface_normals``, or *skip* has
+        another length or dtype.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -336,8 +342,8 @@ def trace_point_access_dda(
         use_pw, wp_point_weights = 1, wp.from_torch(point_weights.contiguous().float())
     else:
         use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
-    dim, side, cells, _, _ = _sub_ray_args(
-        sub_rays, None, num_rays, surface_normals, device_str, "trace_point_access_dda")
+    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
+        sub_rays, skip, num_rays, surface_normals, device_str, "trace_point_access_dda")
 
     wp.launch(
         _dda_first_hit_access_kernel,
@@ -348,7 +354,7 @@ def trace_point_access_dda(
             wp.from_torch(patch_ids.contiguous().int()), wp_point_ids, wp_normals, front, int(incidence), skin_rule,
             _occupancy_array(occupancy),
             _occupancy_array(occupancy if skin_occupancy is None else skin_occupancy),
-            side, cells,
+            side, cells, use_skip, wp_skip,
             wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
             float(scale / resolution), int(resolution), float(ray_length),
             wp.from_torch(access, dtype=wp.float64), int(access.numel() // 2),

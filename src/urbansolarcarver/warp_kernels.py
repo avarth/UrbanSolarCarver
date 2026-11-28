@@ -738,9 +738,11 @@ if _warp_available:
         skin_rule: int,                         # 1 = count skin voxels with no mass behind them
         occupancy: wp.array(dtype=wp.uint8),    # occupancy grid to evaluate [res^3]
         skin_occupancy: wp.array(dtype=wp.uint8),  # max volume the skin rule reads [res^3]
-        # Sky sub-rays, as in _dda_fused_score_kernel (no skip mask)
+        # Sky sub-rays, as in _dda_fused_score_kernel
         sub_side: int,
         patch_cells: wp.array(dtype=wp.vec4),
+        use_skip: int,                          # 1 = skip the threads whose skip entry is nonzero
+        skip: wp.array(dtype=wp.uint8),         # per thread: blocked by context or facing away
         # Grid parameters
         grid_origin: wp.vec3,
         cell_size: float,
@@ -764,6 +766,9 @@ if _warp_available:
         the point's own wall, not an obstruction.  The sums
         are float64: a point's total is hundreds of rays, and float32 atomic
         sums in varying order would differ by more than small carves change it.
+
+        A thread whose skip entry is nonzero (read as in _dda_fused_score_kernel,
+        also without sub-rays) adds to neither sum.
         """
         tid = wp.tid()
         sub = _sub_ray_count(sub_side)
@@ -771,6 +776,9 @@ if _warp_available:
         # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
         k = tid // ray_origins.shape[0]
         r = tid - k * ray_origins.shape[0]
+        if use_skip == 1:
+            if skip[r * sub + k] != wp.uint8(0):
+                return
         pt = ray_point_ids[r]
         pid = ray_patch_ids[r]
         w = patch_weights[pid] / float(sub)
