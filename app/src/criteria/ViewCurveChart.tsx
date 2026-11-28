@@ -88,8 +88,8 @@ export function ViewCurveChart({ curve }: { curve: ViewCurve }) {
             </tr>
           </thead>
           <tbody>
-            {points.map((point) => (
-              <tr key={point.value}>
+            {points.map((point, index) => (
+              <tr key={index}>
                 <th scope="row">{valueText(point.value)}</th>
                 <td>{formatPercent(point.view_kept * 100)}</td>
                 <td>{formatPercent(point.volume_kept * 100)}</td>

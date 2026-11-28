@@ -61,6 +61,39 @@ const DAYLIGHT_SCORE_POINTS: ScorePoints = {
   indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: null, comparedScores: null,
 };
 
+/** A view criterion's carving: kept voxels coloured by what the run saved as the compared value. */
+const VIEW_SCORE_POINTS: ScorePoints = {
+  header: { ...DAYLIGHT_SCORE_POINTS.header, mode: "view", scores_kind: "violation_count", weight_unit: "", score_unit: "m²", score_max: 12,
+            compared_score_max: 12, has_mask: true, has_compared_scores: true },
+  indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: Uint8Array.from([1]), comparedScores: Float32Array.from([-1]),
+};
+const VIEW_CARVING = {
+  threshold_value: 12, voxels_occupied: 1, voxels_kept: 1, voxels_removed: 0, retention_pct: 100, obstruction_fraction_carved: null,
+  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0,
+};
+const VIEW_SUMMARY = { view_kept: 1, view_kept_start: 1, points_with_view: 1, points_without_view_left: 0, regions: [], by_height: [] };
+
+function viewCarvingLegend(view: object) {
+  const props: ViewerPaneProps = { ...viewWithSkyDome("view"), shownByDefault: ["kept_voxels"], results: {
+    ...NO_VIEWER_RESULTS, scorePoints: VIEW_SCORE_POINTS, carving: { ...VIEW_CARVING, view: { ...VIEW_SUMMARY, ...view } } } };
+  rendered = renderForTest(<ViewerPane {...props} />);
+  return rendered.container.querySelector(".viewer-legend")!.textContent!;
+}
+
+test("under Views from a height the kept voxels legend speaks of the highest test point each voxel blocks, in metres", () => {
+  const text = viewCarvingLegend({ counted: { from_m: 12, points: 3, view_kept: 1 }, curve: { against: "height_m", chosen: 12, before_slope_limit: false, points: [] } });
+  expect(text).toContain("Highest test point each voxel blocks, m");
+  expect(text).toContain("Kept voxels. Carved voxels block a test point at 12 m or higher.");
+  expect(text).not.toContain("m²");
+  expect(text).not.toContain("-1");
+});
+
+test("under Share of the view the kept voxels legend keeps the view score in square metres", () => {
+  const text = viewCarvingLegend({ curve: { against: "view_kept", chosen: 0.75, before_slope_limit: false, points: [] } });
+  expect(text).toContain("View each voxel hides, m²");
+  expect(text).toContain("Carved voxels score above 12 m².");
+});
+
 test("the sky dome keeps the words of the mode it was analysed in after the mode changes, or says no mode when that is not known", () => {
   const legendTitle = () => rendered!.container.querySelector(".viewer-legend h3")!.textContent;
   const analysedInDaylight = { ...viewWithSkyDome("irradiance"), analysisCurrent: false };

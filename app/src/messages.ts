@@ -1204,6 +1204,9 @@ export const messages = {
   flatPanelsHint: "Flat surfaces only.",
   exampleDetail: (modeName: string, description: string) => `${modeName}. ${description}`,
   keptVoxelsNote: (cutoff: string) => `Kept voxels. Carved voxels score above ${cutoff}.`,
+  // A view criterion on the rule Views from a height: the voxels carry the height of the highest test point they block, not a score.
+  keptVoxelsHeightTitle: "Highest test point each voxel blocks, m",
+  keptVoxelsHeightNote: (height: string) => `Kept voxels. Carved voxels block a test point at ${height} or higher.`,
   keptVoxelsSingleValue: (valueWithUnit: string) => `All kept voxels: ${valueWithUnit}`,
   thinnedVoxels: (step: number) => `Showing 1 of every ${groupedDigits(step)} voxels`,
   sunPathLegend: (days: string, hours: string) => `Sun path, ${days}; sun at ${hours}\u00a0h`,

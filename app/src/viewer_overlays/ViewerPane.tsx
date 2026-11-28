@@ -491,11 +491,15 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     onTestSurfacesShownChange?.([id], visible);
   };
   const shown = (name: LayerName) => present.includes(name) && isVisible(name);
+  // Under the rule Views from a height the values the voxels are coloured by are heights of test points, in metres (the run's view
+  // block carries a curve against the height, or the counted points, only under that rule).
+  const heights = carving?.view?.curve?.against === "height_m" || carving?.view?.counted != null;
   const legend: LegendContent = {
     sunPath: shown("sun_path") && sunPath ? sunPathLegend(sunPath.path) : undefined,
     keptVoxels: shown("kept_voxels") && scorePoints && carving
-      ? { title: messages.scoreOfModeWithUnit(scorePoints.header.mode, scorePoints.header.score_unit), mode: scorePoints.header.mode, cutoff: carving.threshold_value,
-          unit: scorePoints.header.score_unit || undefined, thinningStep: scorePoints.header.thinning_step }
+      ? { title: heights ? messages.keptVoxelsHeightTitle : messages.scoreOfModeWithUnit(scorePoints.header.mode, scorePoints.header.score_unit),
+          mode: scorePoints.header.mode, heights, cutoff: carving.threshold_value,
+          unit: heights ? "m" : scorePoints.header.score_unit || undefined, thinningStep: scorePoints.header.thinning_step }
       : undefined,
     skyDome: shown("sky_dome") && skyDome
       ? { title: skyDomeTitle ?? messages.skyDomeLegend(analysedSkyDomeMode(scorePoints?.header.mode ?? null, mode, analysisCurrent)),

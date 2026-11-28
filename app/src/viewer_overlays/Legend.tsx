@@ -6,7 +6,7 @@ import type { ViewportTheme } from "../viewer/scene";
 import "./overlays.css";
 
 export interface LegendContent {
-  keptVoxels?: { title: string; mode?: string; cutoff: number; unit?: string; thinningStep: number };
+  keptVoxels?: { title: string; mode?: string; heights?: boolean; cutoff: number; unit?: string; thinningStep: number };
   skyDome?: { title: string; lowestWeight: number; highestWeight: number };
   sunPath?: string;                               // sunPathLegend(sunPath)
   carvedByCriterion?: { criteria: { name: string; colour: string }[]; thinningStep: number };     // one swatch and name per criterion that was on
@@ -61,7 +61,9 @@ export function Legend({ content, theme }: LegendProps) {
             <>
               <h3>{keptVoxels.title}</h3>
               <KeptVoxelsRange cutoff={keptVoxels.cutoff} unit={keptVoxels.unit} />
-              <p className="viewer-muted">{messages.keptVoxelsNote(withUnit(formattedNumber(keptVoxels.cutoff), keptVoxels.unit))}</p>
+              <p className="viewer-muted">
+                {(keptVoxels.heights ? messages.keptVoxelsHeightNote : messages.keptVoxelsNote)(withUnit(formattedNumber(keptVoxels.cutoff), keptVoxels.unit))}
+              </p>
             </>
           )}
           {keptVoxels.thinningStep > 1 && <p className="viewer-muted">{messages.thinnedVoxels(keptVoxels.thinningStep)}</p>}
