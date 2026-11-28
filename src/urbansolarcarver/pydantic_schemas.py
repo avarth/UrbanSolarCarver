@@ -789,7 +789,8 @@ class UserConfig(BaseModel):
     @model_validator(mode='after')
     def _check_threshold(self) -> 'UserConfig':
         """Check ``threshold`` against the mode, and warn about an unused
-        ``carve_fraction``, ``view_kept`` or ``view_from_height_m``.
+        ``carve_fraction``, ``view_kept`` or ``view_from_height_m``, and about
+        a ``score_smoothing`` above 0 under ``view_from_height``.
 
         ``threshold`` keeps the value as written (None = the mode default),
         so a dumped config loads back with the same meaning; the strategy
@@ -839,6 +840,12 @@ class UserConfig(BaseModel):
                 "view_from_height_unused",
                 f"view_from_height_m={self.view_from_height_m} is unused: mode '{self.mode}' "
                 f"thresholds with '{spec}'.",
+            )
+        if spec.method == "view_from_height" and self.score_smoothing is not None and self.score_smoothing > 0:
+            report_issue(
+                "score_smoothing_unused",
+                f"score_smoothing={self.score_smoothing} is unused: mode '{self.mode}' thresholds with '{spec}', "
+                f"which cuts heights, not scores.",
             )
         return self
 

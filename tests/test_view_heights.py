@@ -72,16 +72,19 @@ def _heights(points, normals, ray_batch_size=0, blocking_mesh=None):
     return result.view_heights
 
 
-def test_scores_are_the_same_with_and_without_the_height_field():
+@pytest.mark.parametrize("point_weights", [None, [1.0, 0.5, 0.8]], ids=["no point weights", "point weights"])
+def test_scores_are_the_same_with_and_without_the_height_field(point_weights):
+    """Without and with per-point weights (edge_taper), the branch production view runs take."""
     from urbansolarcarver.carving import view_cell_ray_set
     from urbansolarcarver.ray_tracing import trace_and_score_dda
     points, normals = _points()
     rays = view_cell_ray_set(CPU, points, normals, _one_cell(), (0, 1), 4)
+    weights = None if point_weights is None else torch.tensor(point_weights)
 
     def scores_of(**heights):
         scores = torch.zeros(RES ** 3)
         trace_and_score_dda((0.0, 0.0, 0.0), EXTENT, RES, rays.origins, rays.directions, rays.patch_ids,
-                            rays.patch_weights, scores, RAY_LENGTH, point_ids=rays.point_ids,
+                            rays.patch_weights, scores, RAY_LENGTH, point_ids=rays.point_ids, point_weights=weights,
                             surface_normals=rays.surface_normals, sub_rays=rays.sub_rays, **heights)
         return scores
 

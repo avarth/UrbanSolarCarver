@@ -93,8 +93,10 @@ def test_the_shorthand_names_the_height_rule(base):
 def test_no_slope_limit_and_no_smoothing_by_default_under_the_height_rule(base):
     values = _thresholding_settings(base).effective_values("view", 1.0)
     assert values["max_slope_deg"] is None and values["score_smoothing_m"] == 0.0
-    # A smoothing radius the user sets does not apply either: a blur of heights means nothing.
-    assert _thresholding_settings(base, score_smoothing=2.0).effective_values("view", 1.0)["score_smoothing_m"] == 0.0
+    # A smoothing radius the user sets does not apply either: a blur of heights means nothing. It says so.
+    with pytest.warns(UrbanSolarCarverWarning, match="score_smoothing=2.0 is unused"):
+        settings = _thresholding_settings(base, score_smoothing=2.0)
+    assert settings.effective_values("view", 1.0)["score_smoothing_m"] == 0.0
 
 
 def test_a_slope_limit_the_user_sets_applies_under_the_height_rule(base):
@@ -114,3 +116,25 @@ def test_an_explicit_height_that_nothing_reads_warns(base):
 def test_an_explicit_view_kept_under_the_height_rule_warns(base):
     with pytest.warns(UrbanSolarCarverWarning, match="view_kept=0.6 is unused"):
         build_config({**base, "view_regions": [SEA], "view_kept": 0.6})
+
+
+def _issue_codes(config_values):
+    """The codes of the issues building *config_values* reports."""
+    from urbansolarcarver.run_context import RunContext, run_context
+    with run_context(RunContext()) as context:
+        build_config(config_values)
+    return [issue.code for issue in context.issues]
+
+
+def test_score_smoothing_under_the_height_rule_is_unused_and_says_so(base):
+    codes = _issue_codes({**base, "view_regions": [SEA], "score_smoothing": 1.5})
+    assert codes.count("score_smoothing_unused") == 1
+
+
+@pytest.mark.parametrize("values", [
+    {"score_smoothing": 0.0},                                 # off: nothing to ignore
+    {},                                                       # unset
+    {"threshold": "view_kept", "score_smoothing": 1.5},       # the share rule smooths
+])
+def test_score_smoothing_is_not_said_unused_where_it_applies_or_is_off(base, values):
+    assert "score_smoothing_unused" not in _issue_codes({**base, "view_regions": [SEA], **values})

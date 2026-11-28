@@ -84,23 +84,34 @@ def _view_lines(view: dict, method: str) -> list:
             f"{band['from_m']:g} to {band['to_m']:g} m: {_share(band.get('view_kept'))}" for band in bands))
     lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
                  f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
-    lines.extend(_counted_lines(view, method))
+    lines.extend(_rule_lines(view, method))
     return lines
 
 
-def _counted_lines(view: dict, method: str) -> list:
-    """Under view_from_height, the line of the test points counted from the height and the view they keep."""
+def _rule_lines(view: dict, method: str) -> list:
+    """The line of the view rule: under view_from_height the test points counted from the height and the view they keep,
+    under view_kept the share asked for (the chosen value of the curve) and the share reached."""
     counted = view.get("counted")
-    if method != "view_from_height" or not counted:
-        return []
-    return [f"- **Test points counted, from {counted['from_m']:g} m up:** {counted.get('points', 0):,} that "
-            f"have a view on an empty site; they keep {_share(counted.get('view_kept'))} of it"]
+    if method == "view_from_height" and counted:
+        return [f"- **Test points counted, from {counted['from_m']:g} m up:** {counted.get('points', 0):,} that "
+                f"have a view on an empty site; they keep {_share(counted.get('view_kept'))} of it"]
+    curve = view.get("curve")
+    if method == "view_kept" and curve and curve.get("chosen") is not None:
+        return [f"- **View asked:** {100 * curve['chosen']:g}%, reached {_share(view.get('view_kept'))}"]
+    return []
+
+
+def _threshold_text(diag: dict, unit=None) -> str:
+    """The threshold value of a thresholding diagnostic, with *unit*; under view_from_height it is a height, in m."""
+    unit = "m" if diag.get("threshold_method") == "view_from_height" else unit
+    return f"{diag.get('threshold_value', 0):.4g}" + (f" {unit}" if unit else "")
 
 
 def _chain_view_lines(rows: list) -> list:
     """A short view block for each view criterion of a chain: its regions and cells (from its preprocessing), the view
-    kept now and at the start, the test points with no view left, under view_from_height the
-    test points counted and, with more than one region, the view kept toward each."""
+    kept now and at the start, the test points with no view left, the line of its rule (the test points counted under
+    view_from_height, the share asked and reached under view_kept) and, with more than one region, the view kept toward
+    each."""
     lines = []
     for position, row in enumerate(rows, start=1):
         view = row["diag"].get("view") if row["diag"] else None
@@ -115,7 +126,7 @@ def _chain_view_lines(rows: list) -> list:
         lines.append(f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})")
         lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
                      f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
-        lines.extend(_counted_lines(view, row["diag"].get("threshold_method")))
+        lines.extend(_rule_lines(view, row["diag"].get("threshold_method")))
         regions = view.get("regions", [])
         if len(regions) > 1:
             for region in regions:
@@ -200,8 +211,7 @@ def _criteria_lines(rows: list) -> list:
     for position, row in enumerate(rows, start=1):
         diag = row["diag"]
         rule = str(diag.get("threshold_method", "unknown")) if diag else _DASH
-        cutoff = _DASH if not diag else f"{diag.get('threshold_value', 0):.4g}" + (
-            f" {diag['score_unit']}" if diag.get("score_unit") else "")
+        cutoff = _DASH if not diag else _threshold_text(diag, diag.get("score_unit"))
         started = diag.get("voxels_at_start", diag.get("voxels_occupied"))
         kept = diag.get("voxels_kept")
         cells = [str(position), row["name"], row["mode"], rule, cutoff,
@@ -362,9 +372,8 @@ def generate_run_report(
     lines.append("## Thresholding\n")
     if thr_summary:
         method = thr_summary.get("threshold_method", "unknown")
-        value = thr_summary.get("threshold_value", 0)
         lines.append(f"- **Method:** {method}")
-        lines.append(f"- **Threshold value:** {value:.4g}")
+        lines.append(f"- **Threshold value:** {_threshold_text(thr_summary)}")
         if thr_summary.get("max_slope_deg") is not None:
             lines.append(
                 f"- **Slope limit:** {thr_summary['max_slope_deg']:g} deg, removed "

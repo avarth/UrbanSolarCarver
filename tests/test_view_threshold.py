@@ -100,11 +100,11 @@ def test_the_other_methods_still_report_the_view(tmp_path):
 
 
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 @pytest.mark.filterwarnings("ignore:thresholding. no test point sees")
 def test_regions_no_point_faces_carve_nothing_and_say_so(tmp_path):
     kept, view, issues = _view(tmp_path, view_regions=[NORTH])
-    assert view["view_kept"] is None and any(issue.code == "view_no_open_rays" for issue in issues)
+    assert view["view_kept"] is None
+    assert [issue.code for issue in issues if issue.stage == "thresholding"] == ["view_no_open_rays"]
     assert kept == _occupied(tmp_path)
 
 
@@ -147,6 +147,20 @@ def test_the_run_report_lists_the_view_kept(tmp_path):
     assert "0 to 6 m: 80.0%, 6 to 12 m: -" in report
     assert "- **Test points with no view left:** 4 of 169" in report
     assert "Carve fraction found" not in report
+    assert "View asked" not in report                    # no curve, so no share asked to report
+
+
+def test_the_run_report_gives_the_share_asked_and_reached_under_the_share_rule(tmp_path):
+    from urbansolarcarver.api_core._reporting import generate_run_report
+    figures = dict(view_kept=0.754, view_kept_start=0.3, points_with_view=169, points_without_view_left=4)
+    view = dict(figures, regions=[dict(figures, name="South")], by_height=[], counted=None,
+                curve=dict(against="view_kept", points=[], chosen=0.75, before_slope_limit=True))
+    thr_dir = tmp_path / "thresholding"
+    (thr_dir / "diagnostics").mkdir(parents=True)
+    (thr_dir / "diagnostics" / "diagnostic.json").write_text(
+        json.dumps({"threshold_method": "view_kept", "threshold_value": 0.1, "view": view}), encoding="utf-8")
+    report = generate_run_report(tmp_path, tmp_path / "preprocessing", thr_dir).read_text(encoding="utf-8")
+    assert "- **View asked:** 75%, reached 75.4%" in report
 
 
 def test_the_view_cells_line_says_when_the_cells_were_coarsened():
@@ -594,6 +608,49 @@ def test_the_view_block_of_a_chain_lists_the_counted_points():
     assert not any("counted" in line for line in share)
 
 
+def test_the_criteria_table_gives_a_height_in_metres():
+    from urbansolarcarver.api_core._reporting import _criteria_lines
+    diag = dict(threshold_method="view_from_height", threshold_value=6.0, score_unit="m²", voxels_at_start=100, voxels_kept=50)
+    [row] = [line for line in _criteria_lines([{"name": "Sea view", "mode": "view", "diag": diag}]) if "Sea view" in line]
+    assert "| view_from_height | 6 m |" in row and "m²" not in row
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Keeping every view from")
+def test_the_height_rule_reports_the_height_asked_for_as_its_threshold_value(tmp_path):
+    """The comparison uses the float32 just below the height (below 0 at 0 m); the summary, the result and the run
+    report give the height itself, in metres."""
+    from urbansolarcarver import preprocessing, thresholding
+    from urbansolarcarver.api_core._reporting import generate_run_report
+    scene = plot_scene(tmp_path)
+
+    def config(height):
+        return scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold={**HEIGHT_RULE, "value": height})
+    pre = preprocessing(config(0.0), tmp_path / "run" / "preprocessing")
+    for height in (0.0, 6.0):
+        result = thresholding(pre, config(height), tmp_path / "run" / f"thresholding_{height:g}")
+        summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
+        assert result.threshold_value == summary["threshold_value"] == height
+        report = generate_run_report(result.out_dir, pre.out_dir, result.out_dir).read_text(encoding="utf-8")
+        assert f"- **Threshold value:** {height:g} m\n" in report
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:thresholding. no test point sees")
+def test_under_the_height_rule_regions_no_point_faces_carve_nothing_and_say_only_that(tmp_path):
+    """The facade faces south and the region lies north: no test point sees it on an empty site."""
+    kept, _, issues = _view(tmp_path, view_regions=[NORTH], threshold=HEIGHT_RULE)
+    assert [issue.code for issue in issues if issue.stage == "thresholding"] == ["view_no_open_rays"]
+    assert kept == _occupied(tmp_path)
+
+
+def test_a_share_short_of_all_never_reads_100_percent():
+    from urbansolarcarver.api_core.thresholding import _percent_short_of_all
+    assert _percent_short_of_all(0.805) == "80.5"
+    assert _percent_short_of_all(1.0 - 2e-6) == "99.9998"
+    assert _percent_short_of_all(0.99996) == "99.996"
+
+
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Keeping every view from")
 @pytest.mark.filterwarnings("ignore:thresholding. the test points from")
@@ -619,7 +676,9 @@ def test_the_height_rule_says_in_its_own_words_when_nothing_is_carved(tmp_path):
     scene = plot_scene(tmp_path)
     pre = preprocessing(scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold=HEIGHT_RULE),
                         tmp_path / "run" / "preprocessing")
-    path = Path(pre.out_dir) / "view_heights.npy"        # the file is edited on purpose: no scene gives this case otherwise
+    # The file is edited on purpose. The case needs test points that see a region while no voxel stands on their sight
+    # lines, and none of the test scenes has one; a region no test point faces gives view_no_open_rays instead.
+    path = Path(pre.out_dir) / "view_heights.npy"
     np.save(path, np.minimum(np.load(path), np.float32(5.0)), allow_pickle=False)
     result = thresholding(pre, scene.config(tmp_path / "run", "view", view_regions=[SOUTH],
                                             threshold={**HEIGHT_RULE, "value": 6.0}), tmp_path / "run" / "thresholding")

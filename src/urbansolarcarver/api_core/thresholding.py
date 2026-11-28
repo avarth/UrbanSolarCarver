@@ -167,6 +167,15 @@ _COUNTED_VIEW_TOLERANCE = 1e-6
 _CURVE_POINTS = 64
 
 
+def _percent_short_of_all(share: float) -> str:
+    """*share* (below 1) as a percentage with one decimal, or with as many more as it takes not to read 100."""
+    for decimals in range(1, 9):
+        text = f"{100 * share:.{decimals}f}"
+        if float(text) < 100.0:
+            return text
+    return text
+
+
 def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
     """The view measure the preprocessing run in the view mode wrote; StageChainError when it is missing."""
     stored = pre.manifest.view_measure_path
@@ -292,7 +301,9 @@ def thresholding(
       the highest test point counts no point and carves nothing
       (``view_height_above_points``); counted points that keep less than
       their whole view (a kept volume on their sight lines) give
-      ``view_counted_points_lose_view``.
+      ``view_counted_points_lose_view``.  The ``threshold_value`` reported
+      (summary, result, report) is the height asked for, not the float32
+      just below it that the comparison uses.
     * ``view_kept``: the least carving whose
       test points keep the given share of the view an empty site leaves.
       One trace (:meth:`~urbansolarcarver.view_measure.ViewMeasure.open_curve`)
@@ -302,10 +313,12 @@ def thresholding(
       candidate that reaches the share.  Nothing is carved when the
       maximum volume already keeps it (``nothing_carved``).  When no
       candidate reaches it, the cutoff carves every voxel that holds a
-      value, with the issue ``view_kept_not_reached``; when no test point
-      sees a region on an empty site, nothing is carved and
-      ``view_no_open_rays`` is reported.  The slope limit only removes
-      more, so the view kept on the final mask can be above the share.
+      value, with the issue ``view_kept_not_reached``.  The slope limit only
+      removes more, so the view kept on the final mask can be above the
+      share.
+
+    Under either view rule, when no test point sees a region on an empty
+    site, ``view_no_open_rays`` is reported in place of ``nothing_carved``.
 
     In the view mode the diagnostics hold ``view`` for every method: the
     view kept now and at the start, per region and per height band
@@ -658,6 +671,14 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             volume_kept_at = volume_kept_per_candidate(field, occ, candidates)
         else:
             open_start = view_measure.open_weight(occ, device=options.device, progress=half_of_progress(0))
+    # Under either view rule, no test point that sees a region on an empty site leaves no view to keep.
+    no_open_rays = curve_rule and not no_decision and open_empty_total <= 0.0
+    if no_open_rays:
+        report_issue(
+            "view_no_open_rays",
+            "thresholding: no test point sees any view region on an empty site, so there is no view to keep. "
+            "Nothing is carved. A test surface facing up sees no region below the horizon.",
+        )
     chosen_index = None         # the candidate whose cutoff is taken
     if no_decision:
         thr_val = 0.0
@@ -673,12 +694,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         reaching = (np.nonzero(view_kept_at >= target - _VIEW_KEPT_TOLERANCE)[0] if candidates.size
                     else np.zeros(0, dtype=np.int64))
         thr_val = carve_nothing
-        if open_empty_total <= 0.0:
-            report_issue(
-                "view_no_open_rays",
-                "thresholding: no test point sees any view region on an empty site, so there is no view to keep. "
-                "Nothing is carved. A test surface facing up sees no region below the horizon.",
-            )
+        if no_open_rays:
+            pass        # reported above: the cutoff carves nothing
         elif kept_without_carving >= target - _VIEW_KEPT_TOLERANCE:
             chosen_index = len(candidates) - 1 if candidates.size else None
         elif reaching.size:
@@ -727,7 +744,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         )
     masks = mask_at(thr_val)
     mask = masks.by_cutoff
-    if no_decision or above_points:
+    if no_decision or above_points or no_open_rays:
         pass    # already reported
     elif (mask & decide).sum() == decide.sum():
         if spec.method == "view_kept":
@@ -770,8 +787,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         if counted_kept is not None and counted_kept < 1.0 - _COUNTED_VIEW_TOLERANCE:
             report_issue(
                 "view_counted_points_lose_view",
-                f"thresholding: the test points from {float(spec.value):g} m up keep {100 * counted_kept:.1f}% of "
-                f"their view, not all of it. The kept volume holds voxels on their sight lines, and these are "
+                f"thresholding: the test points from {float(spec.value):g} m up keep {_percent_short_of_all(counted_kept)}% "
+                f"of their view, not all of it. The kept volume holds voxels on their sight lines, and these are "
                 f"never carved.",
             )
 
@@ -785,9 +802,12 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     kept = int(mask.sum())
     removed = occupied - kept
     threshold_method = spec.method
+    # Under view_from_height the value reported is the height asked for, in metres; the float32 just below it is the
+    # cutoff of the comparison only.
+    reported_value = float(spec.value) if height_rule else float(thr_val)
     summary = {
         "threshold_method": threshold_method,
-        "threshold_value": float(thr_val),
+        "threshold_value": reported_value,
         "voxels_grid": int(np.prod(grid_shape)),
         "voxels_occupied": occupied,
         "voxels_kept": kept,
@@ -860,7 +880,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         summary, diag_dir,
         ThresholdingPlotInputs(
             # Under view_from_height the line marks a height, so the histogram is of the heights it cut.
-            occupied_scores=cut_values[occ] if height_rule else nn, threshold_value=float(thr_val),
+            occupied_scores=cut_values[occ] if height_rule else nn, threshold_value=reported_value,
             method=threshold_method, score_unit="m" if height_rule else score_unit),
         options.diagnostic_plots and not nothing_left,
     )
@@ -888,7 +908,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         upstream_run_id=pre_manifest.run_id,
         upstream_manifest=pre_manifest_path,
         threshold_method=threshold_method,
-        threshold_value=float(thr_val),
+        threshold_value=reported_value,
         voxels_kept=kept,
         voxels_removed=removed,
         retention_pct=round(100.0 * kept / max(occupied, 1), 2),
