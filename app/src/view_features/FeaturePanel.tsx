@@ -1,10 +1,11 @@
 // The panel of the active view feature: its name, colour and ground rule (saved when a field is left), how many squares it has and
 // where, the criteria that keep it in view, and Delete. A feature that criteria pick is deleted only after a confirmation that names
 // them. Each field's accessible name holds the feature's name, so a screen reader says which feature a field belongs to.
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
 import { DialogButtons, DialogFrame } from "../common/dialogs";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
+import { useLatest } from "../hooks/use_latest";
 import { listedWithAnd, messages } from "../messages";
 import { extentOf, type Square } from "../viewer/view_squares";
 import "./view_features.css";
@@ -119,12 +120,25 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete }
   );
 }
 
-/** The colour picker: what is picked shows at once and is saved when the picker is left. */
+/**
+ * The colour picker: what is picked shows at once and is saved when the picker reports its final value (the browser's own change
+ * event, which React's onChange is not: that one fires on every move) or when the field is left; a colour that did not change is not saved.
+ */
 function ColourField({ name, value, onCommit }: { name: string; value: string; onCommit: (colour: string) => void }) {
   const [draft, setDraft] = useState(value);
   useChangedDuringRender(value, () => setDraft(value));
+  const field = useRef<HTMLInputElement>(null);
+  const latest = useLatest({ value, onCommit });
+  useEffect(() => {
+    const input = field.current!;
+    const picked = () => {
+      if (input.value !== latest.current.value) latest.current.onCommit(input.value);
+    };
+    input.addEventListener("change", picked);
+    return () => input.removeEventListener("change", picked);
+  }, [latest]);
   return (
-    <input type="color" className="feature-colour-field" value={draft} aria-label={messages.viewFeatureFieldLabel(messages.viewFeatureColour, name)}
+    <input ref={field} type="color" className="feature-colour-field" value={draft} aria-label={messages.viewFeatureFieldLabel(messages.viewFeatureColour, name)}
            onChange={(event) => setDraft(event.target.value)} onBlur={() => { if (draft !== value) onCommit(draft); }} />
   );
 }

@@ -9,12 +9,14 @@ interface FeatureListProps {
   activeId: number | null;
   onSelect: (id: number) => void;
   onAdd: () => void;
+  /** The list has not been read: nothing can be added. */
+  disabled: boolean;
 }
 
-export function FeatureList({ features, activeId, onSelect, onAdd }: FeatureListProps) {
+export function FeatureList({ features, activeId, onSelect, onAdd, disabled }: FeatureListProps) {
   return (
     <div className="feature-list">
-      {features.length === 0 ? <p className="feature-list-empty">{messages.noViewFeatures}</p> : (
+      {features.length === 0 ? (disabled ? null : <p className="feature-list-empty">{messages.noViewFeatures}</p>) : (
         <ul aria-label={messages.viewFeatureListLabel}>
           {features.map((feature) => {
             const squares = feature.squares?.length ?? 0;
@@ -31,7 +33,7 @@ export function FeatureList({ features, activeId, onSelect, onAdd }: FeatureList
           })}
         </ul>
       )}
-      <button type="button" className="secondary-button feature-add" data-add-feature onClick={onAdd}>{messages.addViewFeature}</button>
+      <button type="button" className="secondary-button feature-add" data-add-feature disabled={disabled} onClick={onAdd}>{messages.addViewFeature}</button>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply } from "../api_client/client";
 import { byRole, click, holdReply, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
@@ -254,4 +254,65 @@ test("a change shows at once, before the service has answered, and two adds in a
   await settle();
   expect(service.saved.map((body) => body.features.map((feature) => feature.id))).toEqual([[1, 2], [1, 2, 3]]);
   expect(rowNames(container)).toEqual(["Sea", "Feature 1", "Feature 2"]);
+});
+
+test("a colour is saved when the picker reports its final value, and not again when the field is then left", async () => {
+  const container = await open([sea, hills], 1);
+  const colour = field(container, "Colour", "Sea");
+  type(colour, "#445566");
+  expect(service.saved).toHaveLength(0);
+  act(() => { colour.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+  expect(service.saved.map((body) => body.features[0].colour)).toEqual(["#445566"]);
+  act(() => colour.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await settle();
+  expect(service.saved).toHaveLength(1);
+  act(() => { colour.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(service.saved).toHaveLength(1);
+});
+
+test("while the features are not read, Add feature, Fill and Clear wait and nothing is sent; after a failed read, Try again reads them", async () => {
+  let failing = true;
+  const answer = service.answer;
+  vi.stubGlobal("fetch", vi.fn(async (address: string, init?: RequestInit) => {
+    if (failing && init?.method !== "PUT") throw new TypeError("network down");
+    return answer(address, init);
+  }));
+  rendered = renderForTest(<Host />);
+  await settle();
+  const container = rendered.container;
+  expect(container.querySelector("[role=alert]")!.textContent).toBe("The view features could not be loaded.");
+  for (const label of ["Add feature", "Fill", "Clear"]) expect(byRole<HTMLButtonElement>(container, "button", label).disabled).toBe(true);
+  click(byRole(container, "button", "Add feature"));
+  click(byRole(container, "button", "Fill"));
+  await settle();
+  expect(service.saved).toHaveLength(0);
+  failing = false;
+  service.features = [sea];
+  click(byRole(container, "button", "Try again"));
+  await settle();
+  expect(rowNames(container)).toEqual(["Sea"]);
+  expect(container.querySelector("[role=alert]")).toBeNull();
+  expect(container.textContent).not.toContain("Try again");
+  expect(byRole<HTMLButtonElement>(container, "button", "Add feature").disabled).toBe(false);
+});
+
+test("a change made before the first answer is not sent, so it cannot replace the stored features", async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  service = new FakeFeatures([sea, hills]);
+  const answer = service.answer;
+  vi.stubGlobal("fetch", vi.fn(async (address: string, init?: RequestInit) => {
+    if (init?.method !== "PUT") await gate;
+    return answer(address, init);
+  }));
+  rendered = renderForTest(<Host />);
+  const container = rendered.container;
+  expect(byRole<HTMLButtonElement>(container, "button", "Add feature").disabled).toBe(true);
+  click(byRole(container, "button", "Add feature"));
+  release();
+  await settle();
+  expect(service.saved).toHaveLength(0);
+  expect(service.features).toEqual([sea, hills]);
+  expect(rowNames(container)).toEqual(["Sea", "Hills"]);
 });

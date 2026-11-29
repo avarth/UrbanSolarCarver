@@ -1404,8 +1404,8 @@ export const messages = {
   viewFeatureColour: "Colour",
   viewFeatureStartsAt: "Starts at (m)",
   viewFeatureLevel: "Level (m)",
-  viewFeatureStartsAtHelp: "How far from the model the ground starts, in metres: nearer sight lines are not counted for this feature (config key starts_at_m).",
-  viewFeatureLevelHelp: "The height of the ground of this feature, in metres, kept while Starts at is empty (config key level_m).",
+  viewFeatureStartsAtHelp: "How far from the model the ground starts, in metres: nearer sight lines are not counted for this feature.\nConfig name: starts_at_m, default none",
+  viewFeatureLevelHelp: "The height of the ground of this feature, in metres, kept while Starts at is empty.\nConfig name: level_m, default none",
   viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,
   viewFeatureNameTaken: "Another feature has this name",
   viewFeatureNameEmpty: "A feature needs a name",
@@ -1432,4 +1432,5 @@ export const messages = {
   byNumbersFillTitle: "Give the squares of this rectangle to the active feature",
   byNumbersClearTitle: "Take the squares of this rectangle from whichever feature has them",
   viewFeaturesNotLoaded: "The view features could not be loaded.",
+  viewFeaturesTryAgain: "Try again",
 };

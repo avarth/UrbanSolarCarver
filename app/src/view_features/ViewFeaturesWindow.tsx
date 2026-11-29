@@ -57,8 +57,11 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, o
     <FloatingWindow title={messages.viewFeaturesTitle} onClose={onClose} storageKey={STORAGE_KEY} initial={INITIAL_SIZE}>
       <div ref={body} className="view-features">
         <div className="view-features-side">
-          <FeatureList features={list} activeId={active?.id ?? null} onSelect={onActivate} onAdd={add} />
+          <FeatureList features={list} activeId={active?.id ?? null} onSelect={onActivate} onAdd={add} disabled={!features.loaded} />
           {features.problem !== null && <p className="setting-error" role="alert">{features.problem}</p>}
+          {!features.loaded && features.problem !== null && (
+            <button type="button" className="secondary-button" onClick={features.reload}>{messages.viewFeaturesTryAgain}</button>
+          )}
           {active !== null && (
             <FeaturePanel key={active.id} feature={active} otherNames={list.filter((feature) => feature.id !== active.id).map((feature) => feature.name)}
                           usedBy={criteria.filter((criterion) => (criterion.view_feature_ids ?? []).includes(active.id)).map((criterion) => criterion.name)}
@@ -68,7 +71,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, o
         </div>
         <div className="view-features-main">
           <div className="view-features-viewport" aria-hidden="true" />
-          <ByNumbers featureName={active?.name ?? null}
+          <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded}
                      onFill={(squares) => active !== null && replace(withSquares(list, active.id, squares))}
                      onClear={(squares) => replace(withoutSquares(list, squares))} />
         </div>

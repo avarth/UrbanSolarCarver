@@ -10,6 +10,8 @@ interface ByNumbersProps {
   featureName: string | null;
   onFill: (squares: Square[]) => void;
   onClear: (squares: Square[]) => void;
+  /** The features have not been read: Fill and Clear wait. */
+  disabled: boolean;
 }
 
 const FIELDS = [
@@ -21,7 +23,7 @@ const FIELDS = [
 
 type Key = (typeof FIELDS)[number]["key"];
 
-export function ByNumbers({ featureName, onFill, onClear }: ByNumbersProps) {
+export function ByNumbers({ featureName, onFill, onClear, disabled }: ByNumbersProps) {
   const [texts, setTexts] = useState<Record<Key, string>>({ from: "0", to: "10", bottom: "0", top: "10" });
   const numbers = FIELDS.map(({ key }) => (texts[key].trim() === "" ? NaN : Number(texts[key].replace(",", "."))));
   const valid = numbers.every(Number.isFinite);
@@ -40,9 +42,9 @@ export function ByNumbers({ featureName, onFill, onClear }: ByNumbersProps) {
         ))}
       </div>
       <div className="by-numbers-buttons">
-        <button type="button" className="secondary-button" disabled={!valid || featureName === null} title={messages.byNumbersFillTitle}
+        <button type="button" className="secondary-button" disabled={disabled || !valid || featureName === null} title={messages.byNumbersFillTitle}
                 onClick={() => onFill(squares())}>{messages.byNumbersFill}</button>
-        <button type="button" className="secondary-button" disabled={!valid} title={messages.byNumbersClearTitle}
+        <button type="button" className="secondary-button" disabled={disabled || !valid} title={messages.byNumbersClearTitle}
                 onClick={() => onClear(squares())}>{messages.byNumbersClear}</button>
       </div>
     </section>
