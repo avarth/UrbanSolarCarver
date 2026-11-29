@@ -41,15 +41,23 @@ test("the skyline's scene draws the meshes of the surroundings in one channel an
   expect(new THREE.Vector3().setFromMatrixPosition(drawn[0].matrixWorld).x).toBe(10);      // where the layer stands
 });
 
-test("the eye is inside a building when the context closes it in within 30 m on all six sides, not in the open or beside one", () => {
-  const building = (size: number, at: Point3) => {
+test("the eye is inside a building under a roof with walls on all four sides, however far, not in a street, under a roof open on one side or in the open", () => {
+  const context = (...boxes: [Point3, Point3][]) => {
     const group = new THREE.Group();
     group.name = "context";
-    group.add(new THREE.Mesh(new THREE.BoxGeometry(size, size, size).translate(...at), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })));
+    for (const [min, max] of boxes) {
+      const geometry = new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]).translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+      group.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })));
+    }
     return group;
   };
-  expect(eyeIsEnclosed(building(20, [0, 0, 0]), [0, 0, 0])).toBe(true);
-  expect(eyeIsEnclosed(building(80, [0, 0, 0]), [0, 0, 0])).toBe(false);          // its walls are 40 m away
-  expect(eyeIsEnclosed(building(20, [30, 0, 0]), [0, 0, 0])).toBe(false);         // beside it: one side only
-  expect(eyeIsEnclosed(null, [0, 0, 0])).toBe(false);
+  const eye: Point3 = [0, 0, 10];
+  expect(eyeIsEnclosed(context([[-50, -50, 0], [50, 50, 40]]), eye)).toBe(true);                     // a building 100 by 100 by 40 m round the eye
+  expect(eyeIsEnclosed(context([[-40, -500, 0], [-10, 500, 30]], [[10, -500, 0], [40, 500, 30]]), eye)).toBe(false);     // a street, sky above
+  const roof: [Point3, Point3] = [[-20, -20, 20], [20, 20, 21]];
+  const walls: [Point3, Point3][] = [[[-21, -20, 0], [-20, 20, 20]], [[20, -20, 0], [21, 20, 20]], [[-20, 20, 0], [20, 21, 20]]];
+  expect(eyeIsEnclosed(context(roof, ...walls), eye)).toBe(false);                                     // open to the south
+  expect(eyeIsEnclosed(context(roof, ...walls, [[-20, -21, 0], [20, -20, 20]]), eye)).toBe(true);      // and closed: no floor needed
+  expect(eyeIsEnclosed(context([[100, 100, 0], [120, 120, 30]]), eye)).toBe(false);                  // in the open
+  expect(eyeIsEnclosed(null, eye)).toBe(false);
 });
