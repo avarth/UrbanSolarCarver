@@ -273,7 +273,7 @@ export function analysedSkyDomeMode(scorePointsMode: string | null, formMode: st
 }
 
 /** Whether the browser gives a canvas a WebGL context; the test context is freed again at once. */
-function browserHasWebGl(): boolean {
+export function browserHasWebGl(): boolean {
   const context = document.createElement("canvas").getContext(WEBGL_CONTEXT) as WebGL2RenderingContext | null;
   context?.getExtension?.("WEBGL_lose_context")?.loseContext();
   return context !== null;

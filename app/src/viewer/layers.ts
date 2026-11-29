@@ -18,6 +18,7 @@ import { pointOnHemisphere, skyPatchOutline, skyPatchShares, type Hemisphere } f
 import type { SunPathObjects } from "./sun_path";
 import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
+import { lookupDirection } from "./skyline";
 import { pointOnBand, type ViewBand } from "./view_band";
 import { GRID, squareRanges, type Square } from "./view_squares";
 
@@ -60,6 +61,8 @@ const BAND_FRAME_OPACITY = 0.4;            // the foot and the top of the wall: 
 const BAND_SECTOR_COLUMNS = 5;             // lines and letters are built in pieces of 10 degrees of bearing, shown or hidden by the camera
 const BAND_HORIZON_OPACITY = 0.6;
 const BAND_LETTER_PIXELS = 16;
+const SKYLINE_CONTEXT_OPACITY = 0.5;       // the grey skyline under the squares (0.35, active 0.7): the squares stay readable over it
+const SKYLINE_OUTLINE_OPACITY = 0.8;
 const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
 const COMPASS_BEARINGS = [0, 90, 180, 270];
 
@@ -958,6 +961,11 @@ export interface ViewBandOptions {
   activeId?: number;
   /** A share (0 to 1) of what is still seen for a square, keyed "column,row": the square is shaded between grey and its feature's colour; null: grey. */
   shades?: Map<string, number | null>;
+  /**
+   * What the eye sees, as a cube map (skyline.ts): drawn on the far half of the wall under the squares, the context and the terrain in
+   * grey and the maximum volume's edges in ink. The layer reads it and does not dispose it.
+   */
+  skyline?: THREE.CubeTexture;
 }
 
 function bandMutedColour(theme: ViewportTheme): string {
@@ -968,9 +976,10 @@ function bandMutedColour(theme: ViewportTheme): string {
  * The squares of *features* on the wall of *band*, one quad per square (a square spans 2 degrees of the circle, so a flat quad follows
  * the wall), each feature one mesh. The material draws the faces turned away from the camera, which for outward-facing quads are those
  * of the half of the wall away from the camera. Lines and letters cannot be culled that way: they are built in pieces by bearing and
- * the layer's followCamera hook shows the pieces of the far half. Drawn with the ordinary depth test.
+ * the layer's followCamera hook shows the pieces of the far half. Drawn with the ordinary depth test. With a skyline (the window of the
+ * features) the whole wall shows it under the squares, also on its far half only.
  */
-export function viewBandLayer(features: BandFeature[], band: ViewBand, northDeg: number, options: ViewBandOptions): THREE.Object3D {
+export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, northDeg: number, options: ViewBandOptions): THREE.Object3D {
   const layer = new THREE.Group();
   const painted: { colours: THREE.Float32BufferAttribute; squares: Square[]; colour: THREE.Color }[] = [];
   for (const feature of features) {
@@ -1008,6 +1017,11 @@ export function viewBandLayer(features: BandFeature[], band: ViewBand, northDeg:
   };
   paint("light");
   const themed: ((theme: ViewportTheme) => void)[] = [paint];
+  if (options.skyline) {
+    const wall = skylineWall(band, northDeg, options.skyline);
+    layer.add(wall.mesh);
+    themed.push(wall.applyTheme);
+  }
   if (options.frame || options.grid) {
     const marks = addBandMarks(layer, band, northDeg, options);
     themed.push(marks.applyTheme);
@@ -1015,6 +1029,70 @@ export function viewBandLayer(features: BandFeature[], band: ViewBand, northDeg:
   }
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
   return layer;
+}
+
+const SKYLINE_VERTEX_SHADER = `
+attribute vec3 skyDirection;
+varying vec3 vSkyDirection;
+void main() {
+  vSkyDirection = skyDirection;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+// The cube map's red channel is the context or the terrain, its green the edges of the maximum volume (skyline.ts)
+const SKYLINE_FRAGMENT_SHADER = `
+uniform samplerCube skyline;
+uniform vec3 contextColour;
+uniform vec3 outlineColour;
+uniform float contextOpacity;
+uniform float outlineOpacity;
+varying vec3 vSkyDirection;
+void main() {
+  vec4 seen = textureCube(skyline, normalize(vSkyDirection));
+  gl_FragColor = vec4(mix(contextColour, outlineColour, seen.g), max(seen.r * contextOpacity, seen.g * outlineOpacity));
+  #include <colorspace_fragment>
+}`;
+
+/**
+ * The whole wall of *band*, each corner of the grid carrying the direction it stands for (its bearing and altitude, turned by North) and
+ * the material reading *skyline* in that direction: the wall is a chart, so the way from the eye to a place on it is not its direction.
+ * Like the squares it shows the faces turned away from the camera, and it is drawn before them.
+ */
+function skylineWall(band: ViewBand, northDeg: number, skyline: THREE.CubeTexture) {
+  const positions: number[] = [], directions: number[] = [], indices: number[] = [];
+  const perColumn = GRID.rows + 1;
+  for (let column = 0; column <= GRID.columns; column++) {
+    for (let row = 0; row <= GRID.rows; row++) {
+      const bearing = column * GRID.squareDeg, altitude = GRID.bottomDeg + row * GRID.squareDeg;
+      positions.push(...pointOnBand(band, bearing, altitude, northDeg));
+      directions.push(...lookupDirection(bearing, altitude, northDeg));
+    }
+  }
+  for (let column = 0; column < GRID.columns; column++) {
+    for (let row = 0; row < GRID.rows; row++) {
+      const a = column * perColumn + row, b = a + perColumn, c = b + 1, d = a + 1;
+      indices.push(a, d, c, a, c, b);         // facing out, as the squares
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("skyDirection", new THREE.Float32BufferAttribute(directions, 3));
+  geometry.setIndex(indices);
+  const uniforms = {
+    skyline: { value: skyline }, contextColour: { value: new THREE.Color() }, outlineColour: { value: new THREE.Color() },
+    contextOpacity: { value: SKYLINE_CONTEXT_OPACITY }, outlineOpacity: { value: SKYLINE_OUTLINE_OPACITY },
+  };
+  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: SKYLINE_VERTEX_SHADER, fragmentShader: SKYLINE_FRAGMENT_SHADER, side: THREE.BackSide,
+                                              transparent: true, depthWrite: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "band_skyline";
+  mesh.renderOrder = -1;
+  const applyTheme = (theme: ViewportTheme) => {
+    uniforms.contextColour.value.set(bandMutedColour(theme));
+    uniforms.outlineColour.value.set(inkColour(theme));
+  };
+  applyTheme("light");
+  return { mesh, applyTheme };
 }
 
 /**

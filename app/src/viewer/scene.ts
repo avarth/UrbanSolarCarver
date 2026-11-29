@@ -16,6 +16,7 @@ import type { Point3 } from "./local_origin";
 import { LAYER_NAMES, SURROUNDING_LAYERS, applyLayerAppearance, dimmedAppearance, disposeLayer, type LayerName } from "./layers";
 import type { Hemisphere } from "./sky_dome";
 import { layerHooks } from "./layer_hooks";
+import { skylineCubeMap } from "./skyline";
 import { isSolidMesh, SunShading } from "./sun_shading";
 import { fitTextSpritesToView } from "./text_sprite";
 
@@ -64,6 +65,8 @@ const EMPTY_SCENE_HEMISPHERE: Hemisphere = { centre: [0, 0, 0], radius: EMPTY_SC
 // The layers whose meshes cast and catch the sun's shadows, and those that make up the site the shadow camera covers.
 const SHADOW_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "context", "terrain", "envelope", "building_massing", "inspect_surfaces"];
 const SITE_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "envelope", "building_massing", "inspect_surfaces"];
+// What the grey skyline of the window of the view features shows: the surroundings, and the maximum volume as an outline.
+const SKYLINE_LAYERS: readonly LayerName[] = [...SURROUNDING_LAYERS, "max_volume"];
 
 const toDegrees = (radians: number) => (radians / Math.PI) * 180;
 const normalisedDegrees = (angle: number) => ((angle % 360) + 360) % 360;
@@ -462,6 +465,15 @@ export class ViewerScene {
     raycaster.setFromCamera(new THREE.Vector2((x / width) * 2 - 1, -(y / height) * 2 + 1), this.camera);
     const hit = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -levelZ), new THREE.Vector3());
     return hit ? [hit.x, hit.y, levelZ] : null;
+  }
+
+  /**
+   * What *eye* (local coordinates) sees of the context, the terrain and the maximum volume's edges, as a cube map of *faceSize* pixels a
+   * face (skyline.ts), whether those layers are shown or not. The caller owns it and disposes it.
+   */
+  renderSkyline(eye: Point3, faceSize?: number): THREE.CubeTexture {
+    const objects = SKYLINE_LAYERS.flatMap((name) => this.slots.get(name)!.object ?? []);
+    return skylineCubeMap(this.renderer, objects, eye, faceSize);
   }
 
   describe(): string {

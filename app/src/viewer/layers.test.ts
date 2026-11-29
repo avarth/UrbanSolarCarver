@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import {
-  applyLayerAppearance, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, maxVolumeLayer,
+  applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
   storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
   skippedSurfacesLayer, viewBandLayer, type BandFeature,
@@ -615,4 +615,47 @@ test("the frame, the grid and the letters show on the half of the wall away from
   expect(fromNorth.south.every(Boolean)).toBe(true);
   expect(lettersOf(layer).map((letter) => letter.visible)).toEqual([false, true, true, true]);
   getContext.mockRestore();
+});
+
+const skylineWallOf = (layer: THREE.Object3D) => layer.children.find((child): child is THREE.Mesh => child instanceof THREE.Mesh && child.name === "band_skyline");
+
+test("the main view's band has no skyline; the window's reads the cube map by the direction each place of the wall stands for, under the squares", () => {
+  setBandColourTokens();
+  expect(skylineWallOf(viewBandLayer([SEA], BAND, 0, { frame: false, grid: false }))).toBeUndefined();
+  const skyline = new THREE.CubeTexture();
+  const north = 30;
+  const layer = viewBandLayer([SEA], BAND, north, { frame: false, grid: false, skyline });
+  const wall = skylineWallOf(layer)!;
+  const material = wall.material as THREE.ShaderMaterial;
+  expect(material.uniforms.skyline.value).toBe(skyline);
+  expect(material.side).toBe(THREE.BackSide);                 // the far half only, as the squares
+  expect(wall.renderOrder).toBeLessThan(featureMeshes(layer).find((mesh) => mesh !== wall)!.renderOrder);       // drawn before the squares
+  const positions = wall.geometry.getAttribute("position"), directions = wall.geometry.getAttribute("skyDirection");
+  for (let vertex = 0; vertex < positions.count; vertex += 97) {
+    // The wall is a chart: a place's direction is its bearing and its altitude, not the way from the eye to it
+    const place = new THREE.Vector3().fromBufferAttribute(positions, vertex);
+    const bearing = (((Math.atan2(place.x, place.y) * 180) / Math.PI - north) % 360 + 360) % 360;
+    const altitude = (place.z / 100) * (180 / Math.PI) - 30;
+    const direction = new THREE.Vector3().fromBufferAttribute(directions, vertex);
+    expect(direction.z).toBeCloseTo(Math.sin((altitude * Math.PI) / 180), 5);
+    const turn = (Math.atan2(direction.x, direction.y) * 180) / Math.PI - north - bearing;
+    expect(Math.abs(Math.atan2(Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)))).toBeLessThan(1e-4);
+  }
+  const bottom = new THREE.Vector3().fromBufferAttribute(directions, 0);
+  expect(bottom.z).toBeCloseTo(-0.5, 5);                      // the foot of the wall is 30 degrees down, though it stands on the ground
+});
+
+test("the skyline's grey and outline follow the theme, and replacing the band leaves the cube map to its owner", () => {
+  setBandColourTokens();
+  const skyline = new THREE.CubeTexture();
+  const disposed = vi.fn();
+  skyline.addEventListener("dispose", disposed);
+  const layer = viewBandLayer([], BAND, 0, { frame: false, grid: false, skyline });
+  const uniforms = (skylineWallOf(layer)!.material as THREE.ShaderMaterial).uniforms;
+  expect((uniforms.contextColour.value as THREE.Color).getHexString()).toBe(new THREE.Color(GREY).getHexString());
+  layerHooks(layer).applyTheme!("dark");
+  expect((uniforms.contextColour.value as THREE.Color).getHexString()).toBe(new THREE.Color("#7d878c").getHexString());
+  expect((uniforms.outlineColour.value as THREE.Color).getHexString()).toBe(new THREE.Color("#e6ecee").getHexString());
+  disposeLayer(layer);
+  expect(disposed).not.toHaveBeenCalled();
 });

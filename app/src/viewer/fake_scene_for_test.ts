@@ -3,6 +3,7 @@
 //   vi.mock("./scene", async (importOriginal) => ({
 //     ...(await importOriginal<typeof import("./scene")>()), ViewerScene: (await import("./fake_scene_for_test")).FakeViewerScene }));
 import type * as THREE from "three";
+import { CubeTexture } from "three";
 import { vi } from "vitest";
 import type { Point3 } from "./local_origin";
 import type { CameraState, GroundAid, LayerName, PointerRay, ViewClick, ViewerScene, ViewportTheme } from "./scene";
@@ -25,8 +26,15 @@ export function pretendTheBrowserHasNoWebGl(): void {
 
 /** Every public method of ViewerScene, with its signature: a method the scene gains or changes must be faked too. */
 export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
-  /** The scene of the ViewerPane on screen; null once it is disposed (the pane unmounted), so a later test cannot read it. */
-  static latest: FakeViewerScene | null = null;
+  // The scenes not disposed yet, in the order they were made
+  private static readonly live: FakeViewerScene[] = [];
+  /**
+   * The scene of the ViewerPane on screen: the first made of those not disposed, since the window of the view features makes its own
+   * later; null once every scene is disposed (the pane unmounted), so a later test cannot read it.
+   */
+  static get latest(): FakeViewerScene | null {
+    return FakeViewerScene.live[0] ?? null;
+  }
   /** When set, the next scene throws it from its constructor (a fault of the scene, not a missing WebGL). */
   static constructorError: Error | null = null;
   readonly layers = new Map<LayerName, THREE.Object3D | null>();
@@ -42,7 +50,7 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     const error = FakeViewerScene.constructorError;
     FakeViewerScene.constructorError = null;
     if (error !== null) throw error;
-    FakeViewerScene.latest = this;
+    FakeViewerScene.live.push(this);
   }
 
   setLayer(name: LayerName, object: THREE.Object3D | null): void {
@@ -195,6 +203,14 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     this.pointerText = text;
   }
 
+  /** Each skyline asked for, in order: the eye and the cube map given (an empty one, which a test can watch being disposed). */
+  readonly skylines: { eye: Point3; texture: THREE.CubeTexture }[] = [];
+  renderSkyline(eye: Point3, _faceSize?: number): THREE.CubeTexture {
+    const texture = new CubeTexture();
+    this.skylines.push({ eye, texture });
+    return texture;
+  }
+
   /** The layers with an object, as the scene's accessible name would list them. */
   describe(): string {
     return this.layersWithObjects().join(", ");
@@ -206,6 +222,7 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
 
   dispose(): void {
     this.disposed = true;
-    if (FakeViewerScene.latest === this) FakeViewerScene.latest = null;
+    const at = FakeViewerScene.live.indexOf(this);
+    if (at >= 0) FakeViewerScene.live.splice(at, 1);
   }
 }

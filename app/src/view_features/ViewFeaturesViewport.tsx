@@ -1,0 +1,177 @@
+// The 3D view of the window "View features": a second ViewerScene, made when the window opens and disposed when it closes. It shows the
+// maximum volume, the test surfaces of every criterion (the features belong to the project), the context and the terrain drawn faint, and
+// the band with its grid and the features' squares. On the band's far half, under the squares, a grey picture of what the eye in the middle
+// of the maximum volume sees (viewer/skyline.ts), drawn again only when the eye or the geometry changes. A compass as in the main view, and
+// the eye height (saved with the features when its field is left). Without a maximum volume, or without WebGL, a plain line.
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type * as THREE from "three";
+import { useChangedDuringRender } from "../hooks/use_changed_during_render";
+import { useKeyedValue } from "../hooks/use_keyed_value";
+import { messages } from "../messages";
+import { useAppTheme } from "../theme/app_theme";
+import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, type BandFeature } from "../viewer/layers";
+import type { Bounds3 } from "../viewer/local_origin";
+import { ViewerScene } from "../viewer/scene";
+import { eyeOf } from "../viewer/skyline";
+import type { Hemisphere } from "../viewer/sky_dome";
+import { viewBandOf } from "../viewer/view_band";
+import { Compass } from "../viewer_overlays/Compass";
+import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
+import { browserHasWebGl } from "../viewer_overlays/ViewerPane";
+import "./view_features.css";
+
+/** The geometry the workspace holds, in local coordinates; each layer of the window draws its own copy. */
+export interface ViewportGeometry {
+  maxVolume: THREE.BufferGeometry | null;
+  /** The test surfaces of every criterion, joined. */
+  testSurfaces: THREE.BufferGeometry | null;
+  context: THREE.BufferGeometry | null;
+  terrain: THREE.BufferGeometry | null;
+}
+
+interface ViewFeaturesViewportProps {
+  geometry: ViewportGeometry;
+  /** North, degrees. */
+  north: number;
+  /** The scene's hemisphere, as the main view's: the band's radius follows it. */
+  hemisphere: Hemisphere | null;
+  features: readonly BandFeature[];
+  activeId: number | null;
+  /** Metres above the base of the maximum volume; null: half its height. */
+  eyeHeightM: number | null;
+  /** A height typed in the field, once it is left; null when it is emptied (back to half the height). */
+  onEyeHeight: (metres: number | null) => void;
+}
+
+const ALL_TEST_SURFACES = "all";
+const BAND_FIRST = 10;
+
+function boundsOfGeometry(geometry: THREE.BufferGeometry | null): Bounds3 | null {
+  if (geometry === null) return null;
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox!;
+  return box.isEmpty() ? null : [box.min.toArray(), box.max.toArray()];
+}
+
+export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
+  const bounds = useMemo(() => boundsOfGeometry(props.geometry.maxVolume), [props.geometry.maxVolume]);
+  if (bounds === null) return <p className="view-features-view-line" role="status">{messages.viewFeaturesNeedMaxVolume}</p>;
+  return <BandView {...props} bounds={bounds} />;
+}
+
+function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, onEyeHeight, bounds }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
+  const container = useRef<HTMLDivElement>(null);
+  const [hasWebGl] = useState(browserHasWebGl);
+  const [scene, setScene] = useState<ViewerScene | null>(null);
+  const [yawDegrees, setYawDegrees] = useState(0);
+  const theme = useAppTheme();
+
+  useEffect(() => {
+    if (!hasWebGl) return;
+    let viewer: ViewerScene;
+    try {
+      viewer = new ViewerScene(container.current!);
+    } catch (error) {
+      console.error(error);       // a fault of the scene, not a missing WebGL: the list and By numbers go on working
+      return;
+    }
+    const stopListening = viewer.onCameraChange((camera) => setYawDegrees(camera.yawDegrees));
+    setScene(viewer);
+    return () => {
+      stopListening();
+      viewer.dispose();           // frees its WebGL context
+      setScene(null);
+    };
+  }, [hasWebGl]);
+  useEffect(() => scene?.setViewportTheme(theme), [scene, theme]);
+  useEffect(() => scene?.setNorth(north), [scene, north]);
+  useEffect(() => scene?.setSceneHemisphere(hemisphere), [scene, hemisphere]);
+
+  // Each layer draws a copy of the geometry: the scene disposes a layer's objects when it is replaced.
+  const { maxVolume, testSurfaces, context, terrain } = geometry;
+  const maxVolumeObject = useMemo(() => scene && maxVolume && maxVolumeLayer(maxVolume.clone(), "solid"), [scene, maxVolume]);
+  const testSurfacesObject = useMemo(() => scene && testSurfaces && testSurfacesLayer([{ name: ALL_TEST_SURFACES, colour: null, geometry: testSurfaces.clone() }]),
+                                     [scene, testSurfaces]);
+  const contextObject = useMemo(() => scene && context && contextLayer(context.clone()), [scene, context]);
+  const terrainObject = useMemo(() => scene && terrain && terrainLayer(terrain.clone()), [scene, terrain]);
+  useSceneLayers(scene, [
+    { name: "max_volume", object: maxVolumeObject, visible: true, dimmed: false },
+    { name: "test_surfaces", object: testSurfacesObject, visible: true, dimmed: false },
+    { name: "context", object: contextObject, visible: true, dimmed: true },          // faint: the band behind them stays readable
+    { name: "terrain", object: terrainObject, visible: true, dimmed: true },
+  ]);
+
+  const eyePoint = eyeOf(bounds, eyeHeightM);
+  const eye = useKeyedValue(eyePoint, eyePoint.join(","));
+  const band = useMemo(() => hemisphere && viewBandOf(hemisphere, [eye[0], eye[1]]), [hemisphere, eye]);
+  // Once the layers above are in the scene (effects run in order): the skyline of the eye, made again for a new eye or new geometry only,
+  // and disposed before the next one and when the window closes. Then the band that reads it, made again when a square changes too; a
+  // texture replaced is replaced in the band in the same commit, before a frame is drawn.
+  const skyline = useRef<THREE.CubeTexture | null>(null);
+  useEffect(() => {
+    if (scene === null) return;
+    const texture = scene.renderSkyline(eye);
+    skyline.current = texture;
+    return () => {
+      skyline.current = null;
+      texture.dispose();
+    };
+  }, [scene, eye, maxVolumeObject, contextObject, terrainObject]);
+  useEffect(() => {
+    if (scene === null) return;
+    const bandObject = band && viewBandLayer(features, band, north, { frame: true, grid: true, activeId: activeId ?? undefined, skyline: skyline.current ?? undefined });
+    // The band is the farthest thing in the view: it is drawn before the faint surroundings, which then show over it and do not hide it
+    // (they are drawn see-through but still write depth, and three.js cannot sort them by distance: every layer stands at the origin).
+    bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
+    scene.setLayer("view_features", bandObject);
+  }, [scene, band, features, north, activeId, maxVolumeObject, contextObject, terrainObject]);
+
+  if (!hasWebGl) return <p className="view-features-view-line" role="status">{messages.viewFeaturesNeedWebGl}</p>;
+  return (
+    <div className="view-features-view">
+      <div className="view-features-viewport">
+        <div ref={container} className="viewer-canvas" />
+        <Compass yawDegrees={yawDegrees} northDegrees={north} theme={theme} onViewTop={() => scene?.viewTop()} />
+      </div>
+      <EyeHeightField top={bounds[1][2] - bounds[0][2]} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} />
+      <p className="view-features-view-note">{messages.viewFeaturesSkylineNote}</p>
+    </div>
+  );
+}
+
+const metresText = (metres: number) => String(Math.round(metres * 100) / 100);
+
+/** The eye's height above the base of the maximum volume: half its height while none is stored (shown, not saved); saved when left. */
+function EyeHeightField({ top, eyeHeightM, onEyeHeight }: { top: number; eyeHeightM: number | null; onEyeHeight: (metres: number | null) => void }) {
+  const shown = metresText(eyeHeightM ?? top / 2);
+  const [draft, setDraft] = useState(shown);
+  const [problem, setProblem] = useState<string | null>(null);
+  const problemId = useId();
+  useChangedDuringRender(shown, () => { setDraft(shown); setProblem(null); });
+  const leave = () => {
+    const text = draft.trim();
+    if (text === shown) return setProblem(null);
+    if (text === "") {
+      setDraft(shown);
+      if (eyeHeightM !== null) onEyeHeight(null);
+      return setProblem(null);
+    }
+    const metres = Number(text.replace(",", "."));
+    if (!Number.isFinite(metres)) return setProblem(messages.viewFeatureNotNumber);
+    if (metres < 0 || metres > top) return setProblem(messages.viewFeaturesEyeHeightOutOfRange(metresText(top)));
+    setProblem(null);
+    onEyeHeight(metres);
+  };
+  return (
+    <div className="view-features-eye">
+      <label className="feature-field-label">
+        <span>{messages.viewFeaturesEyeHeight}</span>
+        <input className="setting-number" value={draft} inputMode="decimal" aria-label={messages.viewFeaturesEyeHeight} title={messages.viewFeaturesEyeHeightHelp}
+               aria-invalid={problem !== null || undefined} aria-describedby={problem === null ? undefined : problemId}
+               onChange={(event) => { setDraft(event.target.value); setProblem(null); }} onBlur={leave}
+               onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+      </label>
+      {problem !== null && <p id={problemId} className="setting-error" role="alert">{problem}</p>}
+    </div>
+  );
+}

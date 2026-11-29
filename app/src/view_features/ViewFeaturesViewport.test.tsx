@@ -1,0 +1,139 @@
+import { useState } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as THREE from "three";
+import { FakeViewerScene, pretendTheBrowserHasNoWebGl, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
+import type { BandFeature } from "../viewer/layers";
+import type { Hemisphere } from "../viewer/sky_dome";
+import { renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { ViewFeaturesViewport, type ViewportGeometry } from "./ViewFeaturesViewport";
+
+vi.mock("../viewer/scene", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
+}));
+
+let rendered: RenderedOverlay | null = null;
+beforeEach(() => pretendTheBrowserHasWebGl());
+afterEach(() => {
+  rendered?.unmount();
+  rendered = null;
+  vi.restoreAllMocks();
+});
+
+/** A box from *min* to *max*. */
+function box(min: [number, number, number], max: [number, number, number]): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+  return geometry.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+}
+
+// The maximum volume 40 by 20 m and 30 m high, standing at z = 5: the eye is at (20, 10) in plan, by default 15 m above its base
+const GEOMETRY: ViewportGeometry = {
+  maxVolume: box([0, 0, 5], [40, 20, 35]), testSurfaces: box([0, 0, 5], [40, 0.1, 35]), context: box([60, 0, 0], [80, 20, 25]), terrain: box([-200, -200, -1], [200, 200, 0]),
+};
+const HEMISPHERE: Hemisphere = { centre: [20, 10, 5], radius: 50 };
+const SEA: BandFeature = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] };
+const HILLS: BandFeature = { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] };
+
+interface Shown {
+  geometry?: ViewportGeometry;
+  features?: BandFeature[];
+  eyeHeightM?: number | null;
+  onEyeHeight?: (metres: number | null) => void;
+}
+
+function viewport({ geometry = GEOMETRY, features = [SEA, HILLS], eyeHeightM = null, onEyeHeight = () => {} }: Shown = {}) {
+  return <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={HEMISPHERE} features={features} activeId={1} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} />;
+}
+
+const scene = () => FakeViewerScene.latest!;
+const eyeField = (container: HTMLElement) => container.querySelector<HTMLInputElement>('input[aria-label="Eye height (m)"]')!;
+const skylineOfBand = () => {
+  const wall = scene().layers.get("view_features")!.children.find((child) => child.name === "band_skyline") as THREE.Mesh | undefined;
+  return (wall?.material as THREE.ShaderMaterial | undefined)?.uniforms.skyline.value;
+};
+
+test("the window's view shows the maximum volume, the test surfaces, the surroundings drawn faint and the band with its grid", () => {
+  rendered = renderForTest(viewport());
+  expect(scene().layersWithObjects().sort()).toEqual(["context", "max_volume", "terrain", "test_surfaces", "view_features"]);
+  expect([...scene().dimmed].sort()).toEqual(["context", "terrain"]);
+  const band = scene().layers.get("view_features")!;
+  expect(band.children.some((child) => child.name === "band_grid")).toBe(true);
+  expect(band.children.filter((child) => child.name.startsWith("view_feature_"))).toHaveLength(2);
+  band.traverse((object) => expect(object.renderOrder).toBeLessThan(0));          // before the faint surroundings, which show over it
+  expect(rendered.container.querySelector(".viewer-compass")).not.toBeNull();
+  expect(rendered.container.textContent).toContain("The grey picture is what the middle of the site sees. The analysis checks every test point.");
+});
+
+test("the skyline is drawn from the eye in the middle of the maximum volume and the band shows it", () => {
+  rendered = renderForTest(viewport());
+  expect(scene().skylines.map(({ eye }) => eye)).toEqual([[20, 10, 20]]);
+  expect(skylineOfBand()).toBe(scene().skylines[0].texture);
+});
+
+test("the eye height field shows the default without saving it, and a typed height is saved when the field is left", () => {
+  const saved: (number | null)[] = [];
+  function Host() {
+    const [eyeHeightM, setEyeHeightM] = useState<number | null>(null);
+    return viewport({ eyeHeightM, onEyeHeight: (metres) => { saved.push(metres); setEyeHeightM(metres); } });
+  }
+  rendered = renderForTest(<Host />);
+  const field = eyeField(rendered.container);
+  expect(field.value).toBe("15");
+  expect(field.title).toMatch(/changes no analysis/);
+  expect(field.title).toMatch(/view_eye_height_m/);
+  type(field, "3");
+  expect(saved).toEqual([]);                                   // only when the field is left
+  typeAndLeave(field, "3");
+  expect(saved).toEqual([3]);
+  expect(scene().skylines.at(-1)!.eye).toEqual([20, 10, 8]);
+  typeAndLeave(field, "31");                                   // above the top of the maximum volume
+  expect(saved).toEqual([3]);
+  expect(rendered.container.querySelector('[role="alert"]')!.textContent).toBe("Enter a height from 0 to 30 m");
+  typeAndLeave(field, "");                                     // emptied: back to the default
+  expect(saved).toEqual([3, null]);
+  expect(field.value).toBe("15");
+});
+
+test("the skyline is drawn again when the eye height or the geometry changes, not when a square changes, and the old one is freed", () => {
+  rendered = renderForTest(viewport());
+  const first = scene().skylines[0].texture;
+  const freed = vi.fn();
+  first.addEventListener("dispose", freed);
+
+  rendered.rerender(viewport({ features: [{ ...SEA, squares: [[100, 13], [101, 13]] }, HILLS] }));
+  expect(scene().skylines).toHaveLength(1);
+  expect(skylineOfBand()).toBe(first);
+  expect(freed).not.toHaveBeenCalled();
+
+  rendered.rerender(viewport({ eyeHeightM: 3 }));
+  expect(scene().skylines.map(({ eye }) => eye)).toEqual([[20, 10, 20], [20, 10, 8]]);
+  expect(freed).toHaveBeenCalledTimes(1);
+  expect(skylineOfBand()).toBe(scene().skylines[1].texture);
+
+  rendered.rerender(viewport({ eyeHeightM: 3, geometry: { ...GEOMETRY, context: box([60, 0, 0], [80, 20, 50]) } }));
+  expect(scene().skylines).toHaveLength(3);
+});
+
+test("closing the window frees the scene and the skyline", () => {
+  rendered = renderForTest(viewport());
+  const fake = scene();
+  const freed = vi.fn();
+  fake.skylines[0].texture.addEventListener("dispose", freed);
+  rendered.unmount();
+  rendered = null;
+  expect(fake.disposed).toBe(true);
+  expect(freed).toHaveBeenCalledTimes(1);
+});
+
+test("without a maximum volume, or without WebGL, a plain line takes the view's place", () => {
+  rendered = renderForTest(viewport({ geometry: { ...GEOMETRY, maxVolume: null } }));
+  expect(rendered.container.textContent).toContain("Add a maximum volume to see the band.");
+  expect(FakeViewerScene.latest).toBeNull();
+  rendered.unmount();
+
+  vi.restoreAllMocks();
+  pretendTheBrowserHasNoWebGl();
+  rendered = renderForTest(viewport());
+  expect(rendered.container.querySelector('[role="status"]')!.textContent).toMatch(/WebGL/);
+  expect(FakeViewerScene.latest).toBeNull();
+  expect(eyeField(rendered.container)).toBeNull();
+});

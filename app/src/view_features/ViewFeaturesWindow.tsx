@@ -1,15 +1,17 @@
 // The window "View features": one place, floating over the app, where the project's view features are made, whichever Views criterion
-// keeps them in view. Left: the list, and the panel of the active feature. Right: the viewport of the 3D band (a later change;
-// its place is kept empty) and the form that fills squares by numbers. The features are the hook's (ProjectWorkspace holds it once).
-import { useEffect, useRef } from "react";
+// keeps them in view. Left: the list, and the panel of the active feature. Right: the 3D view of the band (ViewFeaturesViewport) and the
+// form that fills squares by numbers. The features are the hook's (ProjectWorkspace holds it once).
+import { useEffect, useMemo, useRef } from "react";
 import { FloatingWindow } from "../common/FloatingWindow";
 import { messages } from "../messages";
+import type { Hemisphere } from "../viewer/sky_dome";
 import { withoutSquares, withSquares } from "../viewer/view_squares";
 import { ByNumbers } from "./ByNumbers";
 import { FeatureList } from "./FeatureList";
 import { FeaturePanel } from "./FeaturePanel";
 import { newFeature } from "./new_feature";
 import type { ViewFeaturesHook } from "./use_view_features";
+import { ViewFeaturesViewport, type ViewportGeometry } from "./ViewFeaturesViewport";
 import "./view_features.css";
 
 const STORAGE_KEY = "usc.viewFeaturesWindow";
@@ -22,10 +24,14 @@ interface ViewFeaturesWindowProps {
   onActivate: (id: number | null) => void;
   /** The project's criteria, to name those that keep a feature in view. */
   criteria: readonly { id: string; name: string; view_feature_ids?: number[] }[];
+  /** What the 3D view draws: the workspace's geometry, North (degrees) and the scene's hemisphere. */
+  geometry: ViewportGeometry;
+  north: number;
+  hemisphere: Hemisphere | null;
   onClose: () => void;
 }
 
-export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, onClose }: ViewFeaturesWindowProps) {
+export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, onClose }: ViewFeaturesWindowProps) {
   const body = useRef<HTMLDivElement>(null);
   // Where the focus goes once a delete has taken its row: the feature that follows, or the button that adds one.
   const focusAfterDelete = useRef<number | "add" | null>(null);
@@ -38,6 +44,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, o
 
   const list = features.features;
   const active = list.find((feature) => feature.id === activeId) ?? null;
+  const bandFeatures = useMemo(() => list.map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares })), [list]);
   const replace = (next: typeof list) => features.change({ features: next });
 
   const add = () => {
@@ -70,7 +77,8 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, o
           )}
         </div>
         <div className="view-features-main">
-          <div className="view-features-viewport" aria-hidden="true" />
+          <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
+                                eyeHeightM={features.eyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded}
                      onFill={(squares) => active !== null && replace(withSquares(list, active.id, squares))}
                      onClear={(squares) => replace(withoutSquares(list, squares))} />

@@ -1411,6 +1411,15 @@ export const messages = {
   byNumbersClearTitle: "Take the squares of this rectangle from whichever feature has them",
   viewFeaturesNotLoaded: "The view features could not be loaded.",
   viewFeaturesTryAgain: "Try again",
+  // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
+  viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
+  viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
+  viewFeaturesNeedWebGl: "The 3D view cannot start because this browser cannot use WebGL here. The list and By numbers still work.",
+  viewFeaturesEyeHeight: "Eye height (m)",
+  viewFeaturesEyeHeightHelp: "How high above the base of the maximum volume the grey picture on the band is seen from, in metres, from 0 to the top of " +
+    "the maximum volume. It moves the grey picture only and changes no analysis. Empty: half the height of the maximum volume.\n" +
+    "Saved in the project as view_eye_height_m, default half the height of the maximum volume",
+  viewFeaturesEyeHeightOutOfRange: (top: string) => `Enter a height from 0 to ${top} m`,
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
   viewFeaturePicks: {
     heading: "Features to keep in view",

@@ -1,14 +1,22 @@
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as THREE from "three";
 import type { ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply } from "../api_client/client";
 import { byRole, click, holdReply, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import { ViewFeaturesWindow } from "./ViewFeaturesWindow";
+import type { ViewportGeometry } from "./ViewFeaturesViewport";
 import { useViewFeatures } from "./use_view_features";
+
+vi.mock("../viewer/scene", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
+}));
 
 /** The service's side of the view features: the stored list, the id the next feature takes, every body saved, and a refusal on demand. */
 class FakeFeatures {
   features: ViewFeatureJson[];
   nextId: number;
+  eyeHeightM: number | null = null;
   readonly saved: ViewFeaturesBody[] = [];
   refuseWith: string | null = null;
   /** While set, a PUT is answered only once this resolves. */
@@ -25,9 +33,10 @@ class FakeFeatures {
       await holdReply(this.savesWaitFor);
       if (this.refuseWith !== null) return new Response(JSON.stringify({ detail: this.refuseWith }), { status: 422 });
       this.features = body.features;
+      this.eyeHeightM = body.eye_height_m ?? null;
       this.nextId = Math.max(this.nextId, ...body.features.map((feature) => feature.id + 1));
     }
-    const reply: ViewFeaturesReply = { features: this.features, eye_height_m: null, next_id: this.nextId };
+    const reply: ViewFeaturesReply = { features: this.features, eye_height_m: this.eyeHeightM, next_id: this.nextId };
     return new Response(JSON.stringify(reply), { status: 200 });
   };
 }
@@ -43,12 +52,16 @@ beforeEach(() => {
   service = new FakeFeatures();
   vi.stubGlobal("fetch", vi.fn(service.answer));
 });
-afterEach(() => { rendered?.unmount(); rendered = null; vi.unstubAllGlobals(); });
+afterEach(() => { rendered?.unmount(); rendered = null; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-function Host({ criteria = CRITERIA, startsOn = null }: { criteria?: typeof CRITERIA; startsOn?: number | null }) {
+// Without a maximum volume the window's 3D view is a line; the test of the eye height gives it one
+const NO_GEOMETRY: ViewportGeometry = { maxVolume: null, testSurfaces: null, context: null, terrain: null };
+
+function Host({ criteria = CRITERIA, startsOn = null, geometry = NO_GEOMETRY }: { criteria?: typeof CRITERIA; startsOn?: number | null; geometry?: ViewportGeometry }) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
-  return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={criteria} onClose={() => {}} />;
+  return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={criteria} geometry={geometry} north={0}
+                             hemisphere={{ centre: [0, 0, 0], radius: 50 }} onClose={() => {}} />;
 }
 
 async function open(stored: ViewFeatureJson[], startsOn: number | null = null, criteria: typeof CRITERIA = CRITERIA) {
@@ -236,13 +249,6 @@ test("deleting a feature that criteria keep in view asks first and names them; C
   expect(document.activeElement).toBe(byRole(container, "button", "Hills, 1 square"));
 });
 
-test("the right side holds an empty box for the 3D view", async () => {
-  const container = await open([sea]);
-  const box = container.querySelector(".view-features-viewport")!;
-  expect(box.textContent).toBe("");
-  expect(box.children).toHaveLength(0);
-});
-
 test("a change shows at once, before the service has answered, and two adds in a row take two ids", async () => {
   const container = await open([sea]);
   let release = () => {};
@@ -315,4 +321,25 @@ test("a change made before the first answer is not sent, so it cannot replace th
   expect(service.saved).toHaveLength(0);
   expect(service.features).toEqual([sea, hills]);
   expect(rowNames(container)).toEqual(["Sea", "Hills"]);
+});
+
+test("without a maximum volume the 3D view is a line; with one, the eye height typed there is saved with the features and the band shows them", async () => {
+  const container = await open([sea]);
+  expect(container.textContent).toContain("Add a maximum volume to see the band.");
+  rendered!.unmount();
+
+  pretendTheBrowserHasWebGl();
+  service = new FakeFeatures([sea]);
+  vi.stubGlobal("fetch", vi.fn(service.answer));
+  rendered = renderForTest(<Host geometry={{ ...NO_GEOMETRY, maxVolume: new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10) }} />);
+  await settle();
+  const band = FakeViewerScene.latest!.layers.get("view_features")!;
+  expect(band.children.filter((child) => child.name === "view_feature_1")).toHaveLength(1);
+  const eye = box(rendered.container, "Eye height (m)");
+  expect(eye.value).toBe("10");
+  typeAndLeave(eye, "4");
+  await settle();
+  expect(lastSaved().eye_height_m).toBe(4);
+  expect(lastSaved().features).toEqual([sea]);
+  expect(FakeViewerScene.latest!.skylines.at(-1)!.eye).toEqual([5, 5, 4]);
 });
