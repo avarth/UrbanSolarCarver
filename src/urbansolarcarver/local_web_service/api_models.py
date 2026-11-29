@@ -173,6 +173,17 @@ class HeightsJson(BaseModel):
 NEW_PROJECT_HEIGHTS = {"max": {"for_all_sites": True, "value": 50.0}, "base": {"for_all_sites": True, "value": 0.0}}
 
 
+class ViewFeatureJson(BaseModel):
+    """A view feature of the project: a name, a colour and a set of 2 degree squares of bearing and altitude (column 0 to 179 from
+    true north, row 0 to 37 from -30 degrees), with the ground fields a view region has."""
+    id: int
+    name: str = Field(min_length=1)
+    colour: str
+    squares: list[tuple[int, int]] = Field(default_factory=list)
+    starts_at_m: float | None = None
+    level_m: float | None = None
+
+
 class GroundOutline(BaseModel):
     """A test surface drawn on flat ground (design/test-surfaces-on-ground.md): a closed outline at one elevation, in the input
     files' coordinates, and its holes; the surface faces up."""
