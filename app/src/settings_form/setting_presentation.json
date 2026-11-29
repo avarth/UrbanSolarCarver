@@ -89,6 +89,11 @@
       "help": "Sky lower than this angle is not protected. 0 protects the whole sky.",
       "step": "settings", "group": "Mode specific", "essential": false, "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 85, "step": 1 }
     },
+    "protect_hidden_views": {
+      "label": "Protect hidden views", "unit": "on/off",
+      "help": "With it on, a view that an existing building already hides still counts, and the terrain still hides. With it off, a view the existing buildings hide does not count.",
+      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"]
+    },
     "voxel_size": {
       "label": "Voxel size", "unit": "m",
       "help": "Edge of the cubes the volume is divided into. Smaller is finer and slower: halving it makes 8 times as many voxels and 4 times as many sample points.",
@@ -114,7 +119,7 @@
       "label": "Account for context blocking", "unit": "on/off",
       "help": "On: sun and sky that the context or the terrain already block are not counted against any voxel, so the carving keeps more where they shade. Off: the context and the terrain still remove the voxels inside them but block no sun or sky, to compare with a carving without them.",
       "step": "settings", "group": "Context", "essential": "all",
-      "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling"], "shown_with_inputs": ["context", "terrain"]
+      "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "shown_with_inputs": ["context", "terrain"]
     },
     "threshold": {
       "label": "Carving rule", "unit": "choice",
@@ -122,22 +127,34 @@
       "label_for_modes": { "time-based": "Shade allowed per voxel" },
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
-        "time-based": "How much shade one voxel may cast on the protected surfaces over the period. 0 removes any voxel that casts any shade; 5 allows 5 m² for one hour."
+        "time-based": "How much shade one voxel may cast on the protected surfaces over the period. 0 removes any voxel that casts any shade; 5 allows 5 m² for one hour.",
+        "view": "Whole view (the default): every counted test point keeps its whole view of the features. All test points of this criterion count unless a height is set under More carving settings. Share of the view: the carving stops at the smallest cut that keeps the share of the total view you set."
       },
       "step": "carving", "group": "How much to carve", "essential": ["time-based"],
-      "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling"], "widget": "threshold"
+      "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "widget": "threshold"
+    },
+    "view_from_height_m": {
+      "label": "Count test points from", "unit": "m",
+      "help": "0 counts every test point of this criterion. A height counts only the test points at that height or higher; the others are left out and shown grey in the 3D view. Heights are above the criterion's lowest test point.",
+      "step": "carving", "group": "How much to carve", "essential": false, "modes": ["view"]
+    },
+    "view_kept": {
+      "label": "View kept", "unit": "%",
+      "help": "The carving stops at the smallest cut that keeps this share of the view the test surfaces have on an empty site. Higher keeps more of the view and carves more.",
+      "step": "carving", "group": "How much to carve", "essential": ["view"],
+      "modes": ["view"], "display": "percent", "slider": { "low": 0.05, "high": 1, "step": 0.01 }
     },
     "carve_fraction": {
       "label": "Carve amount", "unit": "%",
       "help": "Share of the total obstruction to remove, not of the volume. Higher gives a slimmer, lower building.",
       "step": "carving", "group": "How much to carve", "essential": ["irradiance", "benefit", "daylight", "radiative_cooling"],
-      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling"], "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
+      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling", "view"], "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
     },
     "score_smoothing": {
       "label": "Score smoothing", "unit": "m",
       "help": "Smooths the result before the cutoff, for a cleaner surface. Empty: 1.1 × voxel size.",
       "step": "carving", "group": "How much to carve", "essential": false,
-      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling"], "slider": { "low": 0, "high": 5, "step": 0.1 }
+      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling", "view"], "slider": { "low": 0, "high": 5, "step": 0.1 }
     },
     "carve_above": {
       "label": "Remove everything above a carved voxel", "unit": "on/off",

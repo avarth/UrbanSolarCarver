@@ -198,6 +198,24 @@ MODES: Dict[str, ModeSpec] = {
         ),
         starting_values={"tilted_plane_angle_deg": 45.0},
     ),
+    "view": ModeSpec(
+        name="view",
+        needs_epw=False,
+        needs_period=False,
+        score_kind="weighted_sum",
+        weight_unit="share of the view (sums to 1)",
+        score_unit="m²",
+        extra_params=_SKY_PATCH_RAYS | {"view_regions", "protect_hidden_views"},
+        description=(
+            "Views toward regions you mark. Each region is a range of bearing "
+            "and altitude, such as the sea or a ridge. A voxel's score is the "
+            "view it hides from the test surfaces, in m² of fully hidden view. "
+            "Geometry-only model: no weather data needed. Requires view regions."
+        ),
+        # The south quarter of the horizon, 10 degrees high: the engine needs at least one region.
+        starting_values={"view_regions": [
+            {"name": "Region 1", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]},
+    ),
 }
 
 # Alternative spellings accepted for a mode name (after strip and lower).
@@ -205,6 +223,7 @@ MODE_ALIASES: Dict[str, str] = {
     "timebased": "time-based", "time_based": "time-based",
     "tiltedplane": "tilted_plane", "tilted-plane": "tilted_plane",
     "radiativecooling": "radiative_cooling", "radiative-cooling": "radiative_cooling",
+    "views": "view",
 }
 
 

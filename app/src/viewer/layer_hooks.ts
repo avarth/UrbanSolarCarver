@@ -3,7 +3,14 @@
 // where it is written and where it is read.
 import type * as THREE from "three";
 import type { ViewportTheme } from "./colour_scales";
+import type { Point3 } from "./local_origin";
 import type { StudyView } from "./study_values";
+
+/** Where the test surfaces of one part are cut: in its colour at and above *z* (local coordinates, m), grey below it. */
+export interface TestSurfacesCut {
+  part: string;
+  z: number;
+}
 
 export interface LayerHooks {
   /** Colours that follow the viewport theme (edges, labels, the accent colour). */
@@ -22,6 +29,23 @@ export interface LayerHooks {
   /** Inspect's surface orientation: the file and the surface a hit on one of its meshes landed on, or null. */
   fileAndSurfaceOf?: (intersection: THREE.Intersection) => { fileName: string; surface: number } | null;
   arrowCount?: number;
+  /** The test surfaces: cuts one part at a height (in its colour above, grey below), or none (null). */
+  cutAt?: (cut: TestSurfacesCut | null) => void;
+  /**
+   * The band of the window of the features: reads *texture* as its grey picture from now on, or draws none (null, the eye inside a
+   * building), the band itself unchanged.
+   */
+  setSkyline?: (texture: THREE.CubeTexture | null) => void;
+  /**
+   * The band of the window of the features: shows its grid, horizon line and grey picture near *direction* (from the eye, model
+   * coordinates), or hides them (null), by changing uniforms only.
+   */
+  setPointer?: (direction: Point3 | null) => void;
+  /**
+   * The band of the window of the features: how many pixels across a square is on screen where the pointer points; the fine lines of the
+   * grid fade out as that gets small (a uniform only).
+   */
+  setSquarePixels?: (pixels: number) => void;
 }
 
 export function layerHooks(object: THREE.Object3D): LayerHooks {

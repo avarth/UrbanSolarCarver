@@ -134,6 +134,13 @@ def test_tilted_plane_is_refused():
                  _settings(mode="tilted_plane", tilted_plane_angle_deg=45.0))
 
 
+def test_the_view_mode_is_refused_with_the_view_measure_named():
+    from urbansolarcarver.access_evaluation import test_point_access_evaluation as evaluate
+    view = _settings(mode="view", view_regions=[{"name": "Sea", "outline": [[150, 0], [210, 0], [210, 10], [150, 10]]}])
+    with pytest.raises(ValueError, match="ViewMeasure"):
+        evaluate(np.zeros((RES,) * 3, bool), (0, 0, 0), EXTENT, RES, np.zeros((1, 3)), np.zeros((1, 3)), view)
+
+
 # ---------------------------------------------------------------------------
 # 2D street section: a block 24 m deep and 36 m tall in 3 m voxels, a 40 m
 # street with 20 ground receivers every 2 m and an 18 m building across it.
@@ -214,3 +221,41 @@ def test_street_section_sky_view_before_and_after_a_quarter_carved():
     assert mean_sky_view(occ) == pytest.approx(0.5466, abs=0.003)
     kept = _carve_share_of_volume(_summed_section_scores(occ3, rays, len(receivers_x)), occ, 0.25)
     assert mean_sky_view(kept) == pytest.approx(0.6191, abs=0.003)
+
+
+SUB_SIDE = 2
+THREADS = 145 * SUB_SIDE ** 2
+
+
+def _access(skip, occ=None):
+    """(accessible, blocked) weight of one point under the 145 patches with 2 x 2 sub-rays, with the given skip mask."""
+    from urbansolarcarver.ray_tracing import SkySubRays, trace_point_access_dda
+    from urbansolarcarver.sky_patches import fetch_tregenza_patch_cells, fetch_tregenza_patch_directions
+    cpu = torch.device("cpu")
+    occ = np.zeros((RES,) * 3, bool) if occ is None else occ
+    access = torch.zeros(2, dtype=torch.float64)
+    trace_point_access_dda((0.0, 0.0, 0.0), EXTENT, RES, torch.tensor([[20.0, 20.0, 0.0]] * 145),
+                           fetch_tregenza_patch_directions(cpu), torch.arange(145), torch.full((145,), 1.0 / 145),
+                           access, 200.0, torch.from_numpy(occ.reshape(-1).astype(np.uint8)),
+                           torch.zeros(145, dtype=torch.int32), surface_normals=torch.tensor([[0.0, 0.0, 1.0]]),
+                           sub_rays=SkySubRays(SUB_SIDE, fetch_tregenza_patch_cells(cpu)), skip=skip)
+    return float(access[0]), float(access[1])
+
+
+@REQUIRES_WARP_CPU
+def test_a_skipped_sub_ray_counts_as_neither_open_nor_blocked():
+    """One point, the 145 patches with 2 x 2 sub-rays, an empty grid: skipping every second thread halves the count."""
+    open_all, _ = _access(skip=None)
+    skip = torch.zeros(THREADS, dtype=torch.uint8)
+    skip[::2] = 1
+    open_half, blocked_half = _access(skip=skip)
+    assert blocked_half == 0.0 and 0.0 < open_half < open_all
+    assert _access(skip=torch.ones(THREADS, dtype=torch.uint8)) == (0.0, 0.0)
+    # A skipped thread is not blocked either: under a roof of the whole grid every thread is blocked, skipped ones not.
+    roof = np.zeros((RES,) * 3, bool)
+    roof[:, :, 1] = True
+    roof[[0, -1], :, :2] = True
+    roof[:, [0, -1], :2] = True
+    _, blocked_all = _access(skip=None, occ=roof)
+    _, blocked_half = _access(skip=skip, occ=roof)
+    assert 0.0 < blocked_half < blocked_all

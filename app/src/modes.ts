@@ -1,4 +1,4 @@
-// The six modes as the interface names them (mode_tiles.json: the plain name, the line and tooltip of the tile, what the
+// The seven modes as the interface names them (mode_tiles.json: the plain name, the line and tooltip of the tile, what the
 // mode needs and what it may protect), and the plain name of an engine mode.
 import modeTiles from "./mode_tiles.json";
 

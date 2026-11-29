@@ -7,7 +7,8 @@
 // that is off needs neither test surfaces nor a weather file, and its closed Carving rule reads Off. The notice of a new weather file
 // is under the Settings header, open or closed. In Solar heating, Settings starts with Which hours count: Cold hours (the balance
 // temperature rule) or Energy-weighted, which hides the balance temperature and shows the typical building's box, whose Edit
-// building opens its window (TypicalBuildingSheet).
+// building opens its window (TypicalBuildingSheet). In Views, Settings starts with the tick list of the project's view features
+// (ViewFeaturePicks), whose Draw features button opens the window where they are made.
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { InputFileInfo } from "../api_client/client";
 import { inSentence, listedWithAnd, messages } from "../messages";
@@ -20,6 +21,7 @@ import { useDialogRequest } from "../common/dialogs";
 import { SettingsStep, WeatherChangeRegion, type WeatherChangeNoticeContent } from "../settings_form/SettingsStep";
 import { PanelSection, type PanelSections } from "./PanelSection";
 import { SurfaceSetSwitches } from "./SurfaceSetSwitches";
+import { ViewFeaturePicks, type ViewFeaturePicksProps } from "./ViewFeaturePicks";
 import { TypicalBuildingBox, TypicalBuildingSheet } from "./TypicalBuildingSheet";
 import type { TypicalBuildingHook } from "./use_typical_building";
 import {
@@ -56,6 +58,8 @@ export interface CriterionPanelProps extends PanelSections {
   weatherChangeNotice?: WeatherChangeNoticeContent | null;
   /** The criterion's carving rule, or why it waits for an analysis. */
   carvingRule: ReactNode;
+  /** The tick list of a Views criterion's features; absent: none is shown. */
+  viewFeatures?: ViewFeaturePicksProps;
   /** The unit of the mode's scores, for a cutoff in the carving rule's summary; absent: none. */
   scoreUnit?: string;
   /** Which hours count and the typical building, shown in Solar heating; absent: neither is shown. */
@@ -133,6 +137,8 @@ export function CriterionPanel(props: CriterionPanelProps) {
     settings: needsWeatherFile || toFix.settings !== undefined,
     carving: toFix.carving !== undefined,
   };
+  const viewFeatures = form.mode === "view" ? props.viewFeatures : undefined;
+  const pickedFeatureNames = viewFeatures === undefined ? [] : viewFeatures.features.filter((feature) => viewFeatures.picked.includes(feature.id)).map((feature) => feature.name);
   const valuesReset = (form.valuesResetByModeChange?.settings.length ?? 0) > 0;
   const [sheetOpen, setSheetOpen] = useState(false);
   // Cold hours (or another mode) ends the sheet; Energy-weighted again does not bring it back.
@@ -157,7 +163,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
   const summaries: Record<PanelSectionId, string> = {
     test_surfaces: testSurfacesSummary(props.testSurfaces.map((file) => file.shown_name ?? file.name)),
     settings: needsWeatherFile ? messages.needsWeatherFileSummary
-      : energyWeighted ? messages.energyWeightedSummary(criterionSettingsSummary(form, readKeys)) : criterionSettingsSummary(form, readKeys),
+      : energyWeighted ? messages.energyWeightedSummary(criterionSettingsSummary(form, readKeys)) : criterionSettingsSummary(form, readKeys, pickedFeatureNames),
     carving: criterionOn ? carvingRuleSummary(form, props.scoreUnit) : messages.criterionOff,
   };
   // A closed section with settings to fix says how many, as a step row does.
@@ -190,6 +196,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
             <WhichHoursCount hoursCounted={hoursCounted} disabled={disabledReason !== null} sheetOpen={sheetOpen} sheetId={sheetId}
                              onToggleSheet={() => setSheetOpen((open) => !open)} editButton={editButton} />
           )}
+          {viewFeatures !== undefined && <ViewFeaturePicks {...viewFeatures} />}
           <SettingsStep form={form} stepErrors={props.stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={props.inputRoles}
                         coldPeriod={energyWeighted ? null : props.coldPeriod} hemisphere={props.hemisphere}
                         settingShown={(name) => readKeys.has(name)}

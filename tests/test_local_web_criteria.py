@@ -31,6 +31,40 @@ def _ids_in_config(store, name):
     return [criterion["id"] for criterion in _stored(store, name)["criteria"]]
 
 
+def test_a_view_criterion_is_added_without_regions_and_the_rest_of_the_chain_is_still_checked(tmp_path, monkeypatch):
+    """A new Views criterion picks no feature: it stores no view_regions and config.yaml gives it none (a run refuses it). The
+    chain check leaves it out and still checks the other criteria; once it picks a feature with squares it is checked too."""
+    store = ProjectStore(tmp_path / "projects")
+    store.create("p", "daylight")
+    entry = store.add_criterion("p", "view")
+    assert "view_regions" not in entry.settings and entry.view_feature_ids == []
+    assert "view_regions" not in store.read_settings("p", entry.id)
+    assert "view_regions" not in next(c for c in _stored(store, "p")["criteria"] if c["id"] == entry.id)
+    checked = []
+    original = ProjectStore._check_chain_loads
+
+    def recording(project_folder, config_text):
+        checked.append([criterion["id"] for criterion in yaml.safe_load(config_text)["criteria"]])
+        return original(project_folder, config_text)
+    monkeypatch.setattr(ProjectStore, "_check_chain_loads", staticmethod(recording))
+    store.update_criterion("p", "1", values={"edge_taper": 1.0})
+    assert checked == [["1"]]
+    assert [c["id"] for c in _stored(store, "p")["criteria"]] == ["1", entry.id]     # the file still holds both
+    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+    from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
+    save_view_features(store, "p", ViewFeaturesBody(features=[ViewFeatureJson(id=1, name="Sea", colour="#3366aa", squares=[(5, 15)])]))
+    pick_view_features(store, "p", entry.id, [1])
+    assert checked[-1] == ["1", entry.id]
+
+
+def test_a_chain_without_views_criteria_is_written_as_before_whatever_the_features(tmp_path):
+    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
+    criteria = [CriterionEntry(id="1", name="a", colour="#7F77DD", settings={"mode": "daylight"}, view_feature_ids=[1])]
+    features = [ViewFeatureJson(id=1, name="Sea", colour="#3366aa", squares=[(5, 15)])]
+    assert chain_config_document({}, criteria, tmp_path, features) == chain_config_document({}, criteria, tmp_path)
+    assert "view_regions" not in chain_config_document({}, criteria, tmp_path, features)["criteria"][0]
+
+
 def test_a_new_project_has_one_criterion_and_a_chain_config(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("p", "time-based")
@@ -432,10 +466,10 @@ def test_a_shared_setting_that_breaks_a_criterion_is_refused(tmp_path, monkeypat
     # (monkeypatched, since no real shared value breaks only one criterion)
     original = ProjectStore._config_from_browser_values
 
-    def fails_for_the_second(self, project_folder, values, criterion_id):
+    def fails_for_the_second(self, project_folder, values, criterion_id, view_regions=()):
         if criterion_id == "2":
             raise ConfigError("criterion 2 does not accept this")
-        return original(self, project_folder, values, criterion_id)
+        return original(self, project_folder, values, criterion_id, view_regions)
     monkeypatch.setattr(ProjectStore, "_config_from_browser_values", fails_for_the_second)
     with pytest.raises(CriterionConfigError, match="criterion 2") as refused_for_the_second:
         store.write_shared_settings("p", {"voxel_size": 2.0})

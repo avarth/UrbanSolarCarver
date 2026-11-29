@@ -5,6 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { addStyleSheetForTest } from "../viewer_overlays/render_for_test";
 import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, shiftPicture, ViewerScene } from "./scene";
 
+// What the renderer and the skyline's render targets were asked to free, in order
+const freed = vi.hoisted(() => [] as string[]);
+
 vi.mock("three", async (importOriginal) => {
   const three = await importOriginal<typeof import("three")>();
   class RendererThatDrawsNothing {
@@ -13,9 +16,20 @@ vi.mock("three", async (importOriginal) => {
     setPixelRatio(): void {}
     setSize(): void {}
     render(): void {}
-    dispose(): void {}
+    dispose(): void { freed.push("renderer"); }
+    forceContextLoss(): void { freed.push("context"); }
   }
   return { ...three, WebGLRenderer: RendererThatDrawsNothing };
+});
+
+// The skyline's render target, without a GPU: its dispose is recorded under the eye's height
+vi.mock("./skyline", async (importOriginal) => {
+  const three = await import("three");
+  return {
+    ...(await importOriginal<typeof import("./skyline")>()),
+    skylineCubeMap: (_renderer: unknown, _objects: unknown, eye: [number, number, number]) =>
+      ({ texture: new three.CubeTexture(), dispose: () => freed.push(`skyline at ${eye[2]}`) }),
+  };
 });
 
 test("camera yaw is the clockwise turn from the top view with +Y up the screen", () => {
@@ -352,4 +366,153 @@ test("a pan's movement as pixels: right of the screen for a move left, down for 
   const right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3(0, 0, 1);
   expect(panAsPictureShift(new THREE.Vector3(-2, 0, 0), right, up, 0.5)).toEqual([4, 0]);
   expect(panAsPictureShift(new THREE.Vector3(0, 0, 1), right, up, 0.5)).toEqual([-0, 2]);
+});
+
+test("the scene frees a skyline when it makes the next, and on dispose frees the last before the renderer, then lets go of the WebGL context", () => {
+  const { scene } = viewerWithACube();
+  freed.length = 0;
+  scene.renderSkyline([0, 0, 1]);
+  scene.renderSkyline([0, 0, 2]);
+  expect(freed).toEqual(["skyline at 1"]);
+  scene.dispose();
+  viewer = null;
+  expect(freed).toEqual(["skyline at 1", "skyline at 2", "renderer", "context"]);
+});
+
+// The tools of the window of the view features ----------------------------------------------------------------------------------
+
+test("a button pressed and released tells the listeners which, with the ray under the pointer and whether Alt was held", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: { down: boolean; button: number; alt: boolean; hit: [number, number, number] | null }[] = [];
+  const stop = scene.onPointerButton(({ down, button, ray, alt }) => told.push({ down, button, alt, hit: scene.firstHit(ray!, ["inspect_surfaces"]) }));
+  canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 400, clientY: 300, button: 0, bubbles: true }));
+  canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: 400, clientY: 300, button: 0, altKey: true, bubbles: true }));
+  expect(told.map(({ down, button, alt }) => [down, button, alt])).toEqual([[true, 0, false], [false, 0, true]]);
+  // the middle of the view looks at the cube: the ray meets its surface, 2 m from its middle
+  expect(Math.max(...told[0].hit!.map(Math.abs))).toBeCloseTo(2, 6);
+  stop();
+  pointer(canvas, "pointerdown", 400, 300, 2);
+  expect(told).toHaveLength(2);
+});
+
+test("firstHit takes the nearest mesh of the shown layers named, and none of a hidden one", () => {
+  const { scene } = viewerWithACube();
+  const far = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+  far.position.set(0, 20, 0);
+  scene.setLayer("context", far);
+  const ray = { origin: [0, -50, 0] as [number, number, number], direction: [0, 1, 0] as [number, number, number] };
+  expect(scene.firstHit(ray, ["context", "inspect_surfaces"])).toEqual([0, -2, 0]);
+  expect(scene.firstHit(ray, ["context"])).toEqual([0, 19, 0]);
+  scene.setLayerVisible("context", false);
+  expect(scene.firstHit(ray, ["context"])).toBeNull();
+  expect(scene.firstHit({ ...ray, direction: [1, 0, 0] }, ["context", "inspect_surfaces"])).toBeNull();
+});
+
+test("while a tool holds the left button the right one orbits, the middle one pans and the cursor is a crosshair; then back", () => {
+  const { scene, canvas } = viewerWithACube();
+  const controls = (scene as unknown as { controls: { mouseButtons: Record<string, number | null> } }).controls;
+  scene.setToolHoldsLeftButton(true);
+  expect(controls.mouseButtons).toEqual({ LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE });
+  expect(canvas.style.cursor).toBe("crosshair");
+  scene.setToolHoldsLeftButton(false);
+  expect(controls.mouseButtons).toEqual({ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN });
+  expect(canvas.style.cursor).toBe("");
+});
+
+test.each([[1.5], [30], [120]])("frameBand fits the whole cylinder, its width and the wall from the ground (or its bottom) up to 25 degrees, with the eye %s m up", (eyeHeight) => {
+  const { scene } = viewerWithACube();
+  const band = { eye: [10, 20, eyeHeight] as [number, number, number], radius: 100, groundZ: 0 };
+  const top = eyeHeight + band.radius * Math.tan(25 * Math.PI / 180);
+  const bottom = Math.max(0, eyeHeight - band.radius * Math.tan(30 * Math.PI / 180));       // the ground, or the wall's bottom when higher
+  scene.frameBand(band);
+  const rims: [number, number][] = [];
+  for (let step = 0; step < 360; step += 5) {
+    const [x, y] = [band.eye[0] + band.radius * Math.sin((step * Math.PI) / 180), band.eye[1] + band.radius * Math.cos((step * Math.PI) / 180)];
+    for (const z of [bottom, top]) rims.push(scene.toScreen([x, y, z])!);
+  }
+  for (const [x, y] of rims) {
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x).toBeLessThanOrEqual(VIEW_WIDTH);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThanOrEqual(VIEW_HEIGHT);
+  }
+  // As near as that allows: the cylinder fills the width or the height of the view, but for the margin
+  const widthShare = Math.max(...rims.map(([x]) => Math.abs(x - VIEW_WIDTH / 2))) / (VIEW_WIDTH / 2);
+  const heightShare = Math.max(...rims.map(([, y]) => Math.abs(y - VIEW_HEIGHT / 2))) / (VIEW_HEIGHT / 2);
+  expect(Math.max(widthShare, heightShare)).toBeCloseTo(1 / 1.1, 2);
+  // looking at the axis from the side the camera looked from (the south-south-west) and from outside the cylinder
+  expect(scene.toScreen([band.eye[0], band.eye[1], top / 2])![0]).toBeCloseTo(VIEW_WIDTH / 2, 0);
+  const [cameraX, cameraY] = scene.cameraPosition();
+  expect(Math.hypot(cameraX - band.eye[0], cameraY - band.eye[1])).toBeGreaterThan(band.radius);
+  expect(cameraY).toBeLessThan(band.eye[1]);
+});
+
+test("a camera move under a still pointer tells the ray under it again; off the canvas it tells nothing", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  const drawFrames = () => { while (frames.length > 0) frames.shift()!(performance.now()); };
+  const { scene, canvas } = viewerWithACube();
+  drawFrames();
+  const rays: (number[] | null)[] = [];
+  scene.onPointerRay((ray) => rays.push(ray && ray.direction));
+  canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 600, clientY: 300, bubbles: true }));
+  drawFrames();
+  expect(rays).toHaveLength(1);
+  scene.frameBand({ eye: [10, 20, 30], radius: 100, groundZ: 0 });          // the camera moves; the pointer does not
+  drawFrames();
+  expect(rays).toHaveLength(2);
+  expect(rays[1]).not.toEqual(rays[0]);
+  canvas.dispatchEvent(new MouseEvent("pointerleave", { bubbles: true }));
+  expect(rays.at(-1)).toBeNull();
+  scene.frameBand({ eye: [10, 20, 1.5], radius: 100, groundZ: 0 });
+  drawFrames();
+  expect(rays).toHaveLength(3);
+});
+
+/** A pointer event as the browser sends it, with the buttons held after it. */
+function pointerWith(canvas: HTMLCanvasElement, type: string, button: number, buttons: number): void {
+  canvas.dispatchEvent(new MouseEvent(type, { clientX: 400, clientY: 300, button, buttons, bubbles: true }));
+}
+
+test("a left button let go while the right one is held is told as the left going up, from the move or the release that shows it", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: [boolean, number, boolean][] = [];
+  scene.onPointerButton(({ down, button, cancelled }) => told.push([down, button, cancelled]));
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "pointermove", 2, 3);        // the right one pressed while the left is held comes as a move
+  pointerWith(canvas, "pointermove", 0, 2);        // the left let go first
+  pointerWith(canvas, "pointerup", 2, 0);          // then the right: the only pointerup
+  expect(told).toEqual([[true, 0, false], [true, 2, false], [false, 0, false], [false, 2, false]]);
+  told.length = 0;
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "pointerdown", 2, 3);
+  pointerWith(canvas, "pointerup", 2, 0);          // a browser that sends no move between: both go up with the last release
+  expect(told).toEqual([[true, 0, false], [true, 2, false], [false, 0, false], [false, 2, false]]);
+});
+
+test("a drag begun outside the view tells no button when it passes over the canvas or is let go there", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: [boolean, number, boolean][] = [];
+  scene.onPointerButton(({ down, button, cancelled }) => told.push([down, button, cancelled]));
+  pointerWith(canvas, "pointermove", 0, 1);        // the left button held since a press on the Name field or the title bar
+  pointerWith(canvas, "pointermove", 0, 1);
+  pointerWith(canvas, "pointerup", 0, 0);
+  expect(told).toEqual([]);
+  pointerWith(canvas, "pointerdown", 0, 1);        // a press on the canvas afterwards is told as before
+  pointerWith(canvas, "pointerup", 0, 0);
+  expect(told).toEqual([[true, 0, false], [false, 0, false]]);
+});
+
+test("a cancelled pointer, or the canvas losing it, tells each button held as released and cancelled, once", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: [boolean, number, boolean][] = [];
+  scene.onPointerButton(({ down, button, cancelled }) => told.push([down, button, cancelled]));
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "pointercancel", 0, 0);
+  pointerWith(canvas, "lostpointercapture", 0, 0);
+  expect(told).toEqual([[true, 0, false], [false, 0, true]]);
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "lostpointercapture", 0, 0);
+  pointerWith(canvas, "pointerup", 0, 0);
+  expect(told.slice(2)).toEqual([[true, 0, false], [false, 0, true]]);
 });

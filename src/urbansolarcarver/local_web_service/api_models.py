@@ -5,9 +5,12 @@ with the browser app. This module holds no behaviour.
 """
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
+
+COLOUR_PATTERN = re.compile(r"#[0-9A-Fa-f]{6}")     # how a colour is written in project.json: "#RRGGBB"
 
 
 class StageRecord(BaseModel):
@@ -17,6 +20,9 @@ class StageRecord(BaseModel):
     manifest_run_id: str        # run_id of the manifest the stage wrote
     test_surfaces_fingerprint: str | None = None     # of the criterion's joined test surface file at the time of the run
     weights_key: str | None = None      # preprocessing of an energy-weighted criterion: the typical building's key at the start of the run
+    # preprocessing of a Views criterion: the ids of the features written into the run as its view_regions, in order (None before
+    # there were features, and for the other stages and modes); the run summary names the regions by these features' names now
+    view_feature_ids: list[int] | None = None
 
 
 class CarvingChainStep(BaseModel):
@@ -48,6 +54,9 @@ class CriterionEntry(BaseModel):
     # Solar heating only (other modes ignore it): the hours count by the typical building's weights, not by the cold hours rule.
     # config.yaml then names the weights file and leaves out the balance temperature, which settings keep (criteria.engine_settings).
     energy_weighted: bool = False
+    # Views only (other modes keep the picks and ignore them): the ids of the project's view features the criterion keeps in view, in
+    # order; config.yaml gives it their regions as view_regions (criteria.engine_settings), which its settings never hold.
+    view_feature_ids: list[int] = Field(default_factory=list)
 
 
 class TypicalBuildingEntry(BaseModel):
@@ -173,6 +182,35 @@ class HeightsJson(BaseModel):
 NEW_PROJECT_HEIGHTS = {"max": {"for_all_sites": True, "value": 50.0}, "base": {"for_all_sites": True, "value": 0.0}}
 
 
+class ViewFeatureJson(BaseModel):
+    """A view feature of the project: a name, a colour and a set of 2 degree squares of bearing and altitude (column 0 to 179 from
+    true north, row 0 to 37 from -30 degrees). A feature is taken as far away: it has no "starts at" and no level. Like every model of
+    this API it ignores keys it does not have, so a project.json written when features held ``starts_at_m`` and ``level_m`` opens, the
+    two values reach no region, and the next save of the features writes them no more."""
+    id: int
+    name: str = Field(min_length=1)
+    colour: str
+    squares: list[tuple[int, int]] = Field(default_factory=list)
+
+
+class ViewFeaturesBody(BaseModel):
+    """The whole list of a project's view features as it is to be stored, and the eye height of the window that paints them."""
+    features: list[ViewFeatureJson]
+    eye_height_m: float | None = Field(None, ge=0, allow_inf_nan=False)   # above the base of the maximum volume; None: half its height
+
+
+class ViewFeaturesReply(BaseModel):
+    """The project's view features, the eye height, and the id the next new feature takes (one above the highest ever stored)."""
+    features: list[ViewFeatureJson]
+    eye_height_m: float | None
+    next_id: int
+
+
+class ViewFeaturePicksRequest(BaseModel):
+    """The view features a Views criterion keeps in view: their ids, in order."""
+    ids: list[int]
+
+
 class GroundOutline(BaseModel):
     """A test surface drawn on flat ground (design/test-surfaces-on-ground.md): a closed outline at one elevation, in the input
     files' coordinates, and its holes; the surface faces up."""
@@ -236,6 +274,11 @@ class ProjectJson(BaseModel):
     # Drawn context blocks (context_blocks.py), joined into the context with the context files, which they never change
     context_blocks: list[ContextBlockJson] = Field(default_factory=list)
     heights: HeightsJson = Field(default_factory=HeightsJson)
+    # The view features (view_features.py) the Views criteria pick, the id the next one takes (never given again), and the eye height
+    # of the window that paints them (None: half the maximum volume's height; it changes no analysis)
+    view_features: list[ViewFeatureJson] = Field(default_factory=list)
+    next_view_feature_id: int = 1
+    view_eye_height_m: float | None = None
 
 
 StageState = Literal["current", "out_of_date", "missing"]
@@ -518,6 +561,63 @@ class KeptVolumeSummary(BaseModel):
     decided_volume_kept_m3: float       # of those, the ones kept: what is built above the base
 
 
+class ViewKeptFigures(BaseModel):
+    """The view kept of some test points of a view criterion: now and at the start, and the points with a view and without one left."""
+    view_kept: float | None             # the open weight now over that on an empty site, 0 to 1; None when no point sees a region
+    view_kept_start: float | None       # the same before the carving step
+    points_with_view: int               # the points that see a region on an empty site
+    points_without_view_left: int       # of those, the ones that see none now
+
+
+class ViewRegionKept(ViewKeptFigures):
+    name: str
+
+
+class ViewHeightBandKept(ViewKeptFigures):
+    from_m: float                       # heights above the lowest test point
+    to_m: float
+
+
+class ViewCurvePoint(BaseModel):
+    value: float                        # a height in metres, or a share of the view kept, by ViewCurve.against
+    view_kept: float
+    volume_kept: float                  # share of the voxels the criterion started with
+
+
+class ViewCurve(BaseModel):
+    """The view and the volume kept at each candidate cutoff of a view threshold rule, and the cutoff chosen."""
+    against: Literal["height_m", "view_kept"]
+    points: list[ViewCurvePoint]
+    chosen: float                       # the height or the share asked for
+    before_slope_limit: bool            # true when a slope limit applied after the cut, so the final mask keeps less
+
+
+class ViewCountedPoints(BaseModel):
+    """Under view_from_height: the test points at or above the height, counted, and the view they keep."""
+    from_m: float
+    points: int
+    view_kept: float | None
+
+
+class ViewKeptSummary(ViewKeptFigures):
+    """What thresholding reports for a view criterion: the view kept overall, per region and per height band."""
+    regions: list[ViewRegionKept]
+    by_height: list[ViewHeightBandKept]
+    counted: ViewCountedPoints | None = None    # under view_from_height: the test points counted from the height; None otherwise
+    curve: ViewCurve | None = None      # under the two threshold rules: the view and volume kept at each cutoff; None otherwise
+
+
+class ViewCellsSummary(BaseModel):
+    """What preprocessing reports for a view criterion: how its regions were cut into cells."""
+    regions: list[str]                  # the region names
+    cells: int
+    cell_deg: float                     # the cell size used, in degrees
+    cell_deg_wanted: float | None = None    # the size asked for, only when the cells were made larger to stay within the cell limit
+    protect_hidden_views: bool
+    points_top_m: float | None = None   # the height of the highest test point above the lowest one
+    points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates; None from an older run
+
+
 class CarvingSummary(BaseModel):
     """The numbers thresholding reports for the run summary of the carving screen."""
     threshold_value: float
@@ -529,6 +629,7 @@ class CarvingSummary(BaseModel):
     carve_above_extra_voxels_removed: int
     slope_limit_extra_voxels_removed: int
     kept_volume: KeptVolumeSummary | None = None     # with a base height only
+    view: ViewKeptSummary | None = None              # the view mode only
 
 
 class EnvelopeSummary(BaseModel):
@@ -558,6 +659,7 @@ class CriterionCarvingSummary(BaseModel):
     voxels_at_start: int | None         # the voxels it could carve: the previous criterion's kept voxels, the max volume's filled ones for the first
     volume_kept_m3: float | None        # its kept voxels times the voxel size cubed; None without a thresholding and a preprocessing manifest
     volume_removed_m3: float | None = None      # the voxels it started with minus those it kept, times the voxel size cubed; None when either is unknown
+    view_cells: ViewCellsSummary | None = None  # the view mode only: how its regions were cut into cells
 
 
 class ChainSummary(BaseModel):
@@ -584,6 +686,20 @@ class SkyDome(BaseModel):
     directions: list[list[float]]   # unit vectors toward the patch centres, z up
     solid_angles: list[float]       # steradians
     weights: list[float]
+
+
+class ViewSquaresOfFeature(BaseModel):
+    """One region of a Views criterion's run: the feature it was written from, the squares that hold its cells and the share of each
+    that the test points still see after carving."""
+    feature_id: int | None              # the view feature the run wrote the region from; None when its record names none
+    name: str                           # the feature's name now; the region's name in the run when the feature is gone
+    squares: list[tuple[int, int]]      # (column, row) of the grid of view features
+    still_seen: list[float | None]      # per square, open now over open on an empty site (0 to 1); None when no test point sees it then
+
+
+class ViewSquaresResult(BaseModel):
+    """What a Views criterion's carving still sees of each painted square, in the order of the run's regions."""
+    features: list[ViewSquaresOfFeature]
 
 
 class SkippedSurface(BaseModel):

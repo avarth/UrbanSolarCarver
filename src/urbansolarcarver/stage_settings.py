@@ -18,9 +18,10 @@ from pydantic import BaseModel, ConfigDict
 
 from .mode_registry import MODES
 from .pydantic_schemas import (
-    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, ThresholdSpec, UserConfig, resolve_grid_step, resolve_max_slope_deg,
-    resolve_threshold,
+    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, ThresholdSpec, UserConfig, ViewRegion, resolve_grid_step,
+    resolve_max_slope_deg, resolve_threshold,
 )
+from .view_regions import outlines_of
 
 PIPELINE_STAGES = ("preprocessing", "thresholding", "exporting", "massing")
 
@@ -130,6 +131,8 @@ class PreprocessingSettings(_StageSettings):
     simulated_weights_path: Optional[str]
     include_harm: bool
     tilted_plane_angle_deg: Optional[Union[float, List[float]]]
+    view_regions: Optional[List[ViewRegion]]
+    protect_hidden_views: bool
 
     @classmethod
     def from_config(cls, config: UserConfig):
@@ -145,12 +148,22 @@ class PreprocessingSettings(_StageSettings):
         unread = set(_MODE_SPECIFIC_FIELDS - MODES[self.mode].extra_params)
         if (self.context_path is None and self.terrain_path is None) or self.mode == "tilted_plane":
             unread.add("context_blocks_rays")
-        return {name: value for name, value in self.model_dump().items() if name not in unread}
+        values = {name: value for name, value in self.model_dump().items() if name not in unread}
+        if values.get("view_regions"):
+            # A region's colour and name are only how the app draws and labels it; they change no score. A region's
+            # shape is the one key ``outlines``, whether it was given as ``outline`` or as ``outlines``.
+            values["view_regions"] = [
+                {**{k: v for k, v in region.items() if k not in ("colour", "name", "outline", "outlines")},
+                 "outlines": outlines_of(region)}
+                for region in values["view_regions"]]
+        return values
 
 
 class ThresholdingSettings(_StageSettings):
     threshold: Optional[ThresholdSpec]
     carve_fraction: float
+    view_kept: float
+    view_from_height_m: float
     score_smoothing: Optional[float]
     carve_above: bool
     carve_above_min_consecutive: int
@@ -160,11 +173,14 @@ class ThresholdingSettings(_StageSettings):
 
     def effective_values(self, mode: str, voxel_size: float) -> dict:
         """What thresholding applies for *mode* and *voxel_size*: the resolved
-        threshold, the smoothing radius in meters after clipping and the
-        resolved slope limit; the kept volume only when there is one."""
+        threshold, the smoothing radius in meters after clipping (0 under
+        ``view_from_height``, which cuts heights, not scores) and the resolved
+        slope limit; the kept volume only when there is one."""
+        threshold = resolve_threshold(mode, self.threshold, self.carve_fraction, self.view_kept,
+                                      self.view_from_height_m)
         values = {
-            "threshold": resolve_threshold(mode, self.threshold, self.carve_fraction).model_dump(),
-            "score_smoothing_m": applied_smoothing_radius_m(
+            "threshold": threshold.model_dump(),
+            "score_smoothing_m": 0.0 if threshold.method == "view_from_height" else applied_smoothing_radius_m(
                 MODES[mode].score_kind, voxel_size, self.score_smoothing),
             "max_slope_deg": resolve_max_slope_deg(mode, self.max_slope_deg),
             "carve_above": self.carve_above,

@@ -145,6 +145,20 @@ test("a new project shows the mode tiles in place of its criterion; a tile sets 
   expect(settingsSummaryText()).toContain("2\u00a0m");
 });
 
+test("the Views tile as the first mode saves the mode view and the panel offers the project's features", async () => {
+  service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, { ...project(NOTHING_RUN), mode_to_choose: true });
+  openStep("Criteria");
+  act(() => modeTile("Views").click());
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues).toEqual([{ mode: "view" }]);
+  expect(service.count("POST /mode-chosen")).toBe(1);
+  expect(container().querySelector(".first-mode")).toBeNull();
+  openPanelSection("Settings");
+  expect(container().querySelector(".view-feature-picks-empty")!.textContent).toBe("No view features yet.");
+});
+
 test("a project whose mode is chosen goes straight to its criterion", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
@@ -230,7 +244,7 @@ test("a page opened during a run it does not follow: Run analysis answered with 
   // The carving and the analysis before it, which the page did not hold as current, are asked for; not the envelope or the massing.
   expect(service.requests.slice(requestsBefore).filter((request) => request.startsWith("GET /run/"))
     .map((request) => request.split("?")[0]).sort())
-    .toEqual(["GET /run/score-points", "GET /run/skipped-surfaces", "GET /run/sky-patches", "GET /run/summary"]);
+    .toEqual(["GET /run/score-points", "GET /run/skipped-surfaces", "GET /run/sky-patches", "GET /run/summary", "GET /run/view-squares"]);
   openStep("Site");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% kept");
   openStep("Criteria");

@@ -8,6 +8,7 @@ import { formReducer, initialFormState, type FormState } from "./form_state";
 import { settingsForStep } from "./presentation";
 import { SettingField } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
+import { SettingToFocusContext } from "./setting_to_focus";
 
 // The service's schema, with the slope limit's description holding a number of the test's own (60, where the engine says 75), so
 // a test sees SettingField read the automatic slope limit from the description and not from a number it knows.
@@ -19,7 +20,7 @@ const SCHEMA = {
                        "radiative_cooling), off for time-based and tilted_plane. 90: off." } },
 };
 
-const MODES = serviceModes("time-based", "daylight", "tilted_plane");
+const MODES = serviceModes("time-based", "daylight", "tilted_plane", "view");
 
 const GRID_PLAN = { resolution: 62, voxel_size: 1, total_voxels: 238328, extent: 62, budget_voxels: 500000000 };
 
@@ -155,6 +156,26 @@ test("a field error is shown under its field, and opens the fold that holds it",
   expect(invalidFields.every((field) => field.closest("[data-setting='max_slope_deg']") !== null)).toBe(true);
   expect(invalidFields.every((field) => field.getAttribute("aria-describedby")!.includes(error.id))).toBe(true);
   expect(rendered.container.querySelector("button.setting-fold")!.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("a link to a setting in a closed fold opens it, also when the group is first drawn for the link; one to a setting elsewhere does not", () => {
+  const [group] = settingsForStep("carving", "time-based");
+  const view = (request: { name: string } | null) => (
+    <SettingToFocusContext.Provider value={request}>
+      <SettingGroup group={group} form={formFor("time-based")} onChange={() => {}} />
+    </SettingToFocusContext.Provider>
+  );
+  const unfolded = () => rendered!.container.querySelector("button.setting-fold")!.getAttribute("aria-expanded");
+  rendered = renderForTest(view(null));
+  expect(unfolded()).toBe("false");
+  rendered.rerender(view({ name: "voxel_size" }));                      // not in this fold
+  expect(unfolded()).toBe("false");
+  rendered.rerender(view({ name: "max_slope_deg" }));
+  expect(unfolded()).toBe("true");
+  expect(rendered.container.querySelector('[data-setting="max_slope_deg"]')).not.toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(view({ name: "max_slope_deg" }));            // drawn in the render that asks (its section opens for the link)
+  expect(unfolded()).toBe("true");
 });
 
 test("an optional number left empty is sent as unset", () => {
@@ -411,3 +432,22 @@ test("Floors rest on floors below is a switch: on is supported, off is free", ()
   click(floors);
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ plate_stacking: "free" });
 });
+
+function modeSpecificText(mode: string, form: FormState = formFor(mode)): string {
+  const groups = settingsForStep("settings", mode).filter((group) => group.title === "Mode specific");
+  rendered = renderForTest(<>{groups.map((group) => <SettingGroup key={group.title} group={group} form={form} onChange={() => {}} />)}</>);
+  const text = rendered.container.textContent!;
+  return text;
+}
+
+test("a view form shows the switch that protects hidden views and no typed regions, a daylight form no switch", () => {
+  const view = modeSpecificText("view");
+  expect(view).toContain("Protect hidden views");
+  expect(view).not.toContain("View regions");
+  expect(rendered!.container.querySelector("[data-setting='view_regions']")).toBeNull();
+  expect(rendered!.container.querySelector("input[type='checkbox'][role='switch']")).not.toBeNull();
+  rendered!.unmount();
+  const daylight = modeSpecificText("daylight");
+  expect(daylight).not.toContain("Protect hidden views");
+});
+

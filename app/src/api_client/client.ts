@@ -15,6 +15,9 @@ export type InputFileInfo = Schemas["InputFileInfo"];
 export type SiteJson = Schemas["SiteJson"];
 export type ContextBlockJson = Schemas["ContextBlockJson"];
 export type ContextBlocksReply = Schemas["ContextBlocksReply"];
+export type ViewFeatureJson = Schemas["ViewFeatureJson"];
+export type ViewFeaturesReply = Schemas["ViewFeaturesReply"];
+export type ViewFeaturesBody = Schemas["ViewFeaturesBody"];
 export type SitesReply = Schemas["SitesReply"];
 export type OutlinesReply = Schemas["OutlinesReply"];
 export type MaxVolumeSource = SitesReply["source"];
@@ -34,12 +37,16 @@ export type StartRunReply = Schemas["StartRunReply"];
 export type CancelRunReply = Schemas["CancelRunReply"];
 export type RunSummary = Schemas["RunSummary"];
 export type SkyDome = Schemas["SkyDome"];
+export type ViewSquaresResult = Schemas["ViewSquaresResult"];
 export type SkippedSurfaces = Schemas["SkippedSurfaces"];
 export type ProjectsFolderReply = Schemas["ProjectsFolderReply"];
 export type ProjectsFolderChoiceReply = Schemas["ProjectsFolderChoiceReply"];
 export type CriterionEntry = Schemas["CriterionEntry"];
 export type CriterionCarvingSummary = Schemas["CriterionCarvingSummary"];
 export type ChainSummary = Schemas["ChainSummary"];
+export type ViewKeptSummary = Schemas["ViewKeptSummary"];
+export type ViewCurve = Schemas["ViewCurve"];
+export type ViewCellsSummary = Schemas["ViewCellsSummary"];
 export type CriterionSettingsReply = Schemas["CriterionSettingsReply"];
 export type StudiesReply = Schemas["StudiesReply"];
 export type StudyWithState = Schemas["StudyWithState"];
@@ -315,6 +322,17 @@ export const getContextBlocks = (token: string, project: string) => requestJson<
 export const putContextBlocks = (token: string, project: string, blocks: ContextBlockJson[]) =>
   requestJson<ContextBlocksReply>(token, `${projectPath(project)}/context-blocks`, "PUT", { blocks });
 
+/** The project's view features (squares of bearing and altitude), the eye height of the window that paints them, and the id the next feature takes. */
+export const getViewFeatures = (token: string, project: string) => requestJson<ViewFeaturesReply>(token, `${projectPath(project)}/view-features`);
+
+/** Store the whole list of view features and the eye height; 422 gives every problem as sentences, and nothing changes. */
+export const saveViewFeatures = (token: string, project: string, body: ViewFeaturesBody) =>
+  requestJson<ViewFeaturesReply>(token, `${projectPath(project)}/view-features`, "PUT", body);
+
+/** The view features a Views criterion keeps in view, by id, in order. */
+export const setCriterionViewFeatures = (token: string, project: string, criterionId: string, ids: number[]) =>
+  requestJson<CriterionEntry>(token, `${projectPath(project)}/criteria/${encodeURIComponent(criterionId)}/view-features`, "PUT", { ids });
+
 /** The drawn blocks alone as one mesh, for the Context layer. */
 export function contextBlocksMeshUrl(project: string): string {
   return `${projectPath(project)}/context-blocks/mesh`;
@@ -568,6 +586,9 @@ export const getSkippedSurfaces = (token: string, project: string, criterionId?:
   requestJson<SkippedSurfaces | null>(token, forCriterion(`${projectPath(project)}/run/skipped-surfaces`, criterionId));
 export const getSkyPatches = (token: string, project: string, criterionId?: string) =>
   requestJson<SkyDome | null>(token, forCriterion(`${projectPath(project)}/run/sky-patches`, criterionId));
+/** Per feature of a Views criterion's run, its squares and the share of each still seen; null for a run of another mode. */
+export const getViewSquares = (token: string, project: string, criterionId?: string) =>
+  requestJson<ViewSquaresResult | null>(token, forCriterion(`${projectPath(project)}/run/view-squares`, criterionId));
 
 /** The score points of the last run as the service packs them (binary); of the criterion given, else of the last criterion that is on. */
 export async function getScorePoints(token: string, project: string, criterionId?: string): Promise<ArrayBuffer> {

@@ -14,11 +14,13 @@ Pydantic's default and ignore unknown keys.
 from __future__ import annotations
 
 import calendar
+import math
 import os
 from typing import Annotated, Optional, Union, List, Tuple, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .run_context import report_issue
+from .view_regions import outline_crosses_itself, outlines_of
 from .mode_registry import (
     ALL_MODE_NAMES, EXPERIMENTAL_MODES, MODES, MODES_NEEDING_EPW, MODES_NEEDING_PERIOD,
 )
@@ -51,10 +53,17 @@ class ThresholdSpec(BaseModel):
     * ``headtail``: head/tail breaks (Jiang 2013); takes no value.
     * ``cutoff``: carve voxels scoring strictly above ``value``; for
         time-based this is the tolerated shading in m²·h.
+    * ``view_kept`` (view mode only): the least carving whose test points
+        keep ``value`` (above 0, at most 1) of the view an empty site leaves;
+        one trace gives the view kept at every candidate cutoff and the
+        cutoff is read from it.
+    * ``view_from_height`` (view mode only): every test point at or above
+        ``value`` (metres above the lowest test point, >= 0) keeps every
+        sight line it has to the view regions.
     """
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    method: Literal["carve_fraction", "headtail", "cutoff"]
+    method: Literal["carve_fraction", "headtail", "cutoff", "view_kept", "view_from_height"]
     value: Optional[float] = None
 
     @model_validator(mode="after")
@@ -70,6 +79,12 @@ class ThresholdSpec(BaseModel):
         elif self.method == "carve_fraction":
             if self.value is not None and not (0.0 <= self.value <= 1.0):
                 raise ValueError("carve_fraction threshold value must be in [0, 1]")
+        elif self.method == "view_kept":
+            if self.value is not None and not (0.0 < self.value <= 1.0):
+                raise ValueError("view_kept threshold value must be above 0 and at most 1")
+        elif self.method == "view_from_height":
+            if self.value is not None and not self.value >= 0.0:
+                raise ValueError("view_from_height threshold value must be a height >= 0 m")
         elif self.method == "headtail" and self.value is not None:
             raise ValueError("threshold method 'headtail' takes no value")
         return self
@@ -83,7 +98,7 @@ def _normalize_threshold(v):
 
     * ``None``: left as is; :func:`resolve_threshold` gives the mode default.
     * number: ``{method: cutoff, value: n}``. Booleans are rejected.
-    * ``'headtail'`` / ``'carve_fraction'``: ``{method: <name>}``.
+    * ``'headtail'`` / ``'carve_fraction'`` / ``'view_kept'`` / ``'view_from_height'``: ``{method: <name>}``.
     * mapping or :class:`ThresholdSpec`: passed on to :class:`ThresholdSpec`
       validation unchanged.
     """
@@ -100,11 +115,12 @@ def _normalize_threshold(v):
                 "threshold='numeric' requires an explicit number: set "
                 "threshold to the raw-score cutoff itself (e.g. threshold: 0.35)."
             )
-        if key in ("headtail", "carve_fraction"):
+        if key in ("headtail", "carve_fraction", "view_kept", "view_from_height"):
             return {"method": key}
         raise ValueError(
             "threshold must be a number (raw-score cutoff), 'headtail', "
-            "'carve_fraction', or a mapping like {method: carve_fraction, value: 0.7}"
+            "'carve_fraction', 'view_kept' or 'view_from_height' (view mode), or a mapping like "
+            "{method: carve_fraction, value: 0.7}"
         )
     return v
 
@@ -128,15 +144,18 @@ def threshold_reads_carve_fraction(threshold) -> bool:
 
 
 def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
-                      carve_fraction: float) -> ThresholdSpec:
+                      carve_fraction: float, view_kept: float = 0.75,
+                      view_from_height_m: float = 0.0) -> ThresholdSpec:
     """The complete thresholding strategy for *mode*.
 
     *threshold* is the config's field as written: None takes the mode
-    default (carve_fraction with the *carve_fraction* value for the
-    weighted modes, cutoff 0 for the violation-count modes), and
-    ``carve_fraction`` without a value takes *carve_fraction*.  Raises
-    ValueError for a method the mode cannot use: violation-count scores
-    take only a cutoff, and tilted_plane only cutoff 0.
+    default (view_from_height with the *view_from_height_m* value for the
+    view mode, carve_fraction with the *carve_fraction* value for the other
+    weighted modes, cutoff 0 for the violation-count modes); a method
+    without a value takes its setting (``carve_fraction``, ``view_kept``,
+    ``view_from_height_m``).  Raises ValueError for a method the mode
+    cannot use: violation-count scores take only a cutoff, tilted_plane
+    only cutoff 0, and view_kept and view_from_height only the view mode.
     """
     if MODES[mode].score_kind == "violation_count":
         spec = threshold if threshold is not None else ThresholdSpec(method="cutoff", value=0.0)
@@ -157,6 +176,15 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
                 "or it does not (kept)."
             )
         return spec
+    if threshold is not None and threshold.method in ("view_kept", "view_from_height") and mode != "view":
+        raise ValueError(
+            f"threshold method '{threshold.method}' is only for the view mode, not for mode '{mode}': "
+            f"it measures the view the test points keep toward view regions."
+        )
+    if mode == "view" and (threshold is None or (threshold.method == "view_from_height" and threshold.value is None)):
+        return ThresholdSpec(method="view_from_height", value=view_from_height_m)
+    if mode == "view" and threshold.method == "view_kept" and threshold.value is None:
+        return ThresholdSpec(method="view_kept", value=view_kept)
     if threshold is None or (threshold.method == "carve_fraction" and threshold.value is None):
         return ThresholdSpec(method="carve_fraction", value=carve_fraction)
     return threshold
@@ -168,11 +196,12 @@ def resolve_max_slope_deg(mode: str, max_slope_deg: Optional[float]) -> Optional
     An explicit *max_slope_deg* applies as given (90 = off).  Unset, it is 75
     degrees for the weighted modes, whose per-voxel score cutoffs can leave
     cliffs and spires, and off for the violation-count modes (time-based,
-    tilted_plane), whose results follow the rays exactly.
+    tilted_plane) and for the view mode, whose corridors have vertical sides
+    that a slope limit would turn into ramps.
     """
     if max_slope_deg is not None:
         return None if max_slope_deg >= 90.0 else float(max_slope_deg)
-    return 75.0 if MODES[mode].score_kind == "weighted_sum" else None
+    return 75.0 if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
 
 
 # An unset grid_step samples the test surfaces at this share of the voxel size.
@@ -259,6 +288,41 @@ class DevelopmentSite(BaseModel):
     holes: list[list[list[float]]] = Field(default_factory=list)
 
 
+class ViewRegion(BaseModel):
+    """A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees)."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: str = Field(min_length=1)
+    outline: Optional[List[Tuple[float, float]]] = None     # [(bearing, altitude), ...]
+    outlines: Optional[List[List[Tuple[float, float]]]] = None   # several outlines of one region
+    starts_at_m: Optional[float] = None                     # nearer things do not count as this view
+    level_m: Optional[float] = None
+    colour: Optional[str] = None
+
+    @field_validator("starts_at_m")
+    @classmethod
+    def _starts_at_is_positive(cls, v: Optional[float]) -> Optional[float]:
+        if v is not None and not v > 0:
+            raise ValueError("starts_at_m must be above 0")
+        return v
+
+    @model_validator(mode="after")
+    def _check_outlines(self) -> "ViewRegion":
+        if (self.outline is None) == (self.outlines is None):
+            raise ValueError(f"view region '{self.name}': give either outline or outlines, not both and not neither")
+        if self.outlines is not None and not self.outlines:
+            raise ValueError(f"view region '{self.name}': outlines needs at least one outline")
+        for outline in outlines_of(self):
+            if len(outline) < 3:
+                raise ValueError(f"view region '{self.name}': the outline needs at least three corners")
+            if not all(math.isfinite(bearing) and math.isfinite(altitude) for bearing, altitude in outline):
+                raise ValueError(f"view region '{self.name}': a bearing or an altitude is not a finite number")
+            if any(not -90.0 <= altitude <= 90.0 for _, altitude in outline):
+                raise ValueError(f"view region '{self.name}': an altitude must lie within -90 to 90 degrees")
+            if outline_crosses_itself(outline):
+                raise ValueError(f"view region '{self.name}': the outline crosses itself")
+        return self
+
+
 class UserConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -310,7 +374,7 @@ class UserConfig(BaseModel):
     # carving mode
     mode: str = Field(
         'time-based',
-        description="Carving mode: time-based, irradiance, benefit, daylight, tilted_plane, or radiative_cooling [experimental]"
+        description="Carving mode: time-based, irradiance, benefit, daylight, view, tilted_plane, or radiative_cooling [experimental]"
     )
 
     # radiative cooling options
@@ -401,7 +465,10 @@ class UserConfig(BaseModel):
             "the patch weight; the places are drawn from the test point and the patch, so a "
             "run repeats exactly. Patch centres are 12° apart, so far from the test surfaces "
             "one ray per patch leaves voxels between the rays unscored, which shows as bands; "
-            "more rays close the gaps. Tracing time grows about in proportion."
+            "more rays close the gaps. Tracing time grows about in proportion. "
+            "View mode: the rays traced per view cell, at least 4 (1 traces 4); the cell is "
+            "one voxel at the far side of the site times the rays per side, so more rays make "
+            "fewer, larger cells."
         ),
     )
     min_altitude:  float = Field(5.0, ge=0, le=90, description="Minimum sun altitude (°)")
@@ -421,8 +488,9 @@ class UserConfig(BaseModel):
             "Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; "
             "above 2× voxel_size features get noticeably rounded). The radius is clipped "
             "to 0.5-8 voxels. "
-            "Only affects weighted-score modes (irradiance, benefit, daylight, radiative_cooling). "
-            "Violation-count modes (time-based, tilted_plane) are unaffected."
+            "Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling). "
+            "Violation-count modes (time-based, tilted_plane) are unaffected, and so is the "
+            "view mode's view_from_height threshold, which cuts heights, not scores."
         ),
     )
 
@@ -463,7 +531,7 @@ class UserConfig(BaseModel):
             "cut down until they rise at most this steeply above a median-filtered "
             "height map, which turns one-voxel spires and tall cliffs into ramps. It "
             "only ever removes voxels. None (default): 75 for the weighted modes "
-            "(irradiance, benefit, daylight, radiative_cooling), off for time-based "
+            "(irradiance, benefit, daylight, radiative_cooling), off for view, time-based "
             "and tilted_plane. 90: off. Lower values give gentler ramps and remove "
             "more volume."
         ),
@@ -535,9 +603,14 @@ class UserConfig(BaseModel):
             "(inspect the score histogram first). It is in the mode's score unit: "
             "for time-based the tolerated shading in m²·h (shaded test-surface area "
             "x duration), for irradiance and benefit the kWh a voxel may block, for "
-            "daylight and radiative_cooling the m² of fully hidden sky. "
-            "Unset: mode default (carve_fraction for weighted modes, 0 for "
-            "violation-count modes). The field keeps what was written (None or a "
+            "daylight, view and radiative_cooling the m² of fully hidden sky or view. "
+            "Unset: mode default (carve_fraction for the sky-patch weighted modes, "
+            "view_from_height for the view mode, 0 for violation-count modes). "
+            "'view_from_height' (view mode only): every test point at or above a height "
+            "keeps every sight line to the view regions, value from the view_from_height_m "
+            "parameter unless given. 'view_kept' "
+            "(view mode only): the least carving that keeps a share of the view, "
+            "value from the view_kept parameter unless given. The field keeps what was written (None or a "
             "ThresholdSpec); UserConfig.resolved_threshold() gives the strategy "
             "applied, which thresholding records in its manifest."
         ),
@@ -555,9 +628,32 @@ class UserConfig(BaseModel):
             "taller, slimmer volumes). "
             "0.3 = conservative (removes 30%; bulkier volumes, more floor area). "
             "Used by the carve_fraction threshold method when the threshold gives no value "
-            "of its own, which includes the default for weighted modes; set explicitly "
-            "where it is not used (headtail, a numeric cutoff, time-based, tilted_plane), "
-            "it gives a warning."
+            "of its own, which includes the default for the sky-patch weighted modes (the "
+            "view mode's default is view_from_height); set explicitly where it is not used "
+            "(headtail, a numeric cutoff, view_kept, view_from_height, time-based, tilted_plane), it gives a "
+            "warning."
+        ),
+    )
+    view_kept: float = Field(
+        0.75,
+        gt=0.0,
+        le=1.0,
+        description=(
+            "view mode: the share of the view to keep (above 0, at most 1), of the view the "
+            "test points would have toward the view regions on an empty site. Used by the "
+            "view_kept threshold method when the threshold gives no value of its own: "
+            "thresholding finds the least carving that keeps this share."
+        ),
+    )
+    view_from_height_m: float = Field(
+        0.0,
+        ge=0.0,
+        description=(
+            "view mode: the height (m above the lowest test point) from which every test point "
+            "keeps every sight line it has to the view regions; the points below are not "
+            "counted, and 0 counts every point. Used by the view_from_height threshold method "
+            "when the threshold gives no value of its own, which includes the default of the "
+            "view mode."
         ),
     )
     # benefit parameters
@@ -645,6 +741,25 @@ class UserConfig(BaseModel):
         ),
     )
 
+    # view parameter
+    view_regions: Optional[List[ViewRegion]] = Field(
+        None,
+        description=(
+            "view mode: the regions of the view to keep, each with a name and an outline of "
+            "[bearing, altitude] corners in degrees (bearing clockwise from north, altitude "
+            "-90 to 90). Optional starts_at_m (things nearer than this do not count as the "
+            "view), level_m and colour."
+        ),
+    )
+    protect_hidden_views: bool = Field(
+        False,
+        description=(
+            "view mode: also protect the views that existing buildings already hide. On: the context hides no sight "
+            "line of this criterion, while the terrain and each region's starts_at_m still do. The context still "
+            "removes its voxels and counts as solid. Off: a view the context already hides does not count"
+        ),
+    )
+
     @field_validator('mode')
     def _validate_mode(cls, v: str) -> str:
         if v not in ALL_MODE_NAMES:
@@ -672,12 +787,14 @@ class UserConfig(BaseModel):
 
     def resolved_threshold(self) -> ThresholdSpec:
         """The thresholding strategy this config applies; see :func:`resolve_threshold`."""
-        return resolve_threshold(self.mode, self.threshold, self.carve_fraction)
+        return resolve_threshold(self.mode, self.threshold, self.carve_fraction, self.view_kept,
+                                 self.view_from_height_m)
 
     @model_validator(mode='after')
     def _check_threshold(self) -> 'UserConfig':
         """Check ``threshold`` against the mode, and warn about an unused
-        ``carve_fraction``.
+        ``carve_fraction``, ``view_kept`` or ``view_from_height_m``, and about
+        a ``score_smoothing`` above 0 under ``view_from_height``.
 
         ``threshold`` keeps the value as written (None = the mode default),
         so a dumped config loads back with the same meaning; the strategy
@@ -700,6 +817,39 @@ class UserConfig(BaseModel):
                 "carve_fraction_unused",
                 f"carve_fraction={self.carve_fraction} is unused: mode '{self.mode}' "
                 f"thresholds with '{spec}'.",
+            )
+        if (spec.method == "view_kept" and self.threshold is not None and self.threshold.value is not None
+                and "view_kept" in self.model_fields_set and spec.value != self.view_kept):
+            report_issue(
+                "threshold_value_disagrees",
+                f"threshold value {spec.value} and view_kept={self.view_kept} "
+                f"disagree; using the threshold value {spec.value}.",
+            )
+        elif spec.method != "view_kept" and "view_kept" in self.model_fields_set:
+            report_issue(
+                "view_kept_unused",
+                f"view_kept={self.view_kept} is unused: mode '{self.mode}' "
+                f"thresholds with '{spec}'.",
+            )
+        height_set = "view_from_height_m" in self.model_fields_set and self.view_from_height_m != 0.0
+        if (spec.method == "view_from_height" and self.threshold is not None and self.threshold.value is not None
+                and height_set and spec.value != self.view_from_height_m):
+            report_issue(
+                "threshold_value_disagrees",
+                f"threshold value {spec.value} and view_from_height_m={self.view_from_height_m} "
+                f"disagree; using the threshold value {spec.value}.",
+            )
+        elif spec.method != "view_from_height" and height_set:
+            report_issue(
+                "view_from_height_unused",
+                f"view_from_height_m={self.view_from_height_m} is unused: mode '{self.mode}' "
+                f"thresholds with '{spec}'.",
+            )
+        if spec.method == "view_from_height" and self.score_smoothing is not None and self.score_smoothing > 0:
+            report_issue(
+                "score_smoothing_unused",
+                f"score_smoothing={self.score_smoothing} is unused: mode '{self.mode}' thresholds with '{spec}', "
+                f"which cuts heights, not scores.",
             )
         return self
 
@@ -799,6 +949,12 @@ class UserConfig(BaseModel):
         return self
 
     @model_validator(mode='after')
+    def _check_view_regions(self) -> 'UserConfig':
+        if self.mode == 'view' and not self.view_regions:
+            raise ValueError("view mode requires view_regions: at least one region with an outline")
+        return self
+
+    @model_validator(mode='after')
     def _check_sampling_and_batches(self) -> 'UserConfig':
         if self.grid_step is not None and self.grid_step > self.voxel_size:
             raise ValueError(
@@ -850,6 +1006,12 @@ class PreprocessingManifest(BaseModel):
     footprint_path: str
     # The test surfaces the sampling left out, with the reason (world coordinates); None when none was.
     skipped_surfaces_path: Optional[str] = None
+    # The view mode's view measure (view_measure.ViewMeasure); None in the other modes.
+    view_measure_path: Optional[str] = None
+    # The view mode's height field (per voxel, the height of the highest test point whose sight line crosses it) and
+    # the highest test point above the lowest, in metres; None in the other modes.
+    view_heights_path: Optional[str] = None
+    view_points_top_m: Optional[float] = None
     # The max volume's lowest and highest points (world z): massing starts the
     # ground floor at the lowest and ends the floors at or below the highest.
     max_volume_lowest_z: float
@@ -880,6 +1042,9 @@ class ThresholdingManifest(BaseModel):
     after_run_id: Optional[str] = None
     # The kept volume this run never carved (kept_volume_path), None for none.
     kept_volume_path: Optional[str] = None
+    # The view mode's open weight per view cell on an empty site and through the mask, with each cell's directions;
+    # None in the other modes and from a preprocessing run that did not store the empty site's per cell.
+    view_cells_open_path: Optional[str] = None
 
 class ExportingManifest(BaseModel):
     """Manifest written by exporting."""

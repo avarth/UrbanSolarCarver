@@ -21,6 +21,7 @@ import { activeCriteria } from "../criteria/criteria_state";
 import { SurfaceSetsBox } from "../common/SurfaceSetsBox";
 import { useGroundSurfaces, type GroundTool } from "./use_ground_surfaces";
 import { LastRemovalContext } from "../common/last_removal";
+import { SettingToFocusContext } from "../settings_form/setting_to_focus";
 import { CriteriaStep, type CriteriaShows } from "../criteria/CriteriaStep";
 import { firstCriteriaShows } from "../criteria/criteria_shows";
 import { CriterionPanel } from "../criteria/CriterionPanel";
@@ -42,6 +43,9 @@ import { shownValue, type SaveOutcome } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/presentation";
 import type { LayerName, ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
+import { defaultEyeHeightM, eyeIsEnclosed, eyeOf } from "../viewer/skyline";
+import { viewBandOf } from "../viewer/view_band";
+import { stillSeenBandOf } from "../viewer/view_squares";
 import { SimulateView } from "../simulate/SimulateView";
 import type { StudyStand } from "../viewer/study_values";
 import { useStudies } from "../simulate/use_studies";
@@ -51,6 +55,7 @@ import { SunPanel } from "../simulate/SunPanel";
 import { NO_VIEWER_RESULTS, ViewerPane } from "../viewer_overlays/ViewerPane";
 import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
+import { useKeyedValue } from "../hooks/use_keyed_value";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole } from "../common/InputBox";
 import { useResultSteps } from "./result_steps";
@@ -72,6 +77,9 @@ import { Subheading } from "../settings_form/Subheading";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor, SitePicker, type SiteTool } from "../sites/SiteEditor";
+import { useViewFeaturePicks } from "../criteria/use_view_feature_picks";
+import { namesOrColoursChanged, useViewFeatures } from "../view_features/use_view_features";
+import { ViewFeaturesWindow } from "../view_features/ViewFeaturesWindow";
 import { ContextBlocksList } from "../sites/ContextBlocksList";
 import { drawingLevel } from "../sites/site_drawing";
 import {
@@ -441,6 +449,32 @@ function OpenProject(props: ProjectWorkspaceProps) {
     focusSettingInPanel(fieldSettingOf(ANALYSIS_PERIOD_FIELDS[0]));
   };
 
+  // The project's view features, read once here: the window shows them, and the criteria's panels tick them. Whether the window is open
+  // and which feature is active are kept here for the same reason. After each save the criteria are read again (a deleted feature has
+  // left their picks) and so is the stage status (a criterion whose picked feature changed is out of date). A save that renamed,
+  // recoloured or deleted a feature also fetches again the shown run summary and view squares, which name a run's regions by the
+  // features' current names; one that changed only squares, ground or the eye height fetches nothing more.
+  const viewFeaturePicks = useViewFeaturePicks({ criteria, followed: followedInputChange, refreshStageStatus });
+  const reloadFeatureNames = useRef<() => void>(() => {});        // the result steps' (set below, once the render is committed)
+  const viewFeatures = useViewFeatures(token, project.name, (before, after) => {
+    viewFeaturePicks.refresh();
+    if (namesOrColoursChanged(before, after)) reloadFeatureNames.current();
+  });
+  const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);
+  const [activeViewFeatureId, setActiveViewFeatureId] = useState<number | null>(null);
+  // Opens the window, on the feature called *featureName* when the project has one (a link from a run's warning names it).
+  const openViewFeatures = (featureName?: string) => {
+    const named = featureName === undefined ? undefined : viewFeatures.features.find((feature) => feature.name === featureName);
+    if (named !== undefined) setActiveViewFeatureId(named.id);
+    setViewFeaturesOpen(true);
+  };
+  // The main view draws the features of the project on a band standing on the compass ring (the eye above its centre): those the shown
+  // Views criterion picks, the one active in the open window stronger, and the others fainter. Without a maximum volume, or without
+  // painted squares, there is no band.
+  const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []);
+  const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
+  const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
+
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.
   const workspaceCriteria = useWorkspaceCriteria({
     criteria, shownCriterionId, setShownCriterionId, criterion, resultsCriterionId, sharedForm, criterionForm, form, dispatch,
@@ -448,7 +482,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     maxVolumeFiles: siteInput.source === "sites" ? siteInput.sites.length : files.max_volume.length, maxVolumeFromSites: siteInput.source === "sites",
     testSurfaceFiles: files.test_surfaces.length, hasWeatherFile, modeNeedsWeatherFile, criterionStages, shownAs, refreshStageStatus,
     followed: followedInputChange, reloadTestSurfaces: testSurfaceCalls.reloadStoredFiles, openPlace,
-    focusSetting: (settingName) => focusSettingInPanel(fieldSettingOf(settingName)), onShowCriterion: () => setCriteriaShows("editor"),
+    focusSetting: (settingName) => focusSettingInPanel(fieldSettingOf(settingName)), openViewFeatures, onShowCriterion: () => setCriteriaShows("editor"),
   });
   // The first time the Criteria step opens, before the first paint of it.
   const criteriaCount = criteria.criteria.length;
@@ -462,7 +496,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const { selection, active, ownStages } = workspaceCriteria;
   const resultSteps = useResultSteps({
     ...workspaceCriteria.ofResults,
-    criterionId: resultsCriterionId, criterionKeys,
+    criterionId: resultsCriterionId, criterionKeys, viewFeatures: viewFeatures.features,
     form, currentForm, dispatch, flushSave, changeAndSave, isWeightedMode: modeInfo?.score_kind === "weighted_sum", stages: shownStages,
     refreshStageStatus, runs, runBlocker: workspaceCriteria.runBlocker, everyCriterionCarved, projectRunActive: runActive, origin, openStep: openTheStep,
     carvingUpdatesItself,
@@ -488,6 +522,31 @@ function OpenProject(props: ProjectWorkspaceProps) {
     goToSetting: workspaceCriteria.goToSetting,
   });
   const cards = workspaceCriteria.cardsOf(resultSteps, inputsDisabledReason);
+  useLayoutEffect(() => {
+    reloadFeatureNames.current = resultSteps.reloadFeatureNames;
+  });
+  // The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
+  // share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place.
+  const viewSquares = resultSteps.results.viewSquares;
+  // The eye of the band, the same in the main view and in the window: the stored height, else the default (skyline.ts), found once per
+  // geometry and only while a band is drawn. 0 without a maximum volume, when no band is drawn.
+  const bandWanted = form.mode === "view" || viewFeaturesOpen;
+  const defaultEyeHeight = useMemo(() => {
+    const volume = bandWanted ? boundsOf([maxVolume]) : null;
+    if (volume === null || sceneSphere === null) return 0;
+    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(sceneSphere, volume, heightM)));
+  }, [bandWanted, maxVolume, testSurfaces, contextGeometry, sceneSphere]);
+  const viewBand = useMemo(() => {
+    const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
+    const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
+    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(bandFeatureOf);
+    const unpicked = viewFeatures.features.filter(({ id, squares = [] }) => !pickedFeatures.includes(id) && squares.length > 0).map(bandFeatureOf);
+    const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
+    const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
+    if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
+    return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
+             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
+  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
     summary: resultSteps.results.summary, criteria: criteria.criteria, active,
@@ -878,6 +937,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(weather.latitude)}
                         weatherChangeNotice={weatherChangeSuggestionNow === null ? null : { suggestion: weatherChangeSuggestionNow, onDismiss: endWeatherChangeNotice }}
                         carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit}
+                        viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []), onPick: (ids) => viewFeaturePicks.pick(criterionId, ids),
+                                        onDraw: () => openViewFeatures(), disabled: inputsDisabledReason !== null,
+                                        problem: viewFeaturePicks.problem ?? (viewFeatures.loaded ? null : viewFeatures.problem) }}
                         hoursCounted={{ energyWeighted, onChange: changeEnergyWeighted, building: typicalBuilding, hasWeatherFile }} />
       } />
     ),
@@ -939,6 +1001,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
   const sunStudy = useSunStudy({ active: true, hasWeatherFile });
+  const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
@@ -953,7 +1016,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                            results: { ...(designResults ?? NO_VIEWER_RESULTS), skyDome: studyView.skyDome }, skyDomeTitle: studyView.skyDomeTitle,
                            dimmedLayers: studyView.studyOutOfDate ? ["sky_dome" as const] : [],
                            missingLayers: studyView.skyDomeMissing ? ["sky_dome" as const] : [],
-                           missingLayerNotes: { sky_dome: messages.studySkyDomeNeedsRun } };
+                           missingLayerNotes: { sky_dome: messages.studySkyDomeNeedsRun }, testSurfacesCut: null };
   const criteriaOutOfDate = activeCriteria(criteria.criteria).filter((criterion) => criterionStages[criterion.id]?.preprocessing === "out_of_date").length;
   const inspectNotice = (
     <>
@@ -972,7 +1035,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
     terrain: files.terrain.length > 0,
   });
-  const developViewer = { overlayContent: null, dimmedLayers: [], massingLegend: true };
+  // The cut of a view criterion's test surfaces belongs to its carving rule in Carve: Simulate and Develop draw them whole.
+  const developViewer = { overlayContent: null, dimmedLayers: [], massingLegend: true, testSurfacesCut: null };
   const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
 
@@ -1038,10 +1102,17 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   return (
     <LastRemovalContext.Provider value={lastRemoval}>
+    <SettingToFocusContext.Provider value={settingToFocus}>
     <div className="workspace">
       {settingsButtonElement}
       {settingsDialog}
       {setupDialog}
+      {viewFeaturesOpen && (
+        <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
+                            criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
+                            north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight}
+                            disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
+      )}
       {importing !== null && (
         <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}
                            onCancel={() => setImporting(null)} />
@@ -1054,7 +1125,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </aside>
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
-                    sunStudy={sunStudy.view} sunTool={sunTool}
+                    sunStudy={sunStudy.view} sunTool={sunTool} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
                     maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
@@ -1066,6 +1137,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     sceneTool={pickerTool ?? sceneTool} />
       </section>
     </div>
+    </SettingToFocusContext.Provider>
     </LastRemovalContext.Provider>
   );
 }

@@ -34,7 +34,7 @@ from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
-from . import context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences
+from . import context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
 from .api_models import (
     CarvingUpdatesRequest, DrawnSurfaceRequest, FacingIntoMassReply, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
     TerrainHeightsRequest,
@@ -48,6 +48,7 @@ from .api_models import (
     UpdateCriterionRequest, AddStudyRequest, ReorderStudiesRequest, StudiesReply, StudyEntry, StudyWithState, UpdateStudyRequest,
     NewLibraryEntryRequest, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingRequest, TypicalBuildingWeightsReply,
     TypicalBuildingProgressReply, UpdateLibraryEntryRequest, MaxVolumeSourceRequest, SitesReply, SitesRequest, HeightsJson,
+    ViewFeaturePicksRequest, ViewFeaturesBody, ViewFeaturesReply, ViewSquaresResult,
 )
 from .criteria import active_criteria, find_criterion
 from .example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
@@ -57,7 +58,7 @@ from .projects import (
     CONFIG_FILE_NAME, MESH_ROLES, RUN_FOLDER, WEATHER_ROLE, CriterionConfigError, GridOverBudget, ProjectError, ProjectStore, example_of_project,
     validate_project_name,
 )
-from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_dome, sun_path_for_config
+from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_dome, build_view_squares, sun_path_for_config
 from .run_worker import MissingInputs, RunConflict, RunWorker
 from .score_points import build_carved_by_criterion, build_score_points
 from .stage_records import stage_status_reply
@@ -616,6 +617,19 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         with writable_project(name) as store:
             return context_blocks.save_context_blocks(store, name, request.blocks)
 
+    @router.get("/projects/{name}/view-features", responses=_ERROR_RESPONSES)
+    def view_features_list(name: str) -> ViewFeaturesReply:
+        """The project's view features, the eye height of the window that paints them, and the id a new feature takes."""
+        return view_features.features_reply(folder_in_use.store.read_project_json(name))
+
+    @router.put("/projects/{name}/view-features", responses=_ERROR_RESPONSES)
+    def save_view_features(name: str, request: ViewFeaturesBody) -> ViewFeaturesReply:
+        """Store the whole list of view features and the eye height; the Views criteria that pick a changed feature go out of date
+        (a rename or a colour change dates none), and a deleted feature leaves the picks. 422 names every problem, and nothing is
+        stored."""
+        with writable_project(name) as store:
+            return view_features.save_view_features(store, name, request)
+
     @router.get("/projects/{name}/context-blocks/mesh", responses=_ERROR_RESPONSES)
     def context_blocks_mesh(name: str) -> FileResponse:
         """The drawn blocks alone as one mesh, for the 3D view; 404 without blocks."""
@@ -951,6 +965,12 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         with writable_project(name) as store:
             return store.remove_criterion_test_surface(name, criterion_id, file_name)
 
+    @router.put("/projects/{name}/criteria/{criterion_id}/view-features", responses=_CRITERION_RESPONSES)
+    def pick_view_features(name: str, criterion_id: str, request: ViewFeaturePicksRequest) -> CriterionEntry:
+        """The view features a Views criterion keeps in view, in order; 422 for a criterion of another mode or an id without a feature."""
+        with writable_project(name) as store:
+            return view_features.pick_view_features(store, name, criterion_id, request.ids)
+
     @router.post("/projects/{name}/runs", responses={409: _ERROR_RESPONSES[409], 422: {"model": MissingInputsReply}})
     def start_run(name: str, request: StartRunRequest) -> StartRunReply:
         unknown_stages = [stage for stage in request.produce if stage not in PIPELINE_STAGES]
@@ -1035,6 +1055,13 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         """The sky patches of a criterion's run (default: the last criterion that is on); null for a run without them (time-based and
         tilted plane runs). 404 for a criterion that has not run."""
         return build_sky_dome(folder_in_use.store, name, criterion)
+
+    @router.get("/projects/{name}/run/view-squares")
+    def run_view_squares(name: str, criterion: str | None = Query(None, description=RESULTS_CRITERION_QUERY_DESCRIPTION)) -> ViewSquaresResult | None:
+        """Per feature of a Views criterion's run (default: the last criterion that is on), its squares and the share of each the test
+        points still see after carving; null for a run without them (another mode, or an older preprocessing folder). 404 for a
+        criterion that has not been carved."""
+        return build_view_squares(folder_in_use.store, name, criterion)
 
     @router.get("/projects/{name}/run/skipped-surfaces")
     def run_skipped_surfaces(name: str, criterion: str | None = Query(None, description=RESULTS_CRITERION_QUERY_DESCRIPTION)) -> SkippedSurfaces | None:

@@ -34,13 +34,16 @@ from ..sun import sample_period
 from ..voxelization import voxelize
 from ..surface_sampling import SkippedSurfaces, sample_surface
 from ..mode_registry import MODES, MODES_NEEDING_PERIOD
+from ..view_regions import cells_of_run, outlines_of
+from ..view_measure import ViewMeasure
 
 log = logging.getLogger(__name__)
 
 # Everything preprocessing writes into its folder, besides manifest.json.
 _PREPROCESSING_OUTPUTS = (
     "scores.npy", "voxel_grid.npy", "patch_weights.npy", "test_points.npy",
-    "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json",
+    "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json", "view_measure.npz",
+    "view_heights.npy",
     "diagnostics/diagnostic.json", "diagnostics/config_snapshot.json",
     "diagnostics/score_histogram.png", "diagnostics/sky_patch_weights.png",
     "diagnostics/sky_patch_weights_intensity.png", "diagnostics/sky_patch_comparison.png",
@@ -109,6 +112,21 @@ def _max_volume_footprint(max_volume_mesh) -> list:
     return polygons
 
 
+def _warn_regions_below_the_horizon_without_ground(regions) -> None:
+    """Report ``view_below_horizon_without_ground`` for each region that goes below the horizon with no "starts at".
+
+    Called only when the run has no terrain: such a region then has nothing
+    to tell its land from what lies beyond it.
+    """
+    for region in regions:
+        if region.starts_at_m is None and any(altitude < 0.0 for outline in outlines_of(region) for _bearing, altitude in outline):
+            report_issue(
+                "view_below_horizon_without_ground",
+                f"preprocessing: view region '{region.name}' goes below the horizon, but the run has no terrain and "
+                f"the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
+            )
+
+
 def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, context_mesh, terrain_mesh,
                            device):
     """The max volume's occupancy without the context columns and the voxels below the ground.
@@ -174,6 +192,23 @@ def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, co
             removed_columns, report)
 
 
+# The voxel part of ``summary["context"]`` for a run without context or terrain whose rays were still tested (the
+# ground rule of the view regions).
+_NO_CONTEXT_REPORT = {
+    "context_used": False,
+    "terrain_used": False,
+    "voxels_removed_by_context": 0,
+    "voxels_removed_below_ground": 0,
+    "volume_removed_m3": 0.0,
+    "share_of_max_volume_removed": 0.0,
+}
+
+
+def _protects_hidden_views(settings: PreprocessingSettings) -> bool:
+    """Whether the context hides no sight line of this run: a view criterion with ``protect_hidden_views`` on."""
+    return settings.mode == "view" and bool(settings.protect_hidden_views)
+
+
 def _ray_drop_report(ray_drop) -> dict:
     """The ray part of ``summary["context"]``; zeros for a mode that traces no rays against the context."""
     if ray_drop is None:
@@ -188,13 +223,16 @@ def _ray_drop_report(ray_drop) -> dict:
 
 def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts, norms,
                                      settings: PreprocessingSettings, options: RunOptions,
-                                     point_weights=None, blocking_mesh=None, skin_occupancy=None):
+                                     point_weights=None, blocking_mesh=None, skin_occupancy=None,
+                                     view_cells=None):
     """Run the carver for ``settings.mode`` and return the per-voxel scores.
 
     Parameters
     ----------
     point_weights : np.ndarray (N,) | None
         Per-sample-point design weights (edge_taper); weighted modes only.
+    view_cells : view_regions.ViewCells | None
+        The cells of the view regions; the view mode only.
     blocking_mesh : context_geometry.BlockingMesh | None
         Context and terrain: the ray carvers drop the rays that hit it;
         ``tilted_plane`` does not read it.
@@ -211,10 +249,16 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         daylight and radiative_cooling).
     scores_kind : {"violation_count", "weighted_sum"}
     patch_weights : np.ndarray | torch.Tensor | None
-        Per-sky-patch weights (weighted modes only).
+        Per-sky-patch weights, or per view cell (weighted modes only).
     ray_drop : context_geometry.RayDrop | None
-        What the context and terrain dropped; None without *blocking_mesh*
-        and for ``tilted_plane``.
+        What the context and terrain dropped, and in the view mode the
+        ground before a region starts; None when no ray was tested (no
+        *blocking_mesh*, and in the view mode no region with a start) and
+        for ``tilted_plane``.
+    view_traces : tuple | None
+        The view mode only: the carver's ``view_parts``, ``view_skip_bits``
+        and ``view_sub_rays``, which the view measure needs, and its
+        ``view_heights``; None otherwise.
     """
     mode = settings.mode
     spec = MODES.get(mode)
@@ -261,9 +305,11 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
                 f"mode '{mode}' declares score_kind='violation_count' but has "
                 f"no carver wired in _compute_raw_scores_and_ray_drop"
             )
-        return counts.astype(np.float32), spec.score_kind, None, ray_drop
+        return counts.astype(np.float32), spec.score_kind, None, ray_drop, None
 
-    # weighted_sum: all sky-patch modes share one carver.
+    # weighted_sum: all sky-patch modes and the view mode share one carver.
+    if view_cells is not None:
+        with_context["view_cells"] = view_cells
     carve_out = carve_with_sky_patch_rays(
         voxel_grid, origin, extent, resolution, pts, norms, settings, hoys,
         point_weights=point_weights, ray_batch_size=options.ray_batch_size, **with_context,
@@ -275,7 +321,12 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     # which does not change with the sample spacing.
     sample_area = float(settings.grid_step) ** 2
     raw_scores = np.asarray(carve_out.raw_voxel_scores, dtype=np.float32) * np.float32(sample_area)
-    return raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if blocking_mesh is not None else None
+    # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh).
+    tested = blocking_mesh is not None or view_cells is not None
+    view_traces = None if view_cells is None else (
+        carve_out.view_parts, carve_out.view_skip_bits, carve_out.view_sub_rays, carve_out.view_heights)
+    return (raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None,
+            view_traces)
 
 
 def preprocessing(
@@ -319,8 +370,9 @@ def preprocessing(
     (``cfg.terrain_path``) meshes, step 1 also removes every voxel column the
     context overlaps and the voxels below the ground, and in the ray-based
     modes step 3 drops every ray that hits the context or the terrain before
-    scoring (unless ``cfg.context_blocks_rays`` is off).  ``tilted_plane``
-    loses the voxels only.
+    scoring (unless ``cfg.context_blocks_rays`` is off; a view run with
+    ``cfg.protect_hidden_views`` on drops only the rays that hit the terrain).
+    ``tilted_plane`` loses the voxels only.
 
     Parameters
     ----------
@@ -367,7 +419,17 @@ def preprocessing(
         Sample points (world coordinates), their normals, and the analysis
         mesh, for diagnostics and Grasshopper display.
     ``patch_weights.npy``
-        Per-sky-patch weights (sky-patch modes only).
+        Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
+    ``view_measure.npz``
+        The view mode only: the view cells, the test points and the grid in
+        the local frame, and the parts the carver traced with their skip
+        masks (``view_measure.ViewMeasure``), so thresholding can measure
+        the view kept without a mesh.
+    ``view_heights.npy``
+        The view mode only: flat ``float32`` like ``scores.npy``, per voxel
+        the height above the lowest test point of the highest one whose
+        sight line crosses it, -1.0 where none does
+        (``carving.VIEW_HEIGHT_NONE``).
     ``manifest.json``
         Machine-readable manifest (``PreprocessingManifest``) recording a
         random ``run_id`` (new on every run), grid shape, world origin, voxel
@@ -444,9 +506,11 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     if context_mesh is not None or terrain_mesh is not None:
         voxel_grid, solid, removed_columns, context_report = _remove_context_voxels(
             voxel_grid, origin, resolution, settings.voxel_size, context_mesh, terrain_mesh, resolved_device)
-        # The angle rule traces no rays to the sky; with context_blocks_rays off the rays are not tested.
+        # The angle rule traces no rays to the sky; with context_blocks_rays off the rays are not tested. A view
+        # criterion that protects hidden views tests its rays against the terrain only.
         if settings.mode != "tilted_plane" and settings.context_blocks_rays:
-            blocking_mesh = build_blocking_mesh([context_mesh, terrain_mesh], resolved_device)
+            blocking_mesh = build_blocking_mesh(
+                [terrain_mesh] if _protects_hidden_views(settings) else [context_mesh, terrain_mesh], resolved_device)
     _mark("voxelize")
     skipped_surfaces = SkippedSurfaces()
     pts, norms, analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
@@ -477,22 +541,75 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         else:
             point_weights = sample_weights
 
-    raw_scores, scores_kind, patch_weights, ray_drop = _compute_raw_scores_and_ray_drop(
+    view_cells, run_cells = None, None
+    if mode == "view":
+        # The view regions' cells, sized from the run's voxels and its farthest grid corner.
+        default_level = float(terrain_mesh.bounds[0][2]) if terrain_mesh is not None else 0.0
+        run_cells = cells_of_run(settings, pts, origin, extent, frame_z=float(frame[2]), default_level=default_level)
+        view_cells = run_cells.cells
+        if run_cells.cell_deg != run_cells.cell_deg_wanted:
+            report_issue(
+                "view_cells_coarsened",
+                f"preprocessing: the view regions would need direction cells {run_cells.cell_deg_wanted:.3g} degrees "
+                f"wide, more than one run traces; they are cut {run_cells.cell_deg:.3g} degrees wide instead. Sight "
+                f"lines are then farther apart than one voxel at the far side of the site, so the scores can show "
+                f"bands. A larger voxel_size or smaller regions avoid it.")
+        if terrain_mesh is None:
+            _warn_regions_below_the_horizon_without_ground(settings.view_regions or [])
+
+    raw_scores, scores_kind, patch_weights, ray_drop, view_traces = _compute_raw_scores_and_ray_drop(
         voxel_grid, origin, extent, resolution, pts, norms, settings, options,
-        point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid,
+        point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid, view_cells=view_cells,
     )
     if ray_drop is not None and ray_drop.test_points_fully_blocked:
-        report_issue(
-            "test_points_blocked",
-            f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
-            f"blocked by the context or the terrain: they lie inside a context mass or below the terrain, or face "
-            f"into it, so they protect nothing. Check the test surfaces there.",
-        )
+        blocked = f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
+        if _protects_hidden_views(settings):
+            message = (blocked + "blocked by the terrain or the ground before a region starts: they lie below the "
+                       "terrain or at a region's level, or every region they face is hidden by the terrain or lands on "
+                       "land before it starts, so they keep no view. Existing buildings do not hide sight lines in this "
+                       "criterion. Check the test surfaces there and the regions' \"starts at\" and level.")
+        elif mode == "view":
+            message = (blocked + "blocked by the context, the terrain or the ground before a region starts: they lie "
+                       "inside a context mass, below the terrain or at a region's level, or every region they face is "
+                       "hidden or lands on land before it starts, so they keep no view. Check the test surfaces there "
+                       "and the regions' \"starts at\" and level.")
+        else:
+            message = (blocked + "blocked by the context or the terrain: they lie inside a context mass or below the "
+                       "terrain, or face into it, so they protect nothing. Check the test surfaces there.")
+        report_issue("test_points_blocked", message)
     warn_score_anomalies(raw_scores, context="preprocessing")
     _mark("ray_tracing")
 
     scores_path = out_path / "scores.npy"
     np.save(scores_path, raw_scores, allow_pickle=False)
+
+    # The view measure stays in the local frame: thresholding traces it on this grid without a mesh.
+    view_measure_path, view_heights_path, view_points_top_m, view_points_lowest_z = None, None, None, None
+    if view_cells is not None:
+        view_parts, view_skip_bits, view_sub_rays, view_heights = view_traces
+        # Per voxel, the height above the lowest test point of the highest one whose sight line crosses it.
+        view_heights_path = out_path / "view_heights.npy"
+        np.save(view_heights_path, np.asarray(view_heights, dtype=np.float32), allow_pickle=False)
+        view_points_top_m = float(pts[:, 2].max() - pts[:, 2].min())
+        # The lowest test point in the model's coordinates: the datum of the heights, which the app names where a height is set.
+        view_points_lowest_z = float(pts[:, 2].min() + frame[2])
+        view_measure_path = out_path / "view_measure.npz"
+        # The mass the skin rule read: the max volume plus context and ground when the run has them.
+        skin_mass = voxel_grid if solid is None else solid
+        skin_mass = skin_mass.cpu().numpy() if hasattr(skin_mass, "cpu") else np.asarray(skin_mass)
+        measure = ViewMeasure(
+            cells=view_cells, region_names=[region.name for region in settings.view_regions],
+            points=pts, normals=norms, point_weights=point_weights, parts=view_parts, skip_bits=view_skip_bits,
+            sub_rays_of_part=view_sub_rays,
+            ray_length=float(settings.ray_length), rays_per_patch=int(settings.rays_per_patch),
+            origin=np.asarray(origin, dtype=np.float64), extent=float(extent), resolution=int(resolution),
+            skin_bits=np.packbits(skin_mass.reshape(-1) != 0), north_deg=float(settings.north_deg),
+        )
+        # The view an empty site leaves depends on preprocessing only: measured once here, per test point and per
+        # view cell, read by every thresholding.
+        measure.open_empty, measure.open_empty_of_cell = measure.open_by_cell(
+            np.zeros((int(resolution),) * 3, dtype=np.uint8), device=resolved_device)
+        measure.save(view_measure_path)
 
     # Back to world coordinates for everything persisted.
     world_origin = np.asarray(origin, dtype=np.float64) + frame
@@ -557,6 +674,9 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         score_unit=MODES[mode].score_unit,
         footprint_path=stored_path(footprint_path, out_path),
         skipped_surfaces_path=stored_path(skipped_surfaces_path, out_path) if skipped_surfaces_path else None,
+        view_measure_path=stored_path(view_measure_path, out_path) if view_measure_path else None,
+        view_heights_path=stored_path(view_heights_path, out_path) if view_heights_path else None,
+        view_points_top_m=view_points_top_m,
         max_volume_lowest_z=float(frame[2]),
         max_volume_highest_z=max_volume_highest_z,
         context_path=settings.context_path,
@@ -585,9 +705,15 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         "scores_path": str(scores_path),
         "score_stats": score_statistics(rs, detailed=options.diagnostics),
     }
+    # In the view mode a region with a start drops the rays that land before it starts, with or without context.
+    ground_rule_used = view_cells is not None and bool(np.any(view_cells.starts_at_m > 0.0))
     if context_report is not None:
         summary["context"] = {**context_report, "context_blocks_rays": bool(settings.context_blocks_rays),
                               **_ray_drop_report(ray_drop)}
+    elif ray_drop is not None:
+        summary["context"] = {**_NO_CONTEXT_REPORT, **_ray_drop_report(ray_drop)}
+    if "context" in summary and mode == "view":
+        summary["context"]["ground_rule_used"] = ground_rule_used
     if settings.edge_taper > 0.0:
         # Taper transparency: record what the design constraint excluded.
         sw = np.asarray(sample_weights)
@@ -598,6 +724,23 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "near_zero_fraction": round(float((sw < 0.1).mean()), 4) if sw.size else None,
             "components": taper_stats,
         }
+    if view_cells is not None:
+        summary["view"] = {
+            "regions": [region.name for region in settings.view_regions],
+            "cells": int(len(view_cells.weights)),
+            "cell_deg": round(float(np.degrees(view_cells.cells[0, 3] - view_cells.cells[0, 2])), 6),
+            # Per region, the level of its ground rule in model coordinates; None for a region without a start.
+            "levels": [None if region.starts_at_m is None
+                       else float(region.level_m if region.level_m is not None else default_level + frame[2])
+                       for region in settings.view_regions],
+            "protect_hidden_views": bool(settings.protect_hidden_views),
+            # The highest test point above the lowest, in metres: the range of the height field.
+            "points_top_m": view_points_top_m,
+            # The z of the lowest test point in the model's coordinates, from which those heights are measured.
+            "points_lowest_z": view_points_lowest_z,
+        }
+        if run_cells.cell_deg != run_cells.cell_deg_wanted:
+            summary["view"]["cell_deg_wanted"] = round(run_cells.cell_deg_wanted, 6)
     if settings.mode == "radiative_cooling" and settings.min_sky_elevation_deg > 0.0:
         summary["min_sky_elevation_deg"] = float(settings.min_sky_elevation_deg)
     if settings.mode == "benefit" and settings.simulated_weights_path:

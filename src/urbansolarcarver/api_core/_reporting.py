@@ -43,8 +43,10 @@ def write_run_report(stage: str, stage_out_path: Path, pre_dir: Path, thr_dir: P
 
 def _context_lines(context: dict) -> list:
     """The "Context and terrain" block of the report, from preprocessing's ``summary["context"]``."""
-    used = [name for name, key in (("context", "context_used"), ("terrain", "terrain_used")) if context.get(key)]
-    lines = ["### Context and terrain\n", f"- **Used:** {' and '.join(used) or 'none'}"]
+    used = [name for name, key in (("context", "context_used"), ("terrain", "terrain_used"),
+                                   ("the ground before a view region starts", "ground_rule_used")) if context.get(key)]
+    named = ", ".join(used[:-1]) + " and " + used[-1] if len(used) > 1 else (used[0] if used else "none")
+    lines = ["### Context and terrain\n", f"- **Used:** {named}"]
     if context.get("context_closed") is False:
         lines.append("- **Context mesh not closed:** the columns removed may be too few or too many where it reaches the grid")
     lines.append(f"- **Voxels removed by context columns:** {context.get('voxels_removed_by_context', 0):,}")
@@ -52,7 +54,9 @@ def _context_lines(context: dict) -> list:
     lines.append(f"- **Volume removed:** {context.get('volume_removed_m3', 0.0):,.1f} m³ "
                  f"({100 * context.get('share_of_max_volume_removed', 0.0):.1f}% of the maximum volume)")
     if context.get("context_blocks_rays") is False:
-        lines.append("- **Account for context blocking:** off (no ray was tested against the context or the terrain)")
+        lines.append("- **Account for context blocking:** off (no ray was tested against the context or the terrain"
+                     + ("; rays that land before a view region starts are still dropped)"
+                        if context.get("ground_rule_used") else ")"))
     total = context.get("rays_total", 0)
     if total:
         dropped = context.get("rays_dropped", 0)
@@ -61,6 +65,90 @@ def _context_lines(context: dict) -> list:
         lines.append(f"- **Test points with every ray blocked:** {context.get('test_points_fully_blocked', 0):,}")
     lines.append("")
     return lines
+
+
+def _share(value) -> str:
+    """A share (0 to 1) as a percentage, or a dash when there is none."""
+    return _DASH if value is None else f"{100 * value:.1f}%"
+
+
+def _view_lines(view: dict, method: str) -> list:
+    """The view kept in the Thresholding section of a view run, from thresholding's ``summary["view"]``."""
+    lines = [f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})"]
+    for region in view.get("regions", []):
+        lines.append(f"- **View kept toward {region.get('name')}:** {_share(region.get('view_kept'))} "
+                     f"(at the start: {_share(region.get('view_kept_start'))})")
+    bands = view.get("by_height", [])
+    if bands:
+        lines.append("- **View kept by height above the lowest test point:** " + ", ".join(
+            f"{band['from_m']:g} to {band['to_m']:g} m: {_share(band.get('view_kept'))}" for band in bands))
+    lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
+                 f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
+    lines.extend(_rule_lines(view, method))
+    return lines
+
+
+def _rule_lines(view: dict, method: str) -> list:
+    """The line of the view rule: under view_from_height the test points counted from the height and the view they keep,
+    under view_kept the share asked for (the chosen value of the curve) and the share reached."""
+    counted = view.get("counted")
+    if method == "view_from_height" and counted:
+        return [f"- **Test points counted, from {counted['from_m']:g} m up:** {counted.get('points', 0):,} that "
+                f"have a view on an empty site; they keep {_share(counted.get('view_kept'))} of it"]
+    curve = view.get("curve")
+    if method == "view_kept" and curve and curve.get("chosen") is not None:
+        return [f"- **View asked:** {100 * curve['chosen']:g}%, reached {_share(view.get('view_kept'))}"]
+    return []
+
+
+def _threshold_text(diag: dict, unit=None) -> str:
+    """The threshold value of a thresholding diagnostic, with *unit*; under view_from_height it is a height, in m."""
+    unit = "m" if diag.get("threshold_method") == "view_from_height" else unit
+    return f"{diag.get('threshold_value', 0):.4g}" + (f" {unit}" if unit else "")
+
+
+def _chain_view_lines(rows: list) -> list:
+    """A short view block for each view criterion of a chain: its regions and cells (from its preprocessing), the view
+    kept now and at the start, the test points with no view left, the line of its rule (the test points counted under
+    view_from_height, the share asked and reached under view_kept) and, with more than one region, the view kept toward
+    each."""
+    lines = []
+    for position, row in enumerate(rows, start=1):
+        view = row["diag"].get("view") if row["diag"] else None
+        if not view:
+            continue
+        lines.append(f"### View of criterion {position}: {row['name']}\n")
+        pre_view = row.get("pre_view")
+        if pre_view:
+            lines.append(_view_cells_line(pre_view))
+            if pre_view.get("protect_hidden_views"):
+                lines.append(_HIDDEN_VIEWS_LINE)
+        lines.append(f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})")
+        lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
+                     f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
+        lines.extend(_rule_lines(view, row["diag"].get("threshold_method")))
+        regions = view.get("regions", [])
+        if len(regions) > 1:
+            for region in regions:
+                lines.append(f"- **View kept toward {region.get('name')}:** {_share(region.get('view_kept'))} "
+                             f"(at the start: {_share(region.get('view_kept_start'))})")
+        lines.append("")
+    return lines
+
+
+# For a view criterion with protect_hidden_views on.
+_HIDDEN_VIEWS_LINE = ("- **Views existing buildings hide:** protected. Existing buildings do not hide sight lines in this "
+                      "criterion; the terrain and the ground before a region starts still do")
+
+
+def _view_cells_line(view: dict) -> str:
+    """The view regions and their cells, in the Preprocessing section and a chain's view blocks, from preprocessing's
+    ``summary["view"]``."""
+    regions = ", ".join(str(name) for name in view.get("regions", []))
+    line = f"- **View regions:** {regions or _DASH}; {view.get('cells', 0):,} cells {view.get('cell_deg', 0):.3g} degrees wide"
+    if view.get("cell_deg_wanted") is not None:
+        line += f" (coarsened from {view['cell_deg_wanted']:.3g} degrees, the most cells a run traces)"
+    return line
 
 
 def _leaf_stage_dir(stage_dir: Path, thresholding_run_id: str):
@@ -89,7 +177,8 @@ def _read_json(path: Path) -> dict:
 def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
     """The criteria of a chain run, from ``criteria/chain.json`` and each criterion's folders: one dict per criterion, in
     order, with its ``name``, ``mode``, thresholding diagnostics (``diag``), preprocessing and thresholding wall time
-    (``seconds``) and the voxel size of its grid (``voxel_size``); an empty dict or None for what a folder does not hold.
+    (``seconds``), the voxel size of its grid (``voxel_size``) and the ``view`` block of its preprocessing summary
+    (``pre_view``); an empty dict or None for what a folder does not hold.
     Empty when there is no chain file, or its last criterion is not the thresholding run this report describes (the file
     belongs to an earlier run)."""
     criteria_folder = Path(report_folder) / "criteria"
@@ -107,7 +196,8 @@ def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
         pre_diag = _read_json(folder / "preprocessing" / "diagnostics" / "diagnostic.json")
         seconds = sum(d.get("timings", {}).get("wall_seconds", 0) for d in (pre_diag, diag))
         rows.append({"name": str(row.get("name", row["id"])), "mode": str(row.get("mode", _DASH)), "diag": diag,
-                     "seconds": seconds, "voxel_size": _read_json(folder / "preprocessing" / "manifest.json").get("voxel_size")})
+                     "seconds": seconds, "voxel_size": _read_json(folder / "preprocessing" / "manifest.json").get("voxel_size"),
+                     "pre_view": pre_diag.get("view")})
     return rows
 
 
@@ -121,8 +211,7 @@ def _criteria_lines(rows: list) -> list:
     for position, row in enumerate(rows, start=1):
         diag = row["diag"]
         rule = str(diag.get("threshold_method", "unknown")) if diag else _DASH
-        cutoff = _DASH if not diag else f"{diag.get('threshold_value', 0):.4g}" + (
-            f" {diag['score_unit']}" if diag.get("score_unit") else "")
+        cutoff = _DASH if not diag else _threshold_text(diag, diag.get("score_unit"))
         started = diag.get("voxels_at_start", diag.get("voxels_occupied"))
         kept = diag.get("voxels_kept")
         cells = [str(position), row["name"], row["mode"], rule, cutoff,
@@ -236,6 +325,7 @@ def generate_run_report(
     chain_rows = _chain_rows(Path(out_dir), Path(thr_dir))
     if chain_rows:
         lines.extend(_criteria_lines(chain_rows))
+        lines.extend(_chain_view_lines(chain_rows))
         lines.extend(_chain_lines(chain_rows))
 
     # --- Preprocessing ---
@@ -254,6 +344,10 @@ def generate_run_report(
         pts = pre_summary.get("test_surface_points")
         if pts is not None:
             lines.append(f"- **Test surface sample points:** {pts:,}")
+        if pre_summary.get("view"):
+            lines.append(_view_cells_line(pre_summary["view"]))
+            if pre_summary["view"].get("protect_hidden_views"):
+                lines.append(_HIDDEN_VIEWS_LINE)
         dev = pre_summary.get("device")
         if dev:
             lines.append(f"- **Compute device:** {dev}")
@@ -278,9 +372,8 @@ def generate_run_report(
     lines.append("## Thresholding\n")
     if thr_summary:
         method = thr_summary.get("threshold_method", "unknown")
-        value = thr_summary.get("threshold_value", 0)
         lines.append(f"- **Method:** {method}")
-        lines.append(f"- **Threshold value:** {value:.4g}")
+        lines.append(f"- **Threshold value:** {_threshold_text(thr_summary)}")
         if thr_summary.get("max_slope_deg") is not None:
             lines.append(
                 f"- **Slope limit:** {thr_summary['max_slope_deg']:g} deg, removed "
@@ -296,6 +389,8 @@ def generate_run_report(
             lines.append(f"- **Score unit:** {unit}")
         if thr_summary.get("weight_unit"):
             lines.append(f"- **Sky patch weight unit:** {thr_summary['weight_unit']}")
+        if thr_summary.get("view"):
+            lines.extend(_view_lines(thr_summary["view"], method))
     if thr_timing:
         lines.append(f"- **Time:** {thr_timing.get('wall_seconds', 0):.1f}s")
     lines.append("")

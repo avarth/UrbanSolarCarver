@@ -1,0 +1,52 @@
+# UrbanSolarCarver: View mode
+# Keeps the view from the test surfaces toward regions you mark, such as the sea or a ridge.
+# A region is a range of compass bearing and altitude. A voxel's score is the share of the
+# view it hides from the test surfaces.
+# No EPW data or analysis period: the view is purely geometric.
+# Typical use: sight lines from windows and facades that look toward the view.
+
+# --- Required paths ---
+max_volume_path:    "path/to/maxVolume.ply"
+test_surface_path:  "path/to/testSurfaces.ply"
+out_dir:            "path/to/output"
+
+mode: view
+
+# Grid
+voxel_size: 1.0
+
+# Thresholding. The default rule: every test point at or above this height (metres above the lowest
+# test point) keeps every sight line it has to the regions. 0 counts every test point.
+threshold: view_from_height
+view_from_height_m: 12.0   # 0 (the default) counts every test point; above the highest test point nothing is carved
+# The alternative: carve the least that keeps this share of the view an empty site would leave
+# (above 0, at most 1).
+# threshold: view_kept
+# view_kept: 0.75
+
+# --- The view: one entry per region --------------------------------------------
+view_regions:
+  - name: Sea
+    # Corners as [bearing, altitude] in degrees: bearing clockwise from north (0-360),
+    # altitude from -90 (down) to 90 (up). At least three corners, edges that do not cross.
+    # The app writes a feature it painted as a region with "outlines" (a list of outlines, one
+    # rectangle for each run of squares); a config you write by hand may give one "outline".
+    outline: [[190, -6], [260, -6], [260, 0], [190, 0]]
+    # Things nearer than this (metres, above 0) do not count as this view. Leave out to count all.
+    starts_at_m: 400.0
+    # level_m: 0.0         # optional: the height of the thing seen, in metres
+    # Colour of the region in the app (optional).
+    colour: "#1D9E75"
+
+# A view an existing building (the context) already hides does not count, by default.
+# true: protect it too. The terrain and "starts_at_m" still hide sight lines.
+# protect_hidden_views: false
+
+# --- Defaults you may want to override --------------------------------------
+# score_smoothing: null  # Gaussian blur radius (m) on scores before thresholding. null = auto (1.1× voxel_size). 0 = off.
+# voxel_size:      1.0    # voxel edge in metres (0.5 = 8x more voxels)
+# grid_step:       0.5    # test-surface sampling spacing in metres; unset = half the voxel size
+# ray_length:      3000.0 # max ray distance in metres
+# rays_per_patch:  4      # rays per view cell: 1 (centre), 4, 9 or 16 (spread over the cell)
+# device:          'auto' # 'auto', 'cpu', or 'cuda'
+# See REFERENCE_all_options.yaml for the complete parameter list.

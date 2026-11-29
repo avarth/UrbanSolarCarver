@@ -32,6 +32,8 @@ drop_blocked_rays(blocking, origins, directions, point_ids, surface_normals, max
     The rays to keep and what the drop removed (RayDrop).
 drop_blocked_sky_sub_rays(blocking, origins, patch_ids, point_ids, surface_normals, sub_rays, ...)
     The same for the jittered sky sub-rays: a skip mask per sub-ray and the RayDrop.
+sub_ray_drop(rays_of_point, blocked_of_point, weight_of_point, blocked_weight_of_point) -> RayDrop
+    The RayDrop of sky sub-rays from their sums per test point, over one or more parts.
 subtract_columns(polygons, removed_columns, grid_origin_world, voxel_size)
     The max volume's footprint without the removed columns, for massing.
 """
@@ -283,23 +285,36 @@ def drop_blocked_rays(blocking: BlockingMesh, origins: torch.Tensor, directions:
 
 def drop_blocked_sky_sub_rays(blocking: BlockingMesh, origins: torch.Tensor, patch_ids: torch.Tensor,
                               point_ids: torch.Tensor, surface_normals: torch.Tensor, sub_rays, patch_weights,
-                              max_t: float, point_weights: "torch.Tensor | None" = None, incidence: bool = False
-                              ) -> tuple[torch.Tensor, RayDrop]:
+                              max_t: float, point_weights: "torch.Tensor | None" = None, incidence: bool = False,
+                              ground=None) -> tuple[torch.Tensor, RayDrop]:
     """:func:`drop_blocked_rays` for sky sub-rays: the uint8 skip mask (one entry per sub-ray) and the RayDrop.
 
     A sub-ray is skipped when the mesh blocks it or the surface does not face
     it; the RayDrop counts only the sub-rays the surfaces face, each with
     its share of its patch weight (times its point's *point_weights*, and
-    with *incidence* times cos θ to its point's normal).
+    with *incidence* times cos θ to its point's normal).  *ground* goes to
+    :func:`ray_tracing.mesh_blocks_sky_sub_rays`: a sub-ray that lands
+    before its region starts is skipped and counted as blocked.
     """
     from .ray_tracing import mesh_blocks_sky_sub_rays
     b = mesh_blocks_sky_sub_rays(blocking, origins, patch_ids, point_ids, surface_normals, sub_rays,
-                                 patch_weights, max_t, point_weights=point_weights, incidence=incidence)
-    fully_blocked = int(((b.rays_of_point > 0) & (b.blocked_of_point == b.rays_of_point)).sum())
-    drop = RayDrop(rays_total=int(b.rays_of_point.sum()), rays_dropped=int(b.blocked_of_point.sum()),
-                   weight_total=float(b.weight_of_point.sum()), weight_dropped=float(b.blocked_weight_of_point.sum()),
+                                 patch_weights, max_t, point_weights=point_weights, incidence=incidence,
+                                 ground=ground)
+    return b.status, sub_ray_drop(b.rays_of_point, b.blocked_of_point, b.weight_of_point, b.blocked_weight_of_point)
+
+
+def sub_ray_drop(rays_of_point: torch.Tensor, blocked_of_point: torch.Tensor, weight_of_point: torch.Tensor,
+                 blocked_weight_of_point: torch.Tensor) -> RayDrop:
+    """The RayDrop of sky sub-rays from their counts and weights per test point.
+
+    Sums over several parts of the rays give the RayDrop of them all: a test
+    point is fully blocked when the mesh blocks every sub-ray it faces in
+    every part.
+    """
+    fully_blocked = int(((rays_of_point > 0) & (blocked_of_point == rays_of_point)).sum())
+    return RayDrop(rays_total=int(rays_of_point.sum()), rays_dropped=int(blocked_of_point.sum()),
+                   weight_total=float(weight_of_point.sum()), weight_dropped=float(blocked_weight_of_point.sum()),
                    test_points_fully_blocked=fully_blocked)
-    return b.status, drop
 
 
 def subtract_columns(polygons: list[Polygon], removed_columns: np.ndarray, grid_origin_world: np.ndarray,

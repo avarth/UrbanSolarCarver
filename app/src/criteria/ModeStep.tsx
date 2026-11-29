@@ -1,4 +1,4 @@
-// The mode of a new project's first criterion (UX 5.3, 12; R2 3), shown by the Criteria step until it is chosen: six tiles in a 3 x 2
+// The mode of a new project's first criterion (UX 5.3, 12; R2 3), shown by the Criteria step until it is chosen: seven tiles in rows of three, three and one, a
 // radio group, each with its symbol and plain name only. Arrow keys move the focus, Space or Enter chooses. Hovering a tile, focusing it with the keyboard, or clicking its "i", shows the tile's tooltip
 // (plain name, one line, longer description, what the mode needs, engine name), which Escape closes. The same text, after the
 // name, is the tile's description for a screen reader at all times. The focus a mouse click gives a tile does not hold the

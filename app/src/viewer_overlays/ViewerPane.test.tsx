@@ -1,12 +1,15 @@
+import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
 import type { SkyDome } from "../api_client/client";
 import { decodeCarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
+import { cividis } from "../viewer/colour_scales";
 import { packCarvedByCriterion } from "../viewer/packed_results_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import { click, renderForTest, type RenderedOverlay } from "./render_for_test";
 import type { InspectLayerFile } from "../viewer/layers";
+import { layerHooks } from "../viewer/layer_hooks";
 import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, ViewerPane, type InspectView, type TestSurfaceGroup, type ViewerPaneProps } from "./ViewerPane";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -60,6 +63,73 @@ const DAYLIGHT_SCORE_POINTS: ScorePoints = {
             score_min: 0, score_max: 1, compared_score_max: null, occupied_count: 1, point_count: 1, thinning_step: 1, has_mask: false, has_compared_scores: false },
   indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: null, comparedScores: null,
 };
+
+/** A view criterion's carving: one kept voxel with a view score of 0.5 m² that blocks a test point 5 m up (its compared value). */
+const VIEW_SCORE_POINTS: ScorePoints = {
+  header: { ...DAYLIGHT_SCORE_POINTS.header, mode: "view", scores_kind: "violation_count", weight_unit: "", score_unit: "m²", score_max: 12,
+            compared_score_max: 12, has_mask: true, has_compared_scores: true },
+  indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: Uint8Array.from([1]), comparedScores: Float32Array.from([5]),
+};
+const VIEW_CARVING = {
+  threshold_value: 12, voxels_occupied: 1, voxels_kept: 1, voxels_removed: 0, retention_pct: 100, obstruction_fraction_carved: null,
+  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0,
+};
+const VIEW_SUMMARY = { view_kept: 1, view_kept_start: 1, points_with_view: 1, points_without_view_left: 0, regions: [], by_height: [] };
+
+function viewCarvingLegend(view: object, scorePoints: ScorePoints = VIEW_SCORE_POINTS, thresholdValue = 12) {
+  const props: ViewerPaneProps = { ...viewWithSkyDome("view"), shownByDefault: ["kept_voxels"], results: {
+    ...NO_VIEWER_RESULTS, scorePoints, carving: { ...VIEW_CARVING, threshold_value: thresholdValue, view: { ...VIEW_SUMMARY, ...view } } } };
+  rendered = renderForTest(<ViewerPane {...props} />);
+  return rendered.container.querySelector(".viewer-legend")!.textContent!;
+}
+
+const heightRule = (fromM: number) => ({ counted: { from_m: fromM, points: 3, view_kept: 1 },
+                                         curve: { against: "height_m", chosen: fromM, before_slope_limit: false, points: [] } });
+
+/** The colour of the one kept voxel the pane drew. */
+function keptVoxelColour(): string {
+  const colour = new THREE.Color();
+  (FakeViewerScene.latest!.layers.get("kept_voxels") as THREE.InstancedMesh).getColorAt(0, colour);
+  return colour.getHexString();
+}
+/** The colour of a value over 0 to *high*, binned as the kept voxels layer bins it. */
+const rampColour = (value: number, high: number) => new THREE.Color(cividis((Math.floor((value / high) * 256) + 0.5) / 256)).getHexString();
+
+test("under Whole view the kept voxels are coloured by the highest test point they block, over 0 to the height, and the legend says so", () => {
+  const text = viewCarvingLegend(heightRule(12));
+  expect(text).toContain("Highest test point each voxel blocks, m");
+  expect(text).toContain("Kept voxels. Carved voxels block a test point at 12\u00a0m or higher.");
+  expect(text).not.toContain("m\u00b2");
+  expect(rendered!.container.querySelector(".viewer-legend-ramp-ends")!.textContent).toBe("012");
+  expect(keptVoxelColour()).toBe(rampColour(5, 12));                     // the height 5 m, not the score 0.5 m²
+});
+
+test("under Whole view at 0 m, or with no kept voxel on a sight line, the kept voxels are one colour and the legend has no ramp", () => {
+  const lowColour = new THREE.Color(cividis(0)).getHexString();
+  // At 0 m the kept voxels block no test point: the comparison keeps only values below 0
+  const atZero = viewCarvingLegend(heightRule(0), { ...VIEW_SCORE_POINTS, comparedScores: Float32Array.from([-1]) }, 0);
+  expect(atZero).toContain("Kept voxels");
+  expect(atZero).not.toContain("Highest test point");
+  expect(rendered!.container.querySelector(".viewer-legend-ramp")).toBeNull();
+  expect(keptVoxelColour()).toBe(lowColour);
+  rendered!.unmount();
+  // From 12 m, a kept voxel that blocks no test point (-1), or one of a kept volume (minus infinity)
+  for (const compared of [-1, -Infinity]) {
+    const text = viewCarvingLegend(heightRule(12), { ...VIEW_SCORE_POINTS, comparedScores: Float32Array.from([compared]) });
+    expect(text).not.toContain("Highest test point");
+    expect(rendered!.container.querySelector(".viewer-legend-ramp")).toBeNull();
+    expect(keptVoxelColour()).toBe(lowColour);
+    rendered!.unmount();
+  }
+  rendered = null;
+});
+
+test("under Share of the view the kept voxels keep the view score in square metres, over 0 to the cutoff", () => {
+  const text = viewCarvingLegend({ curve: { against: "view_kept", chosen: 0.75, before_slope_limit: false, points: [] } });
+  expect(text).toContain("View each voxel hides, m\u00b2");
+  expect(text).toContain("Carved voxels score above 12\u00a0m\u00b2.");
+  expect(keptVoxelColour()).toBe(rampColour(0.5, 12));                   // the score, not the compared value
+});
 
 test("the sky dome keeps the words of the mode it was analysed in after the mode changes, or says no mode when that is not known", () => {
   const legendTitle = () => rendered!.container.querySelector(".viewer-legend h3")!.textContent;
@@ -215,6 +285,29 @@ test("each criterion's test surfaces are one mesh in its colour, all at full str
   expect(meshes().map(({ name }) => name)).toEqual(["1"]);
   rendered.rerender(<ViewerPane {...testSurfacesView([group("1", "#4477aa", null, { shown: false }), group("2", "#ee6677", null, { shown: false })])} />);
   expect(FakeViewerScene.latest!.layers.get("test_surfaces") ?? null).toBeNull();
+});
+
+test("a cut test surface is drawn in its colour above the elevation and grey below, the cut follows the elevation in place, and the menu says grey is not counted", () => {
+  const groups = TWO_GROUPS();
+  const view = (cut: ViewerPaneProps["testSurfacesCut"]) => <ViewerPane {...testSurfacesView(groups)} testSurfacesCut={cut} />;
+  rendered = renderForTest(view({ groupId: "1", z: 15.2 }));
+  const layer = FakeViewerScene.latest!.layers.get("test_surfaces")!;
+  type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  const [coloured, otherColoured, grey] = layer.children as Surfaces[];
+  expect(layer.children).toHaveLength(3);                                                 // a grey twin for the cut criterion only
+  expect([coloured.name, coloured.material.color.getHexString(), grey.visible, grey.geometry === coloured.geometry]).toEqual(["1", hexOf("#4477aa"), true, true]);
+  const kept = (mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>, z: number) =>
+    (mesh.material.clippingPlanes ?? []).every((plane) => plane.distanceToPoint(new THREE.Vector3(0, 0, z)) >= 0);
+  expect([kept(coloured, 16), kept(coloured, 14), kept(grey, 16), kept(grey, 14)]).toEqual([true, false, false, true]);
+  expect(otherColoured.material.clippingPlanes ?? []).toEqual([]);                       // the other criterion is whole
+  openLayersMenu();
+  expect(rendered.container.querySelector(".viewer-layer-note")!.textContent).toBe("Grey parts are not counted");
+  rendered.rerender(view({ groupId: "1", z: 20 }));
+  expect(FakeViewerScene.latest!.layers.get("test_surfaces")).toBe(layer);                // moved in place, not made again
+  expect([kept(coloured, 21), kept(coloured, 19), kept(grey, 19)]).toEqual([true, false, true]);
+  rendered.rerender(view(null));
+  expect([coloured.material.clippingPlanes ?? [], grey.visible]).toEqual([[], false]);
+  expect(rendered.container.querySelector(".viewer-layer-note")).toBeNull();
 });
 
 test("a criterion's test surfaces, with no maximum volume, still make the test surfaces layer", () => {
@@ -510,4 +603,215 @@ test("the line under the skipped surfaces counts them by reason", () => {
   const surface = (reason: "non-planar" | "no samples") => ({ reason, vertices: [] });
   expect(skippedSurfacesLine({ surface_count: 43, surfaces: [surface("non-planar"), surface("non-planar"), surface("no samples")] }))
     .toBe("3 of 43 surfaces not protected: 2 not flat, 1 too small for the grid.");
+});
+
+// The view features' band (design/preserve-views.md, "The main 3D view") ---------------------------------------------------------
+
+const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] as [number, number][] };
+const BAND = { eye: [0, 0, 50] as [number, number, number], radius: 100, groundZ: 0 };
+/** A ray from the eye along the sight line at *bearing* and *altitude* (degrees): it leaves the band on that square. */
+function rayToBand(bearing: number, altitude: number) {
+  const azimuth = (bearing * Math.PI) / 180;
+  return { origin: BAND.eye, direction: [Math.sin(azimuth), Math.cos(azimuth), Math.tan((altitude * Math.PI) / 180)] as [number, number, number] };
+}
+
+function viewWithBand(mode: string, features = [SEA]): ViewerPaneProps {
+  return { ...viewWithSkyDome(mode), results: NO_VIEWER_RESULTS, shownByDefault: [], viewBand: { features, band: BAND } };
+}
+
+test("the band layer is set for a Views criterion with picks, listed in the layers menu with its note, and not set for another mode or without picks", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
+  const band = FakeViewerScene.latest!.layers.get("view_features")!;
+  expect(band.children.map((child) => child.name)).toEqual(["view_feature_1"]);          // the main view: the features alone, no lines, no grey picture
+  expect(layerHooks(band).setPointer).toBeUndefined();
+  click(rendered.container.querySelector(".viewer-layers-menu button")!);
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Features are directions, drawn on a band around the model. They are not places in the model.");
+  rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+  expect(rendered.container.querySelector(".viewer-layers-panel")).toBeNull();
+  rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, squares: [] }])} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+});
+
+test("the layers menu switches the band off", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  click(rendered.container.querySelector(".viewer-layers-menu button")!);
+  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
+});
+
+test("the active feature given to the pane is drawn stronger", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view", [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }])} />);
+  const opacities = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child) => (child as THREE.Mesh).isMesh).map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
+  const [seaPlain, hillsPlain] = opacities();
+  expect(seaPlain).toBe(hillsPlain);
+  rendered.rerender(<ViewerPane {...viewWithBand("view", [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }])}
+                                viewBand={{ features: [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }], band: BAND, activeId: 2 }} />);
+  const [seaNow, hillsNow] = opacities();
+  expect(hillsNow).toBeGreaterThan(seaNow);
+});
+
+const MOUNTAIN = { id: 2, name: "Mountain", colour: "#81b29a", squares: [[5, 20]] as [number, number][] };
+
+test("the project's features the criterion does not keep in view are drawn too, at about a third of the strength, and say so at the pointer", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], unpicked: [MOUNTAIN], band: BAND }} />);
+  const meshes = (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
+  expect(meshes.map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
+  const [sea, mountain] = meshes.map((mesh) => (mesh.material as THREE.Material).opacity);
+  expect(mountain).toBeCloseTo(sea / 3, 6);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(11, 11)));
+  expect(scene.pointerText).toBe("Mountain: not kept in view by this criterion");
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
+test("the band is listed when only a feature the criterion does not keep in view has squares", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [{ ...SEA, squares: [] }], unpicked: [MOUNTAIN], band: BAND }} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+  expect((FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.map((child) => child.name)).toEqual(["view_feature_2"]);
+  rendered.rerender(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [{ ...SEA, squares: [] }], unpicked: [{ ...MOUNTAIN, squares: [] }], band: BAND }} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+});
+
+test("pointing at a painted square names its feature with its bearings and altitudes; an unpainted square and the end of the pointer show nothing", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+  act(() => scene.sendPointerRay(rayToBand(10, -3)));
+  expect(scene.pointerText).toBeNull();
+  // From outside the band, level, through its near side and its axis: the square of the far wall, where the ray leaves the cylinder
+  const farWall: [number, number, number] = [100 * Math.sin((201 * Math.PI) / 180), 100 * Math.cos((201 * Math.PI) / 180), 50 + 100 * Math.tan((-3 * Math.PI) / 180)];
+  act(() => scene.sendPointerRay({ origin: [-3 * farWall[0], -3 * farWall[1], farWall[2]], direction: [4 * farWall[0], 4 * farWall[1], 0] }));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  act(() => scene.sendPointerRay(null));
+  expect(scene.pointerText).toBeNull();
+});
+
+test("the pointer text is cleared when the features change or the layer is hidden while the pointer is still, and the listener goes with the pane", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  const scene = FakeViewerScene.latest!;
+  const ray = rayToBand(201, -3);
+  act(() => scene.sendPointerRay(ray));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+  rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, name: "Ocean" }])} />);
+  expect(scene.pointerText).toBeNull();
+  act(() => scene.sendPointerRay(ray));
+  expect(scene.pointerText).toBe("Ocean, bearing 200 to 202, altitude -4 to -2");
+  click(rendered.container.querySelector(".viewer-layers-menu button")!);
+  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  expect(scene.pointerText).toBeNull();
+  expect(scene.pointerRayListenerCount()).toBe(0);
+  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  expect(scene.pointerRayListenerCount()).toBe(1);
+  rendered.unmount();
+  rendered = null;
+  expect(scene.pointerRayListenerCount()).toBe(0);
+});
+
+// What is still seen (design/preserve-views.md, "What is still seen (after carving)") ----------------------------------------------
+
+const RUN_SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13], [101, 13]] as [number, number][] };
+const STILL_SEEN = { runFeatures: [RUN_SEA], shades: new Map<string, number | null>([["100,13", 0.8], ["101,13", null]]) };
+const NBSP = "\u00a0";
+
+function viewWithStillSeen(features = [SEA]): ViewerPaneProps {
+  return { ...viewWithBand("view", features), viewBand: { features, band: BAND, ...STILL_SEEN } };
+}
+const shadingButtons = () => [...rendered!.container.querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")];
+const bandMeshes = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
+const legendText = () => rendered!.container.querySelector(".viewer-legend")?.textContent ?? "";
+
+test("the switch Features | Still seen is on the band's row of the layers menu only with the run's result, and starts on Features", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  openLayersMenu();
+  expect(shadingButtons()).toHaveLength(0);
+  rendered.rerender(<ViewerPane {...viewWithStillSeen()} />);
+  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Features", "true"], ["Still seen", "false"]]);
+  expect(shadingButtons()[0].closest("li")!.textContent).toContain("View features");
+  expect(legendText()).not.toContain("View still seen");
+});
+
+test("under Still seen the band draws the run's squares on the ramp with the legend View still seen from 0 % to 100 %; the choice stays across steps", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen([{ ...SEA, squares: [[50, 20]] }])} />);
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);        // the feature's squares as they are now, plain
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+  const [seen, unseen] = bandMeshes();
+  expect(seen.geometry.getAttribute("position").count / 6).toBe(1);                // the run's squares: (100, 13) shaded,
+  const colours = seen.geometry.getAttribute("color");
+  expect(new THREE.Color(colours.getX(0), colours.getY(0), colours.getZ(0)).getHexString()).toBe(new THREE.Color(cividis(0.8)).getHexString());
+  expect(unseen.name).toBe("view_unseen_squares");                                   // and (101, 13), seen by no test point, faint
+  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain(`0${NBSP}%`);
+  expect(legendText()).toContain(`100${NBSP}%`);
+  rendered.rerender(<ViewerPane {...viewWithStillSeen([{ ...SEA, squares: [[50, 20]] }])} shownByDefault={["sky_dome"]} />);
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+  click(shadingButtons()[0]);
+  expect(legendText()).not.toContain("View still seen");
+  expect(bandMeshes().map((mesh) => mesh.geometry.getAttribute("position").count / 6)).toEqual([1]);
+});
+
+test("under Still seen the band draws the run's squares only, not the features the criterion does not keep in view", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} viewBand={{ features: [SEA], unpicked: [MOUNTAIN], band: BAND, ...STILL_SEEN }} />);
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(11, 11)));
+  expect(scene.pointerText).toBeNull();
+});
+
+test("under Still seen pointing at a square says how much of it is still seen, or that no test point sees that direction", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
+  const scene = FakeViewerScene.latest!;
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe(`Sea: 80${NBSP}% of what an empty site leaves is still seen`);
+  act(() => scene.sendPointerRay(rayToBand(203, -3)));
+  expect(scene.pointerText).toBe("No test point sees this direction, even on an empty site");
+  click(shadingButtons()[0]);
+  expect(scene.pointerText).toBeNull();
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
+test("the shaded band is dimmed with the criterion's other results when they are out of date; the plain band is not", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} dimmedLayers={["view_features"]} />);
+  const stamp = () => rendered!.container.querySelector(".viewer-out-of-date");
+  expect(FakeViewerScene.latest!.dimmed.has("view_features")).toBe(false);
+  expect(stamp()).toBeNull();
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(FakeViewerScene.latest!.dimmed.has("view_features")).toBe(true);
+  expect(stamp()).not.toBeNull();
+});
+
+test("with Still seen on, a run without squares leaves the band's row and its switch, so Features can be chosen again", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  rendered.rerender(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], band: BAND, runFeatures: [{ ...RUN_SEA, squares: [] }], shades: new Map() }} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);                 // nothing of the run to draw
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+  click(shadingButtons()[0]);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+});
+
+test("the choice of Still seen is kept per criterion: another criterion starts on Features, and coming back finds it as left", () => {
+  const ofCriterion = (criterionId: string) => <ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], band: BAND, ...STILL_SEEN, criterionId }} />;
+  rendered = renderForTest(ofCriterion("1"));
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  rendered.rerender(ofCriterion("2"));
+  expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
+  rendered.rerender(ofCriterion("1"));
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
 });

@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 import { vi } from "vitest";
 import type {
   ColdPeriodReply, ConfigErrorReply, ConfigReply, CriterionEntry, InputFileChange, InputFileInfo, InputFilesReply, InspectedFile, InspectReply, ModeInfo,
-  Heights, OutlinesReply, SiteJson, SitesReply,
+  Heights, OutlinesReply, SiteJson, SitesReply, ViewFeatureJson,
   ProjectDetail, RunSummary, StageStatusReply, StartRunReply, SunChart, SunPath, SunPositions,
 } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
@@ -25,6 +25,7 @@ import type { PipelineStage, StageState } from "../stages";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 
 type ErrorDetailReply = components["schemas"]["ErrorDetailReply"];
+type ViewSquaresResult = components["schemas"]["ViewSquaresResult"];
 type StoredFileChangedReply = components["schemas"]["StoredFileChangedReply"];
 type SurfacePick = components["schemas"]["SurfacePick"];
 type PickedSurfacesRequest = components["schemas"]["PickedSurfacesRequest"];
@@ -67,7 +68,8 @@ export class FakeService {
   readonly savedValues: Record<string, unknown>[] = [];
   readonly runsStarted: string[][] = [];
   stages: Record<PipelineStage, StageState>;
-  summary: { carving: typeof CARVING | null; envelope: { mesh_file: string; envelope_volume_m3: number } | null; massing: typeof MASSING | null };
+  summary: { carving: typeof CARVING | null; envelope: { mesh_file: string; envelope_volume_m3: number } | null; massing: typeof MASSING | null;
+             criteria?: RunSummary["criteria"] };
   /** The status every save is refused with (409: a run of the project the page does not know of); null: saves are stored. */
   refuseSavesWith: number | null = null;
   /** While set, a request to start a run gets its reply only once this promise resolves. */
@@ -90,6 +92,8 @@ export class FakeService {
   massingOnDisk = false;
   /** The contents of input files by path (for example "/inputs/test_surfaces/surfaces.obj"); one triangle for any other. */
   inputFileContents: Record<string, string> = {};
+  /** The eye height the project stores with its view features (GET and PUT view-features); null: none. */
+  viewEyeHeightM: number | null = null;
   /** The reply of GET sun-path; null: not there (404). */
   sunPath: SunPath | null = null;
   /** The status GET run/sky-patches fails with; null: it answers that the run has no sky patches (null), as for a time-based run. */
@@ -112,6 +116,10 @@ export class FakeService {
   criterionSettings: Record<string, unknown> = {};
   /** The test surface files of criterion 1 (openWorkspace gives the opened project's), changed by its test surface routes. */
   criterionTestSurfaceFiles: string[] = ["surfaces.obj"];
+  /** The view features criterion 1 picks (PUT criteria/1/view-features stores them); undefined: the entry has none listed. */
+  criterionViewFeatureIds: number[] | undefined = undefined;
+  /** The project as it was opened, which GET of the project answers with criterion 1 as it is now. */
+  opened: ProjectDetail | null = null;
   /**
    * Every stored test surface file (the project's surface sets), as GET inputs/test_surfaces lists them; each is listed with the criteria
    * that use it in used_by (storedSetsWithUsers).
@@ -160,6 +168,22 @@ export class FakeService {
   readonly savedContextBlocks: SiteJson[][] = [];
   /** While set, PUT context-blocks is refused (422) with this reason. */
   contextBlocksRefusal: string | null = null;
+  /** What GET view-features answers and PUT view-features stores, and the body of every PUT. */
+  viewFeatures: ViewFeatureJson[] = [];
+  /** What GET run/view-squares answers; null: as for a run of another mode than Views. */
+  viewSquares: ViewSquaresResult | null = null;
+  readonly savedViewFeatures: { features: ViewFeatureJson[]; eye_height_m?: number | null }[] = [];
+  /** The ids of every PUT criteria/1/view-features. */
+  readonly viewFeaturePicks: number[][] = [];
+  /** The reason PUT criteria/1/view-features is refused with (422); null: the picks are stored. */
+  viewFeaturePickRefusal: string | null = null;
+  /** Replies held back until their promise resolves, one promise for each coming request: GET of the project, PUT criteria/1/view-features. */
+  readonly projectReadsHeld: Promise<void>[] = [];
+  readonly pickRepliesHeld: Promise<void>[] = [];
+  /** When set, a save of the features leaves criterion 1 with these picks (what the service holds may differ from what the page knows). */
+  picksAfterFeatureSave: number[] | null = null;
+  /** The number a new feature may take at the least: a deleted feature's number is not given again. */
+  nextViewFeatureId = 1;
   /** What POST outlines answers (design/site-import.md): the outlines read, or a refusal with its status and reason. */
   outlinesReply: OutlinesReply | { status: number; detail: string } = { file: "plots.dxf", unit: "metres", outlines: [], left_out: [], distance_from_inputs: null };
   /** The name of the file of every POST outlines. */
@@ -224,14 +248,14 @@ export class FakeService {
       const mode = String(values.mode);
       const startingValues = this.modes.find((candidate) => candidate.name === mode)?.starting_values ?? {};
       this.criterionSettings = Object.fromEntries(Object.entries({ ...startingValues, ...values }).filter(([name]) => CRITERION_KEYS.has(name)));
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles));
+      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
     }
     if (method === "POST" && path === "/criteria/1/test-surfaces") {
       if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
       const fileName = ((init!.body as FormData).get("file") as File).name;
       if (!this.criterionTestSurfaceFiles.includes(fileName)) this.criterionTestSurfaceFiles = [...this.criterionTestSurfaceFiles, fileName];
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) this.storedTestSurfaces = [...this.storedTestSurfaces, { name: fileName, triangle_count: 1 }];
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles));
+      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
     }
     // A surface set switched on (PUT) or off (DELETE) for criterion 1: the set stays in the project either way
     if ((method === "PUT" || method === "DELETE") && path.startsWith("/criteria/1/test-surfaces/")) {
@@ -240,7 +264,7 @@ export class FakeService {
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) return json<ErrorDetailReply>({ detail: "Not found" }, 404);
       this.criterionTestSurfaceFiles = method === "PUT"
         ? [...this.criterionTestSurfaceFiles.filter((name) => name !== fileName), fileName] : this.criterionTestSurfaceFiles.filter((name) => name !== fileName);
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles));
+      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
     }
     if (method === "GET" && path === "/inputs/test_surfaces") return json<InputFileInfo[]>(this.storedSetsWithUsers());
     // The Site step's Test surfaces box: a set uploaded to the project (used by nothing yet), or removed unless criterion 1 uses it
@@ -292,6 +316,42 @@ export class FakeService {
       }
       return json({ blocks: this.contextBlocks, has_mesh: this.contextBlocks.length > 0 });
     }
+    if (method === "GET" && path === "" && this.opened !== null) {
+      // The project as it is when the request is made, held back when a test asks (the reads are held in the order they come).
+      const read = json<ProjectDetail>({ ...this.opened, criteria: [criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds)] });
+      await holdReply(this.projectReadsHeld.shift());
+      return read;
+    }
+    if (method === "PUT" && path === "/criteria/1/view-features") {
+      const ids = (JSON.parse(String(init!.body)) as { ids: number[] }).ids;
+      this.viewFeaturePicks.push(ids);
+      if (this.viewFeaturePickRefusal !== null) return json<ErrorDetailReply>({ detail: this.viewFeaturePickRefusal }, 422);
+      this.criterionViewFeatureIds = ids;
+      const stored = json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+      await holdReply(this.pickRepliesHeld.shift());
+      return stored;
+    }
+    if (path === "/view-features") {
+      if (method === "PUT") {
+        const body = JSON.parse(String(init!.body)) as { features: ViewFeatureJson[]; eye_height_m?: number | null };
+        const before = this.viewFeatures;
+        this.viewFeatures = body.features;
+        // As save_view_features does: the picks of a feature that is gone are removed, a criterion that picks a feature whose squares
+        // changed is out of date (a rename or a colour is not part of its settings), and a deleted feature's number is not given again.
+        const picked = this.criterionViewFeatureIds ?? [];
+        const changed = picked.some((id) => {
+          const was = before.find((feature) => feature.id === id), now = body.features.find((feature) => feature.id === id);
+          return was !== undefined && now !== undefined && JSON.stringify(was.squares) !== JSON.stringify(now.squares);
+        });
+        if (changed) this.stages = { ...this.stages, preprocessing: "out_of_date", thresholding: "out_of_date" };
+        if (this.criterionViewFeatureIds !== undefined) this.criterionViewFeatureIds = picked.filter((id) => body.features.some((feature) => feature.id === id));
+        if (this.picksAfterFeatureSave !== null) this.criterionViewFeatureIds = this.picksAfterFeatureSave;
+        this.nextViewFeatureId = Math.max(this.nextViewFeatureId, ...body.features.map((feature) => feature.id + 1));
+        this.savedViewFeatures.push(body);
+        if (body.eye_height_m !== undefined) this.viewEyeHeightM = body.eye_height_m;
+      }
+      return json({ features: this.viewFeatures, eye_height_m: this.viewEyeHeightM, next_id: Math.max(this.nextViewFeatureId, ...this.viewFeatures.map((feature) => feature.id + 1)) });
+    }
     if (path === "/context-blocks/mesh") return this.contextBlocks.length ? new Response(TRIANGLE_PLY) : json<ErrorDetailReply>({ detail: "No blocks." }, 404);
     if (path === "/max-volume") return new Response(TRIANGLE_PLY);
     if (path === "/base-volume") return new Response(TRIANGLE_PLY);
@@ -332,6 +392,7 @@ export class FakeService {
     if (path === "/run/sky-patches") {
       return this.runSkyPatchesFailWith === null ? json<null>(null) : json<ErrorDetailReply>({ detail: "Failed" }, this.runSkyPatchesFailWith);
     }
+    if (path === "/run/view-squares") return json<ViewSquaresResult | null>(this.viewSquares);
     if (method === "POST" && path.startsWith("/inputs/")) {
       await holdReply(this.uploadsAnswerWhen);
       const role = path.replace("/inputs/", "");
@@ -476,8 +537,9 @@ export const FILE_CHANGED_SINCE_TURNED = "The file changed in the project folder
 export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder since Inspect read it, so nothing was restored.";
 
 /** Criterion 1 of the project "p", with *settings* (the mode and its settings), as the service replies with it. */
-export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"]): CriterionEntry {
-  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, test_surface_files: testSurfaceFiles, settings };
+export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"], viewFeatureIds?: number[]): CriterionEntry {
+  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, test_surface_files: testSurfaceFiles, settings,
+           ...(viewFeatureIds === undefined ? {} : { view_feature_ids: viewFeatureIds }) };
 }
 
 /**
@@ -554,6 +616,8 @@ export async function openWorkspace(
   service.modes = modes;
   service.criterionSettings = opened.criteria?.[0]?.settings ?? {};
   service.criterionTestSurfaceFiles = opened.criteria?.[0]?.test_surface_files ?? [];
+  service.opened = opened;
+  service.criterionViewFeatureIds = opened.criteria?.[0]?.view_feature_ids ?? service.criterionViewFeatureIds;
   service.storedTestSurfaces = opened.inputs.test_surfaces ?? [];
   function Page() {
     const runs = useRunLoop("token", () => {});

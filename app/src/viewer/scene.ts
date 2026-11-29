@@ -1,6 +1,7 @@
 // The 3D view (UX 8): a three.js scene with Z up in local coordinates, one ground aid (the ground grid, the compass ring or
 // neither, R2 2), and one slot per layer.
-// Orbit with the left mouse button, pan with the right, zoom with the wheel. A click (a press and release within 5 px and 400 ms)
+// Orbit with the left mouse button, pan with the right, zoom with the wheel (while a tool holds the left button: orbit with the right, pan
+// with the middle). A click (a press and release within 5 px and 400 ms)
 // goes to the listeners of onLayerClick, unless an opaque surrounding (context, terrain) is nearer along the ray. Camera moves of frameAll, frameBox and viewTop take 400 ms, and are instant under
 // prefers-reduced-motion. No React here: the overlays (viewer_overlays/) read the camera through
 // onCameraChange and call the methods below. The sun tool adds a sun that casts shadows (sun_shading.ts).
@@ -16,8 +17,11 @@ import type { Point3 } from "./local_origin";
 import { LAYER_NAMES, SURROUNDING_LAYERS, applyLayerAppearance, dimmedAppearance, disposeLayer, type LayerName } from "./layers";
 import type { Hemisphere } from "./sky_dome";
 import { layerHooks } from "./layer_hooks";
+import { skylineCubeMap } from "./skyline";
 import { isSolidMesh, SunShading } from "./sun_shading";
 import { fitTextSpritesToView } from "./text_sprite";
+import type { ViewBand } from "./view_band";
+import { GRID } from "./view_squares";
 
 export type { LayerName } from "./layers";
 export type { ViewportTheme } from "./colour_scales";
@@ -58,12 +62,17 @@ const CLICK_OCCLUSION_TOLERANCE_METRES = 0.05;
 const TOP_VIEW_TILT_RADIANS = 1e-3;         // a hair off straight down, so "up" on the screen is defined and points north
 const FIRST_VIEW_DIRECTION = new THREE.Vector3(-0.5, -0.9, 0.75).normalize();     // from the south-south-west, above
 const EMPTY_SCENE_RADIUS_METRES = 60;
+const BAND_VIEW_ELEVATION_RADIANS = (15 * Math.PI) / 180;      // frameBand looks at the band a little from above
+const BAND_FRAMED_ALTITUDE_DEGREES = 25;                         // and frames its wall up to this altitude
+const BAND_FRAME_RIM_POINTS = 64;                                // the rims of the cylinder are fitted at this many bearings
 const EMPTY_SCENE_HEMISPHERE: Hemisphere = { centre: [0, 0, 0], radius: EMPTY_SCENE_RADIUS_METRES };
 // The layers drawn after the hours in shade, over them: the sun path and the sky dome, and the compass ring (three.js layer 1; the
 // rest is layer 0).
 // The layers whose meshes cast and catch the sun's shadows, and those that make up the site the shadow camera covers.
 const SHADOW_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "context", "terrain", "envelope", "building_massing", "inspect_surfaces"];
 const SITE_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "envelope", "building_massing", "inspect_surfaces"];
+// What the grey skyline of the window of the view features shows: the surroundings, and the maximum volume as an outline.
+const SKYLINE_LAYERS: readonly LayerName[] = [...SURROUNDING_LAYERS, "max_volume"];
 
 const toDegrees = (radians: number) => (radians / Math.PI) * 180;
 const normalisedDegrees = (angle: number) => ((angle % 360) + 360) % 360;
@@ -118,6 +127,27 @@ interface Press {
   y: number;
   time: number;
 }
+
+/** The ray under the pointer, in the frame the layers are built in. */
+export interface PointerRay {
+  origin: Point3;
+  direction: Point3;
+}
+
+/**
+ * A mouse button pressed or released on the view: which (0 left, 1 middle, 2 right), the ray under the pointer (null when the view has
+ * no size), whether Alt was held, and whether the release is a cancel (the browser took the pointer away) rather than the button going up.
+ */
+export interface PointerButton {
+  down: boolean;
+  button: number;
+  ray: PointerRay | null;
+  alt: boolean;
+  cancelled: boolean;
+}
+
+// The bit of PointerEvent.buttons that holds each button (left, middle, right)
+const BUTTON_BITS = [1, 4, 2];
 
 /** A click on the view: pixels from its top left corner, and whether Shift was held. */
 export interface ViewClick {
@@ -185,10 +215,18 @@ export class ViewerScene {
   // How many pixels of the view's left side a floating panel covers, asked each time the camera frames something.
   private leftInset: () => number = () => 0;
   private pendingHover: { x: number; y: number } | null = null;
+  // Where the pointer stands over the canvas (null off it): after a camera change the ray under it is told again
+  private pointerAt: { x: number; y: number } | null = null;
+  private readonly pointerRayListeners = new Set<(ray: PointerRay | null) => void>();
+  private readonly pointerButtonListeners = new Set<(event: PointerButton) => void>();
+  private buttonsHeld = 0;        // the buttons last told to the listeners as down (bits of PointerEvent.buttons)
+  private pressedOnCanvas = false;  // a pointerdown on the canvas is held: moves tell its buttons until none is held
+  private pointerText: string | null = null;
   private press: Press | null = null;
   private readonly clickListeners = new Map<LayerName, Set<(intersection: THREE.Intersection) => void>>();
   private readonly viewClickListeners = new Set<(click: ViewClick) => void>();
   private readonly sunShading: SunShading;
+  private skyline: THREE.WebGLCubeRenderTarget | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -197,6 +235,7 @@ export class ViewerScene {
     this.renderer.shadowMap.enabled = true;          // only Simulate's sun casts shadows, and only while asked to
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;      // drawn again when the sun casts (SunShading.prepare)
+    this.renderer.localClippingEnabled = true;       // the test surfaces of a view criterion cut at the height it counts from
     const canvas = this.renderer.domElement;
     canvas.style.display = "block";
     canvas.style.width = "100%";
@@ -233,11 +272,32 @@ export class ViewerScene {
     this.hoverLabel.style.cssText = "position:absolute;pointer-events:none;display:none;padding:2px 6px;border-radius:var(--radius-small);" +
       "font:var(--text-secondary)/var(--line-height) var(--font-family);";
     container.appendChild(this.hoverLabel);
-    canvas.addEventListener("pointermove", (event) => this.queueHover(event));
-    canvas.addEventListener("pointerleave", () => { this.pendingHover = null; this.hoverLabel.style.display = "none"; });
-    canvas.addEventListener("pointerdown", (event) => { this.press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null; });
-    canvas.addEventListener("pointercancel", () => { this.press = null; });
-    canvas.addEventListener("pointerup", (event) => this.released(event));
+    canvas.addEventListener("pointermove", (event) => {
+      // A button pressed or let go while another is held comes as a move; buttons held since a press outside the canvas (a drag
+      // from a text field or a window's title bar passing over) are not the canvas's to tell.
+      if (this.pressedOnCanvas) this.tellPointerButtons(event, event.buttons);
+      this.queueHover(event);
+    });
+    canvas.addEventListener("pointerleave", () => {
+      this.pendingHover = null;
+      this.pointerAt = null;
+      this.hoverLabel.style.display = "none";
+      for (const listener of [...this.pointerRayListeners]) listener(null);
+    });
+    canvas.addEventListener("pointerdown", (event) => {
+      this.press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null;
+      this.pressedOnCanvas = true;
+      this.tellPointerButtons(event, event.buttons | BUTTON_BITS[event.button]);
+    });
+    canvas.addEventListener("pointercancel", (event) => {
+      this.press = null;
+      this.cancelPointerButtons(event);
+    });
+    canvas.addEventListener("lostpointercapture", (event) => this.cancelPointerButtons(event));
+    canvas.addEventListener("pointerup", (event) => {
+      this.tellPointerButtons(event, event.buttons & ~BUTTON_BITS[event.button]);
+      this.released(event);
+    });
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -376,6 +436,52 @@ export class ViewerScene {
     this.frameSphere(sphere.center, Math.max(sphere.radius, 0.5));
   }
 
+  /**
+   * Frames the cylinder of *band* at once: the camera, from the side it looks from now and a little above, looks at the band's axis, as
+   * near as lets the whole cylinder from the ground (or the wall's bottom, when higher) up to BAND_FRAMED_ALTITUDE_DEGREES above the horizon fit the part of the view no
+   * floating panel covers, its width and its height, at any eye height (the wall's top, at 46 degrees, is far above the model). The
+   * orbit then turns about the axis.
+   */
+  frameBand(band: ViewBand): void {
+    const top = band.eye[2] + band.radius * Math.tan(BAND_FRAMED_ALTITUDE_DEGREES * Math.PI / 180);
+    // From the ground, or from the wall's bottom (-30 degrees) when the eye is so high that it is above the ground
+    const bottom = Math.max(band.groundZ, band.eye[2] - band.radius * Math.tan(-GRID.bottomDeg * Math.PI / 180));
+    const target = new THREE.Vector3(band.eye[0], band.eye[1], (bottom + top) / 2);
+    const facing = this.camera.position.clone().sub(this.controls.target).setZ(0);
+    if (facing.lengthSq() < 1e-12) facing.copy(FIRST_VIEW_DIRECTION).setZ(0);
+    facing.normalize();
+    const direction = facing.clone().multiplyScalar(Math.cos(BAND_VIEW_ELEVATION_RADIANS)).setZ(Math.sin(BAND_VIEW_ELEVATION_RADIANS));
+    // The rims of the framed cylinder: its bottom and its wall at the framed altitude, all round
+    const rims: THREE.Vector3[] = [];
+    for (let step = 0; step < BAND_FRAME_RIM_POINTS; step += 1) {
+      const angle = (2 * Math.PI * step) / BAND_FRAME_RIM_POINTS;
+      const [x, y] = [band.eye[0] + band.radius * Math.sin(angle), band.eye[1] + band.radius * Math.cos(angle)];
+      rims.push(new THREE.Vector3(x, y, bottom), new THREE.Vector3(x, y, top));
+    }
+    const [width, height] = [this.container.clientWidth, this.container.clientHeight];
+    const aspect = width > 0 && height > 0 ? width / height : this.camera.aspect;
+    const freeShare = 1 - this.insetPixels() / Math.max(1, width);       // the picture is shifted into the part no panel covers
+    const probe = new THREE.PerspectiveCamera(this.camera.fov, aspect, 0.01, 1e9);
+    probe.up.set(0, 0, 1);
+    const fits = (distance: number) => {
+      probe.position.copy(target).addScaledVector(direction, distance);
+      probe.lookAt(target);
+      probe.updateMatrixWorld();
+      return rims.every((point) => {
+        const projected = point.clone().project(probe);
+        return Math.abs(projected.x) <= freeShare / FRAME_MARGIN && Math.abs(projected.y) <= 1 / FRAME_MARGIN && Math.abs(projected.z) <= 1;
+      });
+    };
+    // The cylinder shrinks on the screen as the camera backs away: the nearest distance at which it fits, by halving
+    let [near, far] = [0, band.radius * 50];
+    for (let step = 0; step < 40; step += 1) {
+      const middle = (near + far) / 2;
+      if (fits(middle)) far = middle;
+      else near = middle;
+    }
+    this.moveCamera(target, direction.multiplyScalar(far), true);
+  }
+
   /** Looks straight down on everything visible, with north up the screen. */
   viewTop(): void {
     const { centre, radius } = this.contentSphere();
@@ -383,6 +489,56 @@ export class ViewerScene {
     const offset = new THREE.Vector3(-northX * Math.sin(TOP_VIEW_TILT_RADIANS), -northY * Math.sin(TOP_VIEW_TILT_RADIANS), Math.cos(TOP_VIEW_TILT_RADIANS));
     offset.multiplyScalar(this.fittingDistance(radius));
     this.moveCamera(centre, offset);
+  }
+
+  /**
+   * Calls *listener* with the ray under the pointer, in the frame the layers are built in, as the pointer moves over the canvas and when
+   * the camera moves under a still pointer (a zoom by the wheel, a framing), and with null when it leaves. Returns the function that stops
+   * the calls.
+   */
+  onPointerRay(listener: (ray: PointerRay | null) => void): () => void {
+    this.pointerRayListeners.add(listener);
+    return () => this.pointerRayListeners.delete(listener);
+  }
+
+  /**
+   * Calls *listener* whenever a mouse button goes down or up on the canvas (up also outside it, while the controls hold the pointer),
+   * with the ray under the pointer then, however the browser reports it: a button let go while another is held comes as a move or as
+   * the release of the other one. When the browser cancels the pointer or the canvas loses it, each button held is told as released
+   * and cancelled. Returns the function that stops the calls.
+   */
+  onPointerButton(listener: (event: PointerButton) => void): () => void {
+    this.pointerButtonListeners.add(listener);
+    return () => this.pointerButtonListeners.delete(listener);
+  }
+
+  /**
+   * While on, the left button belongs to a tool and does not move the camera: the right button orbits, the middle one pans, the wheel
+   * zooms, and the cursor is a crosshair. Off: the left button orbits, the right one pans, as at first.
+   */
+  setToolHoldsLeftButton(on: boolean): void {
+    this.controls.mouseButtons = on ? { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
+      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.renderer.domElement.style.cursor = on ? "crosshair" : "";
+  }
+
+  /** The nearest place where *ray* meets a mesh of the shown layers among *names*; null when it meets none. */
+  firstHit(ray: PointerRay, names: readonly LayerName[]): Point3 | null {
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(...ray.origin), new THREE.Vector3(...ray.direction).normalize());
+    let nearest: THREE.Intersection | null = null;
+    for (const name of names) {
+      const slot = this.slots.get(name)!;
+      if (!slot.object || !slot.visible) continue;
+      slot.object.updateMatrixWorld(true);
+      const hit = raycaster.intersectObject(slot.object, true).find((intersection) => intersection.object instanceof THREE.Mesh);
+      if (hit && (nearest === null || hit.distance < nearest.distance)) nearest = hit;
+    }
+    return nearest === null ? null : [nearest.point.x, nearest.point.y, nearest.point.z];
+  }
+
+  /** The text shown at the pointer where the layer under it has no label of its own (the view features' squares); null for none. */
+  setPointerText(text: string | null): void {
+    this.pointerText = text;
   }
 
   /** Calls *listener* now and after every camera change; returns the function that stops the calls. */
@@ -437,6 +593,18 @@ export class ViewerScene {
     return hit ? [hit.x, hit.y, levelZ] : null;
   }
 
+  /**
+   * What *eye* (local coordinates) sees of the context, the terrain and the maximum volume's edges, as a cube map of *faceSize* pixels a
+   * face (skyline.ts), whether those layers are shown or not. The scene owns it: the next call frees it, and so does dispose, before the
+   * renderer goes. A layer that reads it is to be replaced before the next frame.
+   */
+  renderSkyline(eye: Point3, faceSize?: number): THREE.CubeTexture {
+    const objects = SKYLINE_LAYERS.flatMap((name) => this.slots.get(name)!.object ?? []);
+    this.skyline?.dispose();
+    this.skyline = skylineCubeMap(this.renderer, objects, eye, faceSize);
+    return this.skyline.texture;
+  }
+
   describe(): string {
     const shown: LayerDescription[] = [];
     for (const name of LAYER_NAMES) {
@@ -454,7 +622,10 @@ export class ViewerScene {
     if (this.grid) disposeLayer(this.grid);
     if (this.ring) disposeLayer(this.ring);
     this.sunShading.dispose();
+    this.skyline?.dispose();            // needs the renderer's records, which renderer.dispose clears
+    this.skyline = null;
     this.renderer.dispose();
+    this.renderer.forceContextLoss();   // dispose alone keeps the WebGL context, and a browser allows only a few at once
     this.renderer.domElement.remove();
     this.hoverLabel.remove();
   }
@@ -652,6 +823,8 @@ export class ViewerScene {
     this.camera.far = distance * 20 + 4000;         // the grid reaches 1 km past the model
     this.camera.updateProjectionMatrix();
     for (const slot of this.slots.values()) if (slot.object) layerHooks(slot.object).followCamera?.(this.camera.position);
+    // A still pointer is over something else now (a zoom by the wheel, a framing): its ray is told again in the frame drawn next
+    this.pendingHover ??= this.pointerAt;
     const state = this.cameraState();
     for (const listener of this.cameraListeners) listener(state);
     this.requestRender();
@@ -680,30 +853,62 @@ export class ViewerScene {
   private queueHover(event: PointerEvent): void {
     const bounds = this.renderer.domElement.getBoundingClientRect();
     this.pendingHover = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    this.pointerAt = this.pendingHover;
     this.requestRender();
   }
 
-  /** The hover label of the layer under the pointer (the storey of the building massing). */
+  /** The hover label of the layer under the pointer (the storey of the building massing), else the text the pane gave for the pointer. */
   private updateHover(): void {
     const pointer = this.pendingHover;
     this.pendingHover = null;
+    if (!pointer) return;
+    this.camera.updateMatrixWorld();
+    const raycaster = new THREE.Raycaster();
+    const width = this.container.clientWidth, height = this.container.clientHeight;
+    raycaster.setFromCamera(new THREE.Vector2((pointer.x / width) * 2 - 1, -(pointer.y / height) * 2 + 1), this.camera);
+    const { origin, direction } = raycaster.ray;
+    for (const listener of [...this.pointerRayListeners]) listener({ origin: origin.toArray(), direction: direction.toArray() });
     const massing = this.slots.get("building_massing")!;
     let label: string | null = null;
     const hoverLabelOf = massing.object && layerHooks(massing.object).hoverLabel;
-    if (pointer && massing.object && massing.visible && hoverLabelOf) {
-      const raycaster = new THREE.Raycaster();
-      const width = this.container.clientWidth, height = this.container.clientHeight;
-      raycaster.setFromCamera(new THREE.Vector2((pointer.x / width) * 2 - 1, -(pointer.y / height) * 2 + 1), this.camera);
+    if (massing.object && massing.visible && hoverLabelOf) {
       const hit = raycaster.intersectObject(massing.object, true).find((intersection) => intersection.object instanceof THREE.Mesh);
       label = hit ? hoverLabelOf(hit) : null;
     }
-    if (!pointer) return;
+    label ??= this.pointerText;
     this.hoverLabel.style.display = label ? "block" : "none";
     if (label) {
       this.hoverLabel.textContent = label;
       this.hoverLabel.style.left = `${pointer.x + 12}px`;
       this.hoverLabel.style.top = `${pointer.y + 12}px`;
     }
+  }
+
+  /** Tells the listeners each button that went down or up between the buttons held before and *held* now. */
+  private tellPointerButtons(event: PointerEvent, held: number, cancelled = false): void {
+    const before = this.buttonsHeld;
+    this.buttonsHeld = held;
+    if (held === 0) this.pressedOnCanvas = false;
+    if (this.pointerButtonListeners.size === 0 || before === held) return;
+    const ray = this.rayAt(event);
+    BUTTON_BITS.forEach((bit, button) => {
+      if ((before & bit) === (held & bit)) return;
+      for (const listener of [...this.pointerButtonListeners]) listener({ down: (held & bit) !== 0, button, ray, alt: event.altKey, cancelled });
+    });
+  }
+
+  private cancelPointerButtons(event: PointerEvent): void {
+    this.tellPointerButtons(event, 0, true);
+  }
+
+  /** The ray under the pointer of *event*; null when the view has no size. */
+  private rayAt(event: PointerEvent): PointerRay | null {
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) return null;
+    this.camera.updateMatrixWorld();
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1), this.camera);
+    return { origin: raycaster.ray.origin.toArray(), direction: raycaster.ray.direction.toArray() };
   }
 
   private released(event: PointerEvent): void {

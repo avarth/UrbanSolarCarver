@@ -394,7 +394,7 @@ def write_preprocessing_diagnostics(summary: dict, folder: Path, settings: Prepr
 
     Writes ``diagnostic.json`` from *summary*, plus, with
     ``options.diagnostic_plots``, the score histogram, the sky-patch
-    weight plots and, for a benefit run with simulated weights, the plot
+    weight plots (not for the view mode) and, for a benefit run with simulated weights, the plot
     comparing them with the simple balance-point weights.  The paths of the
     plots written are added to the ``diagnostic.json`` content.
     """
@@ -403,7 +403,8 @@ def write_preprocessing_diagnostics(summary: dict, folder: Path, settings: Prepr
     summary = dict(summary)
     if options.diagnostic_plots:
         patch_weights = plot_inputs.patch_weights
-        if patch_weights is not None and patch_weights.size > 0:
+        # The view mode's weights belong to its view cells, not to the 145 sky patches the plots draw.
+        if patch_weights is not None and patch_weights.size > 0 and settings.mode != "view":
             summary["sky_patch_images"] = [
                 str(folder / "sky_patch_weights.png"),
                 str(folder / "sky_patch_weights_intensity.png"),

@@ -18,6 +18,39 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **View mode (`view`)**: keeps the view from the test surfaces toward regions you mark, such as the sea or a ridge. A region
+  is an outline of bearing and altitude (`outline`, or `outlines` for several) in a config file; in the app it is a view
+  feature. It has two threshold rules. The default, `view_from_height` (`view_from_height_m`, metres above
+  the lowest test point, default 0), keeps every sight line of every test point at or above the height; the points below are
+  not counted. It applies no score smoothing. The alternative, `view_kept` (default
+  0.75), carves the least that keeps that share of the view an empty site leaves: one trace gives the view kept at every
+  candidate cutoff, so there is no search, and the results show the share asked and the share reached. A view criterion
+  applies no slope limit unless one is set, under either rule. Both rules report a curve of the view and the volume kept
+  (`view.curve`). A region below the horizon takes `starts_at_m` and `level_m`, and the terrain stops rays. The run report
+  gives the view kept in all, per region and by height, the test points with no view left and, under the height rule, the
+  counted points. On the Allatini example the height rule from 12 m keeps 54.4 % of the volume and 89.5 % of the view, and
+  the share rule asking 75 % keeps 68.2 % and reaches 75.1 %; the carving step takes 2 to 3 s. The view kept on voxels differed by 0.0003 from the same measure on meshes on the test scene. In the app it is a
+  seventh mode tile. View features belong to the project and are painted in the window View features (from Draw features in
+  the criterion or the toolbar button): squares 2 degrees on a side, from 30 degrees below to 46 above the horizon, each drawn
+  where a sight line from the eye meets a band around the model (the wall of a cylinder, its lower rows below the ground
+  with a low eye), with the tools Look around, Paint, Erase, Box, Point and By numbers, which act where the pointer's line
+  leaves the band and change only the selected feature (features do not overlap), undo and redo, a light grid and grey
+  picture of what the middle of the site sees shown near the pointer, the compass ring on the ground, and the height the band
+  is drawn for (by default the middle height of the test surfaces). A feature has a name, a colour and squares, and is taken
+  as far away: every painted square counts from every test point unless the context or the terrain blocks it. A criterion
+  ticks the features it keeps in view under Features to keep in
+  view, and a change to a picked feature's squares puts it out of date, a rename or a colour does not. A
+  criterion's view is weighted by solid angle over its picked features, so a small landmark belongs in a criterion of its
+  own. The main view shows the band of the project's features, those not picked fainter, and after a run a switch, Features or Still seen, shades each
+  square by how much of its direction the test points still see. The carving step offers Whole view and Share of the view. Under Whole view every test point counts unless a height is set under More
+  carving settings (Count test points from); a height above 0 is said in the main view with the points it counts, and the
+  3D view draws the test surfaces below it grey. The results show the view kept in all,
+  per feature and by height, the chart How the view and the volume change, and the share before carving. See
+  [Modes](docs/modes.md#view) and [the app's guide](docs/ui.md#a-views-criterion).
+- **Views that existing buildings already hide**: `protect_hidden_views` (off by default), a setting of a view criterion.
+  On, the context hides no sight line of that criterion; the terrain and `starts_at_m` still do. The view kept is then
+  counted against the view with no building in the way. In the app it is the switch Protect hidden views. See
+  [Modes](docs/modes.md#view).
 - **Surfaces facing into the context**: in Inspect, a button finds the test surfaces of a file that lie on the context and face
   into it (their points are always shaded), draws them and stages their turns. It runs only when pressed.
 - **Preparing geometry**: a docs page on what a file should look like before it is imported.

@@ -105,7 +105,7 @@ export function settingsOfField(name: string): readonly string[] {
 }
 
 // Units that name the kind of control rather than a unit of the value; the control itself shows them.
-const UNITS_NAMING_THE_CONTROL = new Set(["on/off", "choice", "dates, hours", "vertical to spread"]);
+const UNITS_NAMING_THE_CONTROL = new Set(["on/off", "choice", "list", "dates, hours", "vertical to spread"]);
 
 export function settingIsShownIn(name: string, mode: string): boolean {
   const modes = SETTING_PRESENTATIONS[name]?.modes;
@@ -142,6 +142,11 @@ export function unitBesideValue(view: SettingView, value?: unknown): string {
   return value === 1 && view.unitOne !== undefined ? view.unitOne : view.unit;
 }
 
+/**
+ * The name a Views criterion's picks of view features go by in a refusal and in a warning's link: no setting of the form (the picks are
+ * the criterion's, saved apart), drawn by the tick list of features, whose link opens the window "View features".
+ */
+export const VIEW_FEATURES_SETTING = "view_features";
 
 /**
  * The setting the form shows for a field the engine names: the name itself, or the name before a dot ("threshold.value",

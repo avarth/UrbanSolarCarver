@@ -19,6 +19,7 @@ vi.mock("three", async (importOriginal) => {
     setSize(): void {}
     render(scene: THREE.Scene): void { drawn.scene = scene; }
     dispose(): void {}
+    forceContextLoss(): void {}
   }
   return { ...three, WebGLRenderer: RendererKeepingTheScene };
 });

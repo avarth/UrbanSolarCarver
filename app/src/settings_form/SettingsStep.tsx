@@ -13,7 +13,7 @@ import {
 } from "./analysis_period";
 import { shownValue, type FormState, type SaveOutcome } from "./form_state";
 import {
-  ANALYSIS_PERIOD_FIELDS, fieldSettingOf, SETTING_PRESENTATIONS, settingHasInputs, settingIsShownIn, settingsForStep, settingView,
+  ANALYSIS_PERIOD_FIELDS, fieldSettingOf, SETTING_PRESENTATIONS, settingHasInputs, settingIsShownIn, settingsForStep, settingView, VIEW_FEATURES_SETTING,
   type StepName as FormStepName,
 } from "./presentation";
 import { fieldErrorOf, gridLineOf, SettingField, WarningIcon, type SettingFieldExtras } from "./SettingField";
@@ -78,6 +78,7 @@ export function placeTitleOf(place: SettingPlace): string {
  * period"); the mode, which has tiles and no label, is "Mode".
  */
 export function shownLabelOf(settingName: string, mode: string): string {
+  if (settingName === VIEW_FEATURES_SETTING) return messages.viewFeaturePicks.heading;
   return settingName === "mode" ? messages.modeGroupLabel : settingView(fieldSettingOf(settingName), mode).label;
 }
 

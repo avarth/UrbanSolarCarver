@@ -26,7 +26,7 @@ from pathlib import Path
 from ..errors import ConfigError
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
-from . import stored_files, test_surfaces, typical_building
+from . import stored_files, test_surfaces, typical_building, view_features
 from .api_models import ProjectJson, StageRecord, StageState, StageStatusReply
 from .criteria import active_criteria, criterion_run_folder, reads_weather_file, uses_typical_building
 from .projects import INPUTS_FOLDER, JOINED_FOLDER, REQUIRED_MESH_ROLES, RUN_FOLDER, WEATHER_FILE_NAME, WEATHER_ROLE, ProjectStore
@@ -35,10 +35,12 @@ from .score_points import resolve_stored_path
 MANIFEST_FILE_NAME = "manifest.json"
 ANALYSIS_STAGES = ("preprocessing", "thresholding")     # the stages every criterion runs, and every result is built on
 LEAF_STAGES = ("exporting", "massing")                  # built once, from the last criterion's thresholding
-# The manifest fields that name the files each stage wrote; time-based and tilted plane runs have no patch weights.
+# The manifest fields that name the files each stage wrote; time-based and tilted plane runs have no patch weights, and
+# only view runs have a view measure, a height field and the open view per cell.
 OUTPUT_FIELDS = {
-    "preprocessing": ("scores_path", "voxel_grid_path", "footprint_path", "patch_weights_path", "skipped_surfaces_path"),
-    "thresholding": ("mask_path", "scores_compared_with_cutoff_path"),
+    "preprocessing": ("scores_path", "voxel_grid_path", "footprint_path", "patch_weights_path", "skipped_surfaces_path",
+                      "view_measure_path", "view_heights_path"),
+    "thresholding": ("mask_path", "scores_compared_with_cutoff_path", "view_cells_open_path"),
     "exporting": ("mesh_path",),
     "massing": ("plates_path", "mesh_path", "export_mesh_path"),
 }
@@ -69,6 +71,8 @@ class RunSettings:
     # criterion id -> the typical building's key, for the criteria that are on and use it (criteria.uses_typical_building)
     weights_keys: dict[str, str] = field(default_factory=dict)
     typical_building_values: dict | None = None     # the typical building's values, when a criterion that is on uses it
+    # criterion id -> the ids of the view features written into its view_regions, in order, for the Views criteria that are on
+    view_feature_ids: dict[str, list[int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -374,14 +378,16 @@ def run_settings(store: ProjectStore, name: str) -> RunSettings:
             test_surfaces_fingerprints={criterion_id: test_surfaces.fingerprint(project_folder, criterion_id) for criterion_id in active_ids},
             leaf_settings=criteria[active_ids[-1]] if active_ids else store.read_stored_config(name),
             weights_keys={criterion_id: building_key for criterion_id in building_users},
-            typical_building_values=building.values if building is not None else None)
+            typical_building_values=building.values if building is not None else None,
+            view_feature_ids={criterion_id: feature_ids for criterion_id in active_ids
+                              if (feature_ids := view_features.written_view_feature_ids(project_json, criterion_id)) is not None})
 
 
 def record_stages(store: ProjectStore, name: str, choice: StageChoice, settings: RunSettings) -> None:
     """Record the stages of *choice* as completed with *settings* (taken when the run started) and the manifest each wrote:
     each criterion's preprocessing and thresholding that ran, with its settings and test surface fingerprint (and the typical
-    building's key in the preprocessing of a criterion that uses it), and exporting and massing, with the settings of the last
-    criterion."""
+    building's key in the preprocessing of a criterion that uses it, the ids of the view features written in that of a Views
+    criterion), and exporting and massing, with the settings of the last criterion."""
     _record(store, name, settings, stage_run_ids(store, name, choice))
 
 
@@ -422,7 +428,8 @@ def _record(store: ProjectStore, name: str, settings: RunSettings, run_ids: dict
                 project_json.criterion_records.setdefault(criterion_id, {})[stage] = StageRecord(
                     config=settings.criteria[criterion_id], inputs_revision=settings.inputs_revision, manifest_run_id=run_id,
                     test_surfaces_fingerprint=settings.test_surfaces_fingerprints[criterion_id],
-                    weights_key=settings.weights_keys.get(criterion_id) if stage == "preprocessing" else None)
+                    weights_key=settings.weights_keys.get(criterion_id) if stage == "preprocessing" else None,
+                    view_feature_ids=settings.view_feature_ids.get(criterion_id) if stage == "preprocessing" else None)
         store.write_project_json(name, project_json)
 
 

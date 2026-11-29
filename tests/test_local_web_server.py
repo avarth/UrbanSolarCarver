@@ -167,6 +167,8 @@ def test_schema_and_modes(client):
                                "starting_values"}
     assert time_based["needs_epw"] is True and time_based["starting_values"]["start_month"] == 12
     assert next(mode for mode in modes if mode["name"] == "radiative_cooling")["experimental"] is True
+    assert next(mode for mode in modes if mode["name"] == "view")["starting_values"]["view_regions"] == [
+        {"name": "Region 1", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]
 
 
 def test_the_openapi_document_describes_the_routes():
@@ -1375,6 +1377,16 @@ def test_a_criterion_is_added_changed_duplicated_ordered_and_deleted(client_with
     assert add_criterion(client)["id"] == "4"       # an id is not used again
 
 
+def test_a_view_criterion_is_added_without_regions_and_picks_none(client_with_inputs):
+    """The regions of a Views criterion come from the features it picks (test_local_web_view_features.py), not from its settings."""
+    client = client_with_inputs
+    added = add_criterion(client, "view")
+    assert added["settings"]["mode"] == "view" and "view_regions" not in added["settings"]
+    assert added["view_feature_ids"] == []
+    settings = client.get(f"/api/projects/p/criteria/{added['id']}/settings").json()["settings"]
+    assert "view_regions" not in settings
+
+
 def test_the_only_criterion_is_not_deleted(client_with_inputs):
     client = client_with_inputs
     refused = client.delete("/api/projects/p/criteria/1")
@@ -1452,6 +1464,7 @@ def test_an_unknown_criterion_is_404_with_its_id_in_every_route(client_with_two_
         ("delete", "/api/projects/p/criteria/9/test-surfaces/surface.ply", {}),
         ("get", "/api/projects/p/run/score-points", {"params": {"criterion": "9"}}),
         ("get", "/api/projects/p/run/sky-patches", {"params": {"criterion": "9"}}),
+        ("get", "/api/projects/p/run/view-squares", {"params": {"criterion": "9"}}),
     ]
     for method, url, arguments in requests:
         reply = getattr(client, method)(url, **arguments)
@@ -1474,6 +1487,8 @@ def test_results_of_a_criterion_and_of_the_chain_are_served(client_with_two_crit
         assert header["occupied_count"] == occupied and (kept == (indices % kept_every == 0)).all(), query
     no_patches = client.get("/api/projects/p/run/sky-patches", params={"criterion": "1"})
     assert no_patches.status_code == 200 and no_patches.json() is None                                     # a time-based run has none
+    no_squares = client.get("/api/projects/p/run/view-squares", params={"criterion": "1"})
+    assert no_squares.status_code == 200 and no_squares.json() is None                                     # nor view squares
     carved = client.get("/api/projects/p/run/carved-by-criterion")
     assert carved.status_code == 200 and carved.headers["content-type"] == "application/octet-stream"
     assert carved.headers["cache-control"] == "no-cache"
@@ -1627,6 +1642,7 @@ def test_a_rejected_criterion_change_names_the_criterion_in_the_reply(client_wit
     assert "criterion" in schema["ConfigErrorReply"]["properties"]
     assert {"criterion_id", "settings"} <= set(schema["CriterionSettingsReply"]["properties"])
     assert "volume_removed_m3" in schema["CriterionCarvingSummary"]["properties"]
+    assert "view_cells" in schema["CriterionCarvingSummary"]["properties"] and "view" in schema["CarvingSummary"]["properties"]
 
 
 def test_a_project_created_without_a_mode_asks_for_one_until_it_is_chosen(client):

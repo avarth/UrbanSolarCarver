@@ -93,6 +93,7 @@ DEFAULT_CHECK_METRIC: Mapping[str, str] = {
     "irradiance": "solar_energy",
     "benefit": "useful_solar_energy",
     "daylight": "sky_component",
+    "view": "sky_view",
     "radiative_cooling": "cooling_sky",
     "tilted_plane": "sky_view",
 }

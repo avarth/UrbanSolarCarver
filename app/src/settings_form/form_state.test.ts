@@ -53,6 +53,15 @@ test("choosing a mode fills its starting values and keeps the shared ones the us
   expect(valuesToSend(state)).toEqual({ mode: "radiative_cooling", voxel_size: 0.5, north_deg: 20 });
 });
 
+test("a daylight criterion changed to Views and back is saved without the settings of Views", () => {
+  let state = storedProjectState({ mode: "daylight" });
+  state = formReducer(state, { type: "mode_chosen", mode: "view" });
+  state = formReducer(state, { type: "values_changed", values: { protect_hidden_views: true } });
+  state = formReducer(state, { type: "mode_chosen", mode: "daylight" });
+  expect(valuesToSend(state)).toEqual({ mode: "daylight" });
+  expect(state.userValues).toEqual({});
+});
+
 test("a change of a setting the user set back to empty unsets it", () => {
   let state = storedProjectState({ mode: "daylight" });
   state = formReducer(state, { type: "values_changed", values: { score_smoothing: 1.5 } });
@@ -503,4 +512,14 @@ test("in the shared settings' form a setting the user empties is sent as null, s
   state = formReducer(state, { type: "values_changed", values: { floor_area_ratio: 3 } });
   expect(valuesToSend(state)).toMatchObject({ floor_area_ratio: 3 });
   expect(shownValue(state, "floor_area_ratio")).toBe(3);
+});
+
+test("setting values compare as data: an object's key order does not matter, an array's order does, and null and scalars compare as before", () => {
+  const withThreshold = (threshold: unknown) => formReducer(storedProjectState({ mode: "daylight", threshold: { method: "cutoff", value: 2 } }),
+    { type: "values_changed", values: { threshold } });
+  expect(analysisDiffersFromStored(withThreshold({ value: 2, method: "cutoff" }))).toBe(false);
+  const angles = (values: number[]) => analysisDiffersFromStored(formReducer(storedProjectState({ mode: "tilted_plane", tilted_plane_angle_deg: [30, 45] }),
+    { type: "values_changed", values: { tilted_plane_angle_deg: values } }));
+  expect(angles([30, 45])).toBe(false);
+  expect(angles([45, 30])).toBe(true);
 });

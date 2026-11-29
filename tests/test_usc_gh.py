@@ -151,7 +151,7 @@ REPO_ROOT = GH_DIR.parent
 def test_engine_module_loads_the_mode_registry_by_path(gh):
     registry = gh.engine_module(REPO_ROOT, "mode_registry")
     assert list(registry.MODES) == ["time-based", "irradiance", "benefit", "daylight",
-                                    "radiative_cooling", "tilted_plane"]
+                                    "radiative_cooling", "tilted_plane", "view"]
     assert registry.canonical_mode_name(" Tilted-Plane ") == "tilted_plane"
     assert gh.engine_module(REPO_ROOT, "mode_registry") is registry
 

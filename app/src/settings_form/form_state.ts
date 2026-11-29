@@ -14,7 +14,7 @@ export const SAVE_DELAY_MILLISECONDS = 400;
 
 // A threshold is a cutoff on one mode's scores (m²·h in time-based, relative scores in the weighted modes, which may also
 // name a method the others cannot use), so it never carries over to another mode.
-const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold"]);
+const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold", "protect_hidden_views", "view_kept", "view_from_height_m"]);
 
 /** One property of the engine's config schema (GET schema), as much of it as the form reads. */
 export interface SchemaProperty {
@@ -101,7 +101,18 @@ export type FormAction =
   | { type: "project_opened"; start: FormStart }
   | { type: "form_restarted"; start: FormStart };
 
-const sameValue = (first: unknown, second: unknown) => JSON.stringify(first) === JSON.stringify(second);
+/** A value with the keys of every object in sorted order, so two values that are the same data have the same text (arrays keep their order). */
+function inKeyOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(inKeyOrder);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))
+      .map(([key, item]) => [key, inKeyOrder(item)]));
+  }
+  return value;
+}
+
+/** Whether two setting values are the same data: an object's keys in another order are no difference (the service returns them in its own order). */
+export const sameValue = (first: unknown, second: unknown) => JSON.stringify(inKeyOrder(first)) === JSON.stringify(inKeyOrder(second));
 
 function startingValuesOf(state: Pick<FormState, "startingValuesByMode" | "mode">): Record<string, unknown> {
   return state.startingValuesByMode[state.mode] ?? {};

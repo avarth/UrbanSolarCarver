@@ -1,7 +1,7 @@
 // The interface texts of UX spec sections 4, 5, 6.1, 7, 8 and 11, in one place. A text that takes values is a function.
 // Texts that the engine writes (a file that cannot be read, why Warp cannot run, the message of a failed run) are shown as the
 // engine gives them and have no entry here. A unit follows its number after a no-break space (\u00a0), as in format_numbers.ts.
-import { formattedNumber, groupedDigits, withUnit } from "./format_numbers";
+import { formattedNumber, formatPercent, groupedDigits, withUnit } from "./format_numbers";
 
 // The words for an input role inside a sentence.
 const INPUT_ROLE_WORDS: Record<string, string> = {
@@ -36,6 +36,7 @@ const SCORE_OF_MODE: Record<string, string> = {
   irradiance: "Solar energy each voxel blocks",
   benefit: "Useful solar heat each voxel blocks",
   daylight: "Overcast sky each voxel hides",
+  view: "View each voxel hides",
   radiative_cooling: "Night sky cooling each voxel hides",
 };
 
@@ -576,7 +577,7 @@ export const messages = {
   inputsSizeTitle: "Overall size",
   inputsSize: (sideX: string, sideY: string, sideZ: string) => `${sideX} × ${sideY} × ${sideZ}\u00a0m`,
 
-  // Mode (5.3). The names, lines and tooltips of the six modes are in mode_tiles.json.
+  // Mode (5.3). The names, lines and tooltips of the modes are in mode_tiles.json.
   modeGroupLabel: "Mode",
   firstModeTitle: "Choose a mode for the first criterion",
   chooseModeSummary: "Choose a mode",
@@ -655,7 +656,7 @@ export const messages = {
   modelLessThan1M: "This model is less than 1\u00a0m across. Is it in metres?",
 
   // Units written after the numbers of the run steps (UX 5.5 to 5.7, 9)
-  units: { shadeHours: "m²·h", percent: "%", squareMetres: "m²", cubicMetres: "m³", seconds: "s", minutes: "min", hours: "h" },
+  units: { shadeHours: "m²·h", percent: "%", metres: "m", squareMetres: "m²", cubicMetres: "m³", seconds: "s", minutes: "min", hours: "h" },
 
   // Runs and their progress (6.2 to 6.4, 11)
   runProgress: "Run progress",
@@ -666,6 +667,7 @@ export const messages = {
   viewerStampUpdatingNote: "The dimmed results are being replaced.",
   stageStates: { waiting: "waiting", running: "running", done: "done" },
   rayBatches: (done: number, total: number) => `${groupedDigits(done)} of ${groupedDigits(total)} batches`,
+  carvingPercentDone: (share: number) => formatPercent(Math.floor(share * 100)),
   elapsedTime: (secondsText: string) => `Elapsed ${secondsText}`,
   cancelRun: "Cancel",
   runFailed: "The run stopped on an error.",
@@ -686,6 +688,13 @@ export const messages = {
   issues: {
     everythingCarved: "Every voxel was carved: the cutoff is probably too low.",
     nothingCarved: "Nothing was carved: the cutoff is probably too high.",
+    viewKeptEverythingCarved: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.",
+    viewHeightEverythingCarved: (height: string) =>
+      `Every voxel was carved: keeping the whole view of the test points from ${height} m up takes the whole volume. A greater height counts fewer test points and keeps more.`,
+    // At 0 m every test point is counted already: there is no lower height to suggest.
+    viewHeightNothingCarved: (height: string) =>
+      `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up.${Number(height) > 0 ? " Lower the height to count more test points." : ""}`,
+    viewKeptNothingCarved: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
     thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",
     settingUnused: (label: string) => `${label} is not used by this mode.`,
@@ -719,6 +728,25 @@ export const messages = {
     rayBatchClamped: (size: string) => `Rays per batch was too large and was lowered to ${size}.`,
     keptLargestPart: "Every part of the envelope mesh is smaller than the mesh cleanup keeps, so only the largest part was kept.",
     experimentalMode: "This mode is experimental and may change.",
+    viewKeptDisagrees: "The cutoff and the view kept disagree; the cutoff is used.",
+    viewPointsBlocked: (blocked: string, total: string) =>
+      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or the terrain. Check the test surfaces there.`,
+    viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
+      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the terrain. Check the test surfaces there.`,
+    viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
+    viewKeptNotReached: (reached: string) =>
+      `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
+    viewBelowHorizonWithoutGround: (featureName: string) =>
+      `${featureName} has squares below the horizon and the project has no terrain. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of ${featureName}. Paint a distant feature at the horizon and above it, or add a terrain.`,
+    viewCellsCoarsened: "The features are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller features.",
+    viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
+    viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
+    scoreSmoothingUnused: (label: string) =>
+      `${label} is not used: Whole view follows the sight lines exactly, so nothing is smoothed. It applies again under Share of the view, where it can be changed.`,
+    viewHeightAbovePoints: (height: string, top: string) =>
+      `Test points are to be counted from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and nothing was carved. Lower the height.`,
+    viewCountedPointsLoseView: (height: string, kept: string) =>
+      `The test points from ${height} m up keep ${kept} % of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.`,
   },
   warningCount: (count: number) => `${count} ${count === 1 ? "warning" : "warnings"}`,
   summaryWithWarnings: (summary: string, warningsText: string) => `${summary}, ${warningsText}`,
@@ -759,6 +787,10 @@ export const messages = {
   startingValues: "Starting values",
   settingsChanged: (count: number) => `${count} ${count === 1 ? "setting" : "settings"} changed`,
   carveAmountSummary: (percentText: string) => `Carve ${percentText}`,
+  viewKeptSummary: (percentText: string) => `View kept ${percentText}`,
+  // A view criterion on the rule Whole view: every test point counted, or those from a height up.
+  wholeViewKeptSummary: "Whole view kept",
+  wholeViewKeptFromSummary: (heightText: string) => `Whole view kept from ${heightText} up`,
   cutoffSummary: (cutoffText: string) => `Cutoff ${cutoffText}`,
   angleRuleSummary: "Everything above the planes",
   histogramTitle: "Scores of the voxels",
@@ -1017,12 +1049,69 @@ export const messages = {
   meshFormatNames: { ply: "PLY", obj: "OBJ", stl: "STL", glb: "GLB" },
   timeBasisChoices: { standard: "Standard time", daylight_saving: "Daylight saving time", solar: "Solar time" },
   raysPerPatchChoices: { "1": "1, at the patch centre", "4": "4, spread over the patch", "9": "9, spread over the patch", "16": "16, spread over the patch" },
-  carvingRuleChoices: { carve_fraction: "Manual", headtail: "Automatic" },
+  // The first two are the rules of a view criterion, the last two those of the other weighted modes.
+  carvingRuleChoices: { view_from_height: "Whole view", view_kept: "Share of the view", carve_fraction: "Manual", headtail: "Automatic" },
+  // Under Whole view with a height above 0, in the main view: the height in use, with the test points counted when the results are in date.
+  countingFrom: (heightText: string) => `Counting test points from ${heightText} up`,
+  countingFromOf: (heightText: string, counted: string, total: string) => `Counting test points from ${heightText} up: ${counted} of ${total}`,
+  changeCountedFrom: "Change",
+  changeCountedFromName: "Change the height test points are counted from",
+  // The last sentence of the height's help (setting_presentation.json), and the same with the elevation of the lowest test point of the last analysis.
+  countedFromDatum: "Heights are above the criterion's lowest test point.",
+  countedFromDatumAt: (elevationText: string) => `Heights are above the criterion's lowest test point (elevation ${elevationText} in the model).`,
+  // A view criterion whose config names a rule the app does not offer (a carve amount, automatic, a cutoff).
+  viewRuleFromConfig: "This criterion uses a rule set in its config file. Choose a rule here to replace it.",
+  // The results of a view criterion (criteria/ViewKeptResults.tsx)
+  viewKeptResults: {
+    viewKept: "View kept",
+    withMaximumVolume: "before carving",
+    pointsWithoutView: "test points have no view left",
+    pointsOf: (without: string, all: string) => `${without} of ${all}`,
+    byRegion: "By feature",
+    regionColumn: "Feature",
+    keptColumn: "Kept",
+    beforeColumn: "Before",
+    byHeight: "By height above the lowest test point",
+    band: (from: string, to: string) => `${from} to ${to} m`,
+    bandBar: (band: string, kept: string, before: string) => `${band}: kept ${kept}, before carving ${before}`,
+    noView: "No test point has a view here",
+    none: "–",
+    details: "Details",
+    cells: "Cells",
+    cellSize: "Cell size",
+    cellSizeWanted: "Cell size wanted",
+    metres: "m",
+    degrees: "°",
+    existingBuildingsDoNotHide: "Existing buildings do not hide views",
+    // The counted points under "Whole view" (all of them at 0, those from a height up above it), and the share asked against the share
+    // reached under "Share of the view".
+    allPoints: (points: string, kept: string) => `All ${points} test points keep ${kept} of their view`,
+    countedPoints: (from: string, points: string, total: string, kept: string) => `Counted points (from ${from} up): ${points} of ${total} keep ${kept} of their view`,
+    countedPointsNoView: (from: string) => `No test point from ${from} up sees a feature`,
+    askedAndReached: (asked: string, reached: string) => `Asked ${asked}, reached ${reached}`,
+  },
+  // The chart of the view and the volume kept along a view rule's value (ViewCurveChart).
+  viewCurve: {
+    title: "How the view and the volume change",
+    chartLabel: (against: string) => `View kept and volume kept against ${against}`,
+    againstHeight: "the height from which test points are counted",
+    againstShare: "the share of the view asked",
+    axisHeight: "Height from which test points are counted, m",
+    axisShare: "Share of the view asked, %",
+    viewLine: "View",
+    volumeLine: "Volume",
+    chosenAt: (value: string) => `Chosen: ${value}`,
+    beforeSlopeLimit: "Before the slope limit, which carves a little more.",
+    heightColumn: "Height, m",
+    shareColumn: "Share of the view asked",
+    viewColumn: "View kept",
+    volumeColumn: "Volume kept",
+  },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>
     `Cutoff at ${cutoffText}, found from the spread of the scores. Dragging the line on the histogram switches to Manual.`,
   automaticBeforeCarving: "The cutoff is found from the spread of the scores when the carving runs.",
-  ruleSwitchedToManual: "Dragging the line switched the carving rule from Automatic to Manual.",
+  ruleSwitchedFromAutomatic: "Dragging the line switched the carving rule from Automatic to Manual.",
   // The balance temperature strip: the names of its two handles, the two ends of the dead band.
   balanceLowerEnd: "Counts below",
   balanceUpperEnd: "Too warm above",
@@ -1052,6 +1141,9 @@ export const messages = {
     carved_by_criterion: "Carved voxels, by criterion",
     sun_path: "Sun path",
     sky_dome: "Sky dome",
+    view_features: "View features",
+    view_stroke: "Stroke being drawn",
+    view_pointer: "Square under the pointer",
     envelope: "Carved envelope",
     building_massing: "Massing",
     massing_room: "Extra within the envelope",
@@ -1101,6 +1193,11 @@ export const messages = {
   flatPanelsHint: "Flat surfaces only.",
   exampleDetail: (modeName: string, description: string) => `${modeName}. ${description}`,
   keptVoxelsNote: (cutoff: string) => `Kept voxels. Carved voxels score above ${cutoff}.`,
+  // A view criterion on the rule Whole view: the voxels carry the height of the highest test point they block, not a score.
+  keptVoxelsHeightTitle: "Highest test point each voxel blocks, m",
+  // Under the test surfaces in the layers menu while a view criterion counts its test points from a height.
+  testSurfacesNotCounted: "Grey parts are not counted",
+  keptVoxelsHeightNote: (height: string) => `Kept voxels. Carved voxels block a test point at ${height} or higher.`,
   keptVoxelsSingleValue: (valueWithUnit: string) => `All kept voxels: ${valueWithUnit}`,
   thinnedVoxels: (step: number) => `Showing 1 of every ${groupedDigits(step)} voxels`,
   sunPathLegend: (days: string, hours: string) => `Sun path, ${days}; sun at ${hours}\u00a0h`,
@@ -1269,4 +1366,113 @@ export const messages = {
   countedHours: "Hours that count",
   countedHoursOfDaytime: (count: number, daytimeCount: number) => `${groupedDigits(count)} of ${groupedDigits(daytimeCount)} daytime hours`,
   countedHoursNote: "Hours with the sun up whose weight is above 0.01.",
+  // The window of the view features (view_features/): the project's features, the squares of each, and the form that fills them by numbers.
+  viewFeaturesTitle: "View features",
+  // The band of the picked features in the main 3D view (the layer "View features")
+  viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
+  viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
+    `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
+  // A square of a feature of the project that the shown criterion does not tick, drawn fainter
+  viewBandNotKeptLabel: (name: string) => `${name}: not kept in view by this criterion`,
+  // After carving the band can show, per square of the run, how much of it the test points still see (the switch on its row of the
+  // layers menu, the legend, the text at the pointer)
+  viewBandShadingLabel: "The band shows",
+  viewBandShadings: { features: "Features", still_seen: "Still seen" },
+  viewStillSeenLegend: "View still seen",
+  viewStillSeenSquareLabel: (name: string, percent: number) => `${name}: ${formatPercent(percent)} of what an empty site leaves is still seen`,
+  viewStillSeenNone: "No test point sees this direction, even on an empty site",
+  viewFeaturesButtonHint: "View features: the directions the criteria keep in view",
+  closeFloatingWindow: "Close",
+  viewFeatureListLabel: "Features",
+  addViewFeature: "Add feature",
+  viewFeatureRowLabel: (name: string, squares: number) => `${name}, ${squares} ${squares === 1 ? "square" : "squares"}`,
+  viewFeatureSquareCount: (squares: number) => `${squares} ${squares === 1 ? "square" : "squares"}`,
+  noViewFeatures: "No features yet",
+  viewFeatureName: "Name",
+  viewFeatureColour: "Colour",
+  viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,
+  viewFeatureNameTaken: "Another feature has this name",
+  viewFeatureNameEmpty: "A feature needs a name",
+  viewFeatureNotNumber: "Enter a number",
+  viewFeatureNoSquares: "No squares yet",
+  viewFeatureExtent: (squares: number, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
+    `${squares} ${squares === 1 ? "square" : "squares"}, bearings ${bearingFrom}° to ${bearingTo}°, altitudes ${altitudeFrom}° to ${altitudeTo}°`,
+  viewFeatureUsedBy: "Used by",
+  viewFeatureUsedByNone: "No criterion yet. Tick it in a Views criterion to keep it in view.",
+  deleteViewFeature: "Delete feature",
+  deleteViewFeatureTitle: "Delete this feature?",
+  deleteViewFeatureExplanation: (name: string, criteria: string | null, squares: number) => {
+    const lost = `${squares} ${squares === 1 ? "square" : "squares"}`;
+    if (criteria === null) return `Deleting ${name} loses its ${lost}. This cannot be undone.`;
+    const lostToo = squares === 0 ? "" : `, and its ${lost} ${squares === 1 ? "is" : "are"} lost`;
+    return `${name} is kept in view by ${criteria}. Deleting it takes it out of there too${lostToo}. ` +
+      "This cannot be undone.";
+  },
+  viewFeaturesByNumbers: "By numbers",
+  viewFeaturesByNumbersHelp: "Squares are 2 degrees wide and high: the numbers are rounded outward to them. Bearings are clockwise from true north.",
+  byNumbersFrom: "From (bearing, °)",
+  byNumbersTo: "To (bearing, °)",
+  byNumbersBottom: "Bottom (altitude, °)",
+  byNumbersTop: "Top (altitude, °)",
+  byNumbersField: (field: string, featureName: string) => `${field} for ${featureName}`,
+  byNumbersFill: "Fill",
+  byNumbersClear: "Clear",
+  byNumbersFillTitle: "Give the free squares of this rectangle to the selected feature",
+  byNumbersClearTitle: "Take the squares of this rectangle from the selected feature",
+  viewFeaturesNotLoaded: "The view features could not be loaded.",
+  viewFeaturesTryAgain: "Try again",
+  // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
+  viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
+  viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
+  viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
+  viewFeaturesNeedWebGl: "The 3D view cannot start because this browser cannot use WebGL here. The list and By numbers still work.",
+  viewFeaturesEyeHeight: "Height the band is drawn for (m)",
+  viewFeaturesEyeHeightNote: "Only for this drawing: it sets where the horizon sits on the band and what the grey picture shows. The analysis uses every test point at its own height.",
+  viewFeaturesEyeHeightHelp: "How high above the base of the maximum volume the band and its grey picture are seen from, in metres, from 0 to the top of " +
+    "the maximum volume. It changes no analysis. By default the middle height of the test surfaces, or just above the building when the middle of " +
+    "the site is inside one. Empty: the default.\nSaved in the project as view_eye_height_m",
+  viewFeaturesEyeHeightOutOfRange: (top: string) => `Enter a height from 0 to ${top} m`,
+  // The line under the window's view while the pointer is over the band, and what the tool Point says when it paints nothing
+  viewFeaturesUnderPointer: (bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number, featureName: string | null) =>
+    `Bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}${featureName === null ? "" : `: ${featureName}`}.`,
+  viewFeaturesMeetsGround: (distance: string) => `A sight line here meets the ground ${distance} away.`,
+  viewFeaturesPointMissed: "Click the context or the terrain: Point paints the square in which the middle of the site sees the place clicked.",
+  viewFeaturesPointOutsideBand: "That place is seen above or below the band, so it paints no square.",
+  // After a stroke or a Fill that passed over squares of other features (*names*: those features)
+  viewFeaturesLeftAsTheyAre: (squares: number, names: readonly string[]) => {
+    const counted = squares === 1 ? "1 square belongs" : `${squares} squares belong`;
+    const owner = names.length === 1 ? names[0] : "other features";
+    return `${counted} to ${owner} and ${squares === 1 ? "was left as it is" : "were left as they are"}.`;
+  },
+  // The tools of the window (view_features/PaintTools.tsx)
+  paintTools: {
+    label: "Tools",
+    look: "Look around",
+    lookHelp: "Turn the view with the left button, move it with the right, zoom with the wheel",
+    paint: "Paint",
+    paintHelp: "Click or drag on the band to give the free squares to the selected feature; a square another feature has stays with it. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    erase: "Erase",
+    eraseHelp: "Click or drag on the band to take the squares from the selected feature. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    box: "Box",
+    boxHelp: "Drag on the band to give the free squares of the rectangle between the two ends to the selected feature. Hold Alt as you let go to clear those squares from the selected feature instead.",
+    point: "Point",
+    pointHelp: "Click the context or the terrain to give the selected feature the square in which the middle of the site sees that place, if no other feature has it.",
+    undo: "Undo",
+    undoHelp: "Undo the last stroke, Fill or Clear (Ctrl+Z)",
+    redo: "Redo",
+    redoHelp: "Redo what was undone (Ctrl+Y)",
+    needFeature: "Add a feature to paint",
+  },
+  // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
+  viewFeaturePicks: {
+    heading: "Features to keep in view",
+    none: "No view features yet.",
+    draw: "Draw features",
+    nothingPainted: "nothing painted yet",
+    needsPainted: "Pick at least one feature with painted squares.",
+    tickLabel: (name: string) => `Keep ${name} in view`,
+  },
+  // A run stopped because the squares of a feature hold no direction cell at the size the run cuts the view into.
+  viewFeatureTooSmall: (name: string) =>
+    `The feature ${name} is too small for this run: its squares hold no direction cell. Paint more squares for it.`,
 };

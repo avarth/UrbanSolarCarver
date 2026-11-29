@@ -6,15 +6,24 @@
 // service had nothing to run, "A run is in progress" for a press during a run.
 import { useEffect, useId, useState } from "react";
 import { messages } from "../messages";
-import { presentedSettingOf } from "../settings_form/presentation";
+import { presentedSettingOf, VIEW_FEATURES_SETTING } from "../settings_form/presentation";
 import { formatNumber } from "../format_numbers";
 import { criterionOfKey, SIMULATE_STAGE, stageDisplayName, stageOfKey, type RunLoop, type RunOrigin, type RunRecord, type RunState } from "./run_state";
 import { shownLabelOf } from "../settings_form/SettingsStep";
-import { issueTextOf } from "./issue_text";
+import { issueTextOf, viewFeatureFailureOf } from "./issue_text";
 import "../theme/panels.css";
 
-/** Goes to a setting a failed run or a warning names; *criterion*: the criterion whose settings the run found it in, null when it named none. */
-export type GoToSetting = (settingName: string, criterion?: string | null) => void;
+/**
+ * Goes to a setting a failed run or a warning names; *criterion*: the criterion whose settings the run found it in, null when it named none;
+ * *feature*: for the view features, the name of the one the run is about.
+ */
+export type GoToSetting = (settingName: string, criterion?: string | null, feature?: string) => void;
+
+/** Whether a setting the run names is its criterion's own: a criterion key, or the picks of view features. */
+const isOfCriterion = (name: string, criterionKeys?: ReadonlySet<string>) => name === VIEW_FEATURES_SETTING || (criterionKeys?.has(name) ?? true);
+
+/** Goes to a setting; the feature goes along only when there is one. */
+const goTo = (go: GoToSetting, setting: string, criterion: string | null, feature?: string) => (feature === undefined ? go(setting, criterion) : go(setting, criterion, feature));
 
 const ELAPSED_TICK_MILLISECONDS = 100;
 const STAGE_CHAIN_ERROR = "StageChainError";
@@ -61,11 +70,15 @@ function StageList({ state, onCancel, criterionNameOf, studyNameOf }: StageListP
           const progress = state.stages[key];
           // A stage that counts its parts draws a bar: the ray tracing (its batches, also said) and the massing (its steps compared)
           const counted = progress.state === "running" && progress.total > 1;
-          const isRayTracing = counted && stageOfKey(key) !== "massing";
+          const stage = stageOfKey(key);
+          // The carving stage reports its progress in thousandths, so it is said as a share, not as batches: for a view criterion two traces
+          // of the sight lines (the first half and the second half of the thousandths).
+          const isShare = counted && stage === "thresholding";
+          const isRayTracing = counted && stage !== "massing" && !isShare;
           return (
             <li key={key} className={`run-stage run-stage-${progress.state}`}>
               <span className="run-stage-name">{stageOfKey(key) === SIMULATE_STAGE && studyName !== null ? studyName : stageLabel(key, criterionNameOf)}</span>
-              <span className="run-stage-state">{isRayTracing ? messages.rayBatches(progress.done, progress.total) : messages.stageStates[progress.state]}</span>
+              <span className="run-stage-state">{isShare ? messages.carvingPercentDone(progress.done / progress.total) : isRayTracing ? messages.rayBatches(progress.done, progress.total) : messages.stageStates[progress.state]}</span>
               {counted && <progress className="run-stage-bar" value={progress.done} max={progress.total} aria-label={stageLabel(key, criterionNameOf)} />}
             </li>
           );
@@ -92,22 +105,28 @@ interface EndedRunContext {
 function RunFailure({ record, mode, onGoToSetting, shownCriterionId, criterionNames, criterionKeys }: EndedRunContext & { record: RunRecord }) {
   const failure = record.state.failure!;
   if (failure.error_type === STAGE_CHAIN_ERROR) return <p className="run-outcome run-outcome-error">{messages.resultsOutOfDate}</p>;
-  const settingOf = (field: string | null) => (field === null ? null : presentedSettingOf(field));
+  const settingOf = (field: string | null) => (field === null ? null : field === VIEW_FEATURES_SETTING ? field : presentedSettingOf(field));
   const namedSettings = [...new Set(failure.field_errors.map((fieldError) => settingOf(fieldError.field)).filter((name): name is string => name !== null))];
   // The settings of a criterion other than the one shown are said with its name, so they are not taken for the shown one's; a
   // shared setting (not a criterion key) is the project's, and is said without it.
   const criterion = failure.criterion ?? null;
-  const isCriterionSetting = (name: string) => criterionKeys?.has(name) ?? true;
+  const isCriterionSetting = (name: string) => isOfCriterion(name, criterionKeys);
+  // The sentences about the criterion's features are the app's own, and are said at once: the refusal's, and the stop of a run whose
+  // feature is too small.
+  const featureSentences = failure.field_errors.filter((fieldError) => fieldError.field === VIEW_FEATURES_SETTING).map((fieldError) => fieldError.message);
+  const tooSmall = viewFeatureFailureOf(failure.message);
+  if (tooSmall !== null) featureSentences.push(tooSmall.text);
   const aboutCriterion = namedSettings.length === 0 || namedSettings.some(isCriterionSetting);
   const otherName = criterion !== null && criterion !== shownCriterionId && aboutCriterion ? criterionNames?.[criterion] ?? null : null;
   return (
     <div className="run-outcome run-outcome-error">
       <p>{otherName === null ? messages.runFailed : messages.runFailedForCriterion(otherName)}</p>
-      {namedSettings.map((name) => {
+      {featureSentences.map((sentence) => <p key={sentence}>{sentence}</p>)}
+      {[...new Set([...namedSettings, ...(tooSmall === null ? [] : [VIEW_FEATURES_SETTING])])].map((name) => {
         const label = shownLabelOf(name, mode);
         const ofCriterion = isCriterionSetting(name);
         return (
-          <button key={name} type="button" className="link-button" onClick={() => onGoToSetting(name, ofCriterion ? criterion : null)}>
+          <button key={name} type="button" className="link-button" onClick={() => goTo(onGoToSetting, name, ofCriterion ? criterion : null, name === VIEW_FEATURES_SETTING ? tooSmall?.feature : undefined)}>
             {otherName === null || !ofCriterion ? messages.goToSetting(label) : messages.goToSettingOf(label, otherName)}
           </button>
         );
@@ -139,6 +158,10 @@ function RunEnded({ finishedNote, ...props }: EndedRunContext & { record: RunRec
   }
 }
 
+// The warnings whose engine wording names something the app does not offer (a view region's "starts at" distance): the fold gives the
+// app's words for them too.
+const WORDING_THE_APP_REPLACES: ReadonlySet<string> = new Set(["view_below_horizon_without_ground"]);
+
 /**
  * The warnings a run reported, in plain words (issueTextOf), each with a link to the setting that changes it, and the engine's
  * own wording in a fold: listed under a title, or folded behind a toggle that says how many.
@@ -155,9 +178,9 @@ function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, crit
     <>
       <ul id={listId}>
         {issues.map((issue, index) => {
-          const { text, setting } = texts[index];
+          const { text, setting, feature } = texts[index];
           const criterion = issue.criterion ?? null;
-          const ofCriterion = setting !== null && (criterionKeys?.has(setting) ?? true);
+          const ofCriterion = setting !== null && isOfCriterion(setting, criterionKeys);
           // A warning of a criterion other than the one shown says its name, so its setting is not taken for the shown one's.
           const otherName = criterion !== null && criterion !== shownCriterionId ? criterionNames?.[criterion] ?? null : null;
           // A simulation's warning says its study, as the progress does: one run can simulate several studies.
@@ -169,7 +192,7 @@ function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, crit
               {setting !== null && (
                 <>
                   {" "}
-                  <button type="button" className="link-button" onClick={() => onGoToSetting(setting, ofCriterion ? criterion : null)}>
+                  <button type="button" className="link-button" onClick={() => goTo(onGoToSetting, setting, ofCriterion ? criterion : null, feature)}>
                     {otherName === null || !ofCriterion ? messages.goToSetting(labelOf(setting)) : messages.goToSettingOf(labelOf(setting), otherName)}
                   </button>
                 </>
@@ -181,7 +204,9 @@ function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, crit
       {isReworded && (
         <details className="run-failure-details">
           <summary>{messages.engineWarnings}</summary>
-          {issues.map((issue, index) => <p key={index} className="run-failure-message">{issue.message}</p>)}
+          {issues.map((issue, index) => (
+            <p key={index} className="run-failure-message">{WORDING_THE_APP_REPLACES.has(issue.code ?? "") ? texts[index].text : issue.message}</p>
+          ))}
         </details>
       )}
     </>

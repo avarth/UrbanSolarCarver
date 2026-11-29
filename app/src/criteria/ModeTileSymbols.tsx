@@ -1,4 +1,4 @@
-// The symbols of the six mode tiles (UX 5.3, screens; R2 3): 28 px line icons in colour. Sun discs are filled in the sun colour,
+// The symbols of the seven mode tiles (UX 5.3, screens; R2 3): 28 px line icons in colour. Sun discs are filled in the sun colour,
 // with rays in it; planes and skies are drawn in the accent or the sky blue of the test surfaces; ground lines and the other
 // parts of a scene are muted, so no symbol is black and white.
 import type { ReactNode } from "react";
@@ -61,6 +61,15 @@ const SYMBOLS: Record<string, ReactNode> = {
       <path d="M5 21a9 9 0 0 1 18 0" stroke={SKY_STROKE} />
       <path d="M8.5 15.5c0-1.7 1.3-3 3-3 .6-1.5 2-2.5 3.6-2.5 2.2 0 4 1.8 4 4a2.5 2.5 0 0 1-.6 4.9H10a1.8 1.8 0 0 1-1.5-3.4z"
             stroke={MUTED_STROKE} />
+    </>
+  ),
+  // an eye above a horizon line: the eye in the accent, the line muted, the view in sky blue
+  eye_over_horizon: (
+    <>
+      <path d="M3 24h22" stroke={MUTED_STROKE} />
+      <path d="M4 12c2.5-4 5.7-6 10-6s7.5 2 10 6c-2.5 4-5.7 6-10 6s-7.5-2-10-6z" stroke={ACCENT_STROKE} />
+      <circle cx="14" cy="12" r="2.8" stroke={SKY_STROKE} />
+      <path d="M9 21.5h10" stroke={SKY_STROKE} />
     </>
   ),
   // a crescent moon with an upward arrow: the night sky's moon in the accent, the heat it takes in sky blue

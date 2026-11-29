@@ -12,7 +12,8 @@ Warp's CPU backend.  The fused wrappers (:func:`trace_and_score_dda`,
 :func:`trace_and_count_dda`) add each ray's weight or a count of 1
 directly into a per-voxel volume, so no list of hits is stored;
 :func:`trace_point_access_dda` adds each ray's weight to its test point when
-it reaches no occupied voxel.  :func:`mesh_blocks_rays` tests rays against the
+it reaches no occupied voxel, and :func:`trace_min_bin_dda` adds it to the
+histogram entry of the smallest bin it crosses.  :func:`mesh_blocks_rays` tests rays against the
 context and terrain meshes (a Warp BVH) instead of the grid.  In the sky-patch
 modes the wrappers can take a :class:`SkySubRays`: each ray then stands for
 several jittered sub-rays over its patch, whose directions the kernels compute,
@@ -37,7 +38,8 @@ if _warp_available:
     import warp as wp
     from .warp_kernels import (
         _dda_first_hit_access_kernel, _dda_fused_count_kernel, _dda_fused_score_kernel,
-        _dda_fused_score_pw_kernel, _mesh_any_hit_kernel, _mesh_any_hit_sky_kernel,
+        _dda_fused_score_max_kernel, _dda_fused_score_pw_kernel, _dda_min_bin_kernel, _mesh_any_hit_kernel,
+        _mesh_any_hit_sky_kernel,
         _skin_follows_mass_behind_kernel, _sky_sub_ray_directions_kernel,
     )
 
@@ -140,6 +142,8 @@ def trace_and_score_dda(
     sub_rays: "SkySubRays | None" = None,
     skip: "torch.Tensor | None" = None,
     incidence: bool = False,
+    max_values: "torch.Tensor | None" = None,
+    point_values: "torch.Tensor | None" = None,
 ) -> None:
     """Trace rays with the Warp DDA kernel and add each ray's weight to every
     voxel it visits, directly into ``scores``.
@@ -195,6 +199,14 @@ def trace_and_score_dda(
         Multiply each ray's weight by cos θ, the cosine between its traced
         direction (the sub-ray's, with *sub_rays*) and its source surface's
         normal; requires ``surface_normals``.
+    max_values : torch.Tensor, shape (resolution**3,), optional
+        Flat contiguous float32 volume, modified in place: every voxel that
+        gets a ray's weight also takes the maximum of its value and the
+        ray's ``point_values`` entry.  Given with ``point_values`` and
+        ``point_ids``; the scores are the same with or without it.
+    point_values : torch.Tensor, shape (num_points,), optional
+        Value per sample point for ``max_values`` (the view mode: the
+        point's height above the lowest test point).
 
     Raises
     ------
@@ -204,8 +216,18 @@ def trace_and_score_dda(
         ``point_weights`` nor ``surface_normals``, or if either of those
         is given without ``point_ids``, or if ``occupancy`` is given
         without ``surface_normals``, or *sub_rays* or *incidence* without
-        ``surface_normals``, or *skip* of another length.
+        ``surface_normals``, or *skip* of another length, or if only one
+        of ``max_values`` and ``point_values`` is given, either without
+        ``point_ids``, or ``max_values`` is not a contiguous float32 tensor.
     """
+    if (max_values is None) != (point_values is None):
+        raise ValueError("trace_and_score_dda: max_values and point_values must be provided together")
+    if max_values is not None:
+        if point_ids is None:
+            raise ValueError("trace_and_score_dda: max_values and point_values need point_ids")
+        if not max_values.is_contiguous() or max_values.dtype != torch.float32:
+            raise ValueError("trace_and_score_dda: max_values must be a contiguous float32 tensor "
+                             "(in-place update would silently fail on a copy)")
     num_rays = origins.shape[0]
     if num_rays == 0:
         return
@@ -239,6 +261,24 @@ def trace_and_score_dda(
         num_rays, point_ids, surface_normals, occupancy, device_str, "trace_and_score_dda")
     dim, side, cells, use_skip, wp_skip = _sub_ray_args(
         sub_rays, skip, num_rays, surface_normals, device_str, "trace_and_score_dda")
+
+    if max_values is not None:
+        use_point_weights = 0 if point_weights is None else 1
+        wp_point_weights = (wp.zeros(1, dtype=float, device=device_str) if point_weights is None
+                            else wp.from_torch(point_weights.contiguous().float()))
+        wp.launch(
+            _dda_fused_score_max_kernel,
+            dim=dim,
+            inputs=[
+                wp_origins, wp_dirs, wp_patch_ids, wp_point_ids, wp_normals, front, int(incidence),
+                skin_rule, wp_occ, side, cells, use_skip, wp_skip,
+                grid_origin_wp, float(cell_size), int(resolution), float(ray_length),
+                wp_scores, wp_weights, use_point_weights, wp_point_weights,
+                wp.from_torch(max_values), wp.from_torch(point_values.contiguous().float()),
+            ],
+            device=device_str,
+        )
+        return
 
     if point_weights is not None:
         wp_point_weights = wp.from_torch(point_weights.contiguous().float())
@@ -285,6 +325,7 @@ def trace_point_access_dda(
     skin_occupancy: "torch.Tensor | None" = None,
     sub_rays: "SkySubRays | None" = None,
     incidence: bool = False,
+    skip: "torch.Tensor | None" = None,
 ) -> None:
     """Trace rays until the first occupied voxel and add each ray's weight
     to its sample point's accessible or blocked weight in ``access``.
@@ -311,12 +352,17 @@ def trace_point_access_dda(
         face counts as neither accessible nor blocked.
     incidence : bool, default False
         As in :func:`trace_and_score_dda`.
+    skip : torch.Tensor, optional
+        uint8, one entry per traced thread (R, or R * sub_rays.count), as in
+        :func:`trace_and_score_dda`: a thread whose entry is nonzero is not
+        traced and adds to neither the accessible nor the blocked weight.
 
     Raises
     ------
     ValueError
-        If ``access`` is not a contiguous float64 tensor of even length, or
-        *incidence* is given without ``surface_normals``.
+        If ``access`` is not a contiguous float64 tensor of even length,
+        *incidence* is given without ``surface_normals``, or *skip* has
+        another length or dtype.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -336,8 +382,8 @@ def trace_point_access_dda(
         use_pw, wp_point_weights = 1, wp.from_torch(point_weights.contiguous().float())
     else:
         use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
-    dim, side, cells, _, _ = _sub_ray_args(
-        sub_rays, None, num_rays, surface_normals, device_str, "trace_point_access_dda")
+    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
+        sub_rays, skip, num_rays, surface_normals, device_str, "trace_point_access_dda")
 
     wp.launch(
         _dda_first_hit_access_kernel,
@@ -348,11 +394,107 @@ def trace_point_access_dda(
             wp.from_torch(patch_ids.contiguous().int()), wp_point_ids, wp_normals, front, int(incidence), skin_rule,
             _occupancy_array(occupancy),
             _occupancy_array(occupancy if skin_occupancy is None else skin_occupancy),
-            side, cells,
+            side, cells, use_skip, wp_skip,
             wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
             float(scale / resolution), int(resolution), float(ray_length),
             wp.from_torch(access, dtype=wp.float64), int(access.numel() // 2),
             wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
+        ],
+        device=device_str,
+    )
+
+
+def trace_min_bin_dda(
+    min_corner: Tuple[float, float, float],
+    scale: float,
+    resolution: int,
+    origins: torch.Tensor,
+    ray_dirs: torch.Tensor,
+    patch_ids: torch.Tensor,
+    patch_weights: torch.Tensor,
+    out: torch.Tensor,
+    ray_length: float,
+    bin_of_voxel: torch.Tensor,
+    bin_count: int,
+    point_ids: torch.Tensor,
+    point_weights: "torch.Tensor | None" = None,
+    surface_normals: "torch.Tensor | None" = None,
+    skin_occupancy: "torch.Tensor | None" = None,
+    sub_rays: "SkySubRays | None" = None,
+    incidence: bool = False,
+    skip: "torch.Tensor | None" = None,
+    cell_count: int = 0,
+) -> None:
+    """Trace rays to their end and add each ray's weight to the histogram
+    entry of the smallest bin it crosses, in ``out``.
+
+    The arguments are those of :func:`trace_point_access_dda`, with
+    *bin_of_voxel* in place of the occupancy: a voxel is occupied when its
+    bin is below *bin_count* (:func:`view_curve.bins_of` gives such a grid).
+    Voxels count under the same front-face and skin rules.
+
+    Parameters
+    ----------
+    out : torch.Tensor, shape (bin_count + 1 + num_points + cell_count,)
+        Flat contiguous float64, modified in place: the weight of the rays
+        whose smallest bin is ``b`` at ``out[b]``, of those that cross no
+        occupied voxel at ``out[bin_count]``, then the accessible weight of
+        each sample point (the weight of its rays that cross none), then
+        the same weight per patch (*patch_ids* index these last entries).
+    bin_of_voxel : torch.Tensor, shape (resolution**3,) or (res, res, res)
+        int32 bin per voxel.
+    skin_occupancy : torch.Tensor, optional
+        The max volume the skin rule reads; default the voxels whose bin is
+        below *bin_count*.
+    cell_count : int
+        The number of per-patch entries at the end of ``out``; 0 for none.
+
+    Raises
+    ------
+    ValueError
+        If ``out`` is not a contiguous float64 tensor of more than
+        ``bin_count + 1 + cell_count`` entries, *bin_of_voxel* is not int32,
+        *incidence* is given without ``surface_normals``, or *skip* has
+        another length or dtype.
+    """
+    num_rays = origins.shape[0]
+    if num_rays == 0:
+        return
+    cell_count = int(cell_count)
+    if (not out.is_contiguous() or out.dtype != torch.float64 or cell_count < 0
+            or out.numel() <= bin_count + 1 + cell_count):
+        raise ValueError("trace_min_bin_dda: out must be a contiguous float64 tensor of "
+                         "bin_count + 1 + num_points + cell_count entries")
+    if bin_of_voxel.dtype != torch.int32:
+        raise ValueError("trace_min_bin_dda: bin_of_voxel must be an int32 tensor")
+    _require_normals_for_incidence(incidence, surface_normals, "trace_min_bin_dda")
+    device_str = warp_device_name(origins.device)
+    bins = bin_of_voxel.reshape(-1).contiguous()
+    skin = (bins < bin_count) if skin_occupancy is None else skin_occupancy
+    wp_point_ids, wp_normals, front, skin_rule, wp_skin = _surface_args(
+        num_rays, point_ids, surface_normals, skin if surface_normals is not None else None,
+        device_str, "trace_min_bin_dda")
+    if point_weights is not None:
+        use_pw, wp_point_weights = 1, wp.from_torch(point_weights.contiguous().float())
+    else:
+        use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
+    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
+        sub_rays, skip, num_rays, surface_normals, device_str, "trace_min_bin_dda")
+
+    wp.launch(
+        _dda_min_bin_kernel,
+        dim=dim,
+        inputs=[
+            wp.from_torch(origins.contiguous().float(), dtype=wp.vec3),
+            wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3),
+            wp.from_torch(patch_ids.contiguous().int()), wp_point_ids, wp_normals, front, int(incidence), skin_rule,
+            wp.from_torch(bins, dtype=wp.int32), wp_skin,
+            side, cells, use_skip, wp_skip,
+            wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
+            float(scale / resolution), int(resolution), float(ray_length),
+            wp.from_torch(out, dtype=wp.float64), int(bin_count),
+            wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
+            int(out.numel() - cell_count), cell_count,
         ],
         device=device_str,
     )
@@ -600,6 +742,7 @@ def mesh_blocks_sky_sub_rays(
     origin_offset: float = 0.01,
     min_hit: float = 1e-3,
     incidence: bool = False,
+    ground: "tuple[torch.Tensor, torch.Tensor] | None" = None,
 ) -> SkySubRayBlocking:
     """:func:`mesh_blocks_rays` for the sky sub-rays of *sub_rays*.
 
@@ -609,7 +752,15 @@ def mesh_blocks_sky_sub_rays(
     how many sub-rays it faces and their weight (``patch_weights[patch] /
     count``, times *point_weights* when given, times cos θ to the point's
     normal with *incidence*), and how much of that the mesh blocks.
+
+    *ground* is ``(reach_m, level)`` per patch, float32, for the view
+    regions: a sub-ray that goes down and reaches the level closer than
+    the reach (in plan) lands on land; a reach of 0 means the region has
+    no start.  Such a sub-ray has status 1 and counts as blocked.
+    *blocking* may be None when *ground* is given.
     """
+    if blocking is None and ground is None:
+        raise ValueError("mesh_blocks_sky_sub_rays needs a blocking mesh or a ground")
     num_rays = origins.shape[0]
     num_points = int(surface_normals.shape[0])
     device = origins.device
@@ -627,6 +778,14 @@ def mesh_blocks_sky_sub_rays(
     normals = wp.from_torch(surface_normals.contiguous().float(), dtype=wp.vec3)
     cells = wp.from_torch(sub_rays.patch_cells.contiguous().float(), dtype=wp.vec4)
     weights = wp.from_torch(patch_weights.contiguous().float())
+    use_mesh, mesh_id = (0, wp.uint64(0)) if blocking is None else (1, blocking.mesh.id)
+    if ground is not None:
+        use_ground = 1
+        ground_tensors = [g.to(device).contiguous().float() for g in ground]   # kept alive for the launches
+        ground_reach, ground_level = (wp.from_torch(g) for g in ground_tensors)
+    else:
+        use_ground = 0
+        ground_reach, ground_level = (wp.zeros(1, dtype=float, device=device_str) for _ in range(2))
     outputs = [wp.from_torch(per_point[0], dtype=wp.int32), wp.from_torch(per_point[1], dtype=wp.int32),
                wp.from_torch(per_point[2], dtype=wp.float64), wp.from_torch(per_point[3], dtype=wp.float64)]
     step = max(1, _SUB_RAYS_PER_MESH_LAUNCH // count)
@@ -636,7 +795,7 @@ def mesh_blocks_sky_sub_rays(
             _mesh_any_hit_sky_kernel,
             dim=(end - start) * count,
             inputs=[
-                blocking.mesh.id,
+                mesh_id, use_mesh, use_ground, ground_reach, ground_level,
                 wp.from_torch(origins[start:end].contiguous().float(), dtype=wp.vec3),
                 wp.from_torch(patch_ids[start:end].contiguous().int()),
                 wp.from_torch(point_ids[start:end].contiguous().int()),

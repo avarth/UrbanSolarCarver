@@ -71,7 +71,7 @@ export const SIMULATE_STAGE = "simulate";
 export const TYPICAL_BUILDING_STAGE = "typical_building";
 
 const STAGE_DISPLAY_NAMES: Record<PipelineStage | typeof SIMULATE_STAGE | typeof TYPICAL_BUILDING_STAGE, string> = {
-  preprocessing: "Sun analysis",
+  preprocessing: "Analysis",
   thresholding: "Carving",
   exporting: "Envelope mesh",
   massing: "Massing",

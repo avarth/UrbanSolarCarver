@@ -965,6 +965,53 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .carving-content-dimmed .histogram-cutoff { opacity: 0.55; }
 .carving-content-dimmed .histogram-cutoff-label rect { fill: var(--colour-muted); }
 
+/* What a view criterion kept (ViewKeptResults): the figures, a region table, a bar per height band with the share before carving
+   marked on it, and the folded cells. Dimmed with the carving, as the histogram. */
+.view-kept-results { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); font-variant-numeric: tabular-nums; }
+.view-kept-headline { display: flex; flex-direction: column; gap: calc(var(--space-unit) / 2); }
+.view-kept-pair { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(var(--space-unit) * 2); }
+.view-kept-figure { font-weight: 600; }
+.view-kept-caption { color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-kept-pair-main .view-kept-figure { font-size: var(--text-key-number); font-weight: 700; line-height: 1.2; }
+.view-kept-pair-main .view-kept-caption { font-size: var(--text-body); color: var(--colour-ink); }
+.view-kept-caption-title { margin: 0 0 var(--space-unit); font-size: var(--text-body); font-weight: 600; }
+.view-kept-table { width: 100%; border-collapse: collapse; }
+.view-kept-table caption { margin-bottom: var(--space-unit); font-weight: 600; text-align: left; }
+.view-kept-table th,
+.view-kept-table td { padding: var(--space-unit) calc(var(--space-unit) * 1.5); border-bottom: 1px solid var(--colour-line); text-align: right; font-weight: 400; }
+.view-kept-table th:first-child { padding-left: 0; text-align: left; overflow-wrap: anywhere; }
+.view-kept-table thead th { color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-kept-swatch { display: inline-block; width: 10px; height: 10px; margin-right: calc(var(--space-unit) * 1.5); border: 1px solid var(--colour-line); border-radius: 2px; }
+.view-kept-swatch-none { background: var(--colour-muted); opacity: 0.5; }
+.view-kept-bands { margin: 0; padding: 0; list-style: none; }
+.view-kept-band { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); margin: calc(var(--space-unit) * 1.5) 0; font-size: var(--text-secondary); }
+.view-kept-band-label { flex: none; min-width: 7.5em; white-space: nowrap; color: var(--colour-muted); }
+.view-kept-band-figure { flex: none; width: 3.5em; text-align: right; }
+.view-kept-bar { position: relative; display: block; flex: 1; min-width: 0; height: 10px; background: color-mix(in srgb, var(--colour-line) 45%, transparent); border-radius: 2px; }
+.view-kept-fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--colour-accent); border-radius: 2px; }
+.view-kept-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--colour-ink); }
+.view-kept-details summary { cursor: pointer; padding: var(--space-unit) 0; color: var(--colour-accent); font-size: var(--text-secondary); }
+.view-kept-details .view-kept-table { font-size: var(--text-secondary); }
+.view-kept-note { margin: var(--space-unit) 0 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-kept-rule-row { margin: 0; font-size: var(--text-secondary); }
+/* The curve of the view and the volume along a rule's value: the view a solid accent line, the volume a dashed ink line. */
+.view-curve { display: flex; flex-direction: column; gap: var(--space-unit); margin: 0; }
+.view-curve svg { display: block; width: 100%; max-width: 290px; height: auto; overflow: visible; }
+.view-curve-line { fill: none; stroke-width: 1.75; stroke-linejoin: round; }
+.view-curve-line-view { stroke: var(--colour-accent); }
+.view-curve-line-volume { stroke: var(--colour-ink); stroke-dasharray: 5 3; }
+.view-curve-line-label { font-size: 10px; font-weight: 600; }
+.view-curve-line-label-view { fill: var(--colour-accent); }
+.view-curve-line-label-volume { fill: var(--colour-ink); }
+.view-curve-chosen { stroke: var(--colour-muted); stroke-width: 1; stroke-dasharray: 1 2; }
+.view-curve-chosen-label { fill: var(--colour-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.view-curve-caption { display: flex; flex-direction: column; gap: var(--space-unit); font-size: var(--text-secondary); }
+.view-curve-axis-title { color: var(--colour-muted); }
+.view-curve-note { color: var(--colour-muted); }
+.carving-content-dimmed .view-curve { opacity: 0.55; }
+.carving-content-dimmed .view-kept-fill,
+.carving-content-dimmed .view-kept-swatch { opacity: 0.55; }
+
 .carving-locked {
   display: flex;
   flex-direction: column;
@@ -1095,6 +1142,10 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
   cursor: pointer;
 }
 .carving-rule-options label + label { border-left: 1px solid var(--colour-line); }
+/* A view criterion's two choices share the row in equal columns, with tighter padding and centred text that may wrap inside a button,
+   so they fit the narrow panel (about 290 px) without overflow. */
+.carving-rule-options-view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1 1 0; min-width: 0; width: auto; }
+.carving-rule-options-view label { justify-content: center; padding: 2px var(--space-unit); text-align: center; min-width: 0; }
 .carving-rule-options input { position: absolute; opacity: 0; pointer-events: none; }
 .carving-rule-options label:has(input:checked) { background: var(--colour-accent-soft); color: var(--colour-accent); font-weight: 600; }
 .carving-rule-options label:has(input:focus-visible) { outline: 2px solid var(--colour-accent); outline-offset: -2px; }
@@ -1198,3 +1249,14 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .surface-set-label { display: flex; flex-direction: column; min-width: 0; }
 .surface-set-label .input-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .surface-set-row .setting-switch { flex: none; margin: 0; }
+
+/* A Views criterion's tick list of view features (ViewFeaturePicks): a colour, the name and the figures on one wrapping line. */
+.view-feature-picks { display: flex; flex-direction: column; gap: var(--space-unit); }
+.view-feature-picks-heading { margin: 0; }
+.view-feature-picks-empty, .view-feature-picks-needs { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-feature-picks-list { display: flex; flex-direction: column; gap: var(--space-unit); margin: 0; padding: 0; list-style: none; }
+.view-feature-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-unit) calc(var(--space-unit) * 2); cursor: pointer; }
+.view-feature-pick .feature-swatch { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--colour-line); }
+.view-feature-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.view-feature-pick-detail { color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-feature-picks-draw { align-self: flex-start; }

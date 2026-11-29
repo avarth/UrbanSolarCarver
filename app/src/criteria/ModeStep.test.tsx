@@ -14,7 +14,7 @@ function focus(element: HTMLElement): void {
   act(() => element.focus());
 }
 
-const MODE_NAMES = ["Angle rule", "Sun hours", "Solar energy", "Solar heating", "Daylight", "Night cooling"];
+const MODE_NAMES = ["Angle rule", "Sun hours", "Solar energy", "Solar heating", "Daylight", "Views", "Night cooling"];
 const tiles = () => [...rendered!.container.querySelectorAll<HTMLElement>('[role="radio"]')];
 /** The tile of the mode named *name* (its accessible name), so a new order of mode_tiles.json cannot make a test pick another mode. */
 const tile = (name: string) => byRole(rendered!.container, "radio", name);
@@ -24,12 +24,12 @@ function infoButtonOf(name: string): HTMLButtonElement {
   return tile(name).parentElement!.querySelector<HTMLButtonElement>(".mode-tile-info")!;
 }
 
-test("the six tiles form one radio group, in the order of R2 3, with the chosen mode checked and alone in the tab order", () => {
+test("the seven tiles form one radio group, in the order of R2 3, with the chosen mode checked and alone in the tab order", () => {
   rendered = renderForTest(<ModeStep mode="time-based" onChoose={() => {}} disabledReason={null} />);
   expect(rendered.container.querySelector('[role="radiogroup"]')).not.toBeNull();
   expect(tiles().map((each) => each.querySelector(".mode-tile-name")!.textContent)).toEqual(MODE_NAMES);
-  expect(tiles().map((each) => each.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false", "false", "false"]);
-  expect(tiles().map((each) => each.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+  expect(tiles().map((each) => each.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false", "false", "false", "false"]);
+  expect(tiles().map((each) => each.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1, -1]);
 });
 
 test("a tile shows its symbol and its name only", () => {
@@ -56,7 +56,7 @@ test("every symbol has strokes in a colour of the theme, and the sun discs are f
   }
   const sunDiscs = (name: string) => tile(name).querySelectorAll('svg [fill="var(--colour-sun)"]').length;
   expect(Object.fromEntries(MODE_NAMES.map((name) => [name, sunDiscs(name)])))
-    .toEqual({ "Angle rule": 0, "Sun hours": 1, "Solar energy": 1, "Solar heating": 1, Daylight: 0, "Night cooling": 0 });
+    .toEqual({ "Angle rule": 0, "Sun hours": 1, "Solar energy": 1, "Solar heating": 1, Daylight: 0, Views: 0, "Night cooling": 0 });
 });
 
 test("each tile is described by its tooltip's text for a screen reader, before any tooltip is open", () => {
@@ -76,6 +76,10 @@ test("arrow keys move the focus, Space or Enter chooses", () => {
   expect(document.activeElement).toBe(tile("Sun hours"));
   expect(onChoose).not.toHaveBeenCalled();
   press(tile("Sun hours"), "ArrowDown");
+  expect(document.activeElement).toBe(tile("Daylight"));         // the fifth tile, under the second
+  press(tile("Daylight"), "ArrowRight");
+  expect(document.activeElement).toBe(tile("Views"));
+  press(tile("Views"), "ArrowLeft");
   expect(document.activeElement).toBe(tile("Daylight"));
   press(tile("Daylight"), " ");
   expect(onChoose).toHaveBeenLastCalledWith("daylight");
@@ -86,11 +90,19 @@ test("arrow keys move the focus, Space or Enter chooses", () => {
 });
 
 test("the arrows go round a row and stay in a column", () => {
-  expect(tileAfterArrowKey(2, "ArrowRight", 6)).toBe(3);
-  expect(tileAfterArrowKey(0, "ArrowLeft", 6)).toBe(5);
-  expect(tileAfterArrowKey(1, "ArrowUp", 6)).toBeNull();
-  expect(tileAfterArrowKey(4, "ArrowDown", 6)).toBeNull();
-  expect(tileAfterArrowKey(4, "Tab", 6)).toBeNull();
+  // Seven tiles in rows of three, three and one.
+  expect(tileAfterArrowKey(0, "ArrowDown", 7)).toBe(3);
+  expect(tileAfterArrowKey(3, "ArrowDown", 7)).toBe(6);
+  expect(tileAfterArrowKey(2, "ArrowDown", 7)).toBe(5);
+  expect(tileAfterArrowKey(4, "ArrowDown", 7)).toBeNull();     // no tile under the fifth
+  expect(tileAfterArrowKey(6, "ArrowDown", 7)).toBeNull();
+  expect(tileAfterArrowKey(6, "ArrowUp", 7)).toBe(3);
+  expect(tileAfterArrowKey(4, "ArrowUp", 7)).toBe(1);
+  expect(tileAfterArrowKey(2, "ArrowUp", 7)).toBeNull();
+  expect(tileAfterArrowKey(2, "ArrowRight", 7)).toBe(3);
+  expect(tileAfterArrowKey(6, "ArrowRight", 7)).toBe(0);
+  expect(tileAfterArrowKey(0, "ArrowLeft", 7)).toBe(6);
+  expect(tileAfterArrowKey(4, "Tab", 7)).toBeNull();
 });
 
 test("focus on a tile shows its tooltip in the spec's order; Escape closes it", () => {
@@ -208,7 +220,7 @@ test("with no mode chosen no tile is checked, the first is in the tab order, and
   const onChoose = vi.fn();
   rendered = renderForTest(<ModeStep mode={null} onChoose={onChoose} disabledReason={null} />);
   expect(tiles().every((each) => each.getAttribute("aria-checked") === "false")).toBe(true);
-  expect(tiles().map((each) => each.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
+  expect(tiles().map((each) => each.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
   click(tile("Sun hours"));
   expect(onChoose).toHaveBeenCalledExactlyOnceWith("time-based");
 });

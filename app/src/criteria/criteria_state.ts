@@ -2,7 +2,7 @@
 // line, where the selection goes when a card is removed, the order after a card is moved, and the files of the other criteria.
 import type { ChainSummary, CriterionCarvingSummary, CriterionEntry } from "../api_client/client";
 import { messages } from "../messages";
-import { formatPercent, groupedDigits } from "../format_numbers";
+import { formattedNumber, formatPercent, groupedDigits, withUnit } from "../format_numbers";
 import type { StageRunState } from "../common/run_state";
 import type { StageState } from "../stages";
 
@@ -120,13 +120,20 @@ export function cardStatusText(status: CardStatus): string | null {
 }
 
 /**
- * "Removes 70 % of the obstruction" for a weighted mode (it reports the obstruction fraction it carved), "Removes 39 % of what
+ * "Whole view kept" for a view criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one whose run reports the share, "Removes 70 % of the obstruction" for a weighted mode (it reports the obstruction fraction it carved), "Removes 39 % of what
  * reached it" for the others; null while the criterion has no numbers. The share removed is 100 minus the kept share rounded to a
  * whole percent, so the two add up to 100.
  */
 export function cardResultLine(summary: CriterionCarvingSummary): string | null {
   const carving = summary.carving;
   if (carving === null) return null;
+  // Under Whole view the run counts the test points from the height up (all of them at 0); under Share of the view it reports the share kept.
+  const counted = carving.view?.counted ?? null;
+  if (counted !== null) {
+    return counted.from_m > 0 ? messages.wholeViewKeptFromSummary(withUnit(formattedNumber(counted.from_m), messages.units.metres)) : messages.wholeViewKeptSummary;
+  }
+  const viewKept = carving.view?.view_kept ?? null;
+  if (viewKept !== null) return messages.viewKeptSummary(formatPercent(viewKept * 100));
   const removed = carving.obstruction_fraction_carved !== null
     ? messages.criterionScoreCarved(formatPercent(carving.obstruction_fraction_carved * 100))
     : messages.criterionVolumeCarved(formatPercent(100 - Math.round(carving.retention_pct)));

@@ -201,7 +201,7 @@ test("Add criterion with one criterion opens a menu of the modes; choosing one a
   act(() => buttonIn(stepRow("Criteria"), "Add criterion").click());
   expect(container().querySelector('.add-criterion [role="radio"]')).toBeNull();
   expect([...container().querySelectorAll('.add-criterion [role="menuitem"] .mode-menu-name')].map((name) => name.textContent))
-    .toEqual(["Angle rule", "Sun hours", "Solar energy", "Solar heating", "Daylight", "Night cooling"]);
+    .toEqual(["Angle rule", "Sun hours", "Solar energy", "Solar heating", "Daylight", "Views", "Night cooling"]);
   await act(async () => [...container().querySelectorAll<HTMLElement>('.add-criterion [role="menuitem"]')]
     .find((item) => item.querySelector(".mode-menu-name")!.textContent === "Daylight")!.click());
   await settle();
@@ -216,6 +216,20 @@ test("Add criterion with one criterion opens a menu of the modes; choosing one a
   expect(openPanelSections()).toEqual(["Test surfaces", "Carving rule"]);
   // It has not run: its score points and sky dome are not asked for (the service has none).
   expect(service.requests.filter((request) => request.includes("criterion=2") && request.includes("/run/"))).toEqual([]);
+});
+
+test("choosing Views in the add menu adds a criterion of the mode view, selected, its form showing the starting region", async () => {
+  await openChain([FACADES]);
+  showCriterionCards();
+  act(() => buttonIn(stepRow("Criteria"), "Add criterion").click());
+  await act(async () => [...container().querySelectorAll<HTMLElement>('.add-criterion [role="menuitem"]')]
+    .find((item) => item.querySelector(".mode-menu-name")!.textContent === "Views")!.click());
+  await settle();
+  expect(service.requests).toContain("POST /criteria");
+  expect(cardNames()).toEqual(["Winter sun on facades", "Views"]);
+  expect(selectedCardName()).toBe("Views");
+  openPanelSection("Settings");
+  expect(container().querySelector(".view-feature-picks-empty")!.textContent).toBe("No view features yet.");
 });
 
 test("while a card's settings are on their way its panel waits, and a reply for a card pressed before is not used", async () => {

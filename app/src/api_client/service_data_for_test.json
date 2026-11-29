@@ -97,13 +97,15 @@
       },
       "ThresholdSpec": {
         "additionalProperties": false,
-        "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``carve_fraction``: carve the highest-scoring voxels that together\n    hold ``value`` (0-1) of the total score mass.\n* ``headtail``: head/tail breaks (Jiang 2013); takes no value.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.",
+        "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``carve_fraction``: carve the highest-scoring voxels that together\n    hold ``value`` (0-1) of the total score mass.\n* ``headtail``: head/tail breaks (Jiang 2013); takes no value.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.\n* ``view_kept`` (view mode only): the least carving whose test points\n    keep ``value`` (above 0, at most 1) of the view an empty site leaves;\n    one trace gives the view kept at every candidate cutoff and the\n    cutoff is read from it.\n* ``view_from_height`` (view mode only): every test point at or above\n    ``value`` (metres above the lowest test point, >= 0) keeps every\n    sight line it has to the view regions.",
         "properties": {
           "method": {
             "enum": [
               "carve_fraction",
               "headtail",
-              "cutoff"
+              "cutoff",
+              "view_kept",
+              "view_from_height"
             ],
             "title": "Method",
             "type": "string"
@@ -125,6 +127,111 @@
           "method"
         ],
         "title": "ThresholdSpec",
+        "type": "object"
+      },
+      "ViewRegion": {
+        "additionalProperties": false,
+        "description": "A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees).",
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outline"
+          },
+          "outlines": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outlines"
+          },
+          "starts_at_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Starts At M"
+          },
+          "level_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Level M"
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Colour"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ViewRegion",
         "type": "object"
       }
     },
@@ -302,7 +409,7 @@
       },
       "mode": {
         "default": "time-based",
-        "description": "Carving mode: time-based, irradiance, benefit, daylight, tilted_plane, or radiative_cooling [experimental]",
+        "description": "Carving mode: time-based, irradiance, benefit, daylight, view, tilted_plane, or radiative_cooling [experimental]",
         "title": "Mode",
         "type": "string"
       },
@@ -390,7 +497,7 @@
       },
       "rays_per_patch": {
         "default": 4,
-        "description": "Sky-patch modes (irradiance, benefit, daylight, radiative_cooling): rays traced per Tregenza sky patch from each test point. 1 = one ray to the patch centre. 4 (default), 9 or 16 = that many rays spread over the patch, one at a random place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of the patch weight; the places are drawn from the test point and the patch, so a run repeats exactly. Patch centres are 12° apart, so far from the test surfaces one ray per patch leaves voxels between the rays unscored, which shows as bands; more rays close the gaps. Tracing time grows about in proportion.",
+        "description": "Sky-patch modes (irradiance, benefit, daylight, radiative_cooling): rays traced per Tregenza sky patch from each test point. 1 = one ray to the patch centre. 4 (default), 9 or 16 = that many rays spread over the patch, one at a random place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of the patch weight; the places are drawn from the test point and the patch, so a run repeats exactly. Patch centres are 12° apart, so far from the test surfaces one ray per patch leaves voxels between the rays unscored, which shows as bands; more rays close the gaps. Tracing time grows about in proportion. View mode: the rays traced per view cell, at least 4 (1 traces 4); the cell is one voxel at the far side of the site times the rays per side, so more rays make fewer, larger cells.",
         "enum": [
           1,
           4,
@@ -435,7 +542,7 @@
           }
         ],
         "default": null,
-        "description": "Radius (meters) of the Gaussian blur applied to the score volume before thresholding; it is used as the Gaussian sigma and averages over occupied voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner at fine voxel sizes. None (default) = auto: 1.1 × voxel_size, recommended for most runs. 0 = disabled (no smoothing). Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; above 2× voxel_size features get noticeably rounded). The radius is clipped to 0.5-8 voxels. Only affects weighted-score modes (irradiance, benefit, daylight, radiative_cooling). Violation-count modes (time-based, tilted_plane) are unaffected.",
+        "description": "Radius (meters) of the Gaussian blur applied to the score volume before thresholding; it is used as the Gaussian sigma and averages over occupied voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner at fine voxel sizes. None (default) = auto: 1.1 × voxel_size, recommended for most runs. 0 = disabled (no smoothing). Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; above 2× voxel_size features get noticeably rounded). The radius is clipped to 0.5-8 voxels. Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling). Violation-count modes (time-based, tilted_plane) are unaffected, and so is the view mode's view_from_height threshold, which cuts heights, not scores.",
         "title": "Score Smoothing"
       },
       "apply_smoothing": {
@@ -491,7 +598,7 @@
           }
         ],
         "default": null,
-        "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, radiative_cooling), off for time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
+        "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, radiative_cooling), off for view, time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
         "title": "Max Slope Deg"
       },
       "ground_floor_height": {
@@ -662,14 +769,29 @@
           }
         ],
         "default": null,
-        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'carve_fraction' (recommended): remove a fraction of the obstructing score mass (value from the carve_fraction parameter unless given). 'headtail': automatic split biased toward removing only the worst obstructors. Both are for weighted modes only. A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the tolerated shading in m²·h (shaded test-surface area x duration), for irradiance and benefit the kWh a voxel may block, for daylight and radiative_cooling the m² of fully hidden sky. Unset: mode default (carve_fraction for weighted modes, 0 for violation-count modes). The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
+        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'carve_fraction' (recommended): remove a fraction of the obstructing score mass (value from the carve_fraction parameter unless given). 'headtail': automatic split biased toward removing only the worst obstructors. Both are for weighted modes only. A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the tolerated shading in m²·h (shaded test-surface area x duration), for irradiance and benefit the kWh a voxel may block, for daylight, view and radiative_cooling the m² of fully hidden sky or view. Unset: mode default (carve_fraction for the sky-patch weighted modes, view_from_height for the view mode, 0 for violation-count modes). 'view_from_height' (view mode only): every test point at or above a height keeps every sight line to the view regions, value from the view_from_height_m parameter unless given. 'view_kept' (view mode only): the least carving that keeps a share of the view, value from the view_kept parameter unless given. The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
       },
       "carve_fraction": {
         "default": 0.7,
-        "description": "How aggressively to carve (0.0-1.0): the fraction of the building's total obstruction score to remove, not the fraction of voxels removed. Because a few highly-obstructing voxels dominate the score distribution, 0.7 typically removes far fewer than 70% of voxels. 0.7 = aggressive (removes the voxels holding 70% of the obstruction score; taller, slimmer volumes). 0.3 = conservative (removes 30%; bulkier volumes, more floor area). Used by the carve_fraction threshold method when the threshold gives no value of its own, which includes the default for weighted modes; set explicitly where it is not used (headtail, a numeric cutoff, time-based, tilted_plane), it gives a warning.",
+        "description": "How aggressively to carve (0.0-1.0): the fraction of the building's total obstruction score to remove, not the fraction of voxels removed. Because a few highly-obstructing voxels dominate the score distribution, 0.7 typically removes far fewer than 70% of voxels. 0.7 = aggressive (removes the voxels holding 70% of the obstruction score; taller, slimmer volumes). 0.3 = conservative (removes 30%; bulkier volumes, more floor area). Used by the carve_fraction threshold method when the threshold gives no value of its own, which includes the default for the sky-patch weighted modes (the view mode's default is view_from_height); set explicitly where it is not used (headtail, a numeric cutoff, view_kept, view_from_height, time-based, tilted_plane), it gives a warning.",
         "maximum": 1.0,
         "minimum": 0.0,
         "title": "Carve Fraction",
+        "type": "number"
+      },
+      "view_kept": {
+        "default": 0.75,
+        "description": "view mode: the share of the view to keep (above 0, at most 1), of the view the test points would have toward the view regions on an empty site. Used by the view_kept threshold method when the threshold gives no value of its own: thresholding finds the least carving that keeps this share.",
+        "exclusiveMinimum": 0.0,
+        "maximum": 1.0,
+        "title": "View Kept",
+        "type": "number"
+      },
+      "view_from_height_m": {
+        "default": 0.0,
+        "description": "view mode: the height (m above the lowest test point) from which every test point keeps every sight line it has to the view regions; the points below are not counted, and 0 counts every point. Used by the view_from_height threshold method when the threshold gives no value of its own, which includes the default of the view mode.",
+        "minimum": 0.0,
+        "title": "View From Height M",
         "type": "number"
       },
       "balance_temperature": {
@@ -740,6 +862,28 @@
         "default": null,
         "description": "tilted_plane mode: tilt of the limiting plane above the horizontal, in degrees. Either a single number applied to all test surfaces, or a list of 8 numbers [N, NE, E, SE, S, SW, W, NW] chosen by the compass direction each test surface faces (taking north_deg into account).",
         "title": "Tilted Plane Angle Deg"
+      },
+      "view_regions": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/ViewRegion"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "view mode: the regions of the view to keep, each with a name and an outline of [bearing, altitude] corners in degrees (bearing clockwise from north, altitude -90 to 90). Optional starts_at_m (things nearer than this do not count as the view), level_m and colour.",
+        "title": "View Regions"
+      },
+      "protect_hidden_views": {
+        "default": false,
+        "description": "view mode: also protect the views that existing buildings already hide. On: the context hides no sight line of this criterion, while the terrain and each region's starts_at_m still do. The context still removes its voxels and counts as solid. Off: a view the context already hides does not count",
+        "title": "Protect Hidden Views",
+        "type": "boolean"
       }
     },
     "required": [
@@ -841,6 +985,41 @@
       "starting_values": {
         "tilted_plane_angle_deg": 45.0
       }
+    },
+    {
+      "name": "view",
+      "description": "Views toward regions you mark. Each region is a range of bearing and altitude, such as the sea or a ridge. A voxel's score is the view it hides from the test surfaces, in m² of fully hidden view. Geometry-only model: no weather data needed. Requires view regions.",
+      "needs_epw": false,
+      "needs_period": false,
+      "experimental": false,
+      "score_kind": "weighted_sum",
+      "weight_unit": "share of the view (sums to 1)",
+      "score_unit": "m²",
+      "starting_values": {
+        "view_regions": [
+          {
+            "name": "Region 1",
+            "outline": [
+              [
+                135.0,
+                0.0
+              ],
+              [
+                225.0,
+                0.0
+              ],
+              [
+                225.0,
+                10.0
+              ],
+              [
+                135.0,
+                10.0
+              ]
+            ]
+          }
+        ]
+      }
     }
   ],
   "criterion_keys": [
@@ -862,6 +1041,7 @@
     "min_sky_elevation_deg",
     "mode",
     "name",
+    "protect_hidden_views",
     "score_smoothing",
     "simulated_weights_path",
     "start_day",
@@ -871,6 +1051,9 @@
     "test_surface_path",
     "threshold",
     "tilted_plane_angle_deg",
-    "time_basis"
+    "time_basis",
+    "view_from_height_m",
+    "view_kept",
+    "view_regions"
   ]
 }

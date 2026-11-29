@@ -5,16 +5,20 @@ import shutil
 import struct
 import warnings
 
+import numpy as np
 import pytest
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import (
-    thresholding_diagnostic, write_diagnostic, write_fake_finished_run, write_fake_finished_run_with_envelope, write_fake_run,
+    thresholding_diagnostic, write_diagnostic, write_fake_chain_run, write_fake_finished_run, write_fake_finished_run_with_envelope,
+    write_fake_run,
 )
+from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
 from urbansolarcarver.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.run_summary import (
-    build_skipped_surfaces, build_run_summary, build_sky_dome, sun_marker_hours, sun_path_for_config,
+    build_skipped_surfaces, build_run_summary, build_sky_dome, build_view_squares, sun_marker_hours, sun_path_for_config,
 )
 from urbansolarcarver.local_web_service.score_points import build_score_points
 
@@ -98,6 +102,143 @@ def test_the_summary_gives_the_volume_each_criterion_removed(project_with_inputs
     first, second = build_run_summary(store, name).criteria
     assert first.volume_removed_m3 is None and first.volume_kept_m3 is None
     assert second.volume_removed_m3 is None and second.voxels_at_start is None
+
+
+def view_figures(kept, kept_start, with_view, without_left):
+    return {"view_kept": kept, "view_kept_start": kept_start, "points_with_view": with_view, "points_without_view_left": without_left}
+
+
+def write_view_diagnostics(run, with_cells=True):
+    """The view blocks the engine writes for criterion 1: thresholding's (two regions, two height bands) and preprocessing's."""
+    thresholding = thresholding_diagnostic()
+    thresholding["view"] = {
+        **view_figures(0.6, 0.9, 40, 5),
+        "regions": [{"name": "Park", **view_figures(0.7, 0.95, 30, 1)}, {"name": "Sea", **view_figures(None, None, 0, 0)}],
+        "by_height": [{"from_m": 0.0, "to_m": 6.0, **view_figures(0.5, 0.8, 20, 4)},
+                      {"from_m": 6.0, "to_m": 12.0, **view_figures(0.7, 0.95, 20, 1)}],
+        "counted": None, "curve": None}
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding)
+    if with_cells:
+        write_diagnostic(run / "criteria" / "1" / "preprocessing", {
+            "view": {"regions": ["Park", "Sea"], "cells": 1200, "cell_deg": 2.0, "cell_deg_wanted": 1.0,
+                     "levels": [None, 12.5], "protect_hidden_views": True, "points_top_m": 24.0, "points_lowest_z": 43.2}})
+
+
+def test_the_regions_of_a_view_result_are_named_by_the_current_names_of_the_features_the_run_wrote(project_with_inputs):
+    """The run wrote the features 1 and 2 as Park and Sea; after a rename of 1 the summary says its new name, and after 2 is
+    deleted it keeps the run's own name."""
+    store, name = project_with_inputs
+    park = ViewFeatureJson(id=1, name="Park", colour="#81b29a", squares=[(20, 16)])
+    sea = ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])
+    save_view_features(store, name, ViewFeaturesBody(features=[park, sea]))
+    store.update_criterion(name, "1", values={"mode": "view"})
+    pick_view_features(store, name, "1", [1, 2])
+    write_fake_chain_run(store, name, ["1"])
+    write_view_diagnostics(store.open(name) / "run")
+    save_view_features(store, name, ViewFeaturesBody(features=[park.model_copy(update={"name": "Garden"})]))
+    [criterion] = build_run_summary(store, name).criteria
+    assert [region.name for region in criterion.carving.view.regions] == ["Garden", "Sea"]
+    assert criterion.view_cells.regions == ["Garden", "Sea"]
+
+
+def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inputs):
+    store, name = project_with_inputs
+    write_view_diagnostics(write_fake_run(store.open(name)))
+    [criterion] = build_run_summary(store, name).criteria
+    view = criterion.carving.view
+    assert (view.view_kept, view.view_kept_start, view.points_with_view, view.points_without_view_left) == (0.6, 0.9, 40, 5)
+    assert [(r.name, r.view_kept, r.points_with_view) for r in view.regions] == [("Park", 0.7, 30), ("Sea", None, 0)]
+    assert [(b.from_m, b.to_m, b.view_kept, b.points_without_view_left) for b in view.by_height] == [(0.0, 6.0, 0.5, 4), (6.0, 12.0, 0.7, 1)]
+    assert view.counted is None and view.curve is None
+    cells = criterion.view_cells
+    assert (cells.regions, cells.cells, cells.cell_deg, cells.cell_deg_wanted) == (["Park", "Sea"], 1200, 2.0, 1.0)
+    assert cells.protect_hidden_views is True and cells.points_top_m == 24.0
+    assert "levels" not in cells.model_dump()           # the engine still writes the levels; the app shows none
+    assert cells.points_lowest_z == 43.2
+
+
+def curve_block(against, chosen):
+    return {"against": against, "chosen": chosen, "before_slope_limit": False,
+            "points": [{"value": 0.0, "view_kept": 0.4, "volume_kept": 0.9}, {"value": 6.0, "view_kept": 0.8, "volume_kept": 0.7}]}
+
+
+def test_the_summary_carries_the_curve_of_each_rule_and_the_counted_points_of_the_height_rule(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_view_diagnostics(run)
+    path = run / "criteria" / "1" / "thresholding" / "diagnostics" / "diagnostic.json"
+    diagnostic = json.loads(path.read_text(encoding="utf-8"))
+    diagnostic["view"]["curve"] = curve_block("height_m", 6.0)
+    diagnostic["view"]["counted"] = {"from_m": 6.0, "points": 91, "view_kept": 1.0}
+    path.write_text(json.dumps(diagnostic), encoding="utf-8")
+    view = build_run_summary(store, name).criteria[0].carving.view
+    assert view.curve.against == "height_m" and view.curve.chosen == 6.0 and view.curve.before_slope_limit is False
+    assert [(p.value, p.view_kept, p.volume_kept) for p in view.curve.points] == [(0.0, 0.4, 0.9), (6.0, 0.8, 0.7)]
+    assert (view.counted.from_m, view.counted.points, view.counted.view_kept) == (6.0, 91, 1.0)
+    diagnostic["view"]["curve"] = curve_block("view_kept", 0.75)
+    diagnostic["view"]["counted"] = None
+    path.write_text(json.dumps(diagnostic), encoding="utf-8")
+    view = build_run_summary(store, name).criteria[0].carving.view
+    assert view.curve.against == "view_kept" and view.curve.chosen == 0.75 and view.counted is None
+
+
+def test_a_view_diagnostic_from_before_the_curve_still_loads(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_view_diagnostics(run, with_cells=False)
+    path = run / "criteria" / "1" / "thresholding" / "diagnostics" / "diagnostic.json"
+    diagnostic = json.loads(path.read_text(encoding="utf-8"))
+    for key in ("curve", "counted"):
+        diagnostic["view"].pop(key, None)
+    path.write_text(json.dumps(diagnostic), encoding="utf-8")
+    criterion = build_run_summary(store, name).criteria[0]
+    assert criterion.carving.view.curve is None and criterion.carving.view.counted is None
+    assert criterion.view_cells is None
+
+
+def test_a_criterion_of_another_mode_has_no_view_figures(project_with_inputs):
+    store, name = project_with_inputs
+    write_chain_of_two_with_results(store, name)
+    for criterion in build_run_summary(store, name).criteria:
+        assert criterion.carving.view is None and criterion.view_cells is None
+
+
+def test_a_view_block_without_the_preprocessing_diagnostic_still_gives_the_view_kept(project_with_inputs):
+    store, name = project_with_inputs
+    write_view_diagnostics(write_fake_run(store.open(name)), with_cells=False)
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.carving.view is not None and criterion.view_cells is None
+
+
+def test_cells_made_no_larger_have_no_wanted_size(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_diagnostic(run / "criteria" / "1" / "preprocessing", {
+        "view": {"regions": ["Park"], "cells": 10, "cell_deg": 1.0, "levels": [3.0], "protect_hidden_views": False}})
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.view_cells.cell_deg_wanted is None
+
+
+def test_cells_of_an_older_run_have_no_lowest_test_point(project_with_inputs):
+    """A preprocessing diagnostic written before the elevation of the lowest test point was reported still loads."""
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_diagnostic(run / "criteria" / "1" / "preprocessing", {
+        "view": {"regions": ["Park"], "cells": 10, "cell_deg": 1.0, "levels": [3.0], "protect_hidden_views": False, "points_top_m": 9.0}})
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.view_cells.points_top_m == 9.0 and criterion.view_cells.points_lowest_z is None
+
+
+def test_a_partial_or_unreadable_view_block_gives_none_not_an_error(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    thresholding = thresholding_diagnostic()
+    thresholding["view"] = {"view_kept": 0.5}       # no regions, no bands
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding)
+    (run / "criteria" / "1" / "preprocessing" / "diagnostics").mkdir(parents=True)
+    (run / "criteria" / "1" / "preprocessing" / "diagnostics" / "diagnostic.json").write_text("{not json", encoding="utf-8")
+    [criterion] = build_run_summary(store, name).criteria
+    assert criterion.carving.threshold_value == 3.5 and criterion.carving.view is None and criterion.view_cells is None
 
 
 def test_a_bypassed_criterion_is_left_out_of_the_summary(project_with_inputs):
@@ -229,6 +370,16 @@ def test_sky_dome_has_145_patches_or_is_none_for_a_run_without_them(project_with
     assert all(len(direction) == 3 for direction in dome.directions)
     assert dome.weights[0] == 0.0 and dome.weights[-1] == 1.0
     assert sum(dome.solid_angles) == pytest.approx(2 * 3.14159265, rel=1e-6)
+
+
+def test_a_view_run_has_no_sky_dome_though_it_writes_patch_weights(project_with_inputs):
+    """A view run writes one weight per view cell, not per Tregenza patch: no dome is drawn from them."""
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name), with_patch_weights=True)
+    manifest_path = run / "criteria" / "1" / "preprocessing" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_path.write_text(json.dumps({**manifest, "mode": "view"}), encoding="utf-8")
+    assert build_sky_dome(store, name) is None
 
 
 def test_the_sky_dome_defaults_to_the_last_active_criterion_and_can_name_another(project_with_inputs):
@@ -371,3 +522,66 @@ def test_the_skipped_surfaces_of_a_run_are_served_and_none_means_null(project_wi
     (folder / "manifest.json").write_text(json.dumps({**manifest, "skipped_surfaces_path": "skipped_surfaces.json"}), encoding="utf-8")
     skipped = build_skipped_surfaces(store, name, "1")
     assert skipped.surface_count == 43 and skipped.surfaces[0].reason == "non-planar" and len(skipped.surfaces[0].vertices) == 3
+
+
+def write_view_cells_open(project_folder, rows, criterion_id="1"):
+    """The thresholding of *criterion_id* as the engine writes it for a Views criterion: its manifest names view_cells_open.npz with
+    the cells *rows* (az_low, az_high, altitude_low, altitude_high, region, open_empty, open_now), north 0."""
+    folder = project_folder / "run" / "criteria" / criterion_id / "thresholding"
+    columns = list(zip(*rows)) or [()] * 7
+    np.savez_compressed(folder / "view_cells_open.npz", az_low_deg=np.array(columns[0], float), az_high_deg=np.array(columns[1], float),
+                        altitude_low_deg=np.array(columns[2], float), altitude_high_deg=np.array(columns[3], float),
+                        region_of_cell=np.array(columns[4], np.int32), open_empty=np.array(columns[5], float),
+                        open_now=np.array(columns[6], float), north_deg=np.float64(0.0))
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    manifest.update(mask_path="mask.npy", scores_compared_with_cutoff_path="scores_compared_with_cutoff.npy",
+                    resolved_threshold={"method": "cutoff", "value": 1.0}, score_smoothing_m=0.0, max_slope_deg=None,
+                    view_cells_open_path="view_cells_open.npz")
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_the_view_squares_of_a_run_name_its_features_as_they_are_now(project_with_inputs):
+    """The run wrote the features 1 and 2 as Park and Sea; after a rename of 1 and the delete of 2 each region keeps its number,
+    Park takes its new name and Sea its name in the run. A square no test point sees on an empty site has no share."""
+    store, name = project_with_inputs
+    park = ViewFeatureJson(id=1, name="Park", colour="#81b29a", squares=[(20, 16)])
+    sea = ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])
+    save_view_features(store, name, ViewFeaturesBody(features=[park, sea]))
+    store.update_criterion(name, "1", values={"mode": "view"})
+    pick_view_features(store, name, "1", [1, 2])
+    write_fake_chain_run(store, name, ["1"])
+    write_view_diagnostics(store.open(name) / "run")
+    write_view_cells_open(store.open(name), [(40, 41, 2, 3, 0, 2.0, 1.0), (41, 42, 3, 4, 0, 2.0, 0.6), (200, 201, -6, -5, 1, 0.0, 0.0)])
+    save_view_features(store, name, ViewFeaturesBody(features=[park.model_copy(update={"name": "Garden"})]))
+    result = build_view_squares(store, name, "1")
+    assert [(feature.feature_id, feature.name, feature.squares) for feature in result.features] == [
+        (1, "Garden", [(20, 16)]), (2, "Sea", [(100, 12)])]
+    assert result.features[0].still_seen == [pytest.approx(0.4)]
+    assert result.features[1].still_seen == [None]
+
+
+def test_a_run_without_the_cells_file_has_no_view_squares_and_no_run_is_404(project_with_inputs):
+    store, name = project_with_inputs
+    with pytest.raises(ProjectError) as error:
+        build_view_squares(store, name)
+    assert error.value.status_code == 404
+    write_fake_run(store.open(name))                    # a run of another mode: its thresholding manifest names no cells file
+    assert build_view_squares(store, name) is None
+
+
+def test_a_cells_file_named_but_deleted_gives_no_view_squares(project_with_inputs):
+    store, name = project_with_inputs
+    write_fake_run(store.open(name))
+    write_view_cells_open(store.open(name), [(40, 41, 2, 3, 0, 2.0, 1.0)])
+    (store.open(name) / "run" / "criteria" / "1" / "thresholding" / "view_cells_open.npz").unlink()
+    assert build_view_squares(store, name) is None
+
+
+def test_a_cells_file_without_cells_lists_the_regions_of_the_run_with_no_squares(project_with_inputs):
+    store, name = project_with_inputs
+    write_fake_run(store.open(name))
+    write_view_diagnostics(store.open(name) / "run")            # the run's regions: Park and Sea
+    write_view_cells_open(store.open(name), [])
+    result = build_view_squares(store, name)
+    assert [(feature.feature_id, feature.name, feature.squares, feature.still_seen) for feature in result.features] == [
+        (None, "Park", [], []), (None, "Sea", [], [])]

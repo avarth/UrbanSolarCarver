@@ -1,5 +1,5 @@
-// The results of the project's runs that the steps and the 3D view show: the run summary, the score points, the sky dome, the
-// envelope and building massing meshes and plates.json. Each is fetched again when a stage that writes it has run (UX 6.3:
+// The results of the project's runs that the steps and the 3D view show: the run summary, the score points, the sky dome, what a
+// Views criterion still sees of each painted square, the envelope and building massing meshes and plates.json. Each is fetched again when a stage that writes it has run (UX 6.3:
 // results arrive stage by stage), and the result of the last request wins. A result a stage has not written (yet) is null. The
 // score points and the sky dome are those of the selected criterion: another criterion selected fetches them again, and so does
 // the selected one gaining results in its stage status (turned back on after a bypass). The run summary, which lists only the
@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type * as THREE from "three";
 import {
-  ApiError, getCarvedByCriterion, getRunFileJson, getRunSummary, getScorePoints, getSkippedSurfaces, getSkyPatches, reportServiceProblem, runFileUrl,
-  type RunSummary, type SkippedSurfaces, type SkyDome,
+  ApiError, getCarvedByCriterion, getRunFileJson, getRunSummary, getScorePoints, getSkippedSurfaces, getSkyPatches, getViewSquares, reportServiceProblem, runFileUrl,
+  type RunSummary, type SkippedSurfaces, type SkyDome, type ViewSquaresResult,
 } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
@@ -27,6 +27,8 @@ export interface RunResults {
   skyDome: SkyDome | null;
   /** The test surfaces of the selected criterion the run left out; null when it left none out. */
   skippedSurfaces: SkippedSurfaces | null;
+  /** Per feature of the selected Views criterion's carving, its squares and the share of each still seen; null for another mode. */
+  viewSquares: ViewSquaresResult | null;
   /** The results asked for that could not be read; not so for one the stage has not written (a 404), or a run with no sky dome (null). */
   unreadable: readonly ResultName[];
   envelope: THREE.BufferGeometry | null;
@@ -44,7 +46,7 @@ export interface RunResults {
 
 export type ResultName = Exclude<keyof RunResults, "unreadable">;
 
-const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, massingReceived: null, platesFile: null, carvedByCriterion: null };
+const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, massingReceived: null, platesFile: null, carvedByCriterion: null };
 
 /**
  * What each stage writes. The score points need the carving's mask, so they follow thresholding, not the analysis; the run
@@ -52,13 +54,13 @@ const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null
  */
 const RESULTS_OF_STAGE: Record<PipelineStage, ResultName[]> = {
   preprocessing: ["skyDome", "skippedSurfaces"],
-  thresholding: ["summary", "scorePoints"],
+  thresholding: ["summary", "scorePoints", "viewSquares"],
   exporting: ["summary", "envelope"],
   massing: ["summary", "massing", "massingOutside", "massingRoom", "massingReceived", "platesFile"],
 };
 const MESH_RESULTS: ResultName[] = ["envelope", "massing", "massingOutside", "massingRoom", "massingReceived"];
 /** The results of one criterion (the summary holds every criterion's numbers). */
-const CRITERION_RESULTS: ResultName[] = ["scorePoints", "skyDome", "skippedSurfaces"];
+const CRITERION_RESULTS: ResultName[] = ["scorePoints", "skyDome", "skippedSurfaces", "viewSquares"];
 const NOT_FOUND = 404;
 /** The part of the form FAR asks that the envelope does not allow, written by the massing stage when there is one. */
 const MASSING_OUTSIDE_PATH = "massing/outside.obj";
@@ -105,10 +107,12 @@ interface RunResultsSource {
 
 /**
  * The results, the function that fetches again what the given stages write (its promise resolves once every fetch has ended),
- * and the one that fetches the run summary again.
+ * the one that fetches the run summary again, how many summary requests have been answered, and the one that fetches the named
+ * results again.
  */
 export function useRunResults({ origin, stagesWithResults, criterionId, criterionStagesWithResults, carvedByCriterionIds = null,
-                               activeCriterionIds }: RunResultsSource): [RunResults, (stages: readonly string[]) => Promise<void>, () => Promise<void>, number] {
+                               activeCriterionIds }: RunResultsSource): [RunResults, (stages: readonly string[]) => Promise<void>, () => Promise<void>, number,
+                               (names: readonly ResultName[]) => Promise<void>] {
   const { token, project, onServiceProblem } = useProjectSession();
   const [results, setResults] = useState<RunResults>(NO_RESULTS);
   // How many summary requests have been answered, kept or failed: a card waiting for numbers after a run waits for an answer, not
@@ -130,6 +134,8 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
         return getSkyPatches(currentToken, project, currentCriterion);
       case "skippedSurfaces":
         return getSkippedSurfaces(currentToken, project, currentCriterion);
+      case "viewSquares":
+        return getViewSquares(currentToken, project, currentCriterion);
       case "envelope":
         // The file exporting wrote, which the run summary names: a format chosen since without a build has no file yet.
         return summary().then((reply) => {
@@ -226,7 +232,7 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
   useEffect(() => {
     if (criterionId === firstCriterion.current) return;
     firstCriterion.current = criterionId;
-    setResults((current) => ({ ...current, scorePoints: null, skyDome: null, skippedSurfaces: null, unreadable: current.unreadable.filter((name) => !CRITERION_RESULTS.includes(name)) }));
+    setResults((current) => ({ ...current, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, unreadable: current.unreadable.filter((name) => !CRITERION_RESULTS.includes(name)) }));
     // A request still out for the criterion before is not kept.
     for (const name of CRITERION_RESULTS) latestRequest.current[name] = (latestRequest.current[name] ?? 0) + 1;
     askedOfCriterion.current = new Set();
@@ -260,7 +266,7 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
   }, [originKey]);
 
   const reloadSummary = useCallback(() => fetchResults(["summary"]), [fetchResults]);
-  return [results, reload, reloadSummary, summaryAnswers];
+  return [results, reload, reloadSummary, summaryAnswers, fetchResults];
 }
 
 interface FollowedRun {

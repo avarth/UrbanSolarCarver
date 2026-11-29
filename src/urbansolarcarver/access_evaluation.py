@@ -103,11 +103,15 @@ def test_point_access_evaluation(
     Raises
     ------
     ValueError
-        For ``tilted_plane``, whose planes have no rays toward the sky.
+        For ``tilted_plane``, whose planes have no rays toward the sky, and
+        for ``view``, whose view kept :class:`~urbansolarcarver.view_measure.ViewMeasure` measures.
     """
     mode = settings.mode
     if mode == "tilted_plane":
         raise ValueError("test_point_access_evaluation: tilted_plane traces planes, not sun or sky rays")
+    if mode == "view":
+        raise ValueError("test_point_access_evaluation: the view mode traces view cells, not sun or sky rays; "
+                         "measure the view kept with view_measure.ViewMeasure (the view_measure.npz of preprocessing)")
     if device is None:
         device = occupancy.device if isinstance(occupancy, torch.Tensor) else resolve_compute_device("auto")
     device = resolve_compute_device(device)

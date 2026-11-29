@@ -2,12 +2,16 @@
 // (config names, "all-False mask"). The app says it by its code, with numbers read from the message, and names the setting that
 // changes it, which the run panel links to. A code the app does not know shows the engine's message as written.
 import { messages } from "../messages";
+import { VIEW_FEATURES_SETTING } from "../settings_form/presentation";
+import { groupedDigits } from "../format_numbers";
 import type { RunIssue } from "./run_state";
 
 export interface IssueText {
   text: string;
   /** The setting that changes what the warning is about; null: none in the app. */
   setting: string | null;
+  /** For the setting view_features: the feature the warning is about, so the link opens the window on it; absent: none in particular. */
+  feature?: string;
 }
 
 /** The numbers in *message*, in order, as written ("12", "0.25", "-15"). */
@@ -24,6 +28,12 @@ function between(message: string, prefix: string, end: string): string | null {
   return message.slice(from, stop < 0 ? undefined : stop);
 }
 
+/** The failure of a run that stopped because the squares of a feature hold no direction cell, in plain words; null for any other failure. */
+export function viewFeatureFailureOf(message: string): IssueText | null {
+  const name = between(message, "view region '", "' holds no cell");
+  return name === null ? null : { text: messages.viewFeatureTooSmall(name), setting: VIEW_FEATURES_SETTING, feature: name };
+}
+
 /** The plain text of an issue and its setting; *labelOf* gives a setting's label in the form. */
 export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: (settingName: string) => string): IssueText {
   const { code, message } = issue;
@@ -31,12 +41,23 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
   const n = numbersIn(message);
   switch (code) {
     case "everything_carved":
+      if (message.includes("view asked for removes")) return { text: words.viewKeptEverythingCarved, setting: "view_kept" };
+      if (message.includes("Keeping every view from")) {
+        const height = between(message, "Keeping every view from ", " m up");
+        if (height !== null) return { text: words.viewHeightEverythingCarved(height), setting: "view_from_height_m" };
+      }
       return { text: words.everythingCarved, setting: "threshold" };
     case "nothing_carved":
+      if (message.includes("view asked for is already kept")) return { text: words.viewKeptNothingCarved, setting: "view_kept" };
+      if (message.includes("No voxel stands on a sight line")) {
+        const height = between(message, "test points from ", " m up");
+        if (height !== null) return { text: words.viewHeightNothingCarved(height), setting: "view_from_height_m" };
+      }
       return { text: words.nothingCarved, setting: "threshold" };
     case "nothing_left_to_carve":
       return { text: words.nothingLeftToCarve, setting: null };
     case "threshold_value_disagrees":
+      if (message.includes("view_kept=")) return { text: words.viewKeptDisagrees, setting: "view_kept" };
       return { text: words.thresholdValueDisagrees, setting: "threshold" };
     case "carve_fraction_unused":
       return { text: words.settingUnused(labelOf("carve_fraction")), setting: null };
@@ -55,6 +76,12 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.edgeTaperExcluded, setting: "edge_taper" };
     case "test_points_blocked":
       if (n.length < 2) break;
+      // The view criterion's own wordings (preprocessing.py) name the ground and the regions, not the sky.
+      if (message.includes("before a region starts")) {
+        const [blocked, total] = [groupedDigits(Number(n[0])), groupedDigits(Number(n[1]))];
+        const text = message.includes("Existing buildings do not hide") ? words.viewPointsBlockedBuildingsDoNotHide(blocked, total) : words.viewPointsBlocked(blocked, total);
+        return { text, setting: null };
+      }
       return { text: words.testPointsBlocked(n[0], n[1]), setting: null };
     case "test_surface_components_skipped": {
       const counts = between(message, "Test surface: ", " components");
@@ -99,6 +126,37 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.rayBatchClamped(n[1]), setting: "ray_batch_size" };
     case "mesh_cleanup_kept_largest_part":
       return { text: words.keptLargestPart, setting: null };
+    case "view_no_open_rays":
+      return { text: words.viewNoOpenRays, setting: VIEW_FEATURES_SETTING };
+    case "view_kept_not_reached": {
+      const reached = between(message, "the view kept is ", "% at most");
+      if (reached === null) break;
+      return { text: words.viewKeptNotReached(reached), setting: "view_kept" };
+    }
+    case "view_below_horizon_without_ground": {
+      const name = between(message, "view region '", "' goes below");
+      if (name === null) break;
+      return { text: words.viewBelowHorizonWithoutGround(name), setting: VIEW_FEATURES_SETTING, feature: name };
+    }
+    case "view_cells_coarsened":
+      return { text: words.viewCellsCoarsened, setting: "voxel_size" };
+    case "view_kept_unused":
+      return { text: words.viewKeptUnused(labelOf("view_kept")), setting: "view_kept" };
+    case "view_from_height_unused":
+      return { text: words.viewFromHeightUnused(labelOf("view_from_height_m")), setting: "view_from_height_m" };
+    case "score_smoothing_unused":
+      // Its field is hidden under Whole view: the link goes to the rule, where Share of the view brings the smoothing back.
+      return { text: words.scoreSmoothingUnused(labelOf("score_smoothing")), setting: "threshold" };
+    case "view_height_above_points": {
+      const height = between(message, "kept from ", " m up"), top = between(message, "highest test point (", " m above");
+      if (height === null || top === null) break;
+      return { text: words.viewHeightAbovePoints(height, top), setting: "view_from_height_m" };
+    }
+    case "view_counted_points_lose_view": {
+      const height = between(message, "test points from ", " m up"), kept = between(message, " m up keep ", "% of");
+      if (height === null || kept === null) break;
+      return { text: words.viewCountedPointsLoseView(height, kept), setting: "view_from_height_m" };
+    }
     case "experimental_mode":
       return { text: words.experimentalMode, setting: null };
   }

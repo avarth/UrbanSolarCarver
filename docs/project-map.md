@@ -40,7 +40,7 @@ layer above. The layers, top first:
 | Layer | What it holds |
 |---|---|
 | 1. Front ends | `carver_cli` (the `usc` command) and `daemon` (the process Grasshopper talks to) |
-| 2. Browser UI service | `local_web_service/`: projects, criteria, studies, runs and the HTTP routes the app calls |
+| 2. Browser UI service | `local_web_service/`: projects, criteria, studies, runs and the HTTP routes the app calls; `view_features.py` keeps a project's view features and writes each Views criterion's `view_regions` from them |
 | 3. Requests | `engine_requests`: one entry point that runs a stage chain or a simulation for the service and the daemon |
 | 4. API | `api`: the public Python API (`run_pipeline`, `run_chain` and the stage functions) |
 | 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing, chains), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
@@ -64,12 +64,12 @@ and from the layers below, not from a layer above and not from another folder of
 |---|---|---|
 | 1. Page | `App.tsx`, `main.tsx` | the top bar with the device status, then the start screen or the open project |
 | 2. Workspace | `workspace/` | the start screen, the open project with its top bar and step list, the project dialogs, the result steps that put the screens together |
-| 3. Screens | `steps/`, `criteria/`, `simulate/`, `inspect/` | the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect |
-| 4. Shared parts | `common/` | what several screens use: the dialog frame, menus, the input box, the run's state and progress, the test-surfaces box |
+| 3. Screens | `steps/`, `criteria/`, `simulate/`, `inspect/`, `view_features/` | the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect; the floating window of the project's view features (the list, the panel, the tools and the 3D view of the band) |
+| 4. Shared parts | `common/` | what several screens use: the dialog frame, the floating window, menus, the input box, the run's state and progress, the test-surfaces box |
 | 5. Settings | `settings_form/` | the settings fields and their state, the analysis settings (SettingsStep), the cold period |
 | 6. Over the 3D view | `viewer_overlays/` | the view pane, legends, compass, layers menu |
 | 7. Theme | `theme/` | colours and sizes (`tokens.css`), the panels' stylesheet (`panels.css`), light and dark |
-| 8. 3D scene | `viewer/` | the three.js scene, its loaders and decoders |
+| 8. 3D scene | `viewer/` | the three.js scene, its loaders and decoders; the band of view features and its squares (`view_band.ts`, `view_squares.ts`) and the grey picture drawn on it (`skyline.ts`) |
 | 9. Service client | `api_client/` | the typed client of the service, and the open project's session (token, project, failure handler) |
 | 10. React helpers | `hooks/` | small hooks that import nothing of the app: a value kept while its key holds, the latest value for callbacks, state adjusted when a value changes |
 | 11. Basics | `messages.ts`, `format_numbers.ts`, `modes.ts`, `stages.ts` | every text of the interface, numbers as it writes them, the modes' names, the steps' and stages' names |

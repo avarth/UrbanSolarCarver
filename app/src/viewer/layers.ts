@@ -8,24 +8,27 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import type { SkyDome } from "../api_client/client";
 import { messages } from "../messages";
 import { noBuildTolerance, OPEN_COLUMN, shareOfOpen, type StudyView } from "./study_values";
-import { cividis, colourToken, storeyColour, sunRamp, type ViewportTheme } from "./colour_scales";
+import { cividis, colourToken, keptScoreRange, storeyColour, sunRamp, type ViewportTheme } from "./colour_scales";
 import { studyPaletteColour, type StudyPalette } from "./study_palettes";
 import type { CarvedVoxels } from "./carved_by_criterion_decoder";
-import { layerHooks } from "./layer_hooks";
+import { layerHooks, type TestSurfacesCut } from "./layer_hooks";
 import type { Point3 } from "./local_origin";
 import type { ScorePoints } from "./score_points_decoder";
 import { pointOnHemisphere, skyPatchOutline, skyPatchShares, type Hemisphere } from "./sky_dome";
 import type { SunPathObjects } from "./sun_path";
 import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
+import { lookupDirection } from "./skyline";
+import { landingOf, squareQuad, type ViewBand } from "./view_band";
+import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "view_features" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "view_features", "view_stroke", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
@@ -51,6 +54,23 @@ const SKY_PATCH_GAP_DEGREES = 0.4;
 const SKY_PATCH_ROWS = 2;
 const SKY_PATCH_DEGREES_PER_COLUMN = 4;
 const VERTICAL_TOLERANCE_METRES = 1e-4;
+const BAND_OPACITY = 0.35;                 // the squares of a feature: the model behind the near side and the context beyond the wall stay readable
+const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the window of the features
+const BAND_SHADED_OPACITY = 0.7;           // the squares shaded by what is still seen: strong enough for the ramp to read on either viewport
+const BAND_UNSEEN_OPACITY = 0.15;          // a square no test point sees on an empty site: faint, so it reads as no value, not as one of the ramp
+const BAND_FAINTER_OPACITY = BAND_OPACITY / 3;      // a feature of the project the shown criterion does not keep in view
+// The spotlight is a light drawing aid, not a shadow (the author, 2026-11-29): at most these strengths at the pointer
+const BAND_GRID_OPACITY = 0.3;             // the grid lines: one pixel, the theme's muted line colour
+const BAND_HORIZON_OPACITY = 0.5;
+const SPOTLIGHT_FULL_DEG = 12;             // the grid, the horizon line and the grey picture: full within this angle of the pointed direction
+const SPOTLIGHT_GONE_DEG = 25;             // and gone beyond this one
+const SKYLINE_CONTEXT_OPACITY = 0.15;      // the grey picture of the context and the terrain
+const SKYLINE_OUTLINE_OPACITY = 0.35;      // the maximum volume's outline in it
+const RADIANS = Math.PI / 180;
+const MAJOR_LINE_DEG = 10;                 // every fifth line of the grid: it stays when the fine lines between fade out
+const FINE_FULL_PIXELS = 16;               // the fine lines at full strength while a square is this wide on screen or wider
+const FINE_GONE_PIXELS = 6;                // and gone at this width or less
+const BAND_DASH_SHARE = 0.01;              // of the band's radius: the dashes of the sight line
 
 // Dimming and opacity --------------------------------------------------------------------------------------------------------
 
@@ -186,18 +206,48 @@ export interface TestSurfacesPart {
  * The test surfaces, one mesh per part at full strength in the part's colour. A part without a colour takes the accent colour, a
  * lighter blue on the dark viewport; a criterion's colour does not change with the theme. They usually lie on a context facade or
  * on the maximum volume, so they are pulled forward in depth to draw over that face instead of flickering through it.
+ * One part can be cut at a height (cutAt, a view criterion counting its test points from a height): the part's mesh is clipped to keep
+ * what is at and above the plane, and a grey twin sharing its geometry, made at its first cut, is clipped to keep what is below. Moving
+ * the cut moves the two planes and draws again, with no new geometry, so it follows a slider as it is dragged.
  */
 export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Object3D {
   const layer = new THREE.Group();
   const accentMaterials: THREE.MeshLambertMaterial[] = [];
+  const above = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);       // keeps z >= the cut
+  const below = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);      // keeps z <= the cut
+  type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  const cuttable: { name: string; surfaces: Surfaces; notCounted: Surfaces | null }[] = [];
   for (const { name, colour, geometry } of parts) {
     const material = solidMaterial(colour ?? colourToken("accent"), 1, THREE.DoubleSide, true);
     const surfaces = new THREE.Mesh(geometry, material);
     surfaces.name = name;
     if (colour === null) accentMaterials.push(material);
+    cuttable.push({ name, surfaces, notCounted: null });
     layer.add(surfaces);
   }
-  layerHooks(layer).applyTheme = (theme: ViewportTheme) => accentMaterials.forEach((material) => material.color.set(colourToken(theme === "dark" ? "test-surface-on-dark" : "accent")));
+  // The grey twin of a part, drawn as the part is (dimmed with it when the layer is out of date).
+  const notCountedTwin = (surfaces: Surfaces): Surfaces => {
+    const material = solidMaterial(colourToken("test-surface-not-counted"), 1, THREE.DoubleSide, true);
+    material.clippingPlanes = [below];
+    material.opacity = surfaces.material.opacity;
+    material.transparent = surfaces.material.transparent;
+    material.userData.desaturation.value = surfaces.material.userData.desaturation.value;
+    const twin = new THREE.Mesh(surfaces.geometry, material);
+    layer.add(twin);
+    return twin;
+  };
+  const hooks = layerHooks(layer);
+  hooks.applyTheme = (theme: ViewportTheme) => accentMaterials.forEach((material) => material.color.set(colourToken(theme === "dark" ? "test-surface-on-dark" : "accent")));
+  hooks.cutAt = (cut: TestSurfacesCut | null) => {
+    above.constant = cut === null ? 0 : -cut.z;
+    below.constant = cut === null ? 0 : cut.z;
+    for (const part of cuttable) {
+      const isCut = cut !== null && cut.part === part.name;
+      part.surfaces.material.clippingPlanes = isCut ? [above] : null;
+      if (isCut && part.notCounted === null) part.notCounted = notCountedTwin(part.surfaces);
+      if (part.notCounted !== null) part.notCounted.visible = isCut;
+    }
+  };
   return layer;
 }
 
@@ -301,11 +351,32 @@ function seeThroughModules(geometry: THREE.BufferGeometry, colour: () => string,
 
 export interface VoxelSet {
   centres: Float32Array;      // x, y, z per voxel, local coordinates
-  scores: Float32Array;
+  scores: Float32Array;       // the value each voxel is coloured by (keptVoxelColouring)
 }
 
-/** The score points split by the mask into kept and carved voxels; without a mask (no carving yet) all are drawn as kept. */
-export function splitScorePoints(points: ScorePoints, centres: Float32Array): { kept: VoxelSet; carved: VoxelSet } {
+/** What the kept voxels are coloured by: a value per score point, and the range of the ramp or null for one colour, the ramp's low end. */
+export interface KeptVoxelColouring {
+  values: Float32Array;
+  range: [number, number] | null;
+}
+
+/**
+ * Under the rule Whole view (view_from_height; *heightM*, the height asked for): the values compared with the cutoff, the height of the highest test
+ * point each voxel blocks, over 0 to the height; a voxel that blocks none (-1, or minus infinity in a kept volume) takes the low end. One
+ * colour (no range) when the height is 0 or no kept voxel blocks a test point. Otherwise (*heightM* null): the raw scores over 0 to the cutoff.
+ */
+export function keptVoxelColouring(points: ScorePoints, cutoff: number, heightM: number | null): KeptVoxelColouring {
+  if (heightM === null) return { values: points.scores, range: keptScoreRange(cutoff) };
+  const compared = points.comparedScores;
+  const keptBlocksAPoint = compared !== null && compared.some((value, point) => (points.kept === null || points.kept[point] === 1) && value >= 0);
+  return { values: compared ?? points.scores, range: heightM > 0 && keptBlocksAPoint ? [0, heightM] : null };
+}
+
+/**
+ * The score points split by the mask into kept and carved voxels; without a mask (no carving yet) all are drawn as kept. Each voxel carries
+ * its value of *values* (the raw scores unless given).
+ */
+export function splitScorePoints(points: ScorePoints, centres: Float32Array, values: Float32Array = points.scores): { kept: VoxelSet; carved: VoxelSet } {
   const keptFlags = points.kept;
   const keptCount = keptFlags ? keptFlags.reduce((count, flag) => count + (flag ? 1 : 0), 0) : points.scores.length;
   const kept = { centres: new Float32Array(keptCount * 3), scores: new Float32Array(keptCount) };
@@ -314,7 +385,7 @@ export function splitScorePoints(points: ScorePoints, centres: Float32Array): { 
   for (let point = 0; point < points.scores.length; point++) {
     const target = !keptFlags || keptFlags[point] ? kept : carved;
     const index = target === kept ? keptIndex++ : carvedIndex++;
-    target.scores[index] = points.scores[point];
+    target.scores[index] = values[point];
     target.centres.set(centres.subarray(point * 3, point * 3 + 3), index * 3);
   }
   return { kept, carved };
@@ -455,15 +526,16 @@ const CIVIDIS_COLOURS = Array.from({ length: 256 }, (_, index) => new THREE.Colo
 export interface KeptVoxelsDrawing {
   voxels: VoxelSet;
   voxelSize: number;
-  colourRange: [number, number];      // keptScoreRange(cutoff): 0 to the cutoff
+  colourRange: [number, number] | null;      // keptVoxelColouring's range; null: every voxel in the ramp's low colour
   voxelCount: number;                 // of the whole grid, before thinning
 }
 
-/** The kept voxels coloured by raw score with cividis over the colour range. */
-export function keptVoxelsLayer({ voxels, voxelSize, colourRange: [low, high], voxelCount }: KeptVoxelsDrawing): THREE.Object3D {
+/** The kept voxels coloured by their values with cividis over the colour range, or all in its low colour without one. */
+export function keptVoxelsLayer({ voxels, voxelSize, colourRange, voxelCount }: KeptVoxelsDrawing): THREE.Object3D {
+  const [low, high] = colourRange ?? [0, 0];
   const span = high > low ? high - low : 1;
-  const colours = Array.from(voxels.scores, (score) =>
-    CIVIDIS_COLOURS[Math.min(255, Math.max(0, Math.floor(((score - low) / span) * 256)))]);
+  const colours = Array.from(voxels.scores, (score) => (colourRange === null ? CIVIDIS_COLOURS[0]
+    : CIVIDIS_COLOURS[Math.min(255, Math.max(0, Math.floor(((score - low) / span) * 256)))]));
   const layer = voxelObject(voxels.centres, voxelSize, colours, "#ffffff", 1);
   layerHooks(layer).summary = messages.voxelCount(voxelCount);
   return layer;
@@ -876,4 +948,306 @@ export function skyDomeLayer(skyDome: SkyDome, sphere: Hemisphere): THREE.Object
     colourAttribute.needsUpdate = true;
   };
   return dome;
+}
+
+/** A feature as the band draws it: its squares in its colour ("#RRGGBB"). */
+export interface BandFeature {
+  id: number;
+  name: string;
+  colour: string;
+  squares: Square[];
+}
+
+export interface ViewBandOptions {
+  /**
+   * The window of the features: besides the squares, the thin grid lines, the horizon line a little stronger and the grey picture of
+   * *skyline*, on the whole wall but shown only near the direction the layer's setPointer hook gives, and light. Off: the painted squares
+   * alone (the main view).
+   */
+  spotlight: boolean;
+  /** The feature drawn stronger than the others. */
+  activeId?: number;
+  /** Features drawn at about a third of the others' strength (the main view: those the shown criterion does not keep in view). */
+  fainterIds?: readonly number[];
+  /**
+   * A share (0 to 1) of what is still seen for a square, keyed "column,row": the square takes that share's colour on the cividis ramp,
+   * whatever its feature, and is drawn stronger than plain squares; null: no test point sees it on an empty site, and it is drawn faint
+   * in the muted tone. A square without a shade keeps its feature's colour.
+   */
+  shades?: Map<string, number | null>;
+  /**
+   * With *spotlight*, what the eye sees, as a cube map (skyline.ts), read by the direction each place of the wall stands for: the context
+   * and the terrain in grey and the maximum volume's edges in ink, under the squares; null or absent: no grey picture (the window gives
+   * none while the eye is inside a building, where the picture is one grey patch). The layer reads it and does not dispose it.
+   */
+  skyline?: THREE.CubeTexture | null;
+}
+
+/** The positions of the quad (squareQuad) of each of *squares* on the wall, two triangles, six vertices a square (drawn from both sides). */
+function squareQuads(band: ViewBand, northDeg: number, squares: readonly Square[]): number[] {
+  const positions: number[] = [];
+  for (const square of squares) {
+    const [a, b, c, d] = squareQuad(band, square, northDeg);
+    positions.push(...a, ...d, ...c, ...a, ...c, ...b);
+  }
+  return positions;
+}
+
+/** A see-through mesh of *positions*, both sides drawn, that writes no depth. */
+function bandMesh(name: string, positions: number[], material: THREE.MeshBasicMaterial, opacity: number): THREE.Mesh {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  const mesh = new THREE.Mesh(geometry, layerMaterial(material, opacity));
+  mesh.name = name;
+  return mesh;
+}
+
+const seeThrough = (parameters: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ ...parameters, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+
+function bandMutedColour(theme: ViewportTheme): string {
+  return colourToken(theme === "dark" ? "muted-on-dark" : "muted");
+}
+
+/**
+ * The squares of *features* where their sight lines meet the wall of *band*, each feature one mesh, see-through and seen from both
+ * sides, the whole cylinder round, the lowest rows below the ground level. With shades, the squares no test point sees on an empty site (a null
+ * shade) leave their feature's mesh for one faint mesh of their own, "view_unseen_squares". Nothing else of the cylinder is drawn always.
+ * With spotlight (the window of the features) the grid, the horizon line and the grey picture are there too, hidden until setPointer
+ * gives a direction and then drawn only near it (spotlightOf).
+ */
+export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, northDeg: number, options: ViewBandOptions): THREE.Object3D {
+  const layer = new THREE.Group();
+  const shadeOf = ([column, row]: Square) => options.shades?.get(`${column},${row}`);
+  const unseen = features.flatMap(({ squares }) => squares.filter((square) => shadeOf(square) === null));
+  for (const feature of features) {
+    const squares = feature.squares.filter((square) => shadeOf(square) !== null);
+    if (squares.length === 0) continue;
+    const positions = squareQuads(band, northDeg, squares);
+    // A fainter feature is never drawn above one kept in view: active, it takes the ordinary strength
+    const fainter = options.fainterIds?.includes(feature.id) ?? false;
+    const opacity = feature.id === options.activeId ? (fainter ? BAND_OPACITY : BAND_ACTIVE_OPACITY) : options.shades ? BAND_SHADED_OPACITY
+      : fainter ? BAND_FAINTER_OPACITY : BAND_OPACITY;
+    const mesh = bandMesh(`view_feature_${feature.id}`, positions, seeThrough({ vertexColors: true }), opacity);
+    const colours = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
+    mesh.geometry.setAttribute("color", colours);
+    layer.add(mesh);
+    const colour = new THREE.Color(feature.colour), shown = new THREE.Color();
+    squares.forEach((square, index) => {
+      const share = shadeOf(square);
+      if (share === undefined || share === null) shown.copy(colour);
+      else shown.set(cividis(share));
+      for (let vertex = index * 6; vertex < index * 6 + 6; vertex++) colours.setXYZ(vertex, shown.r, shown.g, shown.b);
+    });
+  }
+  const themed: ((theme: ViewportTheme) => void)[] = [];
+  if (unseen.length > 0) {
+    const mesh = bandMesh("view_unseen_squares", squareQuads(band, northDeg, unseen), seeThrough({ color: bandMutedColour("light") }), BAND_UNSEEN_OPACITY);
+    layer.add(mesh);
+    themed.push((theme) => (mesh.material as THREE.MeshBasicMaterial).color.set(bandMutedColour(theme)));
+  }
+  if (options.spotlight) {
+    const spotlight = spotlightOf(band, northDeg, options.skyline ?? null);
+    layer.add(...spotlight.objects);
+    themed.push(spotlight.applyTheme);
+    layerHooks(layer).setPointer = spotlight.setPointer;
+    layerHooks(layer).setSkyline = spotlight.setSkyline;
+    layerHooks(layer).setSquarePixels = spotlight.setSquarePixels;
+  }
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
+  return layer;
+}
+
+/**
+ * In the window of the features, what the pointer points at: the outline of *square* on the wall of *band*, drawn over everything, and a
+ * dashed sight line from the band's eye to the wall point of the square's middle direction, ending on it.
+ */
+export function viewPointerLayer(band: ViewBand, northDeg: number, square: Square): THREE.Object3D {
+  const layer = new THREE.Group();
+  const outlineMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), depthTest: false, depthWrite: false, transparent: true }));
+  const corners = squareQuad(band, square, northDeg).map((corner) => new THREE.Vector3(...corner));
+  const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), outlineMaterial);
+  outline.name = "pointer_square";
+  outline.renderOrder = 10;                 // over the band and the faint surroundings
+  const { bearing, altitude } = squareRanges(square);
+  const end = landingOf(band, (bearing[0] + bearing[1]) / 2, (altitude[0] + altitude[1]) / 2, northDeg);
+  const sightMaterial = layerMaterial(new THREE.LineDashedMaterial({ color: inkColour("light"), depthWrite: false, transparent: true,
+                                                                    dashSize: band.radius * BAND_DASH_SHARE, gapSize: band.radius * BAND_DASH_SHARE }));
+  const sight = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...band.eye), new THREE.Vector3(...end)]), sightMaterial);
+  sight.computeLineDistances();
+  sight.name = "pointer_sight_line";
+  layer.add(outline, sight);
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => {
+    outlineMaterial.color.set(inkColour(theme));
+    sightMaterial.color.set(inkColour(theme));
+  };
+  return layer;
+}
+
+/**
+ * In the window of the features, the stroke being drawn, over the band that shows the saved squares: the free squares it gives the active
+ * feature in that feature's *colour*, drawn as the active feature's are, and the active feature's squares it takes away crossed out in ink.
+ */
+export function viewStrokeLayer(band: ViewBand, northDeg: number, stroke: { added: readonly Square[]; colour: string; taken: readonly Square[] }): THREE.Object3D {
+  const layer = new THREE.Group();
+  const addedMesh = bandMesh("stroke_added", squareQuads(band, northDeg, stroke.added), seeThrough({ color: stroke.colour }), BAND_ACTIVE_OPACITY);
+  const crosses: number[] = [];
+  for (const square of stroke.taken) {
+    const [a, b, c, d] = squareQuad(band, square, northDeg);
+    crosses.push(...a, ...c, ...b, ...d);
+  }
+  const taken = new THREE.BufferGeometry();
+  taken.setAttribute("position", new THREE.Float32BufferAttribute(crosses, 3));
+  const takenMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), transparent: true, depthWrite: false }));
+  const takenLines = new THREE.LineSegments(taken, takenMaterial);
+  takenLines.name = "stroke_taken";
+  layer.add(addedMesh, takenLines);
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => takenMaterial.color.set(inkColour(theme));
+  return layer;
+}
+
+// Each vertex of the spotlit objects carries the direction from the eye it stands for (skyDirection, unit length): the fade is measured
+// between it and the pointed direction, and the grey picture reads the cube map by it.
+const SPOTLIGHT_VERTEX_SHADER = `
+attribute vec3 skyDirection;
+varying vec3 vSkyDirection;
+void main() {
+  vSkyDirection = skyDirection;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+// 1 within the full angle of the pointed direction, 0 beyond the angle where it is gone, smooth between
+const SPOTLIGHT_FADE = `
+uniform vec3 pointer;
+uniform float fullCos;
+uniform float goneCos;
+varying vec3 vSkyDirection;
+float spotlight() {
+  return smoothstep(goneCos, fullCos, dot(normalize(vSkyDirection), pointer));
+}`;
+
+// lineStrength: 1 for the major lines and the horizon; for the fine lines it falls as the squares get small on screen
+const SPOTLIGHT_LINE_FRAGMENT_SHADER = `${SPOTLIGHT_FADE}
+uniform vec3 lineColour;
+uniform float lineOpacity;
+uniform float lineStrength;
+void main() {
+  gl_FragColor = vec4(lineColour, lineOpacity * lineStrength * spotlight());
+  #include <colorspace_fragment>
+}`;
+
+/** How strong the fine lines are for squares *pixels* across on screen: 0 at FINE_GONE_PIXELS or less, 1 at FINE_FULL_PIXELS or more, smooth between. */
+function fineLineStrength(pixels: number): number {
+  const share = Math.min(1, Math.max(0, (pixels - FINE_GONE_PIXELS) / (FINE_FULL_PIXELS - FINE_GONE_PIXELS)));
+  return share * share * (3 - 2 * share);
+}
+
+// The cube map's red channel is the context or the terrain, its green the edges of the maximum volume (skyline.ts)
+const SKYLINE_FRAGMENT_SHADER = `${SPOTLIGHT_FADE}
+uniform samplerCube skyline;
+uniform vec3 contextColour;
+uniform vec3 outlineColour;
+uniform float contextOpacity;
+uniform float outlineOpacity;
+void main() {
+  vec4 seen = textureCube(skyline, normalize(vSkyDirection));
+  gl_FragColor = vec4(mix(contextColour, outlineColour, seen.g), max(seen.r * contextOpacity, seen.g * outlineOpacity) * spotlight());
+  #include <colorspace_fragment>
+}`;
+
+/**
+ * The aids of the window that follow the pointer, over the whole wall of *band*: the grid lines between the squares, the horizon line,
+ * and the grey picture of *skyline*, all see-through and writing no depth, drawn before the squares; nowhere else is anything filled in.
+ * Hidden at first; *setPointer* shows them near a direction (a unit vector from the eye), at full strength within SPOTLIGHT_FULL_DEG of it
+ * and gone at SPOTLIGHT_GONE_DEG, by changing one shared uniform, or hides them (null). *setSkyline* reads another cube map, or none
+ * (null): the grey picture then stays hidden while the grid still follows the pointer. *setSquarePixels* tells how wide a square is on
+ * screen at the pointer: the fine lines (all but every fifth) fade out as that gets small, the major lines and the horizon stay.
+ */
+function spotlightOf(band: ViewBand, northDeg: number, skyline: THREE.CubeTexture | null) {
+  const shared = { pointer: { value: new THREE.Vector3(0, 1, 0) }, fullCos: { value: Math.cos(SPOTLIGHT_FULL_DEG * RADIANS) },
+                   goneCos: { value: Math.cos(SPOTLIGHT_GONE_DEG * RADIANS) } };
+  const altitudes = Array.from({ length: GRID.rows + 1 }, (_, row) => GRID.bottomDeg + row * GRID.squareDeg);
+  const placeOf = (bearing: number, altitude: number) => landingOf(band, bearing, altitude, northDeg);
+  const directionOf = (bearing: number, altitude: number) => lookupDirection(bearing, altitude, northDeg);
+  const objects: THREE.Object3D[] = [];
+  const lineColours: THREE.Color[] = [];
+
+  const lines = (name: string, ends: [number, number][], opacity: number, strength = { value: 1 }) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(ends.flatMap(([bearing, altitude]) => placeOf(bearing, altitude)), 3));
+    geometry.setAttribute("skyDirection", new THREE.Float32BufferAttribute(ends.flatMap(([bearing, altitude]) => directionOf(bearing, altitude)), 3));
+    const colour = new THREE.Color(bandMutedColour("light"));
+    lineColours.push(colour);
+    const material = new THREE.ShaderMaterial({ uniforms: { ...shared, lineColour: { value: colour }, lineOpacity: { value: opacity }, lineStrength: strength },
+                                                vertexShader: SPOTLIGHT_VERTEX_SHADER, fragmentShader: SPOTLIGHT_LINE_FRAGMENT_SHADER, transparent: true, depthWrite: false });
+    const segments = new THREE.LineSegments(geometry, material);
+    segments.name = name;
+    segments.renderOrder = -1;
+    objects.push(segments);
+  };
+  // Every fifth line (bearings and altitudes that are multiples of MAJOR_LINE_DEG) is a major line, which stays at any zoom; the fine
+  // lines between fade out as the squares get small on screen, so a far view shows a grid, not a grey hatch
+  const fine: [number, number][] = [], major: [number, number][] = [], horizon: [number, number][] = [];
+  const isMajor = (degrees: number) => degrees % MAJOR_LINE_DEG === 0;
+  for (let column = 0; column < GRID.columns; column++) {
+    const bearing = column * GRID.squareDeg;
+    for (let index = 0; index + 1 < altitudes.length; index++) (isMajor(bearing) ? major : fine).push([bearing, altitudes[index]], [bearing, altitudes[index + 1]]);
+    for (const altitude of altitudes) (altitude === 0 ? horizon : isMajor(altitude) ? major : fine).push([bearing, altitude], [bearing + GRID.squareDeg, altitude]);
+  }
+  const fineStrength = { value: 1 };
+  lines("band_grid", fine, BAND_GRID_OPACITY, fineStrength);
+  lines("band_grid_major", major, BAND_GRID_OPACITY);
+  lines("band_horizon", horizon, BAND_HORIZON_OPACITY);
+
+  // The grey picture: the wall in quads of the grid, each corner carrying its direction; drawn only while it has a cube map to read
+  const positions: number[] = [], directions: number[] = [], indices: number[] = [];
+  for (let column = 0; column <= GRID.columns; column++) {
+    for (const altitude of altitudes) {
+      positions.push(...placeOf(column * GRID.squareDeg, altitude));
+      directions.push(...directionOf(column * GRID.squareDeg, altitude));
+    }
+  }
+  const perColumn = altitudes.length;
+  for (let column = 0; column < GRID.columns; column++) {
+    for (let index = 0; index + 1 < perColumn; index++) {
+      const a = column * perColumn + index, b = a + perColumn, c = b + 1, d = a + 1;
+      indices.push(a, d, c, a, c, b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("skyDirection", new THREE.Float32BufferAttribute(directions, 3));
+  geometry.setIndex(indices);
+  const skylineUniforms = { skyline: { value: skyline }, contextColour: { value: new THREE.Color() }, outlineColour: { value: new THREE.Color() } };
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...shared, ...skylineUniforms, contextOpacity: { value: SKYLINE_CONTEXT_OPACITY }, outlineOpacity: { value: SKYLINE_OUTLINE_OPACITY } },
+    vertexShader: SPOTLIGHT_VERTEX_SHADER, fragmentShader: SKYLINE_FRAGMENT_SHADER, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+  });
+  const screen = new THREE.Mesh(geometry, material);
+  screen.name = "band_skyline";
+  screen.renderOrder = -2;
+  objects.push(screen);
+  for (const object of objects) object.visible = false;
+  let pointed = false;
+  const showScreen = () => { screen.visible = pointed && skylineUniforms.skyline.value !== null; };
+  const applyTheme = (theme: ViewportTheme) => {
+    for (const colour of lineColours) colour.set(bandMutedColour(theme));
+    skylineUniforms.contextColour.value.set(bandMutedColour(theme));
+    skylineUniforms.outlineColour.value.set(inkColour(theme));
+  };
+  applyTheme("light");
+  return {
+    objects,
+    applyTheme,
+    setPointer: (direction: Point3 | null) => {
+      if (direction !== null) shared.pointer.value.set(...direction).normalize();
+      pointed = direction !== null;
+      for (const object of objects) if (object !== screen) object.visible = pointed;
+      showScreen();
+    },
+    setSkyline: (texture: THREE.CubeTexture | null) => {
+      skylineUniforms.skyline.value = texture;
+      showScreen();
+    },
+    setSquarePixels: (pixels: number) => { fineStrength.value = fineLineStrength(pixels); },
+  };
 }

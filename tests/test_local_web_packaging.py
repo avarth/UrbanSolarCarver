@@ -160,8 +160,9 @@ def decimal_bounds_of(name: str) -> dict | None:
     return {key: decimal[key] for key in ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum") if key in decimal}
 
 
-# Develop's plot rules are typed numbers (user, 2026-11-21): a slider suggests a range of values they do not have
-TYPED_WITHOUT_A_SLIDER = {"floor_area_ratio", "site_coverage", "height_limit", "plot_area"}
+# Develop's plot rules are typed numbers (user, 2026-11-21): a slider suggests a range of values they do not have;
+# view_from_height_m has no top in the schema: the carving step draws its slider from the highest test point of the last run
+TYPED_WITHOUT_A_SLIDER = {"floor_area_ratio", "site_coverage", "height_limit", "plot_area", "view_from_height_m"}
 
 
 def test_every_decimal_setting_with_an_engine_range_has_a_slider():
@@ -217,6 +218,7 @@ def test_mode_tiles_have_the_names_and_order_of_round_2():
         ("Solar energy", "irradiance"),
         ("Solar heating", "benefit"),
         ("Daylight", "daylight"),
+        ("Views", "view"),
         ("Night cooling", "radiative_cooling"),
     ]
 

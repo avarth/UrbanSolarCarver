@@ -45,6 +45,32 @@ test("the panel holds the test surfaces, the criterion's settings and the carvin
   expect(switches.map((input) => [input.getAttribute("aria-label"), input.checked])).toEqual([["Use roofs.ply", false], ["Use windows.ply", true]]);
 });
 
+const SEA = { id: 3, name: "Sea", colour: "#3d85c6", squares: [[100, 12]] as [number, number][] };
+const PICKS = { features: [SEA], loaded: true, picked: [3], onPick: () => {}, onDraw: () => {}, disabled: false };
+
+test("a view criterion shows the tick list of features in its settings, before the settings of the mode, and no typed region list", () => {
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS })} />);
+  const picks = find(".view-feature-picks")!;
+  expect(picks.textContent).toContain("Features to keep in view");
+  expect(picks.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  expect(find('[data-setting="view_regions"]')).toBeNull();
+  expect(follows(picks, find('[data-setting="protect_hidden_views"]')!)).toBe(true);
+});
+
+test("a criterion of another mode shows no tick list", () => {
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("daylight"), viewFeatures: PICKS })} />);
+  expect(find(".view-feature-picks")).toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view") })} />);
+  expect(find(".view-feature-picks")).toBeNull();
+});
+
+test("the summary of the settings section of a view criterion names the picked features", () => {
+  const two = { ...PICKS, features: [SEA, { ...SEA, id: 5, name: "Hills" }, { ...SEA, id: 6, name: "Park" }], picked: [3, 5] };
+  rendered = renderForTest(<PanelInStep {...panelProps({ form: formFor("view"), viewFeatures: two })} />);
+  expect(find('.panel-section[data-section="settings"] .panel-section-summary')!.textContent).toBe("Sea, Hills");
+});
+
 test("a switch of the panel switches the set on or off for the criterion", async () => {
   const onToggleTestSurface = vi.fn(async (_fileName: string, _on: boolean) => null as string | null);
   rendered = renderForTest(<CriterionPanel {...panelProps({ onToggleTestSurface })} />);
