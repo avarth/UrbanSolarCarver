@@ -243,13 +243,14 @@ export interface ViewerPaneProps {
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /**
    * The features the shown Views criterion picks, drawn on the band round the model (the layer "View features"; only while *mode* is
-   * "view"), with the one active in the window of the features, if it is open, drawn stronger; null: none. With the criterion's carving,
+   * "view"), with the one active in the window of the features, if it is open, drawn stronger, and the project's other features
+   * (*unpicked*) at about a third of the strength; null: none. With the criterion's carving,
    * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
    * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.
    * *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'.
    */
-  viewBand?: { features: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[]; shades?: Map<string, number | null>;
-               criterionId?: string } | null;
+  viewBand?: { features: BandFeature[]; unpicked?: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[];
+               shades?: Map<string, number | null>; criterionId?: string } | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
@@ -406,24 +407,27 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     && carvedByCriterionLayer({ voxels: carvedVoxelsOfCriteria, colours: criterionColours, voxelSize: carvedByCriterion.voxelSize }),
   [scene, carvedByCriterion, carvedVoxelsOfCriteria, criterionColours]);
   const skyDomeObject = useMemo(() => scene && skyDome && hemisphere && skyDomeLayer(skyDome, hemisphere), [scene, skyDome, hemisphere]);
-  // The band of the picked features: made again when the features, the band, the active feature, North or the choice of what it shows
-  // change. Under "Still seen" it draws the squares of the run, each shaded by its share still seen, not the features as they are now.
+  // The band of the features: made again when the features, the band, the active feature, North or the choice of what it shows change.
+  // Under "Features" it draws the picked features and, fainter, the project's others; under "Still seen" the squares of the run, each
+  // shaded by its share still seen, not the features as they are now.
   const stillSeenOffered = viewBand?.runFeatures !== undefined && viewBand.shades !== undefined;
   const bandCriterion = viewBand?.criterionId ?? "";
   const stillSeenShown = stillSeenOffered && stillSeenOfCriterion[bandCriterion] === true;
   const chooseStillSeen = (stillSeen: boolean) => setStillSeenOfCriterion((choices) => ({ ...choices, [bandCriterion]: stillSeen }));
-  const bandFeatures = useMemo(() => (viewBand === null ? NO_BAND_FEATURES : stillSeenShown ? viewBand.runFeatures! : viewBand.features), [viewBand, stillSeenShown]);
+  const bandFeatures = useMemo(() => (viewBand === null ? NO_BAND_FEATURES : stillSeenShown ? viewBand.runFeatures!
+    : [...viewBand.features, ...(viewBand.unpicked ?? NO_BAND_FEATURES)]), [viewBand, stillSeenShown]);
   const bandShades = stillSeenShown ? viewBand!.shades : undefined;
-  // The layer is listed while the features or the run have squares, so the switch stays reachable when the set shown has none (the
-  // features emptied after a run, or a run without squares); it then draws nothing.
+  const fainterIds = useMemo(() => (stillSeenShown ? undefined : viewBand?.unpicked?.map(({ id }) => id)), [viewBand, stillSeenShown]);
+  // The layer is listed while a feature of the project or the run has squares, so the switch stays reachable when the set shown has none
+  // (the features emptied after a run, or a run without squares); it then draws nothing.
   const hasSquares = (features: readonly BandFeature[] | undefined) => features?.some(({ squares }) => squares.length > 0) ?? false;
-  const bandDrawn = mode === "view" && viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.runFeatures));
+  const bandDrawn = mode === "view" && viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.unpicked) || hasSquares(viewBand.runFeatures));
   const shownHasSquares = hasSquares(bandFeatures);
   const viewBandObject = useMemo(() => (scene && bandDrawn && shownHasSquares && viewBand
-    ? viewBandLayer(bandFeatures, viewBand.band, northDegrees, { spotlight: false, activeId: viewBand.activeId, shades: bandShades }) : null),
-  [scene, bandDrawn, shownHasSquares, viewBand, bandFeatures, bandShades, northDegrees]);
-  const featureOfSquare = useMemo(() => new Map((bandDrawn ? bandFeatures : NO_BAND_FEATURES).flatMap(({ name, squares }) => squares.map(([column, row]) => [`${column},${row}`, name] as const))),
-                                  [bandDrawn, bandFeatures]);
+    ? viewBandLayer(bandFeatures, viewBand.band, northDegrees, { spotlight: false, activeId: viewBand.activeId, shades: bandShades, fainterIds }) : null),
+  [scene, bandDrawn, shownHasSquares, viewBand, bandFeatures, bandShades, fainterIds, northDegrees]);
+  const featureOfSquare = useMemo(() => new Map((bandDrawn ? bandFeatures : NO_BAND_FEATURES).flatMap(({ id, name, squares }) => squares.map(([column, row]) =>
+    [`${column},${row}`, { name, kept: !(fainterIds?.includes(id) ?? false) }] as const))), [bandDrawn, bandFeatures, fainterIds]);
   const skippedSurfacesObject = useMemo(() => scene && skippedSurfaces && skippedSurfacesLayer(skippedSurfaces.surfaces, origin), [scene, skippedSurfaces, origin]);
   const envelopeObject = useMemo(() => scene && envelope && envelopeLayer(envelope.clone()), [scene, envelope]);
   const massingObject = useMemo(() => scene && massing && buildingMassingLayer(massing.clone()), [scene, massing]);
@@ -494,16 +498,18 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   });
   useEffect(() => paintStudy(), [studyObject, studyColumn, studyColourBy, studyLow, studyHigh, studyPalette]);
 
-  // Pointing at a square of the band names its feature and the square's bearings and altitudes, or under "Still seen" how much of it
-  // is still seen (the scene shows the text at the pointer).
+  // Pointing at a square of the band names its feature and the square's bearings and altitudes (a feature the criterion does not keep in
+  // view says so), or under "Still seen" how much of it is still seen (the scene shows the text at the pointer).
   const bandPointedAt = useEffectEvent((ray: PointerRay | null) => {
     const square = ray === null || viewBand === null || !isVisible("view_features") ? null : squareUnderRay(viewBand.band, ray, northDegrees);
     if (square === null) return scene?.setPointerText(null);
     const key = `${square[0]},${square[1]}` as const;
-    const name = featureOfSquare.get(key);
-    if (name === undefined) return scene?.setPointerText(null);
+    const feature = featureOfSquare.get(key);
+    if (feature === undefined) return scene?.setPointerText(null);
+    const { name } = feature;
     const share = bandShades?.get(key);
     if (share !== undefined) return scene?.setPointerText(share === null ? messages.viewStillSeenNone : messages.viewStillSeenSquareLabel(name, share * 100));
+    if (!feature.kept) return scene?.setPointerText(messages.viewBandNotKeptLabel(name));
     const { bearing, altitude } = squareRanges(square);
     scene?.setPointerText(messages.viewBandSquareLabel(name, bearing[0], bearing[1], altitude[0], altitude[1]));
   });

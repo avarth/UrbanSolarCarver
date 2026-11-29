@@ -1,13 +1,14 @@
 // What the tools of the window "View features" do to the squares, as pure functions (PaintTools.tsx works them from the pointer): the
 // rectangle of a box, the squares a fast drag passes over, the square in which the eye sees a place, where a sight line meets the ground,
-// a stroke given to the features, and the steps of undo, each holding the squares of every feature before and after.
+// the steepest altitude the highest test point counts for a feature that begins some way off, a stroke given to the selected feature,
+// the squares it leaves to other features, and the steps of undo, each holding the squares of every feature before and after.
 import type { Point3 } from "../viewer/local_origin";
 import { GRID, squareAt, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
 
 /** Look around: the usual orbit. Paint and Erase: the squares under the pointer. Box: a rectangle of squares. Point: a click on the model. */
 export type Tool = "look" | "paint" | "erase" | "box" | "point";
 
-/** What a stroke does: the squares it gives to the active feature, or takes from every feature when *clears*. */
+/** What a stroke does: the free squares it gives to the active feature, or the active feature's squares it takes when *clears*. */
 export interface Stroke {
   squares: Square[];
   clears: boolean;
@@ -62,9 +63,14 @@ export function groundDistanceM(eyeAboveLevelM: number, altitudeDeg: number): nu
   return eyeAboveLevelM / Math.tan(-altitudeDeg / DEGREES);
 }
 
-/** The altitude (degrees, below the horizon) at which the eye, *eyeAboveLevelM* above level ground, sees the ground *startsAtM* away. */
-export function groundStartAltitudeDeg(eyeAboveLevelM: number, startsAtM: number): number {
-  return -Math.atan2(eyeAboveLevelM, startsAtM) * DEGREES;
+/**
+ * The steepest altitude (degrees) at which a test point *zTopM* high counts a feature that begins *startsAtM* away at level *levelM*: a
+ * sight line steeper than this comes down to the level nearer than that and meets land in front of the feature. Null when the point is
+ * not above the level.
+ */
+export function countedLimitDeg(zTopM: number, levelM: number, startsAtM: number): number | null {
+  if (zTopM <= levelM) return null;
+  return -Math.atan((zTopM - levelM) / startsAtM) * DEGREES;
 }
 
 interface HoldsSquares {
@@ -72,9 +78,26 @@ interface HoldsSquares {
   squares?: [number, number][];
 }
 
-/** *features* after *stroke*: its squares given to the feature *activeId* (one square, one feature), or taken from every feature. */
+const keyOf = ([column, row]: Square) => `${column},${row}`;
+
+/** *features* after *stroke*: its free squares given to the feature *activeId*, or its squares taken from that feature only. */
 export function strokeApplied<F extends HoldsSquares>(features: readonly F[], activeId: number, stroke: Stroke): F[] {
-  return stroke.clears ? withoutSquares(features, stroke.squares) : withSquares(features, activeId, stroke.squares);
+  return stroke.clears ? withoutSquares(features, activeId, stroke.squares) : withSquares(features, activeId, stroke.squares);
+}
+
+/** How many of *squares* a feature other than *activeId* holds, and the names of those features in the order of the list. */
+export function heldByOthers(features: readonly (HoldsSquares & { name: string })[], activeId: number, squares: readonly Square[]): { count: number; names: string[] } {
+  const wanted = new Set(squares.map(keyOf));
+  const names: string[] = [];
+  let count = 0;
+  for (const feature of features) {
+    if (feature.id === activeId) continue;
+    const held = (feature.squares ?? []).filter((square) => wanted.has(keyOf(square))).length;
+    if (held === 0) continue;
+    count += held;
+    names.push(feature.name);
+  }
+  return { count, names };
 }
 
 /** The squares of every feature, by id: what a step of undo restores. */
@@ -83,8 +106,6 @@ export type SquaresOfFeatures = ReadonlyMap<number, readonly Square[]>;
 export function squaresOfFeatures(features: readonly HoldsSquares[]): SquaresOfFeatures {
   return new Map(features.map((feature) => [feature.id, (feature.squares ?? []).map(([column, row]): Square => [column, row])]));
 }
-
-const keyOf = ([column, row]: Square) => `${column},${row}`;
 
 /**
  * *features* with the squares *squares* gives each (names, colours and grounds stay; a feature deleted since is not brought back). A

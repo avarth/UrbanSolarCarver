@@ -4,25 +4,28 @@
 // is shown as a draft while the button is down and saved once on release. Undo and redo (the buttons, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z
 // while the pointer or the focus is in the window and the focus is not in a text field) step through the strokes and the fills and
 // clears by numbers, restoring the squares of every feature; the steps last while the window is open and go when a refused save brings
-// the stored list back. "Look from a test surface" is the window's too: the point a click gave lasts while the window is open and the
-// geometry stays the same, and while it is set the tools that change squares are off. While a run is in progress (disabledReason) every
-// control that would save is off and says why: the service refuses a save then.
+// the stored list back. The tools change only the active feature: adding gives it the squares no feature holds, and the line under the
+// view says how many squares of other features a stroke or a Fill left as they were, until the pointer next moves over the wall.
+// With test surfaces and "begins at", the steepest altitude the highest test point counts for the active feature (countedLimitDeg) is
+// shown on the wall and counted in its panel. While a run is in progress (disabledReason) every control that would save is off and says
+// why: the service refuses a save then.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
 import { FloatingWindow } from "../common/FloatingWindow";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
-import type { Point3 } from "../viewer/local_origin";
 import type { Hemisphere } from "../viewer/sky_dome";
-import { withoutSquares, withSquares } from "../viewer/view_squares";
+import { withoutSquares, withSquares, type Square } from "../viewer/view_squares";
 import { ByNumbers } from "./ByNumbers";
 import { FeatureList } from "./FeatureList";
 import { FeaturePanel } from "./FeaturePanel";
 import { newFeature } from "./new_feature";
-import { history, restoreSquares, squaresChanged, squaresOfFeatures, strokeApplied, type SquaresOfFeatures, type Stroke, type Tool } from "./painting";
+import {
+  countedLimitDeg, heldByOthers, history, restoreSquares, squaresChanged, squaresOfFeatures, strokeApplied, type SquaresOfFeatures, type Stroke, type Tool,
+} from "./painting";
 import { PaintTools } from "./PaintTools";
 import type { ViewFeaturesHook } from "./use_view_features";
-import { ViewFeaturesViewport, type ViewportGeometry } from "./ViewFeaturesViewport";
+import { boundsOfGeometry, ViewFeaturesViewport, type ViewportGeometry } from "./ViewFeaturesViewport";
 import "./view_features.css";
 
 const STORAGE_KEY = "usc.viewFeaturesWindow";
@@ -66,13 +69,15 @@ interface ViewFeaturesWindowProps {
   levelsUsed?: Readonly<Record<string, number | null>>;
   /** The height of the scene's local origin in model coordinates: a level in metres is this much above the scene's zero. */
   originZ?: number;
+  /** The highest elevation of the project's test surfaces in the scene's coordinates; null without test surfaces. */
+  testSurfacesTopZ?: number | null;
   /** Why nothing can be saved now (a run is in progress); null when it can. */
   disabledReason?: string | null;
   onClose: () => void;
 }
 
-export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, defaultEyeHeightM, levelsUsed, originZ = 0, disabledReason = null,
-  onClose }: ViewFeaturesWindowProps) {
+export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, defaultEyeHeightM, levelsUsed, originZ = 0,
+  testSurfacesTopZ = null, disabledReason = null, onClose }: ViewFeaturesWindowProps) {
   const body = useRef<HTMLDivElement>(null);
   // Where the focus goes once a delete has taken its row: the feature that follows, or the button that adds one.
   const focusAfterDelete = useRef<number | "add" | null>(null);
@@ -88,30 +93,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
   const [chosenTool, setTool] = useState<Tool>("look");
   const frozen = disabledReason !== null;
   const paintingOff = !features.loaded || stored === null || frozen;
-  // The point looked from, with the geometry it was given on: another geometry forgets it
-  const [looked, setLooked] = useState<{ point: Point3; geometry: readonly unknown[] } | null>(null);
-  const [armedToLook, setArmedToLook] = useState(false);
-  const geometryNow = [geometry.maxVolume, geometry.testSurfaces, geometry.context, geometry.terrain];
-  const lookFrom = looked !== null && looked.geometry.every((piece, at) => piece === geometryNow[at]) ? looked.point : null;
-  const hasTestSurfaces = geometry.testSurfaces !== null;
-  const armed = armedToLook && hasTestSurfaces && lookFrom === null;
-  const tool = paintingOff || lookFrom !== null ? "look" : chosenTool;
-  const pressLookFrom = () => {
-    if (lookFrom !== null) return setLooked(null);
-    if (armed) return setArmedToLook(false);
-    setArmedToLook(true);
-    setTool("look");
-  };
-  const chooseTool = (next: Tool) => {
-    setTool(next);
-    if (next !== "look") setArmedToLook(false);
-  };
-  useEffect(() => {
-    if (!armed) return;
-    const giveUp = (event: KeyboardEvent) => { if (event.key === "Escape") setArmedToLook(false); };
-    document.addEventListener("keydown", giveUp);
-    return () => document.removeEventListener("keydown", giveUp);
-  }, [armed]);
+  const tool = paintingOff ? "look" : chosenTool;
   // The stroke in progress, drawn over the list as it is
   const [draft, setDraft] = useState<Stroke | null>(null);
   const shown = useMemo(() => (draft === null || stored === null ? list : strokeApplied(list, stored.id, draft)), [list, stored, draft]);
@@ -146,8 +128,15 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
     stepped();
     replace(restoreSquares(list, step.after));
   };
+  // What the last stroke or Fill left to other features, said under the view until the pointer next moves over the wall
+  const [leftNote, setLeftNote] = useState<string | null>(null);
+  const noteLeft = (squares: readonly Square[] | null) => {
+    const left = squares === null || stored === null ? null : heldByOthers(list, stored.id, squares);
+    setLeftNote(left === null || left.count === 0 ? null : messages.viewFeaturesLeftAsTheyAre(left.count, left.names));
+  };
   const finishStroke = (stroke: Stroke) => {
     setDraft(null);
+    noteLeft(stroke.clears ? null : stroke.squares);
     if (stored !== null) changeSquares(strokeApplied(list, stored.id, stroke));
   };
 
@@ -173,6 +162,11 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
 
   // The level of the active feature's ground: its own, else the one the last run used
   const levelM = stored === null ? null : stored.level_m ?? levelsUsed?.[stored.name] ?? null;
+  // The steepest altitude the highest test point counts for the active feature, its level else the base of the maximum volume
+  const baseZ = useMemo(() => boundsOfGeometry(geometry.maxVolume)?.[0][2] ?? null, [geometry.maxVolume]);
+  const levelZ = levelM === null ? baseZ : levelM - originZ;
+  const startsAtM = stored?.starts_at_m ?? null;
+  const limitDeg = startsAtM === null || testSurfacesTopZ === null || levelZ === null ? null : countedLimitDeg(testSurfacesTopZ, levelZ, startsAtM);
 
   const add = () => {
     const added = newFeature(list, features.nextId);
@@ -201,21 +195,27 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
             <FeaturePanel key={active.id} feature={active} otherNames={list.filter((feature) => feature.id !== active.id).map((feature) => feature.name)}
                           usedBy={criteria.filter((criterion) => (criterion.view_feature_ids ?? []).includes(active.id)).map((criterion) => criterion.name)}
                           onChange={(changed) => replace(list.map((feature) => (feature.id === changed.id ? fieldsOnto(feature, changed) : feature)))}
-                          onDelete={() => remove(active.id)} disabledReason={disabledReason} />
+                          onDelete={() => remove(active.id)} disabledReason={disabledReason} countedLimitDeg={limitDeg} />
           )}
         </div>
         <div className="view-features-main">
-          <PaintTools tool={tool} onTool={chooseTool} paintingOff={paintingOff} noFeature={features.loaded && stored === null} disabledReason={disabledReason}
-                      lookFrom={lookFrom !== null ? "set" : armed ? "armed" : "off"} hasTestSurfaces={hasTestSurfaces} onLookFrom={pressLookFrom}
+          <PaintTools tool={tool} onTool={setTool} paintingOff={paintingOff} noFeature={features.loaded && stored === null} disabledReason={disabledReason}
                       canUndo={!frozen && steps.canUndo()} canRedo={!frozen && steps.canRedo()} onUndo={undo} onRedo={redo} />
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
                                 eyeHeightM={features.eyeHeightM} defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
                                 eyeHeightDisabled={!features.loaded || frozen} tool={tool} draft={draft} onDraft={setDraft} onStroke={finishStroke}
-                                lookFrom={lookFrom} armed={armed} onLookFrom={(point) => { setLooked({ point, geometry: geometryNow }); setArmedToLook(false); }}
-                                groundLevelZ={levelM === null ? null : levelM - originZ} startsAtM={stored?.starts_at_m ?? null} />
+                                groundLevelZ={levelM === null ? null : levelM - originZ} countedLimitDeg={limitDeg} note={leftNote} onPointerOverWall={() => setLeftNote(null)} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded || frozen} disabledReason={disabledReason}
-                     onFill={(squares) => active !== null && changeSquares(withSquares(list, active.id, squares))}
-                     onClear={(squares) => changeSquares(withoutSquares(list, squares))} />
+                     onFill={(squares) => {
+                       if (stored === null) return;
+                       noteLeft(squares);
+                       changeSquares(withSquares(list, stored.id, squares));
+                     }}
+                     onClear={(squares) => {
+                       if (stored === null) return;
+                       noteLeft(null);
+                       changeSquares(withoutSquares(list, stored.id, squares));
+                     }} />
         </div>
       </div>
     </FloatingWindow>

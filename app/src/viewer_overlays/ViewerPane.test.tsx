@@ -654,6 +654,29 @@ test("the active feature given to the pane is drawn stronger", () => {
   expect(hillsNow).toBeGreaterThan(seaNow);
 });
 
+const MOUNTAIN = { id: 2, name: "Mountain", colour: "#81b29a", squares: [[5, 20]] as [number, number][] };
+
+test("the project's features the criterion does not keep in view are drawn too, at about a third of the strength, and say so at the pointer", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], unpicked: [MOUNTAIN], band: BAND }} />);
+  const meshes = (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
+  expect(meshes.map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
+  const [sea, mountain] = meshes.map((mesh) => (mesh.material as THREE.Material).opacity);
+  expect(mountain).toBeCloseTo(sea / 3, 6);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(11, 11)));
+  expect(scene.pointerText).toBe("Mountain: not kept in view by this criterion");
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
+test("the band is listed when only a feature the criterion does not keep in view has squares", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [{ ...SEA, squares: [] }], unpicked: [MOUNTAIN], band: BAND }} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+  expect((FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.map((child) => child.name)).toEqual(["view_feature_2"]);
+  rendered.rerender(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [{ ...SEA, squares: [] }], unpicked: [{ ...MOUNTAIN, squares: [] }], band: BAND }} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+});
+
 test("pointing at a painted square names its feature with its bearings and altitudes; an unpainted square and the end of the pointer show nothing", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   const scene = FakeViewerScene.latest!;
@@ -733,6 +756,16 @@ test("under Still seen the band draws the run's squares on the ramp with the leg
   click(shadingButtons()[0]);
   expect(legendText()).not.toContain("View still seen");
   expect(bandMeshes().map((mesh) => mesh.geometry.getAttribute("position").count / 6)).toEqual([1]);
+});
+
+test("under Still seen the band draws the run's squares only, not the features the criterion does not keep in view", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} viewBand={{ features: [SEA], unpicked: [MOUNTAIN], band: BAND, ...STILL_SEEN }} />);
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(11, 11)));
+  expect(scene.pointerText).toBeNull();
 });
 
 test("under Still seen pointing at a square says how much of it is still seen, or that no test point sees that direction", () => {

@@ -79,22 +79,23 @@ interface HoldsSquares {
   squares?: [number, number][];
 }
 
-/** *features* with *squares* given to the feature *id* and taken from the others: one square, one feature. */
+/** *features* with the squares of *squares* that no feature holds given to the feature *id*: features do not overlap, and a square another feature holds stays with it. */
 export function withSquares<F extends HoldsSquares>(features: readonly F[], id: number, squares: readonly Square[]): F[] {
-  const moved = new Set(squares.map(squareKey));
-  return features.map((feature) => {
-    const kept = (feature.squares ?? []).filter((square) => !moved.has(squareKey(square)));
-    if (feature.id !== id) return { ...feature, squares: kept };
-    const own = new Set(kept.map(squareKey));
-    const added = [...new Map(squares.map((square) => [squareKey(square), square])).values()].filter((square) => !own.has(squareKey(square)));
-    return { ...feature, squares: [...kept, ...added].sort(bySquare).map(([column, row]): [number, number] => [column, row]) };
-  });
+  const held = new Set(features.flatMap((feature) => (feature.squares ?? []).map(squareKey)));
+  const free = [...new Map(squares.map((square) => [squareKey(square), square])).values()].filter((square) => !held.has(squareKey(square)));
+  return features.map((feature) => (feature.id !== id ? feature
+    : { ...feature, squares: [...(feature.squares ?? []), ...free].sort(bySquare).map(([column, row]): [number, number] => [column, row]) }));
 }
 
-/** *features* without *squares*, whichever feature holds them. */
-export function withoutSquares<F extends HoldsSquares>(features: readonly F[], squares: readonly Square[]): F[] {
+/** *features* with *squares* taken from the feature *id* only: a square of another feature is not touched. */
+export function withoutSquares<F extends HoldsSquares>(features: readonly F[], id: number, squares: readonly Square[]): F[] {
   const cleared = new Set(squares.map(squareKey));
-  return features.map((feature) => ({ ...feature, squares: (feature.squares ?? []).filter((square) => !cleared.has(squareKey(square))) }));
+  return features.map((feature) => (feature.id !== id ? feature : { ...feature, squares: (feature.squares ?? []).filter((square) => !cleared.has(squareKey(square))) }));
+}
+
+/** The altitude of the middle of a square (degrees). */
+export function middleAltitudeDeg([, row]: Square): number {
+  return GRID.bottomDeg + (row + 0.5) * GRID.squareDeg;
 }
 
 /** A feature of a Views run as the service sends it: its squares and the share of each still seen (null: no test point sees it). */

@@ -1,5 +1,6 @@
-// The panel of the active view feature: its name, colour and ground rule (saved when a field is left), how many squares it has and
-// where, the criteria that keep it in view, and Delete. A feature that criteria pick or that has squares is deleted only after a
+// The panel of the active view feature: its name, colour and ground rule (saved when a field is left; the two fields of the ground show
+// only for a feature with a square below the horizon or a value, with how many squares no test point counts), how many squares it has
+// and where, the criteria that keep it in view, and Delete. A feature that criteria pick or that has squares is deleted only after a
 // confirmation that names those criteria and the squares lost; one without either goes at once. Each field's accessible name holds
 // the feature's name, so a screen reader says which feature a field belongs to. While a run is in progress the fields and Delete are off.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -8,7 +9,7 @@ import { DialogButtons, DialogFrame } from "../common/dialogs";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { useLatest } from "../hooks/use_latest";
 import { listedWithAnd, messages } from "../messages";
-import { extentOf, type Square } from "../viewer/view_squares";
+import { extentOf, middleAltitudeDeg, type Square } from "../viewer/view_squares";
 import "./view_features.css";
 
 /** What a field of metres holds once left: the number, null for an empty field, or the reason it is refused. */
@@ -78,12 +79,16 @@ interface FeaturePanelProps {
   onDelete: () => void;
   /** Why the feature cannot be changed now (a run is in progress): the fields and Delete are off and give it as their title. */
   disabledReason?: string | null;
+  /** The steepest altitude (degrees) the highest test point counts for this feature (painting.ts, countedLimitDeg); null: no limit known. */
+  countedLimitDeg?: number | null;
 }
 
-export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, disabledReason = null }: FeaturePanelProps) {
+export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, disabledReason = null, countedLimitDeg = null }: FeaturePanelProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const squares = (feature.squares ?? []) as Square[];
   const extent = extentOf(squares);
+  const groundShown = squares.some((square) => middleAltitudeDeg(square) < 0) || feature.starts_at_m != null || feature.level_m != null;
+  const uncounted = countedLimitDeg === null ? 0 : squares.filter((square) => middleAltitudeDeg(square) < countedLimitDeg).length;
   const commitName = (text: string) => {
     const name = text.trim();
     if (name === "") return messages.viewFeatureNameEmpty;
@@ -107,10 +112,21 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, 
           <ColourField name={feature.name} value={feature.colour} onCommit={(colour) => onChange({ ...feature, colour })} disabledReason={disabledReason} />
         </label>
       </div>
-      <CommittedField label={messages.viewFeatureStartsAt} name={feature.name} value={textOf(feature.starts_at_m)} help={messages.viewFeatureStartsAtHelp}
-                      commit={commitMetres("starts_at_m")} disabledReason={disabledReason} />
-      <CommittedField label={messages.viewFeatureLevel} name={feature.name} value={textOf(feature.level_m)} help={messages.viewFeatureLevelHelp}
-                      commit={commitMetres("level_m")} disabledReason={disabledReason} />
+      {groundShown && (
+        <>
+          <h3 className="feature-ground-heading">{messages.viewFeatureGroundHeading}</h3>
+          <p className="feature-ground-note">{messages.viewFeatureGroundNote}</p>
+          <CommittedField label={messages.viewFeatureStartsAt} name={feature.name} value={textOf(feature.starts_at_m)} help={messages.viewFeatureStartsAtHelp}
+                          commit={commitMetres("starts_at_m")} disabledReason={disabledReason} />
+          <CommittedField label={messages.viewFeatureLevel} name={feature.name} value={textOf(feature.level_m)} help={messages.viewFeatureLevelHelp}
+                          commit={commitMetres("level_m")} disabledReason={disabledReason} />
+          {countedLimitDeg !== null && squares.length > 0 && (
+            <p className="feature-counted">
+              {uncounted === 0 ? messages.viewFeatureAllCounted : messages.viewFeatureCounted(countedLimitDeg.toFixed(1), uncounted, squares.length)}
+            </p>
+          )}
+        </>
+      )}
       <p className="feature-extent">
         {extent === null ? messages.viewFeatureNoSquares
           : messages.viewFeatureExtent(squares.length, extent.bearing[0], extent.bearing[1], extent.altitude[0], extent.altitude[1])}

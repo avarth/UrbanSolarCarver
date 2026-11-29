@@ -38,27 +38,17 @@ interface PaintToolsProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  /** Looking from a test surface: off, waiting for the click that sets the point, or set (the tools that change squares are then off). */
-  lookFrom: "off" | "armed" | "set";
-  /** The project has test surfaces to look from. */
-  hasTestSurfaces: boolean;
-  onLookFrom: () => void;
 }
 
-export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReason = null, canUndo, canRedo, onUndo, onRedo, lookFrom, hasTestSurfaces, onLookFrom }: PaintToolsProps) {
-  const looking = lookFrom === "set";
+export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReason = null, canUndo, canRedo, onUndo, onRedo }: PaintToolsProps) {
   return (
     <div className="paint-tools">
       <div className="segmented-switch" role="group" aria-label={text.label}>
         {TOOLS.map((entry) => (
-          <button key={entry.tool} type="button" aria-pressed={tool === entry.tool} disabled={entry.tool !== "look" && (paintingOff || looking)}
-                  title={entry.tool === "look" ? entry.help : disabledReason ?? (looking ? text.paintingOffWhileLooking : entry.help)} onClick={() => onTool(entry.tool)}>{entry.label}</button>
+          <button key={entry.tool} type="button" aria-pressed={tool === entry.tool} disabled={entry.tool !== "look" && paintingOff}
+                  title={entry.tool === "look" ? entry.help : disabledReason ?? entry.help} onClick={() => onTool(entry.tool)}>{entry.label}</button>
         ))}
       </div>
-      <button type="button" className="secondary-button" aria-pressed={looking ? undefined : lookFrom === "armed"} disabled={!hasTestSurfaces && !looking}
-              title={looking ? text.lookFromBackHelp : hasTestSurfaces ? text.lookFromHelp : text.lookFromNoSurfaces} onClick={onLookFrom}>
-        {looking ? text.lookFromBack : text.lookFrom}
-      </button>
       <div className="paint-tools-history">
         <button type="button" className="secondary-button" disabled={!canUndo} title={text.undoHelp} onClick={onUndo}>{text.undo}</button>
         <button type="button" className="secondary-button" disabled={!canRedo} title={text.redoHelp} onClick={onRedo}>{text.redo}</button>

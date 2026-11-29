@@ -730,14 +730,14 @@ export const messages = {
     experimentalMode: "This mode is experimental and may change.",
     viewKeptDisagrees: "The cutoff and the view kept disagree; the cutoff is used.",
     viewPointsBlocked: (blocked: string, total: string) =>
-      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or by the land before a feature starts. Check the test surfaces there and each feature’s “starts at” and level in the window View features.`,
+      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or by the land before a feature starts. Check the test surfaces there and each feature’s “begins at” and level in the window View features.`,
     viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
-      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the land before a feature starts. Check the test surfaces there and each feature’s “starts at” and level in the window View features.`,
+      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the land before a feature starts. Check the test surfaces there and each feature’s “begins at” and level in the window View features.`,
     viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
       `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
     viewBelowHorizonWithoutGround: (regionName: string) =>
-      `Feature ${regionName} reaches below the horizon, and the run has no terrain and the feature has no \u201cstarts at\u201d distance. Add terrain, or give the feature a \u201cstarts at\u201d distance in the window View features.`,
+      `Feature ${regionName} reaches below the horizon, and the run has no terrain and the feature has no \u201cbegins at\u201d distance. Add terrain, or give the feature a \u201cbegins at\u201d distance in the window View features.`,
     viewCellsCoarsened: "The features are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller features.",
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
@@ -1374,6 +1374,8 @@ export const messages = {
   viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
   viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
+  // A square of a feature of the project that the shown criterion does not tick, drawn fainter
+  viewBandNotKeptLabel: (name: string) => `${name}: not kept in view by this criterion`,
   // After carving the band can show, per square of the run, how much of it the test points still see (the switch on its row of the
   // layers menu, the legend, the text at the pointer)
   viewBandShadingLabel: "The band shows",
@@ -1390,11 +1392,17 @@ export const messages = {
   noViewFeatures: "No features yet",
   viewFeatureName: "Name",
   viewFeatureColour: "Colour",
-  viewFeatureStartsAt: "Starts at (m)",
-  viewFeatureLevel: "Level (m)",
-  viewFeatureStartsAtHelp: "How far from the model the ground starts, in metres: nearer sight lines are not counted for this feature.\nConfig name: starts_at_m, default none",
-  viewFeatureLevelHelp: "The height of the ground of this feature, in metres, kept while Starts at is empty. Empty: the lowest ground of the model, " +
-    "the lowest elevation of the terrain, or the base of the maximum volume without a terrain.\nConfig name: level_m, default none",
+  // The two fields of a feature's ground, shown only for a feature below the horizon or with a value, and what they leave uncounted
+  viewFeatureGroundHeading: "Below the horizon",
+  viewFeatureGroundNote: "A sea or a plain seen from above begins some way off. A sight line that comes down to its level nearer than that meets land in front of it and is not counted.",
+  viewFeatureStartsAt: "Begins at (m away)",
+  viewFeatureLevel: "At level (m)",
+  viewFeatureStartsAtHelp: "How far from the model this feature begins, in metres: a sight line that comes down to its level nearer than that is not counted.\nConfig name: starts_at_m, default none",
+  viewFeatureLevelHelp: "The height of this feature in the model, in metres, such as the water level; empty means the lowest ground of the model (the base of " +
+    "the maximum volume without a terrain).\nConfig name: level_m, default none",
+  viewFeatureCounted: (limitText: string, uncounted: number, squares: number) =>
+    `No test point counts squares below ${limitText} degrees: ${uncounted} of ${squares} ${squares === 1 ? "square" : "squares"}.`,
+  viewFeatureAllCounted: "Every square can be counted from the highest test point.",
   viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,
   viewFeatureNameTaken: "Another feature has this name",
   viewFeatureNameEmpty: "A feature needs a name",
@@ -1404,7 +1412,7 @@ export const messages = {
   viewFeatureExtent: (squares: number, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${squares} ${squares === 1 ? "square" : "squares"}, bearings ${bearingFrom}° to ${bearingTo}°, altitudes ${altitudeFrom}° to ${altitudeTo}°`,
   viewFeatureUsedBy: "Used by",
-  viewFeatureUsedByNone: "No criterion",
+  viewFeatureUsedByNone: "No criterion yet. Tick it in a Views criterion to keep it in view.",
   deleteViewFeature: "Delete feature",
   deleteViewFeatureTitle: "Delete this feature?",
   deleteViewFeatureExplanation: (name: string, criteria: string | null, squares: number) => {
@@ -1423,19 +1431,17 @@ export const messages = {
   byNumbersField: (field: string, featureName: string) => `${field} for ${featureName}`,
   byNumbersFill: "Fill",
   byNumbersClear: "Clear",
-  byNumbersFillTitle: "Give the squares of this rectangle to the active feature",
-  byNumbersClearTitle: "Take the squares of this rectangle from whichever feature has them",
+  byNumbersFillTitle: "Give the free squares of this rectangle to the selected feature",
+  byNumbersClearTitle: "Take the squares of this rectangle from the selected feature",
   viewFeaturesNotLoaded: "The view features could not be loaded.",
   viewFeaturesTryAgain: "Try again",
   // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
   viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
   viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
-  viewFeaturesLookFromNote: "The grey picture is what this point sees.",
-  viewFeaturesLookFromArmedNote: "Click a test surface to look from it.",
-  viewFeaturesPointInBuilding: "This point is inside a building, so the grey picture shows its inside. Go back to the middle of the site, then look from another test surface.",
   viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
   viewFeaturesNeedWebGl: "The 3D view cannot start because this browser cannot use WebGL here. The list and By numbers still work.",
-  viewFeaturesEyeHeight: "Eye height (m)",
+  viewFeaturesEyeHeight: "Height the band is drawn for (m)",
+  viewFeaturesEyeHeightNote: "Only for this drawing: it sets where the horizon sits on the band and what the grey picture shows. The analysis uses every test point at its own height.",
   viewFeaturesEyeHeightHelp: "How high above the base of the maximum volume the band and its grey picture are seen from, in metres, from 0 to the top of " +
     "the maximum volume. It changes no analysis. By default the middle height of the test surfaces, or just above the building when the middle of " +
     "the site is inside one. Empty: the default.\nSaved in the project as view_eye_height_m",
@@ -1446,31 +1452,30 @@ export const messages = {
   viewFeaturesMeetsGround: (distance: string) => `A sight line here meets the ground ${distance} away.`,
   viewFeaturesPointMissed: "Click the context or the terrain: Point paints the square in which the middle of the site sees the place clicked.",
   viewFeaturesPointOutsideBand: "That place is seen above or below the band, so it paints no square.",
+  // After a stroke or a Fill that passed over squares of other features (*names*: those features)
+  viewFeaturesLeftAsTheyAre: (squares: number, names: readonly string[]) => {
+    const counted = squares === 1 ? "1 square belongs" : `${squares} squares belong`;
+    const owner = names.length === 1 ? names[0] : "other features";
+    return `${counted} to ${owner} and ${squares === 1 ? "was left as it is" : "were left as they are"}.`;
+  },
   // The tools of the window (view_features/PaintTools.tsx)
   paintTools: {
     label: "Tools",
     look: "Look around",
     lookHelp: "Turn the view with the left button, move it with the right, zoom with the wheel",
     paint: "Paint",
-    paintHelp: "Click or drag on the band to give the squares to the active feature. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    paintHelp: "Click or drag on the band to give the free squares to the selected feature; a square another feature has stays with it. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
     erase: "Erase",
-    eraseHelp: "Click or drag on the band to take the squares from whichever feature has them. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    eraseHelp: "Click or drag on the band to take the squares from the selected feature. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
     box: "Box",
-    boxHelp: "Drag on the band to give the rectangle of squares between the two ends to the active feature. Hold Alt as you let go to clear those squares from every feature instead.",
+    boxHelp: "Drag on the band to give the free squares of the rectangle between the two ends to the selected feature. Hold Alt as you let go to clear those squares from the selected feature instead.",
     point: "Point",
-    pointHelp: "Click the context or the terrain to give the active feature the square in which the middle of the site sees that place.",
+    pointHelp: "Click the context or the terrain to give the selected feature the square in which the middle of the site sees that place, if no other feature has it.",
     undo: "Undo",
     undoHelp: "Undo the last stroke, Fill or Clear (Ctrl+Z)",
     redo: "Redo",
     redoHelp: "Redo what was undone (Ctrl+Y)",
     needFeature: "Add a feature to paint",
-    lookFrom: "Look from a test surface",
-    lookFromHelp: "Then click a test surface: the grey picture is drawn from a point 1 m in front of the place clicked, to check that a feature stays " +
-      "inside its squares when seen from another place. Nothing is saved and no analysis changes; the band and its squares stay where they are. Escape gives it up.",
-    lookFromNoSurfaces: "The project has no test surfaces.",
-    lookFromBack: "Back to the middle of the site",
-    lookFromBackHelp: "Draw the grey picture from the middle of the site again",
-    paintingOffWhileLooking: "Go back to the middle of the site to paint.",
   },
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
   viewFeaturePicks: {

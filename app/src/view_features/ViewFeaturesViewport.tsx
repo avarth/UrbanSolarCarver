@@ -4,12 +4,11 @@
 // also shows, lightly, its grid, its horizon line and a grey picture of what the eye in the middle of the maximum volume sees
 // (viewer/skyline.ts), drawn again only when the eye or the geometry changes, and not shown while the eye is inside a building. The compass
 // ring on the ground, a compass as in the main view in a corner, and the eye height (saved with the features when its field is
-// left; while none is saved, the workspace's default). The chosen tool is worked here (PaintTools.tsx): the square under the pointer is
-// marked with its sight line, and the line under the view names it. An active feature with "starts at" has a dashed line where its ground
-// starts. "Look from a test surface": while armed, a click on a test surface gives the point (1 m out along its normal) the grey picture,
-// the building check and the "meets the ground" text use in place of the eye, and a dot marks it; the band, its squares and the camera
-// stay as they are, and the point is the window's to keep or forget. Without a maximum volume, or without WebGL, a plain line. The camera
-// frames the band when the view opens and when the band's place or size changes.
+// left; while none is saved, the workspace's default), with a line under it that says it is only for this drawing. The chosen tool is
+// worked here (PaintTools.tsx): the square under the pointer is marked with its sight line, and the line under the view names it, or says
+// what the last stroke left to other features until the pointer next moves over the wall. With a counted limit (the steepest altitude the
+// highest test point counts for the active feature) the squares below it are drawn fainter, with a dashed line at it. Without a maximum
+// volume, or without WebGL, a plain line. The camera frames the band when the view opens and when the band's place or size changes.
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { formatNumber } from "../format_numbers";
@@ -17,7 +16,7 @@ import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { useKeyedValue } from "../hooks/use_keyed_value";
 import { messages } from "../messages";
 import { useAppTheme } from "../theme/app_theme";
-import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewLookFromLayer, viewPointerLayer, viewStrokeLayer, type BandFeature } from "../viewer/layers";
+import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, type BandFeature } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Bounds3, Point3 } from "../viewer/local_origin";
 import { ViewerScene } from "../viewer/scene";
@@ -29,7 +28,7 @@ import { GRID, squareRanges, type Square } from "../viewer/view_squares";
 import { Compass } from "../viewer_overlays/Compass";
 import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
 import { browserHasWebGl } from "../viewer_overlays/ViewerPane";
-import { groundDistanceM, groundStartAltitudeDeg, type Stroke, type Tool } from "./painting";
+import { groundDistanceM, type Stroke, type Tool } from "./painting";
 import { usePainting } from "./PaintTools";
 import "./view_features.css";
 
@@ -67,24 +66,18 @@ interface ViewFeaturesViewportProps {
   onStroke?: (stroke: Stroke) => void;
   /** The height of the active feature's ground in the scene's coordinates; null: the base of the maximum volume. */
   groundLevelZ?: number | null;
-  /** The active feature's "starts at" (m); null: none. */
-  startsAtM?: number | null;
-  /** The point the grey picture, the sight lines and the ground distances are seen from in place of the eye; null: the eye. */
-  lookFrom?: Point3 | null;
-  /** The next click on a test surface gives the point. */
-  armed?: boolean;
-  /** The point a click on a test surface gave. */
-  onLookFrom?: (point: Point3) => void;
+  /** The steepest altitude (degrees) the highest test point counts for the active feature; null: none known. */
+  countedLimitDeg?: number | null;
+  /** What the last stroke or Fill left to other features, said under the view in place of the square under the pointer; null: nothing. */
+  note?: string | null;
+  /** The pointer moved over another square of the wall: the note has been read. */
+  onPointerOverWall?: () => void;
 }
-
-/** How far in front of a test surface the point looked from stands (m). */
-const LOOK_FROM_OFFSET_M = 1;
-const MARKER_SHARE = 0.012;            // of the band's radius
 
 const ALL_TEST_SURFACES = "all";
 const BAND_FIRST = 10;
 
-function boundsOfGeometry(geometry: THREE.BufferGeometry | null): Bounds3 | null {
+export function boundsOfGeometry(geometry: THREE.BufferGeometry | null): Bounds3 | null {
   if (geometry === null) return null;
   geometry.computeBoundingBox();
   const box = geometry.boundingBox!;
@@ -98,11 +91,9 @@ export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
 }
 
 const NO_STROKES = () => {};
-const NO_POINT = () => {};
 
 function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, defaultEyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds, tool = "look", draft = null, onDraft = NO_STROKES,
-                    onStroke = NO_STROKES, groundLevelZ = null, startsAtM = null, lookFrom = null, armed = false,
-                    onLookFrom = NO_POINT }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
+                    onStroke = NO_STROKES, groundLevelZ = null, countedLimitDeg = null, note = null, onPointerOverWall = NO_STROKES }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
   const container = useRef<HTMLDivElement>(null);
   const [hasWebGl] = useState(browserHasWebGl);
   const [scene, setScene] = useState<ViewerScene | null>(null);
@@ -154,35 +145,30 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   // Once the layers above are in the scene (effects run in order): the skyline of the eye, made again for a new eye or new geometry only.
   // The scene owns it, frees the one before, and frees the last when it is disposed. Then the band that reads it, made again when a square
   // changes too, so a skyline replaced is replaced in the band in the same commit, before a frame is drawn.
-  // Looking from a point: the band stays round the eye, and the band already in the scene takes the new picture in place.
-  const viewpointPoint = lookFrom ?? eye;
-  const viewpoint = useKeyedValue(viewpointPoint, viewpointPoint.join(","));
-  // The grey picture the band shows: the skyline, or none while the eye (or the point) is inside a building, where it is one grey patch
-  // of the building's inside (the line under the view says so then).
+  // The grey picture the band shows: the skyline, or none while the eye is inside a building, where it is one grey patch of the
+  // building's inside (the line under the view says so then).
   const picture = useRef<THREE.CubeTexture | null>(null);
   const shownBand = useRef<THREE.Object3D | null>(null);
-  const enclosed = useMemo(() => eyeIsEnclosed(contextObject, viewpoint), [contextObject, viewpoint]);
+  const enclosed = useMemo(() => eyeIsEnclosed(contextObject, eye), [contextObject, eye]);
   useEffect(() => {
     if (scene === null) return;
-    const skyline = scene.renderSkyline(viewpoint);
+    const skyline = scene.renderSkyline(eye);
     picture.current = enclosed ? null : skyline;
     if (shownBand.current !== null) layerHooks(shownBand.current).setSkyline?.(picture.current);
-  }, [scene, viewpoint, enclosed, maxVolumeObject, contextObject, terrainObject]);
-  // The eye's height above the active feature's ground: where the feature's ground starts on the band (the band is the eye's, not the point's)
-  const eyeAboveLevel = eye[2] - (groundLevelZ ?? bounds[0][2]);
-  const groundStartDeg = startsAtM === null || eyeAboveLevel <= 0 ? undefined : groundStartAltitudeDeg(eyeAboveLevel, startsAtM);
+  }, [scene, eye, enclosed, maxVolumeObject, contextObject, terrainObject]);
+  const limitDeg = countedLimitDeg ?? undefined;
   // The pointer's last ray: a band made again (another eye, another square) works out from it where the pointer points on that band
   const lastRay = useRef<PointerRay | null>(null);
   useEffect(() => {
     if (scene === null) return;
-    const bandObject = band && viewBandLayer(features, band, north, { spotlight: true, activeId: activeId ?? undefined, skyline: picture.current, groundStartDeg });
+    const bandObject = band && viewBandLayer(features, band, north, { spotlight: true, activeId: activeId ?? undefined, skyline: picture.current, countedLimitDeg: limitDeg });
     // The band is the farthest thing in the view: it is drawn before the faint surroundings, which then show over it and do not hide it
     // (they are drawn see-through but still write depth, and three.js cannot sort them by distance: every layer stands at the origin).
     bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
     if (bandObject !== null && band !== null) pointBand(scene, bandObject, band, lastRay.current);
     shownBand.current = bandObject;
     scene.setLayer("view_features", bandObject);
-  }, [scene, band, features, north, activeId, groundStartDeg, maxVolumeObject, contextObject, terrainObject]);
+  }, [scene, band, features, north, activeId, limitDeg, maxVolumeObject, contextObject, terrainObject]);
   // The grid and the grey picture follow the pointer by uniforms only: the band is not made again. The scene tells the ray as the
   // pointer moves and as the camera moves under it, and draws a frame after; leaving the view draws none, so that one asks for it.
   const pointAt = useEffectEvent((ray: PointerRay | null) => {
@@ -200,7 +186,7 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   useEffect(() => {
     if (framedBand !== null) scene?.frameBand(framedBand);
   }, [scene, framedBand]);
-  // The stroke over the band: the squares it gives the active feature, or those it takes from the features that hold them
+  // The stroke over the band: what it will really do, the free squares it gives the active feature or the active feature's squares it takes
   useEffect(() => {
     if (scene === null) return;
     const active = features.find((feature) => feature.id === activeId);
@@ -208,31 +194,20 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
     if (draft !== null && band !== null && active !== undefined) {
       const held = new Map(features.flatMap((feature) => feature.squares.map(([column, row]) => [`${column},${row}`, feature.id] as const)));
       const holder = ([column, row]: Square) => held.get(`${column},${row}`);
-      strokeObject = viewStrokeLayer(band, north, draft.clears ? { added: [], colour: active.colour, taken: draft.squares.filter((square) => holder(square) !== undefined) }
-        : { added: draft.squares.filter((square) => holder(square) !== active.id), colour: active.colour, taken: [] });
+      strokeObject = viewStrokeLayer(band, north, draft.clears ? { added: [], colour: active.colour, taken: draft.squares.filter((square) => holder(square) === active.id) }
+        : { added: draft.squares.filter((square) => holder(square) === undefined), colour: active.colour, taken: [] });
       strokeObject.traverse((object) => { object.renderOrder -= BAND_FIRST - 1; });      // over the band, under the faint surroundings
     }
     scene.setLayer("view_stroke", strokeObject);
   }, [scene, draft, band, north, features, activeId]);
-  const { hovered, problem } = usePainting(scene, { tool, band, north, eye: viewpoint, onDraft, onStroke });
+  const { hovered, problem } = usePainting(scene, { tool, band, north, eye, onDraft, onStroke });
+  const pointerOverWall = useEffectEvent(() => onPointerOverWall());
+  useEffect(() => {
+    if (hovered !== null) pointerOverWall();
+  }, [hovered]);
   useEffect(() => {
     scene?.setLayer("view_pointer", hovered === null || band === null ? null : viewPointerLayer(band, north, hovered));
   }, [scene, hovered, band, north]);
-  // The click that gives the point: the place clicked moved out along the surface's normal, turned to the side the click came from
-  const giveLookFrom = useEffectEvent((point: Point3) => onLookFrom(point));
-  useEffect(() => {
-    if (scene === null || !armed) return;
-    return scene.onLayerClick("test_surfaces", (hit) => {
-      if (hit.face == null) return;
-      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-      const camera = new THREE.Vector3(...scene.cameraPosition());
-      if (normal.dot(camera.sub(hit.point)) < 0) normal.negate();
-      giveLookFrom(hit.point.clone().addScaledVector(normal, LOOK_FROM_OFFSET_M).toArray());
-    });
-  }, [scene, armed]);
-  useEffect(() => {
-    scene?.setLayer("view_look_from", lookFrom === null || band === null ? null : viewLookFromLayer(lookFrom, band.radius * MARKER_SHARE));
-  }, [scene, lookFrom, band]);
 
   if (!hasWebGl || sceneFailed) return <p className="view-features-view-line" role="status">{messages.viewFeaturesNeedWebGl}</p>;
   return (
@@ -242,13 +217,13 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
         <Compass yawDegrees={yawDegrees} northDegrees={north} theme={theme} onViewTop={() => scene?.viewTop()} />
       </div>
       <EyeHeightField top={bounds[1][2] - bounds[0][2]} eyeHeightM={eyeHeightM} defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={onEyeHeight}
-                      disabled={eyeHeightDisabled || lookFrom !== null} />
+                      disabled={eyeHeightDisabled} />
       {problem !== null ? <p className="view-features-view-warning" role="status">{problem}</p>
-        : hovered !== null ? <p className="view-features-view-pointer">{pointerLine(hovered, features, viewpoint[2] - (groundLevelZ ?? bounds[0][2]))}</p>
+        : note !== null ? <p className="view-features-view-pointer" role="status">{note}</p>
+        : hovered !== null ? <p className="view-features-view-pointer">{pointerLine(hovered, features, eye[2] - (groundLevelZ ?? bounds[0][2]))}</p>
         : (
           <p className={enclosed ? "view-features-view-warning" : "view-features-view-note"} role={enclosed ? "status" : undefined}>
-            {enclosed ? (lookFrom === null ? messages.viewFeaturesEyeInBuilding : messages.viewFeaturesPointInBuilding)
-              : armed ? messages.viewFeaturesLookFromArmedNote : lookFrom === null ? messages.viewFeaturesSkylineNote : messages.viewFeaturesLookFromNote}
+            {enclosed ? messages.viewFeaturesEyeInBuilding : messages.viewFeaturesSkylineNote}
           </p>
         )}
     </div>
@@ -316,6 +291,7 @@ function EyeHeightField({ top, eyeHeightM, defaultEyeHeightM, onEyeHeight, disab
                onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       </label>
       {problem !== null && <p id={problemId} className="setting-error" role="alert">{problem}</p>}
+      <p className="view-features-eye-note">{messages.viewFeaturesEyeHeightNote}</p>
     </div>
   );
 }

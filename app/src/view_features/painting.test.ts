@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  boxSquares, groundDistanceM, groundStartAltitudeDeg, history, restoreSquares, squaresBetween, squaresChanged, squaresOfFeatures, squareSeenFrom, strokeApplied,
+  boxSquares, countedLimitDeg, groundDistanceM, heldByOthers, history, restoreSquares, squaresBetween, squaresChanged, squaresOfFeatures, squareSeenFrom, strokeApplied,
 } from "./painting";
 
 const byKey = (squares: readonly (readonly [number, number])[]) => squares.map(([column, row]) => `${column},${row}`).sort();
@@ -33,13 +33,18 @@ test("the square in which the eye sees a place", () => {
   expect(squareSeenFrom([0, 0, 10], [0, 0, 10], 0)).toBeNull();                     // the eye itself
 });
 
-test("where a sight line meets the ground, and the altitude at which a feature's ground starts", () => {
+test("where a sight line meets the ground", () => {
   expect(groundDistanceM(20, -3)).toBeCloseTo(381.6, 1);
   expect(groundDistanceM(20, 0)).toBeNull();
   expect(groundDistanceM(20, 4)).toBeNull();
   expect(groundDistanceM(0, -3)).toBeNull();
   expect(groundDistanceM(-5, -3)).toBeNull();
-  expect(groundStartAltitudeDeg(20, 380)).toBeCloseTo(-3.01, 2);
+});
+
+test("the steepest altitude the highest test point counts for a feature that begins some way off at some level", () => {
+  expect(countedLimitDeg(25, 0.5, 800)).toBeCloseTo(-1.754, 3);
+  expect(countedLimitDeg(0, 0.5, 800)).toBeNull();
+  expect(countedLimitDeg(0.5, 0.5, 800)).toBeNull();
 });
 
 test("history undoes and redoes in order and drops redo after a new push", () => {
@@ -72,9 +77,21 @@ test("history keeps the last steps up to its limit", () => {
 const sea = { id: 1, name: "Sea", squares: [[0, 15], [1, 15]] as [number, number][] };
 const hills = { id: 2, name: "Hills", squares: [[10, 16]] as [number, number][] };
 
-test("a stroke gives its squares to the active feature, or takes them from every feature", () => {
-  expect(strokeApplied([sea, hills], 2, { squares: [[1, 15]], clears: false })).toEqual([{ ...sea, squares: [[0, 15]] }, { ...hills, squares: [[1, 15], [10, 16]] }]);
-  expect(strokeApplied([sea, hills], 2, { squares: [[1, 15], [10, 16]], clears: true })).toEqual([{ ...sea, squares: [[0, 15]] }, { ...hills, squares: [] }]);
+test("a stroke gives the selected feature only the free squares, and takes squares from the selected feature only", () => {
+  expect(strokeApplied([sea, hills], 2, { squares: [[1, 15], [2, 15]], clears: false })).toEqual([sea, { ...hills, squares: [[2, 15], [10, 16]] }]);
+  expect(strokeApplied([sea, hills], 2, { squares: [[1, 15], [10, 16]], clears: true })).toEqual([sea, { ...hills, squares: [] }]);
+});
+
+test("a stroke over only other features' squares changes nothing", () => {
+  expect(squaresChanged([sea, hills], strokeApplied([sea, hills], 2, { squares: [[0, 15], [1, 15]], clears: false }))).toBe(false);
+  expect(squaresChanged([sea, hills], strokeApplied([sea, hills], 2, { squares: [[0, 15], [1, 15]], clears: true }))).toBe(false);
+});
+
+test("the squares a stroke leaves to other features: how many, and the names of those features", () => {
+  const lake = { id: 3, name: "Lake", squares: [[20, 10]] as [number, number][] };
+  expect(heldByOthers([sea, hills, lake], 2, [[0, 15], [1, 15], [1, 15], [5, 15], [10, 16]])).toEqual({ count: 2, names: ["Sea"] });
+  expect(heldByOthers([sea, hills, lake], 2, [[20, 10], [0, 15]])).toEqual({ count: 2, names: ["Sea", "Lake"] });
+  expect(heldByOthers([sea, hills, lake], 2, [[5, 15], [10, 16]])).toEqual({ count: 0, names: [] });
 });
 
 test("the squares of every feature are restored as they were, names kept and deleted features left out", () => {

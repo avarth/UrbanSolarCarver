@@ -5,7 +5,7 @@ import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
   storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
-  skippedSurfacesLayer, viewBandLayer, viewLookFromLayer, viewPointerLayer, viewStrokeLayer, type BandFeature,
+  skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, type BandFeature,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
@@ -754,20 +754,21 @@ test("the skyline's grey and outline follow the theme, and replacing the band le
   expect(disposed).not.toHaveBeenCalled();
 });
 
-test("the band's skyline can be replaced in place, and the dot of a point looked from stands at it, over everything, in the theme's ink", () => {
+test("the band's skyline can be replaced in place, and there is no layer of a point looked from", () => {
   setBandColourTokens();
   const [first, second] = [new THREE.CubeTexture(), new THREE.CubeTexture()];
   const band = viewBandLayer([], BAND, 0, { spotlight: true, skyline: first });
   layerHooks(band).setSkyline!(second);
   expect((skylineScreenOf(band)!.material as THREE.ShaderMaterial).uniforms.skyline.value).toBe(second);
+  expect(LAYER_NAMES).not.toContain("view_look_from");
+});
 
-  const dot = viewLookFromLayer([3, 4, 5], 1.5);
-  const marker = dot.getObjectByName("look_from_point") as THREE.Mesh;
-  expect(marker.position.toArray()).toEqual([3, 4, 5]);
-  expect((marker.material as THREE.Material).depthTest).toBe(false);
-  const ink = (marker.material as THREE.MeshBasicMaterial).color.getHexString();
-  layerHooks(dot).applyTheme!("dark");
-  expect((marker.material as THREE.MeshBasicMaterial).color.getHexString()).not.toBe(ink);
+test("the features named fainter are drawn at about a third of the others' strength", () => {
+  setBandColourTokens();
+  const [sea, hills] = featureMeshes(viewBandLayer([SEA, HILLS], BAND, 0, { spotlight: false, fainterIds: [2] }));
+  const [seaOpacity, hillsOpacity] = [sea, hills].map((mesh) => (mesh.material as THREE.Material).opacity);
+  expect(hillsOpacity).toBeCloseTo(seaOpacity / 3, 6);
+  expect(quadsOf(hills)).toBe(1);
 });
 
 test("the square under the pointer is outlined on the wall, over everything, and its sight line runs from the eye to the wall point of its middle", () => {
@@ -795,10 +796,32 @@ test("the stroke's squares and crosses are on the wall, one quad and one cross a
   for (const corner of cross) expect(Math.hypot(corner.x, corner.y)).toBeCloseTo(100, 4);
 });
 
-test("the line where the active feature's ground starts lies on the wall at that altitude across the feature's bearings, dashed", () => {
+test("the active feature's squares below the counted limit are drawn much fainter and outlined; without a limit nothing is dimmed and no line exists", () => {
   setBandColourTokens();
-  const lineOf = (groundStartDeg: number, activeId: number | null = 1) => viewBandLayer([SEA], BAND, 0, { spotlight: false, activeId: activeId ?? undefined, groundStartDeg })
-    .children.find((child): child is THREE.Line => child.name === "band_ground_start");
+  // Sea's squares at altitudes -4 to -2 (centre -3) and 0 to 2 (centre 1); the limit at -1.75 degrees leaves the lower one uncounted
+  const feature: BandFeature = { ...SEA, squares: [[100, 13], [101, 15]] };
+  const layer = viewBandLayer([feature, HILLS], BAND, 0, { spotlight: false, activeId: 1, countedLimitDeg: -1.75 });
+  const counted = named(layer, "view_feature_1") as THREE.Mesh, uncounted = named(layer, "view_uncounted_squares") as THREE.Mesh;
+  expect(quadsOf(counted)).toBe(1);
+  expect(quadsOf(uncounted)).toBe(1);
+  expect(Math.max(...cornersOf(uncounted).map((corner) => corner.z))).toBeCloseTo(50 + 100 * tanDeg(-2), 4);
+  expect((uncounted.material as THREE.Material).opacity).toBeLessThan((counted.material as THREE.Material).opacity / 3);
+  expect((uncounted.material as THREE.MeshBasicMaterial).color.getHexString()).toBe(new THREE.Color(SEA.colour).getHexString());
+  const outline = named(layer, "view_uncounted_outline") as THREE.LineSegments;
+  expect(cornersOf(outline)).toHaveLength(8);                                     // the four sides of one square
+  expect((outline.material as THREE.Material).opacity).toBeLessThan(1);
+  const line = named(layer, "band_counted_limit") as THREE.Line;
+  for (const point of cornersOf(line)) expect(point.z).toBeCloseTo(50 + 100 * tanDeg(-1.75), 4);
+
+  const plain = viewBandLayer([feature, HILLS], BAND, 0, { spotlight: false, activeId: 1 });
+  expect(quadsOf(named(plain, "view_feature_1") as THREE.Mesh)).toBe(2);
+  expect(plain.children.map((child) => child.name)).toEqual(["view_feature_1", "view_feature_2"]);
+});
+
+test("the line of the counted limit lies on the wall at that altitude across the active feature's bearings, dashed", () => {
+  setBandColourTokens();
+  const lineOf = (countedLimitDeg: number, activeId: number | null = 1) => viewBandLayer([SEA], BAND, 0, { spotlight: false, activeId: activeId ?? undefined, countedLimitDeg })
+    .children.find((child): child is THREE.Line => child.name === "band_counted_limit");
   const onWall = lineOf(-3)!;
   expect(onWall.material).toBeInstanceOf(THREE.LineDashedMaterial);
   const wallPoints = cornersOf(onWall);

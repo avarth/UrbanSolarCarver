@@ -1,12 +1,12 @@
-// "By numbers": a rectangle of bearings and altitudes typed in degrees, rounded outward to the grid, that Fill gives to the active
-// feature (taking the squares from the features that have them) or Clear takes from whichever feature has them.
+// "By numbers": a rectangle of bearings and altitudes typed in degrees, rounded outward to the grid, whose free squares Fill gives to the
+// active feature (a square another feature has stays with it) or whose squares Clear takes from the active feature only.
 import { useState } from "react";
 import { messages } from "../messages";
 import { squaresOfRectangle, type Square } from "../viewer/view_squares";
 import "./view_features.css";
 
 interface ByNumbersProps {
-  /** The active feature's name; null while there is none (Fill then waits). */
+  /** The active feature's name; null while there is none (Fill and Clear then wait). */
   featureName: string | null;
   onFill: (squares: Square[]) => void;
   onClear: (squares: Square[]) => void;
@@ -46,7 +46,7 @@ export function ByNumbers({ featureName, onFill, onClear, disabled, disabledReas
       <div className="by-numbers-buttons">
         <button type="button" className="secondary-button" disabled={disabled || !valid || featureName === null} title={disabledReason ?? messages.byNumbersFillTitle}
                 onClick={() => onFill(squares())}>{messages.byNumbersFill}</button>
-        <button type="button" className="secondary-button" disabled={disabled || !valid} title={disabledReason ?? messages.byNumbersClearTitle}
+        <button type="button" className="secondary-button" disabled={disabled || !valid || featureName === null} title={disabledReason ?? messages.byNumbersClearTitle}
                 onClick={() => onClear(squares())}>{messages.byNumbersClear}</button>
       </div>
     </section>

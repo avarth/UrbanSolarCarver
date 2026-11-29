@@ -468,8 +468,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     if (named !== undefined) setActiveViewFeatureId(named.id);
     setViewFeaturesOpen(true);
   };
-  // The main view draws the features the shown Views criterion picks on a band round the maximum volume (its centre in plan is the
-  // eye), the one active in the open window stronger. Without a maximum volume, or without picked squares, there is no band.
+  // The main view draws the features of the project on a band round the maximum volume (its centre in plan is the eye): those the shown
+  // Views criterion picks, the one active in the open window stronger, and the others fainter. Without a maximum volume, or without
+  // painted squares, there is no band.
   const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []);
   const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
   const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
@@ -530,18 +531,22 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The eye of the band, the same in the main view and in the window: the stored height, else the default (skyline.ts), found once per
   // geometry and only while a band is drawn. 0 without a maximum volume, when no band is drawn.
   const bandWanted = form.mode === "view" || viewFeaturesOpen;
+  // The test surfaces' bounds: the default eye stands at their middle height, and the window shows what their highest point counts
+  const testSurfacesBounds = useMemo(() => (bandWanted ? boundsOf([testSurfaces]) : null), [bandWanted, testSurfaces]);
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
     if (volume === null) return 0;
-    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(volume, heightM)));
-  }, [bandWanted, maxVolume, testSurfaces, contextGeometry]);
+    return defaultEyeHeightM(volume, testSurfacesBounds, (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(volume, heightM)));
+  }, [bandWanted, maxVolume, testSurfacesBounds, contextGeometry]);
   const viewBand = useMemo(() => {
     const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
-    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares }));
+    const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
+    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(bandFeatureOf);
+    const unpicked = viewFeatures.features.filter(({ id, squares = [] }) => !pickedFeatures.includes(id) && squares.length > 0).map(bandFeatureOf);
     const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
-    if (bounds === null || sceneSphere === null || !(hasSquares(features) || (run !== null && hasSquares(run.features)))) return null;
-    return { features, band: viewBandOf(sceneSphere, eyeOf(bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)), activeId: bandActiveId, criterionId,
+    if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
+    return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)), activeId: bandActiveId, criterionId,
              ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
   }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
   const viewState = projectViewStateOf({
@@ -1109,6 +1114,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
                             criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
                             north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight} originZ={origin[2]}
+                            testSurfacesTopZ={testSurfacesBounds?.[1][2] ?? null}
                             levelsUsed={criterionStages[criterionId]?.preprocessing === "current" ? regionLevelsOf(resultSteps.viewCells) : undefined}
                             disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
       )}

@@ -8,7 +8,7 @@ import type { PipelineStage, StageState } from "../stages";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
-  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, typeAndLeave,
+  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, typeAndLeave, unmountWorkspace,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -267,14 +267,14 @@ test("a read of the project after a features save takes the picks only: a surfac
 
 test("a feature whose ground changes puts out of date the criterion that picks it", async () => {
   const service = new FakeService(CARVED, CARVING);
-  service.viewFeatures = [SEA];
+  service.viewFeatures = [{ ...SEA, squares: [[0, 14]] }];                         // a square below the horizon: the ground fields show
   const opened = project(CARVED, { mode: "view" });
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
   openStep("Criteria");
   click(toolbarButton());
   await settle();
   expect(dimmedCarvingLayers()).toEqual([]);
-  typeAndLeave(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Starts at (m) of Sea"]')!, "300");
+  typeAndLeave(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Begins at (m away) of Sea"]')!, "300");
   await settle();
   expect(service.stages.preprocessing).toBe("out_of_date");
   expect(dimmedCarvingLayers().length).toBeGreaterThan(0);
@@ -343,7 +343,7 @@ const horizonZOfBand = () => {
   return Math.min(...Array.from({ length: positions.count }, (_, index) => positions.getZ(index)));
 };
 const eyeOfWindow = () => FakeViewerScene.ofFeaturesWindow!.skylines.at(-1)!.eye;
-const eyeField = () => featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Eye height (m)"]')!;
+const eyeField = () => featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Height the band is drawn for (m)"]')!;
 // A maximum volume 20 m high on z = 0, and a test surface from 4 to 8 m: the default eye height is 6 m
 async function openViewProjectWithWindow(service: FakeService, context: string | null = null) {
   service.viewFeatures = [SEA];
@@ -383,11 +383,26 @@ test("a saved eye height wins over the default, in the window and in the main vi
   expect(horizonZOfBand()).toBeCloseTo(3, 4);
 });
 
-test("a Views criterion that picks no feature has no band", async () => {
+test("a Views criterion that ticks Sea draws Mountain too, fainter; one that ticks nothing still draws the project's features, and none without squares", async () => {
+  const mountain = { ...HILLS, name: "Mountain" };
   const service = new FakeService(CARVED, CARVING);
-  service.viewFeatures = [SEA];
+  service.viewFeatures = [SEA, mountain];
   const opened = project(CARVED, { mode: "view" });
-  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [] }] });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
+  const [sea, faint] = bandOpacities();
+  expect(faint).toBeCloseTo(sea / 3, 6);
+  unmountWorkspace();
+
+  const unpicked = new FakeService(CARVED, CARVING);
+  unpicked.viewFeatures = [SEA];
+  await openWorkspace(unpicked, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [] }] });
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);
+  unmountWorkspace();
+
+  const empty = new FakeService(CARVED, CARVING);
+  empty.viewFeatures = [{ ...SEA, squares: [] }];
+  await openWorkspace(empty, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [] }] });
   expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
 });
 
@@ -406,7 +421,7 @@ async function openCarvedViewProject(picks: number[]) {
 
 test("a carved Views criterion's band starts on its features and offers Still seen, which draws the run's squares with their shares", async () => {
   await openCarvedViewProject([2]);
-  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_2"]);           // the picks now: Hills
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_2", "view_feature_1"]);           // the picks now: Hills; then Sea, fainter
   openLayersMenu();
   expect(shadingButton("Features")!.getAttribute("aria-pressed")).toBe("true");
   click(shadingButton("Still seen")!);
@@ -415,9 +430,9 @@ test("a carved Views criterion's band starts on its features and offers Still se
   expect(container().querySelector(".viewer-legend")!.textContent).toContain("View still seen");
 });
 
-test("with no picked squares left, the run's squares still list the band and its switch; the band draws nothing until Still seen", async () => {
+test("with nothing picked, the band draws the project's features faint and offers Still seen, which draws the run's squares only", async () => {
   await openCarvedViewProject([]);
-  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
   openLayersMenu();
   expect(shadingButton("Still seen")).toBeDefined();
   click(shadingButton("Still seen")!);

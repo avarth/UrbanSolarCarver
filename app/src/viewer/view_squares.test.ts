@@ -42,20 +42,21 @@ test("the extent of squares is the shorter way around, across north too", () => 
   expect(extentOf([])).toBeNull();
 });
 
-test("one square belongs to one feature: giving squares to a feature takes them from the others", () => {
+test("features do not overlap: giving squares to a feature gives it only the free ones, and another feature's squares stay with it", () => {
   const features = [{ id: 1, name: "Sea", squares: [[0, 0], [1, 0]] as [number, number][] }, { id: 2, name: "Hills", squares: [[5, 5]] as [number, number][] }];
-  const moved = withSquares(features, 2, [[1, 0], [6, 5]]);
-  expect(moved.map((feature) => ({ id: feature.id, squares: sorted(feature.squares ?? []) }))).toEqual([
-    { id: 1, squares: [[0, 0]] },
-    { id: 2, squares: [[1, 0], [5, 5], [6, 5]] },
+  const given = withSquares(features, 2, [[1, 0], [6, 5], [6, 5]]);
+  expect(given.map((feature) => ({ id: feature.id, squares: sorted(feature.squares ?? []) }))).toEqual([
+    { id: 1, squares: [[0, 0], [1, 0]] },
+    { id: 2, squares: [[5, 5], [6, 5]] },
   ]);
-  expect(moved[0].name).toBe("Sea");
-  expect(features[0].squares).toHaveLength(2);
+  expect(given[0].name).toBe("Sea");
+  expect(features[1].squares).toHaveLength(1);
 });
 
-test("clearing squares takes them from whichever feature holds them", () => {
-  const features = [{ id: 1, squares: [[0, 0], [1, 0]] as [number, number][] }, { id: 2 }];
-  expect(withoutSquares(features, [[1, 0], [9, 9]])).toEqual([{ id: 1, squares: [[0, 0]] }, { id: 2, squares: [] }]);
+test("clearing squares takes them from the selected feature only", () => {
+  const features = [{ id: 1, squares: [[0, 0], [1, 0]] as [number, number][] }, { id: 2, squares: [[9, 9]] as [number, number][] }];
+  expect(withoutSquares(features, 2, [[1, 0], [9, 9]])).toEqual([{ id: 1, squares: [[0, 0], [1, 0]] }, { id: 2, squares: [] }]);
+  expect(withoutSquares(features, 1, [[1, 0], [9, 9]])).toEqual([{ id: 1, squares: [[0, 0]] }, { id: 2, squares: [[9, 9]] }]);
 });
 
 test("a Views run's result becomes the features the band draws under Still seen and the share of each square, keyed column,row", () => {
