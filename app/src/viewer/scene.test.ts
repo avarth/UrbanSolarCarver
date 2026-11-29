@@ -378,3 +378,58 @@ test("the scene frees a skyline when it makes the next, and on dispose frees the
   viewer = null;
   expect(freed).toEqual(["skyline at 1", "skyline at 2", "renderer", "context"]);
 });
+
+// The tools of the window of the view features ----------------------------------------------------------------------------------
+
+test("a button pressed and released tells the listeners which, with the ray under the pointer and whether Alt was held", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: { down: boolean; button: number; alt: boolean; hit: [number, number, number] | null }[] = [];
+  const stop = scene.onPointerButton(({ down, button, ray, alt }) => told.push({ down, button, alt, hit: scene.firstHit(ray, ["inspect_surfaces"]) }));
+  canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 400, clientY: 300, button: 0, bubbles: true }));
+  canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: 400, clientY: 300, button: 0, altKey: true, bubbles: true }));
+  expect(told.map(({ down, button, alt }) => [down, button, alt])).toEqual([[true, 0, false], [false, 0, true]]);
+  // the middle of the view looks at the cube: the ray meets its surface, 2 m from its middle
+  expect(Math.max(...told[0].hit!.map(Math.abs))).toBeCloseTo(2, 6);
+  stop();
+  pointer(canvas, "pointerdown", 400, 300, 2);
+  expect(told).toHaveLength(2);
+});
+
+test("firstHit takes the nearest mesh of the shown layers named, and none of a hidden one", () => {
+  const { scene } = viewerWithACube();
+  const far = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+  far.position.set(0, 20, 0);
+  scene.setLayer("context", far);
+  const ray = { origin: [0, -50, 0] as [number, number, number], direction: [0, 1, 0] as [number, number, number] };
+  expect(scene.firstHit(ray, ["context", "inspect_surfaces"])).toEqual([0, -2, 0]);
+  expect(scene.firstHit(ray, ["context"])).toEqual([0, 19, 0]);
+  scene.setLayerVisible("context", false);
+  expect(scene.firstHit(ray, ["context"])).toBeNull();
+  expect(scene.firstHit({ ...ray, direction: [1, 0, 0] }, ["context", "inspect_surfaces"])).toBeNull();
+});
+
+test("while a tool holds the left button the right one orbits, the middle one pans and the cursor is a crosshair; then back", () => {
+  const { scene, canvas } = viewerWithACube();
+  const controls = (scene as unknown as { controls: { mouseButtons: Record<string, number | null> } }).controls;
+  scene.setToolHoldsLeftButton(true);
+  expect(controls.mouseButtons).toEqual({ LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE });
+  expect(canvas.style.cursor).toBe("crosshair");
+  scene.setToolHoldsLeftButton(false);
+  expect(controls.mouseButtons).toEqual({ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN });
+  expect(canvas.style.cursor).toBe("");
+});
+
+test("frameBand fills the view's height with the far half of the wall, foot to top, from the side the camera looked from", () => {
+  const { scene } = viewerWithACube();
+  const band = { centre: [10, 20, 0] as [number, number, number], radius: 100 };
+  const height = band.radius * (76 * Math.PI / 180);
+  // the camera first looks from the south-south-west: the far side of the wall is north-north-east of the axis
+  const away = new THREE.Vector2(0.5, 0.9).normalize();
+  const far = [band.centre[0] + away.x * band.radius, band.centre[1] + away.y * band.radius];
+  scene.frameBand(band);
+  const foot = scene.toScreen([far[0], far[1], 0])!, top = scene.toScreen([far[0], far[1], height])!;
+  for (const [, y] of [foot, top]) expect(y).toBeGreaterThanOrEqual(0);
+  for (const [, y] of [foot, top]) expect(y).toBeLessThanOrEqual(VIEW_HEIGHT);
+  expect(Math.max(...[foot, top].map(([, y]) => Math.abs(y - VIEW_HEIGHT / 2))) / (VIEW_HEIGHT / 2)).toBeCloseTo(1 / 1.1, 3);
+  expect(foot[0]).toBeCloseTo(VIEW_WIDTH / 2, 0);                    // straight ahead
+});

@@ -1143,6 +1143,7 @@ export const messages = {
     sun_path: "Sun path",
     sky_dome: "Sky dome",
     view_features: "View features",
+    view_pointer: "Square under the pointer",
     envelope: "Carved envelope",
     building_massing: "Massing",
     massing_room: "Extra within the envelope",
@@ -1421,6 +1422,31 @@ export const messages = {
     "the maximum volume. It moves the grey picture only and changes no analysis. Empty: half the height of the maximum volume.\n" +
     "Saved in the project as view_eye_height_m, default half the height of the maximum volume",
   viewFeaturesEyeHeightOutOfRange: (top: string) => `Enter a height from 0 to ${top} m`,
+  // The line under the window's view while the pointer is over the band, and what the tool Point says when it paints nothing
+  viewFeaturesUnderPointer: (bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number, featureName: string | null) =>
+    `Bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}${featureName === null ? "" : `: ${featureName}`}.`,
+  viewFeaturesMeetsGround: (distance: string) => `A sight line here meets the ground ${distance} away.`,
+  viewFeaturesPointMissed: "Click the context or the terrain: Point paints the square in which the middle of the site sees the place clicked.",
+  viewFeaturesPointOutsideBand: "That place is seen above or below the band, so it paints no square.",
+  // The tools of the window (view_features/PaintTools.tsx)
+  paintTools: {
+    label: "Tools",
+    look: "Look around",
+    lookHelp: "Turn the view with the left button, move it with the right, zoom with the wheel",
+    paint: "Paint",
+    paintHelp: "Click or drag on the band to give the squares to the active feature. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    erase: "Erase",
+    eraseHelp: "Click or drag on the band to take the squares from whichever feature has them. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    box: "Box",
+    boxHelp: "Drag on the band to give the rectangle of squares between the two ends to the active feature. Hold Alt as you let go to clear those squares from every feature instead.",
+    point: "Point",
+    pointHelp: "Click the context or the terrain to give the active feature the square in which the middle of the site sees that place.",
+    undo: "Undo",
+    undoHelp: "Undo the last stroke, Fill or Clear (Ctrl+Z)",
+    redo: "Redo",
+    redoHelp: "Redo what was undone (Ctrl+Y)",
+    needFeature: "Add a feature to paint",
+  },
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
   viewFeaturePicks: {
     heading: "Features to keep in view",

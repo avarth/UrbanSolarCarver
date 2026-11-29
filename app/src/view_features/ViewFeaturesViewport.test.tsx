@@ -126,15 +126,15 @@ test("closing the window frees the skyline before the scene's renderer, and lets
   expect(fake.contextReleased).toBe(true);
 });
 
-test("the camera frames the whole band when the view opens and when the band's size changes, not when the eye only rises", () => {
+test("the camera frames the band when the view opens and when the band's size changes, not when the eye only rises", () => {
   rendered = renderForTest(viewport());
-  const framed = scene().framedAll;
-  expect(framed).toBeGreaterThan(0);
-  expect(scene().layers.get("view_features")).toBeTruthy();   // framed with the band in the scene
+  // the band round the eye at (20, 10), on the hemisphere's base, its radius the hemisphere's
+  expect(scene().framedBands).toEqual([{ centre: [20, 10, 5], radius: 50 }]);
   rendered.rerender(viewport({ eyeHeightM: 3 }));
-  expect(scene().framedAll).toBe(framed);
+  expect(scene().framedBands).toHaveLength(1);
   rendered.rerender(viewport({ eyeHeightM: 3, hemisphere: { ...HEMISPHERE, radius: 80 } }));
-  expect(scene().framedAll).toBe(framed + 1);
+  expect(scene().framedBands.at(-1)).toEqual({ centre: [20, 10, 5], radius: 80 });
+  expect(scene().framedBands).toHaveLength(2);
 });
 
 test("when the eye stands inside a building the line under the view says so, in place of the usual one", () => {

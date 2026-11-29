@@ -5,7 +5,7 @@ import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
   storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
-  skippedSurfacesLayer, viewBandLayer, type BandFeature,
+  skippedSurfacesLayer, viewBandLayer, viewPointerLayer, type BandFeature,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
@@ -658,4 +658,34 @@ test("the skyline's grey and outline follow the theme, and replacing the band le
   expect((uniforms.outlineColour.value as THREE.Color).getHexString()).toBe(new THREE.Color("#e6ecee").getHexString());
   disposeLayer(layer);
   expect(disposed).not.toHaveBeenCalled();
+});
+
+test("the square under the pointer is outlined on the wall over everything, and its sight line runs from the eye in its middle direction for a radius", () => {
+  setBandColourTokens();
+  const layer = viewPointerLayer(BAND, 0, [45, 15], [0, 0, 10]);          // bearings 90 to 92, altitudes 0 to 2
+  const outline = layer.getObjectByName("pointer_square") as THREE.LineLoop;
+  const positions = outline.geometry.getAttribute("position");
+  for (let index = 0; index < positions.count; index++) expect(Math.hypot(positions.getX(index), positions.getY(index))).toBeCloseTo(100, 4);
+  expect((outline.material as THREE.Material).depthTest).toBe(false);
+  const sight = layer.getObjectByName("pointer_sight_line") as THREE.Line;
+  const ends = sight.geometry.getAttribute("position");
+  expect([ends.getX(0), ends.getY(0), ends.getZ(0)]).toEqual([0, 0, 10]);
+  const end = new THREE.Vector3(ends.getX(1), ends.getY(1), ends.getZ(1)).sub(new THREE.Vector3(0, 0, 10));
+  expect(end.length()).toBeCloseTo(100, 4);
+  expect((Math.atan2(end.x, end.y) * 180) / Math.PI).toBeCloseTo(91, 4);
+  expect((Math.asin(end.z / 100) * 180) / Math.PI).toBeCloseTo(1, 4);
+  expect(sight.material).toBeInstanceOf(THREE.LineDashedMaterial);
+});
+
+test("the line where the active feature's ground starts lies on the wall at its altitude, dashed, and none outside the band", () => {
+  setBandColourTokens();
+  const layer = viewBandLayer([], BAND, 0, { frame: false, grid: false, groundStartDeg: -3 });
+  const pieces = layer.children.filter((child): child is THREE.LineSegments => child.name === "band_ground_start");
+  expect(pieces.length).toBeGreaterThan(0);
+  for (const piece of pieces) {
+    expect(piece.material).toBeInstanceOf(THREE.LineDashedMaterial);
+    const positions = piece.geometry.getAttribute("position");
+    for (let index = 0; index < positions.count; index++) expect(positions.getZ(index)).toBeCloseTo(100 * ((27 * Math.PI) / 180), 4);
+  }
+  expect(viewBandLayer([], BAND, 0, { frame: false, grid: false, groundStartDeg: -40 }).children.some((child) => child.name === "band_ground_start")).toBe(false);
 });

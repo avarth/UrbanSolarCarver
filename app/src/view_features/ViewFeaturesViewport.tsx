@@ -2,23 +2,29 @@
 // maximum volume, the test surfaces of every criterion (the features belong to the project), the context and the terrain drawn faint, and
 // the band with its grid and the features' squares. On the band's far half, under the squares, a grey picture of what the eye in the middle
 // of the maximum volume sees (viewer/skyline.ts), drawn again only when the eye or the geometry changes. A compass as in the main view, and
-// the eye height (saved with the features when its field is left). Without a maximum volume, or without WebGL, a plain line. The camera
-// frames the whole band when the view opens and when the band's size changes.
+// the eye height (saved with the features when its field is left). The chosen tool is worked here (PaintTools.tsx): the square under the
+// pointer is marked with its sight line, and the line under the view names it. An active feature with "starts at" has a dashed line on the
+// wall where its ground starts. Without a maximum volume, or without WebGL, a plain line. The camera frames the band when the view opens
+// and when the band's size changes.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type * as THREE from "three";
+import { formatNumber } from "../format_numbers";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { useKeyedValue } from "../hooks/use_keyed_value";
 import { messages } from "../messages";
 import { useAppTheme } from "../theme/app_theme";
-import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, type BandFeature } from "../viewer/layers";
+import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewPointerLayer, type BandFeature } from "../viewer/layers";
 import type { Bounds3 } from "../viewer/local_origin";
 import { ViewerScene } from "../viewer/scene";
 import { eyeIsEnclosed, eyeOf } from "../viewer/skyline";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { viewBandOf } from "../viewer/view_band";
+import { squareRanges, type Square } from "../viewer/view_squares";
 import { Compass } from "../viewer_overlays/Compass";
 import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
 import { browserHasWebGl } from "../viewer_overlays/ViewerPane";
+import { groundDistanceM, groundStartAltitudeDeg, type Stroke, type Tool } from "./painting";
+import { usePainting } from "./PaintTools";
 import "./view_features.css";
 
 /** The geometry the workspace holds, in local coordinates; each layer of the window draws its own copy. */
@@ -44,6 +50,15 @@ interface ViewFeaturesViewportProps {
   onEyeHeight: (metres: number | null) => void;
   /** The eye height cannot be changed yet (the features have not loaded). */
   eyeHeightDisabled?: boolean;
+  /** The tool the left button works; absent: Look around. */
+  tool?: Tool;
+  /** A stroke's squares so far at every change, null when it is given up; and the stroke once released. */
+  onDraft?: (stroke: Stroke | null) => void;
+  onStroke?: (stroke: Stroke) => void;
+  /** The height of the active feature's ground in the scene's coordinates; null: the base of the maximum volume. */
+  groundLevelZ?: number | null;
+  /** The active feature's "starts at" (m); null: none. */
+  startsAtM?: number | null;
 }
 
 const ALL_TEST_SURFACES = "all";
@@ -62,7 +77,10 @@ export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
   return <BandView {...props} bounds={bounds} />;
 }
 
-function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
+const NO_STROKES = () => {};
+
+function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds, tool = "look", onDraft = NO_STROKES,
+                    onStroke = NO_STROKES, groundLevelZ = null, startsAtM = null }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
   const container = useRef<HTMLDivElement>(null);
   const [hasWebGl] = useState(browserHasWebGl);
   const [scene, setScene] = useState<ViewerScene | null>(null);
@@ -117,20 +135,27 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   useEffect(() => {
     if (scene !== null) skyline.current = scene.renderSkyline(eye);
   }, [scene, eye, maxVolumeObject, contextObject, terrainObject]);
+  // The eye's height above the active feature's ground: where a sight line meets it, and where the feature's ground starts on the wall
+  const eyeAboveLevel = eye[2] - (groundLevelZ ?? bounds[0][2]);
+  const groundStartDeg = startsAtM === null || eyeAboveLevel <= 0 ? undefined : groundStartAltitudeDeg(eyeAboveLevel, startsAtM);
   useEffect(() => {
     if (scene === null) return;
-    const bandObject = band && viewBandLayer(features, band, north, { frame: true, grid: true, activeId: activeId ?? undefined, skyline: skyline.current ?? undefined });
+    const bandObject = band && viewBandLayer(features, band, north, { frame: true, grid: true, activeId: activeId ?? undefined, skyline: skyline.current ?? undefined, groundStartDeg });
     // The band is the farthest thing in the view: it is drawn before the faint surroundings, which then show over it and do not hide it
     // (they are drawn see-through but still write depth, and three.js cannot sort them by distance: every layer stands at the origin).
     bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
     scene.setLayer("view_features", bandObject);
-  }, [scene, band, features, north, activeId, maxVolumeObject, contextObject, terrainObject]);
-  // The whole band in view, foot to top, the model in the middle: when the view opens and when the band's size changes (the eye's height
-  // does not change it). The scene's framing takes in every shown layer but the surroundings, the band among them.
-  const bandSize = band === null ? null : `${band.centre.join(",")},${band.radius}`;
+  }, [scene, band, features, north, activeId, groundStartDeg, maxVolumeObject, contextObject, terrainObject]);
+  // The far half of the band fills the view, foot to top, the model in the middle: when the view opens and when the band's size changes
+  // (the eye's height does not change it).
+  const framedBand = useKeyedValue(band, band === null ? "" : `${band.centre.join(",")},${band.radius}`);
   useEffect(() => {
-    if (bandSize !== null) scene?.frameAll(true);
-  }, [scene, bandSize]);
+    if (framedBand !== null) scene?.frameBand(framedBand);
+  }, [scene, framedBand]);
+  const { hovered, problem } = usePainting(scene, { tool, band, north, eye, onDraft, onStroke });
+  useEffect(() => {
+    scene?.setLayer("view_pointer", hovered === null || band === null ? null : viewPointerLayer(band, north, hovered, eye));
+  }, [scene, hovered, band, north, eye]);
   // From inside a building the picture shows its inside: the line under the view says so.
   const enclosed = useMemo(() => eyeIsEnclosed(contextObject, eye), [contextObject, eye]);
 
@@ -142,11 +167,24 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
         <Compass yawDegrees={yawDegrees} northDegrees={north} theme={theme} onViewTop={() => scene?.viewTop()} />
       </div>
       <EyeHeightField top={bounds[1][2] - bounds[0][2]} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} disabled={eyeHeightDisabled} />
-      <p className={enclosed ? "view-features-view-warning" : "view-features-view-note"} role={enclosed ? "status" : undefined}>
-        {enclosed ? messages.viewFeaturesEyeInBuilding : messages.viewFeaturesSkylineNote}
-      </p>
+      {problem !== null ? <p className="view-features-view-warning" role="status">{problem}</p>
+        : hovered !== null ? <p className="view-features-view-pointer">{pointerLine(hovered, features, eyeAboveLevel)}</p>
+        : (
+          <p className={enclosed ? "view-features-view-warning" : "view-features-view-note"} role={enclosed ? "status" : undefined}>
+            {enclosed ? messages.viewFeaturesEyeInBuilding : messages.viewFeaturesSkylineNote}
+          </p>
+        )}
     </div>
   );
+}
+
+/** The square under the pointer, its feature, and below the horizon where a sight line in its middle meets the ground *eyeAboveLevel* under the eye. */
+function pointerLine(square: Square, features: readonly BandFeature[], eyeAboveLevel: number): string {
+  const { bearing, altitude } = squareRanges(square);
+  const owner = features.find((feature) => feature.squares.some(([column, row]) => column === square[0] && row === square[1]));
+  const named = messages.viewFeaturesUnderPointer(bearing[0], bearing[1], altitude[0], altitude[1], owner?.name ?? null);
+  const distance = groundDistanceM(eyeAboveLevel, (altitude[0] + altitude[1]) / 2);
+  return distance === null ? named : `${named} ${messages.viewFeaturesMeetsGround(formatNumber(distance, messages.units.metres))}`;
 }
 
 const metresText = (metres: number) => String(Math.round(metres * 100) / 100);

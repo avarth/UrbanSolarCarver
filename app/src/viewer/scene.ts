@@ -1,6 +1,7 @@
 // The 3D view (UX 8): a three.js scene with Z up in local coordinates, one ground aid (the ground grid, the compass ring or
 // neither, R2 2), and one slot per layer.
-// Orbit with the left mouse button, pan with the right, zoom with the wheel. A click (a press and release within 5 px and 400 ms)
+// Orbit with the left mouse button, pan with the right, zoom with the wheel (while a tool holds the left button: orbit with the right, pan
+// with the middle). A click (a press and release within 5 px and 400 ms)
 // goes to the listeners of onLayerClick, unless an opaque surrounding (context, terrain) is nearer along the ray. Camera moves of frameAll, frameBox and viewTop take 400 ms, and are instant under
 // prefers-reduced-motion. No React here: the overlays (viewer_overlays/) read the camera through
 // onCameraChange and call the methods below. The sun tool adds a sun that casts shadows (sun_shading.ts).
@@ -19,6 +20,8 @@ import { layerHooks } from "./layer_hooks";
 import { skylineCubeMap } from "./skyline";
 import { isSolidMesh, SunShading } from "./sun_shading";
 import { fitTextSpritesToView } from "./text_sprite";
+import { bandHeightOf, type ViewBand } from "./view_band";
+import { GRID } from "./view_squares";
 
 export type { LayerName } from "./layers";
 export type { ViewportTheme } from "./colour_scales";
@@ -59,6 +62,7 @@ const CLICK_OCCLUSION_TOLERANCE_METRES = 0.05;
 const TOP_VIEW_TILT_RADIANS = 1e-3;         // a hair off straight down, so "up" on the screen is defined and points north
 const FIRST_VIEW_DIRECTION = new THREE.Vector3(-0.5, -0.9, 0.75).normalize();     // from the south-south-west, above
 const EMPTY_SCENE_RADIUS_METRES = 60;
+const BAND_VIEW_ELEVATION_RADIANS = (15 * Math.PI) / 180;      // frameBand looks at the band a little from above
 const EMPTY_SCENE_HEMISPHERE: Hemisphere = { centre: [0, 0, 0], radius: EMPTY_SCENE_RADIUS_METRES };
 // The layers drawn after the hours in shade, over them: the sun path and the sky dome, and the compass ring (three.js layer 1; the
 // rest is layer 0).
@@ -128,6 +132,14 @@ export interface PointerRay {
   direction: Point3;
 }
 
+/** A mouse button pressed or released on the view: which (0 left, 1 middle, 2 right), the ray under the pointer, and whether Alt was held. */
+export interface PointerButton {
+  down: boolean;
+  button: number;
+  ray: PointerRay;
+  alt: boolean;
+}
+
 /** A click on the view: pixels from its top left corner, and whether Shift was held. */
 export interface ViewClick {
   x: number;
@@ -195,6 +207,7 @@ export class ViewerScene {
   private leftInset: () => number = () => 0;
   private pendingHover: { x: number; y: number } | null = null;
   private readonly pointerRayListeners = new Set<(ray: PointerRay | null) => void>();
+  private readonly pointerButtonListeners = new Set<(event: PointerButton) => void>();
   private pointerText: string | null = null;
   private press: Press | null = null;
   private readonly clickListeners = new Map<LayerName, Set<(intersection: THREE.Intersection) => void>>();
@@ -252,9 +265,15 @@ export class ViewerScene {
       this.hoverLabel.style.display = "none";
       for (const listener of [...this.pointerRayListeners]) listener(null);
     });
-    canvas.addEventListener("pointerdown", (event) => { this.press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null; });
+    canvas.addEventListener("pointerdown", (event) => {
+      this.press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null;
+      this.tellPointerButton(event, true);
+    });
     canvas.addEventListener("pointercancel", () => { this.press = null; });
-    canvas.addEventListener("pointerup", (event) => this.released(event));
+    canvas.addEventListener("pointerup", (event) => {
+      this.tellPointerButton(event, false);
+      this.released(event);
+    });
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -393,6 +412,40 @@ export class ViewerScene {
     this.frameSphere(sphere.center, Math.max(sphere.radius, 0.5));
   }
 
+  /**
+   * Frames the wall of *band* at once: the camera, from the side it looks from now and a little above, looks at the middle of the band's
+   * axis, as far away as lets the far half of the wall fill the view's height from foot to top. The orbit then turns about the axis.
+   */
+  frameBand(band: ViewBand): void {
+    const height = band.radius * bandHeightOf(GRID.bottomDeg + GRID.rows * GRID.squareDeg);
+    const target = new THREE.Vector3(band.centre[0], band.centre[1], band.centre[2] + height / 2);
+    const facing = this.camera.position.clone().sub(this.controls.target).setZ(0);
+    if (facing.lengthSq() < 1e-12) facing.copy(FIRST_VIEW_DIRECTION).setZ(0);
+    facing.normalize();
+    const direction = facing.clone().multiplyScalar(Math.cos(BAND_VIEW_ELEVATION_RADIANS)).setZ(Math.sin(BAND_VIEW_ELEVATION_RADIANS));
+    const farFoot = target.clone().addScaledVector(facing, -band.radius).setZ(band.centre[2]);
+    const farTop = farFoot.clone().setZ(band.centre[2] + height);
+    const probe = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.01, 1e9);
+    probe.up.set(0, 0, 1);
+    const fits = (distance: number) => {
+      probe.position.copy(target).addScaledVector(direction, distance);
+      probe.lookAt(target);
+      probe.updateMatrixWorld();
+      return [farFoot, farTop].every((point) => {
+        const projected = point.clone().project(probe);
+        return Math.abs(projected.y) <= 1 / FRAME_MARGIN && Math.abs(projected.z) <= 1;
+      });
+    };
+    // The far wall shrinks on the screen as the camera backs away: the nearest distance at which it fits, by halving
+    let [near, far] = [0, band.radius * 50];
+    for (let step = 0; step < 40; step += 1) {
+      const middle = (near + far) / 2;
+      if (fits(middle)) far = middle;
+      else near = middle;
+    }
+    this.moveCamera(target, direction.multiplyScalar(far), true);
+  }
+
   /** Looks straight down on everything visible, with north up the screen. */
   viewTop(): void {
     const { centre, radius } = this.contentSphere();
@@ -409,6 +462,39 @@ export class ViewerScene {
   onPointerRay(listener: (ray: PointerRay | null) => void): () => void {
     this.pointerRayListeners.add(listener);
     return () => this.pointerRayListeners.delete(listener);
+  }
+
+  /**
+   * Calls *listener* whenever a mouse button goes down or up on the canvas (up also outside it, while the controls hold the pointer),
+   * with the ray under the pointer then. Returns the function that stops the calls.
+   */
+  onPointerButton(listener: (event: PointerButton) => void): () => void {
+    this.pointerButtonListeners.add(listener);
+    return () => this.pointerButtonListeners.delete(listener);
+  }
+
+  /**
+   * While on, the left button belongs to a tool and does not move the camera: the right button orbits, the middle one pans, the wheel
+   * zooms, and the cursor is a crosshair. Off: the left button orbits, the right one pans, as at first.
+   */
+  setToolHoldsLeftButton(on: boolean): void {
+    this.controls.mouseButtons = on ? { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
+      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.renderer.domElement.style.cursor = on ? "crosshair" : "";
+  }
+
+  /** The nearest place where *ray* meets a mesh of the shown layers among *names*; null when it meets none. */
+  firstHit(ray: PointerRay, names: readonly LayerName[]): Point3 | null {
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(...ray.origin), new THREE.Vector3(...ray.direction).normalize());
+    let nearest: THREE.Intersection | null = null;
+    for (const name of names) {
+      const slot = this.slots.get(name)!;
+      if (!slot.object || !slot.visible) continue;
+      slot.object.updateMatrixWorld(true);
+      const hit = raycaster.intersectObject(slot.object, true).find((intersection) => intersection.object instanceof THREE.Mesh);
+      if (hit && (nearest === null || hit.distance < nearest.distance)) nearest = hit;
+    }
+    return nearest === null ? null : [nearest.point.x, nearest.point.y, nearest.point.z];
   }
 
   /** The text shown at the pointer where the layer under it has no label of its own (the view features' squares); null for none. */
@@ -754,6 +840,17 @@ export class ViewerScene {
       this.hoverLabel.style.left = `${pointer.x + 12}px`;
       this.hoverLabel.style.top = `${pointer.y + 12}px`;
     }
+  }
+
+  private tellPointerButton(event: PointerEvent, down: boolean): void {
+    if (this.pointerButtonListeners.size === 0) return;
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) return;
+    this.camera.updateMatrixWorld();
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1), this.camera);
+    const ray: PointerRay = { origin: raycaster.ray.origin.toArray(), direction: raycaster.ray.direction.toArray() };
+    for (const listener of [...this.pointerButtonListeners]) listener({ down, button: event.button, ray, alt: event.altKey });
   }
 
   private released(event: PointerEvent): void {

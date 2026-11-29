@@ -25,6 +25,8 @@ export interface ViewFeaturesHook extends ViewFeaturesState {
   nextId: number;
   /** The service's reasons for the last refused save, or that the features could not be read; null once the next change is made or saved. */
   problem: string | null;
+  /** How many times a refused save brought back the list the service last confirmed (what was undone since then is gone). */
+  revertCount: number;
   /** Shows what is given at once (the rest stays) and saves the whole list; does nothing until *loaded*. */
   change: (next: ViewFeaturesChange) => void;
   /** Reads the list again after a failed read. */
@@ -40,6 +42,7 @@ export function useViewFeatures(token: string, project: string, onSaved?: () => 
   const [loaded, setLoaded] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [revertCount, setRevertCount] = useState(0);
   // What the screen asks the service to hold, and what the service last said it holds, for code that runs after a reply.
   const wanted = useRef<ViewFeaturesState>(shown);
   const confirmed = useRef<ViewFeaturesReply>(NONE);
@@ -99,11 +102,12 @@ export function useViewFeatures(token: string, project: string, onSaved?: () => 
         failures.current += 1;
         wanted.current = { features: confirmed.current.features, eyeHeightM: confirmed.current.eye_height_m };
         setShown(wanted.current);
+        setRevertCount((count) => count + 1);
         setProblem(failureTextOf(error));
       }
     });
   };
 
   const nextId = Math.max(stored.next_id, ...shown.features.map((feature) => feature.id + 1));
-  return { ...shown, loaded, nextId, problem, change, reload };
+  return { ...shown, loaded, nextId, problem, revertCount, change, reload };
 }

@@ -6,7 +6,8 @@ import type * as THREE from "three";
 import { CubeTexture } from "three";
 import { vi } from "vitest";
 import type { Point3 } from "./local_origin";
-import type { CameraState, GroundAid, LayerName, PointerRay, ViewClick, ViewerScene, ViewportTheme } from "./scene";
+import type { CameraState, GroundAid, LayerName, PointerButton, PointerRay, ViewClick, ViewerScene, ViewportTheme } from "./scene";
+import type { ViewBand } from "./view_band";
 import type { Hemisphere } from "./sky_dome";
 
 /** Makes the canvas give a WebGL context, as a browser with WebGL does (jsdom gives none); vi.restoreAllMocks undoes it. */
@@ -133,6 +134,12 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     this.framedAll += 1;
   }
 
+  /** The bands the window asked the camera to frame, in order. */
+  framedBands: ViewBand[] = [];
+  frameBand(band: ViewBand): void {
+    this.framedBands.push(band);
+  }
+
   /** The boxes the pane asked the camera to frame, in order. */
   framedBoxes: { min: Point3; max: Point3 }[] = [];
   frameBox(min: Point3, max: Point3): void {
@@ -196,6 +203,31 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   /** Moves the pointer as the user would: *ray* is the ray under it, null when it leaves the canvas. */
   sendPointerRay(ray: PointerRay | null): void {
     for (const listener of [...this.pointerRayListeners]) listener(ray);
+  }
+
+  private readonly pointerButtonListeners = new Set<(event: PointerButton) => void>();
+  onPointerButton(listener: (event: PointerButton) => void): () => void {
+    this.pointerButtonListeners.add(listener);
+    return () => { this.pointerButtonListeners.delete(listener); };
+  }
+
+  /** Presses (*down*) or releases a mouse button as the user would, the pointer over *ray*; the left button and no Alt unless given. */
+  pressPointer(down: boolean, ray: PointerRay, { button = 0, alt = false }: { button?: number; alt?: boolean } = {}): void {
+    for (const listener of [...this.pointerButtonListeners]) listener({ down, button, ray, alt });
+  }
+
+  /** Whether the left button works a tool (the window asked for it last); false until asked. */
+  toolHoldsLeftButton = false;
+  setToolHoldsLeftButton(on: boolean): void {
+    this.toolHoldsLeftButton = on;
+  }
+
+  /** What firstHit answers next, whatever the ray; and the layers each call asked about, in order. */
+  nextHit: Point3 | null = null;
+  readonly hitLayersAsked: LayerName[][] = [];
+  firstHit(_ray: PointerRay, names: readonly LayerName[]): Point3 | null {
+    this.hitLayersAsked.push([...names]);
+    return this.nextHit;
   }
 
   /** The text the pane gave for the pointer last; null for none. */

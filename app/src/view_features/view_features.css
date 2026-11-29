@@ -76,3 +76,12 @@
 .by-numbers-field { display: flex; flex-direction: column; gap: var(--space-unit); color: var(--colour-muted); font-size: var(--text-secondary); }
 .by-numbers-field .setting-number { width: 100%; box-sizing: border-box; color: var(--colour-ink); font-size: var(--text-body); }
 .by-numbers-buttons { display: flex; gap: calc(var(--space-unit) * 2); }
+
+/* The tools above the 3D view (PaintTools): the toggle buttons, undo and redo, and the line that asks for a feature; the line under the
+   view that names the square under the pointer. */
+.paint-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
+.paint-tools .segmented-switch button { padding: var(--space-unit) calc(var(--space-unit) * 2); }
+.paint-tools .segmented-switch button:disabled { color: var(--colour-muted); cursor: default; }
+.paint-tools-history { display: flex; gap: var(--space-unit); margin-left: auto; }
+.paint-tools-note { flex-basis: 100%; margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-features-view-pointer { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); }

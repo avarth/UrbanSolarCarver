@@ -100,6 +100,7 @@ test("a refused save with a later change pending: no further save, the confirmed
   expect(names()).toEqual(["A"]);
   expect(hook.problem).toBe("Two view features are called A.");
   expect(service.stored).toEqual([A]);
+  expect(hook.revertCount).toBe(1);             // the window drops its undo steps
 });
 
 test("a save that does not reach the service: the same, with the app's failure text", async () => {

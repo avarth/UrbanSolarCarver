@@ -19,16 +19,16 @@ import type { SunPathObjects } from "./sun_path";
 import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
 import { lookupDirection } from "./skyline";
-import { pointOnBand, type ViewBand } from "./view_band";
+import { directionVector, pointOnBand, type ViewBand } from "./view_band";
 import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "view_features" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "view_features" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "view_features", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "view_features", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
@@ -65,6 +65,8 @@ const SKYLINE_CONTEXT_OPACITY = 0.5;       // the grey skyline under the squares
 const SKYLINE_OUTLINE_OPACITY = 0.8;
 const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
 const COMPASS_BEARINGS = [0, 90, 180, 270];
+const BAND_GROUND_START_OPACITY = 0.8;     // the dashed line where the active feature's ground starts
+const BAND_DASH_SHARE = 0.01;              // of the band's radius: the dashes of the ground line and of the sight line
 
 // Dimming and opacity --------------------------------------------------------------------------------------------------------
 
@@ -966,6 +968,8 @@ export interface ViewBandOptions {
    * grey and the maximum volume's edges in ink. The layer reads it and does not dispose it.
    */
   skyline?: THREE.CubeTexture;
+  /** The altitude (degrees) at which the active feature's ground starts as the eye sees it: a dashed line on the wall; absent: none. */
+  groundStartDeg?: number;
 }
 
 function bandMutedColour(theme: ViewportTheme): string {
@@ -1022,12 +1026,42 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
     layer.add(wall.mesh);
     themed.push(wall.applyTheme);
   }
-  if (options.frame || options.grid) {
+  if (options.frame || options.grid || options.groundStartDeg !== undefined) {
     const marks = addBandMarks(layer, band, northDeg, options);
     themed.push(marks.applyTheme);
     layerHooks(layer).followCamera = (camera: THREE.Vector3) => marks.showFarHalf(camera);
   }
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
+  return layer;
+}
+
+/**
+ * In the window of the features, what the pointer points at: the outline of *square* on the wall of *band*, drawn over everything, and a
+ * dashed sight line from *eye* in the square's middle direction, as long as the band's radius. The wall is a chart, so the line does not
+ * end at the square: it shows the things that direction passes over.
+ */
+export function viewPointerLayer(band: ViewBand, northDeg: number, square: Square, eye: Point3): THREE.Object3D {
+  const layer = new THREE.Group();
+  const { bearing, altitude } = squareRanges(square);
+  const corners = [pointOnBand(band, bearing[0], altitude[0], northDeg), pointOnBand(band, bearing[1], altitude[0], northDeg),
+                   pointOnBand(band, bearing[1], altitude[1], northDeg), pointOnBand(band, bearing[0], altitude[1], northDeg)];
+  const outlineGeometry = new THREE.BufferGeometry().setFromPoints(corners.map((corner) => new THREE.Vector3(...corner)));
+  const outlineMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), depthTest: false, depthWrite: false, transparent: true }));
+  const outline = new THREE.LineLoop(outlineGeometry, outlineMaterial);
+  outline.name = "pointer_square";
+  outline.renderOrder = 10;                 // over the band and the faint surroundings
+  const towards = directionVector((bearing[0] + bearing[1]) / 2, (altitude[0] + altitude[1]) / 2, northDeg);
+  const end = new THREE.Vector3(...eye).addScaledVector(new THREE.Vector3(...towards), band.radius);
+  const sightMaterial = layerMaterial(new THREE.LineDashedMaterial({ color: inkColour("light"), depthWrite: false, transparent: true,
+                                                                    dashSize: band.radius * BAND_DASH_SHARE, gapSize: band.radius * BAND_DASH_SHARE }));
+  const sight = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...eye), end]), sightMaterial);
+  sight.computeLineDistances();
+  sight.name = "pointer_sight_line";
+  layer.add(outline, sight);
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => {
+    outlineMaterial.color.set(inkColour(theme));
+    sightMaterial.color.set(inkColour(theme));
+  };
   return layer;
 }
 
@@ -1122,6 +1156,10 @@ function addBandMarks(layer: THREE.Group, band: ViewBand, northDeg: number, opti
     return material;
   };
   const frameMaterial = lineMaterial(BAND_FRAME_OPACITY), horizonMaterial = lineMaterial(BAND_HORIZON_OPACITY), gridMaterial = lineMaterial(BAND_GRID_OPACITY);
+  const groundStart = options.groundStartDeg !== undefined && options.groundStartDeg >= GRID.bottomDeg && options.groundStartDeg <= BAND_TOP_DEGREES
+    ? options.groundStartDeg : null;
+  const groundMaterial = groundStart === null ? null : layerMaterial(new THREE.LineDashedMaterial({ color: inkColour("light"), transparent: true, depthWrite: false,
+                                                                     dashSize: band.radius * BAND_DASH_SHARE, gapSize: band.radius * BAND_DASH_SHARE }), BAND_GROUND_START_OPACITY);
   for (let firstColumn = 0; firstColumn < GRID.columns; firstColumn += BAND_SECTOR_COLUMNS) {
     const middle = pointOnBand(band, (firstColumn + BAND_SECTOR_COLUMNS / 2) * GRID.squareDeg, 0, northDeg);
     if (options.frame) {
@@ -1139,6 +1177,12 @@ function addBandMarks(layer: THREE.Group, band: ViewBand, northDeg: number, opti
       }
       for (let row = 1; row < GRID.rows; row++) if (row !== horizonRow) ring(grid, GRID.bottomDeg + row * GRID.squareDeg, firstColumn);
       segmentsOf("band_grid", grid, gridMaterial, middle);
+    }
+    if (groundStart !== null) {
+      const ground: number[] = [];
+      ring(ground, groundStart, firstColumn);
+      segmentsOf("band_ground_start", ground, groundMaterial!, middle);
+      (pieces.at(-1)!.object as THREE.LineSegments).computeLineDistances();
     }
   }
   const letters: TextSprite[] = [];
@@ -1161,6 +1205,7 @@ function addBandMarks(layer: THREE.Group, band: ViewBand, northDeg: number, opti
     },
     applyTheme: (theme: ViewportTheme) => {
       for (const material of materials) material.color.set(bandMutedColour(theme));
+      groundMaterial?.color.set(inkColour(theme));
       letters.forEach((sprite) => recolourTextSprite(sprite, inkColour(theme)));
     },
   };

@@ -1084,7 +1084,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {viewFeaturesOpen && (
         <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
                             criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
-                            north={northDegrees} hemisphere={sceneSphere} onClose={() => setViewFeaturesOpen(false)} />
+                            north={northDegrees} hemisphere={sceneSphere} originZ={origin[2]}
+                            levelsUsed={criterionStages[criterionId]?.preprocessing === "current" ? regionLevelsOf(resultSteps.viewCells) : undefined}
+                            onClose={() => setViewFeaturesOpen(false)} />
       )}
       {importing !== null && (
         <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}

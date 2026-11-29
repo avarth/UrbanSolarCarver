@@ -1,8 +1,14 @@
 // The window "View features": one place, floating over the app, where the project's view features are made, whichever Views criterion
-// keeps them in view. Left: the list, and the panel of the active feature. Right: the 3D view of the band (ViewFeaturesViewport) and the
-// form that fills squares by numbers. The features are the hook's (ProjectWorkspace holds it once).
-import { useEffect, useMemo, useRef } from "react";
+// keeps them in view. Left: the list, and the panel of the active feature. Right: the tools (PaintTools), the 3D view of the band
+// (ViewFeaturesViewport) and the form that fills squares by numbers. The features are the hook's (ProjectWorkspace holds it once). A stroke
+// is shown as a draft while the button is down and saved once on release. Undo and redo (the buttons, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z
+// while the pointer or the focus is in the window and the focus is not in a text field) step through the strokes and the fills and
+// clears by numbers, restoring the squares of every feature; the steps last while the window is open and go when a refused save brings
+// the stored list back.
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import type { ViewFeatureJson } from "../api_client/client";
 import { FloatingWindow } from "../common/FloatingWindow";
+import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { withoutSquares, withSquares } from "../viewer/view_squares";
@@ -10,6 +16,8 @@ import { ByNumbers } from "./ByNumbers";
 import { FeatureList } from "./FeatureList";
 import { FeaturePanel } from "./FeaturePanel";
 import { newFeature } from "./new_feature";
+import { history, restoreSquares, squaresChanged, squaresOfFeatures, strokeApplied, type SquaresOfFeatures, type Stroke, type Tool } from "./painting";
+import { PaintTools } from "./PaintTools";
 import type { ViewFeaturesHook } from "./use_view_features";
 import { ViewFeaturesViewport, type ViewportGeometry } from "./ViewFeaturesViewport";
 import "./view_features.css";
@@ -18,6 +26,16 @@ const STORAGE_KEY = "usc.viewFeaturesWindow";
 // The first size, when none is remembered: most of the app's window, so the 3D view has room
 const INITIAL_SHARE = { width: 0.7, height: 0.75 };
 const initialSize = () => ({ width: Math.round(window.innerWidth * INITIAL_SHARE.width), height: Math.round(window.innerHeight * INITIAL_SHARE.height) });
+// The fields that take Ctrl+Z for themselves: those a key types into
+const FIELDS_THAT_TYPE_NOT = new Set(["checkbox", "radio", "button", "submit", "reset", "color", "range", "file", "image"]);
+const typesText = (element: Element | null) => element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
+  || (element instanceof HTMLInputElement && !FIELDS_THAT_TYPE_NOT.has(element.type)) || (element instanceof HTMLElement && element.isContentEditable);
+
+/** A step of undo: the squares of every feature before it and after it. */
+interface Step {
+  before: SquaresOfFeatures;
+  after: SquaresOfFeatures;
+}
 
 interface ViewFeaturesWindowProps {
   features: ViewFeaturesHook;
@@ -30,10 +48,14 @@ interface ViewFeaturesWindowProps {
   geometry: ViewportGeometry;
   north: number;
   hemisphere: Hemisphere | null;
+  /** The level each feature's ground rule used in the last current run (m, model coordinates), by feature name; absent: none known. */
+  levelsUsed?: Readonly<Record<string, number | null>>;
+  /** The height of the scene's local origin in model coordinates: a level in metres is this much above the scene's zero. */
+  originZ?: number;
   onClose: () => void;
 }
 
-export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, onClose }: ViewFeaturesWindowProps) {
+export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, levelsUsed, originZ = 0, onClose }: ViewFeaturesWindowProps) {
   const body = useRef<HTMLDivElement>(null);
   // Where the focus goes once a delete has taken its row: the feature that follows, or the button that adds one.
   const focusAfterDelete = useRef<number | "add" | null>(null);
@@ -45,9 +67,68 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
   }, [features.features]);
 
   const list = features.features;
-  const active = list.find((feature) => feature.id === activeId) ?? null;
-  const bandFeatures = useMemo(() => list.map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares })), [list]);
+  const stored = list.find((feature) => feature.id === activeId) ?? null;
+  const [chosenTool, setTool] = useState<Tool>("look");
+  const paintingOff = !features.loaded || stored === null;
+  const tool = paintingOff ? "look" : chosenTool;
+  // The stroke in progress, drawn over the list as it is
+  const [draft, setDraft] = useState<Stroke | null>(null);
+  const shown = useMemo(() => (draft === null || stored === null ? list : strokeApplied(list, stored.id, draft)), [list, stored, draft]);
+  const active = shown.find((feature) => feature.id === activeId) ?? null;
+  const bandFeatures = useMemo(() => shown.map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares })), [shown]);
   const replace = (next: typeof list) => features.change({ features: next });
+
+  // The steps of undo, kept in one object that changes in place (the count makes the buttons follow); a new one after a refused save
+  const [steps, setSteps] = useState(() => history<Step>());
+  const [, setStepCount] = useState(0);
+  useChangedDuringRender(features.revertCount, () => setSteps(history<Step>()));
+  const stepped = () => setStepCount((count) => count + 1);
+  /** Saves *next* as one step of undo, when it changes a square. */
+  const changeSquares = (next: ViewFeatureJson[]) => {
+    if (!squaresChanged(list, next)) return;
+    steps.push({ before: squaresOfFeatures(list), after: squaresOfFeatures(next) });
+    stepped();
+    replace(next);
+  };
+  const undo = () => {
+    const step = steps.undo();
+    if (step === null) return;
+    stepped();
+    replace(restoreSquares(list, step.before));
+  };
+  const redo = () => {
+    const step = steps.redo();
+    if (step === null) return;
+    stepped();
+    replace(restoreSquares(list, step.after));
+  };
+  const finishStroke = (stroke: Stroke) => {
+    setDraft(null);
+    if (stored !== null) changeSquares(strokeApplied(list, stored.id, stroke));
+  };
+
+  const pointerInside = useRef(false);
+  const undoKey = useEffectEvent(undo);
+  const redoKey = useEffectEvent(redo);
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const isUndo = key === "z" && !event.shiftKey, isRedo = key === "y" || (key === "z" && event.shiftKey);
+      if (!isUndo && !isRedo) return;
+      const focused = document.activeElement;
+      const focusInside = focused !== null && body.current !== null && body.current.contains(focused);
+      if ((!pointerInside.current && !focusInside) || typesText(focused)) return;
+      event.preventDefault();
+      if (isUndo) undoKey();
+      else redoKey();
+    };
+    document.addEventListener("keydown", keys);
+    return () => document.removeEventListener("keydown", keys);
+  }, []);
+
+  // The level of the active feature's ground: its own, else the one the last run used
+  const levelM = stored === null ? null : stored.level_m ?? levelsUsed?.[stored.name] ?? null;
 
   const add = () => {
     const added = newFeature(list, features.nextId);
@@ -64,9 +145,9 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
 
   return (
     <FloatingWindow title={messages.viewFeaturesTitle} onClose={onClose} storageKey={STORAGE_KEY} initial={initialSize()}>
-      <div ref={body} className="view-features">
+      <div ref={body} className="view-features" onPointerEnter={() => { pointerInside.current = true; }} onPointerLeave={() => { pointerInside.current = false; }}>
         <div className="view-features-side">
-          <FeatureList features={list} activeId={active?.id ?? null} onSelect={onActivate} onAdd={add} disabled={!features.loaded} />
+          <FeatureList features={shown} activeId={active?.id ?? null} onSelect={onActivate} onAdd={add} disabled={!features.loaded} />
           {features.problem !== null && <p className="setting-error" role="alert">{features.problem}</p>}
           {!features.loaded && features.problem !== null && (
             <button type="button" className="secondary-button" onClick={features.reload}>{messages.viewFeaturesTryAgain}</button>
@@ -79,12 +160,15 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
           )}
         </div>
         <div className="view-features-main">
+          <PaintTools tool={tool} onTool={setTool} paintingOff={paintingOff} noFeature={features.loaded && stored === null}
+                      canUndo={steps.canUndo()} canRedo={steps.canRedo()} onUndo={undo} onRedo={redo} />
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
                                 eyeHeightM={features.eyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
-                                eyeHeightDisabled={!features.loaded} />
+                                eyeHeightDisabled={!features.loaded} tool={tool} onDraft={setDraft} onStroke={finishStroke}
+                                groundLevelZ={levelM === null ? null : levelM - originZ} startsAtM={stored?.starts_at_m ?? null} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded}
-                     onFill={(squares) => active !== null && replace(withSquares(list, active.id, squares))}
-                     onClear={(squares) => replace(withoutSquares(list, squares))} />
+                     onFill={(squares) => active !== null && changeSquares(withSquares(list, active.id, squares))}
+                     onClear={(squares) => changeSquares(withoutSquares(list, squares))} />
         </div>
       </div>
     </FloatingWindow>
