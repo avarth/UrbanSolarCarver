@@ -420,7 +420,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const bandDrawn = mode === "view" && viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.runFeatures));
   const shownHasSquares = hasSquares(bandFeatures);
   const viewBandObject = useMemo(() => (scene && bandDrawn && shownHasSquares && viewBand
-    ? viewBandLayer(bandFeatures, viewBand.band, northDegrees, { frame: true, grid: false, activeId: viewBand.activeId, shades: bandShades }) : null),
+    ? viewBandLayer(bandFeatures, viewBand.band, northDegrees, { spotlight: false, activeId: viewBand.activeId, shades: bandShades }) : null),
   [scene, bandDrawn, shownHasSquares, viewBand, bandFeatures, bandShades, northDegrees]);
   const featureOfSquare = useMemo(() => new Map((bandDrawn ? bandFeatures : NO_BAND_FEATURES).flatMap(({ name, squares }) => squares.map(([column, row]) => [`${column},${row}`, name] as const))),
                                   [bandDrawn, bandFeatures]);
@@ -497,7 +497,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // Pointing at a square of the band names its feature and the square's bearings and altitudes, or under "Still seen" how much of it
   // is still seen (the scene shows the text at the pointer).
   const bandPointedAt = useEffectEvent((ray: PointerRay | null) => {
-    const square = ray === null || viewBand === null || !isVisible("view_features") ? null : squareUnderRay(viewBand.band, northDegrees, ray);
+    const square = ray === null || viewBand === null || !isVisible("view_features") ? null : squareUnderRay(viewBand.band, ray, northDegrees);
     if (square === null) return scene?.setPointerText(null);
     const key = `${square[0]},${square[1]}` as const;
     const name = featureOfSquare.get(key);

@@ -1,16 +1,26 @@
 import * as THREE from "three";
 import { expect, test } from "vitest";
 import type { Point3 } from "./local_origin";
-import { eyeIsEnclosed, eyeOf, lookupDirection, skylineScene, SKYLINE_CONTEXT, SKYLINE_OUTLINE } from "./skyline";
+import { defaultEyeHeightM, eyeIsEnclosed, eyeOf, lookupDirection, skylineScene, SKYLINE_CONTEXT, SKYLINE_OUTLINE } from "./skyline";
 
 const expectPoint = (actual: Point3, expected: Point3) => actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index], 9));
 
-test("the eye stands in the middle of the maximum volume in plan, at half its height by default or at the height given above its base", () => {
+test("the eye stands in the middle of the maximum volume in plan, at the height given above its base", () => {
   const bounds: [Point3, Point3] = [[0, 0, 5], [40, 20, 35]];
-  expect(eyeOf(bounds, null)).toEqual([20, 10, 20]);
   expect(eyeOf(bounds, 3)).toEqual([20, 10, 8]);
   expect(eyeOf(bounds, 0)).toEqual([20, 10, 5]);
   expect(eyeOf(bounds, 50)).toEqual([20, 10, 35]);           // a height kept from a taller maximum volume stays inside this one
+});
+
+test("the default eye height is the middle height of the test surfaces, from 1.5 m to the top, raised 3 m at a time while the eye is in a building", () => {
+  const volume: [Point3, Point3] = [[0, 0, 0], [10, 10, 40]];
+  const open = () => false;
+  expect(defaultEyeHeightM(volume, [[0, 0, 6], [10, 0.1, 18]], open)).toBe(12);
+  expect(defaultEyeHeightM(volume, null, open)).toBe(20);                                  // without test surfaces: half the height
+  expect(defaultEyeHeightM(volume, [[0, 0, 6], [10, 0.1, 18]], (height) => height < 20)).toBe(21);
+  expect(defaultEyeHeightM(volume, [[0, 0, 0], [10, 0.1, 2]], open)).toBe(1.5);
+  expect(defaultEyeHeightM(volume, [[0, 0, 6], [10, 0.1, 18]], () => true)).toBe(40);     // the top, however high the building
+  expect(defaultEyeHeightM([[0, 0, 5], [10, 10, 45]], [[0, 0, 11], [10, 0.1, 23]], open)).toBe(12);       // above the base of the maximum volume
 });
 
 test("the cube map is read in the model's frame: bearing 0 is model +Y, bearing 90 model +X, altitude 90 up, and North turns the bearings", () => {

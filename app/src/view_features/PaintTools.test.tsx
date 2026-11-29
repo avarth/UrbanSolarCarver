@@ -5,7 +5,7 @@ import type { ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply } from "../ap
 import { byRole, click, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import type { PointerRay } from "../viewer/scene";
-import { pointOnBand, viewBandOf } from "../viewer/view_band";
+import { landingOf, viewBandOf } from "../viewer/view_band";
 import type { Square } from "../viewer/view_squares";
 import { ViewFeaturesWindow } from "./ViewFeaturesWindow";
 import { useViewFeatures } from "./use_view_features";
@@ -40,7 +40,7 @@ const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", square
 // The maximum volume 10 by 10 m and 20 m high on the local origin: the eye at (5, 5, 10); the band around it on the hemisphere's base
 const MAX_VOLUME = new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10);
 const HEMISPHERE = { centre: [0, 0, 0] as [number, number, number], radius: 50 };
-const BAND = viewBandOf(HEMISPHERE, [5, 5]);
+const BAND = viewBandOf(HEMISPHERE, [5, 5, 10]);
 
 let rendered: RenderedOverlay | null = null;
 let service = new FakeFeatures([]);
@@ -53,7 +53,7 @@ afterEach(() => { rendered?.unmount(); rendered = null; vi.unstubAllGlobals(); v
 function ClosableHost({ onClose }: { onClose: () => void }) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(2);
-  return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={[]} north={0} hemisphere={HEMISPHERE}
+  return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={[]} north={0} hemisphere={HEMISPHERE} defaultEyeHeightM={10}
                              geometry={{ maxVolume: MAX_VOLUME, testSurfaces: null, context: null, terrain: null }} onClose={onClose} />;
 }
 
@@ -61,7 +61,7 @@ function Host({ startsOn }: { startsOn: number | null }) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
   const active = features.features.some((feature) => feature.id === activeId) ? activeId : features.features[0]?.id ?? null;
-  return <ViewFeaturesWindow features={features} activeId={active} onActivate={setActiveId} criteria={[]} north={0} hemisphere={HEMISPHERE}
+  return <ViewFeaturesWindow features={features} activeId={active} onActivate={setActiveId} criteria={[]} north={0} hemisphere={HEMISPHERE} defaultEyeHeightM={10}
                              geometry={{ maxVolume: MAX_VOLUME, testSurfaces: null, context: null, terrain: null }} onClose={() => {}} />;
 }
 
@@ -77,12 +77,13 @@ const scene = () => FakeViewerScene.ofFeaturesWindow!;
 const lastSaved = () => service.saved[service.saved.length - 1];
 const squaresOf = (body: ViewFeaturesBody, id: number) => body.features.find((feature) => feature.id === id)!.squares;
 
-/** A ray from the band's axis, level, to the middle of *square* on the wall. */
-function rayTo([column, row]: Square): PointerRay {
-  const point = pointOnBand(BAND, column * 2 + 1, -30 + row * 2 + 1, 0);
-  const origin: [number, number, number] = [BAND.centre[0], BAND.centre[1], point[2]];
-  const direction = new THREE.Vector3(point[0] - origin[0], point[1] - origin[1], 0).normalize();
-  return { origin, direction: direction.toArray() };
+/** The middle of *square* where its sight line lands on the band. */
+const middleOf = ([column, row]: Square) => landingOf(BAND, column * 2 + 1, -30 + row * 2 + 1, 0).point;
+
+/** A ray from the eye along the sight line in the middle of *square*: it leaves the band where that square is drawn. */
+function rayTo(square: Square): PointerRay {
+  const point = middleOf(square);
+  return { origin: BAND.eye, direction: [point[0] - BAND.eye[0], point[1] - BAND.eye[1], point[2] - BAND.eye[2]] };
 }
 
 const down = (square: Square) => act(() => scene().pressPointer(true, rayTo(square)));
@@ -379,7 +380,11 @@ test("the line under the view names the square under the pointer, its feature, a
   move([100, 13]);
   // Sea's level is 0, the eye 10 m above it: a sight line 3 degrees down meets the ground 191 m away
   expect(container.textContent).toContain("Bearing 200 to 202, altitude -4 to -2: Sea. A sight line here meets the ground 191 m away.");
-  expect(scene().layers.get("view_pointer")).toBeTruthy();
+  // The sight line runs from the eye to where the middle of the square lands, so it ends on its square
+  const sight = scene().layers.get("view_pointer")!.getObjectByName("pointer_sight_line") as THREE.Line;
+  const ends = sight.geometry.getAttribute("position");
+  expect([ends.getX(0), ends.getY(0), ends.getZ(0)]).toEqual(BAND.eye);
+  [ends.getX(1), ends.getY(1), ends.getZ(1)].forEach((value, index) => expect(value).toBeCloseTo(middleOf([100, 13])[index], 4));
   move([50, 20]);
   expect(container.textContent).toContain("Bearing 100 to 102, altitude 10 to 12.");
   expect(container.textContent).not.toContain("meets the ground");
@@ -388,7 +393,7 @@ test("the line under the view names the square under the pointer, its feature, a
   expect(scene().layers.get("view_pointer")).toBeNull();
 });
 
-test("an active feature with Starts at shows the line on the wall where its ground starts", async () => {
+test("an active feature with Starts at shows the line where its ground starts", async () => {
   await open([sea, hills], 1);
   const band = scene().layers.get("view_features")!;
   expect(band.children.some((child) => child.name === "band_ground_start")).toBe(true);

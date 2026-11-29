@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
 import { FakeViewerScene, pretendTheBrowserHasNoWebGl, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import type { BandFeature } from "../viewer/layers";
+import { layerHooks } from "../viewer/layer_hooks";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { ViewFeaturesViewport, type ViewportGeometry } from "./ViewFeaturesViewport";
@@ -25,7 +26,8 @@ function box(min: [number, number, number], max: [number, number, number]): THRE
   return geometry.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
 }
 
-// The maximum volume 40 by 20 m and 30 m high, standing at z = 5: the eye is at (20, 10) in plan, by default 15 m above its base
+// The maximum volume 40 by 20 m and 30 m high, standing at z = 5: the eye is at (20, 10) in plan, by default (as the workspace gives it
+// here) 15 m above its base
 const GEOMETRY: ViewportGeometry = {
   maxVolume: box([0, 0, 5], [40, 20, 35]), testSurfaces: box([0, 0, 5], [40, 0.1, 35]), context: box([60, 0, 0], [80, 20, 25]), terrain: box([-200, -200, -1], [200, 200, 0]),
 };
@@ -39,10 +41,12 @@ interface Shown {
   eyeHeightM?: number | null;
   onEyeHeight?: (metres: number | null) => void;
   hemisphere?: Hemisphere;
+  defaultEyeHeightM?: number;
 }
 
-function viewport({ geometry = GEOMETRY, features = [SEA, HILLS], eyeHeightM = null, onEyeHeight = () => {}, hemisphere = HEMISPHERE }: Shown = {}) {
-  return <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={hemisphere} features={features} activeId={1} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} />;
+function viewport({ geometry = GEOMETRY, features = [SEA, HILLS], eyeHeightM = null, onEyeHeight = () => {}, hemisphere = HEMISPHERE, defaultEyeHeightM = 15 }: Shown = {}) {
+  return <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={hemisphere} features={features} activeId={1} eyeHeightM={eyeHeightM}
+                               defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={onEyeHeight} />;
 }
 
 const scene = () => FakeViewerScene.ofFeaturesWindow!;
@@ -58,6 +62,7 @@ test("the window's view shows the maximum volume, the test surfaces, the surroun
   expect([...scene().dimmed].sort()).toEqual(["context", "terrain"]);
   const band = scene().layers.get("view_features")!;
   expect(band.children.some((child) => child.name === "band_grid")).toBe(true);
+  expect(layerHooks(band).setPointer).toBeDefined();                                // the grid follows the pointer
   expect(band.children.filter((child) => child.name.startsWith("view_feature_"))).toHaveLength(2);
   band.traverse((object) => expect(object.renderOrder).toBeLessThan(0));          // before the faint surroundings, which show over it
   expect(rendered.container.querySelector(".viewer-compass")).not.toBeNull();
@@ -94,6 +99,46 @@ test("the eye height field shows the default without saving it, and a typed heig
   expect(field.value).toBe("15");
 });
 
+test("while no height is saved the eye stands at the default the workspace gives, the same the field shows", () => {
+  rendered = renderForTest(viewport({ defaultEyeHeightM: 9 }));
+  expect(eyeField(rendered.container).value).toBe("9");
+  expect(scene().skylines.map(({ eye }) => eye)).toEqual([[20, 10, 14]]);
+  rendered.rerender(viewport({ defaultEyeHeightM: 9, eyeHeightM: 3 }));          // a saved height wins
+  expect(eyeField(rendered.container).value).toBe("3");
+  expect(scene().skylines.at(-1)!.eye).toEqual([20, 10, 8]);
+});
+
+/** The grid, the horizon line and the grey picture of the band on screen. */
+const spotlit = () => ["band_grid", "band_horizon", "band_skyline"].map((name) => scene().layers.get("view_features")!.getObjectByName(name)!);
+
+test("the grid and the grey picture follow the pointer where its ray leaves the band, by a uniform, and hide when it leaves the view", () => {
+  rendered = renderForTest(viewport());
+  expect(spotlit().map((object) => object.visible)).toEqual([false, false, false]);
+  const bandSets = scene().layerSets.get("view_features");
+  // The eye at (20, 10, 20), the band's radius 50: a level ray along +y leaves the band at (20, 60, 20), north of the eye
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
+  expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
+  const pointer = ((spotlit()[0] as THREE.LineSegments).material as THREE.ShaderMaterial).uniforms.pointer.value as THREE.Vector3;
+  expect(pointer.toArray()).toEqual([0, 1, 0]);
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0.2, 1, 0] }));
+  expect(pointer.x).toBeGreaterThan(0);
+  expect(scene().layerSets.get("view_features")).toBe(bandSets);                   // no band made again on a move
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [-1, 0, 0] }));     // misses the band
+  expect(spotlit().map((object) => object.visible)).toEqual([false, false, false]);
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
+  const redraws = scene().redraws;
+  act(() => scene().sendPointerRay(null));                                          // the pointer leaves the view
+  expect(spotlit().map((object) => object.visible)).toEqual([false, false, false]);
+  expect(scene().redraws).toBe(redraws + 1);
+});
+
+test("a band made again while the pointer is over it shows the grid where the pointer is", () => {
+  rendered = renderForTest(viewport());
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
+  rendered.rerender(viewport({ features: [{ ...SEA, squares: [[100, 13], [101, 13]] }, HILLS] }));
+  expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
+});
+
 test("the skyline is drawn again when the eye height or the geometry changes, not when a square changes, and the old one is freed", () => {
   rendered = renderForTest(viewport());
   const first = scene().skylines[0].texture;
@@ -128,12 +173,12 @@ test("closing the window frees the skyline before the scene's renderer, and lets
 
 test("the camera frames the band when the view opens and when the band's size changes, not when the eye only rises", () => {
   rendered = renderForTest(viewport());
-  // the band round the eye at (20, 10), on the hemisphere's base, its radius the hemisphere's
-  expect(scene().framedBands).toEqual([{ centre: [20, 10, 5], radius: 50 }]);
+  // the band round the eye at (20, 10, 20), on the hemisphere's base, its radius the hemisphere's
+  expect(scene().framedBands).toEqual([{ eye: [20, 10, 20], radius: 50, groundZ: 5 }]);
   rendered.rerender(viewport({ eyeHeightM: 3 }));
   expect(scene().framedBands).toHaveLength(1);
   rendered.rerender(viewport({ eyeHeightM: 3, hemisphere: { ...HEMISPHERE, radius: 80 } }));
-  expect(scene().framedBands.at(-1)).toEqual({ centre: [20, 10, 5], radius: 80 });
+  expect(scene().framedBands.at(-1)).toEqual({ eye: [20, 10, 8], radius: 80, groundZ: 5 });
   expect(scene().framedBands).toHaveLength(2);
 });
 
@@ -180,7 +225,7 @@ function surfaceHit(point: [number, number, number], normal: [number, number, nu
 
 test("only while armed does a click on a test surface give the point, 1 m out along the surface's normal, turned toward the camera", () => {
   const given: [number, number, number][] = [];
-  const shown = (armed: boolean) => <ViewFeaturesViewport geometry={GEOMETRY} north={0} hemisphere={HEMISPHERE} features={[SEA]} activeId={1} eyeHeightM={null}
+  const shown = (armed: boolean) => <ViewFeaturesViewport geometry={GEOMETRY} north={0} hemisphere={HEMISPHERE} features={[SEA]} activeId={1} eyeHeightM={null} defaultEyeHeightM={15}
                                                           onEyeHeight={() => {}} armed={armed} onLookFrom={(point) => given.push(point)} />;
   rendered = renderForTest(shown(false));
   expect(scene().clickListenerCount("test_surfaces")).toBe(0);
@@ -201,7 +246,7 @@ test("only while armed does a click on a test surface give the point, 1 m out al
 test("looking from a point draws the grey picture from it once, marks it, and leaves the band, its squares and the camera alone", () => {
   const features = [SEA, HILLS];
   const shown = (lookFrom: [number, number, number] | null) => <ViewFeaturesViewport geometry={GEOMETRY} north={0} hemisphere={HEMISPHERE} features={features}
-                                                                                       activeId={1} eyeHeightM={null} onEyeHeight={() => {}} lookFrom={lookFrom} />;
+                                                                                       activeId={1} eyeHeightM={null} defaultEyeHeightM={15} onEyeHeight={() => {}} lookFrom={lookFrom} />;
   rendered = renderForTest(shown(null));
   const band = scene().layers.get("view_features")!;
   const squares = band.children.filter((child) => child.name.startsWith("view_feature_"));
@@ -233,7 +278,7 @@ test("looking from a point draws the grey picture from it once, marks it, and le
 test("a point inside a building says so under the view, in place of the usual line", () => {
   const geometry = { ...GEOMETRY, context: box([10, 0, 10], [30, 20, 30]) };      // round the eye at (20, 10, 20)
   const shown = (lookFrom: [number, number, number] | null) => <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={HEMISPHERE} features={[SEA]} activeId={1}
-                                                                                       eyeHeightM={null} onEyeHeight={() => {}} lookFrom={lookFrom} />;
+                                                                                       eyeHeightM={null} defaultEyeHeightM={15} onEyeHeight={() => {}} lookFrom={lookFrom} />;
   rendered = renderForTest(shown([100, 100, 20]));                                  // outside it
   expect(rendered.container.textContent).toContain("The grey picture is what this point sees.");
   rendered.rerender(shown([15, 5, 20]));                                            // inside it

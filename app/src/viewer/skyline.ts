@@ -1,8 +1,8 @@
 // The grey skyline of the window of the view features: what the eye in the middle of the site sees in each direction
 // (design/preserve-views.md, "The grey skyline"). The surroundings are rendered from the eye into a cube map, in two channels: red where
 // the context or the terrain is seen, green on the edges of the maximum volume, nothing (alpha 0) elsewhere. The band reads it by the
-// bearing and altitude each place of its wall stands for (lookupDirection), and gives the channels their colours there, so a change of
-// theme draws nothing again. No service call.
+// bearing and altitude each place of its wall and ground stands for (lookupDirection), and gives the channels their colours there, so a
+// change of theme draws nothing again. No service call. Also the eye: where it stands, its default height, and whether it is in a building.
 import * as THREE from "three";
 import type { Bounds3, Point3 } from "./local_origin";
 import { directionVector } from "./view_band";
@@ -13,15 +13,29 @@ export const SKYLINE_CONTEXT = new THREE.Color(1, 0, 0);
 export const SKYLINE_OUTLINE = new THREE.Color(0, 1, 0);
 const OUTLINE_LAYER = "max_volume";
 const NEAR_METRES = 0.1;
+const LOWEST_DEFAULT_EYE_M = 1.5;          // a standing person's eyes
+const ENCLOSED_STEP_M = 3;                 // about a storey
 // Up first: most places in the open have sky above, so the test usually ends after one ray
 const ENCLOSING_RAYS = [[0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
-/** The eye: the middle of the maximum volume in plan, *eyeHeightM* above its base (half its height when null), never above its top. */
-export function eyeOf(maxVolumeBounds: Bounds3, eyeHeightM: number | null): Point3 {
+/** The eye: the middle of the maximum volume in plan, *eyeHeightM* above its base, never below the base or above its top. */
+export function eyeOf(maxVolumeBounds: Bounds3, eyeHeightM: number): Point3 {
   const [[x0, y0, bottom], [x1, y1, top]] = maxVolumeBounds;
+  return [(x0 + x1) / 2, (y0 + y1) / 2, bottom + Math.min(top - bottom, Math.max(0, eyeHeightM))];
+}
+
+/**
+ * The eye's height (m above the base of the maximum volume) while none is stored: the middle height of the test surfaces, not below
+ * LOWEST_DEFAULT_EYE_M nor above the maximum volume's top (half its height without test surfaces); then, while *enclosedAt* that height
+ * (the middle of the site inside a building), ENCLOSED_STEP_M higher, until it is not or the top is reached.
+ */
+export function defaultEyeHeightM(maxVolumeBounds: Bounds3, testSurfaceBounds: Bounds3 | null, enclosedAt: (heightM: number) => boolean): number {
+  const [bottom, top] = [maxVolumeBounds[0][2], maxVolumeBounds[1][2]];
   const height = top - bottom;
-  const above = eyeHeightM === null ? height / 2 : Math.min(height, Math.max(0, eyeHeightM));
-  return [(x0 + x1) / 2, (y0 + y1) / 2, bottom + above];
+  let eyeHeight = testSurfaceBounds === null ? height / 2
+    : Math.min(height, Math.max(LOWEST_DEFAULT_EYE_M, (testSurfaceBounds[0][2] + testSurfaceBounds[1][2]) / 2 - bottom));
+  while (eyeHeight < height && enclosedAt(eyeHeight)) eyeHeight = Math.min(height, eyeHeight + ENCLOSED_STEP_M);
+  return eyeHeight;
 }
 
 /**

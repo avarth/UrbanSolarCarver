@@ -1,83 +1,105 @@
 import { expect, test } from "vitest";
 import type { Point3 } from "./local_origin";
-import { squareAt } from "./view_squares";
-import { bandHeightOf, directionOfBandPoint, directionVector, farCrossing, pointOnBand, squareUnderRay, viewBandOf, type ViewBand } from "./view_band";
+import { GRID, squareAt, squareRanges } from "./view_squares";
+import { directionOfBandPoint, directionVector, exitOf, groundAltitudeDeg, landingOf, squarePieces, squareUnderRay, viewBandOf, type ViewBand } from "./view_band";
 
-const band: ViewBand = { centre: [0, 0, 0], radius: 100 };
-const radians = (degrees: number) => (degrees * Math.PI) / 180;
-const expectPoint = (actual: Point3 | null, expected: Point3) => {
+const band: ViewBand = { eye: [0, 0, 50], radius: 100, groundZ: 0 };
+const level: ViewBand = { eye: [0, 0, 0], radius: 100, groundZ: 0 };
+const expectPoint = (actual: Point3 | null, expected: Point3, digits = 3) => {
   expect(actual).not.toBeNull();
-  actual!.forEach((value, index) => expect(value).toBeCloseTo(expected[index], 9));
+  actual!.forEach((value, index) => expect(value).toBeCloseTo(expected[index], digits));
 };
+const towards = (from: Point3, to: Point3): Point3 => [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
 
-test("a point on the band: bearing is true round the model, altitude is height", () => {
-  expectPoint(pointOnBand(band, 0, -30, 0), [0, 100, 0]);
-  expectPoint(pointOnBand(band, 90, 0, 0), [100, 0, 100 * radians(30)]);
-  expectPoint(pointOnBand(band, 0, -30, 90), [100, 0, 0]);       // North at 90 turns the model's azimuth by 90
+test("a sight line lands on the ground inside the wall below the altitude of the wall's foot; none when the eye is not above the ground", () => {
+  expect(groundAltitudeDeg(band)).toBeCloseTo(-26.565, 3);
+  expect(groundAltitudeDeg(level)).toBeNull();
 });
 
-test("the wall rises linearly with the altitude and its top is at 76 degrees of the radius", () => {
-  expect(bandHeightOf(-30)).toBe(0);
-  expect(100 * bandHeightOf(46)).toBeCloseTo(100 * radians(76));
-  expect(pointOnBand(band, 10, 46, 0)[2]).toBeCloseTo(100 * radians(76));
-  expect(bandHeightOf(-28) - bandHeightOf(-30)).toBeCloseTo(radians(2));          // a square is as tall as it is wide
+test("a direction is drawn where its sight line from the eye lands: on the wall, or on the ground when it comes down before the wall", () => {
+  const wall = (point: Point3) => ({ point, on: "wall" });
+  const close = (found: { point: Point3; on: string }, expected: { point: Point3; on: string }) => {
+    expect(found.on).toBe(expected.on);
+    expectPoint(found.point, expected.point);
+  };
+  close(landingOf(band, 0, 0, 0), wall([0, 100, 50]));                     // the horizon is at the eye's height
+  close(landingOf(band, 90, 45, 0), wall([100, 0, 150]));
+  close(landingOf(band, 0, -10, 0), wall([0, 100, 32.367]));
+  close(landingOf(band, 0, -30, 0), { point: [0, 86.603, 0], on: "ground" });
+  close(landingOf(band, 0, 0, 90), wall([100, 0, 50]));                    // North at 90 turns the model's azimuth by 90
+  close(landingOf(level, 0, -10, 0), wall([0, 100, -17.633]));             // no ground part: the wall carries every row
 });
 
-test("the direction of a point on the wall is what pointOnBand was given, and null above or below the wall", () => {
-  for (const [bearing, altitude, north] of [[0, -30, 0], [123, 10, 0], [359, 45, 17], [10, 0, 350]] as const) {
-    const found = directionOfBandPoint(band, pointOnBand(band, bearing, altitude, north), north)!;
+test("the direction of a point of the band is what landingOf was given, and null outside the grid's altitudes", () => {
+  for (const [bearing, altitude, north] of [[0, 0, 0], [123, 10, 0], [359.9, 5, 0], [10, -20, 90], [200, -29, 0], [359.9, -28, 0], [45, -27.5, 90]] as const) {
+    const { point } = landingOf(band, bearing, altitude, north);
+    const found = directionOfBandPoint(band, point, north)!;
     expect(found.bearingDeg).toBeCloseTo(bearing, 6);
     expect(found.altitudeDeg).toBeCloseTo(altitude, 6);
   }
-  expect(directionOfBandPoint(band, [0, 100, 100 * radians(76) + 1], 0)).toBeNull();
-  expect(directionOfBandPoint(band, [0, 100, -1], 0)).toBeNull();
+  expect(landingOf(band, 200, -29, 0).on).toBe("ground");
+  expect(directionOfBandPoint(band, [0, 100, 50 + 100 * Math.tan((47 * Math.PI) / 180)], 0)).toBeNull();      // above 46 degrees
+  expect(directionOfBandPoint(band, [0, 60, 0], 0)).toBeNull();                                               // on the ground, steeper than -30 degrees
+});
+
+test("a ray acts where it leaves the cylinder: the far wall or the ground; null when it misses, leaves through the top or below the grid", () => {
+  expectPoint(exitOf(band, [0, -300, 50], [0, 1, 0]), [0, 100, 50]);
+  const fromAbove: Point3 = [0, -300, 200];
+  const ground = exitOf(band, fromAbove, towards(fromAbove, [0, 90, 0]));
+  expectPoint(ground, [0, 90, 0]);
+  expect(directionOfBandPoint(band, ground!, 0)!.altitudeDeg).toBeCloseTo(-29.05, 2);
+  expect(exitOf(band, fromAbove, towards(fromAbove, [0, 60, 0]))).toBeNull();          // steeper than -30 degrees from the eye
+  expect(exitOf(band, [150, -300, 50], [0, 1, 0])).toBeNull();                          // passes beside the cylinder
+  expect(exitOf(band, [0, 0, 50], [0, 0.1, 1])).toBeNull();                             // from inside, up and out through the top
+  expect(exitOf(band, [0, -300, 50], [0, -1, 0])).toBeNull();                           // the cylinder is behind it
+});
+
+test("the square under a ray is the square of the place where it leaves the cylinder", () => {
+  expect(squareUnderRay(band, { origin: [0, -300, 50], direction: [0, 1, 0] }, 0)).toEqual([0, 15]);
+  const fromAbove: Point3 = [0, -300, 200];
+  expect(squareUnderRay(band, { origin: fromAbove, direction: towards(fromAbove, [0, 90, 0]) }, 0)).toEqual([0, 0]);
+  expect(squareUnderRay(band, { origin: [0, 0, 50], direction: [1, 0, 0] }, 90)).toEqual([0, 15]);       // toward model +X with North at 90: bearing 0
+  expect(squareUnderRay(band, { origin: [150, -300, 50], direction: [0, 1, 0] }, 0)).toBeNull();
+});
+
+test("a square is one quad on the wall, one on the ground, or two sharing an edge on the wall's foot when the ground's altitude is inside its row", () => {
+  const onWall = squarePieces(band, [10, 20], 0);
+  expect(onWall).toHaveLength(1);
+  for (const corner of onWall[0]) expect(Math.hypot(corner[0], corner[1])).toBeCloseTo(100, 6);
+  const across = squarePieces(band, [10, 1], 0);                       // -28 to -26 holds -26.565
+  expect(across).toHaveLength(2);
+  const [wallPiece, groundPiece] = across;
+  for (const corner of wallPiece) expect(Math.hypot(corner[0], corner[1])).toBeCloseTo(100, 6);
+  for (const corner of groundPiece) expect(corner[2]).toBe(0);
+  const atFoot = (piece: Point3[]) => piece.filter((corner) => Math.abs(corner[2]) < 1e-9 && Math.abs(Math.hypot(corner[0], corner[1]) - 100) < 1e-9);
+  expect(atFoot(wallPiece)).toHaveLength(2);
+  expect(new Set(atFoot(groundPiece))).toEqual(new Set(atFoot(wallPiece)));          // the same two corners
+  const onGround = squarePieces(band, [10, 0], 0);                     // -30 to -28
+  expect(onGround).toHaveLength(1);
+  for (const corner of onGround[0]) expect(corner[2]).toBe(0);
+  expect(squarePieces(level, [10, 0], 0)).toHaveLength(1);             // no ground part: on the wall, below the ground
+});
+
+test("the middle of every square lands at a place whose direction gives the square back", () => {
+  for (let row = 0; row < GRID.rows; row++) {
+    for (const column of [0, 77, 179]) {
+      const { bearing, altitude } = squareRanges([column, row]);
+      const { point } = landingOf(band, (bearing[0] + bearing[1]) / 2, (altitude[0] + altitude[1]) / 2, 17);
+      const found = directionOfBandPoint(band, point, 17)!;
+      expect(squareAt(found.bearingDeg, found.altitudeDeg)).toEqual([column, row]);
+    }
+  }
 });
 
 test("a unit vector toward a bearing and an altitude", () => {
-  expectPoint(directionVector(0, 0, 0), [0, 1, 0]);
-  expectPoint(directionVector(90, 0, 0), [1, 0, 0]);
-  expectPoint(directionVector(0, 90, 0), [0, 0, 1]);
-  expectPoint(directionVector(0, 0, 90), [1, 0, 0]);
+  expectPoint(directionVector(0, 0, 0), [0, 1, 0], 9);
+  expectPoint(directionVector(90, 0, 0), [1, 0, 0], 9);
+  expectPoint(directionVector(0, 90, 0), [0, 0, 1], 9);
+  expectPoint(directionVector(0, 0, 90), [1, 0, 0], 9);
 });
 
-test("a ray leaves the cylinder on the far side, whether it starts outside or inside; one that misses or leaves off the wall gives null", () => {
-  expectPoint(farCrossing(band, [0, -300, 50], [0, 1, 0]), [0, 100, 50]);
-  expectPoint(farCrossing(band, [0, 0, 50], [1, 0, 0]), [100, 0, 50]);
-  expect(farCrossing(band, [150, -300, 50], [0, 1, 0])).toBeNull();               // passes beside the cylinder
-  expect(farCrossing(band, [0, -300, 50], [0, -1, 0])).toBeNull();                // leaves behind its origin
-  expect(farCrossing(band, [0, -300, 50], [0, 1, 1])).toBeNull();                 // climbs out above the top
-  expect(farCrossing(band, [0, 0, 5], [0, 0, 1])).toBeNull();                     // up the axis
-});
-
-test("the square under a ray is the square of the far crossing, whatever stands in front of the wall", () => {
-  // From the middle, looking at bearing 201 and altitude -3 (not the true sight line: the chart's height is linear in altitude)
-  const target = pointOnBand(band, 201, -3, 0);
-  expect(squareUnderRay(band, 0, { origin: [0, 0, 0], direction: target })).toEqual([100, 13]);
-  expect(squareUnderRay(band, 0, { origin: [0, 0, 0], direction: [0, 0, -1] })).toBeNull();
-});
-
-test("the band of a scene stands on the hemisphere's base with its radius made larger by the eye's distance from the hemisphere's centre", () => {
+test("the band of a scene is round the eye, on the hemisphere's base, its radius the hemisphere's plus the eye's distance from its centre in plan", () => {
   const sphere = { centre: [10, 20, 3] as Point3, radius: 50 };
-  expect(viewBandOf(sphere, [10, 20])).toEqual({ centre: [10, 20, 3], radius: 50 });
-  expect(viewBandOf(sphere, [22, 36])).toEqual({ centre: [22, 36, 3], radius: 70 });
-});
-
-test("a bearing a hair under a full turn stays under 360, and the exact top and bottom edges of the wall are on it", () => {
-  const nearNorth = directionOfBandPoint(band, pointOnBand(band, 359.9, 0, 0), 0)!;
-  expect(nearNorth.bearingDeg).toBeCloseTo(359.9, 6);
-  const top = directionOfBandPoint(band, [0, 100, 100 * radians(76)], 0)!;
-  expect(top.altitudeDeg).toBeCloseTo(46, 9);
-  expect(squareAt(top.bearingDeg, 46)).toBeNull();               // 46 degrees is above the grid
-  const bottom = directionOfBandPoint(band, [0, 100, 0], 0)!;
-  expect(bottom.altitudeDeg).toBeCloseTo(-30, 9);
-  expect(squareAt(bottom.bearingDeg, bottom.altitudeDeg)![1]).toBe(0);
-});
-
-test("a ray that leaves below the foot of the wall gives null", () => {
-  expect(farCrossing(band, [0, -300, 5], [0, 1, -0.1])).toBeNull();
-});
-
-test("with North at 90 the square toward model +X is bearing 0, column 0", () => {
-  expect(squareUnderRay(band, 90, { origin: [0, 0, 0], direction: [1, 0, radians(31)] })).toEqual([0, 15]);
-  expect(squareUnderRay(band, 90, { origin: [0, 0, 0], direction: [0, 1, radians(31)] })).toEqual([135, 15]);       // model +Y is bearing 270
+  expect(viewBandOf(sphere, [10, 20, 15])).toEqual({ eye: [10, 20, 15], radius: 50, groundZ: 3 });
+  expect(viewBandOf(sphere, [22, 36, 40])).toEqual({ eye: [22, 36, 40], radius: 70, groundZ: 3 });
 });

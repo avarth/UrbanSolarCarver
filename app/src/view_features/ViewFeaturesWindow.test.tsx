@@ -63,7 +63,7 @@ function Host({ criteria = CRITERIA, startsOn = null, geometry = NO_GEOMETRY, di
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
   return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={criteria} geometry={geometry} north={0}
-                             hemisphere={{ centre: [0, 0, 0], radius: 50 }} disabledReason={disabledReason} onClose={() => {}} />;
+                             hemisphere={{ centre: [0, 0, 0], radius: 50 }} defaultEyeHeightM={10} disabledReason={disabledReason} onClose={() => {}} />;
 }
 
 async function open(stored: ViewFeatureJson[], startsOn: number | null = null, criteria: typeof CRITERIA = CRITERIA) {

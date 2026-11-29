@@ -341,7 +341,7 @@ test("under the button that started it: the stages with their states, the batche
   state = runReducer(state, { type: "stage_progress", stage: "preprocessing", criterion: null, done: 3, total: 10 });
   const loop = runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state, refusal: null });
   rendered = renderForTest(<RunProgress runs={loop} project="p" origin="carving_run_analysis" mode="time-based" onGoToSetting={vi.fn()} />);
-  expect([...rendered.container.querySelectorAll(".run-stage")].map((row) => row.textContent)).toEqual(["Sun analysis3 of 10 batches", "Carvingwaiting"]);
+  expect([...rendered.container.querySelectorAll(".run-stage")].map((row) => row.textContent)).toEqual(["Analysis3 of 10 batches", "Carvingwaiting"]);
   expect(rendered.container.textContent).toMatch(/Elapsed \d+\.\d s/);
   click([...rendered.container.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!);
   expect(loop.cancel).toHaveBeenCalledOnce();

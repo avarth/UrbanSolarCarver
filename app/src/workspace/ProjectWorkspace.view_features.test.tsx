@@ -337,6 +337,40 @@ test("the main view draws the features the shown Views criterion picks on a band
   expect(bandOpacities()[0]).toBe(bandOpacities()[1]);
 });
 
+// Sea's square, altitudes 0 to 2, has its foot on the horizon, at the eye's height
+const horizonZOfBand = () => {
+  const positions = (bandMeshes()[0] as THREE.Mesh).geometry.getAttribute("position");
+  return Math.min(...Array.from({ length: positions.count }, (_, index) => positions.getZ(index)));
+};
+const eyeOfWindow = () => FakeViewerScene.ofFeaturesWindow!.skylines.at(-1)!.eye;
+const eyeField = () => featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Eye height (m)"]')!;
+// A maximum volume 20 m high on z = 0, and a test surface from 4 to 8 m: the default eye height is 6 m
+async function openViewProjectWithWindow(service: FakeService) {
+  service.viewFeatures = [SEA];
+  service.inputFileContents["/inputs/max_volume/volume.obj"] = "v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 20\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n";
+  service.inputFileContents["/inputs/test_surfaces/surfaces.obj"] = "v 0 0 4\nv 5 0 4\nv 0 0 8\nf 1 2 3\n";
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
+  click(toolbarButton());
+  await settle();
+}
+
+test("the main view's band and the window's view stand on the same eye, at the default while no height is saved", async () => {
+  await openViewProjectWithWindow(new FakeService(CARVED, CARVING));
+  expect(eyeField().value).toBe("6");
+  expect(eyeOfWindow()[2]).toBeCloseTo(6, 6);
+  expect(horizonZOfBand()).toBeCloseTo(6, 4);
+});
+
+test("a saved eye height wins over the default, in the window and in the main view", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewEyeHeightM = 3;
+  await openViewProjectWithWindow(service);
+  expect(eyeField().value).toBe("3");
+  expect(eyeOfWindow()[2]).toBeCloseTo(3, 6);
+  expect(horizonZOfBand()).toBeCloseTo(3, 4);
+});
+
 test("a Views criterion that picks no feature has no band", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [SEA];

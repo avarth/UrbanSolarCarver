@@ -3,6 +3,7 @@
 // where it is written and where it is read.
 import type * as THREE from "three";
 import type { ViewportTheme } from "./colour_scales";
+import type { Point3 } from "./local_origin";
 import type { StudyView } from "./study_values";
 
 /** Where the test surfaces of one part are cut: in its colour at and above *z* (local coordinates, m), grey below it. */
@@ -32,6 +33,11 @@ export interface LayerHooks {
   cutAt?: (cut: TestSurfacesCut | null) => void;
   /** The band of the window of the features, when it draws a skyline: reads *texture* from now on, the band itself unchanged. */
   setSkyline?: (texture: THREE.CubeTexture) => void;
+  /**
+   * The band of the window of the features: shows its grid, horizon line and grey picture near *direction* (from the eye, model
+   * coordinates), or hides them (null), by changing uniforms only.
+   */
+  setPointer?: (direction: Point3 | null) => void;
 }
 
 export function layerHooks(object: THREE.Object3D): LayerHooks {

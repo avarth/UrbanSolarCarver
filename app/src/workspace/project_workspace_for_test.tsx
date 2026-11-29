@@ -92,6 +92,8 @@ export class FakeService {
   massingOnDisk = false;
   /** The contents of input files by path (for example "/inputs/test_surfaces/surfaces.obj"); one triangle for any other. */
   inputFileContents: Record<string, string> = {};
+  /** The eye height the project stores with its view features (GET and PUT view-features); null: none. */
+  viewEyeHeightM: number | null = null;
   /** The reply of GET sun-path; null: not there (404). */
   sunPath: SunPath | null = null;
   /** The status GET run/sky-patches fails with; null: it answers that the run has no sky patches (null), as for a time-based run. */
@@ -346,8 +348,9 @@ export class FakeService {
         if (this.picksAfterFeatureSave !== null) this.criterionViewFeatureIds = this.picksAfterFeatureSave;
         this.nextViewFeatureId = Math.max(this.nextViewFeatureId, ...body.features.map((feature) => feature.id + 1));
         this.savedViewFeatures.push(body);
+        if (body.eye_height_m !== undefined) this.viewEyeHeightM = body.eye_height_m;
       }
-      return json({ features: this.viewFeatures, eye_height_m: null, next_id: Math.max(this.nextViewFeatureId, ...this.viewFeatures.map((feature) => feature.id + 1)) });
+      return json({ features: this.viewFeatures, eye_height_m: this.viewEyeHeightM, next_id: Math.max(this.nextViewFeatureId, ...this.viewFeatures.map((feature) => feature.id + 1)) });
     }
     if (path === "/context-blocks/mesh") return this.contextBlocks.length ? new Response(TRIANGLE_PLY) : json<ErrorDetailReply>({ detail: "No blocks." }, 404);
     if (path === "/max-volume") return new Response(TRIANGLE_PLY);

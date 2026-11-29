@@ -12,7 +12,7 @@ import type { Hemisphere } from "./sky_dome";
 
 /** Makes the canvas give a WebGL context, as a browser with WebGL does (jsdom gives none); vi.restoreAllMocks undoes it. */
 export function pretendTheBrowserHasWebGl(): void {
-  // A 2d context that draws nothing, for the text sprites some layers make (the band's letters)
+  // A 2d context that draws nothing, for the text sprites some layers make (the hour labels of the sun path)
   const textContext = { font: "", fillStyle: "", textBaseline: "", measureText: () => ({ width: 40 }), fillText() {} } as unknown as RenderingContext;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => (kind === "webgl2" ? ({} as RenderingContext) : kind === "2d" ? textContext : null)) as never);
 }

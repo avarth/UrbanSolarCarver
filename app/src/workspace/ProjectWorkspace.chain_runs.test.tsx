@@ -46,7 +46,7 @@ test("a run of two criteria shows each one's stages by name; its card says Runni
   await pressRunAnalysis();
   expect(chainService.runsStarted).toEqual([["thresholding"]]);
   expect(stageRows()).toEqual([
-    "Winter sun on facades: Sun analysis | running", "Winter sun on facades: Carving | waiting", "Spring sun on windows: Carving | waiting",
+    "Winter sun on facades: Analysis | running", "Winter sun on facades: Carving | waiting", "Spring sun on windows: Carving | waiting",
   ]);
   expect(cardLine("Winter sun on facades")).toBe("Running");
   expect(card("Winter sun on facades").getAttribute("aria-busy")).toBe("true");
@@ -54,14 +54,14 @@ test("a run of two criteria shows each one's stages by name; its card says Runni
 
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "preprocessing", criterion: "1", done: 2, total: 4 });
-  expect(stageRows()[0]).toBe("Winter sun on facades: Sun analysis | 2 of 4 batches");
+  expect(stageRows()[0]).toBe("Winter sun on facades: Analysis | 2 of 4 batches");
   run.send({ type: "stage_progress", stage: "thresholding", criterion: "1", done: 0, total: 1 });
   expect(cardLine("Winter sun on facades")).toBe("Running");
   expect(cardLine("Spring sun on windows")).toBe("Updates after Winter sun on facades");
   chainService.summaryCriteria = [carvingSummaryOf(FACADES, 70), carvingSummaryOf(WINDOWS, 80)];      // criterion 1's new numbers
   run.send({ type: "stage_progress", stage: "thresholding", criterion: "2", done: 0, total: 1 });
   expect(stageRows()).toEqual([
-    "Winter sun on facades: Sun analysis | done", "Winter sun on facades: Carving | done", "Spring sun on windows: Carving | running",
+    "Winter sun on facades: Analysis | done", "Winter sun on facades: Carving | done", "Spring sun on windows: Carving | running",
   ]);
   expect(cardLine("Winter sun on facades")).toBe("Running");          // its new numbers are on their way, not the ones from before
   expect(card("Winter sun on facades").getAttribute("aria-busy")).toBeNull();
@@ -109,7 +109,7 @@ test("with one criterion a run's stages keep their names, with no criterion's", 
   await openChain([FACADES], { 1: OUT_OF_DATE });
   chainService.runCriterionStages = { 1: ["preprocessing", "thresholding"] };
   await pressRunAnalysis();
-  expect(stageRows()).toEqual(["Sun analysis | running", "Carving | waiting"]);
+  expect(stageRows()).toEqual(["Analysis | running", "Carving | waiting"]);
 });
 
 test("a run refused for criterion 2's settings selects its card, says so in its panel and marks the field", async () => {

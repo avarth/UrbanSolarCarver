@@ -9,6 +9,7 @@ import type { ScorePoints } from "../viewer/score_points_decoder";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import { click, renderForTest, type RenderedOverlay } from "./render_for_test";
 import type { InspectLayerFile } from "../viewer/layers";
+import { layerHooks } from "../viewer/layer_hooks";
 import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, ViewerPane, type InspectView, type TestSurfaceGroup, type ViewerPaneProps } from "./ViewerPane";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -607,7 +608,12 @@ test("the line under the skipped surfaces counts them by reason", () => {
 // The view features' band (design/preserve-views.md, "The main 3D view") ---------------------------------------------------------
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] as [number, number][] };
-const BAND = { centre: [0, 0, 0] as [number, number, number], radius: 100 };
+const BAND = { eye: [0, 0, 50] as [number, number, number], radius: 100, groundZ: 0 };
+/** A ray from the eye along the sight line at *bearing* and *altitude* (degrees): it leaves the band on that square. */
+function rayToBand(bearing: number, altitude: number) {
+  const azimuth = (bearing * Math.PI) / 180;
+  return { origin: BAND.eye, direction: [Math.sin(azimuth), Math.cos(azimuth), Math.tan((altitude * Math.PI) / 180)] as [number, number, number] };
+}
 
 function viewWithBand(mode: string, features = [SEA]): ViewerPaneProps {
   return { ...viewWithSkyDome(mode), results: NO_VIEWER_RESULTS, shownByDefault: [], viewBand: { features, band: BAND } };
@@ -617,8 +623,9 @@ test("the band layer is set for a Views criterion with picks, listed in the laye
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
-  const names = FakeViewerScene.latest!.layers.get("view_features")!.children.map((child) => child.name);        // the main view: frame and letters, no grid lines
-  expect([names.includes("band_frame"), names.includes("band_horizon"), names.includes("band_grid")]).toEqual([true, true, false]);
+  const band = FakeViewerScene.latest!.layers.get("view_features")!;
+  expect(band.children.map((child) => child.name)).toEqual(["view_feature_1"]);          // the main view: the features alone, no lines, no grey picture
+  expect(layerHooks(band).setPointer).toBeUndefined();
   click(rendered.container.querySelector(".viewer-layers-menu button")!);
   expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
   expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Features are directions, drawn on a band around the model. They are not places in the model.");
@@ -650,15 +657,15 @@ test("the active feature given to the pane is drawn stronger", () => {
 test("pointing at a painted square names its feature with its bearings and altitudes; an unpainted square and the end of the pointer show nothing", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   const scene = FakeViewerScene.latest!;
-  const rayTo = (bearing: number, altitude: number) => {      // from the middle of the band to a point of its wall
-    const azimuth = (bearing * Math.PI) / 180;
-    return { origin: [0, 0, 0] as [number, number, number], direction: [Math.sin(azimuth), Math.cos(azimuth), (altitude * Math.PI + 30 * Math.PI) / 180] as [number, number, number] };
-  };
-  act(() => scene.sendPointerRay(rayTo(201, -3)));
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
   expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
-  act(() => scene.sendPointerRay(rayTo(10, -3)));
+  act(() => scene.sendPointerRay(rayToBand(10, -3)));
   expect(scene.pointerText).toBeNull();
-  act(() => scene.sendPointerRay(rayTo(201, -3)));
+  // From outside the band, level, through its near side and its axis: the square of the far wall, where the ray leaves the cylinder
+  const farWall: [number, number, number] = [100 * Math.sin((201 * Math.PI) / 180), 100 * Math.cos((201 * Math.PI) / 180), 50 + 100 * Math.tan((-3 * Math.PI) / 180)];
+  act(() => scene.sendPointerRay({ origin: [-3 * farWall[0], -3 * farWall[1], farWall[2]], direction: [4 * farWall[0], 4 * farWall[1], 0] }));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
   act(() => scene.sendPointerRay(null));
   expect(scene.pointerText).toBeNull();
 });
@@ -666,7 +673,7 @@ test("pointing at a painted square names its feature with its bearings and altit
 test("the pointer text is cleared when the features change or the layer is hidden while the pointer is still, and the listener goes with the pane", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   const scene = FakeViewerScene.latest!;
-  const ray = { origin: [0, 0, 0] as [number, number, number], direction: [Math.sin((201 * Math.PI) / 180), Math.cos((201 * Math.PI) / 180), (27 * Math.PI) / 180] as [number, number, number] };
+  const ray = rayToBand(201, -3);
   act(() => scene.sendPointerRay(ray));
   expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
   rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, name: "Ocean" }])} />);
@@ -696,11 +703,6 @@ function viewWithStillSeen(features = [SEA]): ViewerPaneProps {
 const shadingButtons = () => [...rendered!.container.querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")];
 const bandMeshes = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
 const legendText = () => rendered!.container.querySelector(".viewer-legend")?.textContent ?? "";
-/** A ray from the middle of the band to the point of its wall at *bearing* and *altitude* (degrees). */
-function rayToBand(bearing: number, altitude: number) {
-  const azimuth = (bearing * Math.PI) / 180;
-  return { origin: [0, 0, 0] as [number, number, number], direction: [Math.sin(azimuth), Math.cos(azimuth), ((altitude + 30) * Math.PI) / 180] as [number, number, number] };
-}
 
 test("the switch Features | Still seen is on the band's row of the layers menu only with the run's result, and starts on Features", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);

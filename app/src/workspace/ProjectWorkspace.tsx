@@ -13,6 +13,7 @@
 // by it (Energy-weighted, in Solar heating).
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Mesh } from "three";
 import {
   failureTextOf, getSurfacePicks, markInspectPromptAnswered, markModeChosen, pickSurfaceSet, readOutlines, renameSurfaceSet, reportServiceProblem, setCarvingUpdates, terrainHeights, type HealthReply, type OutlinesReply, type ModeInfo, type ProjectDetail,
 } from "../api_client/client";
@@ -43,6 +44,7 @@ import { shownValue, type SaveOutcome } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/presentation";
 import type { LayerName, ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
+import { defaultEyeHeightM, eyeIsEnclosed, eyeOf } from "../viewer/skyline";
 import { viewBandOf } from "../viewer/view_band";
 import { stillSeenBandOf } from "../viewer/view_squares";
 import { SimulateView } from "../simulate/SimulateView";
@@ -526,16 +528,24 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
   // share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place.
   const viewSquares = resultSteps.results.viewSquares;
+  // The eye of the band, the same in the main view and in the window: the stored height, else the default (skyline.ts), found once per
+  // geometry and only while a band is drawn. 0 without a maximum volume, when no band is drawn.
+  const bandWanted = form.mode === "view" || viewFeaturesOpen;
+  const defaultEyeHeight = useMemo(() => {
+    const volume = bandWanted ? boundsOf([maxVolume]) : null;
+    if (volume === null) return 0;
+    const context = contextGeometry && new Mesh(contextGeometry);
+    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(context, eyeOf(volume, heightM)));
+  }, [bandWanted, maxVolume, testSurfaces, contextGeometry]);
   const viewBand = useMemo(() => {
     const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
     const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares }));
     const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
     if (bounds === null || sceneSphere === null || !(hasSquares(features) || (run !== null && hasSquares(run.features)))) return null;
-    const eye: [number, number] = [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
-    return { features, band: viewBandOf(sceneSphere, eye), activeId: bandActiveId, criterionId,
+    return { features, band: viewBandOf(sceneSphere, eyeOf(bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)), activeId: bandActiveId, criterionId,
              ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
-  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, pickedFeatures, bandActiveId, viewSquares, criterionId]);
+  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
     summary: resultSteps.results.summary, criteria: criteria.criteria, active,
@@ -1100,7 +1110,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {viewFeaturesOpen && (
         <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
                             criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
-                            north={northDegrees} hemisphere={sceneSphere} originZ={origin[2]}
+                            north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight} originZ={origin[2]}
                             levelsUsed={criterionStages[criterionId]?.preprocessing === "current" ? regionLevelsOf(resultSteps.viewCells) : undefined}
                             disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
       )}

@@ -419,13 +419,13 @@ test("while a tool holds the left button the right one orbits, the middle one pa
   expect(canvas.style.cursor).toBe("");
 });
 
-test("frameBand fills the view's height with the far half of the wall, foot to top, from the side the camera looked from", () => {
+test("frameBand fills the view's height with the far side of the wall, from the ground up to 25 degrees, from the side the camera looked from", () => {
   const { scene } = viewerWithACube();
-  const band = { centre: [10, 20, 0] as [number, number, number], radius: 100 };
-  const height = band.radius * (76 * Math.PI / 180);
+  const band = { eye: [10, 20, 30] as [number, number, number], radius: 100, groundZ: 0 };
+  const height = 30 + band.radius * Math.tan(25 * Math.PI / 180);
   // the camera first looks from the south-south-west: the far side of the wall is north-north-east of the axis
   const away = new THREE.Vector2(0.5, 0.9).normalize();
-  const far = [band.centre[0] + away.x * band.radius, band.centre[1] + away.y * band.radius];
+  const far = [band.eye[0] + away.x * band.radius, band.eye[1] + away.y * band.radius];
   scene.frameBand(band);
   const foot = scene.toScreen([far[0], far[1], 0])!, top = scene.toScreen([far[0], far[1], height])!;
   for (const [, y] of [foot, top]) expect(y).toBeGreaterThanOrEqual(0);

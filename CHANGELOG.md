@@ -31,9 +31,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
   counted points. On the Allatini example the height rule from 12 m keeps 54.4 % of the volume and 89.5 % of the view, and
   the share rule asking 75 % keeps 68.2 % and reaches 75.1 %; the carving step takes 2 to 3 s. The view kept on voxels differed by 0.0003 from the same measure on meshes on the test scene. In the app it is a
   seventh mode tile. View features belong to the project and are painted in the window View features (from Draw features in
-  the criterion or the toolbar button): squares 2 degrees on a side on a band around the model, from 30 degrees below to 46
-  above the horizon, with the tools Look around, Paint, Erase, Box, Point and By numbers, undo and redo, a grey picture of
-  what the middle of the site sees, the eye height, and Look from a test surface. A feature has a name, a colour and, for a
+  the criterion or the toolbar button): squares 2 degrees on a side, from 30 degrees below to 46 above the horizon, each drawn
+  where a sight line from the eye lands on a band around the model (a cylinder with the ground inside it), with the tools
+  Look around, Paint, Erase, Box, Point and By numbers, which act where the pointer's line leaves the band, undo and redo, a
+  grid and a grey picture of what the middle of the site sees shown near the pointer, the eye height (by default the middle
+  height of the test surfaces), and Look from a test surface. A feature has a name, a colour and, for a
   view below the horizon, Starts at and Level. A criterion ticks the features it keeps in view under Features to keep in
   view, and a change to a picked feature's squares or ground puts it out of date, a rename or a colour does not. A
   criterion's view is weighted by solid angle over its picked features, so a small landmark belongs in a criterion of its

@@ -20,8 +20,7 @@ import { layerHooks } from "./layer_hooks";
 import { skylineCubeMap } from "./skyline";
 import { isSolidMesh, SunShading } from "./sun_shading";
 import { fitTextSpritesToView } from "./text_sprite";
-import { bandHeightOf, type ViewBand } from "./view_band";
-import { GRID } from "./view_squares";
+import type { ViewBand } from "./view_band";
 
 export type { LayerName } from "./layers";
 export type { ViewportTheme } from "./colour_scales";
@@ -63,6 +62,7 @@ const TOP_VIEW_TILT_RADIANS = 1e-3;         // a hair off straight down, so "up"
 const FIRST_VIEW_DIRECTION = new THREE.Vector3(-0.5, -0.9, 0.75).normalize();     // from the south-south-west, above
 const EMPTY_SCENE_RADIUS_METRES = 60;
 const BAND_VIEW_ELEVATION_RADIANS = (15 * Math.PI) / 180;      // frameBand looks at the band a little from above
+const BAND_FRAMED_ALTITUDE_DEGREES = 25;                         // and frames its wall up to this altitude
 const EMPTY_SCENE_HEMISPHERE: Hemisphere = { centre: [0, 0, 0], radius: EMPTY_SCENE_RADIUS_METRES };
 // The layers drawn after the hours in shade, over them: the sun path and the sky dome, and the compass ring (three.js layer 1; the
 // rest is layer 0).
@@ -432,18 +432,19 @@ export class ViewerScene {
   }
 
   /**
-   * Frames the wall of *band* at once: the camera, from the side it looks from now and a little above, looks at the middle of the band's
-   * axis, as far away as lets the far half of the wall fill the view's height from foot to top. The orbit then turns about the axis.
+   * Frames the cylinder of *band* at once: the camera, from the side it looks from now and a little above, looks at the band's axis, as
+   * far away as lets the far side of the wall fill the view's height from the ground up to BAND_FRAMED_ALTITUDE_DEGREES above the horizon
+   * (the wall's top, at 46 degrees, is far above the model). The orbit then turns about the axis.
    */
   frameBand(band: ViewBand): void {
-    const height = band.radius * bandHeightOf(GRID.bottomDeg + GRID.rows * GRID.squareDeg);
-    const target = new THREE.Vector3(band.centre[0], band.centre[1], band.centre[2] + height / 2);
+    const height = band.eye[2] + band.radius * Math.tan(BAND_FRAMED_ALTITUDE_DEGREES * Math.PI / 180) - band.groundZ;
+    const target = new THREE.Vector3(band.eye[0], band.eye[1], band.groundZ + height / 2);
     const facing = this.camera.position.clone().sub(this.controls.target).setZ(0);
     if (facing.lengthSq() < 1e-12) facing.copy(FIRST_VIEW_DIRECTION).setZ(0);
     facing.normalize();
     const direction = facing.clone().multiplyScalar(Math.cos(BAND_VIEW_ELEVATION_RADIANS)).setZ(Math.sin(BAND_VIEW_ELEVATION_RADIANS));
-    const farFoot = target.clone().addScaledVector(facing, -band.radius).setZ(band.centre[2]);
-    const farTop = farFoot.clone().setZ(band.centre[2] + height);
+    const farFoot = target.clone().addScaledVector(facing, -band.radius).setZ(band.groundZ);
+    const farTop = farFoot.clone().setZ(band.groundZ + height);
     const probe = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.01, 1e9);
     probe.up.set(0, 0, 1);
     const fits = (distance: number) => {

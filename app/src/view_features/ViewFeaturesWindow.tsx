@@ -60,6 +60,8 @@ interface ViewFeaturesWindowProps {
   geometry: ViewportGeometry;
   north: number;
   hemisphere: Hemisphere | null;
+  /** The eye's height (m above the base of the maximum volume) while none is saved, as the main view's band has it. */
+  defaultEyeHeightM: number;
   /** The level each feature's ground rule used in the last current run (m, model coordinates), by feature name; absent: none known. */
   levelsUsed?: Readonly<Record<string, number | null>>;
   /** The height of the scene's local origin in model coordinates: a level in metres is this much above the scene's zero. */
@@ -69,7 +71,7 @@ interface ViewFeaturesWindowProps {
   onClose: () => void;
 }
 
-export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, levelsUsed, originZ = 0, disabledReason = null,
+export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, defaultEyeHeightM, levelsUsed, originZ = 0, disabledReason = null,
   onClose }: ViewFeaturesWindowProps) {
   const body = useRef<HTMLDivElement>(null);
   // Where the focus goes once a delete has taken its row: the feature that follows, or the button that adds one.
@@ -207,7 +209,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
                       lookFrom={lookFrom !== null ? "set" : armed ? "armed" : "off"} hasTestSurfaces={hasTestSurfaces} onLookFrom={pressLookFrom}
                       canUndo={!frozen && steps.canUndo()} canRedo={!frozen && steps.canRedo()} onUndo={undo} onRedo={redo} />
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
-                                eyeHeightM={features.eyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
+                                eyeHeightM={features.eyeHeightM} defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
                                 eyeHeightDisabled={!features.loaded || frozen} tool={tool} draft={draft} onDraft={setDraft} onStroke={finishStroke}
                                 lookFrom={lookFrom} armed={armed} onLookFrom={(point) => { setLooked({ point, geometry: geometryNow }); setArmedToLook(false); }}
                                 groundLevelZ={levelM === null ? null : levelM - originZ} startsAtM={stored?.starts_at_m ?? null} />
