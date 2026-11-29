@@ -292,6 +292,137 @@ def thresholding_summary(south_preprocessed, tmp_path):
     return run
 
 
+
+# ---- the open view per direction cell, beside the mask ----
+
+CELL_FILE_KEYS = {"az_low_deg", "az_high_deg", "altitude_low_deg", "altitude_high_deg", "region_of_cell", "open_empty",
+                  "open_now", "north_deg"}
+
+
+def _threshold_south(south_preprocessed, out_dir, volume=None, threshold=None):
+    """Threshold the preprocessed plot scene (or the preprocessing folder *volume*) at view_kept 0.75 into *out_dir*;
+    return (manifest, diagnostics)."""
+    from urbansolarcarver import thresholding
+    scene, folder, pre = south_preprocessed
+    config = scene.config(folder / "run", "view", view_regions=[SOUTH],
+                          threshold=threshold or {"method": "view_kept", "value": 0.75})
+    result = thresholding(pre if volume is None else volume, config, out_dir)
+    manifest = json.loads((result.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
+    return manifest, summary
+
+
+@pytest.fixture(scope="module")
+def view_run(south_preprocessed, tmp_path_factory):
+    """The preprocessed plot scene thresholded at view_kept 0.75: its folder, manifest, diagnostics and measure."""
+    from types import SimpleNamespace
+    from urbansolarcarver.view_measure import ViewMeasure
+    folder = tmp_path_factory.mktemp("cells_run") / "thresholding"
+    manifest, summary = _threshold_south(south_preprocessed, folder)
+    pre = south_preprocessed[2]
+    pre_manifest = json.loads((pre.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    return SimpleNamespace(thresholding_folder=folder, manifest=manifest, summary=summary,
+                           measure=ViewMeasure.load(pre.out_dir / pre_manifest["view_measure_path"]))
+
+
+@pytest.fixture
+def recorded_figures(south_preprocessed, monkeypatch, tmp_path):
+    """The view block of the same run with the final measure taken by open_weight, as it was before the cell sums."""
+    from urbansolarcarver.view_measure import ViewMeasure
+
+    def by_open_weight(self, occupancy, skin_occupancy=None, device=None, progress=None):
+        return (self.open_weight(occupancy, skin_occupancy, device, progress),
+                np.zeros(len(self.cells.weights), dtype=np.float64))
+    monkeypatch.setattr(ViewMeasure, "open_by_cell", by_open_weight)
+    return _threshold_south(south_preprocessed, tmp_path / "thresholding")[1]["view"]
+
+
+@pytest.fixture
+def view_run_with_old_measure(south_preprocessed, tmp_path):
+    """The preprocessing folder copied, its measure saved without the cell sums and north (as written before them),
+    and thresholded: (manifest, diagnostics, thresholding folder)."""
+    import shutil
+    from urbansolarcarver.view_measure import ViewMeasure
+    pre = south_preprocessed[2]
+    copy = tmp_path / "preprocessing"
+    shutil.copytree(pre.out_dir, copy)
+    measure_path = copy / json.loads((copy / "manifest.json").read_text(encoding="utf-8"))["view_measure_path"]
+    measure = ViewMeasure.load(measure_path)
+    measure.open_empty_of_cell, measure.north_deg = None, None
+    measure.save(measure_path)
+    with np.load(measure_path) as data:
+        assert "open_empty_of_cell" not in data.files and "north_deg" not in data.files
+    folder = tmp_path / "thresholding"
+    manifest, summary = _threshold_south(south_preprocessed, folder, volume=copy)
+    return manifest, summary, folder
+
+
+def _assert_same_figures(now, before, where="view"):
+    """Equal integers, strings and None; floats within 1e-9 relative, recursively."""
+    if isinstance(before, dict):
+        assert set(now) == set(before), where
+        for key in before:
+            _assert_same_figures(now[key], before[key], f"{where}.{key}")
+    elif isinstance(before, list):
+        assert len(now) == len(before), where
+        for index, (a, b) in enumerate(zip(now, before)):
+            _assert_same_figures(a, b, f"{where}[{index}]")
+    elif isinstance(before, float):
+        assert now == pytest.approx(before, rel=1e-9, abs=1e-12), where
+    else:
+        assert now == before, where
+
+
+@pytest.mark.slow
+def test_thresholding_writes_the_cell_file(view_run):
+    data = np.load(view_run.thresholding_folder / "view_cells_open.npz")
+    assert set(data.files) == CELL_FILE_KEYS
+    assert view_run.manifest["view_cells_open_path"] == "view_cells_open.npz"
+    assert np.all(data["open_now"] <= data["open_empty"] * (1 + 1e-9))
+    assert data["open_now"].sum() < data["open_empty"].sum()
+    cells = view_run.measure.cells
+    assert np.array_equal(data["open_empty"], view_run.measure.open_empty_of_cell)
+    assert np.array_equal(data["region_of_cell"], cells.region_of_cell) and float(data["north_deg"]) == 0.0
+    assert np.allclose(data["az_low_deg"], np.degrees(cells.cells[:, 2]))
+    assert np.allclose(data["az_high_deg"], np.degrees(cells.cells[:, 3]))
+    assert np.allclose(data["altitude_low_deg"], np.degrees(np.arcsin(cells.cells[:, 0])))
+    assert np.allclose(data["altitude_high_deg"], np.degrees(np.arcsin(cells.cells[:, 1])))
+    # The South region: bearings 150 to 210 degrees, altitudes 0 to 20 degrees.
+    assert data["az_low_deg"].min() >= 150.0 - 1e-9 and data["az_high_deg"].max() <= 210.0 + 1e-9
+    assert data["altitude_low_deg"].min() >= -1e-9 and data["altitude_high_deg"].max() <= 20.0 + 1e-9
+    # The cells hold the final measure: their sum is the view kept the summary reports.
+    view = view_run.summary["view"]
+    assert data["open_now"].sum() / data["open_empty"].sum() == pytest.approx(view["view_kept"], rel=1e-9)
+
+
+@pytest.mark.slow
+def test_the_reported_view_figures_are_unchanged(view_run, recorded_figures):
+    _assert_same_figures(view_run.summary["view"], recorded_figures)
+    measure = view_run.measure
+    empty = measure.open_weight(np.zeros((measure.resolution,) * 3, dtype=np.uint8), device="cpu")
+    assert np.allclose(measure.open_empty, empty, rtol=1e-9, atol=1e-12)
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
+@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
+def test_a_run_that_carves_nothing_still_writes_the_cells_of_the_final_mask(south_preprocessed, tmp_path):
+    manifest, summary = _threshold_south(south_preprocessed, tmp_path / "thresholding",
+                                         threshold={"method": "view_kept", "value": 0.01})
+    assert summary["voxels_kept"] == summary["voxels_occupied"]
+    data = np.load(tmp_path / "thresholding" / manifest["view_cells_open_path"])
+    view = summary["view"]
+    assert view["view_kept"] == view["view_kept_start"]
+    assert data["open_now"].sum() / data["open_empty"].sum() == pytest.approx(view["view_kept_start"], rel=1e-9)
+
+
+@pytest.mark.slow
+def test_no_cell_file_from_an_older_measure(view_run_with_old_measure, view_run):
+    manifest, summary, folder = view_run_with_old_measure
+    assert manifest["view_cells_open_path"] is None and not (folder / "view_cells_open.npz").exists()
+    assert summary["voxels_kept"] == view_run.summary["voxels_kept"]
+    _assert_same_figures(summary["view"], view_run.summary["view"])
+
 @pytest.mark.slow
 @pytest.mark.parametrize("asked", [0.5, 0.75, 0.9])
 def test_with_a_slope_limit_the_share_asked_is_reached(asked, thresholding_summary):
@@ -347,10 +478,11 @@ def _call_counter(monkeypatch, name):
 @pytest.mark.slow
 def test_the_share_rule_traces_twice(monkeypatch, thresholding_summary):
     """The curve, and the final mask; the empty site's weights come from preprocessing."""
-    curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_weight")
+    curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_by_cell")
+    by_open_weight = _call_counter(monkeypatch, "open_weight")
     summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.75})
     assert 0 < summary["voxels_kept"] < summary["voxels_occupied"]
-    assert (len(curves), len(measures)) == (1, 1)
+    assert (len(curves), len(measures), len(by_open_weight)) == (1, 1, 0)
 
 
 @pytest.mark.slow
@@ -419,9 +551,11 @@ def test_the_curve_point_at_the_chosen_value_matches_the_result_without_a_slope_
 @pytest.mark.slow
 def test_the_methods_set_in_a_config_only_report_no_curve(method, monkeypatch, thresholding_summary):
     curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_weight")
+    by_cell = _call_counter(monkeypatch, "open_by_cell")
     view = thresholding_summary(threshold={"method": method, **({"value": 0.5} if method == "carve_fraction" else {})})["view"]
     assert view["curve"] is None
-    assert (len(curves), len(measures)) == (0, 2)
+    # The start through open_weight, the final mask through open_by_cell.
+    assert (len(curves), len(measures), len(by_cell)) == (0, 1, 1)
 
 
 @pytest.mark.slow

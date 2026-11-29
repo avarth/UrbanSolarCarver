@@ -11,9 +11,12 @@ traces every sub-ray to its first occupied voxel and sums, per region and
 test point, the weight of those that reach none; :meth:`ViewMeasure.open_curve`
 traces every sub-ray to its end and sums its weight by the smallest bin it
 crosses, which gives the view kept at every candidate cutoff in one trace
-(:mod:`view_curve`). Preprocessing stores the
-open weights of an empty site with the measure (``open_empty``), since
-they depend on nothing thresholding changes. :func:`view_summary` turns
+(:mod:`view_curve`); :meth:`ViewMeasure.open_by_cell` gives the open
+weights of :meth:`ViewMeasure.open_weight` and also those of every view
+cell, from the same trace with one bin. Preprocessing stores the open
+weights of an empty site with the measure, per point (``open_empty``) and
+per cell (``open_empty_of_cell``), since they depend on nothing
+thresholding changes. :func:`view_summary` turns
 three such arrays (an empty site, the max volume, a carved envelope) into
 the view kept, per region and per height band.
 
@@ -22,7 +25,8 @@ Core Functions
 1. ViewMeasure.save(path) / ViewMeasure.load(path)
 2. ViewMeasure.open_weight(occupancy, skin_occupancy, device) -> (regions, points)
 3. ViewMeasure.open_curve(bin_of_voxel, bin_count, skin_occupancy, device) -> (histogram, (regions, points))
-4. view_summary(open_empty, open_start, open_now, point_z, region_names, band_m) -> dict
+4. ViewMeasure.open_by_cell(occupancy, skin_occupancy, device) -> ((regions, points), (cells,))
+5. view_summary(open_empty, open_start, open_now, point_z, region_names, band_m) -> dict
 """
 
 from __future__ import annotations
@@ -62,7 +66,9 @@ class ViewMeasure:
     part rebuilt on another device is checked against it; None in a file
     written before it was stored. ``open_empty`` is the
     (regions, points) open weight of an empty site, or None when not
-    measured yet.
+    measured yet; ``open_empty_of_cell`` the (C,) open weight per cell of an
+    empty site (:meth:`open_by_cell`) and ``north_deg`` the run's
+    north_deg setting, None in a file written before they were stored.
     """
 
     cells: ViewCells
@@ -80,6 +86,8 @@ class ViewMeasure:
     skin_bits: np.ndarray
     sub_rays_of_part: "list | None" = None
     open_empty: "np.ndarray | None" = None
+    open_empty_of_cell: "np.ndarray | None" = None
+    north_deg: "float | None" = None
 
     def skin_mass(self) -> np.ndarray:
         """The solid mass scoring's skin rule read, as an (X, Y, Z) uint8 array, 1 where solid."""
@@ -107,6 +115,10 @@ class ViewMeasure:
             arrays["sub_rays_of_part"] = np.array(self.sub_rays_of_part, dtype=np.int64)
         if self.open_empty is not None:
             arrays["open_empty"] = np.asarray(self.open_empty, dtype=np.float64)
+        if self.open_empty_of_cell is not None:
+            arrays["open_empty_of_cell"] = np.asarray(self.open_empty_of_cell, dtype=np.float64)
+        if self.north_deg is not None:
+            arrays["north_deg"] = np.float64(self.north_deg)
         for index, bits in enumerate(self.skip_bits):
             if bits is not None:
                 arrays[f"skip_bits_{index}"] = np.asarray(bits, dtype=np.uint8)
@@ -136,6 +148,8 @@ class ViewMeasure:
                 sub_rays_of_part=([int(count) for count in data["sub_rays_of_part"]]
                                   if "sub_rays_of_part" in data.files else None),
                 open_empty=data["open_empty"] if "open_empty" in data.files else None,
+                open_empty_of_cell=data["open_empty_of_cell"] if "open_empty_of_cell" in data.files else None,
+                north_deg=float(data["north_deg"]) if "north_deg" in data.files else None,
             )
 
     def open_weight(self, occupancy, skin_occupancy=None, device=None,
@@ -205,24 +219,61 @@ class ViewMeasure:
         require_dda_backend(device)
         self._check_cells(bin_of_voxel=bin_of_voxel, skin_occupancy=skin_occupancy)
         bins = bin_of_voxel if isinstance(bin_of_voxel, torch.Tensor) else torch.from_numpy(np.asarray(bin_of_voxel))
+        histogram, open_weight, _ = self._trace_min_bin(bins, int(bin_count), skin_occupancy, device, progress,
+                                                        by_cell=False)
+        return histogram, open_weight
+
+    def open_by_cell(self, occupancy, skin_occupancy=None, device=None,
+                     progress: Callable[[float], None] | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """The open weight of every region and test point, and of every view cell, through *occupancy*.
+
+        Returns the (regions, points) open weight :meth:`open_weight` gives
+        and the open weight of every cell, shape (C,) in the order of
+        ``cells``: the weight of the cell's sub-rays, over all the test
+        points, that the context and the ground leave free and that reach no
+        occupied voxel. The cells of a region sum to that region's points.
+        One trace with one bin (:meth:`open_curve`'s kernel, the occupied
+        voxels in bin 0). The arguments are as in :meth:`open_weight`.
+
+        Raises
+        ------
+        ValueError
+            As :meth:`open_weight`.
+        """
+        device = resolve_compute_device(device)
+        require_dda_backend(device)
+        self._check_cells(occupancy=occupancy, skin_occupancy=skin_occupancy)
+        # Bin 0 where occupied, 1 (the bin count: free) elsewhere.
+        bins = 1 - _flat_occupancy(occupancy, device).to(torch.int32)
+        _, open_weight, by_cell = self._trace_min_bin(bins, 1, skin_occupancy, device, progress, by_cell=True)
+        return open_weight, by_cell
+
+    def _trace_min_bin(self, bins, bin_count: int, skin_occupancy, device, progress, by_cell: bool):
+        """The min-bin trace of every part: the histogram, the (regions, points) open weight, and with *by_cell* the
+        (C,) open weight per cell (else None)."""
         bins = bins.to(device=device, dtype=torch.int32).reshape(-1).contiguous()
         skin = self._skin(skin_occupancy, device)
-        bin_count = int(bin_count)
+        num_points = len(self.points)
+        # The rays' patch ids index the whole cell list, so every part's buffer holds an entry for every cell.
+        cell_count = len(self.cells.weights) if by_cell else 0
         histogram = np.zeros(bin_count + 1, dtype=np.float64)
-        open_weight = np.zeros((len(self.region_names), len(self.points)), dtype=np.float64)
+        open_weight = np.zeros((len(self.region_names), num_points), dtype=np.float64)
+        open_of_cell = np.zeros(cell_count, dtype=np.float64)
 
         def _trace(rays, start, end, buf, skip):
             trace_min_bin_dda(
                 *self._grid(), rays.origins[start:end], rays.directions[start:end], rays.patch_ids[start:end],
                 rays.patch_weights, buf, float(self.ray_length), bins, bin_count, rays.point_ids[start:end],
                 point_weights=rays.point_weights, surface_normals=rays.surface_normals, skin_occupancy=skin,
-                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip)
+                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip, cell_count=cell_count)
 
-        for part, out in self._trace_parts(_trace, bin_count + 1 + len(self.points), device, progress):
+        points_end = bin_count + 1 + num_points
+        for part, out in self._trace_parts(_trace, points_end + cell_count, device, progress):
             histogram += out[:bin_count + 1]
             # A part never spans two regions.
-            open_weight[int(self.cells.region_of_cell[part[0]])] += out[bin_count + 1:]
-        return histogram, open_weight
+            open_weight[int(self.cells.region_of_cell[part[0]])] += out[bin_count + 1:points_end]
+            open_of_cell += out[points_end:]
+        return histogram, open_weight, open_of_cell if by_cell else None
 
     def _check_cells(self, **grids) -> None:
         """Raise ValueError when one of the named *grids* given does not have ``resolution ** 3`` cells."""

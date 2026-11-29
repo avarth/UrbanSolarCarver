@@ -1042,6 +1042,9 @@ class ThresholdingManifest(BaseModel):
     after_run_id: Optional[str] = None
     # The kept volume this run never carved (kept_volume_path), None for none.
     kept_volume_path: Optional[str] = None
+    # The view mode's open weight per view cell on an empty site and through the mask, with each cell's directions;
+    # None in the other modes and from a preprocessing run that did not store the empty site's per cell.
+    view_cells_open_path: Optional[str] = None
 
 class ExportingManifest(BaseModel):
     """Manifest written by exporting."""

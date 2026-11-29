@@ -915,11 +915,13 @@ if _warp_available:
         resolution: int,
         max_t: float,
         # Output (modified in place via atomic_add)
-        out: wp.array(dtype=wp.float64),        # [bin_count + 1] histogram, then [num_points] accessible
+        out: wp.array(dtype=wp.float64),        # [bin_count + 1] histogram, [num_points] accessible, [cell_count] per cell
         bin_count: int,
         patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
         use_point_weights: int,                 # 1 = multiply by point_weights (edge_taper)
         point_weights: wp.array(dtype=float),   # weight per sample point (placeholder otherwise)
+        cell_start: int,                        # index in out of the first per-cell entry
+        cell_count: int,                        # 0 = no per-cell entries
     ):
         """Trace one ray (or sky sub-ray) per thread to its end and add its
         weight to the histogram entry of the smallest bin it crosses.
@@ -929,7 +931,9 @@ if _warp_available:
         front-face and skin rules and hold a bin below *bin_count* it keeps
         the smallest bin, and adds the weight to ``out[smallest]``. A ray
         that meets none adds its weight to ``out[bin_count]`` and to its
-        point's accessible weight ``out[bin_count + 1 + pt]``. Thresholding
+        point's accessible weight ``out[bin_count + 1 + pt]``, and, when
+        *cell_count* is above 0, to its patch's ``out[cell_start + pid]``
+        (*cell_start* is ``bin_count + 1 + num_points``). Thresholding
         at the cutoff whose index is ``j`` keeps the voxels of bins ``<= j``,
         so a ray is open there exactly when its smallest bin is above ``j``.
         """
@@ -971,6 +975,8 @@ if _warp_available:
         wp.atomic_add(out, smallest, wp.float64(w))
         if smallest == bin_count:
             wp.atomic_add(out, bin_count + 1 + pt, wp.float64(w))
+            if cell_count > 0:
+                wp.atomic_add(out, cell_start + pid, wp.float64(w))
 
     @wp.kernel
     def _skin_follows_mass_behind_kernel(

@@ -36,11 +36,11 @@ MANIFEST_FILE_NAME = "manifest.json"
 ANALYSIS_STAGES = ("preprocessing", "thresholding")     # the stages every criterion runs, and every result is built on
 LEAF_STAGES = ("exporting", "massing")                  # built once, from the last criterion's thresholding
 # The manifest fields that name the files each stage wrote; time-based and tilted plane runs have no patch weights, and
-# only view runs have a view measure and a height field.
+# only view runs have a view measure, a height field and the open view per cell.
 OUTPUT_FIELDS = {
     "preprocessing": ("scores_path", "voxel_grid_path", "footprint_path", "patch_weights_path", "skipped_surfaces_path",
                       "view_measure_path", "view_heights_path"),
-    "thresholding": ("mask_path", "scores_compared_with_cutoff_path"),
+    "thresholding": ("mask_path", "scores_compared_with_cutoff_path", "view_cells_open_path"),
     "exporting": ("mesh_path",),
     "massing": ("plates_path", "mesh_path", "export_mesh_path"),
 }

@@ -40,7 +40,7 @@ from ._diagnostics import (
 
 # Everything thresholding writes into its folder, besides manifest.json.
 _THRESHOLDING_OUTPUTS = (
-    "mask.npy", "scores_compared_with_cutoff.npy",
+    "mask.npy", "scores_compared_with_cutoff.npy", "view_cells_open.npz",
     "diagnostics/diagnostic.json", "diagnostics/threshold_histogram.png",
 )
 
@@ -185,6 +185,22 @@ def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
             f"The view measure file {'is not named' if path is None else f'{path} is missing'} in the preprocessing "
             f"manifest {pre.manifest_path}; thresholding in the view mode needs it. Re-run preprocessing.")
     return ViewMeasure.load(path)
+
+
+def _save_view_cells_open(path: Path, measure: ViewMeasure, open_now: np.ndarray) -> None:
+    """Write per view cell its model azimuths and altitudes in degrees, its region, and its open weight on an empty
+    site and through the final mask, with the run's north, to the ``.npz`` file *path*."""
+    sin_alt_low, sin_alt_high, az_low, az_high = (measure.cells.cells[:, i] for i in range(4))
+    np.savez_compressed(
+        path,
+        az_low_deg=np.degrees(az_low), az_high_deg=np.degrees(az_high),
+        altitude_low_deg=np.degrees(np.arcsin(np.clip(sin_alt_low, -1.0, 1.0))),
+        altitude_high_deg=np.degrees(np.arcsin(np.clip(sin_alt_high, -1.0, 1.0))),
+        region_of_cell=np.asarray(measure.cells.region_of_cell),
+        open_empty=np.asarray(measure.open_empty_of_cell, dtype=np.float64),
+        open_now=np.asarray(open_now, dtype=np.float64),
+        north_deg=np.float64(measure.north_deg),
+    )
 
 
 def _load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
@@ -416,6 +432,14 @@ def thresholding(
         violation-count modes, the view height field under
         ``view_from_height``).  A voxel is kept when it is occupied and its
         value is at most the threshold.
+    ``view_cells_open.npz``
+        The view mode only, when preprocessing stored the empty site's open
+        weight per view cell: per cell, its model azimuths
+        (``az_low_deg``, ``az_high_deg``, clockwise from +Y, north
+        included) and altitudes (``altitude_low_deg``,
+        ``altitude_high_deg``) in degrees, its region (``region_of_cell``),
+        its open weight on an empty site (``open_empty``) and through the
+        final mask (``open_now``), and the run's ``north_deg``.
     ``manifest.json``
         ``ThresholdingManifest`` recording a random ``run_id`` (new on every
         run), the mask path, the path of ``scores_compared_with_cutoff.npy``,
@@ -773,11 +797,20 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     mask_before_slope, mask = masks.before_slope, masks.final
     slope_removed = int(mask_before_slope.sum()) - int(mask.sum())
     view = None
+    # The final measure also gives the open weight per view cell, kept beside the mask when preprocessing stored the
+    # empty site's and north; a measure written before it did gives no cell file.
+    with_cells = (view_measure is not None and view_measure.open_empty_of_cell is not None
+                  and view_measure.north_deg is not None)
+    open_now_of_cell = None
     if view_measure is not None:
         if np.array_equal(mask, occ):
             open_now = open_start
+            if with_cells:
+                _, open_now_of_cell = view_measure.open_by_cell(mask, device=options.device,
+                                                                progress=half_of_progress(1))
         else:
-            open_now = view_measure.open_weight(mask, device=options.device, progress=half_of_progress(1))
+            open_now, open_now_of_cell = view_measure.open_by_cell(mask, device=options.device,
+                                                                   progress=half_of_progress(1))
         if curve_rule:
             report_progress(_PROGRESS_UNITS, _PROGRESS_UNITS)     # the end, also when the final trace was not needed
         view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names,
@@ -794,6 +827,10 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
 
     mask_path = out_path / "mask.npy"
     np.save(mask_path, mask, allow_pickle=False)
+    view_cells_open_path = None
+    if with_cells:
+        view_cells_open_path = out_path / "view_cells_open.npz"
+        _save_view_cells_open(view_cells_open_path, view_measure, open_now_of_cell)
 
     # Per-stage diagnostics
     diag_dir = ensure_diag(out_path)
@@ -899,6 +936,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         after_manifest=None if previous is None else stored_path(previous.manifest_path, out_path),
         after_run_id=None if previous is None else previous.manifest.run_id,
         kept_volume_path=settings.kept_volume_path if kept_cells is not None else None,
+        view_cells_open_path=stored_path(view_cells_open_path, out_path) if view_cells_open_path else None,
     ))
 
     return ThresholdingResult(

@@ -423,6 +423,7 @@ def trace_min_bin_dda(
     sub_rays: "SkySubRays | None" = None,
     incidence: bool = False,
     skip: "torch.Tensor | None" = None,
+    cell_count: int = 0,
 ) -> None:
     """Trace rays to their end and add each ray's weight to the histogram
     entry of the smallest bin it crosses, in ``out``.
@@ -434,31 +435,36 @@ def trace_min_bin_dda(
 
     Parameters
     ----------
-    out : torch.Tensor, shape (bin_count + 1 + num_points,)
+    out : torch.Tensor, shape (bin_count + 1 + num_points + cell_count,)
         Flat contiguous float64, modified in place: the weight of the rays
         whose smallest bin is ``b`` at ``out[b]``, of those that cross no
         occupied voxel at ``out[bin_count]``, then the accessible weight of
-        each sample point (the weight of its rays that cross none).
+        each sample point (the weight of its rays that cross none), then
+        the same weight per patch (*patch_ids* index these last entries).
     bin_of_voxel : torch.Tensor, shape (resolution**3,) or (res, res, res)
         int32 bin per voxel.
     skin_occupancy : torch.Tensor, optional
         The max volume the skin rule reads; default the voxels whose bin is
         below *bin_count*.
+    cell_count : int
+        The number of per-patch entries at the end of ``out``; 0 for none.
 
     Raises
     ------
     ValueError
         If ``out`` is not a contiguous float64 tensor of more than
-        ``bin_count + 1`` entries, *bin_of_voxel* is not int32,
+        ``bin_count + 1 + cell_count`` entries, *bin_of_voxel* is not int32,
         *incidence* is given without ``surface_normals``, or *skip* has
         another length or dtype.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
         return
-    if not out.is_contiguous() or out.dtype != torch.float64 or out.numel() <= bin_count + 1:
-        raise ValueError(
-            "trace_min_bin_dda: out must be a contiguous float64 tensor of bin_count + 1 + num_points entries")
+    cell_count = int(cell_count)
+    if (not out.is_contiguous() or out.dtype != torch.float64 or cell_count < 0
+            or out.numel() <= bin_count + 1 + cell_count):
+        raise ValueError("trace_min_bin_dda: out must be a contiguous float64 tensor of "
+                         "bin_count + 1 + num_points + cell_count entries")
     if bin_of_voxel.dtype != torch.int32:
         raise ValueError("trace_min_bin_dda: bin_of_voxel must be an int32 tensor")
     _require_normals_for_incidence(incidence, surface_normals, "trace_min_bin_dda")
@@ -488,6 +494,7 @@ def trace_min_bin_dda(
             float(scale / resolution), int(resolution), float(ray_length),
             wp.from_torch(out, dtype=wp.float64), int(bin_count),
             wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
+            int(out.numel() - cell_count), cell_count,
         ],
         device=device_str,
     )

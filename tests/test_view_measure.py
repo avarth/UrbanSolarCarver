@@ -194,3 +194,71 @@ def test_open_weight_reports_a_progress_that_never_falls(tmp_path, monkeypatch):
     measure.open_weight(occupancy, occupancy, "cpu", progress=shares.append)
     assert shares and shares[0] > 0.0 and shares[-1] == pytest.approx(1.0)
     assert all(a <= b for a, b in zip(shares, shares[1:])) and len(shares) >= len(measure.parts)
+
+
+# ---- the open view per direction cell ----
+
+@pytest.fixture(scope="module")
+def measured_scene(tmp_path_factory):
+    """The plot scene preprocessed in mode view with the SOUTH and EAST regions, in several parts (7 cells of the 169
+    test points per part): (measure, occupancy)."""
+    from urbansolarcarver import carving
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(carving, "VIEW_RAYS_PER_PART", 169 * 7)
+        return _measure_of_plot_scene(tmp_path_factory.mktemp("cells"), view_regions=[SOUTH, EAST])
+
+
+@pytest.fixture
+def measure(measured_scene):
+    return measured_scene[0]
+
+
+@pytest.fixture
+def occupancy(measured_scene):
+    return measured_scene[1]
+
+
+@pytest.mark.slow
+def test_open_by_cell_agrees_with_open_weight_and_sums_to_it(measure, occupancy):
+    assert len(measure.parts) > len(measure.region_names)
+    by_point, by_cell = measure.open_by_cell(occupancy, device="cpu")
+    assert by_cell.shape == (len(measure.cells.weights),) and by_cell.dtype == np.float64
+    assert np.allclose(by_point, measure.open_weight(occupancy, device="cpu"), rtol=1e-9, atol=1e-12)
+    for region in range(len(measure.region_names)):
+        assert np.isclose(by_cell[measure.cells.region_of_cell == region].sum(), by_point[region].sum(), rtol=1e-9)
+
+
+@pytest.mark.slow
+def test_preprocessing_stores_the_empty_site_per_point_and_per_cell(measure, occupancy):
+    empty = np.zeros_like(occupancy)
+    assert np.allclose(measure.open_empty, measure.open_weight(empty, device="cpu"), rtol=1e-9, atol=1e-12)
+    assert np.allclose(measure.open_empty_of_cell, measure.open_by_cell(empty, device="cpu")[1], rtol=1e-9, atol=1e-12)
+    assert measure.north_deg == 0.0
+    _, now = measure.open_by_cell(occupancy, device="cpu")
+    assert np.all(now <= measure.open_empty_of_cell * (1 + 1e-9)) and now.sum() < measure.open_empty_of_cell.sum()
+
+
+def test_an_empty_site_opens_every_cell_some_point_faces():
+    """One test point facing east (+X) before the South region, 150 to 210 degrees: on an empty site the cells east of
+    due south (model azimuth up to 180 degrees) are open, those west of it are not faced and stay at 0."""
+    measure = _small_measure()
+    measure.normals = np.array([[1.0, 0.0, 0.0]])
+    by_point, by_cell = measure.open_by_cell(np.zeros((4, 4, 4), dtype=np.uint8), device="cpu")
+    faced = measure.cells.cells[:, 3] <= np.pi + 1e-9
+    assert faced.any() and not faced.all()
+    assert np.all(by_cell[faced] > 0.0) and np.all(by_cell[~faced] == 0.0)
+    assert np.isclose(by_cell.sum(), by_point.sum(), rtol=1e-9)
+    assert np.allclose(by_point, measure.open_weight(np.zeros((4, 4, 4), dtype=np.uint8), device="cpu"), rtol=1e-9)
+
+
+def test_the_measure_round_trips_the_cell_sums_and_north(tmp_path):
+    measure = _small_measure()
+    measure.save(tmp_path / "old.npz")
+    old = ViewMeasure.load(tmp_path / "old.npz")
+    assert old.open_empty_of_cell is None and old.north_deg is None
+    measure.open_empty, measure.open_empty_of_cell = measure.open_by_cell(np.zeros((4, 4, 4)), device="cpu")
+    measure.north_deg = 12.5
+    measure.save(tmp_path / "new.npz")
+    again = ViewMeasure.load(tmp_path / "new.npz")
+    assert np.array_equal(again.open_empty_of_cell, measure.open_empty_of_cell) and again.north_deg == 12.5
+    assert np.array_equal(again.open_empty, measure.open_empty)

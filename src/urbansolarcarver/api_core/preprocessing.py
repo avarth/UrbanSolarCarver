@@ -603,10 +603,12 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             sub_rays_of_part=view_sub_rays,
             ray_length=float(settings.ray_length), rays_per_patch=int(settings.rays_per_patch),
             origin=np.asarray(origin, dtype=np.float64), extent=float(extent), resolution=int(resolution),
-            skin_bits=np.packbits(skin_mass.reshape(-1) != 0),
+            skin_bits=np.packbits(skin_mass.reshape(-1) != 0), north_deg=float(settings.north_deg),
         )
-        # The view an empty site leaves depends on preprocessing only: measured once here, read by every thresholding.
-        measure.open_empty = measure.open_weight(np.zeros((int(resolution),) * 3, dtype=np.uint8), device=resolved_device)
+        # The view an empty site leaves depends on preprocessing only: measured once here, per test point and per
+        # view cell, read by every thresholding.
+        measure.open_empty, measure.open_empty_of_cell = measure.open_by_cell(
+            np.zeros((int(resolution),) * 3, dtype=np.uint8), device=resolved_device)
         measure.save(view_measure_path)
 
     # Back to world coordinates for everything persisted.
