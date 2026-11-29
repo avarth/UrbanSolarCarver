@@ -3,7 +3,8 @@
 // the band round the eye: a wall with the features' squares where their sight lines meet it, standing on the compass ring of the scene
 // hemisphere the workspace gives, as in the main view. Near the direction under the pointer the band also shows, lightly, its grid, its
 // horizon line and a grey picture of what the eye in the middle of the site sees (viewer/skyline.ts), drawn again only when the eye or
-// the geometry changes, and not shown while the eye is inside a building. A compass as in the main view sits in a corner, and under the
+// the geometry changes, and not shown while the eye is inside a building. With *belowHorizon* off the wall, its aids and the tools start
+// at the horizon (the camera frames the band as before). A compass as in the main view sits in a corner, and under the
 // view the eye height (saved with the features when its field is left; while none is saved, the workspace's default), with a line under
 // it that says it is only for this drawing. The chosen tool is
 // worked here (PaintTools.tsx): the square under the pointer is marked with its sight line, and the line under the view names it, or says
@@ -70,6 +71,8 @@ interface ViewFeaturesViewportProps {
   note?: string | null;
   /** The pointer moved over another square of the wall: the note has been read. */
   onPointerOverWall?: () => void;
+  /** Whether the wall reaches below the horizon; off, it starts at the horizon and no tool reaches a square under it. Absent: on. */
+  belowHorizon?: boolean;
 }
 
 const ALL_TEST_SURFACES = "all";
@@ -92,7 +95,7 @@ export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
 const NO_STROKES = () => {};
 
 function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, defaultEyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds, tool = "look", draft = null, onDraft = NO_STROKES,
-                    onStroke = NO_STROKES, groundLevelZ = null, note = null, onPointerOverWall = NO_STROKES }: ViewFeaturesViewportProps & { bounds: Bounds3; hemisphere: Hemisphere }) {
+                    onStroke = NO_STROKES, groundLevelZ = null, note = null, onPointerOverWall = NO_STROKES, belowHorizon = true }: ViewFeaturesViewportProps & { bounds: Bounds3; hemisphere: Hemisphere }) {
   const container = useRef<HTMLDivElement>(null);
   const [hasWebGl] = useState(browserHasWebGl);
   const [scene, setScene] = useState<ViewerScene | null>(null);
@@ -140,7 +143,7 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
 
   const eyePoint = eyeOf(hemisphere, bounds, eyeHeightM ?? defaultEyeHeightM);
   const eye = useKeyedValue(eyePoint, eyePoint.join(","));
-  const band = useMemo(() => viewBandOf(hemisphere, eye[2]), [hemisphere, eye]);
+  const band = useMemo(() => viewBandOf(hemisphere, eye[2], belowHorizon ? GRID.bottomDeg : 0), [hemisphere, eye, belowHorizon]);
   // Once the layers above are in the scene (effects run in order): the skyline of the eye, made again for a new eye or new geometry only.
   // The scene owns it, frees the one before, and frees the last when it is disposed. Then the band that reads it, made again when a square
   // changes too, so a skyline replaced is replaced in the band in the same commit, before a frame is drawn.

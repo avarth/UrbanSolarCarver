@@ -1438,6 +1438,12 @@ export const messages = {
   viewFeaturesMeetsGround: (distance: string) => `A sight line here meets the ground ${distance} away.`,
   viewFeaturesPointMissed: "Click the context or the terrain: Point paints the square in which the middle of the site sees the place clicked.",
   viewFeaturesPointOutsideBand: "That place is seen above or below the band, so it paints no square.",
+  viewFeaturesPointBelowHorizon: "That place is seen below the horizon. Turn on Include below the horizon to paint it.",
+  // After the toggle "Include below the horizon" is turned off (*owners*: the names of the features that had squares below it, listed)
+  viewFeaturesTookBelowHorizon: (squares: number, owners: string) =>
+    `${squares === 1 ? "1 square" : `${squares} squares`} below the horizon taken from ${owners}. Undo brings ${squares === 1 ? "it" : "them"} back.`,
+  // After a Fill by numbers while the toggle is off
+  viewFeaturesFillLeftBelowHorizon: "The squares below the horizon were left out. Turn on Include below the horizon to fill them.",
   // After a stroke or a Fill that passed over squares of other features (*names*: those features)
   viewFeaturesLeftAsTheyAre: (squares: number, names: readonly string[]) => {
     const counted = squares === 1 ? "1 square belongs" : `${squares} squares belong`;
@@ -1461,6 +1467,9 @@ export const messages = {
     undoHelp: "Undo the last stroke, Fill or Clear (Ctrl+Z)",
     redo: "Redo",
     redoHelp: "Redo what was undone (Ctrl+Y)",
+    belowHorizon: "Include below the horizon",
+    belowHorizonHelp: "On: the band reaches 30° below the horizon, for a feature seen looking down, such as the sea from a hill. " +
+      "Off: the band starts at the horizon and no tool reaches below it. Turning it off takes the squares below the horizon from every feature; Undo brings them back.",
     needFeature: "Add a feature to paint",
   },
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)

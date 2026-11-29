@@ -471,3 +471,51 @@ test("the eye height cannot be typed before the features have loaded, and the wi
   expect(box(rendered.container, "Height the band is drawn for (m)").disabled).toBe(false);
 });
 
+
+test("Include below the horizon is off without squares there and on with them; turning it off takes them from every feature as one step of undo", async () => {
+  const container = await openWithMaxVolume([sea, hills]);
+  const toggle = () => box(container, "Include below the horizon");
+  expect(toggle().checked).toBe(false);
+  rendered!.unmount();
+  const ridge: ViewFeatureJson = { id: 3, name: "Ridge", colour: "#f2cc8f", squares: [[40, 14], [40, 15]] };
+  const opened = await openWithMaxVolume([SEA_BELOW, hills, ridge]);
+  const toggleOf = () => box(opened, "Include below the horizon");
+  expect(toggleOf().checked).toBe(true);
+  expect(toggleOf().closest("label")!.title).toContain("Turning it off takes the squares below the horizon from every feature; Undo brings them back.");
+  click(toggleOf());
+  await settle();
+  expect(lastSaved().features).toEqual([{ ...SEA_BELOW, squares: [[0, 15]] }, hills, { ...ridge, squares: [[40, 15]] }]);
+  expect(opened.textContent).toContain("4 squares below the horizon taken from Sea, Ridge. Undo brings them back.");
+  expect(toggleOf().checked).toBe(false);
+  click(byRole(opened, "button", "Undo"));
+  await settle();
+  expect(lastSaved().features).toEqual([SEA_BELOW, hills, ridge]);
+  expect(toggleOf().checked).toBe(true);
+});
+
+test("with Include below the horizon off, a Fill by numbers leaves out the squares below the horizon and says so; on, it fills them", async () => {
+  const container = await openWithMaxVolume([sea, hills]);
+  const [from, to, bottom, top] = ["From (bearing, °)", "To (bearing, °)", "Bottom (altitude, °)", "Top (altitude, °)"].map((label) => box(container, `${label} for Sea`));
+  type(from, "20");
+  type(to, "22");
+  type(bottom, "-4");
+  type(top, "2");
+  click(byRole(container, "button", "Fill"));
+  await settle();
+  expect(lastSaved().features[0].squares).toEqual([[0, 15], [1, 15], [10, 15]]);
+  expect(container.textContent).toContain("The squares below the horizon were left out. Turn on Include below the horizon to fill them.");
+  click(box(container, "Include below the horizon"));
+  click(byRole(container, "button", "Fill"));
+  await settle();
+  expect(lastSaved().features[0].squares).toEqual([[0, 15], [1, 15], [10, 13], [10, 14], [10, 15]]);
+});
+
+test("while a run is in progress Include below the horizon cannot be changed and says why", async () => {
+  pretendTheBrowserHasWebGl();
+  service = new FakeFeatures([SEA_BELOW]);
+  vi.stubGlobal("fetch", vi.fn(service.answer));
+  rendered = renderForTest(<Host startsOn={1} geometry={MAX_VOLUME_GEOMETRY} disabledReason="A run is in progress" />);
+  await settle();
+  const toggle = box(rendered.container, "Include below the horizon");
+  expect([toggle.disabled, toggle.closest("label")!.title]).toEqual([true, "A run is in progress"]);
+});

@@ -421,7 +421,7 @@ test("while a tool holds the left button the right one orbits, the middle one pa
 
 test.each([[1.5], [30], [120]])("frameBand fits the whole cylinder, its width and the wall from the ground (or its bottom) up to 25 degrees, with the eye %s m up", (eyeHeight) => {
   const { scene } = viewerWithACube();
-  const band = { eye: [10, 20, eyeHeight] as [number, number, number], radius: 100, groundZ: 0 };
+  const band = { eye: [10, 20, eyeHeight] as [number, number, number], radius: 100, groundZ: 0, bottomDeg: -30 };
   const top = eyeHeight + band.radius * Math.tan(25 * Math.PI / 180);
   const bottom = Math.max(0, eyeHeight - band.radius * Math.tan(30 * Math.PI / 180));       // the ground, or the wall's bottom when higher
   scene.frameBand(band);
@@ -458,13 +458,13 @@ test("a camera move under a still pointer tells the ray under it again; off the 
   canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 600, clientY: 300, bubbles: true }));
   drawFrames();
   expect(rays).toHaveLength(1);
-  scene.frameBand({ eye: [10, 20, 30], radius: 100, groundZ: 0 });          // the camera moves; the pointer does not
+  scene.frameBand({ eye: [10, 20, 30], radius: 100, groundZ: 0, bottomDeg: -30 });          // the camera moves; the pointer does not
   drawFrames();
   expect(rays).toHaveLength(2);
   expect(rays[1]).not.toEqual(rays[0]);
   canvas.dispatchEvent(new MouseEvent("pointerleave", { bubbles: true }));
   expect(rays.at(-1)).toBeNull();
-  scene.frameBand({ eye: [10, 20, 1.5], radius: 100, groundZ: 0 });
+  scene.frameBand({ eye: [10, 20, 1.5], radius: 100, groundZ: 0, bottomDeg: -30 });
   drawFrames();
   expect(rays).toHaveLength(3);
 });

@@ -5,7 +5,9 @@
 // while the pointer or the focus is in the window and the focus is not in a text field) step through the strokes and the fills and
 // clears by numbers, restoring the squares of every feature; the steps last while the window is open and go when a refused save brings
 // the stored list back. The tools change only the active feature: adding gives it the squares no feature holds, and the line under the
-// view says how many squares of other features a stroke or a Fill left as they were, until the pointer next moves over the wall.
+// view says how many squares of other features a stroke or a Fill left as they were, until the pointer next moves over the wall. The
+// toggle "Include below the horizon" is off unless chosen or a feature has squares below the horizon; off, the band, the tools and a
+// Fill keep to the horizon and up, and turning it off takes the squares below the horizon from every feature (one step of undo).
 // While a run is in progress (disabledReason) every control that would save is off and says why: the service refuses a save then.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
@@ -13,7 +15,7 @@ import { FloatingWindow } from "../common/FloatingWindow";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import type { Hemisphere } from "../viewer/sky_dome";
-import { withoutSquares, withSquares, type Square } from "../viewer/view_squares";
+import { isBelowHorizon, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
 import { ByNumbers } from "./ByNumbers";
 import { FeatureList } from "./FeatureList";
 import { FeaturePanel } from "./FeaturePanel";
@@ -136,6 +138,19 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
     if (stored !== null) changeSquares(strokeApplied(list, stored.id, stroke));
   };
 
+  // The toggle "Include below the horizon": on while chosen, and always while a feature has squares there, so no square is ever on a
+  // part of the band that is not drawn. Turning it off takes those squares from every feature, as one step of undo.
+  const [belowChosen, setBelowChosen] = useState(false);
+  const featuresBelow = list.filter((feature) => (feature.squares ?? []).some(isBelowHorizon));
+  const belowHorizon = belowChosen || featuresBelow.length > 0;
+  const switchBelowHorizon = (on: boolean) => {
+    setBelowChosen(on);
+    if (on || featuresBelow.length === 0) return;
+    const taken = featuresBelow.reduce((count, feature) => count + (feature.squares ?? []).filter(isBelowHorizon).length, 0);
+    changeSquares(list.map((feature) => ({ ...feature, squares: (feature.squares ?? []).filter((square) => !isBelowHorizon(square)) })));
+    setLeftNote(messages.viewFeaturesTookBelowHorizon(taken, featuresBelow.map((feature) => feature.name).join(", ")));
+  };
+
   const pointerInside = useRef(false);
   const undoKey = useEffectEvent(undo);
   const redoKey = useEffectEvent(redo);
@@ -192,15 +207,19 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
         </div>
         <div className="view-features-main">
           <PaintTools tool={tool} onTool={setTool} paintingOff={paintingOff} noFeature={features.loaded && stored === null} disabledReason={disabledReason}
-                      canUndo={!frozen && steps.canUndo()} canRedo={!frozen && steps.canRedo()} onUndo={undo} onRedo={redo} />
+                      canUndo={!frozen && steps.canUndo()} canRedo={!frozen && steps.canRedo()} onUndo={undo} onRedo={redo}
+                      belowHorizon={belowHorizon} onBelowHorizon={switchBelowHorizon} />
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
                                 eyeHeightM={features.eyeHeightM} defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
                                 eyeHeightDisabled={!features.loaded || frozen} tool={tool} draft={draft} onDraft={setDraft} onStroke={finishStroke}
-                                groundLevelZ={lowestGroundZ} note={leftNote} onPointerOverWall={() => setLeftNote(null)} />
+                                groundLevelZ={lowestGroundZ} note={leftNote} onPointerOverWall={() => setLeftNote(null)} belowHorizon={belowHorizon} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded || frozen} disabledReason={disabledReason}
-                     onFill={(squares) => {
+                     onFill={(asked) => {
                        if (stored === null) return;
+                       // With the toggle off a Fill keeps to the horizon and up, as the tools do
+                       const squares = belowHorizon ? asked : asked.filter((square) => !isBelowHorizon(square));
                        noteLeft(squares);
+                       if (squares.length < asked.length) setLeftNote(messages.viewFeaturesFillLeftBelowHorizon);
                        changeSquares(withSquares(list, stored.id, squares));
                      }}
                      onClear={(squares) => {

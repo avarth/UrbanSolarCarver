@@ -3,7 +3,7 @@ import type { Point3 } from "./local_origin";
 import { GRID, squareAt, squareRanges } from "./view_squares";
 import { directionOfBandPoint, directionVector, exitOf, landingOf, squareQuad, squareUnderRay, viewBandOf, type ViewBand } from "./view_band";
 
-const band: ViewBand = { eye: [0, 0, 50], radius: 100, groundZ: 0 };
+const band: ViewBand = { eye: [0, 0, 50], radius: 100, groundZ: 0, bottomDeg: -30 };
 const expectPoint = (actual: Point3 | null, expected: Point3, digits = 3) => {
   expect(actual).not.toBeNull();
   actual!.forEach((value, index) => expect(value).toBeCloseTo(expected[index], digits));
@@ -83,6 +83,18 @@ test("a unit vector toward a bearing and an altitude", () => {
 test("the band of a scene stands on the hemisphere's rim: the eye above its centre, its radius the hemisphere's, the ground at its base", () => {
   const sphere = { centre: [10, 20, 0] as Point3, radius: 100 };
   const band = viewBandOf(sphere, 12);
-  expect(band).toEqual({ eye: [10, 20, 12], radius: 100, groundZ: 0 });
+  expect(band).toEqual({ eye: [10, 20, 12], radius: 100, groundZ: 0, bottomDeg: -30 });
   expectPoint(landingOf(band, 0, 0, 0), [10, 120, 12], 9);
+});
+
+test("a band that starts at the horizon gives no direction, no exit and no square below it, and the same as before above it", () => {
+  const level = viewBandOf({ centre: [0, 0, 0], radius: 100 }, 50, 0);
+  expect(level.bottomDeg).toBe(0);
+  const below = landingOf(level, 30, -1, 0), above = landingOf(level, 30, 1, 0);
+  expect(directionOfBandPoint(level, below, 0)).toBeNull();
+  expect(directionOfBandPoint(level, above, 0)!.altitudeDeg).toBeCloseTo(1, 9);
+  expect(exitOf(level, level.eye, towards(level.eye, below))).toBeNull();
+  expect(squareUnderRay(level, { origin: level.eye, direction: towards(level.eye, below) }, 0)).toBeNull();
+  expect(squareUnderRay(level, { origin: level.eye, direction: towards(level.eye, above) }, 0)).toEqual(squareAt(30, 1));
+  expect(squareUnderRay(band, { origin: band.eye, direction: towards(band.eye, landingOf(band, 30, -1, 0)) }, 0)).toEqual(squareAt(30, -1));
 });
