@@ -24,8 +24,8 @@ def covered(rectangles):            # the squares a list of rectangles covers, e
     return out
 
 
-def feature(id=1, name="Sea", colour="#3366aa", squares=((5, 15),), **ground):
-    return ViewFeatureJson(id=id, name=name, colour=colour, squares=list(squares), **ground)
+def feature(id=1, name="Sea", colour="#3366aa", squares=((5, 15),)):
+    return ViewFeatureJson(id=id, name=name, colour=colour, squares=list(squares))
 
 
 @pytest.mark.parametrize("squares", [
@@ -101,8 +101,6 @@ def test_refused_features_accepts_a_good_list():
     ([feature(1, "Sea", squares=[(-1, 3)])], "Sea"),
     ([feature(1, "Sea", squares=[(5, 15), (5, 15)])], "Sea"),
     ([feature(1, "Sea"), feature(2, "Hill")], "Hill"),
-    ([feature(1, "Sea", starts_at_m=0)], "Sea"),
-    ([feature(1, "Sea", starts_at_m=-5)], "Sea"),
 ])
 def test_refused_features_gives_one_plain_sentence_for_a_problem(entries, name_in_sentence):
     problems = refused_features(entries)
@@ -115,11 +113,14 @@ def test_region_of_feature_without_squares_is_none():
     assert region_of_feature(feature(squares=[])) is None
 
 
-def test_region_of_feature_leaves_out_unset_ground_fields():
+def test_a_feature_is_its_number_name_colour_and_squares_and_its_region_has_no_ground():
+    assert set(ViewFeatureJson.model_fields) == {"id", "name", "colour", "squares"}
     region = region_of_feature(feature(squares=[(5, 15)]))
     assert region == {"name": "Sea", "colour": "#3366aa", "outlines": [outline_of_rectangle(10, 12, 0, 2)]}
-    ground = region_of_feature(feature(squares=[(5, 15)], starts_at_m=40.0, level_m=0.0))
-    assert ground["starts_at_m"] == 40.0 and ground["level_m"] == 0.0
+    # a key the model does not have is left out, as pydantic leaves out every unknown key of this API's models
+    old = ViewFeatureJson.model_validate({"id": 1, "name": "Sea", "colour": "#3366aa", "squares": [[5, 13]], "starts_at_m": 400.0, "level_m": 0.0})
+    assert old.model_dump() == {"id": 1, "name": "Sea", "colour": "#3366aa", "squares": [(5, 13)]}
+    assert set(region_of_feature(old)) == {"name", "colour", "outlines"}
 
 
 def test_region_of_feature_holds_one_outline_per_rectangle_and_passes_the_schema():
@@ -182,7 +183,7 @@ def feature_body(id, name, squares, colour="#3366aa", **ground):
     return {"id": id, "name": name, "colour": colour, "squares": [list(square) for square in squares], **ground}
 
 
-SEA = feature_body(1, "Sea", [(100, 12), (101, 12), (100, 13)], starts_at_m=400.0, level_m=0.0)
+SEA = feature_body(1, "Sea", [(100, 12), (101, 12), (100, 13)])
 HILLS = feature_body(2, "Hills", [(20, 16), (21, 16)], colour="#81b29a")
 
 
@@ -209,12 +210,46 @@ def test_the_features_are_stored_with_the_next_number_and_a_refused_list_changes
     listed = client.get("/api/projects/p/view-features").json()
     assert listed == saved.json()
     assert [entry["name"] for entry in listed["features"]] == ["Sea", "Hills"]
-    assert listed["features"][0]["squares"] == SEA["squares"] and listed["features"][0]["starts_at_m"] == 400.0
+    assert listed["features"][0] == SEA
     assert (listed["eye_height_m"], listed["next_id"]) == (12.0, 3)
     refused = put_features(client, [SEA, feature_body(3, "Bay", [(100, 12)])])
     assert refused.status_code == 422
     assert "Sea" in refused.json()["detail"] and "Bay" in refused.json()["detail"]
     assert client.get("/api/projects/p/view-features").json() == listed
+
+
+def test_begins_at_and_level_sent_with_a_feature_are_dropped_as_unknown_keys(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    saved = put_features(client, [{**SEA, "starts_at_m": 400.0, "level_m": 0.0}])
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["features"] == [SEA]
+    stored = json.loads((projects_folder / "p" / "project.json").read_text(encoding="utf-8"))
+    assert stored["view_features"] == [SEA]
+
+
+def test_a_project_whose_stored_features_hold_begins_at_and_level_opens_and_gives_the_engine_neither(client_with_inputs, projects_folder):
+    """A project.json written before the two fields left keeps them in its features: it opens, the regions written for a run have
+    neither, and after the next save of the features the file has neither."""
+    client = client_with_inputs
+    criterion_id = add_view_criterion(client)
+    put_features(client, [SEA, HILLS])
+    path = projects_folder / "p" / "project.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    for entry in stored["view_features"]:
+        entry.update(starts_at_m=400.0, level_m=0.0)
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    listed = client.get("/api/projects/p/view-features")
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["features"] == [SEA, HILLS]
+    assert client.get("/api/projects/p").status_code == 200
+    picked = client.put(f"/api/projects/p/criteria/{criterion_id}/view-features", json={"ids": [1, 2]})
+    assert picked.status_code == 200, picked.text
+    regions = criterion_in_config(projects_folder, criterion_id)["view_regions"]
+    assert [region["name"] for region in regions] == ["Sea", "Hills"]
+    assert all("starts_at_m" not in region and "level_m" not in region for region in regions)
+    assert put_features(client, [SEA, {**HILLS, "name": "Ridge"}]).status_code == 200
+    saved = json.loads(path.read_text(encoding="utf-8"))["view_features"]
+    assert all("starts_at_m" not in entry and "level_m" not in entry for entry in saved)
 
 
 def test_a_deleted_features_number_is_not_given_again(client_with_inputs):
@@ -234,7 +269,7 @@ def test_a_views_criterion_writes_the_regions_of_its_picks_in_their_order(client
     regions = criterion_in_config(projects_folder, criterion_id)["view_regions"]
     assert [region["name"] for region in regions] == ["Hills", "Sea"]      # the feature without squares is left out
     assert all("outlines" in region and "outline" not in region for region in regions)
-    assert (regions[1]["starts_at_m"], regions[1]["level_m"], regions[1]["colour"]) == (400.0, 0.0, "#3366aa")
+    assert set(regions[1]) == {"name", "outlines", "colour"} and regions[1]["colour"] == "#3366aa"
     load_chain(str(projects_folder / "p" / "config.yaml"))     # the engine reads the result
     # a view_regions the browser sends is not stored: the regions stay those of the picks
     typed = [{"name": "Typed", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]

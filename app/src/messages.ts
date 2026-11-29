@@ -730,14 +730,14 @@ export const messages = {
     experimentalMode: "This mode is experimental and may change.",
     viewKeptDisagrees: "The cutoff and the view kept disagree; the cutoff is used.",
     viewPointsBlocked: (blocked: string, total: string) =>
-      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or by the land before a feature starts. Check the test surfaces there and each feature’s “begins at” and level in the window View features.`,
+      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or the terrain. Check the test surfaces there.`,
     viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
-      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the land before a feature starts. Check the test surfaces there and each feature’s “begins at” and level in the window View features.`,
+      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the terrain. Check the test surfaces there.`,
     viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
       `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
-    viewBelowHorizonWithoutGround: (regionName: string) =>
-      `Feature ${regionName} reaches below the horizon, and the run has no terrain and the feature has no \u201cbegins at\u201d distance. Add terrain, or give the feature a \u201cbegins at\u201d distance in the window View features.`,
+    viewBelowHorizonWithoutGround: (featureName: string) =>
+      `${featureName} has squares below the horizon and the project has no terrain. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of ${featureName}. Paint a distant feature at the horizon and above it, or add a terrain.`,
     viewCellsCoarsened: "The features are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller features.",
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
@@ -1080,7 +1080,6 @@ export const messages = {
     cells: "Cells",
     cellSize: "Cell size",
     cellSizeWanted: "Cell size wanted",
-    levelOf: (name: string) => `Level of ${name}`,
     metres: "m",
     degrees: "°",
     existingBuildingsDoNotHide: "Existing buildings do not hide views",
@@ -1391,21 +1390,9 @@ export const messages = {
   noViewFeatures: "No features yet",
   viewFeatureName: "Name",
   viewFeatureColour: "Colour",
-  // The two fields of a feature's ground, shown only for a feature below the horizon or with a value, and what they leave uncounted
-  viewFeatureGroundHeading: "Below the horizon",
-  viewFeatureGroundNote: "A sea or a plain seen from above begins some way off. A sight line that comes down to its level nearer than that meets land in front of it and is not counted.",
-  viewFeatureStartsAt: "Begins at (m away)",
-  viewFeatureLevel: "At level (m)",
-  viewFeatureStartsAtHelp: "How far from the model this feature begins, in metres: a sight line that comes down to its level nearer than that is not counted.\nConfig name: starts_at_m, default none",
-  viewFeatureLevelHelp: "The height of this feature in the model, in metres, such as the water level; empty means the lowest ground of the model (the base of " +
-    "the maximum volume without a terrain).\nConfig name: level_m, default none",
-  viewFeatureCounted: (limitText: string, uncounted: number, squares: number) =>
-    `No test point counts squares below ${limitText} degrees: ${uncounted} of ${squares} ${squares === 1 ? "square" : "squares"}.`,
-  viewFeatureAllCounted: "Every square can be counted from the highest test point.",
   viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,
   viewFeatureNameTaken: "Another feature has this name",
   viewFeatureNameEmpty: "A feature needs a name",
-  viewFeatureNeedsPositive: "Enter a distance above 0",
   viewFeatureNotNumber: "Enter a number",
   viewFeatureNoSquares: "No squares yet",
   viewFeatureExtent: (squares: number, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
@@ -1482,7 +1469,6 @@ export const messages = {
     none: "No view features yet.",
     draw: "Draw features",
     nothingPainted: "nothing painted yet",
-    levelUsed: (levelText: string) => `level used ${levelText}`,
     needsPainted: "Pick at least one feature with painted squares.",
     tickLabel: (name: string) => `Keep ${name} in view`,
   },

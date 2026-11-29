@@ -36,10 +36,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
   with a low eye), with the tools Look around, Paint, Erase, Box, Point and By numbers, which act where the pointer's line
   leaves the band and change only the selected feature (features do not overlap), undo and redo, a light grid and grey
   picture of what the middle of the site sees shown near the pointer, the compass ring on the ground, and the height the band
-  is drawn for (by default the middle height of the test surfaces). A feature has a name, a colour and, for a view below the
-  horizon, Begins at and At level; the squares no test point counts are drawn fainter, with a line at the limit, and counted
-  in the feature's panel. A criterion ticks the features it keeps in view under Features to keep in
-  view, and a change to a picked feature's squares or ground puts it out of date, a rename or a colour does not. A
+  is drawn for (by default the middle height of the test surfaces). A feature has a name, a colour and squares, and is taken
+  as far away: every painted square counts from every test point unless the context or the terrain blocks it. A criterion
+  ticks the features it keeps in view under Features to keep in
+  view, and a change to a picked feature's squares puts it out of date, a rename or a colour does not. A
   criterion's view is weighted by solid angle over its picked features, so a small landmark belongs in a criterion of its
   own. The main view shows the band of the project's features, those not picked fainter, and after a run a switch, Features or Still seen, shades each
   square by how much of its direction the test points still see. The carving step offers Whole view and Share of the view. Under Whole view every test point counts unless a height is set under More

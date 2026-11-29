@@ -67,8 +67,6 @@
 .feature-field-label .setting-number { width: 120px; box-sizing: border-box; }
 .feature-field-label .feature-name-field { width: 150px; }
 .feature-colour-field { width: 48px; height: 28px; padding: 0; border: 1px solid var(--colour-line); border-radius: var(--radius-small); background: transparent; }
-.feature-ground-heading { margin: 0; font-size: var(--text-body); font-weight: 600; }
-.feature-ground-note, .feature-counted { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .feature-extent, .feature-used-by { margin: 0; }
 .feature-used-by-label { color: var(--colour-muted); }
 .feature-delete { align-self: flex-start; }

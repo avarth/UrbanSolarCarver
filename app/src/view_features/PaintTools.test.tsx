@@ -34,8 +34,8 @@ class FakeFeatures {
   };
 }
 
-const sea: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15], [1, 15]], starts_at_m: 300, level_m: 0 };
-const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 16]], starts_at_m: null, level_m: null };
+const sea: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15], [1, 15]] };
+const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 16]] };
 
 // The maximum volume 10 by 10 m and 20 m high on the local origin: the eye at (5, 5, 10); the band around it on the hemisphere's base
 const MAX_VOLUME = new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10);
@@ -57,18 +57,18 @@ function ClosableHost({ onClose }: { onClose: () => void }) {
                              geometry={{ maxVolume: MAX_VOLUME, testSurfaces: null, context: null, terrain: null }} onClose={onClose} />;
 }
 
-function Host({ startsOn, testSurfacesTopZ = null }: { startsOn: number | null; testSurfacesTopZ?: number | null }) {
+function Host({ startsOn, terrain = null }: { startsOn: number | null; terrain?: THREE.BufferGeometry | null }) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
   const active = features.features.some((feature) => feature.id === activeId) ? activeId : features.features[0]?.id ?? null;
   return <ViewFeaturesWindow features={features} activeId={active} onActivate={setActiveId} criteria={[]} north={0} hemisphere={HEMISPHERE} defaultEyeHeightM={10}
-                             geometry={{ maxVolume: MAX_VOLUME, testSurfaces: null, context: null, terrain: null }} testSurfacesTopZ={testSurfacesTopZ} onClose={() => {}} />;
+                             geometry={{ maxVolume: MAX_VOLUME, testSurfaces: null, context: null, terrain }} onClose={() => {}} />;
 }
 
-async function open(stored: ViewFeatureJson[], startsOn: number | null = null, testSurfacesTopZ: number | null = null) {
+async function open(stored: ViewFeatureJson[], startsOn: number | null = null, terrain: THREE.BufferGeometry | null = null) {
   service = new FakeFeatures(stored);
   vi.stubGlobal("fetch", vi.fn(service.answer));
-  rendered = renderForTest(<Host startsOn={startsOn} testSurfacesTopZ={testSurfacesTopZ} />);
+  rendered = renderForTest(<Host startsOn={startsOn} terrain={terrain} />);
   await settle();
   return rendered.container;
 }
@@ -129,20 +129,8 @@ test("Paint over another feature's squares leaves them to it, gives the active f
   expect(container.textContent).not.toContain("were left as they are");
 });
 
-test("the ground fields follow the saved squares: a stroke that adds the first square below the horizon shows them only once it is saved", async () => {
-  const container = await open([sea, hills], 2);
-  tool(container, "Paint");
-  down([20, 13]);
-  expect(container.querySelector(".feature-ground-heading")).toBeNull();
-  act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-  down([20, 13]);
-  up([20, 13]);
-  await settle();
-  expect(container.querySelector(".feature-ground-heading")!.textContent).toBe("Below the horizon");
-});
-
 test("a stroke over the squares of several other features names none of them", async () => {
-  const lake: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [[3, 15]], starts_at_m: null, level_m: null };
+  const lake: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [[3, 15]] };
   const container = await open([sea, hills, lake], 2);
   tool(container, "Paint");
   down([0, 15]);
@@ -428,7 +416,7 @@ test("undo after a rename keeps the new name; after a delete it does not bring t
 test("the line under the view names the square under the pointer, its feature, and where a sight line there meets the ground", async () => {
   const container = await open([{ ...sea, squares: [[100, 13]] }, hills], 1);
   move([100, 13]);
-  // Sea's level is 0, the eye 10 m above it: a sight line 3 degrees down meets the ground 191 m away
+  // Without a terrain the ground is the base of the maximum volume, the eye 10 m above it: a sight line 3 degrees down meets it 191 m away
   expect(container.textContent).toContain("Bearing 200 to 202, altitude -4 to -2: Sea. A sight line here meets the ground 191 m away.");
   // The sight line runs from the eye to where the middle of the square lands, so it ends on its square
   const sight = scene().layers.get("view_pointer")!.getObjectByName("pointer_sight_line") as THREE.Line;
@@ -459,12 +447,12 @@ test("a click aimed at the ground inside the band paints the square of the wall 
   expect(squaresOf(lastSaved(), 2)).toEqual([[...farWall], [10, 16]].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
 });
 
-test("an active feature with Begins at shows the line of the counted limit only when the project has test surfaces", async () => {
-  await open([sea, hills], 1);
-  expect(scene().layers.get("view_features")!.children.some((child) => child.name === "band_counted_limit")).toBe(false);
-  rendered!.unmount();
-  await open([sea, hills], 1, 20);
-  expect(scene().layers.get("view_features")!.children.some((child) => child.name === "band_counted_limit")).toBe(true);
+test("with a terrain, a sight line under the pointer is measured to the terrain's lowest point", async () => {
+  // The terrain's lowest point 30 m below the base of the maximum volume: the eye 40 m above it, a sight line 3 degrees down meets it 763 m away
+  const terrain = new THREE.BoxGeometry(400, 400, 10).translate(5, 5, -25);
+  const container = await open([{ ...sea, squares: [[100, 13]] }, hills], 1, terrain);
+  move([100, 13]);
+  expect(container.textContent).toContain("Bearing 200 to 202, altitude -4 to -2: Sea. A sight line here meets the ground 763 m away.");
 });
 
 test("when the view opens the camera frames the band", async () => {

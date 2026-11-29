@@ -20,5 +20,5 @@ export function nextFeatureColour(features: readonly ViewFeatureJson[]): string 
 
 /** A feature with no squares and no ground rule, taking the id *id* (the hook's nextId). */
 export function newFeature(features: readonly ViewFeatureJson[], id: number): ViewFeatureJson {
-  return { id, name: nextFeatureName(features), colour: nextFeatureColour(features), squares: [], starts_at_m: null, level_m: null };
+  return { id, name: nextFeatureName(features), colour: nextFeatureColour(features), squares: [] };
 }

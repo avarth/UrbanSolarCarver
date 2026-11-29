@@ -156,11 +156,6 @@ export function viewCellsOfCriterion(summary: RunSummary | null, criterionId?: s
   return entry?.view_cells ?? null;
 }
 
-/** The level each region used (m), by region name, from the cells of a run; undefined without cells. `levels` runs in the order of `regions`. */
-export function regionLevelsOf(cells: ViewCellsSummary | null): Record<string, number | null> | undefined {
-  return cells === null ? undefined : Object.fromEntries(cells.regions.map((name, index) => [name, cells.levels[index] ?? null]));
-}
-
 /**
  * Where the 3D view cuts the selected criterion's test surfaces: for a view criterion on Whole view that counts its test points from a
  * height above 0 (the one the fold's control shows, *heldHeight* while it is moved), at the elevation of its lowest test point plus that
@@ -220,8 +215,6 @@ export interface ResultSteps {
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
   carvingRule: ReactNode;
-  /** How the selected criterion's view regions were cut in the last run (the cells, and the level each region used); null without one. */
-  viewCells: ViewCellsSummary | null;
   /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
   pinnedAction: Partial<Record<StepName, ReactNode>>;
   viewer: Pick<ViewerPaneProps, "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent" | "testSurfacesCut">;
@@ -520,7 +513,6 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     content,
     develop,
     carvingRule,
-    viewCells,
     pinnedAction: { criteria: criteriaRunBar },
     stampAction,
     viewer: {

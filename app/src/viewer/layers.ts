@@ -20,7 +20,7 @@ import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
 import { lookupDirection } from "./skyline";
 import { landingOf, squareQuad, type ViewBand } from "./view_band";
-import { extentOf, GRID, middleAltitudeDeg, squareRanges, type Square } from "./view_squares";
+import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
   "sky_dome" | "view_features" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
@@ -59,8 +59,6 @@ const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the window o
 const BAND_SHADED_OPACITY = 0.7;           // the squares shaded by what is still seen: strong enough for the ramp to read on either viewport
 const BAND_UNSEEN_OPACITY = 0.15;          // a square no test point sees on an empty site: faint, so it reads as no value, not as one of the ramp
 const BAND_FAINTER_OPACITY = BAND_OPACITY / 3;      // a feature of the project the shown criterion does not keep in view
-const BAND_UNCOUNTED_OPACITY = 0.12;       // a square of the active feature that no test point counts: much fainter than its others
-const BAND_UNCOUNTED_OUTLINE_OPACITY = 0.4;     // and outlined in its colour, so it reads as not counted, not as a paler colour
 // The spotlight is a light drawing aid, not a shadow (the author, 2026-11-29): at most these strengths at the pointer
 const BAND_GRID_OPACITY = 0.3;             // the grid lines: one pixel, the theme's muted line colour
 const BAND_HORIZON_OPACITY = 0.5;
@@ -68,14 +66,11 @@ const SPOTLIGHT_FULL_DEG = 12;             // the grid, the horizon line and the
 const SPOTLIGHT_GONE_DEG = 25;             // and gone beyond this one
 const SKYLINE_CONTEXT_OPACITY = 0.15;      // the grey picture of the context and the terrain
 const SKYLINE_OUTLINE_OPACITY = 0.35;      // the maximum volume's outline in it
-const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
-const BAND_COUNTED_LIMIT_OPACITY = 0.8;    // the dashed line at the steepest altitude the highest test point counts
-const COUNTED_LIMIT_STEP_DEG = 0.5;        // that line, in steps of bearing round the wall
 const RADIANS = Math.PI / 180;
 const MAJOR_LINE_DEG = 10;                 // every fifth line of the grid: it stays when the fine lines between fade out
 const FINE_FULL_PIXELS = 16;               // the fine lines at full strength while a square is this wide on screen or wider
 const FINE_GONE_PIXELS = 6;                // and gone at this width or less
-const BAND_DASH_SHARE = 0.01;              // of the band's radius: the dashes of the line of the counted limit and of the sight line
+const BAND_DASH_SHARE = 0.01;              // of the band's radius: the dashes of the sight line
 
 // Dimming and opacity --------------------------------------------------------------------------------------------------------
 
@@ -986,11 +981,6 @@ export interface ViewBandOptions {
    * none while the eye is inside a building, where the picture is one grey patch). The layer reads it and does not dispose it.
    */
   skyline?: THREE.CubeTexture | null;
-  /**
-   * The steepest altitude (degrees) at which the highest test point counts the active feature: its squares whose middle is below it are
-   * drawn much fainter and outlined, and a dashed line runs on the wall at that altitude across the feature's bearings; absent: none.
-   */
-  countedLimitDeg?: number;
 }
 
 /** The positions of the quad (squareQuad) of each of *squares* on the wall, two triangles, six vertices a square (drawn from both sides). */
@@ -1021,8 +1011,7 @@ function bandMutedColour(theme: ViewportTheme): string {
 /**
  * The squares of *features* where their sight lines meet the wall of *band*, each feature one mesh, see-through and seen from both
  * sides, the whole cylinder round, the lowest rows below the ground level. With shades, the squares no test point sees on an empty site (a null
- * shade) leave their feature's mesh for one faint mesh of their own, "view_unseen_squares". With a counted limit, the active feature's
- * squares below it leave its mesh for "view_uncounted_squares", much fainter and outlined. Nothing else of the cylinder is drawn always.
+ * shade) leave their feature's mesh for one faint mesh of their own, "view_unseen_squares". Nothing else of the cylinder is drawn always.
  * With spotlight (the window of the features) the grid, the horizon line and the grey picture are there too, hidden until setPointer
  * gives a direction and then drawn only near it (spotlightOf).
  */
@@ -1030,12 +1019,8 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
   const layer = new THREE.Group();
   const shadeOf = ([column, row]: Square) => options.shades?.get(`${column},${row}`);
   const unseen = features.flatMap(({ squares }) => squares.filter((square) => shadeOf(square) === null));
-  const { countedLimitDeg } = options;
-  const active = features.find((feature) => feature.id === options.activeId);
-  const uncounted = countedLimitDeg === undefined || active === undefined ? [] : active.squares.filter((square) => middleAltitudeDeg(square) < countedLimitDeg);
-  const uncountedSet = new Set(uncounted);
   for (const feature of features) {
-    const squares = feature.squares.filter((square) => shadeOf(square) !== null && !(feature === active && uncountedSet.has(square)));
+    const squares = feature.squares.filter((square) => shadeOf(square) !== null);
     if (squares.length === 0) continue;
     const positions = squareQuads(band, northDeg, squares);
     // A fainter feature is never drawn above one kept in view: active, it takes the ordinary strength
@@ -1060,12 +1045,6 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
     layer.add(mesh);
     themed.push((theme) => (mesh.material as THREE.MeshBasicMaterial).color.set(bandMutedColour(theme)));
   }
-  if (active !== undefined && uncounted.length > 0) layer.add(...uncountedSquares(band, northDeg, uncounted, active.colour));
-  const limitLine = countedLimitDeg === undefined || active === undefined ? null : countedLimitLine(band, northDeg, countedLimitDeg, active.squares);
-  if (limitLine !== null) {
-    layer.add(limitLine);
-    themed.push((theme) => (limitLine.material as THREE.LineDashedMaterial).color.set(inkColour(theme)));
-  }
   if (options.spotlight) {
     const spotlight = spotlightOf(band, northDeg, options.skyline ?? null);
     layer.add(...spotlight.objects);
@@ -1076,38 +1055,6 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
   }
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
   return layer;
-}
-
-/** The squares of the active feature that no test point counts: a faint fill in its *colour* and a thin outline of each square. */
-function uncountedSquares(band: ViewBand, northDeg: number, squares: readonly Square[], colour: string): [THREE.Mesh, THREE.LineSegments] {
-  const fill = bandMesh("view_uncounted_squares", squareQuads(band, northDeg, squares), seeThrough({ color: colour }), BAND_UNCOUNTED_OPACITY);
-  const sides: number[] = [];
-  for (const square of squares) {
-    const [a, b, c, d] = squareQuad(band, square, northDeg);
-    sides.push(...a, ...b, ...b, ...c, ...c, ...d, ...d, ...a);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(sides, 3));
-  const outline = new THREE.LineSegments(geometry, layerMaterial(new THREE.LineBasicMaterial({ color: colour, transparent: true, depthWrite: false }),
-                                                                 BAND_UNCOUNTED_OUTLINE_OPACITY));
-  outline.name = "view_uncounted_outline";
-  return [fill, outline];
-}
-
-/** The dashed line on the wall at *altitudeDeg* across the bearings of *squares*; null without squares or outside the grid's altitudes. */
-function countedLimitLine(band: ViewBand, northDeg: number, altitudeDeg: number, squares: readonly Square[]): THREE.Line | null {
-  const extent = extentOf(squares);
-  if (extent === null || altitudeDeg < GRID.bottomDeg || altitudeDeg >= BAND_TOP_DEGREES) return null;
-  const [from, to] = extent.bearing;
-  const width = to > from ? to - from : to + 360 - from;          // across north the extent ends at a smaller bearing
-  const steps = Math.ceil(width / COUNTED_LIMIT_STEP_DEG);
-  const points = Array.from({ length: steps + 1 }, (_, step) => new THREE.Vector3(...landingOf(band, from + (width * step) / steps, altitudeDeg, northDeg)));
-  const material = layerMaterial(new THREE.LineDashedMaterial({ color: inkColour("light"), transparent: true, depthWrite: false,
-                                                                 dashSize: band.radius * BAND_DASH_SHARE, gapSize: band.radius * BAND_DASH_SHARE }), BAND_COUNTED_LIMIT_OPACITY);
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
-  line.computeLineDistances();
-  line.name = "band_counted_limit";
-  return line;
 }
 
 /**

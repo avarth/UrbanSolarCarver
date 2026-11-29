@@ -110,7 +110,6 @@ function HeightBands({ view }: { view: ViewKeptSummary }) {
 }
 
 function CellDetails({ cells }: { cells: ViewCellsSummary }) {
-  const levels = cells.regions.flatMap((name, index) => (cells.levels[index] == null ? [] : [[name, cells.levels[index] as number] as const]));
   return (
     <details className="view-kept-details">
       <summary>{words.details}</summary>
@@ -119,9 +118,6 @@ function CellDetails({ cells }: { cells: ViewCellsSummary }) {
           <tr><th scope="row">{words.cells}</th><td>{groupedDigits(cells.cells)}</td></tr>
           <tr><th scope="row">{words.cellSize}</th><td>{degrees(cells.cell_deg)}</td></tr>
           {cells.cell_deg_wanted != null && <tr><th scope="row">{words.cellSizeWanted}</th><td>{degrees(cells.cell_deg_wanted)}</td></tr>}
-          {levels.map(([name, level]) => (
-            <tr key={name}><th scope="row">{words.levelOf(name)}</th><td>{withUnit(formattedNumber(level), words.metres)}</td></tr>
-          ))}
         </tbody>
       </table>
       {cells.protect_hidden_views && <p className="view-kept-note">{words.existingBuildingsDoNotHide}</p>}

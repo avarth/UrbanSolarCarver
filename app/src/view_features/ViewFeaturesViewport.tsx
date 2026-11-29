@@ -6,9 +6,8 @@
 // ring on the ground, a compass as in the main view in a corner, and the eye height (saved with the features when its field is
 // left; while none is saved, the workspace's default), with a line under it that says it is only for this drawing. The chosen tool is
 // worked here (PaintTools.tsx): the square under the pointer is marked with its sight line, and the line under the view names it, or says
-// what the last stroke left to other features until the pointer next moves over the wall. With a counted limit (the steepest altitude the
-// highest test point counts for the active feature) the squares below it are drawn fainter, with a dashed line at it. Without a maximum
-// volume, or without WebGL, a plain line. The camera frames the band when the view opens and when the band's place or size changes.
+// what the last stroke left to other features until the pointer next moves over the wall. Without a maximum volume, or without WebGL, a
+// plain line. The camera frames the band when the view opens and when the band's place or size changes.
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { formatNumber } from "../format_numbers";
@@ -64,10 +63,8 @@ interface ViewFeaturesViewportProps {
   /** A stroke's squares so far at every change, null when it is given up; and the stroke once released. */
   onDraft?: (stroke: Stroke | null) => void;
   onStroke?: (stroke: Stroke) => void;
-  /** The height of the active feature's ground in the scene's coordinates; null: the base of the maximum volume. */
+  /** The height of the lowest ground of the model in the scene's coordinates, which a sight line under the pointer is measured to; null: the base of the maximum volume. */
   groundLevelZ?: number | null;
-  /** The steepest altitude (degrees) the highest test point counts for the active feature; null: none known. */
-  countedLimitDeg?: number | null;
   /** What the last stroke or Fill left to other features, said under the view in place of the square under the pointer; null: nothing. */
   note?: string | null;
   /** The pointer moved over another square of the wall: the note has been read. */
@@ -93,7 +90,7 @@ export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
 const NO_STROKES = () => {};
 
 function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, defaultEyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds, tool = "look", draft = null, onDraft = NO_STROKES,
-                    onStroke = NO_STROKES, groundLevelZ = null, countedLimitDeg = null, note = null, onPointerOverWall = NO_STROKES }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
+                    onStroke = NO_STROKES, groundLevelZ = null, note = null, onPointerOverWall = NO_STROKES }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
   const container = useRef<HTMLDivElement>(null);
   const [hasWebGl] = useState(browserHasWebGl);
   const [scene, setScene] = useState<ViewerScene | null>(null);
@@ -156,19 +153,18 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
     picture.current = enclosed ? null : skyline;
     if (shownBand.current !== null) layerHooks(shownBand.current).setSkyline?.(picture.current);
   }, [scene, eye, enclosed, maxVolumeObject, contextObject, terrainObject]);
-  const limitDeg = countedLimitDeg ?? undefined;
   // The pointer's last ray: a band made again (another eye, another square) works out from it where the pointer points on that band
   const lastRay = useRef<PointerRay | null>(null);
   useEffect(() => {
     if (scene === null) return;
-    const bandObject = band && viewBandLayer(features, band, north, { spotlight: true, activeId: activeId ?? undefined, skyline: picture.current, countedLimitDeg: limitDeg });
+    const bandObject = band && viewBandLayer(features, band, north, { spotlight: true, activeId: activeId ?? undefined, skyline: picture.current });
     // The band is the farthest thing in the view: it is drawn before the faint surroundings, which then show over it and do not hide it
     // (they are drawn see-through but still write depth, and three.js cannot sort them by distance: every layer stands at the origin).
     bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
     if (bandObject !== null && band !== null) pointBand(scene, bandObject, band, lastRay.current);
     shownBand.current = bandObject;
     scene.setLayer("view_features", bandObject);
-  }, [scene, band, features, north, activeId, limitDeg, maxVolumeObject, contextObject, terrainObject]);
+  }, [scene, band, features, north, activeId, maxVolumeObject, contextObject, terrainObject]);
   // The grid and the grey picture follow the pointer by uniforms only: the band is not made again. The scene tells the ray as the
   // pointer moves and as the camera moves under it, and draws a frame after; leaving the view draws none, so that one asks for it.
   const pointAt = useEffectEvent((ray: PointerRay | null) => {

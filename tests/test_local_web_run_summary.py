@@ -152,7 +152,8 @@ def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inpu
     assert view.counted is None and view.curve is None
     cells = criterion.view_cells
     assert (cells.regions, cells.cells, cells.cell_deg, cells.cell_deg_wanted) == (["Park", "Sea"], 1200, 2.0, 1.0)
-    assert cells.levels == [None, 12.5] and cells.protect_hidden_views is True and cells.points_top_m == 24.0
+    assert cells.protect_hidden_views is True and cells.points_top_m == 24.0
+    assert "levels" not in cells.model_dump()           # the engine still writes the levels; the app shows none
     assert cells.points_lowest_z == 43.2
 
 

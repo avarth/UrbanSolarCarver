@@ -41,8 +41,8 @@ class FakeFeatures {
   };
 }
 
-const sea: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15], [1, 15]], starts_at_m: 300, level_m: 0 };
-const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 16]], starts_at_m: null, level_m: null };
+const sea: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15], [1, 15]] };
+const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 16]] };
 const CRITERIA = [{ id: "1", name: "Views 1", view_feature_ids: [1] }, { id: "2", name: "Views 2", view_feature_ids: [1, 2] }];
 
 let rendered: RenderedOverlay | null = null;
@@ -57,13 +57,13 @@ afterEach(() => { rendered?.unmount(); rendered = null; vi.unstubAllGlobals(); v
 // Without a maximum volume the window's 3D view is a line; the test of the eye height gives it one
 const NO_GEOMETRY: ViewportGeometry = { maxVolume: null, testSurfaces: null, context: null, terrain: null };
 
-function Host({ criteria = CRITERIA, startsOn = null, geometry = NO_GEOMETRY, disabledReason = null, testSurfacesTopZ = null }: {
-  criteria?: typeof CRITERIA; startsOn?: number | null; geometry?: ViewportGeometry; disabledReason?: string | null; testSurfacesTopZ?: number | null;
+function Host({ criteria = CRITERIA, startsOn = null, geometry = NO_GEOMETRY, disabledReason = null }: {
+  criteria?: typeof CRITERIA; startsOn?: number | null; geometry?: ViewportGeometry; disabledReason?: string | null;
 }) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
   return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={criteria} geometry={geometry} north={0}
-                             hemisphere={{ centre: [0, 0, 0], radius: 50 }} defaultEyeHeightM={10} testSurfacesTopZ={testSurfacesTopZ} disabledReason={disabledReason}
+                             hemisphere={{ centre: [0, 0, 0], radius: 50 }} defaultEyeHeightM={10} disabledReason={disabledReason}
                              onClose={() => {}} />;
 }
 
@@ -96,7 +96,7 @@ test("Add feature gives the next free name and the first unused colour, saves, a
   expect(lastSaved().features.map((feature) => [feature.id, feature.name, feature.colour])).toEqual([
     [1, "Feature 1", "#e07a5f"], [2, "Hills", "#81b29a"], [3, "Feature 2", "#3d85c6"],
   ]);
-  expect(lastSaved().features[2]).toMatchObject({ squares: [], starts_at_m: null, level_m: null });
+  expect(lastSaved().features[2]).toEqual({ id: 3, name: "Feature 2", colour: "#3d85c6", squares: [] });
   expect(rowNames(container)).toEqual(["Feature 1", "Hills", "Feature 2"]);
   expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Feature 2");
   click(byRole(container, "button", "Add feature"));
@@ -126,86 +126,28 @@ test("a colour saves when the picker is left", async () => {
   expect(lastSaved().features[0].colour).toBe("#112233");
 });
 
-test("Begins at and At level save when left, and At level is kept while Begins at is emptied", async () => {
-  const container = await open([sea, hills], 1);
-  typeAndLeave(field(container, "Begins at (m away)", "Sea"), "");
-  await settle();
-  expect(lastSaved().features[0]).toMatchObject({ starts_at_m: null, level_m: 0 });
-  typeAndLeave(field(container, "At level (m)", "Sea"), "12.5");
-  await settle();
-  expect(lastSaved().features[0]).toMatchObject({ starts_at_m: null, level_m: 12.5 });
-  typeAndLeave(field(container, "Begins at (m away)", "Sea"), "450");
-  await settle();
-  expect(lastSaved().features[0]).toMatchObject({ starts_at_m: 450, level_m: 12.5 });
-  const saves = service.saved.length;
-  typeAndLeave(field(container, "Begins at (m away)", "Sea"), "-3");
-  expect(container.querySelector("[role=alert]")!.textContent).toBe("Enter a distance above 0");
-  typeAndLeave(field(container, "At level (m)", "Sea"), "high");
-  expect(service.saved).toHaveLength(saves);
-  expect(field(container, "Begins at (m away)", "Sea").title).toMatch(/Config name: starts_at_m, default none$/);
-  expect(field(container, "At level (m)", "Sea").title).toMatch(/lowest ground of the model/);
-  expect(field(container, "At level (m)", "Sea").title).toMatch(/Config name: level_m, default none$/);
-});
-
-test("the two ground fields show only for a feature with a square below the horizon or a value, under their heading and line", async () => {
-  const below: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [[40, 14]], starts_at_m: null, level_m: null };
-  const container = await open([sea, hills, below], 2);
-  const heading = () => container.querySelector(".feature-ground-heading");
-  expect(heading()).toBeNull();                                                  // Hills: no square below the horizon, no value
-  expect(field(container, "Begins at (m away)", "Hills")).toBeNull();
-  expect(field(container, "At level (m)", "Hills")).toBeNull();
-  click(byRole(container, "button", "Lake, 1 square"));                          // a square from -2 to 0 degrees
-  expect(heading()!.textContent).toBe("Below the horizon");
-  expect(container.querySelector(".feature-ground-note")!.textContent).toBe(
-    "A sea or a plain seen from above begins some way off. A sight line that comes down to its level nearer than that meets land in front of it and is not counted.");
-  expect(field(container, "Begins at (m away)", "Lake")).not.toBeNull();
-  expect(field(container, "At level (m)", "Lake")).not.toBeNull();
-  click(byRole(container, "button", "Sea, 2 squares"));                          // squares above the horizon, but values
-  expect(heading()).not.toBeNull();
-  expect(field(container, "Begins at (m away)", "Sea").value).toBe("300");
-});
-
-// A maximum volume on z = 0, the highest test point 25 m up; a sea that begins 800 m away at level 0.5: no test point counts below -1.754 degrees
-const SEA_BELOW: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 13], [1, 13], [0, 14], [0, 15]], starts_at_m: 800, level_m: 0.5 };
+// A maximum volume on z = 0, 30 m high; a sea with squares below the horizon
+const SEA_BELOW: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 13], [1, 13], [0, 14], [0, 15]] };
 const MAX_VOLUME_GEOMETRY: ViewportGeometry = { ...NO_GEOMETRY, maxVolume: new THREE.BoxGeometry(10, 10, 30).translate(5, 5, 15) };
 
-async function openWithTestSurfaces(stored: ViewFeatureJson[], testSurfacesTopZ: number | null, geometry: ViewportGeometry = MAX_VOLUME_GEOMETRY) {
+async function openWithMaxVolume(stored: ViewFeatureJson[]) {
   pretendTheBrowserHasWebGl();
   service = new FakeFeatures(stored);
   vi.stubGlobal("fetch", vi.fn(service.answer));
-  rendered = renderForTest(<Host startsOn={1} geometry={geometry} testSurfacesTopZ={testSurfacesTopZ} />);
+  rendered = renderForTest(<Host startsOn={1} geometry={MAX_VOLUME_GEOMETRY} />);
   await settle();
   return rendered.container;
 }
 
-test("the panel counts the squares no test point counts; with every square counted it says so; without test surfaces it says nothing", async () => {
-  let container = await openWithTestSurfaces([SEA_BELOW], 25);
-  expect(container.querySelector(".feature-counted")!.textContent).toBe("No test point counts squares below -1.8 degrees: 2 of 4 squares.");
-  rendered!.unmount();
-  container = await openWithTestSurfaces([{ ...SEA_BELOW, squares: [[0, 14], [0, 15]] }], 25);
-  expect(container.querySelector(".feature-counted")!.textContent).toBe("Every square can be counted from the highest test point.");
-  rendered!.unmount();
-  container = await openWithTestSurfaces([SEA_BELOW], null);
-  expect(container.querySelector(".feature-counted")).toBeNull();
-  rendered!.unmount();
-  container = await openWithTestSurfaces([{ ...SEA_BELOW, starts_at_m: null }], 25);
-  expect(container.querySelector(".feature-counted")).toBeNull();
-});
-
-test("without a level of its own or a level used, a feature's level is the lowest elevation of the terrain, when the project has one", async () => {
-  // The terrain's lowest point 40 m below the base of the maximum volume: from 25 m up, a sea 800 m away is counted down to -atan(65 / 800), -4.6 degrees
-  const terrain = new THREE.BoxGeometry(200, 200, 20).translate(5, 5, -30);
-  const sea: ViewFeatureJson = { ...SEA_BELOW, squares: [[0, 12], [0, 13], [0, 14]], level_m: null };
-  let container = await openWithTestSurfaces([sea], 25, { ...MAX_VOLUME_GEOMETRY, terrain });
-  expect(container.querySelector(".feature-counted")!.textContent).toBe("No test point counts squares below -4.6 degrees: 1 of 3 squares.");
-  rendered!.unmount();
-  container = await openWithTestSurfaces([sea], 25);                        // without a terrain: the base of the maximum volume, -1.8 degrees
-  expect(container.querySelector(".feature-counted")!.textContent).toBe("No test point counts squares below -1.8 degrees: 2 of 3 squares.");
-});
-
-test("a limit just under 0 degrees reads 0.0, not -0.0", async () => {
-  const container = await openWithTestSurfaces([{ ...SEA_BELOW, squares: [[0, 14], [0, 15]], level_m: 24.9 }], 25);
-  expect(container.querySelector(".feature-counted")!.textContent).toBe("No test point counts squares below 0.0 degrees: 1 of 2 squares.");
+test("a feature with squares below the horizon has no section Below the horizon, no Begins at or At level, no count, and the wall no dimmed squares or limit line", async () => {
+  const container = await openWithMaxVolume([SEA_BELOW]);
+  expect(container.textContent).not.toContain("Below the horizon");
+  expect(container.querySelector('input[aria-label^="Begins at"], input[aria-label^="At level"]')).toBeNull();
+  expect(container.textContent).not.toContain("No test point counts");
+  expect([...container.querySelectorAll(".feature-panel input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Sea", "Colour of Sea"]);
+  const band = FakeViewerScene.ofFeaturesWindow!.layers.get("view_features")!;
+  expect(band.children.filter((child) => child.name.startsWith("view_")).map((child) => child.name)).toEqual(["view_feature_1"]);
+  expect(band.children.some((child) => child.name.includes("limit") || child.name.includes("uncounted"))).toBe(false);
 });
 
 test("the line of what a Fill left goes when another feature is selected, and on undo and redo", async () => {
@@ -240,17 +182,8 @@ test("the line of what a Fill left goes when another feature is selected, and on
   expect(container.textContent).not.toContain(left);
 });
 
-test("the wall shows the squares no test point counts fainter, with the line of the limit, only with test surfaces and Begins at", async () => {
-  await openWithTestSurfaces([SEA_BELOW], 25);
-  const band = () => FakeViewerScene.ofFeaturesWindow!.layers.get("view_features")!;
-  expect(band().children.map((child) => child.name)).toEqual(expect.arrayContaining(["view_feature_1", "view_uncounted_squares", "band_counted_limit"]));
-  rendered!.unmount();
-  await openWithTestSurfaces([SEA_BELOW], null);
-  expect(band().children.some((child) => child.name === "view_uncounted_squares" || child.name === "band_counted_limit")).toBe(false);
-});
-
 test("the eye field says what it is: the height the band is drawn for, not where the test points are", async () => {
-  await openWithTestSurfaces([sea], null);
+  await openWithMaxVolume([sea]);
   const eye = box(rendered!.container, "Height the band is drawn for (m)");
   expect(eye.title).toMatch(/middle height of the test surfaces/);
   expect(eye.title).toMatch(/view_eye_height_m$/);
@@ -259,7 +192,7 @@ test("the eye field says what it is: the height the band is drawn for, not where
 });
 
 test("there is no button to look from a test surface", async () => {
-  const container = await openWithTestSurfaces([sea], 25);
+  const container = await openWithMaxVolume([sea]);
   expect([...container.querySelectorAll("button")].some((button) => /Look from|middle of the site/.test(button.textContent ?? ""))).toBe(false);
 });
 
@@ -278,7 +211,7 @@ test("the panel gives the square count with its bearings and altitudes, and name
 test("every field's accessible name holds the feature's name", async () => {
   const container = await open([sea, hills], 1);
   const names = [...container.querySelectorAll(".feature-panel input, .by-numbers input")].map((input) => input.getAttribute("aria-label"));
-  expect(names).toEqual(["Name of Sea", "Colour of Sea", "Begins at (m away) of Sea", "At level (m) of Sea",
+  expect(names).toEqual(["Name of Sea", "Colour of Sea",
     "From (bearing, °) for Sea", "To (bearing, °) for Sea", "Bottom (altitude, °) for Sea", "Top (altitude, °) for Sea"]);
   click(byRole(container, "button", "Hills, 1 square"));
   expect([...container.querySelectorAll(".feature-panel input, .by-numbers input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Hills", "Colour of Hills",
@@ -410,7 +343,7 @@ test("while a run is in progress every control that saves is off and says why; l
     expect(button(label).disabled, label).toBe(true);
   }
   for (const label of ["Paint", "Fill", "Add feature", "Delete feature"]) expect(button(label).title, label).toBe("A run is in progress");
-  for (const label of ["Name", "Colour", "Begins at (m away)", "At level (m)"]) expect(field(container, label, "Sea").disabled, label).toBe(true);
+  for (const label of ["Name", "Colour"]) expect(field(container, label, "Sea").disabled, label).toBe(true);
   expect(box(container, "Height the band is drawn for (m)").disabled).toBe(true);
   expect(container.querySelector(".paint-tools-note")!.textContent).toBe("A run is in progress");
   expect(button("Look around").disabled).toBe(false);

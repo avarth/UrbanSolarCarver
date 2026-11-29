@@ -18,7 +18,7 @@ vi.mock("../viewer/scene", async (importOriginal) => ({
 beforeEach(() => { window.localStorage.clear(); startWorkspaceTest(); });
 afterEach(endWorkspaceTest);
 
-const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][], starts_at_m: null, level_m: null };
+const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][] };
 const toolbarButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="View features"]')!;
 const featuresWindow = () => container().querySelector<HTMLElement>('.floating-window[role="dialog"]');
 
@@ -58,7 +58,7 @@ test("a feature added in the window is saved to the project, and the first one i
 });
 
 // The tick list of a Views criterion's panel (criteria/ViewFeaturePicks.tsx) and what the window's saves do to it.
-const HILLS = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 20]] as [number, number][], starts_at_m: null, level_m: null };
+const HILLS = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 20]] as [number, number][] };
 const viewProject = (picks: number[]) => {
   const opened = project(NOTHING_RUN, { mode: "view" });
   return { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: picks }] };
@@ -265,16 +265,16 @@ test("a read of the project after a features save takes the picks only: a surfac
   expect(roofs().checked).toBe(true);
 });
 
-test("a feature whose ground changes puts out of date the criterion that picks it", async () => {
+test("a feature whose squares change puts out of date the criterion that picks it", async () => {
   const service = new FakeService(CARVED, CARVING);
-  service.viewFeatures = [{ ...SEA, squares: [[0, 14]] }];                         // a square below the horizon: the ground fields show
+  service.viewFeatures = [SEA];
   const opened = project(CARVED, { mode: "view" });
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
   openStep("Criteria");
   click(toolbarButton());
   await settle();
   expect(dimmedCarvingLayers()).toEqual([]);
-  typeAndLeave(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Begins at (m away) of Sea"]')!, "300");
+  await act(async () => { [...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
   await settle();
   expect(service.stages.preprocessing).toBe("out_of_date");
   expect(dimmedCarvingLayers().length).toBeGreaterThan(0);
@@ -451,13 +451,13 @@ const viewKept = (name: string) => ({
 const summaryNaming = (name: string) => ({
   carving: CARVING, envelope: null, massing: null,
   criteria: [{ id: "1", name: "view", colour: "#4477aa", mode: "view", carving: { ...CARVING, view: viewKept(name) }, voxels_at_start: 1000, volume_kept_m3: 610,
-               view_cells: { regions: [name, "Hills"], cells: 300, cell_deg: 1, levels: [2.5, null], protect_hidden_views: false } }],
+               view_cells: { regions: [name, "Hills"], cells: 300, cell_deg: 1, protect_hidden_views: false } }],
 });
 // GET run/view-squares is listed with the criterion it asks for
 const viewSquaresRequests = (service: FakeService) => service.requests.filter((made) => made.startsWith("GET /run/view-squares")).length;
 const regionsTable = () => container().querySelector<HTMLElement>(".view-kept-regions");
 
-test("a rename in the window reaches the results at once: the table and the tick list name the feature anew with its level used; a fill fetches nothing more", async () => {
+test("a rename in the window reaches the results at once: the table and the tick list name the feature anew; a fill fetches nothing more", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [SEA, HILLS];
   service.viewSquares = RUN_SQUARES;
@@ -468,7 +468,7 @@ test("a rename in the window reaches the results at once: the table and the tick
   openPanelSection("Settings");
   openPanelSection("Carving rule");
   expect(regionsTable()!.textContent).toContain("Sea");
-  expect(tick("Sea").closest("label")!.textContent).toContain("level used");
+  expect(tick("Sea").closest("label")!.textContent).not.toContain("level");
   click(toolbarButton());
   await settle();
   const summaries = service.count("GET /run/summary"), squares = viewSquaresRequests(service);
@@ -480,8 +480,7 @@ test("a rename in the window reaches the results at once: the table and the tick
   expect(viewSquaresRequests(service)).toBe(squares + 1);
   expect(regionsTable()!.textContent).toContain("Ocean");
   expect(regionsTable()!.querySelector(".view-kept-swatch-none")).toBeNull();          // the feature's colour, found by its name
-  const oceanTick = tick("Ocean").closest("label")!;
-  expect(oceanTick.textContent).toContain("level used");
+  expect(tick("Ocean").closest("label")!.textContent).toContain("Ocean");
   // A change of squares names nothing anew: no fetch of the results
   await act(async () => { [...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
   await settle();

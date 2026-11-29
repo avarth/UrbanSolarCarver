@@ -184,13 +184,13 @@ NEW_PROJECT_HEIGHTS = {"max": {"for_all_sites": True, "value": 50.0}, "base": {"
 
 class ViewFeatureJson(BaseModel):
     """A view feature of the project: a name, a colour and a set of 2 degree squares of bearing and altitude (column 0 to 179 from
-    true north, row 0 to 37 from -30 degrees), with the ground fields a view region has."""
+    true north, row 0 to 37 from -30 degrees). A feature is taken as far away: it has no "starts at" and no level. Like every model of
+    this API it ignores keys it does not have, so a project.json written when features held ``starts_at_m`` and ``level_m`` opens, the
+    two values reach no region, and the next save of the features writes them no more."""
     id: int
     name: str = Field(min_length=1)
     colour: str
     squares: list[tuple[int, int]] = Field(default_factory=list)
-    starts_at_m: float | None = None
-    level_m: float | None = None
 
 
 class ViewFeaturesBody(BaseModel):
@@ -609,11 +609,10 @@ class ViewKeptSummary(ViewKeptFigures):
 
 class ViewCellsSummary(BaseModel):
     """What preprocessing reports for a view criterion: how its regions were cut into cells."""
-    regions: list[str]                  # the region names, in the order of levels
+    regions: list[str]                  # the region names
     cells: int
     cell_deg: float                     # the cell size used, in degrees
     cell_deg_wanted: float | None = None    # the size asked for, only when the cells were made larger to stay within the cell limit
-    levels: list[float | None]          # per region, the level of its ground rule in model coordinates; None without a start
     protect_hidden_views: bool
     points_top_m: float | None = None   # the height of the highest test point above the lowest one
     points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates; None from an older run

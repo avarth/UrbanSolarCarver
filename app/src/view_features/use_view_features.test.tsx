@@ -5,7 +5,7 @@ import { messages } from "../messages";
 import { renderForTest, settle, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { useViewFeatures, type ViewFeaturesHook } from "./use_view_features";
 
-const feature = (id: number, name: string): ViewFeatureJson => ({ id, name, colour: "#3d85c6", squares: [], starts_at_m: null, level_m: null });
+const feature = (id: number, name: string): ViewFeatureJson => ({ id, name, colour: "#3d85c6", squares: [] });
 const A = feature(1, "A");
 const B = feature(2, "B");
 const C = feature(3, "C");

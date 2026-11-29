@@ -58,7 +58,7 @@ import { boundsOf, joinedOrNull } from "../steps/input_meshes";
 import { useKeyedValue } from "../hooks/use_keyed_value";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole } from "../common/InputBox";
-import { regionLevelsOf, useResultSteps } from "./result_steps";
+import { useResultSteps } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
 import { placeOfSetting, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
@@ -531,13 +531,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The eye of the band, the same in the main view and in the window: the stored height, else the default (skyline.ts), found once per
   // geometry and only while a band is drawn. 0 without a maximum volume, when no band is drawn.
   const bandWanted = form.mode === "view" || viewFeaturesOpen;
-  // The test surfaces' bounds: the default eye stands at their middle height, and the window shows what their highest point counts
-  const testSurfacesBounds = useMemo(() => (bandWanted ? boundsOf([testSurfaces]) : null), [bandWanted, testSurfaces]);
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
     if (volume === null) return 0;
-    return defaultEyeHeightM(volume, testSurfacesBounds, (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(volume, heightM)));
-  }, [bandWanted, maxVolume, testSurfacesBounds, contextGeometry]);
+    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(volume, heightM)));
+  }, [bandWanted, maxVolume, testSurfaces, contextGeometry]);
   const viewBand = useMemo(() => {
     const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
     const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
@@ -941,8 +939,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit}
                         viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []), onPick: (ids) => viewFeaturePicks.pick(criterionId, ids),
                                         onDraw: () => openViewFeatures(), disabled: inputsDisabledReason !== null,
-                                        problem: viewFeaturePicks.problem ?? (viewFeatures.loaded ? null : viewFeatures.problem),
-                                        levelsUsed: criterionStages[criterionId]?.preprocessing === "current" ? regionLevelsOf(resultSteps.viewCells) : undefined }}
+                                        problem: viewFeaturePicks.problem ?? (viewFeatures.loaded ? null : viewFeatures.problem) }}
                         hoursCounted={{ energyWeighted, onChange: changeEnergyWeighted, building: typicalBuilding, hasWeatherFile }} />
       } />
     ),
@@ -1113,9 +1110,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {viewFeaturesOpen && (
         <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
                             criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
-                            north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight} originZ={origin[2]}
-                            testSurfacesTopZ={testSurfacesBounds?.[1][2] ?? null}
-                            levelsUsed={criterionStages[criterionId]?.preprocessing === "current" ? regionLevelsOf(resultSteps.viewCells) : undefined}
+                            north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight}
                             disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
       )}
       {importing !== null && (

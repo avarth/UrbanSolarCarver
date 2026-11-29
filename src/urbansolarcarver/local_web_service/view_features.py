@@ -59,8 +59,6 @@ def refused_features(entries: list[ViewFeatureJson]) -> list[str]:
         seen_names.add(key)
         if COLOUR_PATTERN.fullmatch(entry.colour) is None:
             problems.append(f"The colour of the view feature {entry.name} is not written as # and six hexadecimal digits.")
-        if entry.starts_at_m is not None and not entry.starts_at_m > 0:
-            problems.append(f"The view feature {entry.name} must start at a distance above 0 m.")
         own: set[tuple[int, int]] = set()
         for square in entry.squares:
             column, row = square
@@ -132,19 +130,15 @@ def outline_of_rectangle(from_deg: float, to_deg: float, bottom_deg: float, top_
 
 
 def region_of_feature(feature: ViewFeatureJson) -> dict[str, Any] | None:
-    """The engine's view region of *feature* (one outline per rectangle), or None for a feature without squares."""
+    """The engine's view region of *feature* (one outline per rectangle, no "starts at" and no level: a feature is taken as far
+    away), or None for a feature without squares."""
     if not feature.squares:
         return None
-    region: dict[str, Any] = {
+    return {
         "name": feature.name,
         "outlines": [outline_of_rectangle(*rectangle) for rectangle in rectangles_of_squares(feature.squares)],
         "colour": feature.colour,
     }
-    if feature.starts_at_m is not None:
-        region["starts_at_m"] = feature.starts_at_m
-    if feature.level_m is not None:
-        region["level_m"] = feature.level_m
-    return region
 
 
 def regions_of_picks(features: list[ViewFeatureJson], ids: list[int]) -> tuple[list[dict[str, Any]], list[int]]:
@@ -320,8 +314,8 @@ def features_from_typed_regions(project_json: ProjectJson) -> bool:
     """Turn the typed view_regions stored in the Views criteria of *project_json* into view features the criteria pick, in place.
 
     Each region becomes a feature: the squares whose centre lies inside its outlines, its name (made unique with a number when
-    taken), colour (the one the app showed when it had none) and ground. A region the same as a feature made before (squares and
-    ground) is that feature, so one region typed in two criteria is one feature both pick; squares that belong to another feature
+    taken) and colour (the one the app showed when it had none); a "starts at" and a level it had are left behind. A region with the
+    squares of a feature made before is that feature, so one region typed in two criteria is one feature both pick; squares that belong to another feature
     stay with it (a square belongs to one feature). The regions leave the criterion's settings, so a second call changes nothing.
     True when anything changed."""
     changed = False
@@ -341,9 +335,8 @@ def _feature_of_typed_region(project_json: ProjectJson, region: Mapping[str, Any
     """The feature of one typed region (features_from_typed_regions): one made before that is the same, or a new one added."""
     outlines = region.get("outlines") or ([region["outline"]] if region.get("outline") else [])
     squares = sorted({square for outline in outlines for square in squares_inside(outline)})
-    ground = (region.get("starts_at_m"), region.get("level_m"))
     for feature in project_json.view_features:
-        if sorted(feature.squares) == squares and (feature.starts_at_m, feature.level_m) == ground:
+        if sorted(feature.squares) == squares:
             return feature
     taken = {tuple(square) for feature in project_json.view_features for square in feature.squares}
     names = {feature.name.casefold() for feature in project_json.view_features}
@@ -356,7 +349,7 @@ def _feature_of_typed_region(project_json: ProjectJson, region: Mapping[str, Any
     if not isinstance(colour, str) or COLOUR_PATTERN.fullmatch(colour) is None:
         colour = TYPED_REGION_COLOURS[position % len(TYPED_REGION_COLOURS)]
     feature = ViewFeatureJson(id=project_json.next_view_feature_id, name=feature_name, colour=colour,
-                              squares=[square for square in squares if square not in taken], starts_at_m=ground[0], level_m=ground[1])
+                              squares=[square for square in squares if square not in taken])
     project_json.view_features.append(feature)
     project_json.next_view_feature_id = feature.id + 1
     return feature

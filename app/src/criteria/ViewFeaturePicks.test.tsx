@@ -10,9 +10,9 @@ afterEach(() => {
   rendered = null;
 });
 
-const SEA: ViewFeatureJson = { id: 3, name: "Sea", colour: "#3d85c6", squares: [[100, 12], [101, 12], [100, 13]], starts_at_m: null, level_m: null };
-const HILLS: ViewFeatureJson = { id: 5, name: "Hills", colour: "#81b29a", squares: [[10, 20]], starts_at_m: null, level_m: null };
-const EMPTY: ViewFeatureJson = { id: 8, name: "Park", colour: "#f2cc8f", squares: [], starts_at_m: null, level_m: null };
+const SEA: ViewFeatureJson = { id: 3, name: "Sea", colour: "#3d85c6", squares: [[100, 12], [101, 12], [100, 13]] };
+const HILLS: ViewFeatureJson = { id: 5, name: "Hills", colour: "#81b29a", squares: [[10, 20]] };
+const EMPTY: ViewFeatureJson = { id: 8, name: "Park", colour: "#f2cc8f", squares: [] };
 
 function show(overrides: Partial<ViewFeaturePicksProps> = {}) {
   const props: ViewFeaturePicksProps = { features: [SEA, HILLS, EMPTY], loaded: true, picked: [], onPick: vi.fn(), onDraw: vi.fn(), disabled: false, ...overrides };
@@ -78,11 +78,11 @@ test("the list says in one line when no picked feature has squares, and stops sa
   expect(rendered!.container.querySelector(".view-feature-picks-needs")).toBeNull();
 });
 
-test("the level a feature's ground rule used shows in its row", () => {
-  show({ picked: [3], levelsUsed: { Sea: 0, Hills: null } });
+test("a row gives a feature's name and squares, and no level", () => {
+  show({ picked: [3] });
   const rows = [...rendered!.container.querySelectorAll<HTMLElement>(".view-feature-pick")];
-  expect(rows[0].textContent).toContain("level used 0.0\u00a0m");
-  expect(rows[1].textContent).not.toContain("level used");
+  expect(rows.map((row) => row.textContent)).toEqual(["Sea3 squares", "Hills1 square", "Parknothing painted yet"]);
+  expect(rendered!.container.textContent).not.toMatch(/level/i);
 });
 
 test("while the criterion cannot be changed the ticks are disabled and the button still opens the window", () => {

@@ -93,11 +93,6 @@ export function withoutSquares<F extends HoldsSquares>(features: readonly F[], i
   return features.map((feature) => (feature.id !== id ? feature : { ...feature, squares: (feature.squares ?? []).filter((square) => !cleared.has(squareKey(square))) }));
 }
 
-/** The altitude of the middle of a square (degrees). */
-export function middleAltitudeDeg([, row]: Square): number {
-  return GRID.bottomDeg + (row + 0.5) * GRID.squareDeg;
-}
-
 /** A feature of a Views run as the service sends it: its squares and the share of each still seen (null: no test point sees it). */
 interface FeatureOfRun {
   feature_id: number | null;

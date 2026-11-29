@@ -63,7 +63,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_kept",
   });
   expect(of("view_below_horizon_without_ground", VIEW_MESSAGES.belowHorizon)).toEqual({
-    text: "Feature Sea reaches below the horizon, and the run has no terrain and the feature has no \u201cbegins at\u201d distance. Add terrain, or give the feature a \u201cbegins at\u201d distance in the window View features.",
+    text: "Sea has squares below the horizon and the project has no terrain. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of Sea. Paint a distant feature at the horizon and above it, or add a terrain.",
     setting: "view_features",
     feature: "Sea",
   });
@@ -118,9 +118,9 @@ test("the view warnings read in plain words and point to their setting", () => {
 test("test points blocked in a view criterion are not said to see no sky", () => {
   const of = (message: string) => issueTextOf({ code: "test_points_blocked", message }, labelOf).text;
   expect(of(VIEW_MESSAGES.blockedView)).toBe(
-    "12 of 400 test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or by the land before a feature starts. Check the test surfaces there and each feature’s “begins at” and level in the window View features.");
+    "12 of 400 test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or the terrain. Check the test surfaces there.");
   expect(of(VIEW_MESSAGES.blockedHidden)).toBe(
-    "12 of 400 test points keep no view: they lie below the terrain, or the features they face are hidden by the land before a feature starts. Check the test surfaces there and each feature’s “begins at” and level in the window View features.");
+    "12 of 400 test points keep no view: they lie below the terrain, or the features they face are hidden by the terrain. Check the test surfaces there.");
   // Digits are grouped like the rest of the app.
   expect(of(VIEW_MESSAGES.blockedView.replace("12 of 400", "2826 of 19193"))).toMatch(/^2 826 of 19 193 test points/);
 });

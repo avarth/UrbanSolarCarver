@@ -435,7 +435,7 @@ test("a run stopped because a feature holds no direction cell says which feature
   expect(onGoToSetting).toHaveBeenCalledWith("view_features", "2", "Sea");
 });
 
-test("a warning about one feature's ground links to the window on that feature", () => {
+test("a warning about a feature below the horizon without a terrain is said in the app's words, also in the engine's fold, and links to that feature", () => {
   const state = runReducer(initialRunState(["preprocessing"]), {
     type: "issue", stage: "preprocessing", criterion: null, code: "view_below_horizon_without_ground",
     message: "preprocessing: view region 'Sea' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance.",
@@ -443,7 +443,8 @@ test("a warning about one feature's ground links to the window on that feature",
   const onGoToSetting = vi.fn();
   rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state: { ...state, final: "finished" }, refusal: null })}
                                         project="p" origin="carving_run_analysis" mode="view" onGoToSetting={onGoToSetting} />);
-  expect(rendered.container.textContent).toContain("Feature Sea reaches below the horizon");
+  expect(rendered.container.textContent).toContain("Sea has squares below the horizon and the project has no terrain.");
+  expect(rendered.container.textContent).not.toContain("starts at");          // the engine's wording names a distance the app does not offer
   click(linkNamed("Go to features to keep in view"));
   expect(onGoToSetting).toHaveBeenCalledWith("view_features", null, "Sea");
 });
@@ -995,7 +996,7 @@ const VIEW_KEPT = {
   regions: [{ name: "Sea", view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10 }],
   by_height: [{ from_m: 0, to_m: 6, view_kept: 0.5, view_kept_start: 0.1, points_with_view: 100, points_without_view_left: 10 }],
 };
-const VIEW_CELLS = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, levels: [null], protect_hidden_views: false };
+const VIEW_CELLS = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, protect_hidden_views: false };
 
 test("a view criterion with a view block shows what it kept under its rule, coloured by the features of the project", () => {
   const viewFeatures = [{ name: "Sea", colour: "#3366cc" }, { name: "Hills", colour: "#81b29a" }];

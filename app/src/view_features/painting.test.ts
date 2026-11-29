@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  boxSquares, countedLimitDeg, groundDistanceM, heldByOthers, history, restoreSquares, squaresBetween, squaresChanged, squaresOfFeatures, squareSeenFrom, strokeApplied,
+  boxSquares, groundDistanceM, heldByOthers, history, restoreSquares, squaresBetween, squaresChanged, squaresOfFeatures, squareSeenFrom, strokeApplied,
 } from "./painting";
 
 const byKey = (squares: readonly (readonly [number, number])[]) => squares.map(([column, row]) => `${column},${row}`).sort();
@@ -39,12 +39,6 @@ test("where a sight line meets the ground", () => {
   expect(groundDistanceM(20, 4)).toBeNull();
   expect(groundDistanceM(0, -3)).toBeNull();
   expect(groundDistanceM(-5, -3)).toBeNull();
-});
-
-test("the steepest altitude the highest test point counts for a feature that begins some way off at some level", () => {
-  expect(countedLimitDeg(25, 0.5, 800)).toBeCloseTo(-1.754, 3);
-  expect(countedLimitDeg(0, 0.5, 800)).toBeNull();
-  expect(countedLimitDeg(0.5, 0.5, 800)).toBeNull();
 });
 
 test("history undoes and redoes in order and drops redo after a new push", () => {

@@ -45,7 +45,7 @@ test("the panel holds the test surfaces, the criterion's settings and the carvin
   expect(switches.map((input) => [input.getAttribute("aria-label"), input.checked])).toEqual([["Use roofs.ply", false], ["Use windows.ply", true]]);
 });
 
-const SEA = { id: 3, name: "Sea", colour: "#3d85c6", squares: [[100, 12]] as [number, number][], starts_at_m: null, level_m: null };
+const SEA = { id: 3, name: "Sea", colour: "#3d85c6", squares: [[100, 12]] as [number, number][] };
 const PICKS = { features: [SEA], loaded: true, picked: [3], onPick: () => {}, onDraw: () => {}, disabled: false };
 
 test("a view criterion shows the tick list of features in its settings, before the settings of the mode, and no typed region list", () => {

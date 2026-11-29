@@ -1,7 +1,7 @@
 // What the tools of the window "View features" do to the squares, as pure functions (PaintTools.tsx works them from the pointer): the
 // rectangle of a box, the squares a fast drag passes over, the square in which the eye sees a place, where a sight line meets the ground,
-// the steepest altitude the highest test point counts for a feature that begins some way off, a stroke given to the selected feature,
-// the squares it leaves to other features, and the steps of undo, each holding the squares of every feature before and after.
+// a stroke given to the selected feature, the squares it leaves to other features, and the steps of undo, each holding the squares of
+// every feature before and after.
 import type { Point3 } from "../viewer/local_origin";
 import { GRID, squareAt, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
 
@@ -61,16 +61,6 @@ export function squareSeenFrom(eye: Point3, point: Point3, northDeg: number): Sq
 export function groundDistanceM(eyeAboveLevelM: number, altitudeDeg: number): number | null {
   if (altitudeDeg >= 0 || eyeAboveLevelM <= 0) return null;
   return eyeAboveLevelM / Math.tan(-altitudeDeg / DEGREES);
-}
-
-/**
- * The steepest altitude (degrees) at which a test point *zTopM* high counts a feature that begins *startsAtM* away at level *levelM*: a
- * sight line steeper than this comes down to the level nearer than that and meets land in front of the feature. Null when the point is
- * not above the level.
- */
-export function countedLimitDeg(zTopM: number, levelM: number, startsAtM: number): number | null {
-  if (zTopM <= levelM) return null;
-  return -Math.atan((zTopM - levelM) / startsAtM) * DEGREES;
 }
 
 interface HoldsSquares {

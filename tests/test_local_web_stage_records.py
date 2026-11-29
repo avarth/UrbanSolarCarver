@@ -535,7 +535,7 @@ def test_removing_the_context_drops_the_path_and_marks_the_run_out_of_date(proje
 def _features(sea_squares, sea_name="Sea", sea_colour="#3366aa"):
     return ViewFeaturesBody(features=[
         ViewFeatureJson(id=1, name="Hills", colour="#81b29a", squares=[(20, 16), (21, 16)]),
-        ViewFeatureJson(id=2, name=sea_name, colour=sea_colour, squares=sea_squares, starts_at_m=400.0)])
+        ViewFeatureJson(id=2, name=sea_name, colour=sea_colour, squares=sea_squares)])
 
 
 def test_a_features_squares_date_only_the_criteria_that_pick_it_and_a_rename_or_colour_dates_none(project_with_inputs):

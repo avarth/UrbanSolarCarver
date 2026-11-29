@@ -336,12 +336,12 @@ export class FakeService {
         const body = JSON.parse(String(init!.body)) as { features: ViewFeatureJson[]; eye_height_m?: number | null };
         const before = this.viewFeatures;
         this.viewFeatures = body.features;
-        // As save_view_features does: the picks of a feature that is gone are removed, a criterion that picks a feature whose squares or
-        // ground changed is out of date (a rename or a colour is not part of its settings), and a deleted feature's number is not given again.
+        // As save_view_features does: the picks of a feature that is gone are removed, a criterion that picks a feature whose squares
+        // changed is out of date (a rename or a colour is not part of its settings), and a deleted feature's number is not given again.
         const picked = this.criterionViewFeatureIds ?? [];
         const changed = picked.some((id) => {
           const was = before.find((feature) => feature.id === id), now = body.features.find((feature) => feature.id === id);
-          return was !== undefined && now !== undefined && JSON.stringify([was.squares, was.starts_at_m, was.level_m]) !== JSON.stringify([now.squares, now.starts_at_m, now.level_m]);
+          return was !== undefined && now !== undefined && JSON.stringify(was.squares) !== JSON.stringify(now.squares);
         });
         if (changed) this.stages = { ...this.stages, preprocessing: "out_of_date", thresholding: "out_of_date" };
         if (this.criterionViewFeatureIds !== undefined) this.criterionViewFeatureIds = picked.filter((id) => body.features.some((feature) => feature.id === id));

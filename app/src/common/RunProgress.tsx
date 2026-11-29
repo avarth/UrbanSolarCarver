@@ -158,6 +158,10 @@ function RunEnded({ finishedNote, ...props }: EndedRunContext & { record: RunRec
   }
 }
 
+// The warnings whose engine wording names something the app does not offer (a view region's "starts at" distance): the fold gives the
+// app's words for them too.
+const WORDING_THE_APP_REPLACES: ReadonlySet<string> = new Set(["view_below_horizon_without_ground"]);
+
 /**
  * The warnings a run reported, in plain words (issueTextOf), each with a link to the setting that changes it, and the engine's
  * own wording in a fold: listed under a title, or folded behind a toggle that says how many.
@@ -200,7 +204,9 @@ function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, crit
       {isReworded && (
         <details className="run-failure-details">
           <summary>{messages.engineWarnings}</summary>
-          {issues.map((issue, index) => <p key={index} className="run-failure-message">{issue.message}</p>)}
+          {issues.map((issue, index) => (
+            <p key={index} className="run-failure-message">{WORDING_THE_APP_REPLACES.has(issue.code ?? "") ? texts[index].text : issue.message}</p>
+          ))}
         </details>
       )}
     </>

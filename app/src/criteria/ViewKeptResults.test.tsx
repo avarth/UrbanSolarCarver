@@ -21,7 +21,7 @@ const VIEW: ViewKeptSummary = {
     { ...BAND, from_m: 18, to_m: 24, view_kept: 0.9, view_kept_start: 0.6 },
   ],
 };
-const CELLS: ViewCellsSummary = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, levels: [null], protect_hidden_views: false };
+const CELLS: ViewCellsSummary = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, protect_hidden_views: false };
 
 function show(view: ViewKeptSummary, cells: ViewCellsSummary | null = CELLS, colours: Record<string, string> = {}) {
   rendered = renderForTest(<ViewKeptResults view={view} cells={cells} colourOfRegion={(name) => colours[name]} />);
@@ -97,10 +97,10 @@ test("the details give the cells, and both sizes when the cells were made larger
   let details = show(VIEW).querySelector(".view-kept-details")!;
   expect(detailRows(details)).toEqual([["Cells", `1${thin}504`], ["Cell size", `0.75${nbsp}°`]]);
   rendered!.unmount();
-  const larger: ViewCellsSummary = { ...CELLS, regions: ["Sea", "Park"], cell_deg_wanted: 0.5, levels: [12.5, null], protect_hidden_views: true };
+  const larger: ViewCellsSummary = { ...CELLS, regions: ["Sea", "Park"], cell_deg_wanted: 0.5, protect_hidden_views: true };
   details = show(VIEW, larger).querySelector(".view-kept-details")!;
   expect(detailRows(details)).toEqual([
-    ["Cells", `1${thin}504`], ["Cell size", `0.75${nbsp}°`], ["Cell size wanted", `0.5${nbsp}°`], ["Level of Sea", `12.5${nbsp}m`],
+    ["Cells", `1${thin}504`], ["Cell size", `0.75${nbsp}°`], ["Cell size wanted", `0.5${nbsp}°`],
   ]);
   expect(text(details)).toContain("Existing buildings do not hide views");
 });

@@ -3085,8 +3085,6 @@ export interface components {
             cell_deg: number;
             /** Cell Deg Wanted */
             cell_deg_wanted?: number | null;
-            /** Levels */
-            levels: (number | null)[];
             /** Protect Hidden Views */
             protect_hidden_views: boolean;
             /** Points Top M */
@@ -3135,7 +3133,9 @@ export interface components {
         /**
          * ViewFeatureJson
          * @description A view feature of the project: a name, a colour and a set of 2 degree squares of bearing and altitude (column 0 to 179 from
-         *     true north, row 0 to 37 from -30 degrees), with the ground fields a view region has.
+         *     true north, row 0 to 37 from -30 degrees). A feature is taken as far away: it has no "starts at" and no level. Like every model of
+         *     this API it ignores keys it does not have, so a project.json written when features held ``starts_at_m`` and ``level_m`` opens, the
+         *     two values reach no region, and the next save of the features writes them no more.
          */
         ViewFeatureJson: {
             /** Id */
@@ -3149,10 +3149,6 @@ export interface components {
                 number,
                 number
             ][];
-            /** Starts At M */
-            starts_at_m?: number | null;
-            /** Level M */
-            level_m?: number | null;
         };
         /**
          * ViewFeaturePicksRequest

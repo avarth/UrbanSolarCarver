@@ -802,45 +802,13 @@ test("the stroke's squares and crosses are on the wall, one quad and one cross a
   for (const corner of cross) expect(Math.hypot(corner.x, corner.y)).toBeCloseTo(100, 4);
 });
 
-test("the active feature's squares below the counted limit are drawn much fainter and outlined; without a limit nothing is dimmed and no line exists", () => {
+test("a feature's squares below the horizon are drawn as its others, active or not, in the window or the main view: no dimmed square and no dashed line", () => {
   setBandColourTokens();
-  // Sea's squares at altitudes -4 to -2 (centre -3) and 0 to 2 (centre 1); the limit at -1.75 degrees leaves the lower one uncounted
-  const feature: BandFeature = { ...SEA, squares: [[100, 13], [101, 15]] };
-  const layer = viewBandLayer([feature, HILLS], BAND, 0, { spotlight: false, activeId: 1, countedLimitDeg: -1.75 });
-  const counted = named(layer, "view_feature_1") as THREE.Mesh, uncounted = named(layer, "view_uncounted_squares") as THREE.Mesh;
-  expect(quadsOf(counted)).toBe(1);
-  expect(quadsOf(uncounted)).toBe(1);
-  expect(Math.max(...cornersOf(uncounted).map((corner) => corner.z))).toBeCloseTo(50 + 100 * tanDeg(-2), 4);
-  expect((uncounted.material as THREE.Material).opacity).toBeLessThan((counted.material as THREE.Material).opacity / 3);
-  expect((uncounted.material as THREE.MeshBasicMaterial).color.getHexString()).toBe(new THREE.Color(SEA.colour).getHexString());
-  const outline = named(layer, "view_uncounted_outline") as THREE.LineSegments;
-  expect(cornersOf(outline)).toHaveLength(8);                                     // the four sides of one square
-  expect((outline.material as THREE.Material).opacity).toBeLessThan(1);
-  const line = named(layer, "band_counted_limit") as THREE.Line;
-  for (const point of cornersOf(line)) expect(point.z).toBeCloseTo(50 + 100 * tanDeg(-1.75), 4);
-
-  const plain = viewBandLayer([feature, HILLS], BAND, 0, { spotlight: false, activeId: 1 });
-  expect(quadsOf(named(plain, "view_feature_1") as THREE.Mesh)).toBe(2);
-  expect(plain.children.map((child) => child.name)).toEqual(["view_feature_1", "view_feature_2"]);
-});
-
-test("the line of the counted limit lies on the wall at that altitude across the active feature's bearings, dashed", () => {
-  setBandColourTokens();
-  const lineOf = (countedLimitDeg: number, activeId: number | null = 1) => viewBandLayer([SEA], BAND, 0, { spotlight: false, activeId: activeId ?? undefined, countedLimitDeg })
-    .children.find((child): child is THREE.Line => child.name === "band_counted_limit");
-  const onWall = lineOf(-3)!;
-  expect(onWall.material).toBeInstanceOf(THREE.LineDashedMaterial);
-  const wallPoints = cornersOf(onWall);
-  for (const point of wallPoints) {
-    expect(point.z).toBeCloseTo(50 + 100 * tanDeg(-3), 4);
-    expect(Math.hypot(point.x, point.y)).toBeCloseTo(100, 4);
+  const feature: BandFeature = { ...SEA, squares: [[100, 0], [100, 13], [101, 15]] };      // from -30 degrees up to the horizon and above it
+  for (const options of [{ spotlight: false }, { spotlight: false, activeId: 1 }, { spotlight: true, activeId: 1 }]) {
+    const layer = viewBandLayer([feature, HILLS], BAND, 0, options);
+    expect(quadsOf(named(layer, "view_feature_1") as THREE.Mesh)).toBe(3);
+    expect(layer.children.filter((child) => child.name.startsWith("view_")).map((child) => child.name)).toEqual(["view_feature_1", "view_feature_2"]);
+    expect(layer.children.some((child) => child instanceof THREE.Line && (child.material instanceof THREE.LineDashedMaterial))).toBe(false);
   }
-  const bearings = wallPoints.map((point) => (((Math.atan2(point.x, point.y) * 180) / Math.PI) + 360) % 360);
-  expect([Math.min(...bearings), Math.max(...bearings)].map((bearing) => Math.round(bearing * 1e3) / 1e3)).toEqual([200, 204]);       // Sea's columns 100 and 101
-  for (const point of cornersOf(lineOf(-28)!)) {                                       // nearer than the wall: on the wall below the ground level
-    expect(point.z).toBeCloseTo(50 + 100 * tanDeg(-28), 4);
-    expect(Math.hypot(point.x, point.y)).toBeCloseTo(100, 4);
-  }
-  expect(lineOf(-40)).toBeUndefined();
-  expect(lineOf(-3, null)).toBeUndefined();                                       // no active feature
 });
