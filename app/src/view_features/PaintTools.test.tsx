@@ -5,7 +5,7 @@ import type { ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply } from "../ap
 import { byRole, click, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import type { PointerRay } from "../viewer/scene";
-import { landingOf, viewBandOf } from "../viewer/view_band";
+import { landingOf, squareUnderRay, viewBandOf } from "../viewer/view_band";
 import type { Square } from "../viewer/view_squares";
 import { ViewFeaturesWindow } from "./ViewFeaturesWindow";
 import { useViewFeatures } from "./use_view_features";
@@ -78,7 +78,7 @@ const lastSaved = () => service.saved[service.saved.length - 1];
 const squaresOf = (body: ViewFeaturesBody, id: number) => body.features.find((feature) => feature.id === id)!.squares;
 
 /** The middle of *square* where its sight line lands on the band. */
-const middleOf = ([column, row]: Square) => landingOf(BAND, column * 2 + 1, -30 + row * 2 + 1, 0).point;
+const middleOf = ([column, row]: Square) => landingOf(BAND, column * 2 + 1, -30 + row * 2 + 1, 0);
 
 /** A ray from the eye along the sight line in the middle of *square*: it leaves the band where that square is drawn. */
 function rayTo(square: Square): PointerRay {
@@ -391,6 +391,22 @@ test("the line under the view names the square under the pointer, its feature, a
   act(() => scene().sendPointerRay(null));
   expect(container.textContent).toContain("The grey picture is what the middle of the site sees.");
   expect(scene().layers.get("view_pointer")).toBeNull();
+});
+
+test("a click aimed at the ground inside the band paints the square of the wall behind it, below the ground level", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Paint");
+  // From above and outside, toward the ground 20 m north of the eye: the ray goes on through the ground to the far wall
+  const origin: [number, number, number] = [5, -195, 60];
+  const ray: PointerRay = { origin, direction: [0, 220, -60] };
+  const farWall = squareUnderRay(BAND, ray, 0)!;
+  expect(farWall[0]).toBe(0);                                                        // north
+  const middle = landingOf(BAND, farWall[0] * 2 + 1, -30 + farWall[1] * 2 + 1, 0);
+  expect(middle[2]).toBeLessThan(0);                                                 // the wall below the ground level
+  act(() => scene().pressPointer(true, ray));
+  act(() => scene().pressPointer(false, ray));
+  await settle();
+  expect(squaresOf(lastSaved(), 2)).toEqual([[...farWall], [10, 16]].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
 });
 
 test("an active feature with Starts at shows the line where its ground starts", async () => {

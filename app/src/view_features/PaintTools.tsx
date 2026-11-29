@@ -1,7 +1,7 @@
 // The tools of the window "View features": the row of toggle buttons (Look around, Paint, Erase, Box, Point) with undo and redo, and
 // usePainting, which works the chosen tool from the window's scene. While a tool is on, the left button works it and the right button
 // orbits (ViewerScene.setToolHoldsLeftButton). Paint, Erase and Box find the square by their own ray test: where the ray leaves the band,
-// on the far wall or the ground (squareUnderRay), so the near wall and the faint surroundings in front never block a stroke; Point asks the scene where the ray meets the context or the terrain and
+// on the far wall (squareUnderRay), so the near wall and the faint surroundings in front never block a stroke; Point asks the scene where the ray meets the context or the terrain and
 // takes the square in which the eye sees that place. A stroke is a draft while the button is down and is handed over once, on release;
 // Escape, a change of tool, the window closing or the browser taking the pointer away gives it up.
 import { useEffect, useEffectEvent, useState } from "react";

@@ -19,7 +19,7 @@ import type { SunPathObjects } from "./sun_path";
 import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
 import { lookupDirection } from "./skyline";
-import { groundAltitudeDeg, landingOf, squarePieces, type ViewBand } from "./view_band";
+import { landingOf, squareQuad, type ViewBand } from "./view_band";
 import { extentOf, GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
@@ -58,17 +58,17 @@ const BAND_OPACITY = 0.35;                 // the squares of a feature: the mode
 const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the window of the features
 const BAND_SHADED_OPACITY = 0.7;           // the squares shaded by what is still seen: strong enough for the ramp to read on either viewport
 const BAND_UNSEEN_OPACITY = 0.15;          // a square no test point sees on an empty site: faint, so it reads as no value, not as one of the ramp
-const BAND_GRID_OPACITY = 0.3;            // the grid lines near the pointer: grey and thin, they do not compete with the model or the squares
-const BAND_HORIZON_OPACITY = 0.6;
+// The spotlight is a light drawing aid, not a shadow (the author, 2026-11-29): at most these strengths at the pointer
+const BAND_GRID_OPACITY = 0.3;             // the grid lines: one pixel, the theme's muted line colour
+const BAND_HORIZON_OPACITY = 0.5;
 const SPOTLIGHT_FULL_DEG = 12;             // the grid, the horizon line and the grey picture: full within this angle of the pointed direction
 const SPOTLIGHT_GONE_DEG = 25;             // and gone beyond this one
-const SKYLINE_CONTEXT_OPACITY = 0.5;       // the grey skyline under the squares (0.35, active 0.7): the squares stay readable over it
-const SKYLINE_OUTLINE_OPACITY = 0.8;
+const SKYLINE_CONTEXT_OPACITY = 0.15;      // the grey picture of the context and the terrain
+const SKYLINE_OUTLINE_OPACITY = 0.35;      // the maximum volume's outline in it
 const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
 const BAND_GROUND_START_OPACITY = 0.8;     // the dashed line where the active feature's ground starts
-const GROUND_START_STEP_DEG = 0.5;         // the line where a ground starts, in steps of bearing: a piece of a circle on the ground
+const GROUND_START_STEP_DEG = 0.5;         // the line where a ground starts, in steps of bearing round the wall
 const RADIANS = Math.PI / 180;
-const GROUND_ON_EDGE_DEG = 1e-9;           // a ground altitude this near a row's edge is on it, as squarePieces has it
 const BAND_DASH_SHARE = 0.01;              // of the band's radius: the dashes of the ground line and of the sight line
 
 // Dimming and opacity --------------------------------------------------------------------------------------------------------
@@ -960,8 +960,8 @@ export interface BandFeature {
 export interface ViewBandOptions {
   /**
    * The window of the features: besides the squares, the thin grid lines, the horizon line a little stronger and the grey picture of
-   * *skyline*, on the whole screen (wall and ground) but shown only near the direction the layer's setPointer hook gives. Off: the painted
-   * squares alone (the main view).
+   * *skyline*, on the whole wall but shown only near the direction the layer's setPointer hook gives, and light. Off: the painted squares
+   * alone (the main view).
    */
   spotlight: boolean;
   /** The feature drawn stronger than the others. */
@@ -973,26 +973,23 @@ export interface ViewBandOptions {
    */
   shades?: Map<string, number | null>;
   /**
-   * With *spotlight*, what the eye sees, as a cube map (skyline.ts), read by the direction each place of the screen stands for: the
-   * context and the terrain in grey and the maximum volume's edges in ink, under the squares. The layer reads it and does not dispose it.
+   * With *spotlight*, what the eye sees, as a cube map (skyline.ts), read by the direction each place of the wall stands for: the context
+   * and the terrain in grey and the maximum volume's edges in ink, under the squares; null or absent: no grey picture (the window gives
+   * none while the eye is inside a building, where the picture is one grey patch). The layer reads it and does not dispose it.
    */
-  skyline?: THREE.CubeTexture;
-  /** The altitude (degrees) at which the active feature's ground starts as the eye sees it: a dashed line where it lands, across the feature's bearings; absent: none. */
+  skyline?: THREE.CubeTexture | null;
+  /** The altitude (degrees) at which the active feature's ground starts as the eye sees it: a dashed line on the wall at that altitude, across the feature's bearings; absent: none. */
   groundStartDeg?: number;
 }
 
-/**
- * The positions of the pieces (squarePieces) of each of *squares*, two triangles a quad (drawn from both sides, so the winding does not
- * matter), and how many vertices each square has.
- */
-function squareQuads(band: ViewBand, northDeg: number, squares: readonly Square[]): { positions: number[]; vertexCounts: number[] } {
-  const positions: number[] = [], vertexCounts: number[] = [];
+/** The positions of the quad (squareQuad) of each of *squares* on the wall, two triangles, six vertices a square (drawn from both sides). */
+function squareQuads(band: ViewBand, northDeg: number, squares: readonly Square[]): number[] {
+  const positions: number[] = [];
   for (const square of squares) {
-    const pieces = squarePieces(band, square, northDeg);
-    for (const [a, b, c, d] of pieces) positions.push(...a, ...d, ...c, ...a, ...c, ...b);
-    vertexCounts.push(pieces.length * 6);
+    const [a, b, c, d] = squareQuad(band, square, northDeg);
+    positions.push(...a, ...d, ...c, ...a, ...c, ...b);
   }
-  return { positions, vertexCounts };
+  return positions;
 }
 
 /** A see-through mesh of *positions*, both sides drawn, that writes no depth. */
@@ -1011,8 +1008,8 @@ function bandMutedColour(theme: ViewportTheme): string {
 }
 
 /**
- * The squares of *features* where their sight lines land on *band* (squarePieces: the wall, the ground, or both), each feature one mesh,
- * see-through and seen from both sides, the whole cylinder round. With shades, the squares no test point sees on an empty site (a null
+ * The squares of *features* where their sight lines meet the wall of *band*, each feature one mesh, see-through and seen from both
+ * sides, the whole cylinder round, the lowest rows below the ground level. With shades, the squares no test point sees on an empty site (a null
  * shade) leave their feature's mesh for one faint mesh of their own, "view_unseen_squares". Nothing else of the cylinder is drawn always.
  * With spotlight (the window of the features) the grid, the horizon line and the grey picture are there too, hidden until setPointer
  * gives a direction and then drawn only near it (spotlightOf).
@@ -1024,24 +1021,23 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
   for (const feature of features) {
     const squares = feature.squares.filter((square) => shadeOf(square) !== null);
     if (squares.length === 0) continue;
-    const { positions, vertexCounts } = squareQuads(band, northDeg, squares);
+    const positions = squareQuads(band, northDeg, squares);
     const opacity = feature.id === options.activeId ? BAND_ACTIVE_OPACITY : options.shades ? BAND_SHADED_OPACITY : BAND_OPACITY;
     const mesh = bandMesh(`view_feature_${feature.id}`, positions, seeThrough({ vertexColors: true }), opacity);
     const colours = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
     mesh.geometry.setAttribute("color", colours);
     layer.add(mesh);
     const colour = new THREE.Color(feature.colour), shown = new THREE.Color();
-    let vertex = 0;
     squares.forEach((square, index) => {
       const share = shadeOf(square);
       if (share === undefined || share === null) shown.copy(colour);
       else shown.set(cividis(share));
-      for (const end = vertex + vertexCounts[index]; vertex < end; vertex++) colours.setXYZ(vertex, shown.r, shown.g, shown.b);
+      for (let vertex = index * 6; vertex < index * 6 + 6; vertex++) colours.setXYZ(vertex, shown.r, shown.g, shown.b);
     });
   }
   const themed: ((theme: ViewportTheme) => void)[] = [];
   if (unseen.length > 0) {
-    const mesh = bandMesh("view_unseen_squares", squareQuads(band, northDeg, unseen).positions, seeThrough({ color: bandMutedColour("light") }), BAND_UNSEEN_OPACITY);
+    const mesh = bandMesh("view_unseen_squares", squareQuads(band, northDeg, unseen), seeThrough({ color: bandMutedColour("light") }), BAND_UNSEEN_OPACITY);
     layer.add(mesh);
     themed.push((theme) => (mesh.material as THREE.MeshBasicMaterial).color.set(bandMutedColour(theme)));
   }
@@ -1056,20 +1052,20 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
     layer.add(...spotlight.objects);
     themed.push(spotlight.applyTheme);
     layerHooks(layer).setPointer = spotlight.setPointer;
-    if (spotlight.setSkyline !== null) layerHooks(layer).setSkyline = spotlight.setSkyline;
+    layerHooks(layer).setSkyline = spotlight.setSkyline;
   }
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
   return layer;
 }
 
-/** The dashed line where the sight lines *altitudeDeg* down land across the bearings of *squares*; null without squares or outside the grid's altitudes. */
+/** The dashed line on the wall at *altitudeDeg* across the bearings of *squares*; null without squares or outside the grid's altitudes. */
 function groundStartLine(band: ViewBand, northDeg: number, altitudeDeg: number, squares: readonly Square[]): THREE.Line | null {
   const extent = extentOf(squares);
   if (extent === null || altitudeDeg < GRID.bottomDeg || altitudeDeg >= BAND_TOP_DEGREES) return null;
   const [from, to] = extent.bearing;
   const width = to > from ? to - from : to + 360 - from;          // across north the extent ends at a smaller bearing
   const steps = Math.ceil(width / GROUND_START_STEP_DEG);
-  const points = Array.from({ length: steps + 1 }, (_, step) => new THREE.Vector3(...landingOf(band, from + (width * step) / steps, altitudeDeg, northDeg).point));
+  const points = Array.from({ length: steps + 1 }, (_, step) => new THREE.Vector3(...landingOf(band, from + (width * step) / steps, altitudeDeg, northDeg)));
   const material = layerMaterial(new THREE.LineDashedMaterial({ color: inkColour("light"), transparent: true, depthWrite: false,
                                                                  dashSize: band.radius * BAND_DASH_SHARE, gapSize: band.radius * BAND_DASH_SHARE }), BAND_GROUND_START_OPACITY);
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
@@ -1079,21 +1075,18 @@ function groundStartLine(band: ViewBand, northDeg: number, altitudeDeg: number, 
 }
 
 /**
- * In the window of the features, what the pointer points at: the outline of *square* where its sight lines land on *band* (one piece or
- * two), drawn over everything, and a dashed sight line from the band's eye to where the square's middle direction lands, ending on it.
+ * In the window of the features, what the pointer points at: the outline of *square* on the wall of *band*, drawn over everything, and a
+ * dashed sight line from the band's eye to the wall point of the square's middle direction, ending on it.
  */
 export function viewPointerLayer(band: ViewBand, northDeg: number, square: Square): THREE.Object3D {
   const layer = new THREE.Group();
-  const edges: THREE.Vector3[] = [];
-  for (const piece of squarePieces(band, square, northDeg)) {
-    piece.forEach((corner, index) => edges.push(new THREE.Vector3(...corner), new THREE.Vector3(...piece[(index + 1) % piece.length])));
-  }
   const outlineMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), depthTest: false, depthWrite: false, transparent: true }));
-  const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(edges), outlineMaterial);
+  const corners = squareQuad(band, square, northDeg).map((corner) => new THREE.Vector3(...corner));
+  const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), outlineMaterial);
   outline.name = "pointer_square";
   outline.renderOrder = 10;                 // over the band and the faint surroundings
   const { bearing, altitude } = squareRanges(square);
-  const end = landingOf(band, (bearing[0] + bearing[1]) / 2, (altitude[0] + altitude[1]) / 2, northDeg).point;
+  const end = landingOf(band, (bearing[0] + bearing[1]) / 2, (altitude[0] + altitude[1]) / 2, northDeg);
   const sightMaterial = layerMaterial(new THREE.LineDashedMaterial({ color: inkColour("light"), depthWrite: false, transparent: true,
                                                                     dashSize: band.radius * BAND_DASH_SHARE, gapSize: band.radius * BAND_DASH_SHARE }));
   const sight = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...band.eye), new THREE.Vector3(...end)]), sightMaterial);
@@ -1122,15 +1115,15 @@ export function viewLookFromLayer(point: Point3, radius: number): THREE.Object3D
 
 /**
  * In the window of the features, the stroke being drawn, over the band that shows the saved squares: the squares it gives the active
- * feature in that feature's *colour*, drawn as the active feature's are, and the squares it takes away crossed out in ink, each piece of
- * a square (squarePieces) by itself.
+ * feature in that feature's *colour*, drawn as the active feature's are, and the squares it takes away crossed out in ink.
  */
 export function viewStrokeLayer(band: ViewBand, northDeg: number, stroke: { added: readonly Square[]; colour: string; taken: readonly Square[] }): THREE.Object3D {
   const layer = new THREE.Group();
-  const addedMesh = bandMesh("stroke_added", squareQuads(band, northDeg, stroke.added).positions, seeThrough({ color: stroke.colour }), BAND_ACTIVE_OPACITY);
+  const addedMesh = bandMesh("stroke_added", squareQuads(band, northDeg, stroke.added), seeThrough({ color: stroke.colour }), BAND_ACTIVE_OPACITY);
   const crosses: number[] = [];
   for (const square of stroke.taken) {
-    for (const [a, b, c, d] of squarePieces(band, square, northDeg)) crosses.push(...a, ...c, ...b, ...d);
+    const [a, b, c, d] = squareQuad(band, square, northDeg);
+    crosses.push(...a, ...c, ...b, ...d);
   }
   const taken = new THREE.BufferGeometry();
   taken.setAttribute("position", new THREE.Float32BufferAttribute(crosses, 3));
@@ -1183,27 +1176,18 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** The altitudes of the grid's lines from the lowest up, with the ground's altitude among them when it falls inside a row: where a line bends at the wall's foot. */
-function screenAltitudes(band: ViewBand): number[] {
-  const altitudes = Array.from({ length: GRID.rows + 1 }, (_, row) => GRID.bottomDeg + row * GRID.squareDeg);
-  const ground = groundAltitudeDeg(band);
-  if (ground !== null && ground > GRID.bottomDeg && ground < BAND_TOP_DEGREES && !altitudes.some((altitude) => Math.abs(altitude - ground) < GROUND_ON_EDGE_DEG)) {
-    altitudes.splice(altitudes.findIndex((altitude) => altitude > ground), 0, ground);
-  }
-  return altitudes;
-}
-
 /**
- * The aids of the window that follow the pointer, over the whole screen of *band* (wall and ground): the grid lines between the squares,
- * the horizon line, and with *skyline* the grey picture, all see-through and writing no depth, drawn before the squares. Hidden at first;
- * *setPointer* shows them near a direction (a unit vector from the eye), at full strength within SPOTLIGHT_FULL_DEG of it and gone at
- * SPOTLIGHT_GONE_DEG, by changing one shared uniform, or hides them (null). *setSkyline* (null without a skyline) reads another cube map.
+ * The aids of the window that follow the pointer, over the whole wall of *band*: the grid lines between the squares, the horizon line,
+ * and the grey picture of *skyline*, all see-through and writing no depth, drawn before the squares; nowhere else is anything filled in.
+ * Hidden at first; *setPointer* shows them near a direction (a unit vector from the eye), at full strength within SPOTLIGHT_FULL_DEG of it
+ * and gone at SPOTLIGHT_GONE_DEG, by changing one shared uniform, or hides them (null). *setSkyline* reads another cube map, or none
+ * (null): the grey picture then stays hidden while the grid still follows the pointer.
  */
 function spotlightOf(band: ViewBand, northDeg: number, skyline: THREE.CubeTexture | null) {
   const shared = { pointer: { value: new THREE.Vector3(0, 1, 0) }, fullCos: { value: Math.cos(SPOTLIGHT_FULL_DEG * RADIANS) },
                    goneCos: { value: Math.cos(SPOTLIGHT_GONE_DEG * RADIANS) } };
-  const altitudes = screenAltitudes(band);
-  const placeOf = (bearing: number, altitude: number) => landingOf(band, bearing, altitude, northDeg).point;
+  const altitudes = Array.from({ length: GRID.rows + 1 }, (_, row) => GRID.bottomDeg + row * GRID.squareDeg);
+  const placeOf = (bearing: number, altitude: number) => landingOf(band, bearing, altitude, northDeg);
   const directionOf = (bearing: number, altitude: number) => lookupDirection(bearing, altitude, northDeg);
   const objects: THREE.Object3D[] = [];
   const lineColours: THREE.Color[] = [];
@@ -1233,51 +1217,55 @@ function spotlightOf(band: ViewBand, northDeg: number, skyline: THREE.CubeTextur
   lines("band_grid", grid, BAND_GRID_OPACITY);
   lines("band_horizon", horizon, BAND_HORIZON_OPACITY);
 
-  let skylineUniforms: { skyline: { value: THREE.CubeTexture }; contextColour: { value: THREE.Color }; outlineColour: { value: THREE.Color } } | null = null;
-  if (skyline !== null) {
-    const positions: number[] = [], directions: number[] = [], indices: number[] = [];
-    for (let column = 0; column <= GRID.columns; column++) {
-      for (const altitude of altitudes) {
-        positions.push(...placeOf(column * GRID.squareDeg, altitude));
-        directions.push(...directionOf(column * GRID.squareDeg, altitude));
-      }
+  // The grey picture: the wall in quads of the grid, each corner carrying its direction; drawn only while it has a cube map to read
+  const positions: number[] = [], directions: number[] = [], indices: number[] = [];
+  for (let column = 0; column <= GRID.columns; column++) {
+    for (const altitude of altitudes) {
+      positions.push(...placeOf(column * GRID.squareDeg, altitude));
+      directions.push(...directionOf(column * GRID.squareDeg, altitude));
     }
-    const perColumn = altitudes.length;
-    for (let column = 0; column < GRID.columns; column++) {
-      for (let index = 0; index + 1 < perColumn; index++) {
-        const a = column * perColumn + index, b = a + perColumn, c = b + 1, d = a + 1;
-        indices.push(a, d, c, a, c, b);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("skyDirection", new THREE.Float32BufferAttribute(directions, 3));
-    geometry.setIndex(indices);
-    skylineUniforms = { skyline: { value: skyline }, contextColour: { value: new THREE.Color() }, outlineColour: { value: new THREE.Color() } };
-    const material = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...skylineUniforms, contextOpacity: { value: SKYLINE_CONTEXT_OPACITY }, outlineOpacity: { value: SKYLINE_OUTLINE_OPACITY } },
-      vertexShader: SPOTLIGHT_VERTEX_SHADER, fragmentShader: SKYLINE_FRAGMENT_SHADER, side: THREE.DoubleSide, transparent: true, depthWrite: false,
-    });
-    const screen = new THREE.Mesh(geometry, material);
-    screen.name = "band_skyline";
-    screen.renderOrder = -2;
-    objects.push(screen);
   }
+  const perColumn = altitudes.length;
+  for (let column = 0; column < GRID.columns; column++) {
+    for (let index = 0; index + 1 < perColumn; index++) {
+      const a = column * perColumn + index, b = a + perColumn, c = b + 1, d = a + 1;
+      indices.push(a, d, c, a, c, b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("skyDirection", new THREE.Float32BufferAttribute(directions, 3));
+  geometry.setIndex(indices);
+  const skylineUniforms = { skyline: { value: skyline }, contextColour: { value: new THREE.Color() }, outlineColour: { value: new THREE.Color() } };
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...shared, ...skylineUniforms, contextOpacity: { value: SKYLINE_CONTEXT_OPACITY }, outlineOpacity: { value: SKYLINE_OUTLINE_OPACITY } },
+    vertexShader: SPOTLIGHT_VERTEX_SHADER, fragmentShader: SKYLINE_FRAGMENT_SHADER, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+  });
+  const screen = new THREE.Mesh(geometry, material);
+  screen.name = "band_skyline";
+  screen.renderOrder = -2;
+  objects.push(screen);
   for (const object of objects) object.visible = false;
+  let pointed = false;
+  const showScreen = () => { screen.visible = pointed && skylineUniforms.skyline.value !== null; };
   const applyTheme = (theme: ViewportTheme) => {
     for (const colour of lineColours) colour.set(bandMutedColour(theme));
-    skylineUniforms?.contextColour.value.set(bandMutedColour(theme));
-    skylineUniforms?.outlineColour.value.set(inkColour(theme));
+    skylineUniforms.contextColour.value.set(bandMutedColour(theme));
+    skylineUniforms.outlineColour.value.set(inkColour(theme));
   };
   applyTheme("light");
-  const readsSkyline = skylineUniforms;
   return {
     objects,
     applyTheme,
     setPointer: (direction: Point3 | null) => {
       if (direction !== null) shared.pointer.value.set(...direction).normalize();
-      for (const object of objects) object.visible = direction !== null;
+      pointed = direction !== null;
+      for (const object of objects) if (object !== screen) object.visible = pointed;
+      showScreen();
     },
-    setSkyline: readsSkyline === null ? null : (texture: THREE.CubeTexture) => { readsSkyline.skyline.value = texture; },
+    setSkyline: (texture: THREE.CubeTexture | null) => {
+      skylineUniforms.skyline.value = texture;
+      showScreen();
+    },
   };
 }

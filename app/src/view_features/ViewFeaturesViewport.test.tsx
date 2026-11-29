@@ -195,6 +195,18 @@ test("when the eye stands inside a building the line under the view says so, in 
   rendered.rerender(viewport({ geometry: { ...GEOMETRY, context: box([10, 0, 10], [30, 20, 30]) } }));      // round the eye at (20, 10, 20)
   expect(rendered.container.textContent).toContain(inside);
   expect(rendered.container.textContent).not.toContain(note);
+  // and the band draws no grey picture, which would be one grey patch of the building's inside; the grid still follows the pointer
+  expect(skylineOfBand()).toBeNull();
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
+  expect(spotlit().map((object) => object.visible)).toEqual([true, true, false]);
+  rendered.rerender(viewport());                                                   // out of the building: the picture is back, in place
+  expect(skylineOfBand()).toBe(scene().skylines.at(-1)!.texture);
+  expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
+});
+
+test("the window's ground aid is the compass ring", () => {
+  rendered = renderForTest(viewport());
+  expect(scene().groundAid).toBe("compass_ring");
 });
 
 test("a fault of the scene shows the same plain line as a browser without WebGL", () => {

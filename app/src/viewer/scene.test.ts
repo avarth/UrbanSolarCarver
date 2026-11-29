@@ -419,15 +419,16 @@ test("while a tool holds the left button the right one orbits, the middle one pa
   expect(canvas.style.cursor).toBe("");
 });
 
-test.each([[1.5], [30], [120]])("frameBand fits the whole cylinder, its width and the wall from the ground up to 25 degrees, with the eye %s m up", (eyeHeight) => {
+test.each([[1.5], [30], [120]])("frameBand fits the whole cylinder, its width and the wall from the ground (or its bottom) up to 25 degrees, with the eye %s m up", (eyeHeight) => {
   const { scene } = viewerWithACube();
   const band = { eye: [10, 20, eyeHeight] as [number, number, number], radius: 100, groundZ: 0 };
   const top = eyeHeight + band.radius * Math.tan(25 * Math.PI / 180);
+  const bottom = Math.max(0, eyeHeight - band.radius * Math.tan(30 * Math.PI / 180));       // the ground, or the wall's bottom when higher
   scene.frameBand(band);
   const rims: [number, number][] = [];
   for (let step = 0; step < 360; step += 5) {
     const [x, y] = [band.eye[0] + band.radius * Math.sin((step * Math.PI) / 180), band.eye[1] + band.radius * Math.cos((step * Math.PI) / 180)];
-    for (const z of [0, top]) rims.push(scene.toScreen([x, y, z])!);
+    for (const z of [bottom, top]) rims.push(scene.toScreen([x, y, z])!);
   }
   for (const [x, y] of rims) {
     expect(x).toBeGreaterThanOrEqual(0);

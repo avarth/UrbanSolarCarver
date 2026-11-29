@@ -1,8 +1,9 @@
 // The 3D view of the window "View features": a second ViewerScene, made when the window opens and disposed when it closes. It shows the
 // maximum volume, the test surfaces of every criterion (the features belong to the project), the context and the terrain drawn faint, and
-// the band round the eye with the features' squares where their sight lines land. Near the direction under the pointer the band also shows
-// its grid, its horizon line and a grey picture of what the eye in the middle of the maximum volume sees (viewer/skyline.ts), drawn again
-// only when the eye or the geometry changes. A compass as in the main view, and the eye height (saved with the features when its field is
+// the band round the eye: a wall with the features' squares where their sight lines meet it. Near the direction under the pointer the band
+// also shows, lightly, its grid, its horizon line and a grey picture of what the eye in the middle of the maximum volume sees
+// (viewer/skyline.ts), drawn again only when the eye or the geometry changes, and not shown while the eye is inside a building. The compass
+// ring on the ground, a compass as in the main view in a corner, and the eye height (saved with the features when its field is
 // left; while none is saved, the workspace's default). The chosen tool is worked here (PaintTools.tsx): the square under the pointer is
 // marked with its sight line, and the line under the view names it. An active feature with "starts at" has a dashed line where its ground
 // starts. "Look from a test surface": while armed, a click on a test surface gives the point (1 m out along its normal) the grey picture,
@@ -131,6 +132,8 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   useEffect(() => scene?.setViewportTheme(theme), [scene, theme]);
   useEffect(() => scene?.setNorth(north), [scene, north]);
   useEffect(() => scene?.setSceneHemisphere(hemisphere), [scene, hemisphere]);
+  // The window's own ground aid, whatever the main view shows: the compass ring, which reads with a band of bearings
+  useEffect(() => scene?.setGroundAid("compass_ring"), [scene]);
 
   // Each layer draws a copy of the geometry: the scene disposes a layer's objects when it is replaced.
   const { maxVolume, testSurfaces, context, terrain } = geometry;
@@ -155,13 +158,17 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   // Looking from a point: the band stays round the eye, and the band already in the scene takes the new picture in place.
   const viewpointPoint = lookFrom ?? eye;
   const viewpoint = useKeyedValue(viewpointPoint, viewpointPoint.join(","));
-  const skyline = useRef<THREE.CubeTexture | null>(null);
+  // The grey picture the band shows: the skyline, or none while the eye (or the point) is inside a building, where it is one grey patch
+  // of the building's inside (the line under the view says so then).
+  const picture = useRef<THREE.CubeTexture | null>(null);
   const shownBand = useRef<THREE.Object3D | null>(null);
+  const enclosed = useMemo(() => eyeIsEnclosed(contextObject, viewpoint), [contextObject, viewpoint]);
   useEffect(() => {
     if (scene === null) return;
-    skyline.current = scene.renderSkyline(viewpoint);
-    if (shownBand.current !== null) layerHooks(shownBand.current).setSkyline?.(skyline.current);
-  }, [scene, viewpoint, maxVolumeObject, contextObject, terrainObject]);
+    const skyline = scene.renderSkyline(viewpoint);
+    picture.current = enclosed ? null : skyline;
+    if (shownBand.current !== null) layerHooks(shownBand.current).setSkyline?.(picture.current);
+  }, [scene, viewpoint, enclosed, maxVolumeObject, contextObject, terrainObject]);
   // The eye's height above the active feature's ground: where the feature's ground starts on the band (the band is the eye's, not the point's)
   const eyeAboveLevel = eye[2] - (groundLevelZ ?? bounds[0][2]);
   const groundStartDeg = startsAtM === null || eyeAboveLevel <= 0 ? undefined : groundStartAltitudeDeg(eyeAboveLevel, startsAtM);
@@ -169,7 +176,7 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   const lastRay = useRef<PointerRay | null>(null);
   useEffect(() => {
     if (scene === null) return;
-    const bandObject = band && viewBandLayer(features, band, north, { spotlight: true, activeId: activeId ?? undefined, skyline: skyline.current ?? undefined, groundStartDeg });
+    const bandObject = band && viewBandLayer(features, band, north, { spotlight: true, activeId: activeId ?? undefined, skyline: picture.current, groundStartDeg });
     // The band is the farthest thing in the view: it is drawn before the faint surroundings, which then show over it and do not hide it
     // (they are drawn see-through but still write depth, and three.js cannot sort them by distance: every layer stands at the origin).
     bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
@@ -224,8 +231,6 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   useEffect(() => {
     scene?.setLayer("view_look_from", lookFrom === null || band === null ? null : viewLookFromLayer(lookFrom, band.radius * MARKER_SHARE));
   }, [scene, lookFrom, band]);
-  // From inside a building the picture shows its inside: the line under the view says so.
-  const enclosed = useMemo(() => eyeIsEnclosed(contextObject, viewpoint), [contextObject, viewpoint]);
 
   if (!hasWebGl || sceneFailed) return <p className="view-features-view-line" role="status">{messages.viewFeaturesNeedWebGl}</p>;
   return (

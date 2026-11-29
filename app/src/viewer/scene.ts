@@ -21,6 +21,7 @@ import { skylineCubeMap } from "./skyline";
 import { isSolidMesh, SunShading } from "./sun_shading";
 import { fitTextSpritesToView } from "./text_sprite";
 import type { ViewBand } from "./view_band";
+import { GRID } from "./view_squares";
 
 export type { LayerName } from "./layers";
 export type { ViewportTheme } from "./colour_scales";
@@ -437,23 +438,25 @@ export class ViewerScene {
 
   /**
    * Frames the cylinder of *band* at once: the camera, from the side it looks from now and a little above, looks at the band's axis, as
-   * near as lets the whole cylinder from the ground up to BAND_FRAMED_ALTITUDE_DEGREES above the horizon fit the part of the view no
+   * near as lets the whole cylinder from the ground (or the wall's bottom, when higher) up to BAND_FRAMED_ALTITUDE_DEGREES above the horizon fit the part of the view no
    * floating panel covers, its width and its height, at any eye height (the wall's top, at 46 degrees, is far above the model). The
    * orbit then turns about the axis.
    */
   frameBand(band: ViewBand): void {
     const top = band.eye[2] + band.radius * Math.tan(BAND_FRAMED_ALTITUDE_DEGREES * Math.PI / 180);
-    const target = new THREE.Vector3(band.eye[0], band.eye[1], (band.groundZ + top) / 2);
+    // From the ground, or from the wall's bottom (-30 degrees) when the eye is so high that it is above the ground
+    const bottom = Math.max(band.groundZ, band.eye[2] - band.radius * Math.tan(-GRID.bottomDeg * Math.PI / 180));
+    const target = new THREE.Vector3(band.eye[0], band.eye[1], (bottom + top) / 2);
     const facing = this.camera.position.clone().sub(this.controls.target).setZ(0);
     if (facing.lengthSq() < 1e-12) facing.copy(FIRST_VIEW_DIRECTION).setZ(0);
     facing.normalize();
     const direction = facing.clone().multiplyScalar(Math.cos(BAND_VIEW_ELEVATION_RADIANS)).setZ(Math.sin(BAND_VIEW_ELEVATION_RADIANS));
-    // The rims of the framed cylinder: its foot on the ground and its wall at the framed altitude, all round
+    // The rims of the framed cylinder: its bottom and its wall at the framed altitude, all round
     const rims: THREE.Vector3[] = [];
     for (let step = 0; step < BAND_FRAME_RIM_POINTS; step += 1) {
       const angle = (2 * Math.PI * step) / BAND_FRAME_RIM_POINTS;
       const [x, y] = [band.eye[0] + band.radius * Math.sin(angle), band.eye[1] + band.radius * Math.cos(angle)];
-      rims.push(new THREE.Vector3(x, y, band.groundZ), new THREE.Vector3(x, y, top));
+      rims.push(new THREE.Vector3(x, y, bottom), new THREE.Vector3(x, y, top));
     }
     const [width, height] = [this.container.clientWidth, this.container.clientHeight];
     const aspect = width > 0 && height > 0 ? width / height : this.camera.aspect;

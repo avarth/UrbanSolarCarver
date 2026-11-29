@@ -537,7 +537,7 @@ test("the band layer has one quad per painted square, in the feature's colour, a
   expect(featureMeshes(viewBandLayer([], BAND, 0, FEATURES_ONLY))).toHaveLength(0);
 });
 
-test("a feature's squares are one see-through mesh seen from both sides, each square where its sight lines land, in two pieces across the wall's foot", () => {
+test("a feature's squares are one see-through mesh seen from both sides, each square where its sight lines meet the wall, the lowest row below the ground", () => {
   setBandColourTokens();
   const mesh = featureMeshes(viewBandLayer([{ ...SEA, squares: [[100, 13]] }], BAND, 0, FEATURES_ONLY))[0];       // bearings 200 to 202, altitudes -4 to -2
   const corners = cornersOf(mesh);
@@ -546,10 +546,11 @@ test("a feature's squares are one see-through mesh seen from both sides, each sq
   expect(Math.max(...corners.map((corner) => corner.z))).toBeCloseTo(50 + 100 * tanDeg(-2));
   const material = mesh.material as THREE.MeshBasicMaterial;
   expect([material.side, material.transparent, material.depthWrite]).toEqual([THREE.DoubleSide, true, false]);
-  const across = featureMeshes(viewBandLayer([{ ...SEA, squares: [[100, 1], [100, 13]] }], BAND, 0, FEATURES_ONLY))[0];     // -28 to -26: the wall's foot at -26.6
-  expect(quadsOf(across)).toBe(3);
-  expect([0, 1, 2].map((quad) => quadColour(across, quad))).toEqual(Array(3).fill(new THREE.Color(SEA.colour).getHexString()));
-  expect(cornersOf(across).slice(6, 12).every((corner) => corner.z === 0)).toBe(true);          // the second piece of the first square, on the ground
+  const lowest = featureMeshes(viewBandLayer([{ ...SEA, squares: [[100, 0], [100, 13]] }], BAND, 0, FEATURES_ONLY))[0];     // -30 to -28 and -4 to -2
+  expect(quadsOf(lowest)).toBe(2);
+  const lowestCorners = cornersOf(lowest);
+  for (const corner of lowestCorners) expect(Math.hypot(corner.x, corner.y)).toBeCloseTo(100, 4);        // no floor: every vertex on the wall
+  expect(Math.min(...lowestCorners.map((corner) => corner.z))).toBeCloseTo(50 + 100 * tanDeg(-30), 4);    // under the ground, at -7.7 m
 });
 
 test("the active feature is drawn stronger than the others", () => {
@@ -635,7 +636,7 @@ test("the spotlight is full within 12 degrees of the pointed direction and gone 
   expect(uniforms.goneCos.value).toBeCloseTo(Math.cos((25 * Math.PI) / 180), 9);
 });
 
-test("the grid's lines lie where the sight lines land, each end carrying its direction from the eye; the horizon line at the eye's height", () => {
+test("the grid's lines lie on the wall, each end carrying its direction from the eye; the horizon line at the eye's height", () => {
   setBandColourTokens();
   const layer = viewBandLayer([], BAND, 30, { spotlight: true });
   for (const name of ["band_grid", "band_horizon"]) {
@@ -649,13 +650,14 @@ test("the grid's lines lie where the sight lines land, each end carrying its dir
   }
   for (const corner of cornersOf(named(layer, "band_horizon") as THREE.LineSegments)) expect(corner.z).toBeCloseTo(50, 6);
   const grid = cornersOf(named(layer, "band_grid") as THREE.LineSegments);
-  expect(grid.some((corner) => corner.z === 0 && Math.hypot(corner.x, corner.y) < 99)).toBe(true);        // on the ground too
+  for (const corner of grid) expect(Math.hypot(corner.x, corner.y)).toBeCloseTo(100, 3);                 // no floor: no line on a horizontal plane inside
+  expect(Math.min(...grid.map((corner) => corner.z))).toBeCloseTo(50 + 100 * tanDeg(-30), 3);
   const material = (named(layer, "band_grid") as THREE.LineSegments).material as THREE.ShaderMaterial;
   expect(material.uniforms.lineColour.value.getHexString()).toBe(new THREE.Color(GREY).getHexString());
   expect([material.transparent, material.depthWrite]).toEqual([true, false]);
 });
 
-test("the grey picture covers the wall and the ground, reads the cube map by the direction from the eye, and writes no depth", () => {
+test("the grey picture covers the wall, reads the cube map by the direction from the eye, and writes no depth", () => {
   setBandColourTokens();
   const skyline = new THREE.CubeTexture();
   const layer = viewBandLayer([SEA], BAND, 30, { spotlight: true, skyline });
@@ -671,8 +673,32 @@ test("the grey picture covers the wall and the ground, reads the cube map by the
     const fromEye = place.clone().sub(new THREE.Vector3(...BAND.eye)).normalize();
     expect(new THREE.Vector3().fromBufferAttribute(directions, index).distanceTo(fromEye)).toBeLessThan(1e-5);
   });
-  expect(places.some((place) => place.z === 0 && Math.hypot(place.x, place.y) < 99)).toBe(true);
-  expect(Math.max(...places.map((place) => place.z))).toBeCloseTo(50 + 100 * tanDeg(46), 4);
+  for (const place of places) expect(Math.hypot(place.x, place.y)).toBeCloseTo(100, 3);
+  expect(Math.min(...places.map((place) => place.z))).toBeCloseTo(50 + 100 * tanDeg(-30), 3);
+  expect(Math.max(...places.map((place) => place.z))).toBeCloseTo(50 + 100 * tanDeg(46), 3);
+});
+
+test("the spotlight is light: grid lines at most 0.3, the horizon line 0.5, the grey picture 0.15 and the maximum volume's outline in it 0.35", () => {
+  setBandColourTokens();
+  const layer = viewBandLayer([], BAND, 0, { spotlight: true, skyline: new THREE.CubeTexture() });
+  const uniformsOf = (name: string) => ((named(layer, name) as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;
+  expect([uniformsOf("band_grid").lineOpacity.value, uniformsOf("band_horizon").lineOpacity.value]).toEqual([0.3, 0.5]);
+  expect([uniformsOf("band_skyline").contextOpacity.value, uniformsOf("band_skyline").outlineOpacity.value]).toEqual([0.15, 0.35]);
+});
+
+test("without a grey picture (none given, or taken away while the eye is in a building) the grid still follows the pointer and the wall stays clear", () => {
+  setBandColourTokens();
+  const withoutPicture = viewBandLayer([], BAND, 0, { spotlight: true, skyline: null });
+  layerHooks(withoutPicture).setPointer!([0, 1, 0]);
+  expect(spotlitOf(withoutPicture).map((object) => object.visible)).toEqual([true, true, false]);
+  const skyline = new THREE.CubeTexture();
+  layerHooks(withoutPicture).setSkyline!(skyline);                 // out of the building again
+  expect(spotlitOf(withoutPicture).map((object) => object.visible)).toEqual([true, true, true]);
+  layerHooks(withoutPicture).setSkyline!(null);
+  expect(spotlitOf(withoutPicture).map((object) => object.visible)).toEqual([true, true, false]);
+  layerHooks(withoutPicture).setPointer!(null);
+  layerHooks(withoutPicture).setSkyline!(skyline);
+  expect(spotlitOf(withoutPicture).map((object) => object.visible)).toEqual([false, false, false]);      // still waits for the pointer
 });
 
 test("the skyline's grey and outline follow the theme, and replacing the band leaves the cube map to its owner", () => {
@@ -698,7 +724,6 @@ test("the band's skyline can be replaced in place, and the dot of a point looked
   const band = viewBandLayer([], BAND, 0, { spotlight: true, skyline: first });
   layerHooks(band).setSkyline!(second);
   expect((skylineScreenOf(band)!.material as THREE.ShaderMaterial).uniforms.skyline.value).toBe(second);
-  expect(layerHooks(viewBandLayer([], BAND, 0, { spotlight: true })).setSkyline).toBeUndefined();
 
   const dot = viewLookFromLayer([3, 4, 5], 1.5);
   const marker = dot.getObjectByName("look_from_point") as THREE.Mesh;
@@ -709,12 +734,12 @@ test("the band's skyline can be replaced in place, and the dot of a point looked
   expect((marker.material as THREE.MeshBasicMaterial).color.getHexString()).not.toBe(ink);
 });
 
-test("the square under the pointer is outlined where it lands, over everything, and its sight line runs from the eye to where its middle lands", () => {
+test("the square under the pointer is outlined on the wall, over everything, and its sight line runs from the eye to the wall point of its middle", () => {
   setBandColourTokens();
   const layer = viewPointerLayer(BAND, 0, [45, 15]);          // bearings 90 to 92, altitudes 0 to 2
-  const outline = layer.getObjectByName("pointer_square") as THREE.LineSegments;
+  const outline = layer.getObjectByName("pointer_square") as THREE.LineLoop;
   const corners = cornersOf(outline);
-  expect(corners).toHaveLength(8);
+  expect(corners).toHaveLength(4);
   for (const corner of corners) expect(Math.hypot(corner.x, corner.y)).toBeCloseTo(100, 4);
   expect((outline.material as THREE.Material).depthTest).toBe(false);
   const sight = layer.getObjectByName("pointer_sight_line") as THREE.Line;
@@ -723,17 +748,18 @@ test("the square under the pointer is outlined where it lands, over everything, 
   const middle: Point3 = [100 * Math.sin((91 * Math.PI) / 180), 100 * Math.cos((91 * Math.PI) / 180), 50 + 100 * tanDeg(1)];
   end.toArray().forEach((value, index) => expect(value).toBeCloseTo(middle[index], 4));
   expect(sight.material).toBeInstanceOf(THREE.LineDashedMaterial);
-  expect(cornersOf(viewPointerLayer(BAND, 0, [45, 1]).getObjectByName("pointer_square") as THREE.LineSegments)).toHaveLength(16);       // two pieces
 });
 
-test("the stroke's squares and crosses are built from the pieces of each square", () => {
+test("the stroke's squares and crosses are on the wall, one quad and one cross a square", () => {
   setBandColourTokens();
-  const layer = viewStrokeLayer(BAND, 0, { added: [[100, 1], [100, 13]], colour: "#3d85c6", taken: [[10, 1]] });
-  expect(quadsOf(layer.getObjectByName("stroke_added") as THREE.Mesh)).toBe(3);
-  expect(cornersOf(layer.getObjectByName("stroke_taken") as THREE.LineSegments)).toHaveLength(8);       // one cross a piece
+  const layer = viewStrokeLayer(BAND, 0, { added: [[100, 0], [100, 13]], colour: "#3d85c6", taken: [[10, 0]] });
+  expect(quadsOf(layer.getObjectByName("stroke_added") as THREE.Mesh)).toBe(2);
+  const cross = cornersOf(layer.getObjectByName("stroke_taken") as THREE.LineSegments);
+  expect(cross).toHaveLength(4);
+  for (const corner of cross) expect(Math.hypot(corner.x, corner.y)).toBeCloseTo(100, 4);
 });
 
-test("the line where the active feature's ground starts follows where that altitude lands across the feature's bearings, dashed", () => {
+test("the line where the active feature's ground starts lies on the wall at that altitude across the feature's bearings, dashed", () => {
   setBandColourTokens();
   const lineOf = (groundStartDeg: number, activeId: number | null = 1) => viewBandLayer([SEA], BAND, 0, { spotlight: false, activeId: activeId ?? undefined, groundStartDeg })
     .children.find((child): child is THREE.Line => child.name === "band_ground_start");
@@ -746,9 +772,9 @@ test("the line where the active feature's ground starts follows where that altit
   }
   const bearings = wallPoints.map((point) => (((Math.atan2(point.x, point.y) * 180) / Math.PI) + 360) % 360);
   expect([Math.min(...bearings), Math.max(...bearings)].map((bearing) => Math.round(bearing * 1e3) / 1e3)).toEqual([200, 204]);       // Sea's columns 100 and 101
-  for (const point of cornersOf(lineOf(-28)!)) {                                       // nearer than the wall: a piece of a circle on the ground
-    expect(point.z).toBe(0);
-    expect(Math.hypot(point.x, point.y)).toBeCloseTo(50 / tanDeg(28), 4);
+  for (const point of cornersOf(lineOf(-28)!)) {                                       // nearer than the wall: on the wall below the ground level
+    expect(point.z).toBeCloseTo(50 + 100 * tanDeg(-28), 4);
+    expect(Math.hypot(point.x, point.y)).toBeCloseTo(100, 4);
   }
   expect(lineOf(-40)).toBeUndefined();
   expect(lineOf(-3, null)).toBeUndefined();                                       // no active feature

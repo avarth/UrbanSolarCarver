@@ -1,7 +1,7 @@
 // The grey skyline of the window of the view features: what the eye in the middle of the site sees in each direction
 // (design/preserve-views.md, "The grey skyline"). The surroundings are rendered from the eye into a cube map, in two channels: red where
 // the context or the terrain is seen, green on the edges of the maximum volume, nothing (alpha 0) elsewhere. The band reads it by the
-// bearing and altitude each place of its wall and ground stands for (lookupDirection), and gives the channels their colours there, so a
+// bearing and altitude each place of its wall stands for (lookupDirection), and gives the channels their colours there, so a
 // change of theme draws nothing again. No service call. Also the eye: where it stands, its default height, and whether it is in a building.
 import * as THREE from "three";
 import type { Bounds3, Point3 } from "./local_origin";
