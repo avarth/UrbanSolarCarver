@@ -81,14 +81,18 @@ interface FeaturePanelProps {
   disabledReason?: string | null;
   /** The steepest altitude (degrees) the highest test point counts for this feature (painting.ts, countedLimitDeg); null: no limit known. */
   countedLimitDeg?: number | null;
+  /** The feature's squares as saved, without a stroke in progress: the ground fields and the count follow them, so they do not come and go mid-stroke. */
+  savedSquares?: readonly [number, number][];
 }
 
-export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, disabledReason = null, countedLimitDeg = null }: FeaturePanelProps) {
+export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, disabledReason = null, countedLimitDeg = null, savedSquares = feature.squares ?? [] }: FeaturePanelProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const squares = (feature.squares ?? []) as Square[];
   const extent = extentOf(squares);
-  const groundShown = squares.some((square) => middleAltitudeDeg(square) < 0) || feature.starts_at_m != null || feature.level_m != null;
-  const uncounted = countedLimitDeg === null ? 0 : squares.filter((square) => middleAltitudeDeg(square) < countedLimitDeg).length;
+  const groundShown = savedSquares.some((square) => middleAltitudeDeg(square) < 0) || feature.starts_at_m != null || feature.level_m != null;
+  const uncounted = countedLimitDeg === null ? 0 : savedSquares.filter((square) => middleAltitudeDeg(square) < countedLimitDeg).length;
+  // Rounded before it is written, so a limit just under 0 reads 0.0, not -0.0
+  const limitText = countedLimitDeg === null ? "" : (Math.round(countedLimitDeg * 10) / 10 + 0).toFixed(1);
   const commitName = (text: string) => {
     const name = text.trim();
     if (name === "") return messages.viewFeatureNameEmpty;
@@ -120,9 +124,9 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, 
                           commit={commitMetres("starts_at_m")} disabledReason={disabledReason} />
           <CommittedField label={messages.viewFeatureLevel} name={feature.name} value={textOf(feature.level_m)} help={messages.viewFeatureLevelHelp}
                           commit={commitMetres("level_m")} disabledReason={disabledReason} />
-          {countedLimitDeg !== null && squares.length > 0 && (
+          {countedLimitDeg !== null && savedSquares.length > 0 && (
             <p className="feature-counted">
-              {uncounted === 0 ? messages.viewFeatureAllCounted : messages.viewFeatureCounted(countedLimitDeg.toFixed(1), uncounted, squares.length)}
+              {uncounted === 0 ? messages.viewFeatureAllCounted : messages.viewFeatureCounted(limitText, uncounted, savedSquares.length)}
             </p>
           )}
         </>

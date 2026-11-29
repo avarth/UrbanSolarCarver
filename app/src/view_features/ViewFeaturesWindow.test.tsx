@@ -169,11 +169,11 @@ test("the two ground fields show only for a feature with a square below the hori
 const SEA_BELOW: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 13], [1, 13], [0, 14], [0, 15]], starts_at_m: 800, level_m: 0.5 };
 const MAX_VOLUME_GEOMETRY: ViewportGeometry = { ...NO_GEOMETRY, maxVolume: new THREE.BoxGeometry(10, 10, 30).translate(5, 5, 15) };
 
-async function openWithTestSurfaces(stored: ViewFeatureJson[], testSurfacesTopZ: number | null) {
+async function openWithTestSurfaces(stored: ViewFeatureJson[], testSurfacesTopZ: number | null, geometry: ViewportGeometry = MAX_VOLUME_GEOMETRY) {
   pretendTheBrowserHasWebGl();
   service = new FakeFeatures(stored);
   vi.stubGlobal("fetch", vi.fn(service.answer));
-  rendered = renderForTest(<Host startsOn={1} geometry={MAX_VOLUME_GEOMETRY} testSurfacesTopZ={testSurfacesTopZ} />);
+  rendered = renderForTest(<Host startsOn={1} geometry={geometry} testSurfacesTopZ={testSurfacesTopZ} />);
   await settle();
   return rendered.container;
 }
@@ -190,6 +190,54 @@ test("the panel counts the squares no test point counts; with every square count
   rendered!.unmount();
   container = await openWithTestSurfaces([{ ...SEA_BELOW, starts_at_m: null }], 25);
   expect(container.querySelector(".feature-counted")).toBeNull();
+});
+
+test("without a level of its own or a level used, a feature's level is the lowest elevation of the terrain, when the project has one", async () => {
+  // The terrain's lowest point 40 m below the base of the maximum volume: from 25 m up, a sea 800 m away is counted down to -atan(65 / 800), -4.6 degrees
+  const terrain = new THREE.BoxGeometry(200, 200, 20).translate(5, 5, -30);
+  const sea: ViewFeatureJson = { ...SEA_BELOW, squares: [[0, 12], [0, 13], [0, 14]], level_m: null };
+  let container = await openWithTestSurfaces([sea], 25, { ...MAX_VOLUME_GEOMETRY, terrain });
+  expect(container.querySelector(".feature-counted")!.textContent).toBe("No test point counts squares below -4.6 degrees: 1 of 3 squares.");
+  rendered!.unmount();
+  container = await openWithTestSurfaces([sea], 25);                        // without a terrain: the base of the maximum volume, -1.8 degrees
+  expect(container.querySelector(".feature-counted")!.textContent).toBe("No test point counts squares below -1.8 degrees: 2 of 3 squares.");
+});
+
+test("a limit just under 0 degrees reads 0.0, not -0.0", async () => {
+  const container = await openWithTestSurfaces([{ ...SEA_BELOW, squares: [[0, 14], [0, 15]], level_m: 24.9 }], 25);
+  expect(container.querySelector(".feature-counted")!.textContent).toBe("No test point counts squares below 0.0 degrees: 1 of 2 squares.");
+});
+
+test("the line of what a Fill left goes when another feature is selected, and on undo and redo", async () => {
+  pretendTheBrowserHasWebGl();
+  service = new FakeFeatures([sea, hills]);
+  vi.stubGlobal("fetch", vi.fn(service.answer));
+  rendered = renderForTest(<Host startsOn={2} geometry={{ ...NO_GEOMETRY, maxVolume: new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10) }} />);
+  await settle();
+  const container = rendered.container;
+  const left = "2 squares belong to Sea and were left as they are.";
+  const fill = (to: string) => {
+    type(box(container, "To (bearing, °) for Hills"), to);
+    type(box(container, "Top (altitude, °) for Hills"), "2");
+    click(byRole(container, "button", "Fill"));
+  };
+  fill("6");                                                            // gives Hills [2, 15], leaves Sea's two
+  await settle();
+  expect(container.textContent).toContain(left);
+  click(byRole(container, "button", "Undo"));
+  await settle();
+  expect(container.textContent).not.toContain(left);
+  fill("4");                                                            // only Sea's squares: nothing changes, Redo still waits
+  await settle();
+  expect(container.textContent).toContain(left);
+  click(byRole(container, "button", "Redo"));
+  await settle();
+  expect(container.textContent).not.toContain(left);
+  fill("4");
+  await settle();
+  expect(container.textContent).toContain(left);
+  click(byRole(container, "button", "Sea, 2 squares"));
+  expect(container.textContent).not.toContain(left);
 });
 
 test("the wall shows the squares no test point counts fainter, with the line of the limit, only with test surfaces and Begins at", async () => {

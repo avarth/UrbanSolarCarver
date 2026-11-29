@@ -1033,12 +1033,15 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
   const { countedLimitDeg } = options;
   const active = features.find((feature) => feature.id === options.activeId);
   const uncounted = countedLimitDeg === undefined || active === undefined ? [] : active.squares.filter((square) => middleAltitudeDeg(square) < countedLimitDeg);
+  const uncountedSet = new Set(uncounted);
   for (const feature of features) {
-    const squares = feature.squares.filter((square) => shadeOf(square) !== null && !(feature === active && uncounted.includes(square)));
+    const squares = feature.squares.filter((square) => shadeOf(square) !== null && !(feature === active && uncountedSet.has(square)));
     if (squares.length === 0) continue;
     const positions = squareQuads(band, northDeg, squares);
-    const opacity = feature.id === options.activeId ? BAND_ACTIVE_OPACITY : options.shades ? BAND_SHADED_OPACITY
-      : options.fainterIds?.includes(feature.id) ? BAND_FAINTER_OPACITY : BAND_OPACITY;
+    // A fainter feature is never drawn above one kept in view: active, it takes the ordinary strength
+    const fainter = options.fainterIds?.includes(feature.id) ?? false;
+    const opacity = feature.id === options.activeId ? (fainter ? BAND_OPACITY : BAND_ACTIVE_OPACITY) : options.shades ? BAND_SHADED_OPACITY
+      : fainter ? BAND_FAINTER_OPACITY : BAND_OPACITY;
     const mesh = bandMesh(`view_feature_${feature.id}`, positions, seeThrough({ vertexColors: true }), opacity);
     const colours = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
     mesh.geometry.setAttribute("color", colours);

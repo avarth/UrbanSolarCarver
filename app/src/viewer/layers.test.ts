@@ -763,6 +763,12 @@ test("the band's skyline can be replaced in place, and there is no layer of a po
   expect(LAYER_NAMES).not.toContain("view_look_from");
 });
 
+test("a feature named fainter that is the active one is drawn at the ordinary strength, never above a feature kept in view", () => {
+  setBandColourTokens();
+  const [sea, hills] = featureMeshes(viewBandLayer([SEA, HILLS], BAND, 0, { spotlight: false, activeId: 2, fainterIds: [2] }));
+  expect((hills.material as THREE.Material).opacity).toBeCloseTo((sea.material as THREE.Material).opacity, 6);
+});
+
 test("the features named fainter are drawn at about a third of the others' strength", () => {
   setBandColourTokens();
   const [sea, hills] = featureMeshes(viewBandLayer([SEA, HILLS], BAND, 0, { spotlight: false, fainterIds: [2] }));

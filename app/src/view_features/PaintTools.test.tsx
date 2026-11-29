@@ -129,6 +129,18 @@ test("Paint over another feature's squares leaves them to it, gives the active f
   expect(container.textContent).not.toContain("were left as they are");
 });
 
+test("the ground fields follow the saved squares: a stroke that adds the first square below the horizon shows them only once it is saved", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Paint");
+  down([20, 13]);
+  expect(container.querySelector(".feature-ground-heading")).toBeNull();
+  act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  down([20, 13]);
+  up([20, 13]);
+  await settle();
+  expect(container.querySelector(".feature-ground-heading")!.textContent).toBe("Below the horizon");
+});
+
 test("a stroke over the squares of several other features names none of them", async () => {
   const lake: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [[3, 15]], starts_at_m: null, level_m: null };
   const container = await open([sea, hills, lake], 2);

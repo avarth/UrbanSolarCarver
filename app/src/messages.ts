@@ -1145,7 +1145,6 @@ export const messages = {
     view_features: "View features",
     view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
-    view_look_from: "Point the grey picture is seen from",
     envelope: "Carved envelope",
     building_massing: "Massing",
     massing_room: "Extra within the envelope",

@@ -114,11 +114,16 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
     stepped();
     replace(next);
   };
+  // What the last stroke or Fill left to other features, said under the view until the pointer next moves over the wall, another
+  // feature is selected, or a step is undone or redone
+  const [leftNote, setLeftNote] = useState<string | null>(null);
+  useChangedDuringRender(stored?.id ?? null, () => setLeftNote(null));
   const undo = () => {
     if (frozen) return;
     const step = steps.undo();
     if (step === null) return;
     stepped();
+    setLeftNote(null);
     replace(restoreSquares(list, step.before));
   };
   const redo = () => {
@@ -126,10 +131,9 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
     const step = steps.redo();
     if (step === null) return;
     stepped();
+    setLeftNote(null);
     replace(restoreSquares(list, step.after));
   };
-  // What the last stroke or Fill left to other features, said under the view until the pointer next moves over the wall
-  const [leftNote, setLeftNote] = useState<string | null>(null);
   const noteLeft = (squares: readonly Square[] | null) => {
     const left = squares === null || stored === null ? null : heldByOthers(list, stored.id, squares);
     setLeftNote(left === null || left.count === 0 ? null : messages.viewFeaturesLeftAsTheyAre(left.count, left.names));
@@ -162,9 +166,10 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
 
   // The level of the active feature's ground: its own, else the one the last run used
   const levelM = stored === null ? null : stored.level_m ?? levelsUsed?.[stored.name] ?? null;
-  // The steepest altitude the highest test point counts for the active feature, its level else the base of the maximum volume
-  const baseZ = useMemo(() => boundsOfGeometry(geometry.maxVolume)?.[0][2] ?? null, [geometry.maxVolume]);
-  const levelZ = levelM === null ? baseZ : levelM - originZ;
+  // Without either, as the engine takes it: the lowest elevation of the terrain, else the base of the maximum volume. The steepest
+  // altitude the highest test point counts for the active feature is worked from it, and so is the ground distance under the pointer.
+  const lowestGroundZ = useMemo(() => boundsOfGeometry(geometry.terrain ?? geometry.maxVolume)?.[0][2] ?? null, [geometry.terrain, geometry.maxVolume]);
+  const levelZ = levelM === null ? lowestGroundZ : levelM - originZ;
   const startsAtM = stored?.starts_at_m ?? null;
   const limitDeg = startsAtM === null || testSurfacesTopZ === null || levelZ === null ? null : countedLimitDeg(testSurfacesTopZ, levelZ, startsAtM);
 
@@ -195,7 +200,8 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
             <FeaturePanel key={active.id} feature={active} otherNames={list.filter((feature) => feature.id !== active.id).map((feature) => feature.name)}
                           usedBy={criteria.filter((criterion) => (criterion.view_feature_ids ?? []).includes(active.id)).map((criterion) => criterion.name)}
                           onChange={(changed) => replace(list.map((feature) => (feature.id === changed.id ? fieldsOnto(feature, changed) : feature)))}
-                          onDelete={() => remove(active.id)} disabledReason={disabledReason} countedLimitDeg={limitDeg} />
+                          onDelete={() => remove(active.id)} disabledReason={disabledReason} countedLimitDeg={limitDeg}
+                          savedSquares={stored?.squares ?? []} />
           )}
         </div>
         <div className="view-features-main">
@@ -204,7 +210,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
                                 eyeHeightM={features.eyeHeightM} defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
                                 eyeHeightDisabled={!features.loaded || frozen} tool={tool} draft={draft} onDraft={setDraft} onStroke={finishStroke}
-                                groundLevelZ={levelM === null ? null : levelM - originZ} countedLimitDeg={limitDeg} note={leftNote} onPointerOverWall={() => setLeftNote(null)} />
+                                groundLevelZ={levelZ} countedLimitDeg={limitDeg} note={leftNote} onPointerOverWall={() => setLeftNote(null)} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded || frozen} disabledReason={disabledReason}
                      onFill={(squares) => {
                        if (stored === null) return;
