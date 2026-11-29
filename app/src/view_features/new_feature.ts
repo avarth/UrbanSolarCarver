@@ -18,7 +18,7 @@ export function nextFeatureColour(features: readonly ViewFeatureJson[]): string 
   return FEATURE_COLOURS.find((colour) => !used.has(colour)) ?? FEATURE_COLOURS[0];
 }
 
-/** A feature with no squares and no ground rule, taking the id *id* (the hook's nextId). */
+/** A feature with no squares, taking the id *id* (the hook's nextId). */
 export function newFeature(features: readonly ViewFeatureJson[], id: number): ViewFeatureJson {
   return { id, name: nextFeatureName(features), colour: nextFeatureColour(features), squares: [] };
 }

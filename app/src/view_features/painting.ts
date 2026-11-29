@@ -98,7 +98,7 @@ export function squaresOfFeatures(features: readonly HoldsSquares[]): SquaresOfF
 }
 
 /**
- * *features* with the squares *squares* gives each (names, colours and grounds stay; a feature deleted since is not brought back). A
+ * *features* with the squares *squares* gives each (names and colours stay; a feature deleted since is not brought back). A
  * feature *squares* does not know keeps its own squares but those given to another, so a square still has one feature.
  */
 export function restoreSquares<F extends HoldsSquares>(features: readonly F[], squares: SquaresOfFeatures): F[] {

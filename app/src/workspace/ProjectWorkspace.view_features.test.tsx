@@ -383,14 +383,14 @@ test("with the test surfaces to one side of the maximum volume, the main view's 
   const opened = project(CARVED, { mode: "view" });
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
   const ring = FakeViewerScene.latest!.sceneHemisphere!;
-  const volumeMiddle = FakeViewerScene.latest!.layers.get("max_volume")!;
-  volumeMiddle.updateMatrixWorld(true);
+  const maxVolumeLayer = FakeViewerScene.latest!.layers.get("max_volume")!;
+  maxVolumeLayer.updateMatrixWorld(true);
   const positions = (bandMeshes()[0] as THREE.Mesh).geometry.getAttribute("position");
   for (let index = 0; index < positions.count; index++) {
     expect(Math.hypot(positions.getX(index) - ring.centre[0], positions.getY(index) - ring.centre[1])).toBeCloseTo(ring.radius, 4);
   }
   // the ring's centre is the middle of the site, 15 m east of the volume's corner, not the volume's middle 5 m east of it
-  const box = new Box3().setFromObject(volumeMiddle);
+  const box = new Box3().setFromObject(maxVolumeLayer);
   expect(ring.centre[0] - box.min.x).toBeCloseTo(15, 4);
   expect(ring.radius).toBeCloseTo(22.5, 4);
 });

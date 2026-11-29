@@ -213,7 +213,7 @@ test("the window's ground aid is the compass ring of the hemisphere it is given,
   expect(scene().framedBands.at(-1)).toEqual({ eye: [0, 10, 20], radius: 50, groundZ: 5 });
   const squares = scene().layers.get("view_features")!.children.find((child) => child.name === "view_feature_1") as THREE.Mesh;
   const positions = squares.geometry.getAttribute("position");
-  for (let index = 0; index < positions.count; index++) expect(Math.hypot(positions.getX(index) - 0, positions.getY(index) - 10)).toBeCloseTo(50, 4);
+  for (let index = 0; index < positions.count; index++) expect(Math.hypot(positions.getX(index), positions.getY(index) - 10)).toBeCloseTo(50, 4);
   rendered.rerender(viewport({ hemisphere, eyeHeightM: 3 }));      // the eye's height leaves the ring where it is
   expect(scene().sceneHemisphere).toEqual(hemisphere);
 });
