@@ -4,17 +4,24 @@ The grid has 180 columns (column c covers bearings 2c to 2c + 2 degrees clockwis
 altitudes -30 + 2r to -28 + 2r degrees); a square is ``(column, row)``. The engine cuts a region from outlines, so a feature is
 written for it as rectangles, one outline each (``region_of_feature``), and a typed region is read back as squares
 (``squares_inside``).
+
+The features belong to the project (``ProjectJson.view_features``, saved whole by ``save_view_features``); a Views criterion picks
+some (``CriterionEntry.view_feature_ids``, ``pick_view_features``) and config.yaml gives it their regions as ``view_regions``
+(``criteria.engine_settings``). Projects made on the branch of the Views mode stored typed regions in their criteria;
+``features_from_typed_regions`` turns them into features when the project is read.
 """
 from __future__ import annotations
 
 import math
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from ..errors import ConfigError, ConfigFieldError
+from ..mode_registry import canonical_mode_name
 from ..view_regions import outline_mask
-from .api_models import ViewFeatureJson
-from .criteria import COLOUR_PATTERN
+from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply
+from .project_names import ProjectError
 
 SQUARE_DEG = 2
 COLUMNS = 180
@@ -22,6 +29,13 @@ ROWS = 38
 BOTTOM_DEG = -30
 # The engine reads each corner of an outline within 180 degrees of the one before; a corner every 90 keeps a wide edge safe.
 _WIDEST_STEP = 90
+VIEW_MODE = "view"
+# The setting a refusal about a criterion's features names, so the app's link opens the criterion's features.
+VIEW_FEATURES_SETTING = "view_features"
+NO_REGION_SENTENCE = "A Views criterion needs at least one feature with painted squares."
+# The colours the app's typed region list showed for a region without its own, by position (view_region_shapes.ts, REGION_COLOURS):
+# a typed region read as a feature keeps the colour it was seen in.
+TYPED_REGION_COLOURS = ("#e07a5f", "#3d85c6", "#81b29a", "#f2cc8f", "#9b72aa", "#e9c46a", "#5aa9a3", "#b5838d")
 
 
 def refused_features(entries: list[ViewFeatureJson]) -> list[str]:
@@ -150,3 +164,134 @@ def squares_inside(outline: Sequence[Sequence[float]]) -> list[tuple[int, int]]:
     row_centres = BOTTOM_DEG + (np.arange(ROWS) + 0.5) * SQUARE_DEG
     mask = outline_mask(outline, column_centres, row_centres)
     return [(int(column), int(row)) for column, row in zip(*np.nonzero(mask))]
+
+
+def is_views_criterion(entry: CriterionEntry) -> bool:
+    return canonical_mode_name(entry.settings.get("mode")) == VIEW_MODE
+
+
+def lacks_view_regions(settings: Mapping[str, Any]) -> bool:
+    """Whether *settings* (a criterion's, as config.yaml gives them to the engine) are of a Views criterion without a region."""
+    return canonical_mode_name(settings.get("mode")) == VIEW_MODE and not settings.get("view_regions")
+
+
+def refuse_views_without_regions(settings: Mapping[str, Any]) -> None:
+    """ConfigError naming the setting view_features when *settings* are of a Views criterion without a region (lacks_view_regions):
+    said by the service before the engine's own validation, whose message names no setting the app shows."""
+    if lacks_view_regions(settings):
+        raise ConfigError(NO_REGION_SENTENCE, [ConfigFieldError(VIEW_FEATURES_SETTING, NO_REGION_SENTENCE)])
+
+
+def written_view_feature_ids(project_json: ProjectJson, criterion_id: str) -> list[int] | None:
+    """The ids of the features whose regions config.yaml gives the criterion *criterion_id*, in order (regions_of_picks); None for a
+    criterion of another mode or none."""
+    entry = next((criterion for criterion in project_json.criteria if criterion.id == criterion_id), None)
+    if entry is None or not is_views_criterion(entry):
+        return None
+    return regions_of_picks(project_json.view_features, entry.view_feature_ids)[1]
+
+
+def region_names_now(run_names: list[str], feature_ids: list[int] | None, features: list[ViewFeatureJson]) -> list[str]:
+    """The names of a run's regions as the app shows them: each region by the current name of the feature at its position in
+    *feature_ids* (the features the run wrote), its name in the run when that feature is gone or the run recorded none."""
+    if feature_ids is None:
+        return list(run_names)
+    names_now = {feature.id: feature.name for feature in features}
+    return [names_now.get(feature_ids[position], name) if position < len(feature_ids) else name
+            for position, name in enumerate(run_names)]
+
+
+def features_reply(project_json: ProjectJson) -> ViewFeaturesReply:
+    return ViewFeaturesReply(features=project_json.view_features, eye_height_m=project_json.view_eye_height_m,
+                             next_id=project_json.next_view_feature_id)
+
+
+def save_view_features(store, name: str, body: ViewFeaturesBody) -> ViewFeaturesReply:
+    """Store the whole list of the project's view features and the eye height, and write config.yaml again: a criterion that picks
+    a changed feature then goes out of date by its settings (a rename or a colour change is not part of them). The picks of a
+    feature that is gone are removed from every criterion. ProjectError 422 names every problem (refused_features), and then nothing
+    changes. The inputs revision is never raised, so the criteria of the other modes stay as they are."""
+    with store.project_lock(name):
+        refused = refused_features(body.features)
+        if refused:
+            raise ProjectError(" ".join(refused), status_code=422)
+        project_json = store.read_project_json(name)
+        if ([feature.model_dump() for feature in body.features] == [feature.model_dump() for feature in project_json.view_features]
+                and body.eye_height_m == project_json.view_eye_height_m):
+            return features_reply(project_json)
+        kept_ids = {feature.id for feature in body.features}
+        for criterion in project_json.criteria:
+            criterion.view_feature_ids = [feature_id for feature_id in criterion.view_feature_ids if feature_id in kept_ids]
+        project_json.view_features = list(body.features)
+        project_json.view_eye_height_m = body.eye_height_m
+        project_json.next_view_feature_id = max([project_json.next_view_feature_id, *(feature.id + 1 for feature in body.features)])
+        store._rewrite_chain(name, store.open(name), project_json)
+        return features_reply(project_json)
+
+
+def pick_view_features(store, name: str, criterion_id: str, ids: list[int]) -> CriterionEntry:
+    """The features a Views criterion keeps in view, in order, and config.yaml written again. ProjectError 404 for an unknown
+    criterion, 422 for a criterion of another mode, an id without a feature or an id given twice; nothing changes then."""
+    from .criteria import find_criterion     # criteria writes the regions of the picks with this module's functions
+    with store.project_lock(name):
+        project_folder = store.open(name)
+        project_json = store.read_project_json(name)
+        entry = find_criterion(project_json, criterion_id)
+        if not is_views_criterion(entry):
+            raise ProjectError(f"{entry.name} is not a Views criterion: only a Views criterion keeps view features in view.", status_code=422)
+        known = {feature.id for feature in project_json.view_features}
+        unknown = [str(feature_id) for feature_id in ids if feature_id not in known]
+        if unknown:
+            raise ProjectError(f"There is no view feature numbered {', '.join(unknown)}.", status_code=422)
+        if len(set(ids)) != len(ids):
+            raise ProjectError("A view feature is picked twice.", status_code=422)
+        if entry.view_feature_ids != ids:
+            entry.view_feature_ids = list(ids)
+            store._rewrite_chain(name, project_folder, project_json)
+        return entry
+
+
+def features_from_typed_regions(project_json: ProjectJson) -> bool:
+    """Turn the typed view_regions stored in the Views criteria of *project_json* into view features the criteria pick, in place.
+
+    Each region becomes a feature: the squares whose centre lies inside its outlines, its name (made unique with a number when
+    taken), colour (the one the app showed when it had none) and ground. A region the same as a feature made before (squares and
+    ground) is that feature, so one region typed in two criteria is one feature both pick; squares that belong to another feature
+    stay with it (a square belongs to one feature). The regions leave the criterion's settings, so a second call changes nothing.
+    True when anything changed."""
+    changed = False
+    for criterion in project_json.criteria:
+        if not is_views_criterion(criterion) or "view_regions" not in criterion.settings:
+            continue
+        regions = criterion.settings.pop("view_regions") or []
+        for position, region in enumerate(regions):
+            feature_id = _feature_of_typed_region(project_json, region, position).id
+            if feature_id not in criterion.view_feature_ids:
+                criterion.view_feature_ids.append(feature_id)
+        changed = True
+    return changed
+
+
+def _feature_of_typed_region(project_json: ProjectJson, region: Mapping[str, Any], position: int) -> ViewFeatureJson:
+    """The feature of one typed region (features_from_typed_regions): one made before that is the same, or a new one added."""
+    outlines = region.get("outlines") or ([region["outline"]] if region.get("outline") else [])
+    squares = sorted({square for outline in outlines for square in squares_inside(outline)})
+    ground = (region.get("starts_at_m"), region.get("level_m"))
+    for feature in project_json.view_features:
+        if sorted(feature.squares) == squares and (feature.starts_at_m, feature.level_m) == ground:
+            return feature
+    taken = {tuple(square) for feature in project_json.view_features for square in feature.squares}
+    names = {feature.name.casefold() for feature in project_json.view_features}
+    base_name = str(region.get("name") or "Region")
+    feature_name, number = base_name, 1
+    while feature_name.casefold() in names:
+        number += 1
+        feature_name = f"{base_name} {number}"
+    colour = region.get("colour")
+    if not isinstance(colour, str) or COLOUR_PATTERN.fullmatch(colour) is None:
+        colour = TYPED_REGION_COLOURS[position % len(TYPED_REGION_COLOURS)]
+    feature = ViewFeatureJson(id=project_json.next_view_feature_id, name=feature_name, colour=colour,
+                              squares=[square for square in squares if square not in taken], starts_at_m=ground[0], level_m=ground[1])
+    project_json.view_features.append(feature)
+    project_json.next_view_feature_id = feature.id + 1
+    return feature

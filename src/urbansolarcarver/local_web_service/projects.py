@@ -30,7 +30,7 @@ from ..io import load_mesh, save_mesh
 from ..load_config import build_config, build_config_from_mode_starting_values
 from ..mode_registry import MODES, canonical_mode_name
 from ..pydantic_schemas import UserConfig
-from . import context_blocks, ground_surfaces, picked_surfaces, site_input, stored_files, test_surfaces, uploads
+from . import context_blocks, ground_surfaces, picked_surfaces, site_input, stored_files, test_surfaces, uploads, view_features
 from .api_models import GroundOutline, SurfacePick, SurfaceSetJson
 from .api_models import (
     ColdPeriodDates, ColdPeriodReply, ConfigReply, CriterionEntry, ExampleProject, GridPlanReply, HeightsJson, InputFileInfo, InputFilesReply,
@@ -39,8 +39,8 @@ from .api_models import (
 from .criteria import (
     kept_volume_service_path,
     CRITERIA_FOLDER, OPTIONAL_SERVICE_PATHS, SERVICE_PATHS, active_criteria, append_criterion, chain_config_document, chain_config_text, checked_colour,
-    checked_criterion_name, criterion_run_folder, find_criterion, flat_settings, joined_test_surfaces_path, reads_weather_file,
-    LIFTED_TO_SHARED, lifted_from_config, set_criterion_settings, split_settings, with_lifted_settings,
+    checked_criterion_name, criterion_run_folder, find_criterion, flat_settings, joined_test_surfaces_path, picked_view_regions,
+    reads_weather_file, LIFTED_TO_SHARED, lifted_from_config, set_criterion_settings, split_settings, with_lifted_settings,
 )
 from .example_catalog import read_examples
 from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, check_not_a_windows_device_name, validate_project_name
@@ -70,9 +70,10 @@ REMOVED_INPUTS_FOLDER = "removed"
 SET_RECORD_SUFFIX = ".set.json"
 JOINED_FOLDER = "inputs/joined"
 # Settings the service decides, whatever the browser sends: every file location (the service takes no path from the browser;
-# simulated_weights_path is set for an energy-weighted criterion, see criteria.engine_settings) and the compute device.
+# simulated_weights_path is set for an energy-weighted criterion, see criteria.engine_settings), the compute device, and a Views
+# criterion's view_regions, written from the view features it picks (view_features.py).
 SERVICE_OWNED_SETTINGS = ("max_volume_path", "test_surface_path", "context_path", "terrain_path", "epw_path", "out_dir", "device",
-                          "simulated_weights_path", "kept_volume_path", "development_sites")
+                          "simulated_weights_path", "kept_volume_path", "development_sites", "view_regions")
 # Settings the browser does not set, left to the engine's own value: the sample spacing on the test surfaces (half the voxel
 # size). One stored by an earlier version, or sent by an older page, is left out when the settings are read and written.
 SETTINGS_LEFT_TO_THE_ENGINE = ("grid_step",)
@@ -462,13 +463,21 @@ class ProjectStore:
 
         On Windows a file that is open cannot be replaced, so a read without the lock can make a concurrent
         write_project_json fail with PermissionError (for example the record a finished run writes).
+
+        A project made on the branch of the Views mode, whose Views criteria store typed view_regions, has them turned into view
+        features here (view_features.features_from_typed_regions), and project.json and config.yaml are written then, still under
+        the lock: every reader sees the project only as it is after that, and the next read finds nothing to turn.
         """
         with self.project_lock(name):
             project_json_path = self.open(name) / PROJECT_JSON_FILE_NAME
             try:
-                return ProjectJson.model_validate_json(project_json_path.read_text(encoding="utf-8"))
+                project_json = ProjectJson.model_validate_json(project_json_path.read_text(encoding="utf-8"))
             except (ValidationError, OSError, UnicodeDecodeError) as error:
                 raise ProjectError(f"{PROJECT_JSON_FILE_NAME} of '{name}' cannot be read: {error}", status_code=422) from error
+            if view_features.features_from_typed_regions(project_json):
+                self.write_project_json(name, project_json)
+                self._update_optional_paths(project_json_path.parent, name)
+            return project_json
 
     def write_project_json(self, name: str, data: ProjectJson) -> None:
         """Write project.json through a temporary file in the same folder, so a reader never sees a partial file."""
@@ -500,8 +509,9 @@ class ProjectStore:
             project_json = self.read_project_json(name)
             entry = self._criterion_for_settings(project_json, criterion_id)
             target_id = entry.id if entry is not None else str(project_json.next_criterion_id)
-            config, service_paths = self._config_from_browser_values(project_folder, self._with_sites_plot_area(project_json, values),
-                                                                     target_id)
+            config, service_paths = self._config_from_browser_values(
+                project_folder, self._with_sites_plot_area(project_json, values), target_id,
+                picked_view_regions(entry, project_json.view_features, values.get("mode")))
             grid_plan = self._plan_and_check_grid(name, config)
             # Only the settings that were given: the engine warns when a config file sets a setting the mode does not
             # use, and loading it back sets exactly the stored ones, so a full dump would warn at every load.
@@ -541,7 +551,8 @@ class ProjectStore:
             configs = []
             for criterion in checked:
                 with naming_criterion(criterion.id):          # the app says which criterion the shared value does not suit
-                    configs.append(self._config_from_browser_values(project_folder, {**shared, **criterion.settings}, criterion.id)[0])
+                    configs.append(self._config_from_browser_values(project_folder, {**shared, **criterion.settings}, criterion.id,
+                                                                    picked_view_regions(criterion, project_json.view_features))[0])
             grid_plan = self._plan_and_check_grid(name, configs[0])
             # Stored as the engine's config reads them ("2" is 2.0, "yes" is True), as write_config_from_values stores them.
             shared_values = shared
@@ -600,8 +611,9 @@ class ProjectStore:
                 entry.energy_weighted = energy_weighted
             with naming_criterion(entry.id):
                 if values is not None:
+                    values = {"mode": entry.settings.get("mode"), **values}
                     settings = self._validated_criterion_settings(
-                        project_folder, project, {"mode": entry.settings.get("mode"), **values}, entry.id)
+                        project_folder, project, values, entry.id, picked_view_regions(entry, project_json.view_features, values.get("mode")))
                     set_criterion_settings(entry, settings)
                 self._rewrite_chain(project, project_folder, project_json)
             return entry
@@ -983,7 +995,7 @@ class ProjectStore:
             if "criteria" in stored_config:
                 shared_and_paths = with_lifted_settings(lifted_from_config(stored_config), project_json.criteria)
                 entry = None if not project_json.criteria else find_criterion(project_json, criterion_id)
-                stored_config = flat_settings(shared_and_paths, entry, for_engine)
+                stored_config = flat_settings(shared_and_paths, entry, for_engine, project_json.view_features)
             return {key: value for key, value in stored_config.items() if key not in SETTINGS_LEFT_TO_THE_ENGINE}
 
     def read_settings(self, name: str, criterion_id: str | None = None) -> dict:
@@ -994,13 +1006,23 @@ class ProjectStore:
     def config_from_settings(self, name: str, settings: dict) -> UserConfig:
         """The engine's validated config for a stored settings dict, with its paths resolved inside the project folder.
 
-        Raises ConfigError when the settings are not valid.
+        Raises ConfigError when the settings are not valid; for a Views criterion without a region the service's own, which names
+        the setting view_features (view_features.refuse_views_without_regions), before the engine's.
         """
+        view_features.refuse_views_without_regions(settings)
         return build_config(settings, base_folder=self.open(name))
 
     def load_project_config(self, name: str, criterion_id: str | None = None) -> UserConfig:
-        """The stored settings of a criterion (default: the first) as the engine's validated config, with its paths resolved inside the project folder."""
-        return self.config_from_settings(name, self.read_stored_config(name, criterion_id))
+        """The stored settings of a criterion (default: the first) as the engine's validated config, with its paths resolved inside the project folder.
+
+        A Views criterion that picks no feature with squares is read with its mode's starting region, as a save validates it
+        (_config_from_browser_values), so the settings it shares (the grid, north) can still be read; a run refuses it
+        (config_from_settings, which the run start calls on the stored settings).
+        """
+        settings = self.read_stored_config(name, criterion_id)
+        if view_features.lacks_view_regions(settings):
+            settings = {**settings, "view_regions": MODES[view_features.VIEW_MODE].starting_values["view_regions"]}
+        return self.config_from_settings(name, settings)
 
     @staticmethod
     def _criterion_for_settings(project_json: ProjectJson, criterion_id: str | None) -> CriterionEntry | None:
@@ -1011,11 +1033,15 @@ class ProjectStore:
             return None
         return find_criterion(project_json, criterion_id)
 
-    def _config_from_browser_values(self, project_folder: Path, values: dict, criterion_id: str) -> tuple[UserConfig, dict]:
+    def _config_from_browser_values(self, project_folder: Path, values: dict, criterion_id: str,
+                                    view_regions: list[dict] = ()) -> tuple[UserConfig, dict]:
         """The engine's config for settings from the browser on top of the starting values of their mode, and the service paths in it.
 
         Paths, device and the settings left to the engine in *values* are dropped; the service's paths (the joined test surface
-        file of criterion *criterion_id* among them) and device are put in. ConfigError when the settings are not valid.
+        file of criterion *criterion_id* among them) and device are put in, and *view_regions*, those of the features a Views
+        criterion picks (criteria.picked_view_regions), when there are any. Without them a Views criterion is validated with its
+        mode's starting region, which is not stored: a run refuses it (config_from_settings). ConfigError when the settings are not
+        valid.
         """
         browser_values = {key: value for key, value in values.items()
                           if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE}
@@ -1026,19 +1052,21 @@ class ProjectStore:
                               if key not in LIFTED_TO_SHARED or key in spec.extra_params}
         service_paths = {**self._service_paths_for_mode(values.get("mode")), **self._optional_service_paths(project_folder),
                          "test_surface_path": joined_test_surfaces_path(criterion_id)}
+        picked = {"view_regions": list(view_regions)} if view_regions else {}
         config = build_config_from_mode_starting_values(
-            {**browser_values, **service_paths, "device": self._device}, base_folder=project_folder)
+            {**browser_values, **picked, **service_paths, "device": self._device}, base_folder=project_folder)
         return config, service_paths
 
-    def _validated_criterion_settings(self, project_folder: Path, name: str, values: dict, criterion_id: str) -> dict:
+    def _validated_criterion_settings(self, project_folder: Path, name: str, values: dict, criterion_id: str,
+                                      view_regions: list[dict] = ()) -> dict:
         """The settings of a criterion that *values* make on top of the starting values of their mode, as they are stored.
 
-        Validated together with the shared settings stored now and the service's paths; shared settings in *values* are ignored.
-        ConfigError when they are not valid.
+        Validated together with the shared settings stored now, the service's paths and the *view_regions* of its picks; shared
+        settings in *values* are ignored. ConfigError when they are not valid.
         """
         _shared_in_values, criterion_values = split_settings(values)
         config, _service_paths = self._config_from_browser_values(
-            project_folder, {**self._stored_shared_settings(project_folder, name), **criterion_values}, criterion_id)
+            project_folder, {**self._stored_shared_settings(project_folder, name), **criterion_values}, criterion_id, view_regions)
         return split_settings(self._without_service_owned(config.model_dump(mode="json", exclude_unset=True)))[1]
 
     def _stored_shared_settings(self, project_folder: Path, name: str) -> dict:
@@ -1064,10 +1092,12 @@ class ProjectStore:
             return {**settings, "plot_area": sites_plot_area(project_json), "development_sites": development_sites(project_json)}
         return settings
 
-    def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:
+    def _chain_config_document(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> dict:
         shared = self._with_sites_plot_area(project_json, shared)
-        document = chain_config_document({**shared, "device": self._device}, project_json.criteria, project_folder)
-        return chain_config_text(document)
+        return chain_config_document({**shared, "device": self._device}, project_json.criteria, project_folder, project_json.view_features)
+
+    def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:
+        return chain_config_text(self._chain_config_document(project_folder, project_json, shared))
 
     def _rewrite_chain(self, name: str, project_folder: Path, project_json: ProjectJson) -> None:
         """_write_chain with the shared settings config.yaml holds now."""
@@ -1077,11 +1107,15 @@ class ProjectStore:
         """Generate config.yaml from the criteria of *project_json* and the *shared* settings, check the engine's chain loader accepts
         it, and write config.yaml and project.json. ConfigError, with nothing written, when it does not.
 
-        A chain with no criterion on is written without that check (the loader wants at least one); a run refuses it.
+        A Views criterion without a region (no picked feature has a square) is left out of the check, as the loader refuses it and a
+        run refuses it with its own message (config_from_settings); a chain with no other criterion on is written without the check
+        (the loader wants at least one), and a run refuses it.
         """
-        config_text = self._chain_config_text(project_folder, project_json, shared)
-        if active_criteria(project_json.criteria):
-            self._check_chain_loads(project_folder, config_text)
+        document = self._chain_config_document(project_folder, project_json, shared)
+        config_text = chain_config_text(document)
+        checked = [criterion for criterion in document["criteria"] if not view_features.lacks_view_regions(criterion)]
+        if checked:
+            self._check_chain_loads(project_folder, chain_config_text({**document, "criteria": checked}))
         config_path = project_folder / CONFIG_FILE_NAME
         earlier_config = config_path.read_bytes() if config_path.is_file() else None
         self._write_bytes_atomically(config_path, config_text.encode("utf-8"))

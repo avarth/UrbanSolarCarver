@@ -15,8 +15,8 @@ from ..mode_registry import canonical_mode_name
 from ..pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, UserConfig
 from ..stage_settings import stage_folder
 from .api_models import (
-    CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, RunSummary,
-    SkippedSurfaces, SkyDome,
+    CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, ProjectJson,
+    RunSummary, SkippedSurfaces, SkyDome,
     SunMarker, SunPath, SunPathDay, ViewCellsSummary, ViewKeptSummary,
 )
 from .project_names import ProjectError
@@ -24,6 +24,7 @@ from .projects import RUN_FOLDER, ProjectStore
 from .criteria import active_criteria, criterion_run_folder
 from .score_points import NO_SCORES_MESSAGE, chosen_criterion_id, read_stage_manifest, resolve_stored_path
 from .stage_records import envelope_voxel_size
+from .view_features import region_names_now
 
 DIAGNOSTIC_PATH = Path("diagnostics") / "diagnostic.json"
 PLATES_FILE_NAME = "plates.json"
@@ -44,9 +45,13 @@ def build_run_summary(store: ProjectStore, name: str) -> RunSummary:
     output has its numbers None); ``carving`` is the last one's. ``chain`` sums up the volumes of the criteria and is None until
     every criterion that is on has them. The envelope's volume needs the voxel size of the grid exporting meshed
     (stage_records.envelope_voxel_size); without it the envelope part has no volume, since the exporting diagnostic counts voxels only.
+    The regions of a Views criterion's results are named by the current names of the view features its run wrote (the names of the
+    run when its record has none, or a feature is gone), so a rename shows at once and reruns nothing.
     """
     run_folder = store.open(name) / RUN_FOLDER
-    results = [_criterion_results(run_folder, criterion) for criterion in active_criteria(store.criteria(name))]
+    project_json = store.read_project_json(name)
+    results = [_with_region_names_now(_criterion_results(run_folder, criterion), project_json)
+               for criterion in active_criteria(project_json.criteria)]
     criteria = [summary for summary, _voxel_size in results]
     return RunSummary(carving=criteria[-1].carving if criteria else None,
                       envelope=_envelope_summary(run_folder, envelope_voxel_size(store, name)),
@@ -75,6 +80,24 @@ def _criterion_results(run_folder: Path, criterion: CriterionEntry) -> tuple[Cri
         id=criterion.id, name=criterion.name, colour=criterion.colour, mode=canonical_mode_name(criterion.settings.get("mode")),
         carving=carving, voxels_at_start=voxels_at_start, volume_kept_m3=volume_kept, volume_removed_m3=volume_removed,
         view_cells=_view_cells_summary(_read_json(criterion_run_folder(run_folder, criterion.id, "preprocessing") / DIAGNOSTIC_PATH))), voxel_size
+
+
+def _with_region_names_now(result: tuple[CriterionCarvingSummary, float | None],
+                           project_json: ProjectJson) -> tuple[CriterionCarvingSummary, float | None]:
+    """*result* with the regions of its view blocks named as region_names_now gives them, from the criterion's preprocessing record."""
+    summary, voxel_size = result
+    record = project_json.criterion_records.get(summary.id, {}).get("preprocessing")
+    feature_ids = record.view_feature_ids if record is not None else None
+    if feature_ids is None:
+        return result
+    view = summary.carving.view if summary.carving is not None else None
+    if view is not None:
+        names = region_names_now([region.name for region in view.regions], feature_ids, project_json.view_features)
+        for region, region_name in zip(view.regions, names):
+            region.name = region_name
+    if summary.view_cells is not None:
+        summary.view_cells.regions = region_names_now(summary.view_cells.regions, feature_ids, project_json.view_features)
+    return summary, voxel_size
 
 
 def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) -> ChainSummary | None:

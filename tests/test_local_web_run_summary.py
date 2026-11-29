@@ -9,8 +9,11 @@ import pytest
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import (
-    thresholding_diagnostic, write_diagnostic, write_fake_finished_run, write_fake_finished_run_with_envelope, write_fake_run,
+    thresholding_diagnostic, write_diagnostic, write_fake_chain_run, write_fake_finished_run, write_fake_finished_run_with_envelope,
+    write_fake_run,
 )
+from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
 from urbansolarcarver.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.run_summary import (
@@ -118,6 +121,23 @@ def write_view_diagnostics(run, with_cells=True):
         write_diagnostic(run / "criteria" / "1" / "preprocessing", {
             "view": {"regions": ["Park", "Sea"], "cells": 1200, "cell_deg": 2.0, "cell_deg_wanted": 1.0,
                      "levels": [None, 12.5], "protect_hidden_views": True, "points_top_m": 24.0, "points_lowest_z": 43.2}})
+
+
+def test_the_regions_of_a_view_result_are_named_by_the_current_names_of_the_features_the_run_wrote(project_with_inputs):
+    """The run wrote the features 1 and 2 as Park and Sea; after a rename of 1 the summary says its new name, and after 2 is
+    deleted it keeps the run's own name."""
+    store, name = project_with_inputs
+    park = ViewFeatureJson(id=1, name="Park", colour="#81b29a", squares=[(20, 16)])
+    sea = ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])
+    save_view_features(store, name, ViewFeaturesBody(features=[park, sea]))
+    store.update_criterion(name, "1", values={"mode": "view"})
+    pick_view_features(store, name, "1", [1, 2])
+    write_fake_chain_run(store, name, ["1"])
+    write_view_diagnostics(store.open(name) / "run")
+    save_view_features(store, name, ViewFeaturesBody(features=[park.model_copy(update={"name": "Garden"})]))
+    [criterion] = build_run_summary(store, name).criteria
+    assert [region.name for region in criterion.carving.view.regions] == ["Garden", "Sea"]
+    assert criterion.view_cells.regions == ["Garden", "Sea"]
 
 
 def test_the_summary_of_a_view_criterion_carries_the_view_kept(project_with_inputs):

@@ -37,6 +37,7 @@ from urbansolarcarver.local_web_service.api_models import StageRecord
 from urbansolarcarver.local_web_service.example_catalog import read_examples
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import RunWorker
+from urbansolarcarver.local_web_service.view_features import written_view_feature_ids
 from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdSpec, ThresholdingManifest, schema_to_json
 from urbansolarcarver.run_context import report_issue, report_progress, run_context, stage_context
@@ -239,7 +240,8 @@ def write_fake_chain_run(store: ProjectStore, name: str, criterion_ids: list[str
             project_json.criterion_records[criterion_id] = {stage: StageRecord(
                 config=settings[criterion_id], inputs_revision=project_json.inputs_revision,
                 manifest_run_id=run_id_in(run_folder / "criteria" / criterion_id / stage),
-                test_surfaces_fingerprint=test_surfaces.fingerprint(project_folder, criterion_id))
+                test_surfaces_fingerprint=test_surfaces.fingerprint(project_folder, criterion_id),
+                view_feature_ids=written_view_feature_ids(project_json, criterion_id) if stage == "preprocessing" else None)
                 for stage in ("preprocessing", "thresholding")}
         for stage in ("exporting", "massing"):
             project_json.stage_records[stage] = StageRecord(

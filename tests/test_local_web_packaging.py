@@ -127,6 +127,9 @@ STEP_STAGES = {"settings": {*PreprocessingSettings.model_fields, *RunOptions.mod
 # rules_per_site and site_rules are drawn by the Develop panel itself (develop/SiteRules.tsx), not by the settings form
 NOT_IN_THE_FORM = {*SERVICE_OWNED_SETTINGS, "mode", "diagnostic_plots", "grid_step", "margin_frac", "ray_length", "bliss_k", "diagnostics", "min_face_count",
                    "rules_per_site", "site_rules", "transfer_shortfall"}
+# view_regions is the service's since the view features (view_features.py), but the typed region list still presents it until the
+# app's list of features replaces it (the plan's Task 5, which removes this line)
+NOT_IN_THE_FORM -= {"view_regions"}
 
 
 def presented_settings() -> dict:

@@ -34,7 +34,7 @@ from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
-from . import context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences
+from . import context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
 from .api_models import (
     CarvingUpdatesRequest, DrawnSurfaceRequest, FacingIntoMassReply, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
     TerrainHeightsRequest,
@@ -48,6 +48,7 @@ from .api_models import (
     UpdateCriterionRequest, AddStudyRequest, ReorderStudiesRequest, StudiesReply, StudyEntry, StudyWithState, UpdateStudyRequest,
     NewLibraryEntryRequest, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingRequest, TypicalBuildingWeightsReply,
     TypicalBuildingProgressReply, UpdateLibraryEntryRequest, MaxVolumeSourceRequest, SitesReply, SitesRequest, HeightsJson,
+    ViewFeaturePicksRequest, ViewFeaturesBody, ViewFeaturesReply,
 )
 from .criteria import active_criteria, find_criterion
 from .example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
@@ -616,6 +617,19 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         with writable_project(name) as store:
             return context_blocks.save_context_blocks(store, name, request.blocks)
 
+    @router.get("/projects/{name}/view-features", responses=_ERROR_RESPONSES)
+    def view_features_list(name: str) -> ViewFeaturesReply:
+        """The project's view features, the eye height of the window that paints them, and the id a new feature takes."""
+        return view_features.features_reply(folder_in_use.store.read_project_json(name))
+
+    @router.put("/projects/{name}/view-features", responses=_ERROR_RESPONSES)
+    def save_view_features(name: str, request: ViewFeaturesBody) -> ViewFeaturesReply:
+        """Store the whole list of view features and the eye height; the Views criteria that pick a changed feature go out of date
+        (a rename or a colour change dates none), and a deleted feature leaves the picks. 422 names every problem, and nothing is
+        stored."""
+        with writable_project(name) as store:
+            return view_features.save_view_features(store, name, request)
+
     @router.get("/projects/{name}/context-blocks/mesh", responses=_ERROR_RESPONSES)
     def context_blocks_mesh(name: str) -> FileResponse:
         """The drawn blocks alone as one mesh, for the 3D view; 404 without blocks."""
@@ -950,6 +964,12 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         """Take a test surface file out of a criterion; the stored file is deleted when no criterion uses it any more."""
         with writable_project(name) as store:
             return store.remove_criterion_test_surface(name, criterion_id, file_name)
+
+    @router.put("/projects/{name}/criteria/{criterion_id}/view-features", responses=_CRITERION_RESPONSES)
+    def pick_view_features(name: str, criterion_id: str, request: ViewFeaturePicksRequest) -> CriterionEntry:
+        """The view features a Views criterion keeps in view, in order; 422 for a criterion of another mode or an id without a feature."""
+        with writable_project(name) as store:
+            return view_features.pick_view_features(store, name, criterion_id, request.ids)
 
     @router.post("/projects/{name}/runs", responses={409: _ERROR_RESPONSES[409], 422: {"model": MissingInputsReply}})
     def start_run(name: str, request: StartRunRequest) -> StartRunReply:

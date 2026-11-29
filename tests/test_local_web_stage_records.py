@@ -15,7 +15,9 @@ from local_web_test_support import (
 )
 from urbansolarcarver.stage_settings import PIPELINE_STAGES
 from urbansolarcarver.local_web_service import test_surfaces
+from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
 from urbansolarcarver.local_web_service.projects import ProjectStore
+from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
 from urbansolarcarver.local_web_service.stage_records import (
     choose_stages, criterion_status, envelope_voxel_size, forget_stages, missing_inputs, record_stages, run_settings, stage_status,
 )
@@ -530,18 +532,44 @@ def test_removing_the_context_drops_the_path_and_marks_the_run_out_of_date(proje
     assert stage_status(store, name)["preprocessing"] == "current"
 
 
-def test_a_region_colour_alone_leaves_the_stages_current(chain_of_three):
-    """After a recorded run with a view criterion, the same settings with only a region's colour changed: nothing is out of date.
-    With the region's outline changed, the view criterion's preprocessing is out of date."""
-    store, name = chain_of_three
-    entry = store.add_criterion(name, "view")
-    store.add_criterion_test_surface(name, entry.id, "surface_view.ply", box_bytes([9, 0, 0], extents=(6, 6, 0.1)))
-    write_fake_chain_run(store, name, ["1", "2", "3", entry.id])
-    assert criterion_status(store, name)[entry.id] == CURRENT
-    region = store.read_settings(name, entry.id)["view_regions"][0]
-    store.update_criterion(name, entry.id, values={"view_regions": [{**region, "colour": "#1D9E75"}]})
-    assert criterion_status(store, name)[entry.id] == CURRENT
+def _features(sea_squares, sea_name="Sea", sea_colour="#3366aa"):
+    return ViewFeaturesBody(features=[
+        ViewFeatureJson(id=1, name="Hills", colour="#81b29a", squares=[(20, 16), (21, 16)]),
+        ViewFeatureJson(id=2, name=sea_name, colour=sea_colour, squares=sea_squares, starts_at_m=400.0)])
+
+
+def test_a_features_squares_date_only_the_criteria_that_pick_it_and_a_rename_or_colour_dates_none(project_with_inputs):
+    """Two Views criteria after a recorded run, the second picking the sea: one more square of the sea dates the second's
+    analysis and leaves the first current; a rename and a colour change of the sea date nothing. The run records the picks."""
+    store, name = project_with_inputs
+    sea = [(100, 12), (101, 12)]
+    save_view_features(store, name, _features(sea))
+    for number, picks in ((2, [1]), (3, [2])):
+        entry = store.add_criterion(name, "view")
+        store.add_criterion_test_surface(name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
+        pick_view_features(store, name, entry.id, picks)
+    write_fake_chain_run(store, name, ["1", "2", "3"])
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}
+    records = store.read_project_json(name).criterion_records
+    assert (records["2"]["preprocessing"].view_feature_ids, records["3"]["preprocessing"].view_feature_ids) == ([1], [2])
+    assert records["1"]["preprocessing"].view_feature_ids is None and records["3"]["thresholding"].view_feature_ids is None
+    save_view_features(store, name, _features(sea, sea_name="Bay", sea_colour="#1D9E75"))
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}
     assert stage_status(store, name) == ALL_CURRENT
-    moved = {**region, "outline": [[100.0, 0.0], [225.0, 0.0], [225.0, 10.0], [100.0, 10.0]]}
-    store.update_criterion(name, entry.id, values={"view_regions": [moved]})
-    assert criterion_status(store, name)[entry.id] == ANALYSIS_OUT_OF_DATE
+    save_view_features(store, name, _features([*sea, (102, 12)]))
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": ANALYSIS_OUT_OF_DATE}
+
+
+def test_a_run_records_the_features_it_wrote_with_the_preprocessing_of_a_views_criterion(project_with_inputs):
+    store, name = project_with_inputs
+    save_view_features(store, name, _features([(100, 12)]))
+    store.update_criterion(name, "1", values={"mode": "view"})
+    pick_view_features(store, name, "1", [2, 1])
+    settings = run_settings(store, name)
+    assert settings.view_feature_ids == {"1": [2, 1]}
+    choice = choose_stages(store, name, ["thresholding"])
+    for stage in choice.stages:
+        write_fake_stage_output(store.open(name) / "run", stage)
+    record_stages(store, name, choice, settings)
+    records = store.read_project_json(name).criterion_records["1"]
+    assert records["preprocessing"].view_feature_ids == [2, 1] and records["thresholding"].view_feature_ids is None

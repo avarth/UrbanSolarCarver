@@ -560,6 +560,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/view-features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * View Features List
+         * @description The project's view features, the eye height of the window that paints them, and the id a new feature takes.
+         */
+        get: operations["view_features_list"];
+        /**
+         * Save View Features
+         * @description Store the whole list of view features and the eye height; the Views criteria that pick a changed feature go out of date
+         *     (a rename or a colour change dates none), and a deleted feature leaves the picks. 422 names every problem, and nothing is
+         *     stored.
+         */
+        put: operations["save_view_features"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/context-blocks/mesh": {
         parameters: {
             query?: never;
@@ -1342,6 +1368,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/criteria/{criterion_id}/view-features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pick View Features
+         * @description The view features a Views criterion keeps in view, in order; 422 for a criterion of another mode or an id without a feature.
+         */
+        put: operations["pick_view_features"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/runs": {
         parameters: {
             query?: never;
@@ -1910,6 +1956,8 @@ export interface components {
              * @default false
              */
             energy_weighted: boolean;
+            /** View Feature Ids */
+            view_feature_ids?: number[];
         };
         /**
          * CriterionOrderRequest
@@ -3061,6 +3109,58 @@ export interface components {
             view_kept: number;
             /** Volume Kept */
             volume_kept: number;
+        };
+        /**
+         * ViewFeatureJson
+         * @description A view feature of the project: a name, a colour and a set of 2 degree squares of bearing and altitude (column 0 to 179 from
+         *     true north, row 0 to 37 from -30 degrees), with the ground fields a view region has.
+         */
+        ViewFeatureJson: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Colour */
+            colour: string;
+            /** Squares */
+            squares?: [
+                number,
+                number
+            ][];
+            /** Starts At M */
+            starts_at_m?: number | null;
+            /** Level M */
+            level_m?: number | null;
+        };
+        /**
+         * ViewFeaturePicksRequest
+         * @description The view features a Views criterion keeps in view: their ids, in order.
+         */
+        ViewFeaturePicksRequest: {
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * ViewFeaturesBody
+         * @description The whole list of a project's view features as it is to be stored, and the eye height of the window that paints them.
+         */
+        ViewFeaturesBody: {
+            /** Features */
+            features: components["schemas"]["ViewFeatureJson"][];
+            /** Eye Height M */
+            eye_height_m?: number | null;
+        };
+        /**
+         * ViewFeaturesReply
+         * @description The project's view features, the eye height, and the id the next new feature takes (one above the highest ever stored).
+         */
+        ViewFeaturesReply: {
+            /** Features */
+            features: components["schemas"]["ViewFeatureJson"][];
+            /** Eye Height M */
+            eye_height_m: number | null;
+            /** Next Id */
+            next_id: number;
         };
         /** ViewHeightBandKept */
         ViewHeightBandKept: {
@@ -4411,6 +4511,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextBlocksReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    view_features_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewFeaturesReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    save_view_features: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewFeaturesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewFeaturesReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -6356,6 +6540,60 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriterionEntry"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    pick_view_features: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                criterion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewFeaturePicksRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

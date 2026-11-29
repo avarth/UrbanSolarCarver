@@ -1,9 +1,13 @@
-"""The pure functions of the service's view features: squares, rectangles, outlines and the engine's regions."""
+"""The service's view features: squares, rectangles, outlines and the engine's regions; the project's features, the criteria's
+picks and the config.yaml written from them."""
+import json
 import math
 
 import numpy as np
 import pytest
+import yaml
 
+from urbansolarcarver.chain_config import load_chain
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
 from urbansolarcarver.local_web_service.view_features import (
     outline_of_rectangle, rectangles_of_squares, refused_features, region_of_feature, regions_of_picks, squares_inside)
@@ -170,3 +174,109 @@ def test_the_outline_of_the_whole_horizon_has_a_corner_every_90_degrees():
     outline = outline_of_rectangle(0, 360, 0, 2)
     assert outline == [[0.0, 0.0], [90.0, 0.0], [180.0, 0.0], [270.0, 0.0], [360.0, 0.0],
                        [360.0, 2.0], [270.0, 2.0], [180.0, 2.0], [90.0, 2.0], [0.0, 2.0]]
+
+
+# ---- The project's features, the criteria's picks and config.yaml (the service) ----
+
+def feature_body(id, name, squares, colour="#3366aa", **ground):
+    return {"id": id, "name": name, "colour": colour, "squares": [list(square) for square in squares], **ground}
+
+
+SEA = feature_body(1, "Sea", [(100, 12), (101, 12), (100, 13)], starts_at_m=400.0, level_m=0.0)
+HILLS = feature_body(2, "Hills", [(20, 16), (21, 16)], colour="#81b29a")
+
+
+def put_features(client, features, eye_height_m=None):
+    return client.put("/api/projects/p/view-features", json={"features": features, "eye_height_m": eye_height_m})
+
+
+def add_view_criterion(client):
+    reply = client.post("/api/projects/p/criteria", json={"mode": "view"})
+    assert reply.status_code == 200, reply.text
+    return reply.json()["id"]
+
+
+def criterion_in_config(projects_folder, criterion_id):
+    stored = yaml.safe_load((projects_folder / "p" / "config.yaml").read_text(encoding="utf-8"))
+    return next(entry for entry in stored["criteria"] if entry["id"] == criterion_id)
+
+
+def test_the_features_are_stored_with_the_next_number_and_a_refused_list_changes_nothing(client_with_inputs):
+    client = client_with_inputs
+    assert client.get("/api/projects/p/view-features").json() == {"features": [], "eye_height_m": None, "next_id": 1}
+    saved = put_features(client, [SEA, HILLS], eye_height_m=12.0)
+    assert saved.status_code == 200, saved.text
+    listed = client.get("/api/projects/p/view-features").json()
+    assert listed == saved.json()
+    assert [entry["name"] for entry in listed["features"]] == ["Sea", "Hills"]
+    assert listed["features"][0]["squares"] == SEA["squares"] and listed["features"][0]["starts_at_m"] == 400.0
+    assert (listed["eye_height_m"], listed["next_id"]) == (12.0, 3)
+    refused = put_features(client, [SEA, feature_body(3, "Bay", [(100, 12)])])
+    assert refused.status_code == 422
+    assert "Sea" in refused.json()["detail"] and "Bay" in refused.json()["detail"]
+    assert client.get("/api/projects/p/view-features").json() == listed
+
+
+def test_a_deleted_features_number_is_not_given_again(client_with_inputs):
+    client = client_with_inputs
+    put_features(client, [SEA, HILLS])
+    assert put_features(client, [SEA]).json()["next_id"] == 3
+
+
+def test_a_views_criterion_writes_the_regions_of_its_picks_in_their_order(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    criterion_id = add_view_criterion(client)
+    empty = feature_body(3, "Empty", [])
+    assert put_features(client, [SEA, HILLS, empty]).status_code == 200
+    picked = client.put(f"/api/projects/p/criteria/{criterion_id}/view-features", json={"ids": [2, 1, 3]})
+    assert picked.status_code == 200, picked.text
+    assert picked.json()["view_feature_ids"] == [2, 1, 3]
+    regions = criterion_in_config(projects_folder, criterion_id)["view_regions"]
+    assert [region["name"] for region in regions] == ["Hills", "Sea"]      # the feature without squares is left out
+    assert all("outlines" in region and "outline" not in region for region in regions)
+    assert (regions[1]["starts_at_m"], regions[1]["level_m"], regions[1]["colour"]) == (400.0, 0.0, "#3366aa")
+    load_chain(str(projects_folder / "p" / "config.yaml"))     # the engine reads the result
+    # a view_regions the browser sends is not stored: the regions stay those of the picks
+    typed = [{"name": "Typed", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]
+    patched = client.patch(f"/api/projects/p/criteria/{criterion_id}", json={"values": {"mode": "view", "view_regions": typed}})
+    assert patched.status_code == 200, patched.text
+    assert "view_regions" not in patched.json()["settings"]
+    stored = json.loads((projects_folder / "p" / "project.json").read_text(encoding="utf-8"))
+    assert "view_regions" not in next(entry for entry in stored["criteria"] if entry["id"] == criterion_id)["settings"]
+    assert [region["name"] for region in criterion_in_config(projects_folder, criterion_id)["view_regions"]] == ["Hills", "Sea"]
+
+
+def test_picks_are_refused_for_another_mode_and_for_a_number_without_a_feature(client_with_inputs):
+    client = client_with_inputs
+    criterion_id = add_view_criterion(client)
+    put_features(client, [SEA])
+    assert client.put("/api/projects/p/criteria/1/view-features", json={"ids": [1]}).status_code == 422     # daylight
+    assert client.put(f"/api/projects/p/criteria/{criterion_id}/view-features", json={"ids": [7]}).status_code == 422
+    assert client.put(f"/api/projects/p/criteria/{criterion_id}/view-features", json={"ids": [1, 1]}).status_code == 422
+    assert client.put("/api/projects/p/criteria/9/view-features", json={"ids": [1]}).status_code == 404
+
+
+def test_deleting_a_picked_feature_removes_the_pick_and_a_criterion_left_without_regions_is_refused(client_with_inputs):
+    client = client_with_inputs
+    criterion_id = add_view_criterion(client)
+    put_features(client, [SEA, HILLS])
+    client.put(f"/api/projects/p/criteria/{criterion_id}/view-features", json={"ids": [1, 2]})
+    assert put_features(client, [HILLS]).status_code == 200
+    criteria = client.get("/api/projects/p").json()["criteria"]
+    assert next(entry for entry in criteria if entry["id"] == criterion_id)["view_feature_ids"] == [2]
+    assert put_features(client, []).status_code == 200
+    refused = client.post("/api/projects/p/runs", json={"produce": ["exporting"]})
+    assert refused.status_code == 422
+    body = refused.json()
+    assert body["criterion"] == criterion_id
+    assert [error["field"] for error in body["field_errors"]] == ["view_features"]
+    assert "A Views criterion needs at least one feature with painted squares" in body["field_errors"][0]["message"]
+
+
+def test_a_first_criterion_of_views_without_regions_still_gives_the_grid_plan_and_the_sun_path(client_with_inputs):
+    """Only a run refuses a Views criterion without a region: the settings shared with it (the grid, north) are still read."""
+    client = client_with_inputs
+    assert client.patch("/api/projects/p/criteria/1", json={"values": {"mode": "view"}}).status_code == 200
+    assert client.get("/api/projects/p").json()["grid_plan"] is not None
+    assert client.get("/api/projects/p/sun-path").status_code == 200
+    assert client.post("/api/projects/p/runs", json={"produce": ["exporting"]}).status_code == 422

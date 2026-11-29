@@ -31,28 +31,25 @@ def _ids_in_config(store, name):
     return [criterion["id"] for criterion in _stored(store, name)["criteria"]]
 
 
-def test_a_view_criterion_is_added_with_one_starting_region(tmp_path):
+def test_a_view_criterion_is_added_without_regions_and_the_rest_of_the_chain_is_still_checked(tmp_path):
+    """A new Views criterion picks no feature: it stores no view_regions and config.yaml gives it none (a run refuses it). The
+    chain check leaves it out and still checks the other criteria."""
     store = ProjectStore(tmp_path / "projects")
     store.create("p", "daylight")
     entry = store.add_criterion("p", "view")
-    assert [r["name"] for r in entry.settings["view_regions"]] == ["Region 1"]
-    load_chain(str(_config_path(store, "p")))     # the engine reads the result
+    assert "view_regions" not in entry.settings and entry.view_feature_ids == []
+    assert "view_regions" not in store.read_settings("p", entry.id)
+    assert "view_regions" not in next(c for c in _stored(store, "p")["criteria"] if c["id"] == entry.id)
+    with pytest.raises(CriterionConfigError):
+        store.update_criterion("p", "1", values={"edge_taper": -1.0})
 
 
-def test_a_region_sent_in_any_key_order_comes_back_in_the_order_of_its_model(tmp_path):
-    # The app compares the stored settings with what it holds, so the shape it gets back is the shape its tests must use:
-    # name, outline, starts_at_m, level_m, colour, with the unset keys left out.
-    store = ProjectStore(tmp_path / "projects")
-    store.create("p", "daylight")
-    entry = store.add_criterion("p", "view")
-    outline = [[190.0, -6.0], [260.0, -6.0], [260.0, 0.0], [190.0, 0.0]]
-    sent = [{"colour": "#3d85c6", "level_m": 12.5, "starts_at_m": 400.0, "outline": outline, "name": "Sea"},
-            {"colour": "#81b29a", "outline": outline, "name": "Bay"}]
-    updated = store.update_criterion("p", entry.id, values={"mode": "view", "view_regions": sent})
-    expected = [["name", "outline", "starts_at_m", "level_m", "colour"], ["name", "outline", "colour"]]
-    assert [list(region) for region in updated.settings["view_regions"]] == expected
-    assert [list(region) for region in store.read_settings("p", entry.id)["view_regions"]] == expected
-    assert updated.settings["view_regions"][0]["starts_at_m"] == 400.0
+def test_a_chain_without_views_criteria_is_written_as_before_whatever_the_features(tmp_path):
+    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
+    criteria = [CriterionEntry(id="1", name="a", colour="#7F77DD", settings={"mode": "daylight"}, view_feature_ids=[1])]
+    features = [ViewFeatureJson(id=1, name="Sea", colour="#3366aa", squares=[(5, 15)])]
+    assert chain_config_document({}, criteria, tmp_path, features) == chain_config_document({}, criteria, tmp_path)
+    assert "view_regions" not in chain_config_document({}, criteria, tmp_path, features)["criteria"][0]
 
 
 def test_a_new_project_has_one_criterion_and_a_chain_config(tmp_path):
@@ -456,10 +453,10 @@ def test_a_shared_setting_that_breaks_a_criterion_is_refused(tmp_path, monkeypat
     # (monkeypatched, since no real shared value breaks only one criterion)
     original = ProjectStore._config_from_browser_values
 
-    def fails_for_the_second(self, project_folder, values, criterion_id):
+    def fails_for_the_second(self, project_folder, values, criterion_id, view_regions=()):
         if criterion_id == "2":
             raise ConfigError("criterion 2 does not accept this")
-        return original(self, project_folder, values, criterion_id)
+        return original(self, project_folder, values, criterion_id, view_regions)
     monkeypatch.setattr(ProjectStore, "_config_from_browser_values", fails_for_the_second)
     with pytest.raises(CriterionConfigError, match="criterion 2") as refused_for_the_second:
         store.write_shared_settings("p", {"voxel_size": 2.0})

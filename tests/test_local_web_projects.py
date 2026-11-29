@@ -1285,3 +1285,48 @@ def test_a_mesh_project_keeps_its_typed_plot_area(tmp_path):
 def test_a_run_without_produce_does_not_build_the_massing():
     from urbansolarcarver.local_web_service.api_models import StartRunRequest
     assert StartRunRequest().produce == ["exporting"]
+
+
+# ---- Projects made on the branch of the Views mode: typed regions become view features ----
+
+def _write_typed_regions(store, name, regions_by_criterion):
+    """project.json as a version of the branch left it: Views criteria whose stored settings hold typed view_regions."""
+    project_json = store.read_project_json(name)
+    project_json.criteria = [projects.CriterionEntry(id=str(number), name=f"Views {number}", colour="#7F77DD",
+                                                     settings={"mode": "view", "view_regions": regions})
+                             for number, regions in enumerate(regions_by_criterion, start=1)]
+    project_json.next_criterion_id = len(regions_by_criterion) + 1
+    (store.open(name) / "project.json").write_text(project_json.model_dump_json(indent=1), encoding="utf-8")
+
+
+TYPED_RECTANGLE = [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]
+
+
+def test_typed_regions_of_a_views_criterion_become_features_it_picks(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("p", "daylight")
+    _write_typed_regions(store, "p", [[{"name": "Region 1", "outline": TYPED_RECTANGLE}]])
+    project_json = store.read_project_json("p")
+    [feature] = project_json.view_features
+    assert (feature.id, feature.name, len(feature.squares)) == (1, "Region 1", 45 * 5)
+    [criterion] = project_json.criteria
+    assert criterion.view_feature_ids == [1] and "view_regions" not in criterion.settings
+    assert project_json.next_view_feature_id == 2
+    # written: the file holds the features, a second read changes nothing, and config.yaml gives the region from the squares
+    assert store.read_project_json("p") == project_json
+    stored = yaml.safe_load((store.open("p") / "config.yaml").read_text(encoding="utf-8"))
+    assert [region["name"] for region in stored["criteria"][0]["view_regions"]] == ["Region 1"]
+
+
+def test_typed_regions_keep_colour_and_ground_and_a_taken_name_gets_a_number(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("p", "daylight")
+    sea = {"name": "Sea", "outline": [[190.0, -6.0], [260.0, -6.0], [260.0, 0.0], [190.0, 0.0]], "starts_at_m": 400.0,
+           "level_m": 12.5, "colour": "#3d85c6"}
+    hills = {"name": "Sea", "outlines": [[[10.0, 4.0], [20.0, 4.0], [20.0, 8.0], [10.0, 8.0]]]}
+    _write_typed_regions(store, "p", [[sea], [hills, sea]])
+    project_json = store.read_project_json("p")
+    assert [(f.id, f.name, f.colour, f.starts_at_m, f.level_m) for f in project_json.view_features] == [
+        (1, "Sea", "#3d85c6", 400.0, 12.5), (2, "Sea 2", "#e07a5f", None, None)]
+    # the same region in two criteria is one feature that both pick
+    assert [criterion.view_feature_ids for criterion in project_json.criteria] == [[1], [2, 1]]

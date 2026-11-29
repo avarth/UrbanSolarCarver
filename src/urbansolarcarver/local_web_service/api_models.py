@@ -5,9 +5,12 @@ with the browser app. This module holds no behaviour.
 """
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
+
+COLOUR_PATTERN = re.compile(r"#[0-9A-Fa-f]{6}")     # how a colour is written in project.json: "#RRGGBB"
 
 
 class StageRecord(BaseModel):
@@ -17,6 +20,9 @@ class StageRecord(BaseModel):
     manifest_run_id: str        # run_id of the manifest the stage wrote
     test_surfaces_fingerprint: str | None = None     # of the criterion's joined test surface file at the time of the run
     weights_key: str | None = None      # preprocessing of an energy-weighted criterion: the typical building's key at the start of the run
+    # preprocessing of a Views criterion: the ids of the features written into the run as its view_regions, in order (None before
+    # there were features, and for the other stages and modes); the run summary names the regions by these features' names now
+    view_feature_ids: list[int] | None = None
 
 
 class CarvingChainStep(BaseModel):
@@ -48,6 +54,9 @@ class CriterionEntry(BaseModel):
     # Solar heating only (other modes ignore it): the hours count by the typical building's weights, not by the cold hours rule.
     # config.yaml then names the weights file and leaves out the balance temperature, which settings keep (criteria.engine_settings).
     energy_weighted: bool = False
+    # Views only (other modes keep the picks and ignore them): the ids of the project's view features the criterion keeps in view, in
+    # order; config.yaml gives it their regions as view_regions (criteria.engine_settings), which its settings never hold.
+    view_feature_ids: list[int] = Field(default_factory=list)
 
 
 class TypicalBuildingEntry(BaseModel):
@@ -184,6 +193,24 @@ class ViewFeatureJson(BaseModel):
     level_m: float | None = None
 
 
+class ViewFeaturesBody(BaseModel):
+    """The whole list of a project's view features as it is to be stored, and the eye height of the window that paints them."""
+    features: list[ViewFeatureJson]
+    eye_height_m: float | None = Field(None, ge=0, allow_inf_nan=False)   # above the base of the maximum volume; None: half its height
+
+
+class ViewFeaturesReply(BaseModel):
+    """The project's view features, the eye height, and the id the next new feature takes (one above the highest ever stored)."""
+    features: list[ViewFeatureJson]
+    eye_height_m: float | None
+    next_id: int
+
+
+class ViewFeaturePicksRequest(BaseModel):
+    """The view features a Views criterion keeps in view: their ids, in order."""
+    ids: list[int]
+
+
 class GroundOutline(BaseModel):
     """A test surface drawn on flat ground (design/test-surfaces-on-ground.md): a closed outline at one elevation, in the input
     files' coordinates, and its holes; the surface faces up."""
@@ -247,6 +274,11 @@ class ProjectJson(BaseModel):
     # Drawn context blocks (context_blocks.py), joined into the context with the context files, which they never change
     context_blocks: list[ContextBlockJson] = Field(default_factory=list)
     heights: HeightsJson = Field(default_factory=HeightsJson)
+    # The view features (view_features.py) the Views criteria pick, the id the next one takes (never given again), and the eye height
+    # of the window that paints them (None: half the maximum volume's height; it changes no analysis)
+    view_features: list[ViewFeatureJson] = Field(default_factory=list)
+    next_view_feature_id: int = 1
+    view_eye_height_m: float | None = None
 
 
 StageState = Literal["current", "out_of_date", "missing"]
