@@ -41,7 +41,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   square by how much of its direction the test points still see. The carving step offers Whole view and Share of the view. Under Whole view every test point counts unless a height is set under More
   carving settings (Count test points from); a height above 0 is said in the main view with the points it counts, and the
   3D view draws the test surfaces below it grey. The results show the view kept in all,
-  per region and by height, the chart How the view and the volume change, and the share before carving. See
+  per feature and by height, the chart How the view and the volume change, and the share before carving. See
   [Modes](docs/modes.md#view) and [the app's guide](docs/ui.md#a-views-criterion).
 - **Views that existing buildings already hide**: `protect_hidden_views` (off by default), a setting of a view criterion.
   On, the context hides no sight line of that criterion; the terrain and `starts_at_m` still do. The view kept is then
