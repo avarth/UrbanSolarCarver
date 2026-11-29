@@ -14,7 +14,7 @@
   padding-right: var(--space-unit);
 }
 
-.view-features-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
+.view-features-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
 
 /* The 3D view of the band (ViewFeaturesViewport): the canvas takes the room the form leaves, the eye height and the note under it. */
 .view-features-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
@@ -31,6 +31,7 @@
 .view-features-eye .feature-field-label { justify-content: flex-start; }
 .view-features-eye .setting-number { width: 90px; box-sizing: border-box; }
 .view-features-view-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-features-view-warning { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); font-weight: 600; }
 .view-features-view-line { flex: 1; margin: 0; padding: calc(var(--space-unit) * 3); border: 1px solid var(--colour-line); border-radius: var(--radius-large); color: var(--colour-muted); }
 
 .feature-list { display: flex; flex-direction: column; gap: var(--space-unit); }

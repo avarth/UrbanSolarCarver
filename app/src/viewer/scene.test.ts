@@ -5,6 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { addStyleSheetForTest } from "../viewer_overlays/render_for_test";
 import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, shiftPicture, ViewerScene } from "./scene";
 
+// What the renderer and the skyline's render targets were asked to free, in order
+const freed = vi.hoisted(() => [] as string[]);
+
 vi.mock("three", async (importOriginal) => {
   const three = await importOriginal<typeof import("three")>();
   class RendererThatDrawsNothing {
@@ -13,9 +16,20 @@ vi.mock("three", async (importOriginal) => {
     setPixelRatio(): void {}
     setSize(): void {}
     render(): void {}
-    dispose(): void {}
+    dispose(): void { freed.push("renderer"); }
+    forceContextLoss(): void { freed.push("context"); }
   }
   return { ...three, WebGLRenderer: RendererThatDrawsNothing };
+});
+
+// The skyline's render target, without a GPU: its dispose is recorded under the eye's height
+vi.mock("./skyline", async (importOriginal) => {
+  const three = await import("three");
+  return {
+    ...(await importOriginal<typeof import("./skyline")>()),
+    skylineCubeMap: (_renderer: unknown, _objects: unknown, eye: [number, number, number]) =>
+      ({ texture: new three.CubeTexture(), dispose: () => freed.push(`skyline at ${eye[2]}`) }),
+  };
 });
 
 test("camera yaw is the clockwise turn from the top view with +Y up the screen", () => {
@@ -352,4 +366,15 @@ test("a pan's movement as pixels: right of the screen for a move left, down for 
   const right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3(0, 0, 1);
   expect(panAsPictureShift(new THREE.Vector3(-2, 0, 0), right, up, 0.5)).toEqual([4, 0]);
   expect(panAsPictureShift(new THREE.Vector3(0, 0, 1), right, up, 0.5)).toEqual([-0, 2]);
+});
+
+test("the scene frees a skyline when it makes the next, and on dispose frees the last before the renderer, then lets go of the WebGL context", () => {
+  const { scene } = viewerWithACube();
+  freed.length = 0;
+  scene.renderSkyline([0, 0, 1]);
+  scene.renderSkyline([0, 0, 2]);
+  expect(freed).toEqual(["skyline at 1"]);
+  scene.dispose();
+  viewer = null;
+  expect(freed).toEqual(["skyline at 1", "skyline at 2", "renderer", "context"]);
 });

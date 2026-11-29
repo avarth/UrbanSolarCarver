@@ -38,13 +38,14 @@ interface Shown {
   features?: BandFeature[];
   eyeHeightM?: number | null;
   onEyeHeight?: (metres: number | null) => void;
+  hemisphere?: Hemisphere;
 }
 
-function viewport({ geometry = GEOMETRY, features = [SEA, HILLS], eyeHeightM = null, onEyeHeight = () => {} }: Shown = {}) {
-  return <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={HEMISPHERE} features={features} activeId={1} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} />;
+function viewport({ geometry = GEOMETRY, features = [SEA, HILLS], eyeHeightM = null, onEyeHeight = () => {}, hemisphere = HEMISPHERE }: Shown = {}) {
+  return <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={hemisphere} features={features} activeId={1} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} />;
 }
 
-const scene = () => FakeViewerScene.latest!;
+const scene = () => FakeViewerScene.ofFeaturesWindow!;
 const eyeField = (container: HTMLElement) => container.querySelector<HTMLInputElement>('input[aria-label="Eye height (m)"]')!;
 const skylineOfBand = () => {
   const wall = scene().layers.get("view_features")!.children.find((child) => child.name === "band_skyline") as THREE.Mesh | undefined;
@@ -113,27 +114,59 @@ test("the skyline is drawn again when the eye height or the geometry changes, no
   expect(scene().skylines).toHaveLength(3);
 });
 
-test("closing the window frees the scene and the skyline", () => {
+test("closing the window frees the skyline before the scene's renderer, and lets go of the WebGL context", () => {
   rendered = renderForTest(viewport());
   const fake = scene();
   const freed = vi.fn();
   fake.skylines[0].texture.addEventListener("dispose", freed);
-  rendered.unmount();
+  rendered.unmount();                                          // the fake's cube map throws if it is freed after its scene
   rendered = null;
   expect(fake.disposed).toBe(true);
   expect(freed).toHaveBeenCalledTimes(1);
+  expect(fake.contextReleased).toBe(true);
+});
+
+test("the camera frames the whole band when the view opens and when the band's size changes, not when the eye only rises", () => {
+  rendered = renderForTest(viewport());
+  const framed = scene().framedAll;
+  expect(framed).toBeGreaterThan(0);
+  expect(scene().layers.get("view_features")).toBeTruthy();   // framed with the band in the scene
+  rendered.rerender(viewport({ eyeHeightM: 3 }));
+  expect(scene().framedAll).toBe(framed);
+  rendered.rerender(viewport({ eyeHeightM: 3, hemisphere: { ...HEMISPHERE, radius: 80 } }));
+  expect(scene().framedAll).toBe(framed + 1);
+});
+
+test("when the eye stands inside a building the line under the view says so, in place of the usual one", () => {
+  const note = "The grey picture is what the middle of the site sees.";
+  const inside = "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.";
+  rendered = renderForTest(viewport());
+  expect(rendered.container.textContent).toContain(note);
+  expect(rendered.container.textContent).not.toContain(inside);
+  rendered.rerender(viewport({ geometry: { ...GEOMETRY, context: box([10, 0, 10], [30, 20, 30]) } }));      // round the eye at (20, 10, 20)
+  expect(rendered.container.textContent).toContain(inside);
+  expect(rendered.container.textContent).not.toContain(note);
+});
+
+test("a fault of the scene shows the same plain line as a browser without WebGL", () => {
+  FakeViewerScene.constructorError = new Error("no scene");
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  rendered = renderForTest(viewport());
+  expect(error).toHaveBeenCalled();
+  expect(rendered.container.querySelector('[role="status"]')!.textContent).toMatch(/WebGL/);
+  expect(eyeField(rendered.container)).toBeNull();
 });
 
 test("without a maximum volume, or without WebGL, a plain line takes the view's place", () => {
   rendered = renderForTest(viewport({ geometry: { ...GEOMETRY, maxVolume: null } }));
   expect(rendered.container.textContent).toContain("Add a maximum volume to see the band.");
-  expect(FakeViewerScene.latest).toBeNull();
+  expect(FakeViewerScene.ofFeaturesWindow).toBeNull();
   rendered.unmount();
 
   vi.restoreAllMocks();
   pretendTheBrowserHasNoWebGl();
   rendered = renderForTest(viewport());
   expect(rendered.container.querySelector('[role="status"]')!.textContent).toMatch(/WebGL/);
-  expect(FakeViewerScene.latest).toBeNull();
+  expect(FakeViewerScene.ofFeaturesWindow).toBeNull();
   expect(eyeField(rendered.container)).toBeNull();
 });

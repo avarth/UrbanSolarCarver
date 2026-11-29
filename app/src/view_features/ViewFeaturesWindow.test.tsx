@@ -333,13 +333,34 @@ test("without a maximum volume the 3D view is a line; with one, the eye height t
   vi.stubGlobal("fetch", vi.fn(service.answer));
   rendered = renderForTest(<Host geometry={{ ...NO_GEOMETRY, maxVolume: new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10) }} />);
   await settle();
-  const band = FakeViewerScene.latest!.layers.get("view_features")!;
+  const band = FakeViewerScene.ofFeaturesWindow!.layers.get("view_features")!;
   expect(band.children.filter((child) => child.name === "view_feature_1")).toHaveLength(1);
   const eye = box(rendered.container, "Eye height (m)");
   expect(eye.value).toBe("10");
+  expect(eye.disabled).toBe(false);
   typeAndLeave(eye, "4");
   await settle();
   expect(lastSaved().eye_height_m).toBe(4);
   expect(lastSaved().features).toEqual([sea]);
-  expect(FakeViewerScene.latest!.skylines.at(-1)!.eye).toEqual([5, 5, 4]);
+  expect(FakeViewerScene.ofFeaturesWindow!.skylines.at(-1)!.eye).toEqual([5, 5, 4]);
+});
+
+test("the eye height cannot be typed before the features have loaded, and the window first opens over most of the app's window", async () => {
+  pretendTheBrowserHasWebGl();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  service = new FakeFeatures([sea]);
+  const answer = service.answer;
+  vi.stubGlobal("fetch", vi.fn(async (address: string, init?: RequestInit) => {
+    await gate;
+    return answer(address, init);
+  }));
+  rendered = renderForTest(<Host geometry={{ ...NO_GEOMETRY, maxVolume: new THREE.BoxGeometry(10, 10, 20) }} />);
+  expect(box(rendered.container, "Eye height (m)").disabled).toBe(true);
+  const frame = rendered.container.ownerDocument.querySelector<HTMLElement>(".floating-window")!;
+  expect(frame.style.width).toBe(`${Math.round(window.innerWidth * 0.7)}px`);
+  expect(frame.style.height).toBe(`${Math.round(window.innerHeight * 0.75)}px`);
+  release();
+  await settle();
+  expect(box(rendered.container, "Eye height (m)").disabled).toBe(false);
 });

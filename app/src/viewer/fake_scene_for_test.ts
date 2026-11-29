@@ -26,15 +26,10 @@ export function pretendTheBrowserHasNoWebGl(): void {
 
 /** Every public method of ViewerScene, with its signature: a method the scene gains or changes must be faked too. */
 export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
-  // The scenes not disposed yet, in the order they were made
-  private static readonly live: FakeViewerScene[] = [];
-  /**
-   * The scene of the ViewerPane on screen: the first made of those not disposed, since the window of the view features makes its own
-   * later; null once every scene is disposed (the pane unmounted), so a later test cannot read it.
-   */
-  static get latest(): FakeViewerScene | null {
-    return FakeViewerScene.live[0] ?? null;
-  }
+  /** The scene of the ViewerPane on screen; null once it is disposed (the pane unmounted), so a later test cannot read it. */
+  static latest: FakeViewerScene | null = null;
+  /** The scene of the window of the view features (made in its viewport); null once it is disposed (the window closed). */
+  static ofFeaturesWindow: FakeViewerScene | null = null;
   /** When set, the next scene throws it from its constructor (a fault of the scene, not a missing WebGL). */
   static constructorError: Error | null = null;
   readonly layers = new Map<LayerName, THREE.Object3D | null>();
@@ -45,12 +40,18 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   /** The scene hemisphere the pane gave last; undefined until it gives one. */
   sceneHemisphere: Hemisphere | null | undefined = undefined;
   disposed = false;
+  /** Whether dispose let go of the WebGL context, as the scene does. */
+  contextReleased = false;
+  /** Made in the viewport of the window of the view features. */
+  readonly inFeaturesWindow: boolean;
 
-  constructor(_container: HTMLElement) {
+  constructor(container: HTMLElement) {
     const error = FakeViewerScene.constructorError;
     FakeViewerScene.constructorError = null;
     if (error !== null) throw error;
-    FakeViewerScene.live.push(this);
+    this.inFeaturesWindow = container.closest(".view-features-viewport") !== null;
+    if (this.inFeaturesWindow) FakeViewerScene.ofFeaturesWindow = this;
+    else FakeViewerScene.latest = this;
   }
 
   setLayer(name: LayerName, object: THREE.Object3D | null): void {
@@ -203,10 +204,18 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     this.pointerText = text;
   }
 
-  /** Each skyline asked for, in order: the eye and the cube map given (an empty one, which a test can watch being disposed). */
+  /**
+   * Each skyline asked for, in order: the eye and the cube map given (an empty one, which a test can watch being disposed). As the scene
+   * does, the next one frees the one before and dispose frees the last; a cube map freed after the scene is disposed throws, as three.js
+   * does once the renderer is gone.
+   */
   readonly skylines: { eye: Point3; texture: THREE.CubeTexture }[] = [];
   renderSkyline(eye: Point3, _faceSize?: number): THREE.CubeTexture {
+    this.skylines.at(-1)?.texture.dispose();
     const texture = new CubeTexture();
+    texture.addEventListener("dispose", () => {
+      if (this.disposed) throw new TypeError("a skyline freed after its renderer");
+    });
     this.skylines.push({ eye, texture });
     return texture;
   }
@@ -221,8 +230,10 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   }
 
   dispose(): void {
+    this.skylines.at(-1)?.texture.dispose();       // before the renderer, as the scene does
     this.disposed = true;
-    const at = FakeViewerScene.live.indexOf(this);
-    if (at >= 0) FakeViewerScene.live.splice(at, 1);
+    this.contextReleased = true;
+    if (FakeViewerScene.latest === this) FakeViewerScene.latest = null;
+    if (FakeViewerScene.ofFeaturesWindow === this) FakeViewerScene.ofFeaturesWindow = null;
   }
 }

@@ -15,7 +15,9 @@ import { ViewFeaturesViewport, type ViewportGeometry } from "./ViewFeaturesViewp
 import "./view_features.css";
 
 const STORAGE_KEY = "usc.viewFeaturesWindow";
-const INITIAL_SIZE = { width: 780, height: 540 };
+// The first size, when none is remembered: most of the app's window, so the 3D view has room
+const INITIAL_SHARE = { width: 0.7, height: 0.75 };
+const initialSize = () => ({ width: Math.round(window.innerWidth * INITIAL_SHARE.width), height: Math.round(window.innerHeight * INITIAL_SHARE.height) });
 
 interface ViewFeaturesWindowProps {
   features: ViewFeaturesHook;
@@ -61,7 +63,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
   };
 
   return (
-    <FloatingWindow title={messages.viewFeaturesTitle} onClose={onClose} storageKey={STORAGE_KEY} initial={INITIAL_SIZE}>
+    <FloatingWindow title={messages.viewFeaturesTitle} onClose={onClose} storageKey={STORAGE_KEY} initial={initialSize()}>
       <div ref={body} className="view-features">
         <div className="view-features-side">
           <FeatureList features={list} activeId={active?.id ?? null} onSelect={onActivate} onAdd={add} disabled={!features.loaded} />
@@ -78,7 +80,8 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
         </div>
         <div className="view-features-main">
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
-                                eyeHeightM={features.eyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })} />
+                                eyeHeightM={features.eyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
+                                eyeHeightDisabled={!features.loaded} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded}
                      onFill={(squares) => active !== null && replace(withSquares(list, active.id, squares))}
                      onClear={(squares) => replace(withoutSquares(list, squares))} />

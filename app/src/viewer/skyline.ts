@@ -13,6 +13,8 @@ export const SKYLINE_CONTEXT = new THREE.Color(1, 0, 0);
 export const SKYLINE_OUTLINE = new THREE.Color(0, 1, 0);
 const OUTLINE_LAYER = "max_volume";
 const NEAR_METRES = 0.1;
+const ENCLOSED_WITHIN_METRES = 30;
+const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
 /** The eye: the middle of the maximum volume in plan, *eyeHeightM* above its base (half its height when null), never above its top. */
 export function eyeOf(maxVolumeBounds: Bounds3, eyeHeightM: number | null): Point3 {
@@ -57,10 +59,10 @@ export function skylineScene(objects: readonly THREE.Object3D[]): THREE.Scene {
 }
 
 /**
- * The cube map of what *eye* sees of *objects* (skylineScene), *faceSize* pixels a face. Disposing the texture frees its render target too.
- * The renderer's clear colour is set back as it was.
+ * The cube map of what *eye* sees of *objects* (skylineScene), *faceSize* pixels a face, as the render target that holds it (its texture is
+ * the cube map). The renderer's clear colour is set back as it was. The caller disposes the target, while the renderer still lives.
  */
-export function skylineCubeMap(renderer: THREE.WebGLRenderer, objects: readonly THREE.Object3D[], eye: Point3, faceSize = 512): THREE.CubeTexture {
+export function skylineCubeMap(renderer: THREE.WebGLRenderer, objects: readonly THREE.Object3D[], eye: Point3, faceSize = 512): THREE.WebGLCubeRenderTarget {
   const scene = skylineScene(objects);
   const reach = new THREE.Box3();
   for (const object of objects) reach.expandByObject(object);
@@ -79,6 +81,21 @@ export function skylineCubeMap(renderer: THREE.WebGLRenderer, objects: readonly 
   const materials = new Set<THREE.Material>();
   scene.traverse((object) => { if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) materials.add(object.material as THREE.Material); });
   for (const material of materials) material.dispose();
-  target.texture.addEventListener("dispose", () => target.dispose());
-  return target.texture;
+  return target;
+}
+
+/**
+ * Whether *eye* stands inside a building of the context: each of six rays from it, along plus and minus x, y and z, meets a mesh of
+ * *context* within ENCLOSED_WITHIN_METRES. A test of crossings counted along one ray would fail on the open meshes city models have.
+ */
+export function eyeIsEnclosed(context: THREE.Object3D | null, eye: Point3): boolean {
+  if (context === null) return false;
+  context.updateMatrixWorld(true);
+  const origin = new THREE.Vector3(...eye);
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = ENCLOSED_WITHIN_METRES;
+  return AXES.every((axis) => {
+    raycaster.set(origin, axis);
+    return raycaster.intersectObject(context, true).some((hit) => hit.object instanceof THREE.Mesh);
+  });
 }

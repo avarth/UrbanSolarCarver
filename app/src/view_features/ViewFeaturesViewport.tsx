@@ -2,7 +2,8 @@
 // maximum volume, the test surfaces of every criterion (the features belong to the project), the context and the terrain drawn faint, and
 // the band with its grid and the features' squares. On the band's far half, under the squares, a grey picture of what the eye in the middle
 // of the maximum volume sees (viewer/skyline.ts), drawn again only when the eye or the geometry changes. A compass as in the main view, and
-// the eye height (saved with the features when its field is left). Without a maximum volume, or without WebGL, a plain line.
+// the eye height (saved with the features when its field is left). Without a maximum volume, or without WebGL, a plain line. The camera
+// frames the whole band when the view opens and when the band's size changes.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type * as THREE from "three";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
@@ -12,7 +13,7 @@ import { useAppTheme } from "../theme/app_theme";
 import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, type BandFeature } from "../viewer/layers";
 import type { Bounds3 } from "../viewer/local_origin";
 import { ViewerScene } from "../viewer/scene";
-import { eyeOf } from "../viewer/skyline";
+import { eyeIsEnclosed, eyeOf } from "../viewer/skyline";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { viewBandOf } from "../viewer/view_band";
 import { Compass } from "../viewer_overlays/Compass";
@@ -41,6 +42,8 @@ interface ViewFeaturesViewportProps {
   eyeHeightM: number | null;
   /** A height typed in the field, once it is left; null when it is emptied (back to half the height). */
   onEyeHeight: (metres: number | null) => void;
+  /** The eye height cannot be changed yet (the features have not loaded). */
+  eyeHeightDisabled?: boolean;
 }
 
 const ALL_TEST_SURFACES = "all";
@@ -59,10 +62,11 @@ export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
   return <BandView {...props} bounds={bounds} />;
 }
 
-function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, onEyeHeight, bounds }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
+function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
   const container = useRef<HTMLDivElement>(null);
   const [hasWebGl] = useState(browserHasWebGl);
   const [scene, setScene] = useState<ViewerScene | null>(null);
+  const [sceneFailed, setSceneFailed] = useState(false);
   const [yawDegrees, setYawDegrees] = useState(0);
   const theme = useAppTheme();
 
@@ -73,6 +77,8 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
       viewer = new ViewerScene(container.current!);
     } catch (error) {
       console.error(error);       // a fault of the scene, not a missing WebGL: the list and By numbers go on working
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- only trying to make the scene tells that it cannot start
+      setSceneFailed(true);
       return;
     }
     const stopListening = viewer.onCameraChange((camera) => setYawDegrees(camera.yawDegrees));
@@ -104,18 +110,12 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   const eyePoint = eyeOf(bounds, eyeHeightM);
   const eye = useKeyedValue(eyePoint, eyePoint.join(","));
   const band = useMemo(() => hemisphere && viewBandOf(hemisphere, [eye[0], eye[1]]), [hemisphere, eye]);
-  // Once the layers above are in the scene (effects run in order): the skyline of the eye, made again for a new eye or new geometry only,
-  // and disposed before the next one and when the window closes. Then the band that reads it, made again when a square changes too; a
-  // texture replaced is replaced in the band in the same commit, before a frame is drawn.
+  // Once the layers above are in the scene (effects run in order): the skyline of the eye, made again for a new eye or new geometry only.
+  // The scene owns it, frees the one before, and frees the last when it is disposed. Then the band that reads it, made again when a square
+  // changes too, so a skyline replaced is replaced in the band in the same commit, before a frame is drawn.
   const skyline = useRef<THREE.CubeTexture | null>(null);
   useEffect(() => {
-    if (scene === null) return;
-    const texture = scene.renderSkyline(eye);
-    skyline.current = texture;
-    return () => {
-      skyline.current = null;
-      texture.dispose();
-    };
+    if (scene !== null) skyline.current = scene.renderSkyline(eye);
   }, [scene, eye, maxVolumeObject, contextObject, terrainObject]);
   useEffect(() => {
     if (scene === null) return;
@@ -125,16 +125,26 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
     bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
     scene.setLayer("view_features", bandObject);
   }, [scene, band, features, north, activeId, maxVolumeObject, contextObject, terrainObject]);
+  // The whole band in view, foot to top, the model in the middle: when the view opens and when the band's size changes (the eye's height
+  // does not change it). The scene's framing takes in every shown layer but the surroundings, the band among them.
+  const bandSize = band === null ? null : `${band.centre.join(",")},${band.radius}`;
+  useEffect(() => {
+    if (bandSize !== null) scene?.frameAll(true);
+  }, [scene, bandSize]);
+  // From inside a building the picture shows its inside: the line under the view says so.
+  const enclosed = useMemo(() => eyeIsEnclosed(contextObject, eye), [contextObject, eye]);
 
-  if (!hasWebGl) return <p className="view-features-view-line" role="status">{messages.viewFeaturesNeedWebGl}</p>;
+  if (!hasWebGl || sceneFailed) return <p className="view-features-view-line" role="status">{messages.viewFeaturesNeedWebGl}</p>;
   return (
     <div className="view-features-view">
       <div className="view-features-viewport">
         <div ref={container} className="viewer-canvas" />
         <Compass yawDegrees={yawDegrees} northDegrees={north} theme={theme} onViewTop={() => scene?.viewTop()} />
       </div>
-      <EyeHeightField top={bounds[1][2] - bounds[0][2]} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} />
-      <p className="view-features-view-note">{messages.viewFeaturesSkylineNote}</p>
+      <EyeHeightField top={bounds[1][2] - bounds[0][2]} eyeHeightM={eyeHeightM} onEyeHeight={onEyeHeight} disabled={eyeHeightDisabled} />
+      <p className={enclosed ? "view-features-view-warning" : "view-features-view-note"} role={enclosed ? "status" : undefined}>
+        {enclosed ? messages.viewFeaturesEyeInBuilding : messages.viewFeaturesSkylineNote}
+      </p>
     </div>
   );
 }
@@ -142,7 +152,9 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
 const metresText = (metres: number) => String(Math.round(metres * 100) / 100);
 
 /** The eye's height above the base of the maximum volume: half its height while none is stored (shown, not saved); saved when left. */
-function EyeHeightField({ top, eyeHeightM, onEyeHeight }: { top: number; eyeHeightM: number | null; onEyeHeight: (metres: number | null) => void }) {
+function EyeHeightField({ top, eyeHeightM, onEyeHeight, disabled }: {
+  top: number; eyeHeightM: number | null; onEyeHeight: (metres: number | null) => void; disabled: boolean;
+}) {
   const shown = metresText(eyeHeightM ?? top / 2);
   const [draft, setDraft] = useState(shown);
   const [problem, setProblem] = useState<string | null>(null);
@@ -166,7 +178,7 @@ function EyeHeightField({ top, eyeHeightM, onEyeHeight }: { top: number; eyeHeig
     <div className="view-features-eye">
       <label className="feature-field-label">
         <span>{messages.viewFeaturesEyeHeight}</span>
-        <input className="setting-number" value={draft} inputMode="decimal" aria-label={messages.viewFeaturesEyeHeight} title={messages.viewFeaturesEyeHeightHelp}
+        <input className="setting-number" value={draft} inputMode="decimal" disabled={disabled} aria-label={messages.viewFeaturesEyeHeight} title={messages.viewFeaturesEyeHeightHelp}
                aria-invalid={problem !== null || undefined} aria-describedby={problem === null ? undefined : problemId}
                onChange={(event) => { setDraft(event.target.value); setProblem(null); }} onBlur={leave}
                onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />

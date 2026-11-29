@@ -1413,6 +1413,7 @@ export const messages = {
   viewFeaturesTryAgain: "Try again",
   // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
   viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
+  viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
   viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
   viewFeaturesNeedWebGl: "The 3D view cannot start because this browser cannot use WebGL here. The list and By numbers still work.",
   viewFeaturesEyeHeight: "Eye height (m)",

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { expect, test } from "vitest";
 import type { Point3 } from "./local_origin";
-import { eyeOf, lookupDirection, skylineScene, SKYLINE_CONTEXT, SKYLINE_OUTLINE } from "./skyline";
+import { eyeIsEnclosed, eyeOf, lookupDirection, skylineScene, SKYLINE_CONTEXT, SKYLINE_OUTLINE } from "./skyline";
 
 const expectPoint = (actual: Point3, expected: Point3) => actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index], 9));
 
@@ -39,4 +39,17 @@ test("the skyline's scene draws the meshes of the surroundings in one channel an
   expect(colours).toEqual([`Mesh:${SKYLINE_CONTEXT.getHexString()}`, `Mesh:${SKYLINE_CONTEXT.getHexString()}`, `LineSegments:${SKYLINE_OUTLINE.getHexString()}`]);
   expect(drawn[0].geometry).toBe(box);                       // the layers' geometry is drawn as it is, not copied
   expect(new THREE.Vector3().setFromMatrixPosition(drawn[0].matrixWorld).x).toBe(10);      // where the layer stands
+});
+
+test("the eye is inside a building when the context closes it in within 30 m on all six sides, not in the open or beside one", () => {
+  const building = (size: number, at: Point3) => {
+    const group = new THREE.Group();
+    group.name = "context";
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(size, size, size).translate(...at), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })));
+    return group;
+  };
+  expect(eyeIsEnclosed(building(20, [0, 0, 0]), [0, 0, 0])).toBe(true);
+  expect(eyeIsEnclosed(building(80, [0, 0, 0]), [0, 0, 0])).toBe(false);          // its walls are 40 m away
+  expect(eyeIsEnclosed(building(20, [30, 0, 0]), [0, 0, 0])).toBe(false);         // beside it: one side only
+  expect(eyeIsEnclosed(null, [0, 0, 0])).toBe(false);
 });

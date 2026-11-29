@@ -200,6 +200,7 @@ export class ViewerScene {
   private readonly clickListeners = new Map<LayerName, Set<(intersection: THREE.Intersection) => void>>();
   private readonly viewClickListeners = new Set<(click: ViewClick) => void>();
   private readonly sunShading: SunShading;
+  private skyline: THREE.WebGLCubeRenderTarget | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -469,11 +470,14 @@ export class ViewerScene {
 
   /**
    * What *eye* (local coordinates) sees of the context, the terrain and the maximum volume's edges, as a cube map of *faceSize* pixels a
-   * face (skyline.ts), whether those layers are shown or not. The caller owns it and disposes it.
+   * face (skyline.ts), whether those layers are shown or not. The scene owns it: the next call frees it, and so does dispose, before the
+   * renderer goes. A layer that reads it is to be replaced before the next frame.
    */
   renderSkyline(eye: Point3, faceSize?: number): THREE.CubeTexture {
     const objects = SKYLINE_LAYERS.flatMap((name) => this.slots.get(name)!.object ?? []);
-    return skylineCubeMap(this.renderer, objects, eye, faceSize);
+    this.skyline?.dispose();
+    this.skyline = skylineCubeMap(this.renderer, objects, eye, faceSize);
+    return this.skyline.texture;
   }
 
   describe(): string {
@@ -493,7 +497,10 @@ export class ViewerScene {
     if (this.grid) disposeLayer(this.grid);
     if (this.ring) disposeLayer(this.ring);
     this.sunShading.dispose();
+    this.skyline?.dispose();            // needs the renderer's records, which renderer.dispose clears
+    this.skyline = null;
     this.renderer.dispose();
+    this.renderer.forceContextLoss();   // dispose alone keeps the WebGL context, and a browser allows only a few at once
     this.renderer.domElement.remove();
     this.hoverLabel.remove();
   }
