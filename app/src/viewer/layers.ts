@@ -69,6 +69,9 @@ const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
 const BAND_GROUND_START_OPACITY = 0.8;     // the dashed line where the active feature's ground starts
 const GROUND_START_STEP_DEG = 0.5;         // the line where a ground starts, in steps of bearing round the wall
 const RADIANS = Math.PI / 180;
+const MAJOR_LINE_DEG = 10;                 // every fifth line of the grid: it stays when the fine lines between fade out
+const FINE_FULL_PIXELS = 16;               // the fine lines at full strength while a square is this wide on screen or wider
+const FINE_GONE_PIXELS = 6;                // and gone at this width or less
 const BAND_DASH_SHARE = 0.01;              // of the band's radius: the dashes of the ground line and of the sight line
 
 // Dimming and opacity --------------------------------------------------------------------------------------------------------
@@ -1053,6 +1056,7 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
     themed.push(spotlight.applyTheme);
     layerHooks(layer).setPointer = spotlight.setPointer;
     layerHooks(layer).setSkyline = spotlight.setSkyline;
+    layerHooks(layer).setSquarePixels = spotlight.setSquarePixels;
   }
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
   return layer;
@@ -1155,13 +1159,21 @@ float spotlight() {
   return smoothstep(goneCos, fullCos, dot(normalize(vSkyDirection), pointer));
 }`;
 
+// lineStrength: 1 for the major lines and the horizon; for the fine lines it falls as the squares get small on screen
 const SPOTLIGHT_LINE_FRAGMENT_SHADER = `${SPOTLIGHT_FADE}
 uniform vec3 lineColour;
 uniform float lineOpacity;
+uniform float lineStrength;
 void main() {
-  gl_FragColor = vec4(lineColour, lineOpacity * spotlight());
+  gl_FragColor = vec4(lineColour, lineOpacity * lineStrength * spotlight());
   #include <colorspace_fragment>
 }`;
+
+/** How strong the fine lines are for squares *pixels* across on screen: 0 at FINE_GONE_PIXELS or less, 1 at FINE_FULL_PIXELS or more, smooth between. */
+function fineLineStrength(pixels: number): number {
+  const share = Math.min(1, Math.max(0, (pixels - FINE_GONE_PIXELS) / (FINE_FULL_PIXELS - FINE_GONE_PIXELS)));
+  return share * share * (3 - 2 * share);
+}
 
 // The cube map's red channel is the context or the terrain, its green the edges of the maximum volume (skyline.ts)
 const SKYLINE_FRAGMENT_SHADER = `${SPOTLIGHT_FADE}
@@ -1181,7 +1193,8 @@ void main() {
  * and the grey picture of *skyline*, all see-through and writing no depth, drawn before the squares; nowhere else is anything filled in.
  * Hidden at first; *setPointer* shows them near a direction (a unit vector from the eye), at full strength within SPOTLIGHT_FULL_DEG of it
  * and gone at SPOTLIGHT_GONE_DEG, by changing one shared uniform, or hides them (null). *setSkyline* reads another cube map, or none
- * (null): the grey picture then stays hidden while the grid still follows the pointer.
+ * (null): the grey picture then stays hidden while the grid still follows the pointer. *setSquarePixels* tells how wide a square is on
+ * screen at the pointer: the fine lines (all but every fifth) fade out as that gets small, the major lines and the horizon stay.
  */
 function spotlightOf(band: ViewBand, northDeg: number, skyline: THREE.CubeTexture | null) {
   const shared = { pointer: { value: new THREE.Vector3(0, 1, 0) }, fullCos: { value: Math.cos(SPOTLIGHT_FULL_DEG * RADIANS) },
@@ -1192,29 +1205,31 @@ function spotlightOf(band: ViewBand, northDeg: number, skyline: THREE.CubeTextur
   const objects: THREE.Object3D[] = [];
   const lineColours: THREE.Color[] = [];
 
-  const lines = (name: string, ends: [number, number][], opacity: number) => {
+  const lines = (name: string, ends: [number, number][], opacity: number, strength = { value: 1 }) => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(ends.flatMap(([bearing, altitude]) => placeOf(bearing, altitude)), 3));
     geometry.setAttribute("skyDirection", new THREE.Float32BufferAttribute(ends.flatMap(([bearing, altitude]) => directionOf(bearing, altitude)), 3));
     const colour = new THREE.Color(bandMutedColour("light"));
     lineColours.push(colour);
-    const material = new THREE.ShaderMaterial({ uniforms: { ...shared, lineColour: { value: colour }, lineOpacity: { value: opacity } },
+    const material = new THREE.ShaderMaterial({ uniforms: { ...shared, lineColour: { value: colour }, lineOpacity: { value: opacity }, lineStrength: strength },
                                                 vertexShader: SPOTLIGHT_VERTEX_SHADER, fragmentShader: SPOTLIGHT_LINE_FRAGMENT_SHADER, transparent: true, depthWrite: false });
     const segments = new THREE.LineSegments(geometry, material);
     segments.name = name;
     segments.renderOrder = -1;
     objects.push(segments);
   };
-  const grid: [number, number][] = [], horizon: [number, number][] = [];
+  // Every fifth line (bearings and altitudes that are multiples of MAJOR_LINE_DEG) is a major line, which stays at any zoom; the fine
+  // lines between fade out as the squares get small on screen, so a far view shows a grid, not a grey hatch
+  const fine: [number, number][] = [], major: [number, number][] = [], horizon: [number, number][] = [];
+  const isMajor = (degrees: number) => degrees % MAJOR_LINE_DEG === 0;
   for (let column = 0; column < GRID.columns; column++) {
     const bearing = column * GRID.squareDeg;
-    for (let index = 0; index + 1 < altitudes.length; index++) grid.push([bearing, altitudes[index]], [bearing, altitudes[index + 1]]);
-    for (let row = 0; row <= GRID.rows; row++) {
-      const altitude = GRID.bottomDeg + row * GRID.squareDeg;
-      (altitude === 0 ? horizon : grid).push([bearing, altitude], [bearing + GRID.squareDeg, altitude]);
-    }
+    for (let index = 0; index + 1 < altitudes.length; index++) (isMajor(bearing) ? major : fine).push([bearing, altitudes[index]], [bearing, altitudes[index + 1]]);
+    for (const altitude of altitudes) (altitude === 0 ? horizon : isMajor(altitude) ? major : fine).push([bearing, altitude], [bearing + GRID.squareDeg, altitude]);
   }
-  lines("band_grid", grid, BAND_GRID_OPACITY);
+  const fineStrength = { value: 1 };
+  lines("band_grid", fine, BAND_GRID_OPACITY, fineStrength);
+  lines("band_grid_major", major, BAND_GRID_OPACITY);
   lines("band_horizon", horizon, BAND_HORIZON_OPACITY);
 
   // The grey picture: the wall in quads of the grid, each corner carrying its direction; drawn only while it has a cube map to read
@@ -1267,5 +1282,6 @@ function spotlightOf(band: ViewBand, northDeg: number, skyline: THREE.CubeTextur
       skylineUniforms.skyline.value = texture;
       showScreen();
     },
+    setSquarePixels: (pixels: number) => { fineStrength.value = fineLineStrength(pixels); },
   };
 }

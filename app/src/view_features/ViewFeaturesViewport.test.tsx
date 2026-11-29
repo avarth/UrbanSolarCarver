@@ -204,9 +204,27 @@ test("when the eye stands inside a building the line under the view says so, in 
   expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
 });
 
-test("the window's ground aid is the compass ring", () => {
-  rendered = renderForTest(viewport());
+test("the window's ground aid is the compass ring, drawn as the wall's foot line: round the eye in plan, on the ground, at the band's radius", () => {
+  // A hemisphere centred off the eye: the band's radius is the hemisphere's plus the eye's plan distance from its centre
+  rendered = renderForTest(viewport({ hemisphere: { centre: [0, 10, 5], radius: 50 } }));
   expect(scene().groundAid).toBe("compass_ring");
+  expect(scene().sceneHemisphere).toEqual({ centre: [20, 10, 5], radius: 70 });
+  rendered.rerender(viewport({ hemisphere: { centre: [0, 10, 5], radius: 50 }, eyeHeightM: 3 }));      // the eye's height leaves it where it is
+  expect(scene().sceneHemisphere).toEqual({ centre: [20, 10, 5], radius: 70 });
+});
+
+test("the window tells the band how wide a square is on screen where the pointer points, by a uniform only", () => {
+  rendered = renderForTest(viewport());
+  const bandSets = scene().layerSets.get("view_features");
+  const fineStrength = () => ((scene().layers.get("view_features")!.getObjectByName("band_grid") as THREE.LineSegments).material as THREE.ShaderMaterial).uniforms.lineStrength.value;
+  // The fake camera looks straight down at 10 pixels a metre; 2 degrees of the wall 50 m round the eye is 1.75 m, 17 pixels: full
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
+  expect(fineStrength()).toBe(1);
+  // Zoomed out to 1 pixel a metre: a square is under 2 pixels wide, and the fine lines are gone
+  vi.spyOn(scene(), "toScreen").mockImplementation((point) => [400 + point[0], 300 - point[1]]);
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
+  expect(fineStrength()).toBe(0);
+  expect(scene().layerSets.get("view_features")).toBe(bandSets);
 });
 
 test("a fault of the scene shows the same plain line as a browser without WebGL", () => {
@@ -289,6 +307,20 @@ test("looking from a point draws the grey picture from it once, marks it, and le
   expect(scene().layers.get("view_look_from")).toBeNull();
   expect(eyeField(rendered.container).disabled).toBe(false);
   expect(rendered.container.textContent).toContain("The grey picture is what the middle of the site sees.");
+});
+
+test("looking from a point inside a building hides the grey picture, and a point in the open shows it again", () => {
+  const shown = (lookFrom: [number, number, number] | null) => <ViewFeaturesViewport geometry={GEOMETRY} north={0} hemisphere={HEMISPHERE} features={[SEA]} activeId={1}
+                                                                                       eyeHeightM={null} defaultEyeHeightM={15} onEyeHeight={() => {}} lookFrom={lookFrom} />;
+  rendered = renderForTest(shown(null));
+  act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
+  expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
+  rendered.rerender(shown([70, 10, 10]));                                            // inside the context's block from (60, 0, 0) to (80, 20, 25)
+  expect(skylineOfBand()).toBeNull();
+  expect(spotlit().map((object) => object.visible)).toEqual([true, true, false]);
+  rendered.rerender(shown([-5, 10, 20]));                                            // in the open
+  expect(skylineOfBand()).toBe(scene().skylines.at(-1)!.texture);
+  expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
 });
 
 test("a point inside a building says so under the view, in place of the usual line", () => {

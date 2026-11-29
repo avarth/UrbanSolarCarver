@@ -41,6 +41,11 @@ export interface LayerHooks {
    * coordinates), or hides them (null), by changing uniforms only.
    */
   setPointer?: (direction: Point3 | null) => void;
+  /**
+   * The band of the window of the features: how many pixels across a square is on screen where the pointer points; the fine lines of the
+   * grid fade out as that gets small (a uniform only).
+   */
+  setSquarePixels?: (pixels: number) => void;
 }
 
 export function layerHooks(object: THREE.Object3D): LayerHooks {

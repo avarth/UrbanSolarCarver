@@ -25,7 +25,7 @@ import type { PointerRay } from "../viewer/scene";
 import { eyeIsEnclosed, eyeOf } from "../viewer/skyline";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { exitOf, viewBandOf, type ViewBand } from "../viewer/view_band";
-import { squareRanges, type Square } from "../viewer/view_squares";
+import { GRID, squareRanges, type Square } from "../viewer/view_squares";
 import { Compass } from "../viewer_overlays/Compass";
 import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
 import { browserHasWebGl } from "../viewer_overlays/ViewerPane";
@@ -131,8 +131,7 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   }, [hasWebGl]);
   useEffect(() => scene?.setViewportTheme(theme), [scene, theme]);
   useEffect(() => scene?.setNorth(north), [scene, north]);
-  useEffect(() => scene?.setSceneHemisphere(hemisphere), [scene, hemisphere]);
-  // The window's own ground aid, whatever the main view shows: the compass ring, which reads with a band of bearings
+  // The window's own ground aid, whatever the main view shows: the compass ring, which reads with a band of bearings (its place below)
   useEffect(() => scene?.setGroundAid("compass_ring"), [scene]);
 
   // Each layer draws a copy of the geometry: the scene disposes a layer's objects when it is replaced.
@@ -180,7 +179,7 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
     // The band is the farthest thing in the view: it is drawn before the faint surroundings, which then show over it and do not hide it
     // (they are drawn see-through but still write depth, and three.js cannot sort them by distance: every layer stands at the origin).
     bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
-    if (bandObject !== null && band !== null) layerHooks(bandObject).setPointer?.(pointedOn(band, lastRay.current));
+    if (bandObject !== null && band !== null) pointBand(scene, bandObject, band, lastRay.current);
     shownBand.current = bandObject;
     scene.setLayer("view_features", bandObject);
   }, [scene, band, features, north, activeId, groundStartDeg, maxVolumeObject, contextObject, terrainObject]);
@@ -188,13 +187,16 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   // pointer moves and as the camera moves under it, and draws a frame after; leaving the view draws none, so that one asks for it.
   const pointAt = useEffectEvent((ray: PointerRay | null) => {
     lastRay.current = ray;
-    if (shownBand.current !== null && band !== null) layerHooks(shownBand.current).setPointer?.(pointedOn(band, ray));
+    if (scene !== null && shownBand.current !== null && band !== null) pointBand(scene, shownBand.current, band, ray);
     if (ray === null) scene?.redraw();
   });
   useEffect(() => scene?.onPointerRay((ray) => pointAt(ray)), [scene]);
-  // The far side of the band fills the view from the ground up, the model in the middle: when the view opens and when the band's place or
-  // size changes (the eye's height does not change it).
+  // The whole cylinder fills the view, from the ground (or the wall's bottom, when higher) up to 25 degrees, the model in the middle:
+  // when the view opens and when the band's place or size changes (the eye's height does not change it).
   const framedBand = useKeyedValue(band, band === null ? "" : `${band.eye[0]},${band.eye[1]},${band.groundZ},${band.radius}`);
+  // The compass ring is the wall's foot line: round the eye in plan, on the ground, at the band's radius (the main view's ring is its own)
+  useEffect(() => scene?.setSceneHemisphere(framedBand && { centre: [framedBand.eye[0], framedBand.eye[1], framedBand.groundZ], radius: framedBand.radius }),
+            [scene, framedBand]);
   useEffect(() => {
     if (framedBand !== null) scene?.frameBand(framedBand);
   }, [scene, framedBand]);
@@ -253,10 +255,21 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   );
 }
 
-/** The direction from the eye of *band* to where *ray* leaves it; null without a ray or when it leaves nowhere on the band. */
-function pointedOn(band: ViewBand, ray: PointerRay | null): Point3 | null {
+/**
+ * Tells the band on screen (*bandObject*, made for *band*) where *ray* leaves it, as the direction from the eye (null without a ray or
+ * when it leaves nowhere on the band), and how many pixels across a square is on screen there: the width of 2 degrees of bearing round
+ * the wall at that place, as *scene*'s camera shows it.
+ */
+function pointBand(scene: ViewerScene, bandObject: THREE.Object3D, band: ViewBand, ray: PointerRay | null): void {
+  const hooks = layerHooks(bandObject);
   const exit = ray === null ? null : exitOf(band, ray.origin, ray.direction);
-  return exit === null ? null : [exit[0] - band.eye[0], exit[1] - band.eye[1], exit[2] - band.eye[2]];
+  hooks.setPointer?.(exit === null ? null : [exit[0] - band.eye[0], exit[1] - band.eye[1], exit[2] - band.eye[2]]);
+  if (exit === null) return;
+  const turn = (GRID.squareDeg * Math.PI) / 180;
+  const [x, y] = [exit[0] - band.eye[0], exit[1] - band.eye[1]];
+  const beside: Point3 = [band.eye[0] + x * Math.cos(turn) + y * Math.sin(turn), band.eye[1] - x * Math.sin(turn) + y * Math.cos(turn), exit[2]];
+  const [here, there] = [scene.toScreen(exit), scene.toScreen(beside)];
+  if (here !== null && there !== null) hooks.setSquarePixels?.(Math.hypot(there[0] - here[0], there[1] - here[1]));
 }
 
 /** The square under the pointer, its feature, and below the horizon where a sight line in its middle meets the ground *eyeAboveLevel* under the eye. */

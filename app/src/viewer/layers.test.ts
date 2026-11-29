@@ -505,7 +505,7 @@ test("the surfaces found facing into a mass are drawn in the error colour over t
 
 const SEA: BandFeature = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13], [101, 13]] };
 const HILLS: BandFeature = { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] };
-// The eye 50 m above the ground: a sight line lands on the ground below -26.6 degrees
+// The eye 50 m above the ground, the wall 100 m round it: the wall runs from -7.7 m (-30 degrees, below the ground) up to 153.6 m
 const BAND: ViewBand = { eye: [0, 0, 50], radius: 100, groundZ: 0 };
 const GREY = "#9aa3a7";
 const FEATURES_ONLY = { spotlight: false };
@@ -627,6 +627,42 @@ test("with spotlight the grid, the horizon line and the grey picture are there, 
   expect([grid, horizon, screen].map((object) => (object as THREE.Mesh).geometry)).toEqual(geometries);
   layerHooks(layer).setPointer!(null);
   expect([grid, horizon, screen].map((object) => object.visible)).toEqual([false, false, false]);
+});
+
+test("every fifth line is a major line that stays at any zoom; the fine lines fade out as the squares get small on screen, by a uniform", () => {
+  setBandColourTokens();
+  const layer = viewBandLayer([], BAND, 0, { spotlight: true });
+  const [fine, major, horizon] = ["band_grid", "band_grid_major", "band_horizon"].map((name) => named(layer, name) as THREE.LineSegments);
+  const strengthOf = (lines: THREE.LineSegments) => (lines.material as THREE.ShaderMaterial).uniforms.lineStrength.value as number;
+  const directionsOf = (lines: THREE.LineSegments) => {
+    const directions = lines.geometry.getAttribute("skyDirection");
+    return Array.from({ length: directions.count }, (_, index) => new THREE.Vector3().fromBufferAttribute(directions, index));
+  };
+  // A major segment runs along a bearing or an altitude that is a multiple of 10 degrees; a fine one along neither
+  const degrees = (radians: number) => (radians * 180) / Math.PI;
+  const onTen = (value: number) => Math.abs(value / 10 - Math.round(value / 10)) < 1e-6;
+  const segmentOnTen = (lines: THREE.LineSegments, segment: number) => {
+    const [a, b] = directionsOf(lines).slice(segment * 2, segment * 2 + 2);
+    const [altA, altB] = [a, b].map((direction) => degrees(Math.asin(direction.z)));
+    if (Math.abs(altA - altB) < 1e-6) return onTen(altA);                                       // along an altitude
+    return onTen((degrees(Math.atan2(a.x, a.y)) + 360) % 360);                                  // along a bearing
+  };
+  for (const segment of [0, 1, 7, 50, 333]) expect(segmentOnTen(major, segment)).toBe(true);
+  for (const segment of [0, 1, 7, 50, 333]) expect(segmentOnTen(fine, segment)).toBe(false);
+  expect(major.geometry.getAttribute("position").count).toBeLessThan(fine.geometry.getAttribute("position").count / 3);
+  layerHooks(layer).setPointer!([0, 1, 0]);
+  expect([fine, major, horizon].map((lines) => lines.visible)).toEqual([true, true, true]);
+  const children = [...layer.children], geometries = [fine, major, horizon].map((lines) => lines.geometry);
+  layerHooks(layer).setSquarePixels!(3);                         // a far camera: a square 3 pixels wide
+  expect([strengthOf(fine), strengthOf(major), strengthOf(horizon)]).toEqual([0, 1, 1]);
+  layerHooks(layer).setSquarePixels!(11);
+  expect(strengthOf(fine)).toBeGreaterThan(0);
+  expect(strengthOf(fine)).toBeLessThan(1);
+  layerHooks(layer).setSquarePixels!(20);                        // near
+  expect([strengthOf(fine), strengthOf(major), strengthOf(horizon)]).toEqual([1, 1, 1]);
+  expect([(major.material as THREE.ShaderMaterial).uniforms.lineOpacity.value, (fine.material as THREE.ShaderMaterial).uniforms.lineOpacity.value]).toEqual([0.3, 0.3]);
+  expect(layer.children).toEqual(children);                      // uniforms only
+  expect([fine, major, horizon].map((lines) => lines.geometry)).toEqual(geometries);
 });
 
 test("the spotlight is full within 12 degrees of the pointed direction and gone at 25, measured between directions from the eye", () => {
