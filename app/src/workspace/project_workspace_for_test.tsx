@@ -169,6 +169,15 @@ export class FakeService {
   readonly savedViewFeatures: { features: ViewFeatureJson[]; eye_height_m?: number | null }[] = [];
   /** The ids of every PUT criteria/1/view-features. */
   readonly viewFeaturePicks: number[][] = [];
+  /** The reason PUT criteria/1/view-features is refused with (422); null: the picks are stored. */
+  viewFeaturePickRefusal: string | null = null;
+  /** Replies held back until their promise resolves, one promise for each coming request: GET of the project, PUT criteria/1/view-features. */
+  readonly projectReadsHeld: Promise<void>[] = [];
+  readonly pickRepliesHeld: Promise<void>[] = [];
+  /** When set, a save of the features leaves criterion 1 with these picks (what the service holds may differ from what the page knows). */
+  picksAfterFeatureSave: number[] | null = null;
+  /** The number a new feature may take at the least: a deleted feature's number is not given again. */
+  nextViewFeatureId = 1;
   /** What POST outlines answers (design/site-import.md): the outlines read, or a refusal with its status and reason. */
   outlinesReply: OutlinesReply | { status: number; detail: string } = { file: "plots.dxf", unit: "metres", outlines: [], left_out: [], distance_from_inputs: null };
   /** The name of the file of every POST outlines. */
@@ -302,22 +311,39 @@ export class FakeService {
       return json({ blocks: this.contextBlocks, has_mesh: this.contextBlocks.length > 0 });
     }
     if (method === "GET" && path === "" && this.opened !== null) {
-      return json<ProjectDetail>({ ...this.opened, criteria: [criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds)] });
+      // The project as it is when the request is made, held back when a test asks (the reads are held in the order they come).
+      const read = json<ProjectDetail>({ ...this.opened, criteria: [criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds)] });
+      await holdReply(this.projectReadsHeld.shift());
+      return read;
     }
     if (method === "PUT" && path === "/criteria/1/view-features") {
-      this.criterionViewFeatureIds = (JSON.parse(String(init!.body)) as { ids: number[] }).ids;
-      this.viewFeaturePicks.push(this.criterionViewFeatureIds);
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+      const ids = (JSON.parse(String(init!.body)) as { ids: number[] }).ids;
+      this.viewFeaturePicks.push(ids);
+      if (this.viewFeaturePickRefusal !== null) return json<ErrorDetailReply>({ detail: this.viewFeaturePickRefusal }, 422);
+      this.criterionViewFeatureIds = ids;
+      const stored = json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+      await holdReply(this.pickRepliesHeld.shift());
+      return stored;
     }
     if (path === "/view-features") {
       if (method === "PUT") {
         const body = JSON.parse(String(init!.body)) as { features: ViewFeatureJson[]; eye_height_m?: number | null };
+        const before = this.viewFeatures;
         this.viewFeatures = body.features;
-        // As the service does: a deleted feature leaves the criteria's picks.
-        if (this.criterionViewFeatureIds !== undefined) this.criterionViewFeatureIds = this.criterionViewFeatureIds.filter((id) => body.features.some((feature) => feature.id === id));
+        // As save_view_features does: the picks of a feature that is gone are removed, a criterion that picks a feature whose squares or
+        // ground changed is out of date (a rename or a colour is not part of its settings), and a deleted feature's number is not given again.
+        const picked = this.criterionViewFeatureIds ?? [];
+        const changed = picked.some((id) => {
+          const was = before.find((feature) => feature.id === id), now = body.features.find((feature) => feature.id === id);
+          return was !== undefined && now !== undefined && JSON.stringify([was.squares, was.starts_at_m, was.level_m]) !== JSON.stringify([now.squares, now.starts_at_m, now.level_m]);
+        });
+        if (changed) this.stages = { ...this.stages, preprocessing: "out_of_date", thresholding: "out_of_date" };
+        if (this.criterionViewFeatureIds !== undefined) this.criterionViewFeatureIds = picked.filter((id) => body.features.some((feature) => feature.id === id));
+        if (this.picksAfterFeatureSave !== null) this.criterionViewFeatureIds = this.picksAfterFeatureSave;
+        this.nextViewFeatureId = Math.max(this.nextViewFeatureId, ...body.features.map((feature) => feature.id + 1));
         this.savedViewFeatures.push(body);
       }
-      return json({ features: this.viewFeatures, eye_height_m: null, next_id: Math.max(1, ...this.viewFeatures.map((feature) => feature.id + 1)) });
+      return json({ features: this.viewFeatures, eye_height_m: null, next_id: Math.max(this.nextViewFeatureId, ...this.viewFeatures.map((feature) => feature.id + 1)) });
     }
     if (path === "/context-blocks/mesh") return this.contextBlocks.length ? new Response(TRIANGLE_PLY) : json<ErrorDetailReply>({ detail: "No blocks." }, 404);
     if (path === "/max-volume") return new Response(TRIANGLE_PLY);

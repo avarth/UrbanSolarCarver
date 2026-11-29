@@ -730,15 +730,15 @@ export const messages = {
     experimentalMode: "This mode is experimental and may change.",
     viewKeptDisagrees: "The cutoff and the view kept disagree; the cutoff is used.",
     viewPointsBlocked: (blocked: string, total: string) =>
-      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the regions they face are hidden by existing buildings or by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
+      `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or by the land before a feature starts. Check the test surfaces there and each feature’s “starts at” and level in the window View features.`,
     viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
-      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
+      `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the land before a feature starts. Check the test surfaces there and each feature’s “starts at” and level in the window View features.`,
     viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
       `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
     viewBelowHorizonWithoutGround: (regionName: string) =>
-      `Feature ${regionName} reaches below the horizon, and the run has no terrain and the feature has no \u201cstarts at\u201d distance. Add terrain or give the feature a \u201cstarts at\u201d distance.`,
-    viewCellsCoarsened: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
+      `Feature ${regionName} reaches below the horizon, and the run has no terrain and the feature has no \u201cstarts at\u201d distance. Add terrain, or give the feature a \u201cstarts at\u201d distance in the window View features.`,
+    viewCellsCoarsened: "The features are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller features.",
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
     scoreSmoothingUnused: (label: string) =>
@@ -1067,8 +1067,8 @@ export const messages = {
     withMaximumVolume: "before carving",
     pointsWithoutView: "test points have no view left",
     pointsOf: (without: string, all: string) => `${without} of ${all}`,
-    byRegion: "By region",
-    regionColumn: "Region",
+    byRegion: "By feature",
+    regionColumn: "Feature",
     keptColumn: "Kept",
     beforeColumn: "Before",
     byHeight: "By height of the test points",
@@ -1088,7 +1088,7 @@ export const messages = {
     // reached under "Share of the view".
     allPoints: (points: string, kept: string) => `All ${points} test points keep ${kept} of their view`,
     countedPoints: (from: string, points: string, total: string, kept: string) => `Counted points (from ${from} up): ${points} of ${total} keep ${kept} of their view`,
-    countedPointsNoView: (from: string) => `No test point from ${from} up sees a region`,
+    countedPointsNoView: (from: string) => `No test point from ${from} up sees a feature`,
     askedAndReached: (asked: string, reached: string) => `Asked ${asked}, reached ${reached}`,
   },
   // The chart of the view and the volume kept along a view rule's value (ViewCurveChart).

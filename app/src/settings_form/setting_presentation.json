@@ -128,7 +128,7 @@
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
         "time-based": "How much shade one voxel may cast on the protected surfaces over the period. 0 removes any voxel that casts any shade; 5 allows 5 m² for one hour.",
-        "view": "Whole view (the default): every counted test point keeps its whole view of the regions. All test points of this criterion count unless a height is set under More carving settings. Share of the view: the carving stops at the smallest cut that keeps the share of the total view you set."
+        "view": "Whole view (the default): every counted test point keeps its whole view of the features. All test points of this criterion count unless a height is set under More carving settings. Share of the view: the carving stops at the smallest cut that keeps the share of the total view you set."
       },
       "step": "carving", "group": "How much to carve", "essential": ["time-based"],
       "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "widget": "threshold"

@@ -63,12 +63,12 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_kept",
   });
   expect(of("view_below_horizon_without_ground", VIEW_MESSAGES.belowHorizon)).toEqual({
-    text: "Feature Sea reaches below the horizon, and the run has no terrain and the feature has no \u201cstarts at\u201d distance. Add terrain or give the feature a \u201cstarts at\u201d distance.",
+    text: "Feature Sea reaches below the horizon, and the run has no terrain and the feature has no \u201cstarts at\u201d distance. Add terrain, or give the feature a \u201cstarts at\u201d distance in the window View features.",
     setting: "view_features",
     feature: "Sea",
   });
   expect(of("view_cells_coarsened", VIEW_MESSAGES.coarsened)).toEqual({
-    text: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
+    text: "The features are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller features.",
     setting: "voxel_size",
   });
   expect(of("view_kept_unused", VIEW_MESSAGES.unused)).toEqual({
@@ -118,9 +118,9 @@ test("the view warnings read in plain words and point to their setting", () => {
 test("test points blocked in a view criterion are not said to see no sky", () => {
   const of = (message: string) => issueTextOf({ code: "test_points_blocked", message }, labelOf).text;
   expect(of(VIEW_MESSAGES.blockedView)).toBe(
-    "12 of 400 test points keep no view: they lie inside the context or below the terrain, or the regions they face are hidden by existing buildings or by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.");
+    "12 of 400 test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or by the land before a feature starts. Check the test surfaces there and each feature’s “starts at” and level in the window View features.");
   expect(of(VIEW_MESSAGES.blockedHidden)).toBe(
-    "12 of 400 test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.");
+    "12 of 400 test points keep no view: they lie below the terrain, or the features they face are hidden by the land before a feature starts. Check the test surfaces there and each feature’s “starts at” and level in the window View features.");
   // Digits are grouped like the rest of the app.
   expect(of(VIEW_MESSAGES.blockedView.replace("12 of 400", "2826 of 19193"))).toMatch(/^2 826 of 19 193 test points/);
 });

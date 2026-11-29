@@ -868,7 +868,7 @@ test("a new view criterion opens on Whole view, with Share of the view beside it
   expect(heightField(container)).toBeNull();                  // the fold is closed
   click(container.querySelector<HTMLButtonElement>('.carving-rule-choice button[aria-label^="About "]')!);
   expect(document.querySelector('[role="tooltip"]')!.textContent).toContain(
-    "Whole view (the default): every counted test point keeps its whole view of the regions. All test points of this criterion count unless a height is set under More carving settings.");
+    "Whole view (the default): every counted test point keeps its whole view of the features. All test points of this criterion count unless a height is set under More carving settings.");
 });
 
 test("the fold holds Count test points from first, in m at 0, a number field before an analysis; the view kept and the carve amount are not there", () => {

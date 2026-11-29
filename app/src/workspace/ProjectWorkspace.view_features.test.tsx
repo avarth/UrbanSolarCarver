@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
-  FakeService, NOTHING_RUN, container, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, typeAndLeave,
+  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, typeAndLeave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -170,4 +170,143 @@ test("a warning about the ground of one feature opens the window with that featu
   await act(async () => linkButton("Go to features to keep in view").click());
   await settle();
   expect(activeRow()).toBe("Hills");
+});
+
+// Saves and refreshes of the picks.
+test("two ticks before the first reply end with both features picked, on the screen and in the service", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA, HILLS];
+  let answerFirst = () => {};
+  service.pickRepliesHeld.push(new Promise<void>((resolve) => { answerFirst = resolve; }));
+  await openPicks(service, []);
+  await act(async () => click(tick("Sea")));
+  await act(async () => click(tick("Hills")));
+  expect([tick("Sea").checked, tick("Hills").checked]).toEqual([true, true]);      // shown at once, on top of the first tick
+  expect(service.viewFeaturePicks).toEqual([[1]]);                                  // the second save waits for the first reply
+  await act(async () => answerFirst());
+  await settle();
+  expect(service.viewFeaturePicks).toEqual([[1], [1, 2]]);
+  expect(service.criterionViewFeatureIds).toEqual([1, 2]);
+  expect([tick("Sea").checked, tick("Hills").checked]).toEqual([true, true]);
+});
+
+test("a pick the service refuses is said under the list and the tick goes back", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA, HILLS];
+  service.viewFeaturePickRefusal = "There is no view feature numbered 2.";
+  await openPicks(service, [1]);
+  await act(async () => click(tick("Hills")));
+  await settle();
+  expect(tick("Hills").checked).toBe(false);
+  expect(picksList().querySelector('[role="alert"]')!.textContent).toBe("There is no view feature numbered 2.");
+  service.viewFeaturePickRefusal = null;
+  await act(async () => click(tick("Hills")));
+  await settle();
+  expect(picksList().querySelector('[role="alert"]')).toBeNull();
+  expect(tick("Hills").checked).toBe(true);
+});
+
+const addFeatureInWindow = async () => {
+  await act(async () => { [...featuresWindow()!.querySelectorAll("button")].find((button) => button.textContent === "Add feature")!.click(); });
+  await settle();
+};
+const openWindowFromPanel = async () => {
+  click(picksList().querySelector<HTMLButtonElement>(".view-feature-picks-draw")!);
+  await settle();
+};
+
+test("the picks the service holds after the features were saved are the ones the panel ticks", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA, HILLS];
+  await openPicks(service, [1]);
+  await openWindowFromPanel();
+  service.picksAfterFeatureSave = [1, 2];                  // what the service holds may differ from what the page knows
+  await addFeatureInWindow();
+  expect([tick("Sea").checked, tick("Hills").checked]).toEqual([true, true]);
+});
+
+test("a read of the project that was asked for before a pick was saved does not undo the pick", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA, HILLS];
+  let answerRead = () => {};
+  service.projectReadsHeld.push(new Promise<void>((resolve) => { answerRead = resolve; }));
+  await openPicks(service, [1, 2]);
+  await openWindowFromPanel();
+  await addFeatureInWindow();                              // the read, which has picks 1 and 2, is held
+  await act(async () => click(tick("Hills")));
+  await settle();
+  expect(tick("Hills").checked).toBe(false);
+  await act(async () => answerRead());
+  await settle();
+  expect([tick("Sea").checked, tick("Hills").checked]).toEqual([true, false]);
+});
+
+test("a read of the project after a features save takes the picks only: a surface set switched on meanwhile stays on", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA];
+  let answerRead = () => {};
+  service.projectReadsHeld.push(new Promise<void>((resolve) => { answerRead = resolve; }));
+  const opened = viewProject([1]);
+  await openWorkspace(service, { ...opened, inputs: { ...opened.inputs, test_surfaces: [...opened.inputs.test_surfaces!, { name: "roofs.ply", triangle_count: 4 }] } });
+  openStep("Criteria");
+  openPanelSection("Test surfaces");
+  openPanelSection("Settings");
+  await openWindowFromPanel();
+  await addFeatureInWindow();                              // the read, made before the set was switched on, is held
+  const roofs = () => container().querySelector<HTMLInputElement>('[aria-label="Use roofs.ply"]')!;
+  await act(async () => click(roofs()));
+  await settle();
+  expect(roofs().checked).toBe(true);
+  await act(async () => answerRead());
+  await settle();
+  expect(roofs().checked).toBe(true);
+});
+
+test("a feature whose ground changes puts out of date the criterion that picks it", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA];
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
+  openStep("Criteria");
+  click(toolbarButton());
+  await settle();
+  expect(dimmedCarvingLayers()).toEqual([]);
+  typeAndLeave(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Starts at (m) of Sea"]')!, "300");
+  await settle();
+  expect(service.stages.preprocessing).toBe("out_of_date");
+  expect(dimmedCarvingLayers().length).toBeGreaterThan(0);
+});
+
+// Links to the window when it is already open, and to a feature that does not exist.
+async function warnAbout(featureName: string) {
+  await pressRunAnalysis();
+  const run = FakeWebSocket.opened[0];
+  run.send({ type: "issue", stage: "preprocessing", code: "view_below_horizon_without_ground",
+            message: `preprocessing: view region '${featureName}' goes below the horizon, but the run has no terrain and the region has no "starts at" distance.` });
+  run.send({ type: "run_finished", stages: ["preprocessing"], files: [] });
+  await settle();
+  await act(async () => linkButton("1 warning").click());
+  await act(async () => linkButton("Go to features to keep in view").click());
+  await settle();
+}
+
+test("a link pressed while the window is open makes the named feature the active one", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA, HILLS];
+  await openPicks(service, [1, 2]);
+  await openWindowFromPanel();
+  expect(activeRow()).toBe("Sea");
+  await warnAbout("Hills");
+  expect(featuresWindow()).not.toBeNull();
+  expect(activeRow()).toBe("Hills");
+});
+
+test("a link that names no feature of the project opens the window and leaves the active feature as it was", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA, HILLS];
+  await openPicks(service, [1, 2]);
+  expect(featuresWindow()).toBeNull();
+  await warnAbout("Ghost");
+  expect(featuresWindow()).not.toBeNull();
+  expect(activeRow()).toBe("Sea");                         // the first, as when the window opens
 });

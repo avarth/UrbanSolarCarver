@@ -25,7 +25,7 @@ const button = () => [...rendered!.container.querySelectorAll("button")].find((c
 
 test("a tick for each feature, with its colour, its name and its number of squares; a feature without squares says nothing is painted", () => {
   show({ picked: [5] });
-  expect(rendered!.container.querySelector("h4, .view-feature-picks-heading")!.textContent).toBe("Features to keep in view");
+  expect(rendered!.container.querySelector(".view-feature-picks-heading")!.textContent).toBe("Features to keep in view");
   const rows = [...rendered!.container.querySelectorAll<HTMLElement>(".view-feature-pick")];
   expect(rows.map((row) => row.textContent)).toEqual(["Sea3 squares", "Hills1 square", "Parknothing painted yet"]);
   expect(rows.map((row) => row.querySelector<HTMLElement>(".feature-swatch")!.style.background)).toEqual(["rgb(61, 133, 198)", "rgb(129, 178, 154)", "rgb(242, 204, 143)"]);
@@ -90,4 +90,22 @@ test("while the criterion cannot be changed the ticks are disabled and the butto
   expect(ticks().every((tick) => tick.disabled)).toBe(true);
   click(button());
   expect(props.onDraw).toHaveBeenCalledOnce();
+});
+
+test("the list is a group named by its heading", () => {
+  show();
+  const group = rendered!.container.querySelector('[role="group"]')!;
+  expect(document.getElementById(group.getAttribute("aria-labelledby")!)!.textContent).toBe("Features to keep in view");
+});
+
+test("a problem is said in one line under the list, also before the features have been read", () => {
+  show({ problem: "There is no view feature numbered 9." });
+  expect(rendered!.container.querySelector('[role="alert"]')!.textContent).toBe("There is no view feature numbered 9.");
+  rendered!.unmount();
+  show({ features: [], loaded: false, problem: "The view features could not be loaded." });
+  expect(rendered!.container.querySelector('[role="alert"]')!.textContent).toBe("The view features could not be loaded.");
+  expect(rendered!.container.textContent).not.toContain("No view features yet.");
+  rendered!.unmount();
+  show();
+  expect(rendered!.container.querySelector('[role="alert"]')).toBeNull();
 });

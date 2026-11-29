@@ -35,6 +35,8 @@ export interface CriteriaHook {
   removeFile: (id: string, fileName: string) => Promise<CriterionEntry>;
   /** Replaces the entry that has the id of *entry* (a reply some other call of the workspace received). */
   applyReply: (entry: CriterionEntry) => void;
+  /** Takes the picks of view features from *entries* (the project as read again) into the criteria of the same ids, and nothing else. */
+  applyViewFeatureIds: (entries: readonly CriterionEntry[]) => void;
 }
 
 /** *startSelectedId* is the criterion selected at the start (the workspace made again for a renamed project); absent or not listed: the first. */
@@ -91,5 +93,12 @@ export function useCriteria(token: string, project: ProjectDetail, startSelected
     reuseFile: (id, fileName) => changeEntry(reuseTestSurface(token, project.name, id, fileName)),
     removeFile: (id, fileName) => changeEntry(removeCriterionTestSurface(token, project.name, id, fileName)),
     applyReply: replaceEntry,
+    applyViewFeatureIds: (entries) => commit({
+      ...latest.current,
+      criteria: latest.current.criteria.map((criterion) => {
+        const read = entries.find((entry) => entry.id === criterion.id);
+        return read === undefined ? criterion : { ...criterion, view_feature_ids: read.view_feature_ids };
+      }),
+    }),
   };
 }

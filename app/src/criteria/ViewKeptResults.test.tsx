@@ -84,7 +84,7 @@ test("one region shows no region table; two show both with their colours", () =>
   expect(rows[0].querySelector<HTMLElement>(".view-kept-swatch")!.style.background).toBe("rgb(51, 102, 204)");
   // A region without a colour in the settings has a neutral swatch
   expect(rows[1].querySelector<HTMLElement>(".view-kept-swatch")!.style.background).toBe("");
-  expect([...container.querySelectorAll(".view-kept-regions thead th")].map((cell) => text(cell))).toEqual(["Region", "Kept", "Before"]);
+  expect([...container.querySelectorAll(".view-kept-regions thead th")].map((cell) => text(cell))).toEqual(["Feature", "Kept", "Before"]);
 });
 
 const detailRows = (details: Element) => [...details.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => text(cell)));
@@ -128,8 +128,8 @@ test("under Whole view at 0 m the row says every test point with a view keeps it
   expect(rowText(container)).toBe(`All 10${thin}416 test points keep 100${nbsp}% of their view`);
 });
 
-test("when no counted point has a view, or none is counted, the row says no test point from the height sees a region", () => {
-  const none = `No test point from 12${nbsp}m up sees a region`;
+test("when no counted point has a view, or none is counted, the row says no test point from the height sees a feature", () => {
+  const none = `No test point from 12${nbsp}m up sees a feature`;
   expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 40, view_kept: null } }))).toBe(none);
   rendered!.unmount();
   expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 0, view_kept: 0.5 } }))).toBe(none);

@@ -14,7 +14,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  failureTextOf, getProject, getSurfacePicks, markInspectPromptAnswered, markModeChosen, pickSurfaceSet, readOutlines, renameSurfaceSet, reportServiceProblem, setCarvingUpdates, terrainHeights, type HealthReply, type OutlinesReply, type ModeInfo, type ProjectDetail,
+  failureTextOf, getSurfacePicks, markInspectPromptAnswered, markModeChosen, pickSurfaceSet, readOutlines, renameSurfaceSet, reportServiceProblem, setCarvingUpdates, terrainHeights, type HealthReply, type OutlinesReply, type ModeInfo, type ProjectDetail,
 } from "../api_client/client";
 import { ProjectSessionContext } from "../api_client/project_session";
 import { activeCriteria } from "../criteria/criteria_state";
@@ -73,6 +73,7 @@ import { Subheading } from "../settings_form/Subheading";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor, SitePicker, type SiteTool } from "../sites/SiteEditor";
+import { useViewFeaturePicks } from "../criteria/use_view_feature_picks";
 import { useViewFeatures } from "../view_features/use_view_features";
 import { ViewFeaturesWindow } from "../view_features/ViewFeaturesWindow";
 import { ContextBlocksList } from "../sites/ContextBlocksList";
@@ -447,10 +448,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The project's view features, read once here: the window shows them, and the criteria's panels tick them. Whether the window is open
   // and which feature is active are kept here for the same reason. After each save the criteria are read again (a deleted feature has
   // left their picks) and so is the stage status (a criterion whose picked feature changed is out of date).
-  const viewFeatures = useViewFeatures(token, project.name, () => {
-    refreshStageStatus();
-    getProject(token, project.name).then((detail) => (detail.criteria ?? []).forEach(criteria.applyReply)).catch(onServiceProblem);
-  });
+  const viewFeaturePicks = useViewFeaturePicks({ criteria, followed: followedInputChange, refreshStageStatus });
+  const viewFeatures = useViewFeatures(token, project.name, viewFeaturePicks.refresh);
   const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);
   const [activeViewFeatureId, setActiveViewFeatureId] = useState<number | null>(null);
   // Opens the window, on the feature called *featureName* when the project has one (a link from a run's warning names it).
@@ -546,15 +545,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
       return null;
     } catch (error) {
       return reportServiceProblem(error, onServiceProblem) ? null : failureTextOf(error);
-    }
-  };
-  // The view features a Views criterion picks: saved as ticked; the stage status follows, as after a change of its test surfaces.
-  const pickViewFeatures = async (ids: number[]) => {
-    try {
-      await followedInputChange(criteria.setViewFeatures(criterionId, ids));
-      refreshStageStatus();
-    } catch (error) {
-      reportServiceProblem(error, onServiceProblem);
     }
   };
   const usesSites = siteInput.source === "sites";
@@ -906,8 +896,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(weather.latitude)}
                         weatherChangeNotice={weatherChangeSuggestionNow === null ? null : { suggestion: weatherChangeSuggestionNow, onDismiss: endWeatherChangeNotice }}
                         carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit}
-                        viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: criterion?.view_feature_ids ?? [], onPick: (ids) => { void pickViewFeatures(ids); },
+                        viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []), onPick: (ids) => viewFeaturePicks.pick(criterionId, ids),
                                         onDraw: () => openViewFeatures(), disabled: inputsDisabledReason !== null,
+                                        problem: viewFeaturePicks.problem ?? (viewFeatures.loaded ? null : viewFeatures.problem),
                                         levelsUsed: criterionStages[criterionId]?.preprocessing === "current" ? regionLevelsOf(resultSteps.viewCells) : undefined }}
                         hoursCounted={{ energyWeighted, onChange: changeEnergyWeighted, building: typicalBuilding, hasWeatherFile }} />
       } />
