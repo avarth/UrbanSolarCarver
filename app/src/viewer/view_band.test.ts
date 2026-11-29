@@ -52,6 +52,21 @@ test("a ray acts where it leaves the cylinder: the far wall or the ground; null 
   expect(exitOf(band, [150, -300, 50], [0, 1, 0])).toBeNull();                          // passes beside the cylinder
   expect(exitOf(band, [0, 0, 50], [0, 0.1, 1])).toBeNull();                             // from inside, up and out through the top
   expect(exitOf(band, [0, -300, 50], [0, -1, 0])).toBeNull();                           // the cylinder is behind it
+  const fromBelow: Point3 = [0, -50, -100];                                              // under the ground, looking up through it
+  expectPoint(exitOf(band, fromBelow, towards(fromBelow, [0, 50, 40])), [0, 100, 110]);
+  const fromOverTop: Point3 = [0, -300, 400];                                            // above the top, looking down through it at the far wall
+  expectPoint(exitOf(band, fromOverTop, towards(fromOverTop, [0, 100, 100])), [0, 100, 100]);
+  expectPoint(exitOf(band, [95, 0, 300], [0, 0, -1]), [95, 0, 0]);                      // along the axis, down through the top to the ground
+  expect(exitOf(band, [150, 0, 300], [0, 0, -1])).toBeNull();                            // along the axis outside the wall
+  expect(exitOf(band, [95, 0, 10], [0, 0, 1])).toBeNull();                               // along the axis, up and out through the top
+  expect(exitOf(band, [0, 0, 50], [0, 0, 0])).toBeNull();                                // no direction
+});
+
+test("with the eye on the ground there is no ground part: a ray that would leave through the ground gives null, one to the wall a square", () => {
+  const fromAbove: Point3 = [0, -300, 100];
+  expect(exitOf(level, fromAbove, towards(fromAbove, [0, 10, 0]))).toBeNull();
+  expect(squareUnderRay(level, { origin: fromAbove, direction: towards(fromAbove, [0, 10, 0]) }, 0)).toBeNull();
+  expectPoint(exitOf(level, fromAbove, towards(fromAbove, [0, 100, 20])), [0, 100, 20]);
 });
 
 test("the square under a ray is the square of the place where it leaves the cylinder", () => {
@@ -80,15 +95,29 @@ test("a square is one quad on the wall, one on the ground, or two sharing an edg
   expect(squarePieces(level, [10, 0], 0)).toHaveLength(1);             // no ground part: on the wall, below the ground
 });
 
-test("the middle of every square lands at a place whose direction gives the square back", () => {
-  for (let row = 0; row < GRID.rows; row++) {
-    for (const column of [0, 77, 179]) {
-      const { bearing, altitude } = squareRanges([column, row]);
-      const { point } = landingOf(band, (bearing[0] + bearing[1]) / 2, (altitude[0] + altitude[1]) / 2, 17);
-      const found = directionOfBandPoint(band, point, 17)!;
-      expect(squareAt(found.bearingDeg, found.altitudeDeg)).toEqual([column, row]);
+test("a ground altitude on a row's edge leaves both rows whole: the row above on the wall, the row below on the ground", () => {
+  const onEdge: ViewBand = { eye: [0, 0, 100 * Math.tan((26 * Math.PI) / 180)], radius: 100, groundZ: 0 };          // the wall's foot at -26 degrees
+  expect(groundAltitudeDeg(onEdge)).toBeCloseTo(-26, 9);
+  const above = squarePieces(onEdge, [10, 2], 0), below = squarePieces(onEdge, [10, 1], 0);      // -26 to -24 and -28 to -26
+  expect([above.length, below.length]).toEqual([1, 1]);
+  for (const corner of above[0]) expect(Math.hypot(corner[0], corner[1])).toBeCloseTo(100, 6);
+  for (const corner of below[0]) expect(corner[2]).toBeCloseTo(0, 6);
+});
+
+test("the middle of every square lands at a place whose direction gives the square back, with a high eye and a low one", () => {
+  const low: ViewBand = { eye: [0, 0, 1.5], radius: 100, groundZ: 0 };                 // the foot of the wall at -0.9 degrees: every row below on the ground
+  for (const eyeBand of [band, low]) {
+    for (let row = 0; row < GRID.rows; row++) {
+      for (const column of [0, 77, 179]) {
+        const { bearing, altitude } = squareRanges([column, row]);
+        const { point } = landingOf(eyeBand, (bearing[0] + bearing[1]) / 2, (altitude[0] + altitude[1]) / 2, 17);
+        const found = directionOfBandPoint(eyeBand, point, 17)!;
+        expect(squareAt(found.bearingDeg, found.altitudeDeg)).toEqual([column, row]);
+      }
     }
   }
+  expect(landingOf(low, 0, -1, 0).on).toBe("ground");
+  expect(squarePieces(low, [0, 14], 0)).toHaveLength(2);                                // -2 to 0 holds -0.86
 });
 
 test("a unit vector toward a bearing and an altitude", () => {

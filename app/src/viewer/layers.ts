@@ -68,6 +68,7 @@ const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
 const BAND_GROUND_START_OPACITY = 0.8;     // the dashed line where the active feature's ground starts
 const GROUND_START_STEP_DEG = 0.5;         // the line where a ground starts, in steps of bearing: a piece of a circle on the ground
 const RADIANS = Math.PI / 180;
+const GROUND_ON_EDGE_DEG = 1e-9;           // a ground altitude this near a row's edge is on it, as squarePieces has it
 const BAND_DASH_SHARE = 0.01;              // of the band's radius: the dashes of the ground line and of the sight line
 
 // Dimming and opacity --------------------------------------------------------------------------------------------------------
@@ -980,12 +981,15 @@ export interface ViewBandOptions {
   groundStartDeg?: number;
 }
 
-/** The positions of the pieces (squarePieces) of each of *squares*, two triangles a quad facing out of the wall, and how many vertices each square has. */
+/**
+ * The positions of the pieces (squarePieces) of each of *squares*, two triangles a quad (drawn from both sides, so the winding does not
+ * matter), and how many vertices each square has.
+ */
 function squareQuads(band: ViewBand, northDeg: number, squares: readonly Square[]): { positions: number[]; vertexCounts: number[] } {
   const positions: number[] = [], vertexCounts: number[] = [];
   for (const square of squares) {
     const pieces = squarePieces(band, square, northDeg);
-    for (const [a, b, c, d] of pieces) positions.push(...a, ...d, ...c, ...a, ...c, ...b);        // counterclockwise seen from outside the wall: bearings run clockwise from above
+    for (const [a, b, c, d] of pieces) positions.push(...a, ...d, ...c, ...a, ...c, ...b);
     vertexCounts.push(pieces.length * 6);
   }
   return { positions, vertexCounts };
@@ -1183,7 +1187,7 @@ void main() {
 function screenAltitudes(band: ViewBand): number[] {
   const altitudes = Array.from({ length: GRID.rows + 1 }, (_, row) => GRID.bottomDeg + row * GRID.squareDeg);
   const ground = groundAltitudeDeg(band);
-  if (ground !== null && ground > GRID.bottomDeg && ground < BAND_TOP_DEGREES && !altitudes.includes(ground)) {
+  if (ground !== null && ground > GRID.bottomDeg && ground < BAND_TOP_DEGREES && !altitudes.some((altitude) => Math.abs(altitude - ground) < GROUND_ON_EDGE_DEG)) {
     altitudes.splice(altitudes.findIndex((altitude) => altitude > ground), 0, ground);
   }
   return altitudes;

@@ -345,12 +345,14 @@ const horizonZOfBand = () => {
 const eyeOfWindow = () => FakeViewerScene.ofFeaturesWindow!.skylines.at(-1)!.eye;
 const eyeField = () => featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Eye height (m)"]')!;
 // A maximum volume 20 m high on z = 0, and a test surface from 4 to 8 m: the default eye height is 6 m
-async function openViewProjectWithWindow(service: FakeService) {
+async function openViewProjectWithWindow(service: FakeService, context: string | null = null) {
   service.viewFeatures = [SEA];
   service.inputFileContents["/inputs/max_volume/volume.obj"] = "v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 20\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n";
   service.inputFileContents["/inputs/test_surfaces/surfaces.obj"] = "v 0 0 4\nv 5 0 4\nv 0 0 8\nf 1 2 3\n";
   const opened = project(CARVED, { mode: "view" });
-  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
+  const inputs = context === null ? opened.inputs : { ...opened.inputs, context: [{ name: "city.obj", triangle_count: 12 }] };
+  if (context !== null) service.inputFileContents["/inputs/context/city.obj"] = context;
+  await openWorkspace(service, { ...opened, inputs, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
   click(toolbarButton());
   await settle();
 }
@@ -360,6 +362,16 @@ test("the main view's band and the window's view stand on the same eye, at the d
   expect(eyeField().value).toBe("6");
   expect(eyeOfWindow()[2]).toBeCloseTo(6, 6);
   expect(horizonZOfBand()).toBeCloseTo(6, 4);
+});
+
+test("while the middle of the site is inside a building of the context, the default eye rises 3 m at a time until it is out", async () => {
+  // A closed building round the eye (5, 5), 10.5 m high, its faces turned outward: 6 m and 9 m are inside it, 12 m is above its roof
+  const building = ["v -5 -5 0", "v 15 -5 0", "v 15 15 0", "v -5 15 0", "v -5 -5 10.5", "v 15 -5 10.5", "v 15 15 10.5", "v -5 15 10.5",
+    "f 1 3 2", "f 1 4 3", "f 5 6 7", "f 5 7 8", "f 1 2 6", "f 1 6 5", "f 2 3 7", "f 2 7 6", "f 3 4 8", "f 3 8 7", "f 4 1 5", "f 4 5 8", ""].join("\n");
+  await openViewProjectWithWindow(new FakeService(CARVED, CARVING), building);
+  expect(eyeField().value).toBe("12");
+  expect(eyeOfWindow()[2]).toBeCloseTo(12, 6);
+  expect(horizonZOfBand()).toBeCloseTo(12, 4);
 });
 
 test("a saved eye height wins over the default, in the window and in the main view", async () => {

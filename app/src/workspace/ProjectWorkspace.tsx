@@ -13,7 +13,6 @@
 // by it (Energy-weighted, in Solar heating).
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Mesh } from "three";
 import {
   failureTextOf, getSurfacePicks, markInspectPromptAnswered, markModeChosen, pickSurfaceSet, readOutlines, renameSurfaceSet, reportServiceProblem, setCarvingUpdates, terrainHeights, type HealthReply, type OutlinesReply, type ModeInfo, type ProjectDetail,
 } from "../api_client/client";
@@ -534,8 +533,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
     if (volume === null) return 0;
-    const context = contextGeometry && new Mesh(contextGeometry);
-    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(context, eyeOf(volume, heightM)));
+    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(volume, heightM)));
   }, [bandWanted, maxVolume, testSurfaces, contextGeometry]);
   const viewBand = useMemo(() => {
     const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;

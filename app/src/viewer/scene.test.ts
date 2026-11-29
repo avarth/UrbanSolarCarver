@@ -419,19 +419,53 @@ test("while a tool holds the left button the right one orbits, the middle one pa
   expect(canvas.style.cursor).toBe("");
 });
 
-test("frameBand fills the view's height with the far side of the wall, from the ground up to 25 degrees, from the side the camera looked from", () => {
+test.each([[1.5], [30], [120]])("frameBand fits the whole cylinder, its width and the wall from the ground up to 25 degrees, with the eye %s m up", (eyeHeight) => {
   const { scene } = viewerWithACube();
-  const band = { eye: [10, 20, 30] as [number, number, number], radius: 100, groundZ: 0 };
-  const height = 30 + band.radius * Math.tan(25 * Math.PI / 180);
-  // the camera first looks from the south-south-west: the far side of the wall is north-north-east of the axis
-  const away = new THREE.Vector2(0.5, 0.9).normalize();
-  const far = [band.eye[0] + away.x * band.radius, band.eye[1] + away.y * band.radius];
+  const band = { eye: [10, 20, eyeHeight] as [number, number, number], radius: 100, groundZ: 0 };
+  const top = eyeHeight + band.radius * Math.tan(25 * Math.PI / 180);
   scene.frameBand(band);
-  const foot = scene.toScreen([far[0], far[1], 0])!, top = scene.toScreen([far[0], far[1], height])!;
-  for (const [, y] of [foot, top]) expect(y).toBeGreaterThanOrEqual(0);
-  for (const [, y] of [foot, top]) expect(y).toBeLessThanOrEqual(VIEW_HEIGHT);
-  expect(Math.max(...[foot, top].map(([, y]) => Math.abs(y - VIEW_HEIGHT / 2))) / (VIEW_HEIGHT / 2)).toBeCloseTo(1 / 1.1, 3);
-  expect(foot[0]).toBeCloseTo(VIEW_WIDTH / 2, 0);                    // straight ahead
+  const rims: [number, number][] = [];
+  for (let step = 0; step < 360; step += 5) {
+    const [x, y] = [band.eye[0] + band.radius * Math.sin((step * Math.PI) / 180), band.eye[1] + band.radius * Math.cos((step * Math.PI) / 180)];
+    for (const z of [0, top]) rims.push(scene.toScreen([x, y, z])!);
+  }
+  for (const [x, y] of rims) {
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x).toBeLessThanOrEqual(VIEW_WIDTH);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThanOrEqual(VIEW_HEIGHT);
+  }
+  // As near as that allows: the cylinder fills the width or the height of the view, but for the margin
+  const widthShare = Math.max(...rims.map(([x]) => Math.abs(x - VIEW_WIDTH / 2))) / (VIEW_WIDTH / 2);
+  const heightShare = Math.max(...rims.map(([, y]) => Math.abs(y - VIEW_HEIGHT / 2))) / (VIEW_HEIGHT / 2);
+  expect(Math.max(widthShare, heightShare)).toBeCloseTo(1 / 1.1, 2);
+  // looking at the axis from the side the camera looked from (the south-south-west) and from outside the cylinder
+  expect(scene.toScreen([band.eye[0], band.eye[1], top / 2])![0]).toBeCloseTo(VIEW_WIDTH / 2, 0);
+  const [cameraX, cameraY] = scene.cameraPosition();
+  expect(Math.hypot(cameraX - band.eye[0], cameraY - band.eye[1])).toBeGreaterThan(band.radius);
+  expect(cameraY).toBeLessThan(band.eye[1]);
+});
+
+test("a camera move under a still pointer tells the ray under it again; off the canvas it tells nothing", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  const drawFrames = () => { while (frames.length > 0) frames.shift()!(performance.now()); };
+  const { scene, canvas } = viewerWithACube();
+  drawFrames();
+  const rays: (number[] | null)[] = [];
+  scene.onPointerRay((ray) => rays.push(ray && ray.direction));
+  canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 600, clientY: 300, bubbles: true }));
+  drawFrames();
+  expect(rays).toHaveLength(1);
+  scene.frameBand({ eye: [10, 20, 30], radius: 100, groundZ: 0 });          // the camera moves; the pointer does not
+  drawFrames();
+  expect(rays).toHaveLength(2);
+  expect(rays[1]).not.toEqual(rays[0]);
+  canvas.dispatchEvent(new MouseEvent("pointerleave", { bubbles: true }));
+  expect(rays.at(-1)).toBeNull();
+  scene.frameBand({ eye: [10, 20, 1.5], radius: 100, groundZ: 0 });
+  drawFrames();
+  expect(rays).toHaveLength(3);
 });
 
 /** A pointer event as the browser sends it, with the buttons held after it. */

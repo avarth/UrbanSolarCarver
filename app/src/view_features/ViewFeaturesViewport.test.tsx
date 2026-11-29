@@ -137,6 +137,10 @@ test("a band made again while the pointer is over it shows the grid where the po
   act(() => scene().sendPointerRay({ origin: [20, -100, 20], direction: [0, 1, 0] }));
   rendered.rerender(viewport({ features: [{ ...SEA, squares: [[100, 13], [101, 13]] }, HILLS] }));
   expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
+  // Another eye: the same ray, worked out from the new eye at (20, 10, 8) to where it leaves the band at (20, 60, 20)
+  rendered.rerender(viewport({ eyeHeightM: 3 }));
+  const pointer = ((spotlit()[0] as THREE.LineSegments).material as THREE.ShaderMaterial).uniforms.pointer.value as THREE.Vector3;
+  expect(pointer.distanceTo(new THREE.Vector3(0, 50, 12).normalize())).toBeLessThan(1e-9);
 });
 
 test("the skyline is drawn again when the eye height or the geometry changes, not when a square changes, and the old one is freed", () => {

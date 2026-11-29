@@ -102,17 +102,31 @@ export function skylineCubeMap(renderer: THREE.WebGLRenderer, objects: readonly 
  * Whether *eye* stands inside a building of the context: the ray straight up meets a mesh of *context* (a roof), and so does each ray along
  * plus and minus x and y (walls all round), at any distance. The ray down is not cast: a building mesh may have no floor. A count of
  * crossings along one ray would fail on the open meshes city models have. The rays go up first and the test stops at the first that
- * meets nothing, since each scans every triangle of the context.
+ * meets nothing, since each scans every triangle of the context. *context* is a layer's object (its meshes where they stand) or bare
+ * geometry; either way both sides of every face count, whatever material the meshes have: from inside a closed building with outward
+ * normals every face is seen from the back, which a mesh of the default material would not report. The test's own material is freed.
  */
-export function eyeIsEnclosed(context: THREE.Object3D | null, eye: Point3): boolean {
+export function eyeIsEnclosed(context: THREE.Object3D | THREE.BufferGeometry | null, eye: Point3): boolean {
   if (context === null) return false;
-  context.updateMatrixWorld(true);
+  const bothSides = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const meshes: THREE.Mesh[] = [];
-  context.traverse((object) => { if (object instanceof THREE.Mesh) meshes.push(object); });
+  if (context instanceof THREE.BufferGeometry) meshes.push(new THREE.Mesh(context, bothSides));
+  else {
+    context.updateMatrixWorld(true);
+    context.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const tested = new THREE.Mesh(object.geometry, bothSides);
+      tested.matrixAutoUpdate = false;
+      tested.matrixWorld.copy(object.matrixWorld);
+      meshes.push(tested);
+    });
+  }
   const origin = new THREE.Vector3(...eye);
   const raycaster = new THREE.Raycaster();
-  return ENCLOSING_RAYS.every((direction) => {
+  const enclosed = ENCLOSING_RAYS.every((direction) => {
     raycaster.set(origin, direction);
     return raycaster.intersectObjects(meshes, false).length > 0;
   });
+  bothSides.dispose();
+  return enclosed;
 }

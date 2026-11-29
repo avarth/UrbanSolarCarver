@@ -18,7 +18,8 @@ export interface ViewBand {
 const DEGREES = 180 / Math.PI;
 const FULL_TURN = 360;
 const GRID_TOP_DEG = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
-// A direction a hair under the lowest altitude of the grid is on it (the round trip of a landing at -30 degrees)
+// A direction a hair under the lowest altitude of the grid is on it (the round trip of a landing at -30 degrees), and a ground altitude a
+// hair from a row's edge is on the edge
 const ALTITUDE_TOLERANCE_DEG = 1e-9;
 
 /** The band of a scene: round *eye*, on the hemisphere's base, its radius the hemisphere's plus the plan distance from its centre to the eye. */
@@ -73,11 +74,13 @@ export function directionVector(bearingDeg: number, altitudeDeg: number, northDe
 
 /**
  * Where a ray leaves the solid cylinder of the band (its side from the ground up to the top of the wall, at 46 degrees, or the ground
- * inside it), whether it starts outside or inside; null when it misses the cylinder, leaves behind its origin, leaves through the top, or
- * the place it leaves is seen from the eye outside the grid's altitudes.
+ * inside it), whether it starts outside or inside; null when it has no direction, misses the cylinder, leaves behind its origin, leaves
+ * through the top, leaves through the ground of a band without a ground part (the eye not above it: no square is drawn there), or the
+ * place it leaves is seen from the eye outside the grid's altitudes.
  */
 export function exitOf(band: ViewBand, origin: Point3, direction: Point3): Point3 | null {
   const [dx, dy, dz] = direction;
+  if (dx === 0 && dy === 0 && dz === 0) return null;
   const top = wallZ(band, GRID_TOP_DEG);
   // The stretch of the ray inside the side's infinite tube
   let enter = -Infinity, leave = Infinity;
@@ -107,7 +110,7 @@ export function exitOf(band: ViewBand, origin: Point3, direction: Point3): Point
       throughTop = dz > 0;
     }
   }
-  if (enter > leave || leave <= 0 || throughTop) return null;
+  if (enter > leave || leave <= 0 || throughTop || (throughGround && groundAltitudeDeg(band) === null)) return null;
   const point: Point3 = [origin[0] + leave * dx, origin[1] + leave * dy, throughGround ? band.groundZ : origin[2] + leave * dz];
   return directionOfBandPoint(band, point, 0) === null ? null : point;
 }
@@ -129,7 +132,8 @@ export function squarePieces(band: ViewBand, square: Square, northDeg: number): 
   const land = (bearingDeg: number, altitudeDeg: number) => landingOf(band, bearingDeg, altitudeDeg, northDeg).point;
   const [lowLeft, lowRight, highRight, highLeft] = [land(bearing[0], altitude[0]), land(bearing[1], altitude[0]), land(bearing[1], altitude[1]), land(bearing[0], altitude[1])];
   const ground = groundAltitudeDeg(band);
-  if (ground === null || ground <= altitude[0] || ground >= altitude[1]) return [[lowLeft, lowRight, highRight, highLeft]];
+  // A ground altitude on a row's edge, to rounding, leaves the row whole: no sliver of a piece
+  if (ground === null || ground <= altitude[0] + ALTITUDE_TOLERANCE_DEG || ground >= altitude[1] - ALTITUDE_TOLERANCE_DEG) return [[lowLeft, lowRight, highRight, highLeft]];
   const [footLeft, footRight] = [pointAt(band, bearing[0], northDeg, band.radius, band.groundZ), pointAt(band, bearing[1], northDeg, band.radius, band.groundZ)];
   return [[footLeft, footRight, highRight, highLeft], [lowLeft, lowRight, footRight, footLeft]];
 }

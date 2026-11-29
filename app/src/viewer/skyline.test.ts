@@ -71,3 +71,16 @@ test("the eye is inside a building under a roof with walls on all four sides, ho
   expect(eyeIsEnclosed(context([[100, 100, 0], [120, 120, 30]]), eye)).toBe(false);                  // in the open
   expect(eyeIsEnclosed(null, eye)).toBe(false);
 });
+
+test("a closed building counts whatever the material of its meshes, and as bare geometry, though from inside every face is seen from the back", () => {
+  const building = new THREE.BoxGeometry(100, 100, 40).translate(0, 0, 20);          // outward normals
+  const eye: Point3 = [0, 0, 10];
+  expect(eyeIsEnclosed(new THREE.Mesh(building, new THREE.MeshBasicMaterial({ side: THREE.FrontSide })), eye)).toBe(true);
+  const moved = new THREE.Group();
+  moved.position.set(1000, 0, 0);
+  moved.add(new THREE.Mesh(building));
+  expect(eyeIsEnclosed(moved, eye)).toBe(false);                                       // where the mesh stands, not where its geometry is
+  expect(eyeIsEnclosed(moved, [1000, 0, 10])).toBe(true);
+  expect(eyeIsEnclosed(building, eye)).toBe(true);
+  expect(eyeIsEnclosed(building, [0, 0, 50])).toBe(false);                             // above its roof
+});

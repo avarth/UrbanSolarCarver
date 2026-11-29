@@ -63,6 +63,7 @@ const FIRST_VIEW_DIRECTION = new THREE.Vector3(-0.5, -0.9, 0.75).normalize();   
 const EMPTY_SCENE_RADIUS_METRES = 60;
 const BAND_VIEW_ELEVATION_RADIANS = (15 * Math.PI) / 180;      // frameBand looks at the band a little from above
 const BAND_FRAMED_ALTITUDE_DEGREES = 25;                         // and frames its wall up to this altitude
+const BAND_FRAME_RIM_POINTS = 64;                                // the rims of the cylinder are fitted at this many bearings
 const EMPTY_SCENE_HEMISPHERE: Hemisphere = { centre: [0, 0, 0], radius: EMPTY_SCENE_RADIUS_METRES };
 // The layers drawn after the hours in shade, over them: the sun path and the sky dome, and the compass ring (three.js layer 1; the
 // rest is layer 0).
@@ -213,6 +214,8 @@ export class ViewerScene {
   // How many pixels of the view's left side a floating panel covers, asked each time the camera frames something.
   private leftInset: () => number = () => 0;
   private pendingHover: { x: number; y: number } | null = null;
+  // Where the pointer stands over the canvas (null off it): after a camera change the ray under it is told again
+  private pointerAt: { x: number; y: number } | null = null;
   private readonly pointerRayListeners = new Set<(ray: PointerRay | null) => void>();
   private readonly pointerButtonListeners = new Set<(event: PointerButton) => void>();
   private buttonsHeld = 0;        // the buttons last told to the listeners as down (bits of PointerEvent.buttons)
@@ -276,6 +279,7 @@ export class ViewerScene {
     });
     canvas.addEventListener("pointerleave", () => {
       this.pendingHover = null;
+      this.pointerAt = null;
       this.hoverLabel.style.display = "none";
       for (const listener of [...this.pointerRayListeners]) listener(null);
     });
@@ -433,30 +437,39 @@ export class ViewerScene {
 
   /**
    * Frames the cylinder of *band* at once: the camera, from the side it looks from now and a little above, looks at the band's axis, as
-   * far away as lets the far side of the wall fill the view's height from the ground up to BAND_FRAMED_ALTITUDE_DEGREES above the horizon
-   * (the wall's top, at 46 degrees, is far above the model). The orbit then turns about the axis.
+   * near as lets the whole cylinder from the ground up to BAND_FRAMED_ALTITUDE_DEGREES above the horizon fit the part of the view no
+   * floating panel covers, its width and its height, at any eye height (the wall's top, at 46 degrees, is far above the model). The
+   * orbit then turns about the axis.
    */
   frameBand(band: ViewBand): void {
-    const height = band.eye[2] + band.radius * Math.tan(BAND_FRAMED_ALTITUDE_DEGREES * Math.PI / 180) - band.groundZ;
-    const target = new THREE.Vector3(band.eye[0], band.eye[1], band.groundZ + height / 2);
+    const top = band.eye[2] + band.radius * Math.tan(BAND_FRAMED_ALTITUDE_DEGREES * Math.PI / 180);
+    const target = new THREE.Vector3(band.eye[0], band.eye[1], (band.groundZ + top) / 2);
     const facing = this.camera.position.clone().sub(this.controls.target).setZ(0);
     if (facing.lengthSq() < 1e-12) facing.copy(FIRST_VIEW_DIRECTION).setZ(0);
     facing.normalize();
     const direction = facing.clone().multiplyScalar(Math.cos(BAND_VIEW_ELEVATION_RADIANS)).setZ(Math.sin(BAND_VIEW_ELEVATION_RADIANS));
-    const farFoot = target.clone().addScaledVector(facing, -band.radius).setZ(band.groundZ);
-    const farTop = farFoot.clone().setZ(band.groundZ + height);
-    const probe = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.01, 1e9);
+    // The rims of the framed cylinder: its foot on the ground and its wall at the framed altitude, all round
+    const rims: THREE.Vector3[] = [];
+    for (let step = 0; step < BAND_FRAME_RIM_POINTS; step += 1) {
+      const angle = (2 * Math.PI * step) / BAND_FRAME_RIM_POINTS;
+      const [x, y] = [band.eye[0] + band.radius * Math.sin(angle), band.eye[1] + band.radius * Math.cos(angle)];
+      rims.push(new THREE.Vector3(x, y, band.groundZ), new THREE.Vector3(x, y, top));
+    }
+    const [width, height] = [this.container.clientWidth, this.container.clientHeight];
+    const aspect = width > 0 && height > 0 ? width / height : this.camera.aspect;
+    const freeShare = 1 - this.insetPixels() / Math.max(1, width);       // the picture is shifted into the part no panel covers
+    const probe = new THREE.PerspectiveCamera(this.camera.fov, aspect, 0.01, 1e9);
     probe.up.set(0, 0, 1);
     const fits = (distance: number) => {
       probe.position.copy(target).addScaledVector(direction, distance);
       probe.lookAt(target);
       probe.updateMatrixWorld();
-      return [farFoot, farTop].every((point) => {
+      return rims.every((point) => {
         const projected = point.clone().project(probe);
-        return Math.abs(projected.y) <= 1 / FRAME_MARGIN && Math.abs(projected.z) <= 1;
+        return Math.abs(projected.x) <= freeShare / FRAME_MARGIN && Math.abs(projected.y) <= 1 / FRAME_MARGIN && Math.abs(projected.z) <= 1;
       });
     };
-    // The far wall shrinks on the screen as the camera backs away: the nearest distance at which it fits, by halving
+    // The cylinder shrinks on the screen as the camera backs away: the nearest distance at which it fits, by halving
     let [near, far] = [0, band.radius * 50];
     for (let step = 0; step < 40; step += 1) {
       const middle = (near + far) / 2;
@@ -476,8 +489,9 @@ export class ViewerScene {
   }
 
   /**
-   * Calls *listener* with the ray under the pointer, in the frame the layers are built in, as the pointer moves over the canvas, and with
-   * null when it leaves. Returns the function that stops the calls.
+   * Calls *listener* with the ray under the pointer, in the frame the layers are built in, as the pointer moves over the canvas and when
+   * the camera moves under a still pointer (a zoom by the wheel, a framing), and with null when it leaves. Returns the function that stops
+   * the calls.
    */
   onPointerRay(listener: (ray: PointerRay | null) => void): () => void {
     this.pointerRayListeners.add(listener);
@@ -806,6 +820,8 @@ export class ViewerScene {
     this.camera.far = distance * 20 + 4000;         // the grid reaches 1 km past the model
     this.camera.updateProjectionMatrix();
     for (const slot of this.slots.values()) if (slot.object) layerHooks(slot.object).followCamera?.(this.camera.position);
+    // A still pointer is over something else now (a zoom by the wheel, a framing): its ray is told again in the frame drawn next
+    this.pendingHover ??= this.pointerAt;
     const state = this.cameraState();
     for (const listener of this.cameraListeners) listener(state);
     this.requestRender();
@@ -834,6 +850,7 @@ export class ViewerScene {
   private queueHover(event: PointerEvent): void {
     const bounds = this.renderer.domElement.getBoundingClientRect();
     this.pendingHover = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    this.pointerAt = this.pendingHover;
     this.requestRender();
   }
 

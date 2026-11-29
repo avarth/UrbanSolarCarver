@@ -23,7 +23,7 @@ import { ViewerScene } from "../viewer/scene";
 import type { PointerRay } from "../viewer/scene";
 import { eyeIsEnclosed, eyeOf } from "../viewer/skyline";
 import type { Hemisphere } from "../viewer/sky_dome";
-import { exitOf, viewBandOf } from "../viewer/view_band";
+import { exitOf, viewBandOf, type ViewBand } from "../viewer/view_band";
 import { squareRanges, type Square } from "../viewer/view_squares";
 import { Compass } from "../viewer_overlays/Compass";
 import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
@@ -165,24 +165,23 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   // The eye's height above the active feature's ground: where the feature's ground starts on the band (the band is the eye's, not the point's)
   const eyeAboveLevel = eye[2] - (groundLevelZ ?? bounds[0][2]);
   const groundStartDeg = startsAtM === null || eyeAboveLevel <= 0 ? undefined : groundStartAltitudeDeg(eyeAboveLevel, startsAtM);
-  // The direction from the eye to where the pointer's ray leaves the band, as last told to the band: a band made again starts from it
-  const pointed = useRef<Point3 | null>(null);
+  // The pointer's last ray: a band made again (another eye, another square) works out from it where the pointer points on that band
+  const lastRay = useRef<PointerRay | null>(null);
   useEffect(() => {
     if (scene === null) return;
     const bandObject = band && viewBandLayer(features, band, north, { spotlight: true, activeId: activeId ?? undefined, skyline: skyline.current ?? undefined, groundStartDeg });
     // The band is the farthest thing in the view: it is drawn before the faint surroundings, which then show over it and do not hide it
     // (they are drawn see-through but still write depth, and three.js cannot sort them by distance: every layer stands at the origin).
     bandObject?.traverse((object) => { object.renderOrder -= BAND_FIRST; });
-    if (bandObject !== null) layerHooks(bandObject).setPointer?.(pointed.current);
+    if (bandObject !== null && band !== null) layerHooks(bandObject).setPointer?.(pointedOn(band, lastRay.current));
     shownBand.current = bandObject;
     scene.setLayer("view_features", bandObject);
   }, [scene, band, features, north, activeId, groundStartDeg, maxVolumeObject, contextObject, terrainObject]);
-  // The grid and the grey picture follow the pointer by uniforms only: the band is not made again. The scene draws a frame after each
-  // move; leaving the view draws none, so that one asks for it.
+  // The grid and the grey picture follow the pointer by uniforms only: the band is not made again. The scene tells the ray as the
+  // pointer moves and as the camera moves under it, and draws a frame after; leaving the view draws none, so that one asks for it.
   const pointAt = useEffectEvent((ray: PointerRay | null) => {
-    const exit = ray === null || band === null ? null : exitOf(band, ray.origin, ray.direction);
-    pointed.current = exit === null || band === null ? null : [exit[0] - band.eye[0], exit[1] - band.eye[1], exit[2] - band.eye[2]];
-    if (shownBand.current !== null) layerHooks(shownBand.current).setPointer?.(pointed.current);
+    lastRay.current = ray;
+    if (shownBand.current !== null && band !== null) layerHooks(shownBand.current).setPointer?.(pointedOn(band, ray));
     if (ray === null) scene?.redraw();
   });
   useEffect(() => scene?.onPointerRay((ray) => pointAt(ray)), [scene]);
@@ -247,6 +246,12 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
         )}
     </div>
   );
+}
+
+/** The direction from the eye of *band* to where *ray* leaves it; null without a ray or when it leaves nowhere on the band. */
+function pointedOn(band: ViewBand, ray: PointerRay | null): Point3 | null {
+  const exit = ray === null ? null : exitOf(band, ray.origin, ray.direction);
+  return exit === null ? null : [exit[0] - band.eye[0], exit[1] - band.eye[1], exit[2] - band.eye[2]];
 }
 
 /** The square under the pointer, its feature, and below the horizon where a sight line in its middle meets the ground *eyeAboveLevel* under the eye. */
