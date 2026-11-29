@@ -733,11 +733,11 @@ export const messages = {
       `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the regions they face are hidden by existing buildings or by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
     viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
       `${blocked} of ${total} test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.`,
-    viewNoOpenRays: "No test point sees any region, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the regions and the test surfaces.",
+    viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
       `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
     viewBelowHorizonWithoutGround: (regionName: string) =>
-      `Region ${regionName} reaches below the horizon, and the run has no terrain and the region has no \u201cstarts at\u201d distance. Add terrain or give the region a \u201cstarts at\u201d distance.`,
+      `Feature ${regionName} reaches below the horizon, and the run has no terrain and the feature has no \u201cstarts at\u201d distance. Add terrain or give the feature a \u201cstarts at\u201d distance.`,
     viewCellsCoarsened: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
@@ -1042,33 +1042,6 @@ export const messages = {
     `${periodWords}: the hours cross midnight on a single date, so the engine runs them on every day of the year. Any change to the period makes it a single night.`,
   oneAngle: "One angle",
   oneAnglePerDirection: "One per direction",
-  // The list of view regions of a view criterion (settings_form/widgets/ViewRegions.tsx)
-  viewRegions: {
-    name: "Name",
-    from: "From",
-    to: "To",
-    bottom: "Bottom",
-    top: "Top",
-    startsAt: "Starts at",
-    startsAtHelp: "How far from the test surfaces the thing begins. Sight lines that land on the ground before that distance do not count.",
-    noStartingDistance: "none",
-    level: "Level",
-    levelHelp: "The height of the thing looked down on, in the model's coordinates, for example the water level of the sea. Empty: the lowest ground of the model.",
-    levelDefault: "the lowest ground",
-    colourOf: (name: string) => `Colour of ${name}`,
-    delete: (name: string) => `Delete ${name}`,
-    needsOne: "A view criterion needs at least one region",
-    nameEmpty: "Name is empty",
-    fillIn: (names: string[]) => `Fill in ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`}`,
-    add: "Add region",
-    outlineOfCorners: (count: number) => `Outline of ${count} corners`,
-    altitudesProblem: "Bottom must be below top, and both between -90 and 90 °",
-    bearingsProblem: "From and to must be different numbers (0 and 360 together are the whole horizon)",
-    startsAtProblem: "Starts at must be above 0; leave it empty for none",
-    degrees: "°",
-    metres: "m",
-    regionCount: (count: number) => `${count} ${count === 1 ? "region" : "regions"}`,
-  },
   compassDirections: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
   angleTowards: (direction: string) => `Plane angle for test surfaces facing ${direction}`,
   sunStepsOption: (stepsPerHour: number) =>
@@ -1433,4 +1406,17 @@ export const messages = {
   byNumbersClearTitle: "Take the squares of this rectangle from whichever feature has them",
   viewFeaturesNotLoaded: "The view features could not be loaded.",
   viewFeaturesTryAgain: "Try again",
+  // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
+  viewFeaturePicks: {
+    heading: "Features to keep in view",
+    none: "No view features yet.",
+    draw: "Draw features",
+    nothingPainted: "nothing painted yet",
+    levelUsed: (levelText: string) => `level used ${levelText}`,
+    needsPainted: "Pick at least one feature with painted squares.",
+    tickLabel: (name: string) => `Keep ${name} in view`,
+  },
+  // A run stopped because the squares of a feature hold no direction cell at the size the run cuts the view into.
+  viewFeatureTooSmall: (name: string) =>
+    `The feature ${name} is too small for this run: its squares hold no direction cell. Paint more squares for it.`,
 };

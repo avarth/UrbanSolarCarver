@@ -5,6 +5,7 @@
 // waiting behind it and brings back the list the service last confirmed, so the screen and the service hold the same list.
 import { useEffect, useRef, useState } from "react";
 import { failureTextOf, getViewFeatures, saveViewFeatures, type ViewFeatureJson, type ViewFeaturesReply } from "../api_client/client";
+import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
 
 export interface ViewFeaturesState {
@@ -32,7 +33,8 @@ export interface ViewFeaturesHook extends ViewFeaturesState {
 
 const NONE: ViewFeaturesReply = { features: [], eye_height_m: null, next_id: 1 };
 
-export function useViewFeatures(token: string, project: string): ViewFeaturesHook {
+/** *onSaved* is told after each save the service accepted (the criteria that pick a feature may have changed or gone out of date). */
+export function useViewFeatures(token: string, project: string, onSaved?: () => void): ViewFeaturesHook {
   const [stored, setStored] = useState<ViewFeaturesReply>(NONE);
   const [shown, setShown] = useState<ViewFeaturesState>({ features: [], eyeHeightM: null });
   const [loaded, setLoaded] = useState(false);
@@ -47,6 +49,7 @@ export function useViewFeatures(token: string, project: string): ViewFeaturesHoo
   const saves = useRef<Promise<void>>(Promise.resolve());
   const failures = useRef(0);
   const generation = useRef(0);
+  const latestOnSaved = useLatest(onSaved);
 
   useEffect(() => {
     const mine = ++generation.current;
@@ -85,6 +88,7 @@ export function useViewFeatures(token: string, project: string): ViewFeaturesHoo
         confirmed.current = reply;
         setStored(reply);
         setProblem(null);
+        latestOnSaved.current?.();
         // A later change is already shown and on its way: only the last reply puts the stored list on the screen.
         if (wanted.current === asked) {
           wanted.current = { features: reply.features, eyeHeightM: reply.eye_height_m };

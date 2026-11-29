@@ -11,7 +11,9 @@ import { messages } from "../messages";
 import type { FormStart, FormState, SettingsForm } from "../settings_form/form_state";
 import { splitSettings, type StepFormAction } from "../settings_form/two_forms";
 import { criterionProgressOf, pipelineRecordOf, runningCriterion, type RunFailure, type RunLoop } from "../common/run_state";
+import type { GoToSetting } from "../common/RunProgress";
 import { placeOfSetting, runAnalysisBlockOf } from "../settings_form/SettingsStep";
+import { VIEW_FEATURES_SETTING } from "../settings_form/presentation";
 import type { SettingPlace, StageState } from "../stages";
 import {
   activeCriteria, cardLineOf, chainSummaryLine, criteriaProtectingNothing, criterionStatus, stagesDuringRun, type StagesByCriterion,
@@ -70,6 +72,8 @@ export interface WorkspaceCriteriaSource {
   openPlace: (place: SettingPlace) => void;
   /** Moves the focus to a setting's field in the panel or the project settings window. */
   focusSetting: (settingName: string) => void;
+  /** Opens the window of the view features, on the feature named *featureName* when the project has one of that name. */
+  openViewFeatures: (featureName?: string) => void;
   /** A criterion is shown for a refused run or a link to one of its settings (showCriterion): the Criteria step shows its editor. */
   onShowCriterion: () => void;
 }
@@ -134,7 +138,7 @@ export interface WorkspaceCriteria {
   ownStages: CriterionStages | undefined;
   ofResults: CriteriaOfResults;
   /** A failed run's link to a setting (the criterion the run named, when it named one). */
-  goToSetting: (settingName: string, criterionId?: string | null) => void;
+  goToSetting: GoToSetting;
   /** What the shown criterion's panel says over its settings about a refused start; null when nothing. */
   panelProblem: string | null;
   /** The cards and the chain line, from the results. */
@@ -164,7 +168,23 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
   const showRefusalOfCriterion = (id: string, fieldErrors: RunFailure["field_errors"]) => selection.showCriterion(id, () => markRunErrors(fieldErrors));
   // A failed run's link to the setting it names: the place that holds the setting opens and the focus goes to its field. A setting
   // of the criterion the run named is focused in that criterion's panel, selected first, with the run's errors marked there again.
-  const goToSetting = (settingName: string, criterionId: string | null = null) => {
+  const goToSetting: GoToSetting = (settingName, criterionId = null, featureName) => {
+    // The view features are not a setting of the form: the link opens their window, on the feature the run is about; without one the
+    // criterion's tick list is shown too, so its picks can be seen next to the window.
+    if (settingName === VIEW_FEATURES_SETTING) {
+      if (featureName !== undefined) {
+        source.openViewFeatures(featureName);
+        return;
+      }
+      source.openPlace("criteria");
+      const known = criterionId !== null && criteria.criteria.some((entry) => entry.id === criterionId);
+      if (known && criterionId !== source.shownCriterionId) selection.showCriterion(criterionId, () => source.openViewFeatures());
+      else {
+        source.onShowCriterion();
+        source.openViewFeatures();
+      }
+      return;
+    }
     const step = placeOfSetting(settingName, criterionKeys);
     if (step === null) return;
     source.openPlace(step);

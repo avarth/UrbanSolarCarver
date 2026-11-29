@@ -14,7 +14,7 @@ export const SAVE_DELAY_MILLISECONDS = 400;
 
 // A threshold is a cutoff on one mode's scores (m²·h in time-based, relative scores in the weighted modes, which may also
 // name a method the others cannot use), so it never carries over to another mode.
-const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold", "view_regions", "protect_hidden_views", "view_kept", "view_from_height_m"]);
+const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold", "protect_hidden_views", "view_kept", "view_from_height_m"]);
 
 /** One property of the engine's config schema (GET schema), as much of it as the form reads. */
 export interface SchemaProperty {
@@ -238,21 +238,11 @@ const ANALYSIS_SETTINGS = Object.keys(SETTING_PRESENTATIONS).filter((name) =>
 
 type SettingsOfMode = FormState["stored"];
 
-/** The part of a setting's value the analysis reads: a region's colour is for the display only (the engine's stage comparison ignores it). */
-function analysisPartOf(name: string, value: unknown): unknown {
-  if (name !== "view_regions" || !Array.isArray(value)) return value;
-  return value.map((region) => {
-    if (region === null || typeof region !== "object") return region;
-    const { colour: _colour, ...rest } = region as Record<string, unknown>;
-    return rest;
-  });
-}
-
 /** Whether two sets of settings give the analysis the same mode and the same values (the defaults of their mode filled in). */
 function sameAnalysisSettings(state: FormState, first: SettingsOfMode, second: SettingsOfMode): boolean {
   if (first.mode !== second.mode) return false;
   const valueIn = (settings: SettingsOfMode, name: string) => shownValue({ ...state, mode: settings.mode, userValues: settings.values }, name);
-  return ANALYSIS_SETTINGS.every((name) => sameValue(analysisPartOf(name, valueIn(first, name)), analysisPartOf(name, valueIn(second, name))));
+  return ANALYSIS_SETTINGS.every((name) => sameValue(valueIn(first, name), valueIn(second, name)));
 }
 
 /**

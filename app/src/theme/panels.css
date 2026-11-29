@@ -1249,3 +1249,14 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .surface-set-label { display: flex; flex-direction: column; min-width: 0; }
 .surface-set-label .input-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .surface-set-row .setting-switch { flex: none; margin: 0; }
+
+/* A Views criterion's tick list of view features (ViewFeaturePicks): a colour, the name and the figures on one wrapping line. */
+.view-feature-picks { display: flex; flex-direction: column; gap: var(--space-unit); }
+.view-feature-picks-heading { margin: 0; }
+.view-feature-picks-empty, .view-feature-picks-needs { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-feature-picks-list { display: flex; flex-direction: column; gap: var(--space-unit); margin: 0; padding: 0; list-style: none; }
+.view-feature-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-unit) calc(var(--space-unit) * 2); cursor: pointer; }
+.view-feature-pick .feature-swatch { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--colour-line); }
+.view-feature-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.view-feature-pick-detail { color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-feature-picks-draw { align-self: flex-start; }

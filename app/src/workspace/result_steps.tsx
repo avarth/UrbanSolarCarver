@@ -179,6 +179,8 @@ export interface ResultStepsContext extends CriteriaOfResults {
   criterionId?: string;
   /** The settings that belong to a criterion (GET criterion-keys): a run failing on another, a shared one, names no criterion. */
   criterionKeys?: ReadonlySet<string>;
+  /** The project's view features: the colours the regions of a view result are drawn in (the run names them as the features were named then). */
+  viewFeatures?: readonly { name: string; colour: string }[];
   form: FormState;
   /** The form after every action so far, read after a save is awaited. */
   currentForm: () => FormState;
@@ -218,7 +220,7 @@ export interface ResultSteps {
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
   carvingRule: ReactNode;
-  /** How the selected criterion's view regions were cut in the last run, for the level each region used; null without one. */
+  /** How the selected criterion's view regions were cut in the last run (the cells, and the level each region used); null without one. */
   viewCells: ViewCellsSummary | null;
   /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
   pinnedAction: Partial<Record<StepName, ReactNode>>;
@@ -434,7 +436,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   ) : (
     <>
       {carvingWaitReason !== null && carvingUpdatesOnItsOwn && <p className="step-reason">{carvingWaitReason}</p>}
-      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} scorePoints={results.scorePoints}
+      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
                    analysisOutOfDate={analysisOutOfDate}
                    carvingDimmed={isStageDimmed("thresholding", record, ownStages, stagesBeingFetched, context.criterionId)}
                    autoUpdate={autoUpdate}

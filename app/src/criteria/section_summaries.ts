@@ -34,10 +34,10 @@ export function testSurfacesSummary(files: string[]): string {
 
 /**
  * A mode that reads an analysis period: the period in words, "21 Dec, 7 to 19 h". The angle rule: its angle, "45 °", or that there is
- * one per direction. Another mode: "Starting values" while none of
+ * one per direction. A view criterion that picks features: their names, "Sea, Hills". Another mode: "Starting values" while none of
  * the criterion's settings in Settings differs from the mode's starting values, else "2 settings changed".
  */
-export function criterionSettingsSummary(form: FormState, criterionKeys: ReadonlySet<string>): string {
+export function criterionSettingsSummary(form: FormState, criterionKeys: ReadonlySet<string>, pickedFeatureNames: readonly string[] = []): string {
   if (settingIsShownIn(ANALYSIS_PERIOD_FIELDS[0], form.mode)) {
     const settings = Object.fromEntries(ANALYSIS_PERIOD_FIELDS.map((name) => [name, shownValue(form, name)])) as Record<AnalysisPeriodField, number | null>;
     const period = periodFromSettings(settings);
@@ -48,10 +48,7 @@ export function criterionSettingsSummary(form: FormState, criterionKeys: Readonl
     if (typeof angle === "number") return withUnit(formattedNumber(angle), "°");
     if (Array.isArray(angle)) return messages.anglesPerDirectionSummary;
   }
-  if (settingIsShownIn("view_regions", form.mode)) {
-    const regions = shownValue(form, "view_regions");
-    if (Array.isArray(regions) && regions.length > 0) return regions.map((region: { name: string }) => region.name).join(", ");
-  }
+  if (form.mode === "view" && pickedFeatureNames.length > 0) return pickedFeatureNames.join(", ");
   const changedFields = new Set(Object.entries(form.userValues)
     .filter(([name, value]) => criterionKeys.has(name) && SETTING_PRESENTATIONS[name]?.step === "settings" && settingIsShownIn(name, form.mode)
       && !sameValue(value, defaultValue(form, name)))

@@ -145,7 +145,7 @@ test("a new project shows the mode tiles in place of its criterion; a tile sets 
   expect(settingsSummaryText()).toContain("2\u00a0m");
 });
 
-test("the Views tile as the first mode saves the mode view and the form shows the starting region", async () => {
+test("the Views tile as the first mode saves the mode view and the panel offers the project's features", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, { ...project(NOTHING_RUN), mode_to_choose: true });
   openStep("Criteria");
@@ -156,7 +156,7 @@ test("the Views tile as the first mode saves the mode view and the form shows th
   expect(service.count("POST /mode-chosen")).toBe(1);
   expect(container().querySelector(".first-mode")).toBeNull();
   openPanelSection("Settings");
-  expect(container().querySelector<HTMLInputElement>("input[aria-label='Name']")!.value).toBe("Region 1");
+  expect(container().querySelector(".view-feature-picks-empty")!.textContent).toBe("No view features yet.");
 });
 
 test("a project whose mode is chosen goes straight to its criterion", async () => {

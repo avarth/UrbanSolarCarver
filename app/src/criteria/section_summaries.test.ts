@@ -30,6 +30,9 @@ test("the settings in one line of a mode without a period: its starting values, 
   expect(criterionSettingsSummary(formFor({ mode: "daylight", max_slope_deg: 45 }), CRITERION_KEYS)).toBe("Starting values");
   // The rays per sky patch are shared (2026-11-09): the project settings'.
   expect(criterionSettingsSummary(formFor({ mode: "daylight", rays_per_patch: 1 }), CRITERION_KEYS)).toBe("Starting values");
+  expect(criterionSettingsSummary(formFor({ mode: "view" }), CRITERION_KEYS, ["Sea", "Hills"])).toBe("Sea, Hills");
+  expect(criterionSettingsSummary(formFor({ mode: "view" }), CRITERION_KEYS, [])).toBe("Starting values");
+  expect(criterionSettingsSummary(formFor({ mode: "daylight" }), CRITERION_KEYS, ["Sea"])).toBe("Starting values");
   expect(criterionSettingsSummary(formFor({ mode: "radiative_cooling", dew_point_celsius: 12 }), CRITERION_KEYS)).toBe("1 setting changed");
   expect(criterionSettingsSummary(formFor({ mode: "radiative_cooling", dew_point_celsius: 12, min_sky_elevation_deg: 10 }), CRITERION_KEYS)).toBe("2 settings changed");
 });

@@ -112,6 +112,10 @@ export class FakeService {
   criterionSettings: Record<string, unknown> = {};
   /** The test surface files of criterion 1 (openWorkspace gives the opened project's), changed by its test surface routes. */
   criterionTestSurfaceFiles: string[] = ["surfaces.obj"];
+  /** The view features criterion 1 picks (PUT criteria/1/view-features stores them); undefined: the entry has none listed. */
+  criterionViewFeatureIds: number[] | undefined = undefined;
+  /** The project as it was opened, which GET of the project answers with criterion 1 as it is now. */
+  opened: ProjectDetail | null = null;
   /**
    * Every stored test surface file (the project's surface sets), as GET inputs/test_surfaces lists them; each is listed with the criteria
    * that use it in used_by (storedSetsWithUsers).
@@ -163,6 +167,8 @@ export class FakeService {
   /** What GET view-features answers and PUT view-features stores, and the body of every PUT. */
   viewFeatures: ViewFeatureJson[] = [];
   readonly savedViewFeatures: { features: ViewFeatureJson[]; eye_height_m?: number | null }[] = [];
+  /** The ids of every PUT criteria/1/view-features. */
+  readonly viewFeaturePicks: number[][] = [];
   /** What POST outlines answers (design/site-import.md): the outlines read, or a refusal with its status and reason. */
   outlinesReply: OutlinesReply | { status: number; detail: string } = { file: "plots.dxf", unit: "metres", outlines: [], left_out: [], distance_from_inputs: null };
   /** The name of the file of every POST outlines. */
@@ -227,14 +233,14 @@ export class FakeService {
       const mode = String(values.mode);
       const startingValues = this.modes.find((candidate) => candidate.name === mode)?.starting_values ?? {};
       this.criterionSettings = Object.fromEntries(Object.entries({ ...startingValues, ...values }).filter(([name]) => CRITERION_KEYS.has(name)));
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles));
+      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
     }
     if (method === "POST" && path === "/criteria/1/test-surfaces") {
       if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
       const fileName = ((init!.body as FormData).get("file") as File).name;
       if (!this.criterionTestSurfaceFiles.includes(fileName)) this.criterionTestSurfaceFiles = [...this.criterionTestSurfaceFiles, fileName];
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) this.storedTestSurfaces = [...this.storedTestSurfaces, { name: fileName, triangle_count: 1 }];
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles));
+      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
     }
     // A surface set switched on (PUT) or off (DELETE) for criterion 1: the set stays in the project either way
     if ((method === "PUT" || method === "DELETE") && path.startsWith("/criteria/1/test-surfaces/")) {
@@ -243,7 +249,7 @@ export class FakeService {
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) return json<ErrorDetailReply>({ detail: "Not found" }, 404);
       this.criterionTestSurfaceFiles = method === "PUT"
         ? [...this.criterionTestSurfaceFiles.filter((name) => name !== fileName), fileName] : this.criterionTestSurfaceFiles.filter((name) => name !== fileName);
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles));
+      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
     }
     if (method === "GET" && path === "/inputs/test_surfaces") return json<InputFileInfo[]>(this.storedSetsWithUsers());
     // The Site step's Test surfaces box: a set uploaded to the project (used by nothing yet), or removed unless criterion 1 uses it
@@ -295,10 +301,20 @@ export class FakeService {
       }
       return json({ blocks: this.contextBlocks, has_mesh: this.contextBlocks.length > 0 });
     }
+    if (method === "GET" && path === "" && this.opened !== null) {
+      return json<ProjectDetail>({ ...this.opened, criteria: [criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds)] });
+    }
+    if (method === "PUT" && path === "/criteria/1/view-features") {
+      this.criterionViewFeatureIds = (JSON.parse(String(init!.body)) as { ids: number[] }).ids;
+      this.viewFeaturePicks.push(this.criterionViewFeatureIds);
+      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+    }
     if (path === "/view-features") {
       if (method === "PUT") {
         const body = JSON.parse(String(init!.body)) as { features: ViewFeatureJson[]; eye_height_m?: number | null };
         this.viewFeatures = body.features;
+        // As the service does: a deleted feature leaves the criteria's picks.
+        if (this.criterionViewFeatureIds !== undefined) this.criterionViewFeatureIds = this.criterionViewFeatureIds.filter((id) => body.features.some((feature) => feature.id === id));
         this.savedViewFeatures.push(body);
       }
       return json({ features: this.viewFeatures, eye_height_m: null, next_id: Math.max(1, ...this.viewFeatures.map((feature) => feature.id + 1)) });
@@ -487,8 +503,9 @@ export const FILE_CHANGED_SINCE_TURNED = "The file changed in the project folder
 export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder since Inspect read it, so nothing was restored.";
 
 /** Criterion 1 of the project "p", with *settings* (the mode and its settings), as the service replies with it. */
-export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"]): CriterionEntry {
-  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, test_surface_files: testSurfaceFiles, settings };
+export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"], viewFeatureIds?: number[]): CriterionEntry {
+  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, test_surface_files: testSurfaceFiles, settings,
+           ...(viewFeatureIds === undefined ? {} : { view_feature_ids: viewFeatureIds }) };
 }
 
 /**
@@ -565,6 +582,8 @@ export async function openWorkspace(
   service.modes = modes;
   service.criterionSettings = opened.criteria?.[0]?.settings ?? {};
   service.criterionTestSurfaceFiles = opened.criteria?.[0]?.test_surface_files ?? [];
+  service.opened = opened;
+  service.criterionViewFeatureIds = opened.criteria?.[0]?.view_feature_ids ?? service.criterionViewFeatureIds;
   service.storedTestSurfaces = opened.inputs.test_surfaces ?? [];
   function Page() {
     const runs = useRunLoop("token", () => {});

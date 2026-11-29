@@ -26,8 +26,6 @@ import { SettingGroup } from "../settings_form/SettingGroup";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { NumberInput } from "../settings_form/widgets/NumberInput";
 import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
-import type { ViewRegion } from "../settings_form/widgets/ViewRegions";
-import { regionColourOf } from "../settings_form/view_region_shapes";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { carveAmountAt, cutoffForCarveAmount, cutoffStep, keptShareAt, rankScorePoints, roundedToStep, type RankedScorePoints } from "./cutoff_preview";
 import { formatNumber, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
@@ -375,6 +373,8 @@ export interface CarvingStepProps {
   summary: CarvingSummary | null;
   /** How the criterion's regions were cut into cells in the last run (a view criterion); null or absent without one. */
   viewCells?: ViewCellsSummary | null;
+  /** The project's view features, whose colours the run's regions (named by them) are drawn in; absent: none. */
+  viewFeatures?: readonly { name: string; colour: string }[];
   scorePoints: ScorePoints | null;
   /** The analysis is out of date (preprocessing not current): the carving is locked until it runs again. */
   analysisOutOfDate: boolean;
@@ -458,9 +458,8 @@ export function CarvingStep(props: CarvingStepProps) {
     foldLabel: messages.moreSettingsOfGroup[group.title as keyof typeof messages.moreSettingsOfGroup] ?? group.foldLabel,
   }));
   const thresholdDisabled = props.thresholdDisabledReason !== null;
-  // A region's colour is the one in the criterion's settings now, by name; a region the run knew and the list no longer has has none.
-  // One without a colour shows the preset of its position in the list, as the list's swatch does.
-  const regionColours = new Map(((shownValue(form, "view_regions") as ViewRegion[] | null) ?? []).map((region, index) => [region.name, regionColourOf(region.colour, index)]));
+  // A region of the run has the colour of the feature that has its name now; one the project no longer has has none.
+  const regionColours = new Map((props.viewFeatures ?? []).map((feature) => [feature.name, feature.colour]));
   const colourOfRegion = (name: string) => regionColours.get(name);
   // While the analysis is out of date the carving settings wait for Run analysis, except one with an error, which stays open to
   // be fixed (SettingGroup fieldsWithErrorEditable); a change there is saved but runs nothing.

@@ -2,6 +2,7 @@
 // (config names, "all-False mask"). The app says it by its code, with numbers read from the message, and names the setting that
 // changes it, which the run panel links to. A code the app does not know shows the engine's message as written.
 import { messages } from "../messages";
+import { VIEW_FEATURES_SETTING } from "../settings_form/presentation";
 import { groupedDigits } from "../format_numbers";
 import type { RunIssue } from "./run_state";
 
@@ -9,6 +10,8 @@ export interface IssueText {
   text: string;
   /** The setting that changes what the warning is about; null: none in the app. */
   setting: string | null;
+  /** For the setting view_features: the feature the warning is about, so the link opens the window on it; absent: none in particular. */
+  feature?: string;
 }
 
 /** The numbers in *message*, in order, as written ("12", "0.25", "-15"). */
@@ -23,6 +26,12 @@ function between(message: string, prefix: string, end: string): string | null {
   const from = start + prefix.length;
   const stop = message.indexOf(end, from);
   return message.slice(from, stop < 0 ? undefined : stop);
+}
+
+/** The failure of a run that stopped because the squares of a feature hold no direction cell, in plain words; null for any other failure. */
+export function viewFeatureFailureOf(message: string): IssueText | null {
+  const name = between(message, "view region '", "' holds no cell");
+  return name === null ? null : { text: messages.viewFeatureTooSmall(name), setting: VIEW_FEATURES_SETTING, feature: name };
 }
 
 /** The plain text of an issue and its setting; *labelOf* gives a setting's label in the form. */
@@ -118,7 +127,7 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
     case "mesh_cleanup_kept_largest_part":
       return { text: words.keptLargestPart, setting: null };
     case "view_no_open_rays":
-      return { text: words.viewNoOpenRays, setting: "view_regions" };
+      return { text: words.viewNoOpenRays, setting: VIEW_FEATURES_SETTING };
     case "view_kept_not_reached": {
       const reached = between(message, "the view kept is ", "% at most");
       if (reached === null) break;
@@ -127,7 +136,7 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
     case "view_below_horizon_without_ground": {
       const name = between(message, "view region '", "' goes below");
       if (name === null) break;
-      return { text: words.viewBelowHorizonWithoutGround(name), setting: "view_regions" };
+      return { text: words.viewBelowHorizonWithoutGround(name), setting: VIEW_FEATURES_SETTING, feature: name };
     }
     case "view_cells_coarsened":
       return { text: words.viewCellsCoarsened, setting: "voxel_size" };

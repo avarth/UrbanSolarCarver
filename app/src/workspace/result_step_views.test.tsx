@@ -407,6 +407,47 @@ test("a failed run of another criterion names it for its own settings, not for a
   expect(linkText()).toBe("Go to steepest slope of the envelope of Windows");
 });
 
+function failedRunOf(overrides: Record<string, unknown>, mode = "view") {
+  const failed = runReducer(initialRunState(["preprocessing"]), { type: "run_failed", error_type: "ConfigError", message: "invalid", field_errors: [] });
+  const state = { ...failed, failure: { ...failed.failure!, ...overrides } };
+  return { loop: runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state, refusal: null }), mode };
+}
+const linkNamed = (text: string) => [...rendered!.container.querySelectorAll("button")].find((button) => button.textContent === text)!;
+
+test("a run refused for want of a feature with painted squares says so, with a link that opens the window of the criterion's features", () => {
+  const sentence = "A Views criterion needs at least one feature with painted squares.";
+  const { loop } = failedRunOf({ criterion: "2", message: sentence, field_errors: [{ field: "view_features", message: sentence }] });
+  const onGoToSetting = vi.fn();
+  rendered = renderForTest(<RunProgress runs={loop} project="p" origin="carving_run_analysis" mode="view" onGoToSetting={onGoToSetting} shownCriterionId="2"
+                                        criterionNames={{ 2: "Sea view" }} criterionKeys={SERVICE_CRITERION_KEYS} />);
+  expect(rendered.container.textContent).toContain(sentence);
+  click(linkNamed("Go to features to keep in view"));
+  expect(onGoToSetting).toHaveBeenCalledWith("view_features", "2");
+});
+
+test("a run stopped because a feature holds no direction cell says which feature is too small, and the link opens the window on it", () => {
+  const { loop } = failedRunOf({ criterion: "2", error_type: "ValueError", message: "preprocessing: view region 'Sea' holds no cell at a cell size of 0.5 by 0.5 degrees" });
+  const onGoToSetting = vi.fn();
+  rendered = renderForTest(<RunProgress runs={loop} project="p" origin="carving_run_analysis" mode="view" onGoToSetting={onGoToSetting} shownCriterionId="2"
+                                        criterionKeys={SERVICE_CRITERION_KEYS} />);
+  expect(rendered.container.textContent).toContain("The feature Sea is too small for this run: its squares hold no direction cell. Paint more squares for it.");
+  click(linkNamed("Go to features to keep in view"));
+  expect(onGoToSetting).toHaveBeenCalledWith("view_features", "2", "Sea");
+});
+
+test("a warning about one feature's ground links to the window on that feature", () => {
+  const state = runReducer(initialRunState(["preprocessing"]), {
+    type: "issue", stage: "preprocessing", criterion: null, code: "view_below_horizon_without_ground",
+    message: "preprocessing: view region 'Sea' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance.",
+  });
+  const onGoToSetting = vi.fn();
+  rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state: { ...state, final: "finished" }, refusal: null })}
+                                        project="p" origin="carving_run_analysis" mode="view" onGoToSetting={onGoToSetting} />);
+  expect(rendered.container.textContent).toContain("Feature Sea reaches below the horizon");
+  click(linkNamed("Go to features to keep in view"));
+  expect(onGoToSetting).toHaveBeenCalledWith("view_features", null, "Sea");
+});
+
 test("Cancelled, a stage chain error, the warnings of a run and Results are up to date", () => {
   const cancelled = runReducer(runReducer(initialRunState(["preprocessing"]), { type: "issue", stage: "preprocessing", criterion: null, code: "w", message: "1 panel skipped" }),
     { type: "run_cancelled" });
@@ -956,10 +997,10 @@ const VIEW_KEPT = {
 };
 const VIEW_CELLS = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, levels: [null], protect_hidden_views: false };
 
-test("a view criterion with a view block shows what it kept under its rule, coloured by its settings", () => {
-  const regions = [{ name: "Sea", outline: [[0, 0], [90, 0], [90, 10], [0, 10]], colour: "#3366cc" }, { name: "Park", outline: [[100, 0], [190, 0], [190, 10], [100, 10]] }];
+test("a view criterion with a view block shows what it kept under its rule, coloured by the features of the project", () => {
+  const viewFeatures = [{ name: "Sea", colour: "#3366cc" }, { name: "Hills", colour: "#81b29a" }];
   const summary = { ...CARVING, view: { ...VIEW_KEPT, regions: [...VIEW_KEPT.regions, { ...VIEW_KEPT.regions[0], name: "Park" }] } };
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_regions: regions }, { summary, viewCells: VIEW_CELLS })} />);
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { summary, viewCells: VIEW_CELLS, viewFeatures })} />);
   const container = rendered.container;
   const results = container.querySelector(".view-kept-results")!;
   expect(results).not.toBeNull();
@@ -967,7 +1008,8 @@ test("a view criterion with a view block shows what it kept under its rule, colo
   expect(container.querySelector(".carving-rule-choice")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(results.compareDocumentPosition(container.querySelector(".carving-settings")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const swatches = [...results.querySelectorAll<HTMLElement>(".view-kept-regions .view-kept-swatch")];
-  expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", "rgb(61, 133, 198)"]);       // Park has none: the preset of its position, #3d85c6
+  expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", ""]);       // Park is no feature of the project (deleted since the run): no colour
+  expect(swatches[1].classList.contains("view-kept-swatch-none")).toBe(true);
   expect(results.querySelector(".view-kept-details")).not.toBeNull();
 });
 

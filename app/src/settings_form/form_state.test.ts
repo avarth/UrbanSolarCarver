@@ -53,14 +53,13 @@ test("choosing a mode fills its starting values and keeps the shared ones the us
   expect(valuesToSend(state)).toEqual({ mode: "radiative_cooling", voxel_size: 0.5, north_deg: 20 });
 });
 
-test("a daylight criterion changed to Views and back is saved without the regions", () => {
+test("a daylight criterion changed to Views and back is saved without the settings of Views", () => {
   let state = storedProjectState({ mode: "daylight" });
   state = formReducer(state, { type: "mode_chosen", mode: "view" });
-  expect(shownValue(state, "view_regions")).toEqual([{ name: "Region 1", outline: [[135, 0], [225, 0], [225, 10], [135, 10]] }]);
-  state = formReducer(state, { type: "values_changed", values: { view_regions: [{ name: "Sea", outline: [[100, 0], [200, 0], [200, 5]] }], protect_hidden_views: true } });
+  state = formReducer(state, { type: "values_changed", values: { protect_hidden_views: true } });
   state = formReducer(state, { type: "mode_chosen", mode: "daylight" });
   expect(valuesToSend(state)).toEqual({ mode: "daylight" });
-  expect(shownValue(state, "view_regions")).toBeNull();
+  expect(state.userValues).toEqual({});
 });
 
 test("a change of a setting the user set back to empty unsets it", () => {
@@ -513,60 +512,6 @@ test("in the shared settings' form a setting the user empties is sent as null, s
   state = formReducer(state, { type: "values_changed", values: { floor_area_ratio: 3 } });
   expect(valuesToSend(state)).toMatchObject({ floor_area_ratio: 3 });
   expect(shownValue(state, "floor_area_ratio")).toBe(3);
-});
-
-// The regions of a view criterion. The service returns a region's keys in the order of its model (name, outline, starts_at_m,
-// level_m, colour), unset ones left out; the widget used to build them in another order, and the two are the same data.
-const SEA_AS_SERVICE_STORES_IT = { name: "Sea", outline: [[190, -6], [260, -6], [260, 0], [190, 0]], starts_at_m: 400, level_m: 12.5, colour: "#3d85c6" };
-const SEA_IN_THE_WIDGETS_OLD_ORDER = { name: "Sea", outline: [[190, -6], [260, -6], [260, 0], [190, 0]], colour: "#3d85c6", starts_at_m: 400, level_m: 12.5 };
-
-function viewFormWithTheSea() {
-  return storedProjectState({ mode: "view", view_regions: [SEA_AS_SERVICE_STORES_IT] });
-}
-
-test("a region whose keys come back in another order is the same data: the stored analysis is not out of date after the save", () => {
-  let state = viewFormWithTheSea();
-  expect(analysisDiffersFromStored(state)).toBe(false);
-  state = formReducer(state, { type: "values_changed", values: { view_regions: [{ ...SEA_IN_THE_WIDGETS_OLD_ORDER, starts_at_m: 500 }] } });
-  expect(analysisDiffersFromStored(state)).toBe(true);           // the save waits
-  state = formReducer(state, { type: "save_succeeded", reply: { settings: { mode: "view", view_regions: [{ ...SEA_AS_SERVICE_STORES_IT, starts_at_m: 500 }] } } });
-  expect(analysisDiffersFromStored(state)).toBe(false);
-  expect(state.storedAnalysisRevision).toBe(1);
-});
-
-test("an added region, built with its keys in the widget's order, is the same data as the service's reply", () => {
-  let state = viewFormWithTheSea();
-  const added = { name: "Region 2", colour: "#81b29a", outline: [[135, 0], [225, 0], [225, 10], [135, 10]] };
-  state = formReducer(state, { type: "values_changed", values: { view_regions: [SEA_IN_THE_WIDGETS_OLD_ORDER, added] } });
-  expect(analysisDiffersFromStored(state)).toBe(true);
-  const reply = [SEA_AS_SERVICE_STORES_IT, { name: "Region 2", outline: added.outline, colour: added.colour }];
-  state = formReducer(state, { type: "save_succeeded", reply: { settings: { mode: "view", view_regions: reply } } });
-  expect(analysisDiffersFromStored(state)).toBe(false);
-  expect(state.storedAnalysisRevision).toBe(1);
-});
-
-test("a region's colour is no analysis setting: a colour change neither dims the results nor counts as a stored analysis change", () => {
-  let state = viewFormWithTheSea();
-  state = formReducer(state, { type: "values_changed", values: { view_regions: [{ ...SEA_IN_THE_WIDGETS_OLD_ORDER, colour: "#e07a5f" }] } });
-  expect(state.pendingSave).toBe(true);
-  expect(analysisDiffersFromStored(state)).toBe(false);          // while the save is on its way
-  state = formReducer(state, { type: "save_succeeded", reply: { settings: { mode: "view", view_regions: [{ ...SEA_AS_SERVICE_STORES_IT, colour: "#e07a5f" }] } } });
-  expect(analysisDiffersFromStored(state)).toBe(false);
-  expect(state.storedAnalysisRevision).toBe(0);
-  expect(state.stored.values.view_regions).toEqual([{ ...SEA_AS_SERVICE_STORES_IT, colour: "#e07a5f" }]);   // the colour is still stored
-});
-
-test("a region given a colour where it had none, or losing it, is no analysis change either", () => {
-  let state = storedProjectState({ mode: "view", view_regions: [{ name: "Sea", outline: SEA_AS_SERVICE_STORES_IT.outline }] });
-  state = formReducer(state, { type: "values_changed", values: { view_regions: [{ name: "Sea", outline: SEA_AS_SERVICE_STORES_IT.outline, colour: "#e07a5f" }] } });
-  expect(analysisDiffersFromStored(state)).toBe(false);
-});
-
-test("a change of a region's outline, starts at or name still counts as an analysis change", () => {
-  const changed = (region: Record<string, unknown>) => analysisDiffersFromStored(formReducer(viewFormWithTheSea(), { type: "values_changed", values: { view_regions: [region] } }));
-  expect(changed({ ...SEA_AS_SERVICE_STORES_IT, outline: [[190, -6], [270, -6], [270, 0], [190, 0]] })).toBe(true);
-  expect(changed({ ...SEA_AS_SERVICE_STORES_IT, starts_at_m: 450 })).toBe(true);
-  expect(changed({ ...SEA_AS_SERVICE_STORES_IT, name: "Lake" })).toBe(true);
 });
 
 test("setting values compare as data: an object's key order does not matter, an array's order does, and null and scalars compare as before", () => {

@@ -6,13 +6,12 @@ import type { ProjectDetail } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { packScorePoints } from "../viewer/packed_results_for_test";
 import {
-  CURRENT, FACADES, OUT_OF_DATE, ROOFS, WINDOWS, card, criterion, cardLine, carvingSummaryOf, openChain, panel, panelFrame, select, selectedCardName,
+  CURRENT, FACADES, OUT_OF_DATE, ROOFS, WINDOWS, card, cardLine, carvingSummaryOf, openChain, panel, panelFrame, select, selectedCardName,
   service as chainService,
   type CriterionStages,
 } from "./chain_service_for_test";
-import { type } from "../viewer_overlays/render_for_test";
 import {
-  buildPart, buttonIn, container, endWorkspaceTest, openPanelSection, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, settle, showCriterionCards,
+  buildPart, buttonIn, container, endWorkspaceTest, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, settle, showCriterionCards,
   showCriterionEditor, startWorkspaceTest, switchMode, thresholdField, thresholdOf, togglePanelSection, typeAndLeave, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -469,25 +468,6 @@ test("with the carving updating itself, a change shows Updating at once: no Out 
   await act(async () => answerRun());
   await settle();
   expect(chainService.runsStarted).toEqual([["thresholding"]]);
-});
-
-test("a colour change of a view region, saved with the reply in the service's key order, leaves no Out of date stamp and the carving rule unlocked", async () => {
-  const sea = criterion("1", "Sea view", { mode: "view", view_regions: [{ name: "Sea", outline: [[190, -6], [260, -6], [260, 0], [190, 0]], starts_at_m: 400, colour: "#3d85c6" }] },
-                        ["facades.obj"]);
-  await openChain([sea], { 1: CURRENT }, withScorePoints);
-  openPanelSection("Settings");
-  expect(viewStamp()).toBeNull();
-  type(container().querySelector<HTMLInputElement>(".view-region-colour")!, "#112233");
-  expect(viewStamp()).toBeNull();                          // the colour is no analysis setting: nothing dims while the save is on its way
-  await waitForTheSave();
-  await settle();
-  expect(chainService.patches).toHaveLength(1);
-  expect((chainService.patches[0].body.values as { view_regions: { colour: string }[] }).view_regions[0].colour).toBe("#112233");
-  expect(chainService.entries[0].settings!.view_regions).toEqual([{ name: "Sea", outline: [[190, -6], [260, -6], [260, 0], [190, 0]], starts_at_m: 400, colour: "#112233" }]);
-  expect(Object.keys((chainService.entries[0].settings!.view_regions as object[])[0])).toEqual(["name", "outline", "starts_at_m", "colour"]);
-  expect(viewStamp()).toBeNull();
-  expect(panel().textContent).not.toContain("The settings changed since the analysis.");
-  expect(buttonIn(pinnedBar(), "Run analysis")).toBeUndefined();
 });
 
 test("in Carve the Out of date stamp offers Run analysis when the analysis is out of date, and starts it", async () => {

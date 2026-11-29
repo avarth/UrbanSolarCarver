@@ -34,11 +34,13 @@ class Service {
 let service = new Service();
 let rendered: RenderedOverlay | null = null;
 let hook: ViewFeaturesHook;
+const saved = vi.fn();
 function Probe() {
-  hook = useViewFeatures("t", "p");
+  hook = useViewFeatures("t", "p", saved);
   return null;
 }
 beforeEach(() => {
+  saved.mockClear();
   service = new Service();
   vi.stubGlobal("fetch", vi.fn(service.answer));
 });
@@ -123,4 +125,21 @@ test("after a failure the next change saves again, and the text goes", async () 
   expect(service.stored.map((one) => one.name)).toEqual(["A", "C"]);
   expect(names()).toEqual(["A", "C"]);
   expect(hook.problem).toBeNull();
+});
+
+test("every save the service accepts is told to the caller, and one it refuses or loses is not", async () => {
+  await mount();
+  expect(saved).not.toHaveBeenCalled();
+  change([A, B]);
+  await settle();
+  expect(saved).toHaveBeenCalledTimes(1);
+  service.putOutcomes = ["refuse", "network"];
+  change([A, B, C]);
+  await settle();
+  change([B]);
+  await settle();
+  expect(saved).toHaveBeenCalledTimes(1);
+  change([A]);
+  await settle();
+  expect(saved).toHaveBeenCalledTimes(2);
 });

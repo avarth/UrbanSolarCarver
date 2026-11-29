@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { issueTextOf } from "./issue_text";
+import { issueTextOf, viewFeatureFailureOf } from "./issue_text";
 
 const labelOf = (name: string) => ({ edge_taper: "Lower weight near edges", voxel_size: "Voxel size" })[name] ?? name;
 
@@ -55,16 +55,17 @@ const VIEW_MESSAGES = {
 test("the view warnings read in plain words and point to their setting", () => {
   const of = (code: string, message: string) => issueTextOf({ code, message }, labelOf);
   expect(of("view_no_open_rays", VIEW_MESSAGES.noOpenRays)).toEqual({
-    text: "No test point sees any region, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the regions and the test surfaces.",
-    setting: "view_regions",
+    text: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
+    setting: "view_features",
   });
   expect(of("view_kept_not_reached", VIEW_MESSAGES.notReached)).toEqual({
     text: "The share of the view you asked for cannot be reached. The result carves as much as this criterion can and 62.3 % of the view is kept.",
     setting: "view_kept",
   });
   expect(of("view_below_horizon_without_ground", VIEW_MESSAGES.belowHorizon)).toEqual({
-    text: "Region Sea reaches below the horizon, and the run has no terrain and the region has no \u201cstarts at\u201d distance. Add terrain or give the region a \u201cstarts at\u201d distance.",
-    setting: "view_regions",
+    text: "Feature Sea reaches below the horizon, and the run has no terrain and the feature has no \u201cstarts at\u201d distance. Add terrain or give the feature a \u201cstarts at\u201d distance.",
+    setting: "view_features",
+    feature: "Sea",
   });
   expect(of("view_cells_coarsened", VIEW_MESSAGES.coarsened)).toEqual({
     text: "The regions are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller regions.",
@@ -122,4 +123,14 @@ test("test points blocked in a view criterion are not said to see no sky", () =>
     "12 of 400 test points keep no view: they lie below the terrain, or the regions they face are hidden by the land before a region starts. Check the test surfaces there and each region’s “starts at” and level.");
   // Digits are grouped like the rest of the app.
   expect(of(VIEW_MESSAGES.blockedView.replace("12 of 400", "2826 of 19193"))).toMatch(/^2 826 of 19 193 test points/);
+});
+
+test("a run stopped because a feature holds no direction cell is said in plain words and names the feature", () => {
+  const message = "preprocessing: view region 'Sea' holds no cell at a cell size of 0.5 by 0.5 degrees";
+  expect(viewFeatureFailureOf(message)).toEqual({
+    text: "The feature Sea is too small for this run: its squares hold no direction cell. Paint more squares for it.",
+    setting: "view_features",
+    feature: "Sea",
+  });
+  expect(viewFeatureFailureOf("preprocessing: the config is not valid")).toBeNull();
 });

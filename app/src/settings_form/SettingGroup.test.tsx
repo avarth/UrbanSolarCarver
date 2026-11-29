@@ -440,22 +440,14 @@ function modeSpecificText(mode: string, form: FormState = formFor(mode)): string
   return text;
 }
 
-test("a view form shows the regions and the switch that protects hidden views, a daylight form neither", () => {
+test("a view form shows the switch that protects hidden views and no typed regions, a daylight form no switch", () => {
   const view = modeSpecificText("view");
-  expect(view).toContain("View regions");
   expect(view).toContain("Protect hidden views");
-  expect(rendered!.container.querySelector<HTMLInputElement>("input[aria-label='Name']")!.value).toBe("Region 1");
+  expect(view).not.toContain("View regions");
+  expect(rendered!.container.querySelector("[data-setting='view_regions']")).toBeNull();
   expect(rendered!.container.querySelector("input[type='checkbox'][role='switch']")).not.toBeNull();
   rendered!.unmount();
   const daylight = modeSpecificText("daylight");
-  expect(daylight).not.toContain("View regions");
   expect(daylight).not.toContain("Protect hidden views");
 });
 
-test("an error of a region's outline shows under the list", () => {
-  let form = formFor("view");
-  form = formReducer(form, { type: "save_rejected", reply: { field_errors: [{ field: "view_regions.0.outline", message: "The outline crosses itself" }], grid_plan: null } });
-  modeSpecificText("view", form);
-  const error = rendered!.container.querySelector("[data-setting='view_regions'] > .setting-error")!;
-  expect(error.textContent).toContain("The outline crosses itself");
-});
