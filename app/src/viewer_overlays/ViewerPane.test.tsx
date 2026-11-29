@@ -617,6 +617,8 @@ test("the band layer is set for a Views criterion with picks, listed in the laye
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
+  const names = FakeViewerScene.latest!.layers.get("view_features")!.children.map((child) => child.name);        // the main view: frame and letters, no grid lines
+  expect([names.includes("band_frame"), names.includes("band_horizon"), names.includes("band_grid")]).toEqual([true, true, false]);
   click(rendered.container.querySelector(".viewer-layers-menu button")!);
   expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
   expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Features are directions, drawn on a band around the model. They are not places in the model.");
@@ -636,7 +638,7 @@ test("the layers menu switches the band off", () => {
 
 test("the active feature given to the pane is drawn stronger", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view", [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }])} />);
-  const opacities = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
+  const opacities = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child) => (child as THREE.Mesh).isMesh).map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
   const [seaPlain, hillsPlain] = opacities();
   expect(seaPlain).toBe(hillsPlain);
   rendered.rerender(<ViewerPane {...viewWithBand("view", [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }])}
@@ -659,4 +661,25 @@ test("pointing at a painted square names its feature with its bearings and altit
   act(() => scene.sendPointerRay(rayTo(201, -3)));
   act(() => scene.sendPointerRay(null));
   expect(scene.pointerText).toBeNull();
+});
+
+test("the pointer text is cleared when the features change or the layer is hidden while the pointer is still, and the listener goes with the pane", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  const scene = FakeViewerScene.latest!;
+  const ray = { origin: [0, 0, 0] as [number, number, number], direction: [Math.sin((201 * Math.PI) / 180), Math.cos((201 * Math.PI) / 180), (27 * Math.PI) / 180] as [number, number, number] };
+  act(() => scene.sendPointerRay(ray));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+  rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, name: "Ocean" }])} />);
+  expect(scene.pointerText).toBeNull();
+  act(() => scene.sendPointerRay(ray));
+  expect(scene.pointerText).toBe("Ocean, bearing 200 to 202, altitude -4 to -2");
+  click(rendered.container.querySelector(".viewer-layers-menu button")!);
+  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  expect(scene.pointerText).toBeNull();
+  expect(scene.pointerRayListenerCount()).toBe(0);
+  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  expect(scene.pointerRayListenerCount()).toBe(1);
+  rendered.unmount();
+  rendered = null;
+  expect(scene.pointerRayListenerCount()).toBe(0);
 });

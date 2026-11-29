@@ -714,26 +714,21 @@ export class ViewerScene {
   private updateHover(): void {
     const pointer = this.pendingHover;
     this.pendingHover = null;
-    if (pointer && this.pointerRayListeners.size > 0) {
-      this.camera.updateMatrixWorld();
-      const raycaster = new THREE.Raycaster();
-      const width = this.container.clientWidth, height = this.container.clientHeight;
-      raycaster.setFromCamera(new THREE.Vector2((pointer.x / width) * 2 - 1, -(pointer.y / height) * 2 + 1), this.camera);
-      const { origin, direction } = raycaster.ray;
-      for (const listener of [...this.pointerRayListeners]) listener({ origin: origin.toArray(), direction: direction.toArray() });
-    }
+    if (!pointer) return;
+    this.camera.updateMatrixWorld();
+    const raycaster = new THREE.Raycaster();
+    const width = this.container.clientWidth, height = this.container.clientHeight;
+    raycaster.setFromCamera(new THREE.Vector2((pointer.x / width) * 2 - 1, -(pointer.y / height) * 2 + 1), this.camera);
+    const { origin, direction } = raycaster.ray;
+    for (const listener of [...this.pointerRayListeners]) listener({ origin: origin.toArray(), direction: direction.toArray() });
     const massing = this.slots.get("building_massing")!;
     let label: string | null = null;
     const hoverLabelOf = massing.object && layerHooks(massing.object).hoverLabel;
-    if (pointer && massing.object && massing.visible && hoverLabelOf) {
-      const raycaster = new THREE.Raycaster();
-      const width = this.container.clientWidth, height = this.container.clientHeight;
-      raycaster.setFromCamera(new THREE.Vector2((pointer.x / width) * 2 - 1, -(pointer.y / height) * 2 + 1), this.camera);
+    if (massing.object && massing.visible && hoverLabelOf) {
       const hit = raycaster.intersectObject(massing.object, true).find((intersection) => intersection.object instanceof THREE.Mesh);
       label = hit ? hoverLabelOf(hit) : null;
     }
     label ??= this.pointerText;
-    if (!pointer) return;
     this.hoverLabel.style.display = label ? "block" : "none";
     if (label) {
       this.hoverLabel.textContent = label;

@@ -10,7 +10,9 @@ import type { Hemisphere } from "./sky_dome";
 
 /** Makes the canvas give a WebGL context, as a browser with WebGL does (jsdom gives none); vi.restoreAllMocks undoes it. */
 export function pretendTheBrowserHasWebGl(): void {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((kind: string) => (kind === "webgl2" ? ({} as RenderingContext) : null));
+  // A 2d context that draws nothing, for the text sprites some layers make (the band's letters)
+  const textContext = { font: "", fillStyle: "", textBaseline: "", measureText: () => ({ width: 40 }), fillText() {} } as unknown as RenderingContext;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => (kind === "webgl2" ? ({} as RenderingContext) : kind === "2d" ? textContext : null)) as never);
 }
 
 /**
@@ -175,6 +177,11 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   onPointerRay(listener: (ray: PointerRay | null) => void): () => void {
     this.pointerRayListeners.add(listener);
     return () => { this.pointerRayListeners.delete(listener); };
+  }
+
+  /** How many listeners are waiting for the pointer's ray. */
+  pointerRayListenerCount(): number {
+    return this.pointerRayListeners.size;
   }
 
   /** Moves the pointer as the user would: *ray* is the ray under it, null when it leaves the canvas. */

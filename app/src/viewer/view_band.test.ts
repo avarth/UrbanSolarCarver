@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Point3 } from "./local_origin";
+import { squareAt } from "./view_squares";
 import { bandHeightOf, directionOfBandPoint, directionVector, farCrossing, pointOnBand, squareUnderRay, viewBandOf, type ViewBand } from "./view_band";
 
 const band: ViewBand = { centre: [0, 0, 0], radius: 100 };
@@ -59,4 +60,24 @@ test("the band of a scene stands on the hemisphere's base with its radius made l
   const sphere = { centre: [10, 20, 3] as Point3, radius: 50 };
   expect(viewBandOf(sphere, [10, 20])).toEqual({ centre: [10, 20, 3], radius: 50 });
   expect(viewBandOf(sphere, [22, 36])).toEqual({ centre: [22, 36, 3], radius: 70 });
+});
+
+test("a bearing a hair under a full turn stays under 360, and the exact top and bottom edges of the wall are on it", () => {
+  const nearNorth = directionOfBandPoint(band, pointOnBand(band, 359.9, 0, 0), 0)!;
+  expect(nearNorth.bearingDeg).toBeCloseTo(359.9, 6);
+  const top = directionOfBandPoint(band, [0, 100, 100 * radians(76)], 0)!;
+  expect(top.altitudeDeg).toBeCloseTo(46, 9);
+  expect(squareAt(top.bearingDeg, 46)).toBeNull();               // 46 degrees is above the grid
+  const bottom = directionOfBandPoint(band, [0, 100, 0], 0)!;
+  expect(bottom.altitudeDeg).toBeCloseTo(-30, 9);
+  expect(squareAt(bottom.bearingDeg, bottom.altitudeDeg)![1]).toBe(0);
+});
+
+test("a ray that leaves below the foot of the wall gives null", () => {
+  expect(farCrossing(band, [0, -300, 5], [0, 1, -0.1])).toBeNull();
+});
+
+test("with North at 90 the square toward model +X is bearing 0, column 0", () => {
+  expect(squareUnderRay(band, 90, { origin: [0, 0, 0], direction: [1, 0, radians(31)] })).toEqual([0, 15]);
+  expect(squareUnderRay(band, 90, { origin: [0, 0, 0], direction: [0, 1, radians(31)] })).toEqual([135, 15]);       // model +Y is bearing 270
 });

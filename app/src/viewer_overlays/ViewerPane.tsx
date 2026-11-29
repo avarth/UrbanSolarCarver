@@ -381,8 +381,12 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // score points) only while it is shown, and dropped when it is hidden again.
   // With a base volume (design/base-height.md) it is shown where the maximum volume is, and the maximum volume, then dotted edges, starts
   // hidden where it would be the solid
-  const shownAtFirst = (name: LayerName) => (name === "view_features" ? true : name === "base_volume" ? shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume")
-    : name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid" ? false : shownByDefault.includes(name));
+  const shownAtFirst = (name: LayerName) => {
+    if (name === "view_features") return true;
+    if (name === "base_volume") return shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume");
+    if (name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid") return false;
+    return shownByDefault.includes(name);
+  };
   const isVisible = (name: LayerName) => visibleByChoice[name]
     ?? (name === "inspect_surfaces" || (shownAtFirst(name) && !(name === "sky_dome" && skyDomeChoiceRemembered && skyDomeHidden)));
   const showsCarvedByCriterion = carvedByCriterion !== null && isVisible("carved_by_criterion");
@@ -396,7 +400,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const skyDomeObject = useMemo(() => scene && skyDome && hemisphere && skyDomeLayer(skyDome, hemisphere), [scene, skyDome, hemisphere]);
   // The band of the picked features: made again when the features, the band, the active feature or North change.
   const bandDrawn = mode === "view" && viewBand !== null && viewBand.features.some(({ squares }) => squares.length > 0);
-  const viewBandObject = useMemo(() => (scene && bandDrawn && viewBand ? viewBandLayer(viewBand.features, viewBand.band, northDegrees, { grid: false, activeId: viewBand.activeId }) : null),
+  const viewBandObject = useMemo(() => (scene && bandDrawn && viewBand ? viewBandLayer(viewBand.features, viewBand.band, northDegrees, { frame: true, grid: false, activeId: viewBand.activeId }) : null),
                                  [scene, bandDrawn, viewBand, northDegrees]);
   const featureOfSquare = useMemo(() => new Map((bandDrawn && viewBand ? viewBand.features : []).flatMap(({ name, squares }) => squares.map(([column, row]) => [`${column},${row}`, name] as const))),
                                   [bandDrawn, viewBand]);
@@ -477,14 +481,16 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     const { bearing, altitude } = squareRanges(square);
     scene?.setPointerText(messages.viewBandSquareLabel(name, bearing[0], bearing[1], altitude[0], altitude[1]));
   });
+  // A change of the features, of North or of the layer's visibility clears the text, which would else stay until the pointer moves.
+  const bandShown = bandDrawn && isVisible("view_features");
   useEffect(() => {
-    if (!scene || !bandDrawn) return;
+    if (!scene || !bandShown) return;
     const stop = scene.onPointerRay((ray) => bandPointedAt(ray));
     return () => {
       stop();
       scene.setPointerText(null);
     };
-  }, [scene, bandDrawn]);
+  }, [scene, bandShown, viewBand, northDegrees]);
 
   const surfaceClicked = useEffectEvent((intersection: THREE.Intersection) => {
     const hit = inspectObject && layerHooks(inspectObject).fileAndSurfaceOf?.(intersection);

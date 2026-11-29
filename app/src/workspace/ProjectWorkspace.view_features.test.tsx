@@ -315,7 +315,8 @@ test("a link that names no feature of the project opens the window and leaves th
 
 // The band of the picked features in the main 3D view.
 const bandLayer = () => FakeViewerScene.latest!.layers.get("view_features") ?? null;
-const bandOpacities = () => bandLayer()!.children.map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
+const bandMeshes = () => bandLayer()!.children.filter((child) => (child as THREE.Mesh).isMesh);
+const bandOpacities = () => bandMeshes().map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
 
 test("the main view draws the features the shown Views criterion picks on a band, the active feature of the open window stronger, and none for other modes", async () => {
   const service = new FakeService(CARVED, CARVING);
@@ -323,7 +324,7 @@ test("the main view draws the features the shown Views criterion picks on a band
   const opened = project(CARVED, { mode: "view" });
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1, 2] }] });
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("view_features");
-  expect(bandLayer()!.children).toHaveLength(2);
+  expect(bandMeshes()).toHaveLength(2);
   const [plainSea, plainHills] = bandOpacities();
   expect(plainSea).toBe(plainHills);
   click(toolbarButton());

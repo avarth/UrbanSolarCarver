@@ -56,9 +56,10 @@ const VERTICAL_TOLERANCE_METRES = 1e-4;
 const BAND_OPACITY = 0.35;                 // the squares of a feature: the model behind the near side and the context beyond the wall stay readable
 const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the window of the features
 const BAND_GRID_OPACITY = 0.3;
-const BAND_HORIZON_OPACITY = 0.8;
+const BAND_FRAME_OPACITY = 0.4;            // the foot and the top of the wall: faint, they do not compete with the model or the squares
+const BAND_SECTOR_COLUMNS = 5;             // lines and letters are built in pieces of 10 degrees of bearing, shown or hidden by the camera
+const BAND_HORIZON_OPACITY = 0.6;
 const BAND_LETTER_PIXELS = 16;
-const BAND_RING_STEPS = GRID.columns;      // a ring of the grid is a segment per square wide
 const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
 const COMPASS_BEARINGS = [0, 90, 180, 270];
 
@@ -949,7 +950,9 @@ export interface BandFeature {
 }
 
 export interface ViewBandOptions {
-  /** Thin grid lines, the horizon line and the letters N, E, S and W on the upper rim (the window of the features). */
+  /** The foot and the top of the wall as thin lines, the horizon line a little stronger, and the letters N, E, S and W on the upper rim. */
+  frame: boolean;
+  /** The thin lines between the squares, every square. */
   grid: boolean;
   /** The feature drawn stronger than the others. */
   activeId?: number;
@@ -964,7 +967,8 @@ function bandMutedColour(theme: ViewportTheme): string {
 /**
  * The squares of *features* on the wall of *band*, one quad per square (a square spans 2 degrees of the circle, so a flat quad follows
  * the wall), each feature one mesh. The material draws the faces turned away from the camera, which for outward-facing quads are those
- * of the half of the wall away from the camera: no hook follows the camera. Drawn with the ordinary depth test.
+ * of the half of the wall away from the camera. Lines and letters cannot be culled that way: they are built in pieces by bearing and
+ * the layer's followCamera hook shows the pieces of the far half. Drawn with the ordinary depth test.
  */
 export function viewBandLayer(features: BandFeature[], band: ViewBand, northDeg: number, options: ViewBandOptions): THREE.Object3D {
   const layer = new THREE.Group();
@@ -1004,42 +1008,82 @@ export function viewBandLayer(features: BandFeature[], band: ViewBand, northDeg:
   };
   paint("light");
   const themed: ((theme: ViewportTheme) => void)[] = [paint];
-  if (options.grid) themed.push(...addBandGrid(layer, band, northDeg));
+  if (options.frame || options.grid) {
+    const marks = addBandMarks(layer, band, northDeg, options);
+    themed.push(marks.applyTheme);
+    layerHooks(layer).followCamera = (camera: THREE.Vector3) => marks.showFarHalf(camera);
+  }
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
   return layer;
 }
 
-/** The grid lines, the horizon line and the letters of a band; returns what each does when the theme changes. */
-function addBandGrid(layer: THREE.Group, band: ViewBand, northDeg: number): ((theme: ViewportTheme) => void)[] {
-  const gridPositions: number[] = [], horizonPositions: number[] = [];
-  for (let column = 0; column < GRID.columns; column++) {
-    gridPositions.push(...pointOnBand(band, column * GRID.squareDeg, GRID.bottomDeg, northDeg), ...pointOnBand(band, column * GRID.squareDeg, BAND_TOP_DEGREES, northDeg));
-  }
-  for (let row = 0; row <= GRID.rows; row++) {
-    const altitude = GRID.bottomDeg + row * GRID.squareDeg;
-    const into = altitude === 0 ? horizonPositions : gridPositions;
-    for (let step = 0; step < BAND_RING_STEPS; step++) {
-      into.push(...pointOnBand(band, step * GRID.squareDeg, altitude, northDeg), ...pointOnBand(band, (step + 1) * GRID.squareDeg, altitude, northDeg));
+/**
+ * The frame (foot, top, horizon, letters) and the grid of a band, in pieces of BAND_SECTOR_COLUMNS columns each. *showFarHalf* shows the
+ * pieces whose middle lies on the side of the wall away from the camera and hides the others; *applyTheme* recolours them.
+ */
+function addBandMarks(layer: THREE.Group, band: ViewBand, northDeg: number, options: ViewBandOptions) {
+  const horizonRow = -GRID.bottomDeg / GRID.squareDeg;
+  const pieces: { object: THREE.Object3D; middle: Point3 }[] = [];
+  const materials: THREE.LineBasicMaterial[] = [];
+  const ring = (positions: number[], altitude: number, firstColumn: number) => {
+    for (let column = firstColumn; column < firstColumn + BAND_SECTOR_COLUMNS; column++) {
+      positions.push(...pointOnBand(band, column * GRID.squareDeg, altitude, northDeg), ...pointOnBand(band, (column + 1) * GRID.squareDeg, altitude, northDeg));
     }
-  }
-  const lines = (name: string, positions: number[], opacity: number) => {
+  };
+  const segmentsOf = (name: string, positions: number[], material: THREE.LineBasicMaterial, middle: Point3) => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    const segments = new THREE.LineSegments(geometry, layerMaterial(new THREE.LineBasicMaterial({ color: bandMutedColour("light"), transparent: true, depthWrite: false }), opacity));
+    const segments = new THREE.LineSegments(geometry, material);
     segments.name = name;
     layer.add(segments);
-    return segments;
+    pieces.push({ object: segments, middle });
   };
-  const gridLines = lines("band_grid", gridPositions, BAND_GRID_OPACITY), horizon = lines("band_horizon", horizonPositions, BAND_HORIZON_OPACITY);
-  const letters: TextSprite[] = messages.compassRingLetters.map((letter, index) => {
-    const sprite = textSprite(letter, inkColour("light"), { pixels: BAND_LETTER_PIXELS }, [0.5, 0]);
-    layerMaterial(sprite.material);
-    sprite.position.set(...pointOnBand(band, COMPASS_BEARINGS[index], BAND_TOP_DEGREES, northDeg));
-    layer.add(sprite);
-    return sprite;
-  });
-  return [(theme: ViewportTheme) => {
-    for (const segments of [gridLines, horizon]) (segments.material as THREE.LineBasicMaterial).color.set(bandMutedColour(theme));
-    letters.forEach((sprite) => recolourTextSprite(sprite, inkColour(theme)));
-  }];
+  const lineMaterial = (opacity: number) => {
+    const material = layerMaterial(new THREE.LineBasicMaterial({ color: bandMutedColour("light"), transparent: true, depthWrite: false }), opacity);
+    materials.push(material);
+    return material;
+  };
+  const frameMaterial = lineMaterial(BAND_FRAME_OPACITY), horizonMaterial = lineMaterial(BAND_HORIZON_OPACITY), gridMaterial = lineMaterial(BAND_GRID_OPACITY);
+  for (let firstColumn = 0; firstColumn < GRID.columns; firstColumn += BAND_SECTOR_COLUMNS) {
+    const middle = pointOnBand(band, (firstColumn + BAND_SECTOR_COLUMNS / 2) * GRID.squareDeg, 0, northDeg);
+    if (options.frame) {
+      const frame: number[] = [], horizon: number[] = [];
+      ring(frame, GRID.bottomDeg, firstColumn);
+      ring(frame, BAND_TOP_DEGREES, firstColumn);
+      ring(horizon, 0, firstColumn);
+      segmentsOf("band_frame", frame, frameMaterial, middle);
+      segmentsOf("band_horizon", horizon, horizonMaterial, middle);
+    }
+    if (options.grid) {
+      const grid: number[] = [];
+      for (let column = firstColumn; column < firstColumn + BAND_SECTOR_COLUMNS; column++) {
+        grid.push(...pointOnBand(band, column * GRID.squareDeg, GRID.bottomDeg, northDeg), ...pointOnBand(band, column * GRID.squareDeg, BAND_TOP_DEGREES, northDeg));
+      }
+      for (let row = 1; row < GRID.rows; row++) if (row !== horizonRow) ring(grid, GRID.bottomDeg + row * GRID.squareDeg, firstColumn);
+      segmentsOf("band_grid", grid, gridMaterial, middle);
+    }
+  }
+  const letters: TextSprite[] = [];
+  if (options.frame) {
+    messages.compassRingLetters.forEach((letter, index) => {
+      const sprite = textSprite(letter, inkColour("light"), { pixels: BAND_LETTER_PIXELS }, [0.5, 0]);
+      layerMaterial(sprite.material);
+      sprite.position.set(...pointOnBand(band, COMPASS_BEARINGS[index], BAND_TOP_DEGREES, northDeg));
+      layer.add(sprite);
+      letters.push(sprite);
+      pieces.push({ object: sprite, middle: [sprite.position.x, sprite.position.y, sprite.position.z] });
+    });
+  }
+  return {
+    // A face of the wall is turned away from the camera when the outward direction there and the way from the camera to it agree in plan
+    showFarHalf: (camera: THREE.Vector3) => {
+      for (const { object, middle } of pieces) {
+        object.visible = (middle[0] - band.centre[0]) * (middle[0] - camera.x) + (middle[1] - band.centre[1]) * (middle[1] - camera.y) > 0;
+      }
+    },
+    applyTheme: (theme: ViewportTheme) => {
+      for (const material of materials) material.color.set(bandMutedColour(theme));
+      letters.forEach((sprite) => recolourTextSprite(sprite, inkColour(theme)));
+    },
+  };
 }
