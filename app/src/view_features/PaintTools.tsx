@@ -3,7 +3,7 @@
 // orbits (ViewerScene.setToolHoldsLeftButton). Paint, Erase and Box find the square by their own ray test on the wall (squareUnderRay),
 // so the faint surroundings in front of it never block a stroke; Point asks the scene where the ray meets the context or the terrain and
 // takes the square in which the eye sees that place. A stroke is a draft while the button is down and is handed over once, on release;
-// Escape, a change of tool or the window closing gives it up.
+// Escape, a change of tool, the window closing or the browser taking the pointer away gives it up.
 import { useEffect, useEffectEvent, useState } from "react";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
@@ -72,22 +72,28 @@ interface PaintingOptions {
 interface StrokeInProgress {
   squares: Square[];
   keys: Set<string>;
+  /** Whether the stroke takes its squares away: Erase, or Box while Alt is held. */
+  clears: boolean;
   /** Paint and Erase: the square the pointer was last over, to fill the squares between it and the next. */
   last: Square | null;
-  /** Box: the square where it started. */
+  /** Box: the square where it started, and the one the pointer is over now. */
   anchor: Square | null;
+  corner: Square | null;
 }
 
 const sameSquare = (a: Square | null, b: Square | null) => a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]);
 
-/** Works *tool* from *scene*; gives the square under the pointer (null off the wall) and why the last click painted nothing (null). */
+/**
+ * Works *tool* from *scene*; gives the square under the pointer (null off the wall) and why the last click painted nothing (null, and null
+ * again once the pointer moves to another square of the wall). The draft is told only when the stroke's squares (or Box's Alt) change.
+ */
 export function usePainting(scene: ViewerScene | null, { tool, band, north, eye, onDraft, onStroke }: PaintingOptions): { hovered: Square | null; problem: string | null } {
   const [hovered, setHovered] = useState<Square | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useChangedDuringRender(tool, () => setProblem(null));
   const squareOf = useEffectEvent((ray: PointerRay | null) => (ray === null || band === null ? null : squareUnderRay(band, north, ray)));
-  const pointSquare = useEffectEvent((ray: PointerRay): Square | null => {
-    const place = scene?.firstHit(ray, POINT_LAYERS) ?? null;
+  const pointSquare = useEffectEvent((ray: PointerRay | null): Square | null => {
+    const place = ray === null ? null : scene?.firstHit(ray, POINT_LAYERS) ?? null;
     const square = place === null ? null : squareSeenFrom(eye, place, north);
     if (square === null) setProblem(place === null ? messages.viewFeaturesPointMissed : messages.viewFeaturesPointOutsideBand);
     return square;
@@ -99,64 +105,88 @@ export function usePainting(scene: ViewerScene | null, { tool, band, north, eye,
     if (scene === null) return;
     scene.setToolHoldsLeftButton(tool !== "look");
     let stroke: StrokeInProgress | null = null;
+    let lastHovered: Square | null = null;
+    const tell = () => draft({ squares: [...stroke!.squares], clears: stroke!.clears });
+    /** Adds *squares* to the stroke; whether one was new. */
     const add = (squares: readonly Square[]) => {
+      let added = false;
       for (const square of squares) {
         const key = `${square[0]},${square[1]}`;
         if (stroke!.keys.has(key)) continue;
         stroke!.keys.add(key);
         stroke!.squares.push(square);
+        added = true;
       }
+      return added;
     };
     // The pointer over *square* (null: off the wall) during a stroke of Paint, Erase or Box
     const reach = (square: Square | null) => {
       if (stroke === null) return;
       if (tool === "box") {
-        if (square === null) return;
+        if (square === null || sameSquare(stroke.corner, square)) return;
         stroke.anchor ??= square;
+        stroke.corner = square;
         stroke.squares = boxSquares(stroke.anchor, square);
       } else if (tool === "paint" || tool === "erase") {
-        add(square === null ? [] : stroke.last === null ? [square] : squaresBetween(stroke.last, square));
+        const added = add(square === null ? [] : stroke.last === null ? [square] : squaresBetween(stroke.last, square));
         stroke.last = square;
+        if (!added) return;
       } else return;
-      draft({ squares: [...stroke.squares], clears: tool === "erase" });
+      tell();
     };
     const stopRays = scene.onPointerRay((ray) => {
       const square = squareOf(ray);
-      setHovered((before) => (sameSquare(before, square) ? before : square));
-      reach(square);
-    });
-    const stopButtons = scene.onPointerButton(({ down, button, ray, alt }) => {
-      if (button !== 0 || tool === "look") return;
-      if (down) {
-        setProblem(null);
-        stroke = { squares: [], keys: new Set(), last: null, anchor: null };
-        if (tool !== "point") return reach(squareOf(ray));
-        const square = pointSquare(ray);
-        if (square === null) stroke = null;
-        else {
-          add([square]);
-          draft({ squares: [...stroke.squares], clears: false });
-        }
-        return;
+      if (!sameSquare(lastHovered, square)) {
+        lastHovered = square;
+        setHovered(square);
+        if (square !== null) setProblem(null);
       }
-      if (stroke === null) return;
-      if (tool !== "point") reach(squareOf(ray));
-      const done: Stroke = { squares: stroke.squares, clears: tool === "erase" || (tool === "box" && alt) };
-      stroke = null;
-      if (done.squares.length === 0) draft(null);
-      else finish(done);
+      reach(square);
     });
     const giveUp = () => {
       if (stroke === null) return;
       stroke = null;
       draft(null);
     };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") giveUp(); };
-    document.addEventListener("keydown", escape);
+    const stopButtons = scene.onPointerButton(({ down, button, ray, alt, cancelled }) => {
+      if (button !== 0 || tool === "look") return;
+      if (down) {
+        setProblem(null);
+        stroke = { squares: [], keys: new Set(), clears: tool === "erase" || (tool === "box" && alt), last: null, anchor: null, corner: null };
+        if (tool !== "point") return reach(squareOf(ray));
+        const square = pointSquare(ray);
+        if (square === null) stroke = null;
+        else {
+          add([square]);
+          tell();
+        }
+        return;
+      }
+      if (stroke === null) return;
+      if (cancelled) return giveUp();              // the browser took the pointer away: nothing is saved
+      if (tool !== "point") reach(squareOf(ray));
+      const done: Stroke = { squares: stroke.squares, clears: tool === "erase" || (tool === "box" && alt) };
+      stroke = null;
+      if (done.squares.length === 0) draft(null);
+      else finish(done);
+    });
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && event.type === "keydown") return giveUp();
+      // Box clears while Alt is held: the draft shows which it will do on release
+      if (event.key !== "Alt" || tool !== "box" || stroke === null) return;
+      event.preventDefault();
+      const clears = event.type === "keydown";
+      if (clears === stroke.clears) return;
+      stroke.clears = clears;
+      if (stroke.squares.length > 0) tell();
+    };
+    document.addEventListener("keydown", keys);
+    document.addEventListener("keyup", keys);
     return () => {
       stopRays();
       stopButtons();
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", keys);
+      document.removeEventListener("keyup", keys);
       giveUp();
     };
   }, [scene, tool]);

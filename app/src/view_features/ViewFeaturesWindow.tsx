@@ -31,6 +31,15 @@ const FIELDS_THAT_TYPE_NOT = new Set(["checkbox", "radio", "button", "submit", "
 const typesText = (element: Element | null) => element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
   || (element instanceof HTMLInputElement && !FIELDS_THAT_TYPE_NOT.has(element.type)) || (element instanceof HTMLElement && element.isContentEditable);
 
+/**
+ * *stored* with the fields of *edited* other than its squares: the panel shows the feature with the stroke in progress, and a field it
+ * commits mid-stroke must not save the half stroke's squares.
+ */
+function fieldsOnto(stored: ViewFeatureJson, edited: ViewFeatureJson): ViewFeatureJson {
+  const { squares: _shownSquares, ...fields } = edited;
+  return { ...stored, ...fields };
+}
+
 /** A step of undo: the squares of every feature before it and after it. */
 interface Step {
   before: SquaresOfFeatures;
@@ -75,7 +84,8 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
   const [draft, setDraft] = useState<Stroke | null>(null);
   const shown = useMemo(() => (draft === null || stored === null ? list : strokeApplied(list, stored.id, draft)), [list, stored, draft]);
   const active = shown.find((feature) => feature.id === activeId) ?? null;
-  const bandFeatures = useMemo(() => shown.map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares })), [shown]);
+  // The band shows the saved squares; the stroke is drawn over it by itself, so a drag does not build the band again
+  const bandFeatures = useMemo(() => list.map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares })), [list]);
   const replace = (next: typeof list) => features.change({ features: next });
 
   // The steps of undo, kept in one object that changes in place (the count makes the buttons follow); a new one after a refused save
@@ -155,7 +165,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
           {active !== null && (
             <FeaturePanel key={active.id} feature={active} otherNames={list.filter((feature) => feature.id !== active.id).map((feature) => feature.name)}
                           usedBy={criteria.filter((criterion) => (criterion.view_feature_ids ?? []).includes(active.id)).map((criterion) => criterion.name)}
-                          onChange={(changed) => replace(list.map((feature) => (feature.id === changed.id ? changed : feature)))}
+                          onChange={(changed) => replace(list.map((feature) => (feature.id === changed.id ? fieldsOnto(feature, changed) : feature)))}
                           onDelete={() => remove(active.id)} />
           )}
         </div>
@@ -164,7 +174,7 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
                       canUndo={steps.canUndo()} canRedo={steps.canRedo()} onUndo={undo} onRedo={redo} />
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
                                 eyeHeightM={features.eyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
-                                eyeHeightDisabled={!features.loaded} tool={tool} onDraft={setDraft} onStroke={finishStroke}
+                                eyeHeightDisabled={!features.loaded} tool={tool} draft={draft} onDraft={setDraft} onStroke={finishStroke}
                                 groundLevelZ={levelM === null ? null : levelM - originZ} startsAtM={stored?.starts_at_m ?? null} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded}
                      onFill={(squares) => active !== null && changeSquares(withSquares(list, active.id, squares))}

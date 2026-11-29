@@ -384,7 +384,7 @@ test("the scene frees a skyline when it makes the next, and on dispose frees the
 test("a button pressed and released tells the listeners which, with the ray under the pointer and whether Alt was held", () => {
   const { scene, canvas } = viewerWithACube();
   const told: { down: boolean; button: number; alt: boolean; hit: [number, number, number] | null }[] = [];
-  const stop = scene.onPointerButton(({ down, button, ray, alt }) => told.push({ down, button, alt, hit: scene.firstHit(ray, ["inspect_surfaces"]) }));
+  const stop = scene.onPointerButton(({ down, button, ray, alt }) => told.push({ down, button, alt, hit: scene.firstHit(ray!, ["inspect_surfaces"]) }));
   canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 400, clientY: 300, button: 0, bubbles: true }));
   canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: 400, clientY: 300, button: 0, altKey: true, bubbles: true }));
   expect(told.map(({ down, button, alt }) => [down, button, alt])).toEqual([[true, 0, false], [false, 0, true]]);
@@ -432,4 +432,39 @@ test("frameBand fills the view's height with the far half of the wall, foot to t
   for (const [, y] of [foot, top]) expect(y).toBeLessThanOrEqual(VIEW_HEIGHT);
   expect(Math.max(...[foot, top].map(([, y]) => Math.abs(y - VIEW_HEIGHT / 2))) / (VIEW_HEIGHT / 2)).toBeCloseTo(1 / 1.1, 3);
   expect(foot[0]).toBeCloseTo(VIEW_WIDTH / 2, 0);                    // straight ahead
+});
+
+/** A pointer event as the browser sends it, with the buttons held after it. */
+function pointerWith(canvas: HTMLCanvasElement, type: string, button: number, buttons: number): void {
+  canvas.dispatchEvent(new MouseEvent(type, { clientX: 400, clientY: 300, button, buttons, bubbles: true }));
+}
+
+test("a left button let go while the right one is held is told as the left going up, from the move or the release that shows it", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: [boolean, number, boolean][] = [];
+  scene.onPointerButton(({ down, button, cancelled }) => told.push([down, button, cancelled]));
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "pointermove", 2, 3);        // the right one pressed while the left is held comes as a move
+  pointerWith(canvas, "pointermove", 0, 2);        // the left let go first
+  pointerWith(canvas, "pointerup", 2, 0);          // then the right: the only pointerup
+  expect(told).toEqual([[true, 0, false], [true, 2, false], [false, 0, false], [false, 2, false]]);
+  told.length = 0;
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "pointerdown", 2, 3);
+  pointerWith(canvas, "pointerup", 2, 0);          // a browser that sends no move between: both go up with the last release
+  expect(told).toEqual([[true, 0, false], [true, 2, false], [false, 0, false], [false, 2, false]]);
+});
+
+test("a cancelled pointer, or the canvas losing it, tells each button held as released and cancelled, once", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: [boolean, number, boolean][] = [];
+  scene.onPointerButton(({ down, button, cancelled }) => told.push([down, button, cancelled]));
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "pointercancel", 0, 0);
+  pointerWith(canvas, "lostpointercapture", 0, 0);
+  expect(told).toEqual([[true, 0, false], [false, 0, true]]);
+  pointerWith(canvas, "pointerdown", 0, 1);
+  pointerWith(canvas, "lostpointercapture", 0, 0);
+  pointerWith(canvas, "pointerup", 0, 0);
+  expect(told.slice(2)).toEqual([[true, 0, false], [false, 0, true]]);
 });

@@ -132,13 +132,20 @@ export interface PointerRay {
   direction: Point3;
 }
 
-/** A mouse button pressed or released on the view: which (0 left, 1 middle, 2 right), the ray under the pointer, and whether Alt was held. */
+/**
+ * A mouse button pressed or released on the view: which (0 left, 1 middle, 2 right), the ray under the pointer (null when the view has
+ * no size), whether Alt was held, and whether the release is a cancel (the browser took the pointer away) rather than the button going up.
+ */
 export interface PointerButton {
   down: boolean;
   button: number;
-  ray: PointerRay;
+  ray: PointerRay | null;
   alt: boolean;
+  cancelled: boolean;
 }
+
+// The bit of PointerEvent.buttons that holds each button (left, middle, right)
+const BUTTON_BITS = [1, 4, 2];
 
 /** A click on the view: pixels from its top left corner, and whether Shift was held. */
 export interface ViewClick {
@@ -208,6 +215,7 @@ export class ViewerScene {
   private pendingHover: { x: number; y: number } | null = null;
   private readonly pointerRayListeners = new Set<(ray: PointerRay | null) => void>();
   private readonly pointerButtonListeners = new Set<(event: PointerButton) => void>();
+  private buttonsHeld = 0;        // the buttons last told to the listeners as down (bits of PointerEvent.buttons)
   private pointerText: string | null = null;
   private press: Press | null = null;
   private readonly clickListeners = new Map<LayerName, Set<(intersection: THREE.Intersection) => void>>();
@@ -259,7 +267,10 @@ export class ViewerScene {
     this.hoverLabel.style.cssText = "position:absolute;pointer-events:none;display:none;padding:2px 6px;border-radius:var(--radius-small);" +
       "font:var(--text-secondary)/var(--line-height) var(--font-family);";
     container.appendChild(this.hoverLabel);
-    canvas.addEventListener("pointermove", (event) => this.queueHover(event));
+    canvas.addEventListener("pointermove", (event) => {
+      this.tellPointerButtons(event, event.buttons);         // a button pressed or let go while another is held comes as a move
+      this.queueHover(event);
+    });
     canvas.addEventListener("pointerleave", () => {
       this.pendingHover = null;
       this.hoverLabel.style.display = "none";
@@ -267,11 +278,15 @@ export class ViewerScene {
     });
     canvas.addEventListener("pointerdown", (event) => {
       this.press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null;
-      this.tellPointerButton(event, true);
+      this.tellPointerButtons(event, event.buttons | BUTTON_BITS[event.button]);
     });
-    canvas.addEventListener("pointercancel", () => { this.press = null; });
+    canvas.addEventListener("pointercancel", (event) => {
+      this.press = null;
+      this.cancelPointerButtons(event);
+    });
+    canvas.addEventListener("lostpointercapture", (event) => this.cancelPointerButtons(event));
     canvas.addEventListener("pointerup", (event) => {
-      this.tellPointerButton(event, false);
+      this.tellPointerButtons(event, event.buttons & ~BUTTON_BITS[event.button]);
       this.released(event);
     });
 
@@ -466,7 +481,9 @@ export class ViewerScene {
 
   /**
    * Calls *listener* whenever a mouse button goes down or up on the canvas (up also outside it, while the controls hold the pointer),
-   * with the ray under the pointer then. Returns the function that stops the calls.
+   * with the ray under the pointer then, however the browser reports it: a button let go while another is held comes as a move or as
+   * the release of the other one. When the browser cancels the pointer or the canvas loses it, each button held is told as released
+   * and cancelled. Returns the function that stops the calls.
    */
   onPointerButton(listener: (event: PointerButton) => void): () => void {
     this.pointerButtonListeners.add(listener);
@@ -842,15 +859,30 @@ export class ViewerScene {
     }
   }
 
-  private tellPointerButton(event: PointerEvent, down: boolean): void {
-    if (this.pointerButtonListeners.size === 0) return;
+  /** Tells the listeners each button that went down or up between the buttons held before and *held* now. */
+  private tellPointerButtons(event: PointerEvent, held: number, cancelled = false): void {
+    const before = this.buttonsHeld;
+    this.buttonsHeld = held;
+    if (this.pointerButtonListeners.size === 0 || before === held) return;
+    const ray = this.rayAt(event);
+    BUTTON_BITS.forEach((bit, button) => {
+      if ((before & bit) === (held & bit)) return;
+      for (const listener of [...this.pointerButtonListeners]) listener({ down: (held & bit) !== 0, button, ray, alt: event.altKey, cancelled });
+    });
+  }
+
+  private cancelPointerButtons(event: PointerEvent): void {
+    this.tellPointerButtons(event, 0, true);
+  }
+
+  /** The ray under the pointer of *event*; null when the view has no size. */
+  private rayAt(event: PointerEvent): PointerRay | null {
     const bounds = this.renderer.domElement.getBoundingClientRect();
-    if (bounds.width === 0 || bounds.height === 0) return;
+    if (bounds.width === 0 || bounds.height === 0) return null;
     this.camera.updateMatrixWorld();
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(new THREE.Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1), this.camera);
-    const ray: PointerRay = { origin: raycaster.ray.origin.toArray(), direction: raycaster.ray.direction.toArray() };
-    for (const listener of [...this.pointerButtonListeners]) listener({ down, button: event.button, ray, alt: event.altKey });
+    return { origin: raycaster.ray.origin.toArray(), direction: raycaster.ray.direction.toArray() };
   }
 
   private released(event: PointerEvent): void {

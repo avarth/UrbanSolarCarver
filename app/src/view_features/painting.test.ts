@@ -58,8 +58,7 @@ test("history undoes and redoes in order and drops redo after a new push", () =>
   expect(steps.redo()).toBeNull();
   expect(steps.undo()).toBe("c");
   expect(steps.undo()).toBe("a");
-  steps.clear();
-  expect(steps.canUndo() || steps.canRedo()).toBe(false);
+  expect(steps.canUndo()).toBe(false);
 });
 
 test("history keeps the last steps up to its limit", () => {

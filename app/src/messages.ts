@@ -1143,6 +1143,7 @@ export const messages = {
     sun_path: "Sun path",
     sky_dome: "Sky dome",
     view_features: "View features",
+    view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
     envelope: "Carved envelope",
     building_massing: "Massing",

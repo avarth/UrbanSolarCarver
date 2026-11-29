@@ -2,7 +2,7 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
 import type { ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply } from "../api_client/client";
-import { byRole, click, renderForTest, settle, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { byRole, click, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import type { PointerRay } from "../viewer/scene";
 import { pointOnBand, viewBandOf } from "../viewer/view_band";
@@ -50,6 +50,13 @@ beforeEach(() => {
 });
 afterEach(() => { rendered?.unmount(); rendered = null; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+function ClosableHost({ onClose }: { onClose: () => void }) {
+  const features = useViewFeatures("t", "p");
+  const [activeId, setActiveId] = useState<number | null>(2);
+  return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={[]} north={0} hemisphere={HEMISPHERE}
+                             geometry={{ maxVolume: MAX_VOLUME, testSurfaces: null, context: null, terrain: null }} onClose={onClose} />;
+}
+
 function Host({ startsOn }: { startsOn: number | null }) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
@@ -82,7 +89,13 @@ const down = (square: Square) => act(() => scene().pressPointer(true, rayTo(squa
 const move = (square: Square) => act(() => scene().sendPointerRay(rayTo(square)));
 const up = (square: Square, alt = false) => act(() => scene().pressPointer(false, rayTo(square), { alt }));
 const tool = (container: HTMLElement, name: string) => click(byRole(container, "button", name));
-const paintedOnBand = (id: number) => scene().layers.get("view_features")!.children.some((child) => child.name === `view_feature_${id}`);
+/** The squares the stroke layer draws given (in the active feature's colour) and taken away (crossed out); null without a stroke. */
+function strokeDrawn(): { added: number; taken: number } | null {
+  const layer = scene().layers.get("view_stroke");
+  if (!layer) return null;
+  const added = layer.getObjectByName("stroke_added") as THREE.Mesh, taken = layer.getObjectByName("stroke_taken") as THREE.LineSegments;
+  return { added: added.geometry.getAttribute("position").count / 6, taken: taken.geometry.getAttribute("position").count / 4 };
+}
 
 test("a drag with Paint gives every square along its path to the active feature and saves once, on release", async () => {
   const container = await open([sea, hills], 2);
@@ -164,8 +177,9 @@ test("Escape during a stroke gives it up and saves nothing, and so does switchin
   const container = await open([sea, hills], 2);
   tool(container, "Paint");
   down([20, 15]);
-  expect(paintedOnBand(2)).toBe(true);
+  expect(strokeDrawn()).toEqual({ added: 1, taken: 0 });
   act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  expect(strokeDrawn()).toBeNull();
   expect(container.querySelector(".feature-row[aria-current=true]")!.getAttribute("aria-label")).toBe("Hills, 1 square");
   up([20, 15]);
   await settle();
@@ -231,13 +245,132 @@ test("a By numbers Fill is a step of undo too, and a refused save brings the sto
 });
 
 test("closing the window during a stroke saves nothing", async () => {
-  tool(await open([sea, hills], 2), "Paint");
+  let open_ = true;
+  function Closable() {
+    const [shown, setShown] = useState(true);
+    open_ = shown;
+    return shown ? <ClosableHost onClose={() => setShown(false)} /> : null;
+  }
+  service = new FakeFeatures([sea, hills]);
+  vi.stubGlobal("fetch", vi.fn(service.answer));
+  rendered = renderForTest(<Closable />);
+  await settle();
+  tool(rendered.container, "Paint");
   down([20, 15]);
   move([21, 15]);
-  rendered!.unmount();
-  rendered = null;
+  click(byRole(rendered.container, "button", "Close"));
+  expect(open_).toBe(false);
   await settle();
   expect(service.saved).toHaveLength(0);
+});
+
+test("a cancelled pointer gives the stroke up and saves nothing; a left button let go while the right one is held ends it as a release", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Paint");
+  down([20, 15]);
+  act(() => scene().pressPointer(false, null, { cancelled: true }));
+  expect(strokeDrawn()).toBeNull();
+  move([21, 15]);                                     // no button held: nothing is added
+  expect(strokeDrawn()).toBeNull();
+  await settle();
+  expect(service.saved).toHaveLength(0);
+  down([30, 15]);
+  act(() => scene().pressPointer(true, rayTo([30, 15]), { button: 2 }));      // the right one, to orbit
+  up([31, 15]);                                       // the left let go first, as the scene tells it
+  act(() => scene().pressPointer(false, rayTo([31, 15]), { button: 2 }));
+  move([33, 15]);
+  await settle();
+  expect(service.saved).toHaveLength(1);
+  expect(squaresOf(lastSaved(), 2)).toEqual([[10, 16], [30, 15], [31, 15]]);
+  expect(strokeDrawn()).toBeNull();
+});
+
+test("a rename committed while a stroke is open saves the name with the stored squares; the release then saves the stroke as one step", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Paint");
+  const name = container.querySelector<HTMLInputElement>('input[aria-label="Name of Hills"]')!;
+  type(name, "Peaks");
+  down([0, 15]);                                      // a square of Sea, moving to Hills in the draft
+  act(() => name.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await settle();
+  expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks" }]);
+  up([0, 15]);
+  await settle();
+  expect(lastSaved().features).toEqual([{ ...sea, squares: [[1, 15]] }, { ...hills, name: "Peaks", squares: [[0, 15], [10, 16]] }]);
+  click(byRole(container, "button", "Undo"));
+  await settle();
+  expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks" }]);
+  expect(byRole<HTMLButtonElement>(container, "button", "Undo").disabled).toBe(true);
+});
+
+test("a drag of many moves over the same square builds the band once and tells the stroke only when its squares change", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Paint");
+  const bandBuilt = scene().layerSets.get("view_features");
+  down([20, 15]);
+  const strokeBuilt = scene().layerSets.get("view_stroke");
+  for (let step = 0; step < 10; step++) move([20, 15]);
+  expect(scene().layerSets.get("view_stroke")).toBe(strokeBuilt);
+  move([21, 15]);
+  expect(scene().layerSets.get("view_stroke")).toBe(strokeBuilt! + 1);
+  expect(strokeDrawn()).toEqual({ added: 2, taken: 0 });
+  expect(scene().layerSets.get("view_features")).toBe(bandBuilt);
+  up([21, 15]);
+  expect(scene().layerSets.get("view_features")).toBe(bandBuilt! + 1);       // the list with the stroke, shown at once
+  await settle();
+  expect(scene().layerSets.get("view_features")).toBe(bandBuilt! + 2);       // and the list the service confirmed
+});
+
+test("Erase marks the squares it would take away; Box previews clearing while Alt is held", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Erase");
+  down([0, 15]);
+  move([2, 15]);
+  expect(strokeDrawn()).toEqual({ added: 0, taken: 2 });                       // [2, 15] belongs to no feature
+  act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  tool(container, "Box");
+  down([0, 15]);
+  move([1, 15]);
+  expect(strokeDrawn()).toEqual({ added: 2, taken: 0 });
+  act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt", bubbles: true })); });
+  expect(strokeDrawn()).toEqual({ added: 0, taken: 2 });
+  act(() => { document.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt", bubbles: true })); });
+  expect(strokeDrawn()).toEqual({ added: 2, taken: 0 });
+});
+
+test("Point's reason shows until the pointer moves to another square of the wall", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Point");
+  move([60, 20]);
+  scene().nextHit = null;
+  down([60, 20]);
+  up([60, 20]);
+  move([60, 20]);
+  expect(container.textContent).toContain("Click the context or the terrain");
+  move([61, 20]);
+  expect(container.textContent).not.toContain("Click the context or the terrain");
+  expect(container.textContent).toContain("Bearing 122 to 124");
+});
+
+test("undo after a rename keeps the new name; after a delete it does not bring the feature back", async () => {
+  const container = await open([sea, hills], 2);
+  tool(container, "Paint");
+  down([0, 15]);
+  up([0, 15]);
+  await settle();
+  typeAndLeave(container.querySelector<HTMLInputElement>('input[aria-label="Name of Hills"]')!, "Peaks");
+  await settle();
+  click(byRole(container, "button", "Undo"));
+  await settle();
+  expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks" }]);
+  click(byRole(container, "button", "Redo"));
+  await settle();
+  click(byRole(container, "button", "Delete feature"));                         // Peaks, which no criterion keeps
+  await settle();
+  expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Sea"]);
+  click(byRole(container, "button", "Undo"));
+  await settle();
+  expect(lastSaved().features).toEqual([sea]);                                  // Sea's square back, Peaks still gone
 });
 
 test("the line under the view names the square under the pointer, its feature, and where a sight line there meets the ground", async () => {

@@ -15,9 +15,10 @@ export interface Stroke {
 
 const DEGREES = 180 / Math.PI;
 
-/** The column steps from *from* to *to* the shorter way around (-90 to 90). */
+/** The column steps from *from* to *to* the shorter way around (-89 to 90). */
 function columnStep(from: number, to: number): number {
   const ahead = (((to - from) % GRID.columns) + GRID.columns) % GRID.columns;
+  // Exactly half a turn apart (90 columns, 180 degrees) both ways are as short: it goes forward, clockwise from *from*
   return ahead > GRID.columns / 2 ? ahead - GRID.columns : ahead;
 }
 
@@ -113,7 +114,6 @@ export interface History<T> {
   redo: () => T | null;
   canUndo: () => boolean;
   canRedo: () => boolean;
-  clear: () => void;
 }
 
 /** The steps of undo and redo, the last *limit* of them. */
@@ -129,9 +129,5 @@ export function history<T>(limit = 100): History<T> {
     redo: () => (done === steps.length ? null : steps[done++]),
     canUndo: () => done > 0,
     canRedo: () => done < steps.length,
-    clear: () => {
-      steps = [];
-      done = 0;
-    },
   };
 }

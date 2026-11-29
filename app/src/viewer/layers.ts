@@ -23,12 +23,12 @@ import { directionVector, pointOnBand, type ViewBand } from "./view_band";
 import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "view_features" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "view_features" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "view_features", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "view_features", "view_stroke", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
@@ -972,6 +972,23 @@ export interface ViewBandOptions {
   groundStartDeg?: number;
 }
 
+/** The four corners of a square on the wall, as (bearing, altitude): (low, low), (high, low), (high, high), (low, high). */
+function squareCorners(band: ViewBand, northDeg: number, square: Square): [Point3, Point3, Point3, Point3] {
+  const { bearing, altitude } = squareRanges(square);
+  return [pointOnBand(band, bearing[0], altitude[0], northDeg), pointOnBand(band, bearing[1], altitude[0], northDeg),
+          pointOnBand(band, bearing[1], altitude[1], northDeg), pointOnBand(band, bearing[0], altitude[1], northDeg)];
+}
+
+/** The positions of one quad a square, two triangles facing out of the wall. */
+function squareQuads(band: ViewBand, northDeg: number, squares: readonly Square[]): number[] {
+  const positions: number[] = [];
+  for (const square of squares) {
+    const [a, b, c, d] = squareCorners(band, northDeg, square);
+    positions.push(...a, ...d, ...c, ...a, ...c, ...b);        // counterclockwise seen from outside the wall: bearings run clockwise from above
+  }
+  return positions;
+}
+
 function bandMutedColour(theme: ViewportTheme): string {
   return colourToken(theme === "dark" ? "muted-on-dark" : "muted");
 }
@@ -988,13 +1005,7 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
   const painted: { colours: THREE.Float32BufferAttribute; squares: Square[]; colour: THREE.Color }[] = [];
   for (const feature of features) {
     if (feature.squares.length === 0) continue;
-    const positions: number[] = [];
-    for (const square of feature.squares) {
-      const { bearing, altitude } = squareRanges(square);
-      const [a, b, c, d] = [pointOnBand(band, bearing[0], altitude[0], northDeg), pointOnBand(band, bearing[1], altitude[0], northDeg),
-                            pointOnBand(band, bearing[1], altitude[1], northDeg), pointOnBand(band, bearing[0], altitude[1], northDeg)];
-      positions.push(...a, ...d, ...c, ...a, ...c, ...b);        // counterclockwise seen from outside the wall: bearings run clockwise from above
-    }
+    const positions = squareQuads(band, northDeg, feature.squares);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     const colours = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
@@ -1043,8 +1054,7 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
 export function viewPointerLayer(band: ViewBand, northDeg: number, square: Square, eye: Point3): THREE.Object3D {
   const layer = new THREE.Group();
   const { bearing, altitude } = squareRanges(square);
-  const corners = [pointOnBand(band, bearing[0], altitude[0], northDeg), pointOnBand(band, bearing[1], altitude[0], northDeg),
-                   pointOnBand(band, bearing[1], altitude[1], northDeg), pointOnBand(band, bearing[0], altitude[1], northDeg)];
+  const corners = squareCorners(band, northDeg, square);
   const outlineGeometry = new THREE.BufferGeometry().setFromPoints(corners.map((corner) => new THREE.Vector3(...corner)));
   const outlineMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), depthTest: false, depthWrite: false, transparent: true }));
   const outline = new THREE.LineLoop(outlineGeometry, outlineMaterial);
@@ -1062,6 +1072,32 @@ export function viewPointerLayer(band: ViewBand, northDeg: number, square: Squar
     outlineMaterial.color.set(inkColour(theme));
     sightMaterial.color.set(inkColour(theme));
   };
+  return layer;
+}
+
+/**
+ * In the window of the features, the stroke being drawn, over the band that shows the saved squares: the squares it gives the active
+ * feature in that feature's *colour*, drawn as the active feature's are, and the squares it takes away crossed out in ink.
+ */
+export function viewStrokeLayer(band: ViewBand, northDeg: number, stroke: { added: readonly Square[]; colour: string; taken: readonly Square[] }): THREE.Object3D {
+  const layer = new THREE.Group();
+  const added = new THREE.BufferGeometry();
+  added.setAttribute("position", new THREE.Float32BufferAttribute(squareQuads(band, northDeg, stroke.added), 3));
+  const addedMesh = new THREE.Mesh(added, layerMaterial(new THREE.MeshBasicMaterial({ color: stroke.colour, side: THREE.BackSide, transparent: true, depthWrite: false }),
+                                                        BAND_ACTIVE_OPACITY));
+  addedMesh.name = "stroke_added";
+  const crosses: number[] = [];
+  for (const square of stroke.taken) {
+    const [a, b, c, d] = squareCorners(band, northDeg, square);
+    crosses.push(...a, ...c, ...b, ...d);
+  }
+  const taken = new THREE.BufferGeometry();
+  taken.setAttribute("position", new THREE.Float32BufferAttribute(crosses, 3));
+  const takenMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), transparent: true, depthWrite: false }));
+  const takenLines = new THREE.LineSegments(taken, takenMaterial);
+  takenLines.name = "stroke_taken";
+  layer.add(addedMesh, takenLines);
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => takenMaterial.color.set(inkColour(theme));
   return layer;
 }
 

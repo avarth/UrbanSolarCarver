@@ -57,6 +57,7 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
 
   setLayer(name: LayerName, object: THREE.Object3D | null): void {
     this.layers.set(name, object);
+    this.layerSets.set(name, (this.layerSets.get(name) ?? 0) + 1);
   }
 
   setLayerVisible(name: LayerName, visible: boolean): void {
@@ -211,10 +212,16 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     return () => { this.pointerButtonListeners.delete(listener); };
   }
 
-  /** Presses (*down*) or releases a mouse button as the user would, the pointer over *ray*; the left button and no Alt unless given. */
-  pressPointer(down: boolean, ray: PointerRay, { button = 0, alt = false }: { button?: number; alt?: boolean } = {}): void {
-    for (const listener of [...this.pointerButtonListeners]) listener({ down, button, ray, alt });
+  /**
+   * Presses (*down*) or releases a mouse button as the scene tells it, the pointer over *ray*; the left button, no Alt and not cancelled
+   * unless given (a cancelled release: the browser took the pointer away).
+   */
+  pressPointer(down: boolean, ray: PointerRay | null, { button = 0, alt = false, cancelled = false }: { button?: number; alt?: boolean; cancelled?: boolean } = {}): void {
+    for (const listener of [...this.pointerButtonListeners]) listener({ down, button, ray, alt, cancelled });
   }
+
+  /** How many times the window put an object (or null) in each layer's slot. */
+  readonly layerSets = new Map<LayerName, number>();
 
   /** Whether the left button works a tool (the window asked for it last); false until asked. */
   toolHoldsLeftButton = false;

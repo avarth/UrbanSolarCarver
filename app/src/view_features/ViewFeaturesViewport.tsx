@@ -13,7 +13,7 @@ import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { useKeyedValue } from "../hooks/use_keyed_value";
 import { messages } from "../messages";
 import { useAppTheme } from "../theme/app_theme";
-import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewPointerLayer, type BandFeature } from "../viewer/layers";
+import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, type BandFeature } from "../viewer/layers";
 import type { Bounds3 } from "../viewer/local_origin";
 import { ViewerScene } from "../viewer/scene";
 import { eyeIsEnclosed, eyeOf } from "../viewer/skyline";
@@ -52,6 +52,8 @@ interface ViewFeaturesViewportProps {
   eyeHeightDisabled?: boolean;
   /** The tool the left button works; absent: Look around. */
   tool?: Tool;
+  /** The stroke in progress, drawn over the band (which shows *features* as saved); null for none. */
+  draft?: Stroke | null;
   /** A stroke's squares so far at every change, null when it is given up; and the stroke once released. */
   onDraft?: (stroke: Stroke | null) => void;
   onStroke?: (stroke: Stroke) => void;
@@ -79,7 +81,7 @@ export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
 
 const NO_STROKES = () => {};
 
-function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds, tool = "look", onDraft = NO_STROKES,
+function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds, tool = "look", draft = null, onDraft = NO_STROKES,
                     onStroke = NO_STROKES, groundLevelZ = null, startsAtM = null }: ViewFeaturesViewportProps & { bounds: Bounds3 }) {
   const container = useRef<HTMLDivElement>(null);
   const [hasWebGl] = useState(browserHasWebGl);
@@ -152,6 +154,20 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
   useEffect(() => {
     if (framedBand !== null) scene?.frameBand(framedBand);
   }, [scene, framedBand]);
+  // The stroke over the band: the squares it gives the active feature, or those it takes from the features that hold them
+  useEffect(() => {
+    if (scene === null) return;
+    const active = features.find((feature) => feature.id === activeId);
+    let strokeObject: THREE.Object3D | null = null;
+    if (draft !== null && band !== null && active !== undefined) {
+      const held = new Map(features.flatMap((feature) => feature.squares.map(([column, row]) => [`${column},${row}`, feature.id] as const)));
+      const holder = ([column, row]: Square) => held.get(`${column},${row}`);
+      strokeObject = viewStrokeLayer(band, north, draft.clears ? { added: [], colour: active.colour, taken: draft.squares.filter((square) => holder(square) !== undefined) }
+        : { added: draft.squares.filter((square) => holder(square) !== active.id), colour: active.colour, taken: [] });
+      strokeObject.traverse((object) => { object.renderOrder -= BAND_FIRST - 1; });      // over the band, under the faint surroundings
+    }
+    scene.setLayer("view_stroke", strokeObject);
+  }, [scene, draft, band, north, features, activeId]);
   const { hovered, problem } = usePainting(scene, { tool, band, north, eye, onDraft, onStroke });
   useEffect(() => {
     scene?.setLayer("view_pointer", hovered === null || band === null ? null : viewPointerLayer(band, north, hovered, eye));
