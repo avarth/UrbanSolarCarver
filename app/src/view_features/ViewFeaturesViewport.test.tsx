@@ -237,6 +237,6 @@ test("a point inside a building says so under the view, in place of the usual li
   rendered = renderForTest(shown([100, 100, 20]));                                  // outside it
   expect(rendered.container.textContent).toContain("The grey picture is what this point sees.");
   rendered.rerender(shown([15, 5, 20]));                                            // inside it
-  expect(rendered.container.textContent).toContain("This point is inside a building, so the grey picture shows its inside. Click another test surface.");
+  expect(rendered.container.textContent).toContain("This point is inside a building, so the grey picture shows its inside. Go back to the middle of the site, then look from another test surface.");
   expect(rendered.container.textContent).not.toContain("Change the eye height");
 });

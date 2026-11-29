@@ -9,11 +9,13 @@ interface FeatureListProps {
   activeId: number | null;
   onSelect: (id: number) => void;
   onAdd: () => void;
-  /** The list has not been read: nothing can be added. */
+  /** The list has not been read, or cannot be saved now: nothing can be added. */
   disabled: boolean;
+  /** Why it cannot be saved now (a run is in progress), given as the title of Add feature; null otherwise. */
+  disabledReason?: string | null;
 }
 
-export function FeatureList({ features, activeId, onSelect, onAdd, disabled }: FeatureListProps) {
+export function FeatureList({ features, activeId, onSelect, onAdd, disabled, disabledReason = null }: FeatureListProps) {
   return (
     <div className="feature-list">
       {features.length === 0 ? (disabled ? null : <p className="feature-list-empty">{messages.noViewFeatures}</p>) : (
@@ -33,7 +35,8 @@ export function FeatureList({ features, activeId, onSelect, onAdd, disabled }: F
           })}
         </ul>
       )}
-      <button type="button" className="secondary-button feature-add" data-add-feature disabled={disabled} onClick={onAdd}>{messages.addViewFeature}</button>
+      <button type="button" className="secondary-button feature-add" data-add-feature disabled={disabled}
+              title={disabledReason ?? undefined} onClick={onAdd}>{messages.addViewFeature}</button>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { act } from "react";
 import type * as THREE from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
+import type { PipelineStage, StageState } from "../stages";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
@@ -377,4 +378,72 @@ test("with no picked squares left, the run's squares still list the band and its
   await settle();
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("view_features");
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);
+});
+
+// A carved Views criterion whose run summary names its regions as the service does: by the current names of the features they were
+// written from (run_summary.region_names_now). The table By feature is shown for two regions or more.
+const regionKept = (name: string) => ({ name, view_kept: 0.6, view_kept_start: 0.02, points_with_view: 80, points_without_view_left: 20 });
+const viewKept = (name: string) => ({
+  view_kept: 0.6, view_kept_start: 0.02, points_with_view: 80, points_without_view_left: 20, by_height: [],
+  regions: [regionKept(name), regionKept("Hills")],
+});
+const summaryNaming = (name: string) => ({
+  carving: CARVING, envelope: null, massing: null,
+  criteria: [{ id: "1", name: "view", colour: "#4477aa", mode: "view", carving: { ...CARVING, view: viewKept(name) }, voxels_at_start: 1000, volume_kept_m3: 610,
+               view_cells: { regions: [name, "Hills"], cells: 300, cell_deg: 1, levels: [2.5, null], protect_hidden_views: false } }],
+});
+// GET run/view-squares is listed with the criterion it asks for
+const viewSquaresRequests = (service: FakeService) => service.requests.filter((made) => made.startsWith("GET /run/view-squares")).length;
+const regionsTable = () => container().querySelector<HTMLElement>(".view-kept-regions");
+
+test("a rename in the window reaches the results at once: the table and the tick list name the feature anew with its level used; a fill fetches nothing more", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA, HILLS];
+  service.viewSquares = RUN_SQUARES;
+  service.summary = summaryNaming("Sea");
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1, 2] }] });
+  openStep("Criteria");
+  openPanelSection("Settings");
+  openPanelSection("Carving rule");
+  expect(regionsTable()!.textContent).toContain("Sea");
+  expect(tick("Sea").closest("label")!.textContent).toContain("level used");
+  click(toolbarButton());
+  await settle();
+  const summaries = service.count("GET /run/summary"), squares = viewSquaresRequests(service);
+  service.summary = summaryNaming("Ocean");
+  service.viewSquares = { features: [{ ...RUN_SQUARES.features[0], name: "Ocean" }] };
+  typeAndLeave(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
+  await settle();
+  expect(service.count("GET /run/summary")).toBe(summaries + 1);
+  expect(viewSquaresRequests(service)).toBe(squares + 1);
+  expect(regionsTable()!.textContent).toContain("Ocean");
+  expect(regionsTable()!.querySelector(".view-kept-swatch-none")).toBeNull();          // the feature's colour, found by its name
+  const oceanTick = tick("Ocean").closest("label")!;
+  expect(oceanTick.textContent).toContain("level used");
+  // A change of squares names nothing anew: no fetch of the results
+  await act(async () => { [...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
+  await settle();
+  expect(service.savedViewFeatures).toHaveLength(2);
+  expect(service.count("GET /run/summary")).toBe(summaries + 1);
+  expect(viewSquaresRequests(service)).toBe(squares + 1);
+});
+
+test("while a run is in progress the window's controls that save are off and say why", async () => {
+  const analysisOutOfDate: Record<PipelineStage, StageState> = { ...CARVED, preprocessing: "out_of_date" };
+  const service = new FakeService(analysisOutOfDate, CARVING);
+  service.viewFeatures = [SEA];
+  const opened = project(analysisOutOfDate, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
+  click(toolbarButton());
+  await settle();
+  const button = (label: string) => [...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent === label)!;
+  expect(button("Paint").disabled).toBe(false);
+  await pressRunAnalysis();
+  expect(service.runsStarted).toHaveLength(1);
+  for (const label of ["Paint", "Add feature", "Delete feature", "Fill"]) {
+    expect(button(label).disabled, label).toBe(true);
+    expect(button(label).title, label).toBe("A run is in progress");
+  }
+  expect(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!.disabled).toBe(true);
 });

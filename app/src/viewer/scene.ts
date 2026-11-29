@@ -216,6 +216,7 @@ export class ViewerScene {
   private readonly pointerRayListeners = new Set<(ray: PointerRay | null) => void>();
   private readonly pointerButtonListeners = new Set<(event: PointerButton) => void>();
   private buttonsHeld = 0;        // the buttons last told to the listeners as down (bits of PointerEvent.buttons)
+  private pressedOnCanvas = false;  // a pointerdown on the canvas is held: moves tell its buttons until none is held
   private pointerText: string | null = null;
   private press: Press | null = null;
   private readonly clickListeners = new Map<LayerName, Set<(intersection: THREE.Intersection) => void>>();
@@ -268,7 +269,9 @@ export class ViewerScene {
       "font:var(--text-secondary)/var(--line-height) var(--font-family);";
     container.appendChild(this.hoverLabel);
     canvas.addEventListener("pointermove", (event) => {
-      this.tellPointerButtons(event, event.buttons);         // a button pressed or let go while another is held comes as a move
+      // A button pressed or let go while another is held comes as a move; buttons held since a press outside the canvas (a drag
+      // from a text field or a window's title bar passing over) are not the canvas's to tell.
+      if (this.pressedOnCanvas) this.tellPointerButtons(event, event.buttons);
       this.queueHover(event);
     });
     canvas.addEventListener("pointerleave", () => {
@@ -278,6 +281,7 @@ export class ViewerScene {
     });
     canvas.addEventListener("pointerdown", (event) => {
       this.press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null;
+      this.pressedOnCanvas = true;
       this.tellPointerButtons(event, event.buttons | BUTTON_BITS[event.button]);
     });
     canvas.addEventListener("pointercancel", (event) => {
@@ -863,6 +867,7 @@ export class ViewerScene {
   private tellPointerButtons(event: PointerEvent, held: number, cancelled = false): void {
     const before = this.buttonsHeld;
     this.buttonsHeld = held;
+    if (held === 0) this.pressedOnCanvas = false;
     if (this.pointerButtonListeners.size === 0 || before === held) return;
     const ray = this.rayAt(event);
     BUTTON_BITS.forEach((bit, button) => {

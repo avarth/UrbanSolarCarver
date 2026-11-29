@@ -455,6 +455,19 @@ test("a left button let go while the right one is held is told as the left going
   expect(told).toEqual([[true, 0, false], [true, 2, false], [false, 0, false], [false, 2, false]]);
 });
 
+test("a drag begun outside the view tells no button when it passes over the canvas or is let go there", () => {
+  const { scene, canvas } = viewerWithACube();
+  const told: [boolean, number, boolean][] = [];
+  scene.onPointerButton(({ down, button, cancelled }) => told.push([down, button, cancelled]));
+  pointerWith(canvas, "pointermove", 0, 1);        // the left button held since a press on the Name field or the title bar
+  pointerWith(canvas, "pointermove", 0, 1);
+  pointerWith(canvas, "pointerup", 0, 0);
+  expect(told).toEqual([]);
+  pointerWith(canvas, "pointerdown", 0, 1);        // a press on the canvas afterwards is told as before
+  pointerWith(canvas, "pointerup", 0, 0);
+  expect(told).toEqual([[true, 0, false], [false, 0, false]]);
+});
+
 test("a cancelled pointer, or the canvas losing it, tells each button held as released and cancelled, once", () => {
   const { scene, canvas } = viewerWithACube();
   const told: [boolean, number, boolean][] = [];

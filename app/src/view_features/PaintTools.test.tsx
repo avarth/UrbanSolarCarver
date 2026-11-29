@@ -365,7 +365,8 @@ test("undo after a rename keeps the new name; after a delete it does not bring t
   expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks" }]);
   click(byRole(container, "button", "Redo"));
   await settle();
-  click(byRole(container, "button", "Delete feature"));                         // Peaks, which no criterion keeps
+  click(byRole(container, "button", "Delete feature"));                         // Peaks, which no criterion keeps: it has a square, so it asks
+  click(byRole(container.querySelector<HTMLElement>(".project-dialog")!, "button", "Delete feature"));
   await settle();
   expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Sea"]);
   click(byRole(container, "button", "Undo"));

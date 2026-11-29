@@ -77,7 +77,7 @@ import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor, SitePicker, type SiteTool } from "../sites/SiteEditor";
 import { useViewFeaturePicks } from "../criteria/use_view_feature_picks";
-import { useViewFeatures } from "../view_features/use_view_features";
+import { namesOrColoursChanged, useViewFeatures } from "../view_features/use_view_features";
 import { ViewFeaturesWindow } from "../view_features/ViewFeaturesWindow";
 import { ContextBlocksList } from "../sites/ContextBlocksList";
 import { drawingLevel } from "../sites/site_drawing";
@@ -450,9 +450,15 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   // The project's view features, read once here: the window shows them, and the criteria's panels tick them. Whether the window is open
   // and which feature is active are kept here for the same reason. After each save the criteria are read again (a deleted feature has
-  // left their picks) and so is the stage status (a criterion whose picked feature changed is out of date).
+  // left their picks) and so is the stage status (a criterion whose picked feature changed is out of date). A save that renamed,
+  // recoloured or deleted a feature also fetches again the shown run summary and view squares, which name a run's regions by the
+  // features' current names; one that changed only squares, ground or the eye height fetches nothing more.
   const viewFeaturePicks = useViewFeaturePicks({ criteria, followed: followedInputChange, refreshStageStatus });
-  const viewFeatures = useViewFeatures(token, project.name, viewFeaturePicks.refresh);
+  const reloadFeatureNames = useRef<() => void>(() => {});        // the result steps' (set below, once the render is committed)
+  const viewFeatures = useViewFeatures(token, project.name, (before, after) => {
+    viewFeaturePicks.refresh();
+    if (namesOrColoursChanged(before, after)) reloadFeatureNames.current();
+  });
   const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);
   const [activeViewFeatureId, setActiveViewFeatureId] = useState<number | null>(null);
   // Opens the window, on the feature called *featureName* when the project has one (a link from a run's warning names it).
@@ -514,6 +520,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     goToSetting: workspaceCriteria.goToSetting,
   });
   const cards = workspaceCriteria.cardsOf(resultSteps, inputsDisabledReason);
+  useLayoutEffect(() => {
+    reloadFeatureNames.current = resultSteps.reloadFeatureNames;
+  });
   // The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
   // share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place.
   const viewSquares = resultSteps.results.viewSquares;
@@ -1093,7 +1102,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                             criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
                             north={northDegrees} hemisphere={sceneSphere} originZ={origin[2]}
                             levelsUsed={criterionStages[criterionId]?.preprocessing === "current" ? regionLevelsOf(resultSteps.viewCells) : undefined}
-                            onClose={() => setViewFeaturesOpen(false)} />
+                            disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
       )}
       {importing !== null && (
         <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}

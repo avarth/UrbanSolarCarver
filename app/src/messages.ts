@@ -1393,7 +1393,8 @@ export const messages = {
   viewFeatureStartsAt: "Starts at (m)",
   viewFeatureLevel: "Level (m)",
   viewFeatureStartsAtHelp: "How far from the model the ground starts, in metres: nearer sight lines are not counted for this feature.\nConfig name: starts_at_m, default none",
-  viewFeatureLevelHelp: "The height of the ground of this feature, in metres, kept while Starts at is empty.\nConfig name: level_m, default none",
+  viewFeatureLevelHelp: "The height of the ground of this feature, in metres, kept while Starts at is empty. Empty: the lowest ground of the model, " +
+    "the lowest elevation of the terrain, or the base of the maximum volume without a terrain.\nConfig name: level_m, default none",
   viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,
   viewFeatureNameTaken: "Another feature has this name",
   viewFeatureNameEmpty: "A feature needs a name",
@@ -1406,8 +1407,13 @@ export const messages = {
   viewFeatureUsedByNone: "No criterion",
   deleteViewFeature: "Delete feature",
   deleteViewFeatureTitle: "Delete this feature?",
-  deleteViewFeatureExplanation: (name: string, criteria: string) =>
-    `${name} is kept in view by ${criteria}. Deleting it takes it out of there too. This cannot be undone.`,
+  deleteViewFeatureExplanation: (name: string, criteria: string | null, squares: number) => {
+    const lost = `${squares} ${squares === 1 ? "square" : "squares"}`;
+    if (criteria === null) return `Deleting ${name} loses its ${lost}. This cannot be undone.`;
+    const lostToo = squares === 0 ? "" : `, and its ${lost} ${squares === 1 ? "is" : "are"} lost`;
+    return `${name} is kept in view by ${criteria}. Deleting it takes it out of there too${lostToo}. ` +
+      "This cannot be undone.";
+  },
   viewFeaturesByNumbers: "By numbers",
   viewFeaturesByNumbersHelp: "Squares are 2 degrees wide and high: the numbers are rounded outward to them. Bearings are clockwise from true north.",
   byNumbersFrom: "From (bearing, °)",
@@ -1426,7 +1432,7 @@ export const messages = {
   viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
   viewFeaturesLookFromNote: "The grey picture is what this point sees.",
   viewFeaturesLookFromArmedNote: "Click a test surface to look from it.",
-  viewFeaturesPointInBuilding: "This point is inside a building, so the grey picture shows its inside. Click another test surface.",
+  viewFeaturesPointInBuilding: "This point is inside a building, so the grey picture shows its inside. Go back to the middle of the site, then look from another test surface.",
   viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
   viewFeaturesNeedWebGl: "The 3D view cannot start because this browser cannot use WebGL here. The list and By numbers still work.",
   viewFeaturesEyeHeight: "Eye height (m)",

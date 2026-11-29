@@ -57,11 +57,13 @@ afterEach(() => { rendered?.unmount(); rendered = null; vi.unstubAllGlobals(); v
 // Without a maximum volume the window's 3D view is a line; the test of the eye height gives it one
 const NO_GEOMETRY: ViewportGeometry = { maxVolume: null, testSurfaces: null, context: null, terrain: null };
 
-function Host({ criteria = CRITERIA, startsOn = null, geometry = NO_GEOMETRY }: { criteria?: typeof CRITERIA; startsOn?: number | null; geometry?: ViewportGeometry }) {
+function Host({ criteria = CRITERIA, startsOn = null, geometry = NO_GEOMETRY, disabledReason = null }: {
+  criteria?: typeof CRITERIA; startsOn?: number | null; geometry?: ViewportGeometry; disabledReason?: string | null;
+}) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
   return <ViewFeaturesWindow features={features} activeId={activeId} onActivate={setActiveId} criteria={criteria} geometry={geometry} north={0}
-                             hemisphere={{ centre: [0, 0, 0], radius: 50 }} onClose={() => {}} />;
+                             hemisphere={{ centre: [0, 0, 0], radius: 50 }} disabledReason={disabledReason} onClose={() => {}} />;
 }
 
 async function open(stored: ViewFeatureJson[], startsOn: number | null = null, criteria: typeof CRITERIA = CRITERIA) {
@@ -204,7 +206,7 @@ test("a refused save shows the service's sentences and brings the stored list ba
   expect(rowNames(container)).toEqual(["Sea", "Hills", "Feature 1"]);
 });
 
-test("a feature no criterion keeps in view is deleted at once; the focus goes to the next row", async () => {
+test("a feature no criterion keeps in view asks first while it has squares, and is deleted at once without; the focus goes to the next row", async () => {
   const hillsOnly = { ...hills, id: 2 };
   const third: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [] };
   service = new FakeFeatures([sea, hillsOnly, third]);
@@ -213,19 +215,26 @@ test("a feature no criterion keeps in view is deleted at once; the focus goes to
   await settle();
   const container = rendered.container;
   click(byRole(container, "button", "Delete feature"));
+  const dialog = container.querySelector<HTMLElement>(".project-dialog")!;
+  expect(dialog.textContent).toContain("Deleting Hills loses its 1 square. This cannot be undone.");
+  expect(dialog.textContent).not.toContain("kept in view");
+  expect(service.saved).toHaveLength(0);
+  click(byRole(dialog, "button", "Delete feature"));
   await settle();
   expect(container.querySelector(".project-dialog")).toBeNull();
   expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Sea", "Lake"]);
   expect(document.activeElement).toBe(byRole(container, "button", "Lake, 0 squares"));
   expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Lake");
-  // the last row's delete moves the focus to the one before; the only one left, to the button that adds
+  // Lake has no squares: deleted at once. The last row's delete moves the focus to the one before; the only one left, to the button that adds
   click(byRole(container, "button", "Delete feature"));
   await settle();
+  expect(container.querySelector(".project-dialog")).toBeNull();
+  expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Sea"]);
   expect(document.activeElement).toBe(byRole(container, "button", "Sea, 2 squares"));
 });
 
 test("the only feature deleted leaves the focus on Add feature", async () => {
-  const container = await open([{ ...hills }], 2, []);
+  const container = await open([{ ...hills, squares: [] }], 2, []);
   click(byRole(container, "button", "Delete feature"));
   await settle();
   expect(rowNames(container)).toEqual([]);
@@ -237,7 +246,8 @@ test("deleting a feature that criteria keep in view asks first and names them; C
   const container = await open([sea, hills], 1);
   click(byRole(container, "button", "Delete feature"));
   const dialog = container.querySelector<HTMLElement>(".project-dialog")!;
-  expect(dialog.textContent).toContain("Sea is kept in view by Views 1 and Views 2.");
+  expect(dialog.textContent).toContain("Sea is kept in view by Views 1 and Views 2. Deleting it takes it out of there too, and its 2 squares are lost. " +
+    "This cannot be undone.");
   expect(service.saved).toHaveLength(0);
   click(byRole(dialog, "button", "Cancel"));
   expect(container.querySelector(".project-dialog")).toBeNull();
@@ -247,6 +257,35 @@ test("deleting a feature that criteria keep in view asks first and names them; C
   await settle();
   expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Hills"]);
   expect(document.activeElement).toBe(byRole(container, "button", "Hills, 1 square"));
+});
+
+test("while a run is in progress every control that saves is off and says why; looking around and choosing a feature still work", async () => {
+  pretendTheBrowserHasWebGl();
+  service = new FakeFeatures([sea, hills]);
+  vi.stubGlobal("fetch", vi.fn(service.answer));
+  const geometry = { ...NO_GEOMETRY, maxVolume: new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10) };
+  rendered = renderForTest(<Host startsOn={1} geometry={geometry} />);
+  await settle();
+  const container = rendered.container;
+  const button = (label: string) => byRole<HTMLButtonElement>(container, "button", label);
+  click(button("Fill"));                              // a step to undo, made before the run
+  await settle();
+  const saves = service.saved.length;
+  rendered.rerender(<Host startsOn={1} geometry={geometry} disabledReason="A run is in progress" />);
+  for (const label of ["Paint", "Erase", "Box", "Point", "Add feature", "Delete feature", "Fill", "Clear", "Undo", "Redo"]) {
+    expect(button(label).disabled, label).toBe(true);
+  }
+  for (const label of ["Paint", "Fill", "Add feature", "Delete feature"]) expect(button(label).title, label).toBe("A run is in progress");
+  for (const label of ["Name", "Colour", "Starts at (m)", "Level (m)"]) expect(field(container, label, "Sea").disabled, label).toBe(true);
+  expect(box(container, "Eye height (m)").disabled).toBe(true);
+  expect(container.querySelector(".paint-tools-note")!.textContent).toBe("A run is in progress");
+  expect(button("Look around").disabled).toBe(false);
+  click(button("Hills, 1 square"));
+  expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Hills");
+  act(() => button("Look around").focus());
+  act(() => { button("Look around").dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); });
+  await settle();
+  expect(service.saved).toHaveLength(saves);
 });
 
 test("a change shows at once, before the service has answered, and two adds in a row take two ids", async () => {

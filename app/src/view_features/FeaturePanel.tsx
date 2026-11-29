@@ -1,6 +1,7 @@
 // The panel of the active view feature: its name, colour and ground rule (saved when a field is left), how many squares it has and
-// where, the criteria that keep it in view, and Delete. A feature that criteria pick is deleted only after a confirmation that names
-// them. Each field's accessible name holds the feature's name, so a screen reader says which feature a field belongs to.
+// where, the criteria that keep it in view, and Delete. A feature that criteria pick or that has squares is deleted only after a
+// confirmation that names those criteria and the squares lost; one without either goes at once. Each field's accessible name holds
+// the feature's name, so a screen reader says which feature a field belongs to. While a run is in progress the fields and Delete are off.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
 import { DialogButtons, DialogFrame } from "../common/dialogs";
@@ -23,8 +24,8 @@ function metresOf(text: string, mustBePositive: boolean): { value: number | null
 const textOf = (metres: number | null | undefined) => (metres == null ? "" : String(metres));
 
 /** A text field that keeps what is typed until it is left, then gives it to *commit*, which returns the reason it is refused or null. */
-function CommittedField({ label, name, value, help, commit, className }: {
-  label: string; name: string; value: string; help?: string; commit: (text: string) => string | null; className?: string;
+function CommittedField({ label, name, value, help, commit, className, disabledReason }: {
+  label: string; name: string; value: string; help?: string; commit: (text: string) => string | null; className?: string; disabledReason: string | null;
 }) {
   const [draft, setDraft] = useState(value);
   const [problem, setProblem] = useState<string | null>(null);
@@ -38,7 +39,8 @@ function CommittedField({ label, name, value, help, commit, className }: {
     <div className="feature-field">
       <label className="feature-field-label">
         <span>{label}</span>
-        <input className={`setting-number ${className ?? ""}`} value={draft} aria-label={messages.viewFeatureFieldLabel(label, name)} title={help}
+        <input className={`setting-number ${className ?? ""}`} value={draft} aria-label={messages.viewFeatureFieldLabel(label, name)}
+               title={disabledReason ?? help} disabled={disabledReason !== null}
                aria-invalid={problem !== null || undefined} aria-describedby={problem === null ? undefined : problemId}
                onChange={(event) => { setDraft(event.target.value); setProblem(null); }} onBlur={leave}
                onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
@@ -48,7 +50,9 @@ function CommittedField({ label, name, value, help, commit, className }: {
   );
 }
 
-function DeleteFeatureDialog({ name, usedBy, onDelete, onClose }: { name: string; usedBy: readonly string[]; onDelete: () => void; onClose: () => void }) {
+function DeleteFeatureDialog({ name, usedBy, squares, onDelete, onClose }: {
+  name: string; usedBy: readonly string[]; squares: number; onDelete: () => void; onClose: () => void;
+}) {
   const explanationId = useId();
   const remove = (event: FormEvent) => {
     event.preventDefault();
@@ -57,7 +61,7 @@ function DeleteFeatureDialog({ name, usedBy, onDelete, onClose }: { name: string
   return (
     <DialogFrame title={messages.deleteViewFeatureTitle} busy={false} onClose={onClose} describedBy={explanationId}>
       <form className="project-dialog-form" onSubmit={remove}>
-        <p id={explanationId}>{messages.deleteViewFeatureExplanation(name, listedWithAnd([...usedBy]))}</p>
+        <p id={explanationId}>{messages.deleteViewFeatureExplanation(name, usedBy.length === 0 ? null : listedWithAnd([...usedBy]), squares)}</p>
         <DialogButtons confirmLabel={messages.deleteViewFeature} confirmDisabled={false} busy={false} onCancel={onClose} cancelHasFocus />
       </form>
     </DialogFrame>
@@ -72,9 +76,11 @@ interface FeaturePanelProps {
   usedBy: readonly string[];
   onChange: (feature: ViewFeatureJson) => void;
   onDelete: () => void;
+  /** Why the feature cannot be changed now (a run is in progress): the fields and Delete are off and give it as their title. */
+  disabledReason?: string | null;
 }
 
-export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete }: FeaturePanelProps) {
+export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, disabledReason = null }: FeaturePanelProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const squares = (feature.squares ?? []) as Square[];
   const extent = extentOf(squares);
@@ -93,17 +99,18 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete }
   };
   return (
     <section className="feature-panel" aria-label={feature.name}>
-      <CommittedField label={messages.viewFeatureName} name={feature.name} value={feature.name} commit={commitName} className="feature-name-field" />
+      <CommittedField label={messages.viewFeatureName} name={feature.name} value={feature.name} commit={commitName} className="feature-name-field"
+                      disabledReason={disabledReason} />
       <div className="feature-field">
         <label className="feature-field-label">
           <span>{messages.viewFeatureColour}</span>
-          <ColourField name={feature.name} value={feature.colour} onCommit={(colour) => onChange({ ...feature, colour })} />
+          <ColourField name={feature.name} value={feature.colour} onCommit={(colour) => onChange({ ...feature, colour })} disabledReason={disabledReason} />
         </label>
       </div>
       <CommittedField label={messages.viewFeatureStartsAt} name={feature.name} value={textOf(feature.starts_at_m)} help={messages.viewFeatureStartsAtHelp}
-                      commit={commitMetres("starts_at_m")} />
+                      commit={commitMetres("starts_at_m")} disabledReason={disabledReason} />
       <CommittedField label={messages.viewFeatureLevel} name={feature.name} value={textOf(feature.level_m)} help={messages.viewFeatureLevelHelp}
-                      commit={commitMetres("level_m")} />
+                      commit={commitMetres("level_m")} disabledReason={disabledReason} />
       <p className="feature-extent">
         {extent === null ? messages.viewFeatureNoSquares
           : messages.viewFeatureExtent(squares.length, extent.bearing[0], extent.bearing[1], extent.altitude[0], extent.altitude[1])}
@@ -112,10 +119,12 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete }
         <span className="feature-used-by-label">{messages.viewFeatureUsedBy}</span>{" "}
         {usedBy.length === 0 ? messages.viewFeatureUsedByNone : listedWithAnd([...usedBy])}
       </p>
-      <button type="button" className="secondary-button feature-delete" onClick={() => (usedBy.length > 0 ? setConfirmingDelete(true) : onDelete())}>
+      <button type="button" className="secondary-button feature-delete" disabled={disabledReason !== null} title={disabledReason ?? undefined}
+              onClick={() => (usedBy.length > 0 || squares.length > 0 ? setConfirmingDelete(true) : onDelete())}>
         {messages.deleteViewFeature}
       </button>
-      {confirmingDelete && <DeleteFeatureDialog name={feature.name} usedBy={usedBy} onDelete={onDelete} onClose={() => setConfirmingDelete(false)} />}
+      {confirmingDelete && <DeleteFeatureDialog name={feature.name} usedBy={usedBy} squares={squares.length} onDelete={onDelete}
+                                                onClose={() => setConfirmingDelete(false)} />}
     </section>
   );
 }
@@ -124,7 +133,7 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete }
  * The colour picker: what is picked shows at once and is saved when the picker reports its final value (the browser's own change
  * event, which React's onChange is not: that one fires on every move) or when the field is left; a colour that did not change is not saved.
  */
-function ColourField({ name, value, onCommit }: { name: string; value: string; onCommit: (colour: string) => void }) {
+function ColourField({ name, value, onCommit, disabledReason }: { name: string; value: string; onCommit: (colour: string) => void; disabledReason: string | null }) {
   const [draft, setDraft] = useState(value);
   useChangedDuringRender(value, () => setDraft(value));
   const field = useRef<HTMLInputElement>(null);
@@ -139,6 +148,7 @@ function ColourField({ name, value, onCommit }: { name: string; value: string; o
   }, [latest]);
   return (
     <input ref={field} type="color" className="feature-colour-field" value={draft} aria-label={messages.viewFeatureFieldLabel(messages.viewFeatureColour, name)}
+           disabled={disabledReason !== null} title={disabledReason ?? undefined}
            onChange={(event) => setDraft(event.target.value)} onBlur={() => { if (draft !== value) onCommit(draft); }} />
   );
 }

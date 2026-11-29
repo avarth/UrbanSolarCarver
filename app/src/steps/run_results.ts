@@ -107,10 +107,12 @@ interface RunResultsSource {
 
 /**
  * The results, the function that fetches again what the given stages write (its promise resolves once every fetch has ended),
- * and the one that fetches the run summary again.
+ * the one that fetches the run summary again, how many summary requests have been answered, and the one that fetches the named
+ * results again.
  */
 export function useRunResults({ origin, stagesWithResults, criterionId, criterionStagesWithResults, carvedByCriterionIds = null,
-                               activeCriterionIds }: RunResultsSource): [RunResults, (stages: readonly string[]) => Promise<void>, () => Promise<void>, number] {
+                               activeCriterionIds }: RunResultsSource): [RunResults, (stages: readonly string[]) => Promise<void>, () => Promise<void>, number,
+                               (names: readonly ResultName[]) => Promise<void>] {
   const { token, project, onServiceProblem } = useProjectSession();
   const [results, setResults] = useState<RunResults>(NO_RESULTS);
   // How many summary requests have been answered, kept or failed: a card waiting for numbers after a run waits for an answer, not
@@ -264,7 +266,7 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
   }, [originKey]);
 
   const reloadSummary = useCallback(() => fetchResults(["summary"]), [fetchResults]);
-  return [results, reload, reloadSummary, summaryAnswers];
+  return [results, reload, reloadSummary, summaryAnswers, fetchResults];
 }
 
 interface FollowedRun {

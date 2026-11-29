@@ -35,8 +35,20 @@ export interface ViewFeaturesHook extends ViewFeaturesState {
 
 const NONE: ViewFeaturesReply = { features: [], eye_height_m: null, next_id: 1 };
 
-/** *onSaved* is told after each save the service accepted (the criteria that pick a feature may have changed or gone out of date). */
-export function useViewFeatures(token: string, project: string, onSaved?: () => void): ViewFeaturesHook {
+/** Whether *after* renames, recolours or leaves out a feature of *before*: what names a run's regions and colours its results changed. */
+export function namesOrColoursChanged(before: readonly ViewFeatureJson[], after: readonly ViewFeatureJson[]): boolean {
+  return before.some((was) => {
+    const now = after.find((feature) => feature.id === was.id);
+    return now === undefined || now.name !== was.name || now.colour !== was.colour;
+  });
+}
+
+/**
+ * *onSaved* is told after each save the service accepted, with the features the service held before it and holds now (the criteria
+ * that pick a feature may have changed or gone out of date, and a run's results name its regions by the features' names).
+ */
+export function useViewFeatures(token: string, project: string,
+                                onSaved?: (before: readonly ViewFeatureJson[], after: readonly ViewFeatureJson[]) => void): ViewFeaturesHook {
   const [stored, setStored] = useState<ViewFeaturesReply>(NONE);
   const [shown, setShown] = useState<ViewFeaturesState>({ features: [], eyeHeightM: null });
   const [loaded, setLoaded] = useState(false);
@@ -88,10 +100,11 @@ export function useViewFeatures(token: string, project: string, onSaved?: () => 
       try {
         const reply = await saveViewFeatures(token, project, { features: asked.features, eye_height_m: asked.eyeHeightM });
         if (generation.current !== mine) return;
+        const before = confirmed.current.features;
         confirmed.current = reply;
         setStored(reply);
         setProblem(null);
-        latestOnSaved.current?.();
+        latestOnSaved.current?.(before, reply.features);
         // A later change is already shown and on its way: only the last reply puts the stored list on the screen.
         if (wanted.current === asked) {
           wanted.current = { features: reply.features, eyeHeightM: reply.eye_height_m };

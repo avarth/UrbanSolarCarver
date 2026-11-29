@@ -29,12 +29,15 @@ ROWS = 38
 BOTTOM_DEG = -30
 # The engine reads each corner of an outline within 180 degrees of the one before; a corner every 90 keeps a wide edge safe.
 _WIDEST_STEP = 90
+# How near a cell's recomputed centre lies to a square's edge, in degrees, for squares_of_cells to read it as on the edge.
+EDGE_TOLERANCE_DEG = 1e-9
 VIEW_MODE = "view"
 # The setting a refusal about a criterion's features names, so the app's link opens the criterion's features.
 VIEW_FEATURES_SETTING = "view_features"
 NO_REGION_SENTENCE = "A Views criterion needs at least one feature with painted squares."
-# The colours the app's typed region list showed for a region without its own, by position (view_region_shapes.ts, REGION_COLOURS):
-# a typed region read as a feature keeps the colour it was seen in.
+# The colours the app's typed region list showed for a region without its own, by position: a typed region read as a feature keeps
+# the colour it was seen in. The app's palette for new features is now in app/src/view_features/new_feature.ts; this copy serves only
+# the reading of old projects and must not follow later changes of that palette.
 TYPED_REGION_COLOURS = ("#e07a5f", "#3d85c6", "#81b29a", "#f2cc8f", "#9b72aa", "#e9c46a", "#5aa9a3", "#b5838d")
 
 
@@ -201,23 +204,49 @@ def region_names_now(run_names: list[str], feature_ids: list[int] | None, featur
             for position, name in enumerate(run_names)]
 
 
+def _square_and_neighbour(position: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """For *position* in squares along one axis: the square of its floor, the square across the nearest edge when it lies within
+    EDGE_TOLERANCE_DEG of an edge (else the same square), and whether it does."""
+    square = np.floor(position).astype(np.int64)
+    edge = np.rint(position)
+    on_edge = np.abs(position - edge) * SQUARE_DEG < EDGE_TOLERANCE_DEG
+    neighbour = np.where(on_edge, np.where(square == edge, square - 1, square + 1), square)
+    return square, neighbour, on_edge
+
+
+def _square_key(column: np.ndarray, row: np.ndarray) -> np.ndarray:
+    """One number per square, rows below and above the band included (an altitude of -90 to 90 degrees is row -30 to 60)."""
+    return column * 1000 + row + 500
+
+
 def squares_of_cells(az_low_deg, az_high_deg, altitude_low_deg, altitude_high_deg, region_of_cell, open_empty, open_now,
                      north_deg: float) -> list[dict[str, Any]]:
     """Per region of a Views run (by its index in *region_of_cell*), the squares that hold its cells and the share of each still seen.
 
     A cell belongs to the square that holds the centre of its bearings (the model azimuths less *north_deg*, wrapped) and altitudes;
-    a cell above or below the band belongs to none. A square's share is the open weight now over the open weight on an empty site of
+    a cell above or below the band belongs to none. A centre within EDGE_TOLERANCE_DEG of a square's edge lies on it as the engine
+    saw it but may land a hair across once recomputed here, so its cell goes to whichever square on the two sides of that edge the
+    region's other cells already fill (the square of the floor when both or neither do). A square's share is the open weight now over the open weight on an empty site of
     its cells, clipped to 0 to 1 (rounding can put it a hair above 1), and None when the empty site's is not above 0. Each region is
     ``{"squares": [[column, row], ...], "still_seen": [share or None, ...]}``, its squares in column, then row order.
     """
     bearing = ((np.asarray(az_low_deg, dtype=float) + np.asarray(az_high_deg, dtype=float)) / 2 - north_deg) % 360
     altitude = (np.asarray(altitude_low_deg, dtype=float) + np.asarray(altitude_high_deg, dtype=float)) / 2
-    column = np.floor(bearing / SQUARE_DEG).astype(np.int64) % COLUMNS
-    row = np.floor((altitude - BOTTOM_DEG) / SQUARE_DEG).astype(np.int64)
+    column, other_column, on_column_edge = _square_and_neighbour(bearing / SQUARE_DEG)
+    column, other_column = column % COLUMNS, other_column % COLUMNS
+    row, other_row, on_row_edge = _square_and_neighbour((altitude - BOTTOM_DEG) / SQUARE_DEG)
     region = np.asarray(region_of_cell, dtype=np.int64)
     empty, now = np.asarray(open_empty, dtype=float), np.asarray(open_now, dtype=float)
-    on_band = (row >= 0) & (row < ROWS)
+    on_edge = on_column_edge | on_row_edge
     regions: list[dict[str, Any]] = []
+    for index in range(int(region.max()) + 1 if region.size else 0):
+        edge_cells = np.nonzero(on_edge & (region == index))[0]
+        filled = np.unique(_square_key(column, row)[~on_edge & (region == index)])
+        for column_choice, row_choice in ((other_column, row), (column, other_row), (other_column, other_row)):
+            move = edge_cells[~np.isin(_square_key(column[edge_cells], row[edge_cells]), filled)
+                              & np.isin(_square_key(column_choice[edge_cells], row_choice[edge_cells]), filled)]
+            column[move], row[move] = column_choice[move], row_choice[move]
+    on_band = (row >= 0) & (row < ROWS)
     for index in range(int(region.max()) + 1 if region.size else 0):
         mine = on_band & (region == index)
         keys, cell_square = np.unique(column[mine] * ROWS + row[mine], return_inverse=True)

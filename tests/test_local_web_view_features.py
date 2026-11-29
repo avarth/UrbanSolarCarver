@@ -340,3 +340,27 @@ def test_each_region_has_its_own_squares_and_cells_off_the_band_have_none():
                                       (12, 13, 0, 1, 1, 2.0, 2.2)))
     assert regions == [{"squares": [[100, 12]], "still_seen": [0.25]},
                        {"squares": [[5, 15], [6, 15]], "still_seen": [1.0, 1.0]}]     # clipped to 1: open now a hair above the empty site
+
+
+def squares_of_engine_cells(squares, north_deg, cell_count):
+    """The squares squares_of_cells gives the one region the engine cuts from a feature of *squares* at 360 / *cell_count* degrees,
+    the cells' edges passed as the run stores them (degrees, altitudes from their sines)."""
+    cut = view_cells([region_of_feature(feature(squares=squares))], north_deg, 360.0 / cell_count)
+    sin_low, sin_high, az_low, az_high = (cut.cells[:, i] for i in range(4))
+    ones = np.ones(len(az_low))
+    [region] = squares_of_cells(np.degrees(az_low), np.degrees(az_high), np.degrees(np.arcsin(sin_low)), np.degrees(np.arcsin(sin_high)),
+                                cut.region_of_cell, ones, ones, north_deg)
+    return sorted(tuple(square) for square in region["squares"])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("north_deg", [0.0, 17.3, 123.456])
+@pytest.mark.parametrize("squares", [
+    [(column, row) for column in range(20, 40) for row in range(15, 18)],      # bearings 40 to 80, altitudes 0 to 6: bottom on the horizon
+    [(column, row) for column in range(100, 105) for row in range(18, 21)],    # bearings 200 to 210, altitudes 6 to 12
+], ids=["bottom on the horizon", "edges at bearings 200 and 210"])
+def test_the_cells_of_a_feature_fall_in_its_own_squares_whatever_the_cell_size(squares, north_deg):
+    """An odd count of cells centres a row of cells on the horizon, and some counts centre a column on a square's edge: the cells
+    the engine gives a feature at such an edge count for the feature's square, not for the one beyond it."""
+    for cell_count in [*range(363, 1441, 6), 1326, 1410, 2418]:
+        assert squares_of_engine_cells(squares, north_deg, cell_count) == sorted(squares), cell_count

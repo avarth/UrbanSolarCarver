@@ -68,7 +68,8 @@ export class FakeService {
   readonly savedValues: Record<string, unknown>[] = [];
   readonly runsStarted: string[][] = [];
   stages: Record<PipelineStage, StageState>;
-  summary: { carving: typeof CARVING | null; envelope: { mesh_file: string; envelope_volume_m3: number } | null; massing: typeof MASSING | null };
+  summary: { carving: typeof CARVING | null; envelope: { mesh_file: string; envelope_volume_m3: number } | null; massing: typeof MASSING | null;
+             criteria?: RunSummary["criteria"] };
   /** The status every save is refused with (409: a run of the project the page does not know of); null: saves are stored. */
   refuseSavesWith: number | null = null;
   /** While set, a request to start a run gets its reply only once this promise resolves. */

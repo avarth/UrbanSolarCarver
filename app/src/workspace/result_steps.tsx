@@ -229,6 +229,9 @@ export interface ResultSteps {
    *  when none is needed or one is running. */
   stampAction: ReactNode;
   results: RunResults;
+  /** Fetches again the run summary and the view squares when they are shown: they name a Views run's regions by the features' current
+   *  names, so a feature renamed, recoloured or deleted shows there at once. */
+  reloadFeatureNames: () => void;
   /** The criteria whose thresholding the last run did and whose new numbers are not in yet: their cards say Running. */
   criteriaAwaitingNumbers: ReadonlySet<string>;
   /** The warnings of the project's last run, by the step that started it. */
@@ -245,7 +248,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const { token, project, onServiceProblem } = useProjectSession();
   const { form, dispatch, flushSave, changeAndSave, stages, runs, runBlocker, projectRunActive } = context;
   const meshFormat = String(shownValue(form, "final_mesh_format") ?? "ply");
-  const [results, reloadResults, reloadSummary, summaryAnswers] = useRunResults({
+  const [results, reloadResults, reloadSummary, summaryAnswers, fetchResults] = useRunResults({
     origin: context.origin, criterionId: context.criterionId, criterionStagesWithResults: context.criterionStagesWithResults,
     carvedByCriterionIds: context.carvedByCriterionIds, activeCriterionIds: context.activeCriterionIds,
     stagesWithResults: (Object.keys(stages) as PipelineStage[]).filter((stage) => stages[stage] !== "missing"),
@@ -539,6 +542,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
         : null,
     },
     results,
+    reloadFeatureNames: () => void fetchResults((["summary", "viewSquares"] as const).filter((name) => results[name] !== null)),
     criteriaAwaitingNumbers,
     warningsOfStep,
     feedback,

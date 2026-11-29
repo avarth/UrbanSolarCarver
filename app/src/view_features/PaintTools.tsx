@@ -32,6 +32,8 @@ interface PaintToolsProps {
   paintingOff: boolean;
   /** There is no feature to paint: one line says to add one. */
   noFeature: boolean;
+  /** Why nothing can be saved now (a run is in progress): one line says it, and the tools that change squares give it as their title. */
+  disabledReason?: string | null;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -43,14 +45,14 @@ interface PaintToolsProps {
   onLookFrom: () => void;
 }
 
-export function PaintTools({ tool, onTool, paintingOff, noFeature, canUndo, canRedo, onUndo, onRedo, lookFrom, hasTestSurfaces, onLookFrom }: PaintToolsProps) {
+export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReason = null, canUndo, canRedo, onUndo, onRedo, lookFrom, hasTestSurfaces, onLookFrom }: PaintToolsProps) {
   const looking = lookFrom === "set";
   return (
     <div className="paint-tools">
       <div className="segmented-switch" role="group" aria-label={text.label}>
         {TOOLS.map((entry) => (
           <button key={entry.tool} type="button" aria-pressed={tool === entry.tool} disabled={entry.tool !== "look" && (paintingOff || looking)}
-                  title={entry.tool !== "look" && looking ? text.paintingOffWhileLooking : entry.help} onClick={() => onTool(entry.tool)}>{entry.label}</button>
+                  title={entry.tool === "look" ? entry.help : disabledReason ?? (looking ? text.paintingOffWhileLooking : entry.help)} onClick={() => onTool(entry.tool)}>{entry.label}</button>
         ))}
       </div>
       <button type="button" className="secondary-button" aria-pressed={looking ? undefined : lookFrom === "armed"} disabled={!hasTestSurfaces && !looking}
@@ -61,7 +63,8 @@ export function PaintTools({ tool, onTool, paintingOff, noFeature, canUndo, canR
         <button type="button" className="secondary-button" disabled={!canUndo} title={text.undoHelp} onClick={onUndo}>{text.undo}</button>
         <button type="button" className="secondary-button" disabled={!canRedo} title={text.redoHelp} onClick={onRedo}>{text.redo}</button>
       </div>
-      {noFeature && <p className="paint-tools-note">{text.needFeature}</p>}
+      {disabledReason !== null ? <p className="paint-tools-note">{disabledReason}</p>
+        : noFeature && <p className="paint-tools-note">{text.needFeature}</p>}
     </div>
   );
 }

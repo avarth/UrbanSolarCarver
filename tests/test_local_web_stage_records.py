@@ -560,6 +560,26 @@ def test_a_features_squares_date_only_the_criteria_that_pick_it_and_a_rename_or_
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": ANALYSIS_OUT_OF_DATE}
 
 
+@pytest.mark.parametrize("left_without", ["deleted", "unticked"])
+def test_a_criterion_left_without_a_feature_with_squares_is_out_of_date(project_with_inputs, left_without):
+    """A Views criterion that picks only the sea, after a recorded run: the sea deleted, or unticked, leaves it without a region, and
+    its analysis is out of date (a run then refuses it); the criterion that picks the hills stays current."""
+    store, name = project_with_inputs
+    save_view_features(store, name, _features([(100, 12), (101, 12)]))
+    for number, picks in ((2, [1]), (3, [2])):
+        entry = store.add_criterion(name, "view")
+        store.add_criterion_test_surface(name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
+        pick_view_features(store, name, entry.id, picks)
+    write_fake_chain_run(store, name, ["1", "2", "3"])
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}
+    if left_without == "deleted":
+        save_view_features(store, name, ViewFeaturesBody(features=_features([]).features[:1]))
+        assert store.read_project_json(name).criteria[2].view_feature_ids == []
+    else:
+        pick_view_features(store, name, "3", [])
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": ANALYSIS_OUT_OF_DATE}
+
+
 def test_a_run_records_the_features_it_wrote_with_the_preprocessing_of_a_views_criterion(project_with_inputs):
     store, name = project_with_inputs
     save_view_features(store, name, _features([(100, 12)]))
