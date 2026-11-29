@@ -85,3 +85,4 @@
 .paint-tools-history { display: flex; gap: var(--space-unit); margin-left: auto; }
 .paint-tools-note { flex-basis: 100%; margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .view-features-view-pointer { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); }
+.paint-tools > .secondary-button[aria-pressed="true"] { border-color: var(--colour-accent); background: var(--colour-accent-soft); color: var(--colour-accent); font-weight: 600; }

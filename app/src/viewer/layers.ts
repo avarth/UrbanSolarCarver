@@ -23,12 +23,12 @@ import { directionVector, pointOnBand, type ViewBand } from "./view_band";
 import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "view_features" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "view_features" | "view_stroke" | "view_pointer" | "view_look_from" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "view_features", "view_stroke", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "view_features", "view_stroke", "view_pointer", "view_look_from", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
@@ -1047,6 +1047,7 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
     const wall = skylineWall(band, northDeg, options.skyline);
     layer.add(wall.mesh);
     themed.push(wall.applyTheme);
+    layerHooks(layer).setSkyline = (texture: THREE.CubeTexture) => { wall.uniforms.skyline.value = texture; };
   }
   if (options.frame || options.grid || options.groundStartDeg !== undefined) {
     const marks = addBandMarks(layer, band, northDeg, options);
@@ -1083,6 +1084,19 @@ export function viewPointerLayer(band: ViewBand, northDeg: number, square: Squar
     outlineMaterial.color.set(inkColour(theme));
     sightMaterial.color.set(inkColour(theme));
   };
+  return layer;
+}
+
+/** In the window of the features, a dot of *radius* at *point*, the place the grey picture is seen from, drawn over everything. */
+export function viewLookFromLayer(point: Point3, radius: number): THREE.Object3D {
+  const material = layerMaterial(new THREE.MeshBasicMaterial({ color: inkColour("light"), depthTest: false, depthWrite: false, transparent: true }));
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), material);
+  dot.name = "look_from_point";
+  dot.position.set(...point);
+  dot.renderOrder = 10;                     // over the band and the faint surroundings
+  const layer = new THREE.Group();
+  layer.add(dot);
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => material.color.set(inkColour(theme));
   return layer;
 }
 
@@ -1173,7 +1187,7 @@ function skylineWall(band: ViewBand, northDeg: number, skyline: THREE.CubeTextur
     uniforms.outlineColour.value.set(inkColour(theme));
   };
   applyTheme("light");
-  return { mesh, applyTheme };
+  return { mesh, uniforms, applyTheme };
 }
 
 /**

@@ -5,7 +5,7 @@ import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
   storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
-  skippedSurfacesLayer, viewBandLayer, viewPointerLayer, type BandFeature,
+  skippedSurfacesLayer, viewBandLayer, viewLookFromLayer, viewPointerLayer, type BandFeature,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
@@ -676,6 +676,22 @@ test("the skyline's grey and outline follow the theme, and replacing the band le
   expect((uniforms.outlineColour.value as THREE.Color).getHexString()).toBe(new THREE.Color("#e6ecee").getHexString());
   disposeLayer(layer);
   expect(disposed).not.toHaveBeenCalled();
+});
+
+test("the band's skyline can be replaced in place, and the dot of a point looked from stands at it, over everything, in the theme's ink", () => {
+  setBandColourTokens();
+  const [first, second] = [new THREE.CubeTexture(), new THREE.CubeTexture()];
+  const band = viewBandLayer([], BAND, 0, { frame: false, grid: false, skyline: first });
+  layerHooks(band).setSkyline!(second);
+  expect((skylineWallOf(band)!.material as THREE.ShaderMaterial).uniforms.skyline.value).toBe(second);
+
+  const dot = viewLookFromLayer([3, 4, 5], 1.5);
+  const marker = dot.getObjectByName("look_from_point") as THREE.Mesh;
+  expect(marker.position.toArray()).toEqual([3, 4, 5]);
+  expect((marker.material as THREE.Material).depthTest).toBe(false);
+  const ink = (marker.material as THREE.MeshBasicMaterial).color.getHexString();
+  layerHooks(dot).applyTheme!("dark");
+  expect((marker.material as THREE.MeshBasicMaterial).color.getHexString()).not.toBe(ink);
 });
 
 test("the square under the pointer is outlined on the wall over everything, and its sight line runs from the eye in its middle direction for a radius", () => {

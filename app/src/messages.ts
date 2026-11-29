@@ -1145,6 +1145,7 @@ export const messages = {
     view_features: "View features",
     view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
+    view_look_from: "Point the grey picture is seen from",
     envelope: "Carved envelope",
     building_massing: "Massing",
     massing_room: "Extra within the envelope",
@@ -1423,6 +1424,9 @@ export const messages = {
   // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
   viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
   viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
+  viewFeaturesLookFromNote: "The grey picture is what this point sees.",
+  viewFeaturesLookFromArmedNote: "Click a test surface to look from it.",
+  viewFeaturesPointInBuilding: "This point is inside a building, so the grey picture shows its inside. Click another test surface.",
   viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
   viewFeaturesNeedWebGl: "The 3D view cannot start because this browser cannot use WebGL here. The list and By numbers still work.",
   viewFeaturesEyeHeight: "Eye height (m)",
@@ -1454,6 +1458,13 @@ export const messages = {
     redo: "Redo",
     redoHelp: "Redo what was undone (Ctrl+Y)",
     needFeature: "Add a feature to paint",
+    lookFrom: "Look from a test surface",
+    lookFromHelp: "Then click a test surface: the grey picture is drawn from a point 1 m in front of the place clicked, to check that a feature stays " +
+      "inside its squares when seen from another place. Nothing is saved and no analysis changes; the band and its squares stay where they are. Escape gives it up.",
+    lookFromNoSurfaces: "The project has no test surfaces.",
+    lookFromBack: "Back to the middle of the site",
+    lookFromBackHelp: "Draw the grey picture from the middle of the site again",
+    paintingOffWhileLooking: "Go back to the middle of the site to paint.",
   },
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
   viewFeaturePicks: {

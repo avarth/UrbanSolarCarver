@@ -2,7 +2,7 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
 import type { ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply } from "../api_client/client";
-import { byRole, click, holdReply, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { byRole, click, holdReply, press, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import { ViewFeaturesWindow } from "./ViewFeaturesWindow";
 import type { ViewportGeometry } from "./ViewFeaturesViewport";
@@ -363,4 +363,111 @@ test("the eye height cannot be typed before the features have loaded, and the wi
   release();
   await settle();
   expect(box(rendered.container, "Eye height (m)").disabled).toBe(false);
+});
+
+// Look from a test surface ------------------------------------------------------------------------------------------------------
+
+// The maximum volume 10 by 10 m and 20 m high (the eye at (5, 5, 10)) and a test surface on its east side
+const LOOK_GEOMETRY: ViewportGeometry = {
+  maxVolume: new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10), testSurfaces: new THREE.BoxGeometry(0.1, 10, 20).translate(10, 5, 10), context: null, terrain: null,
+};
+const LOOK_BUTTON = "Look from a test surface";
+const lookScene = () => FakeViewerScene.ofFeaturesWindow!;
+const clickSurface = (point: [number, number, number]) => act(() => lookScene().clickLayer("test_surfaces", {
+  distance: 1, point: new THREE.Vector3(...point), object: new THREE.Mesh(), face: { a: 0, b: 1, c: 2, normal: new THREE.Vector3(1, 0, 0), materialIndex: 0 },
+}));
+
+async function openLooking(geometry: ViewportGeometry = LOOK_GEOMETRY) {
+  service = new FakeFeatures([sea, hills]);
+  vi.stubGlobal("fetch", vi.fn(service.answer));
+  pretendTheBrowserHasWebGl();
+  rendered = renderForTest(<Host startsOn={1} geometry={geometry} />);
+  await settle();
+  return rendered.container;
+}
+
+test("Look from a test surface arms the next click and switches to Look around; a click elsewhere changes nothing and Escape gives it up", async () => {
+  const container = await openLooking();
+  click(byRole(container, "button", "Paint"));
+  expect(byRole(container, "button", "Paint").getAttribute("aria-pressed")).toBe("true");
+  const button = byRole(container, "button", LOOK_BUTTON);
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  expect(button.title).toMatch(/1 m in front of the place clicked/);
+  expect(lookScene().clickListenerCount("test_surfaces")).toBe(0);
+
+  click(button);
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect(byRole(container, "button", "Look around").getAttribute("aria-pressed")).toBe("true");
+  expect(byRole(container, "button", "Paint").getAttribute("aria-pressed")).toBe("false");
+  expect(lookScene().clickListenerCount("test_surfaces")).toBe(1);
+  expect(container.textContent).toContain("Click a test surface to look from it.");
+  act(() => lookScene().clickLayer("context", { distance: 1, point: new THREE.Vector3(), object: new THREE.Mesh() }));      // a click on anything else
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect(lookScene().skylines).toHaveLength(1);
+
+  press(document.body, "Escape");
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  expect(lookScene().clickListenerCount("test_surfaces")).toBe(0);
+  expect(container.textContent).toContain("The grey picture is what the middle of the site sees.");
+
+  click(button);                                                                    // pressed again while armed: given up too
+  click(button);
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  click(button);
+  click(byRole(container, "button", "Box"));                                        // choosing a painting tool gives it up
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  expect(lookScene().clickListenerCount("test_surfaces")).toBe(0);
+});
+
+test("with a point set the painting tools are off with their reason, the picture is drawn from the point, and Back restores the eye", async () => {
+  const container = await openLooking();
+  click(byRole(container, "button", LOOK_BUTTON));
+  clickSurface([10.05, 5, 10]);                                                     // the surface faces east, as the camera stands: out to x = 11.05
+  expect(lookScene().skylines.map(({ eye }) => eye)).toEqual([[5, 5, 10], [11.05, 5, 10]]);
+  expect(lookScene().clickListenerCount("test_surfaces")).toBe(0);                  // one point, then disarmed
+  expect(byRole(container, "button", "Back to the middle of the site").getAttribute("aria-pressed")).toBeNull();
+  expect(container.textContent).toContain("The grey picture is what this point sees.");
+  for (const name of ["Paint", "Erase", "Box", "Point"]) {
+    const tool = byRole<HTMLButtonElement>(container, "button", name);
+    expect(tool.disabled).toBe(true);
+    expect(tool.title).toBe("Go back to the middle of the site to paint.");
+  }
+  expect(byRole(container, "button", "Look around").getAttribute("aria-pressed")).toBe("true");
+  expect(lookScene().toolHoldsLeftButton).toBe(false);
+  expect(container.querySelector<HTMLInputElement>('input[aria-label="Eye height (m)"]')!.disabled).toBe(true);
+  expect(lookScene().layers.get("view_look_from")).toBeTruthy();
+
+  click(byRole(container, "button", "Back to the middle of the site"));
+  expect(lookScene().skylines.map(({ eye }) => eye)).toEqual([[5, 5, 10], [11.05, 5, 10], [5, 5, 10]]);
+  expect(byRole(container, "button", LOOK_BUTTON).getAttribute("aria-pressed")).toBe("false");
+  for (const name of ["Paint", "Erase", "Box", "Point"]) expect(byRole<HTMLButtonElement>(container, "button", name).disabled).toBe(false);
+  expect(lookScene().layers.get("view_look_from")).toBeNull();
+  expect(container.querySelector<HTMLInputElement>('input[aria-label="Eye height (m)"]')!.disabled).toBe(false);
+});
+
+test("a change of the geometry forgets the point, and closing the window does too", async () => {
+  const container = await openLooking();
+  click(byRole(container, "button", LOOK_BUTTON));
+  clickSurface([10.05, 5, 10]);
+  expect(byRole(container, "button", "Back to the middle of the site")).toBeTruthy();
+
+  rendered!.rerender(<Host startsOn={1} geometry={{ ...LOOK_GEOMETRY, context: new THREE.BoxGeometry(2, 2, 2).translate(30, 5, 1) }} />);
+  await settle();
+  expect(byRole(container, "button", LOOK_BUTTON)).toBeTruthy();
+  expect(lookScene().skylines.at(-1)!.eye).toEqual([5, 5, 10]);
+
+  click(byRole(container, "button", LOOK_BUTTON));
+  clickSurface([10.05, 5, 10]);
+  rendered!.unmount();
+  rendered = renderForTest(<Host startsOn={1} geometry={LOOK_GEOMETRY} />);         // the window opened again
+  await settle();
+  expect(byRole(rendered.container, "button", LOOK_BUTTON)).toBeTruthy();
+  expect(lookScene().skylines.map(({ eye }) => eye)).toEqual([[5, 5, 10]]);
+});
+
+test("without test surfaces the button is off, and says why", async () => {
+  const container = await openLooking({ ...LOOK_GEOMETRY, testSurfaces: null });
+  const button = byRole<HTMLButtonElement>(container, "button", LOOK_BUTTON);
+  expect(button.disabled).toBe(true);
+  expect(button.title).toBe("The project has no test surfaces.");
 });

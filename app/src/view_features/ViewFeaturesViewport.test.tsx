@@ -170,3 +170,73 @@ test("without a maximum volume, or without WebGL, a plain line takes the view's 
   expect(FakeViewerScene.ofFeaturesWindow).toBeNull();
   expect(eyeField(rendered.container)).toBeNull();
 });
+
+// Looking from a test surface ---------------------------------------------------------------------------------------------------
+
+/** What a click on a test surface hits: *point*, on a face whose normal is *normal* (the fake camera stands 100 m east of the origin). */
+function surfaceHit(point: [number, number, number], normal: [number, number, number]): THREE.Intersection {
+  return { distance: 1, point: new THREE.Vector3(...point), object: new THREE.Mesh(), face: { a: 0, b: 1, c: 2, normal: new THREE.Vector3(...normal), materialIndex: 0 } };
+}
+
+test("only while armed does a click on a test surface give the point, 1 m out along the surface's normal, turned toward the camera", () => {
+  const given: [number, number, number][] = [];
+  const shown = (armed: boolean) => <ViewFeaturesViewport geometry={GEOMETRY} north={0} hemisphere={HEMISPHERE} features={[SEA]} activeId={1} eyeHeightM={null}
+                                                          onEyeHeight={() => {}} armed={armed} onLookFrom={(point) => given.push(point)} />;
+  rendered = renderForTest(shown(false));
+  expect(scene().clickListenerCount("test_surfaces")).toBe(0);
+  expect(rendered.container.textContent).toContain("The grey picture is what the middle of the site sees.");
+
+  rendered.rerender(shown(true));
+  expect(scene().clickListenerCount("test_surfaces")).toBe(1);
+  expect(rendered.container.textContent).toContain("Click a test surface to look from it.");
+  scene().clickLayer("test_surfaces", surfaceHit([5, 0, 12], [1, 0, 0]));        // faces the camera
+  scene().clickLayer("test_surfaces", surfaceHit([5, 0, 12], [-3, 0, 0]));       // faces away: turned round, and made 1 m long
+  scene().clickLayer("test_surfaces", surfaceHit([5, 4, 12], [0, 0, 2]));        // a soffit seen from below (the camera is at z = 0): its normal up faces away
+  expect(given).toEqual([[6, 0, 12], [6, 0, 12], [5, 4, 11]]);
+
+  rendered.rerender(shown(false));
+  expect(scene().clickListenerCount("test_surfaces")).toBe(0);
+});
+
+test("looking from a point draws the grey picture from it once, marks it, and leaves the band, its squares and the camera alone", () => {
+  const features = [SEA, HILLS];
+  const shown = (lookFrom: [number, number, number] | null) => <ViewFeaturesViewport geometry={GEOMETRY} north={0} hemisphere={HEMISPHERE} features={features}
+                                                                                       activeId={1} eyeHeightM={null} onEyeHeight={() => {}} lookFrom={lookFrom} />;
+  rendered = renderForTest(shown(null));
+  const band = scene().layers.get("view_features")!;
+  const squares = band.children.filter((child) => child.name.startsWith("view_feature_"));
+  const framed = scene().framedBands.length;
+  const first = scene().skylines[0].texture;
+  const freed = vi.fn();
+  first.addEventListener("dispose", freed);
+
+  rendered.rerender(shown([-5, 10, 20]));
+  expect(scene().skylines.map(({ eye }) => eye)).toEqual([[20, 10, 20], [-5, 10, 20]]);
+  expect(freed).toHaveBeenCalledTimes(1);                                          // the same path as the eye: the scene frees the one before
+  expect(skylineOfBand()).toBe(scene().skylines[1].texture);
+  expect(scene().layers.get("view_features")).toBe(band);                          // not made again
+  expect(band.children.filter((child) => child.name.startsWith("view_feature_"))).toEqual(squares);
+  expect(scene().framedBands).toHaveLength(framed);
+  expect(scene().layers.get("view_look_from")!.getObjectByName("look_from_point")!.position.toArray()).toEqual([-5, 10, 20]);
+  expect(rendered.container.textContent).toContain("The grey picture is what this point sees.");
+  expect(eyeField(rendered.container).disabled).toBe(true);
+
+  rendered.rerender(shown(null));
+  expect(scene().skylines.map(({ eye }) => eye)).toEqual([[20, 10, 20], [-5, 10, 20], [20, 10, 20]]);
+  expect(skylineOfBand()).toBe(scene().skylines[2].texture);
+  expect(scene().layers.get("view_features")).toBe(band);
+  expect(scene().layers.get("view_look_from")).toBeNull();
+  expect(eyeField(rendered.container).disabled).toBe(false);
+  expect(rendered.container.textContent).toContain("The grey picture is what the middle of the site sees.");
+});
+
+test("a point inside a building says so under the view, in place of the usual line", () => {
+  const geometry = { ...GEOMETRY, context: box([10, 0, 10], [30, 20, 30]) };      // round the eye at (20, 10, 20)
+  const shown = (lookFrom: [number, number, number] | null) => <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={HEMISPHERE} features={[SEA]} activeId={1}
+                                                                                       eyeHeightM={null} onEyeHeight={() => {}} lookFrom={lookFrom} />;
+  rendered = renderForTest(shown([100, 100, 20]));                                  // outside it
+  expect(rendered.container.textContent).toContain("The grey picture is what this point sees.");
+  rendered.rerender(shown([15, 5, 20]));                                            // inside it
+  expect(rendered.container.textContent).toContain("This point is inside a building, so the grey picture shows its inside. Click another test surface.");
+  expect(rendered.container.textContent).not.toContain("Change the eye height");
+});

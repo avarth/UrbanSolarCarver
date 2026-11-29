@@ -4,12 +4,14 @@
 // is shown as a draft while the button is down and saved once on release. Undo and redo (the buttons, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z
 // while the pointer or the focus is in the window and the focus is not in a text field) step through the strokes and the fills and
 // clears by numbers, restoring the squares of every feature; the steps last while the window is open and go when a refused save brings
-// the stored list back.
+// the stored list back. "Look from a test surface" is the window's too: the point a click gave lasts while the window is open and the
+// geometry stays the same, and while it is set the tools that change squares are off.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
 import { FloatingWindow } from "../common/FloatingWindow";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
+import type { Point3 } from "../viewer/local_origin";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { withoutSquares, withSquares } from "../viewer/view_squares";
 import { ByNumbers } from "./ByNumbers";
@@ -79,7 +81,30 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
   const stored = list.find((feature) => feature.id === activeId) ?? null;
   const [chosenTool, setTool] = useState<Tool>("look");
   const paintingOff = !features.loaded || stored === null;
-  const tool = paintingOff ? "look" : chosenTool;
+  // The point looked from, with the geometry it was given on: another geometry forgets it
+  const [looked, setLooked] = useState<{ point: Point3; geometry: readonly unknown[] } | null>(null);
+  const [armedToLook, setArmedToLook] = useState(false);
+  const geometryNow = [geometry.maxVolume, geometry.testSurfaces, geometry.context, geometry.terrain];
+  const lookFrom = looked !== null && looked.geometry.every((piece, at) => piece === geometryNow[at]) ? looked.point : null;
+  const hasTestSurfaces = geometry.testSurfaces !== null;
+  const armed = armedToLook && hasTestSurfaces && lookFrom === null;
+  const tool = paintingOff || lookFrom !== null ? "look" : chosenTool;
+  const pressLookFrom = () => {
+    if (lookFrom !== null) return setLooked(null);
+    if (armed) return setArmedToLook(false);
+    setArmedToLook(true);
+    setTool("look");
+  };
+  const chooseTool = (next: Tool) => {
+    setTool(next);
+    if (next !== "look") setArmedToLook(false);
+  };
+  useEffect(() => {
+    if (!armed) return;
+    const giveUp = (event: KeyboardEvent) => { if (event.key === "Escape") setArmedToLook(false); };
+    document.addEventListener("keydown", giveUp);
+    return () => document.removeEventListener("keydown", giveUp);
+  }, [armed]);
   // The stroke in progress, drawn over the list as it is
   const [draft, setDraft] = useState<Stroke | null>(null);
   const shown = useMemo(() => (draft === null || stored === null ? list : strokeApplied(list, stored.id, draft)), [list, stored, draft]);
@@ -170,11 +195,13 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
           )}
         </div>
         <div className="view-features-main">
-          <PaintTools tool={tool} onTool={setTool} paintingOff={paintingOff} noFeature={features.loaded && stored === null}
+          <PaintTools tool={tool} onTool={chooseTool} paintingOff={paintingOff} noFeature={features.loaded && stored === null}
+                      lookFrom={lookFrom !== null ? "set" : armed ? "armed" : "off"} hasTestSurfaces={hasTestSurfaces} onLookFrom={pressLookFrom}
                       canUndo={steps.canUndo()} canRedo={steps.canRedo()} onUndo={undo} onRedo={redo} />
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
                                 eyeHeightM={features.eyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
                                 eyeHeightDisabled={!features.loaded} tool={tool} draft={draft} onDraft={setDraft} onStroke={finishStroke}
+                                lookFrom={lookFrom} armed={armed} onLookFrom={(point) => { setLooked({ point, geometry: geometryNow }); setArmedToLook(false); }}
                                 groundLevelZ={levelM === null ? null : levelM - originZ} startsAtM={stored?.starts_at_m ?? null} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded}
                      onFill={(squares) => active !== null && changeSquares(withSquares(list, active.id, squares))}

@@ -30,6 +30,8 @@ export interface LayerHooks {
   arrowCount?: number;
   /** The test surfaces: cuts one part at a height (in its colour above, grey below), or none (null). */
   cutAt?: (cut: TestSurfacesCut | null) => void;
+  /** The band of the window of the features, when it draws a skyline: reads *texture* from now on, the band itself unchanged. */
+  setSkyline?: (texture: THREE.CubeTexture) => void;
 }
 
 export function layerHooks(object: THREE.Object3D): LayerHooks {
