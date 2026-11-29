@@ -1071,7 +1071,7 @@ export const messages = {
     regionColumn: "Feature",
     keptColumn: "Kept",
     beforeColumn: "Before",
-    byHeight: "By height of the test points",
+    byHeight: "By height above the lowest test point",
     band: (from: string, to: string) => `${from} to ${to} m`,
     bandBar: (band: string, kept: string, before: string) => `${band}: kept ${kept}, before carving ${before}`,
     noView: "No test point has a view here",
@@ -1373,6 +1373,13 @@ export const messages = {
   viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
   viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
+  // After carving the band can show, per square of the run, how much of it the test points still see (the switch on its row of the
+  // layers menu, the legend, the text at the pointer)
+  viewBandShadingLabel: "The band shows",
+  viewBandShadings: { features: "Features", still_seen: "Still seen" },
+  viewStillSeenLegend: "View still seen",
+  viewStillSeenSquareLabel: (name: string, percent: number) => `${name}: ${formatPercent(percent)} of what an empty site leaves is still seen`,
+  viewStillSeenNone: "No test point sees this direction, even on an empty site",
   viewFeaturesButtonHint: "View features: the directions the criteria keep in view",
   closeFloatingWindow: "Close",
   viewFeatureListLabel: "Features",

@@ -5,6 +5,7 @@ import shutil
 import struct
 import warnings
 
+import numpy as np
 import pytest
 
 from _epw import BUNDLED_EPW
@@ -17,7 +18,7 @@ from urbansolarcarver.local_web_service.view_features import pick_view_features,
 from urbansolarcarver.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.run_summary import (
-    build_skipped_surfaces, build_run_summary, build_sky_dome, sun_marker_hours, sun_path_for_config,
+    build_skipped_surfaces, build_run_summary, build_sky_dome, build_view_squares, sun_marker_hours, sun_path_for_config,
 )
 from urbansolarcarver.local_web_service.score_points import build_score_points
 
@@ -520,3 +521,48 @@ def test_the_skipped_surfaces_of_a_run_are_served_and_none_means_null(project_wi
     (folder / "manifest.json").write_text(json.dumps({**manifest, "skipped_surfaces_path": "skipped_surfaces.json"}), encoding="utf-8")
     skipped = build_skipped_surfaces(store, name, "1")
     assert skipped.surface_count == 43 and skipped.surfaces[0].reason == "non-planar" and len(skipped.surfaces[0].vertices) == 3
+
+
+def write_view_cells_open(project_folder, rows, criterion_id="1"):
+    """The thresholding of *criterion_id* as the engine writes it for a Views criterion: its manifest names view_cells_open.npz with
+    the cells *rows* (az_low, az_high, altitude_low, altitude_high, region, open_empty, open_now), north 0."""
+    folder = project_folder / "run" / "criteria" / criterion_id / "thresholding"
+    columns = list(zip(*rows))
+    np.savez_compressed(folder / "view_cells_open.npz", az_low_deg=np.array(columns[0], float), az_high_deg=np.array(columns[1], float),
+                        altitude_low_deg=np.array(columns[2], float), altitude_high_deg=np.array(columns[3], float),
+                        region_of_cell=np.array(columns[4], np.int32), open_empty=np.array(columns[5], float),
+                        open_now=np.array(columns[6], float), north_deg=np.float64(0.0))
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    manifest.update(mask_path="mask.npy", scores_compared_with_cutoff_path="scores_compared_with_cutoff.npy",
+                    resolved_threshold={"method": "cutoff", "value": 1.0}, score_smoothing_m=0.0, max_slope_deg=None,
+                    view_cells_open_path="view_cells_open.npz")
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_the_view_squares_of_a_run_name_its_features_as_they_are_now(project_with_inputs):
+    """The run wrote the features 1 and 2 as Park and Sea; after a rename of 1 and the delete of 2 each region keeps its number,
+    Park takes its new name and Sea its name in the run. A square no test point sees on an empty site has no share."""
+    store, name = project_with_inputs
+    park = ViewFeatureJson(id=1, name="Park", colour="#81b29a", squares=[(20, 16)])
+    sea = ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])
+    save_view_features(store, name, ViewFeaturesBody(features=[park, sea]))
+    store.update_criterion(name, "1", values={"mode": "view"})
+    pick_view_features(store, name, "1", [1, 2])
+    write_fake_chain_run(store, name, ["1"])
+    write_view_diagnostics(store.open(name) / "run")
+    write_view_cells_open(store.open(name), [(40, 41, 2, 3, 0, 2.0, 1.0), (41, 42, 3, 4, 0, 2.0, 0.6), (200, 201, -6, -5, 1, 0.0, 0.0)])
+    save_view_features(store, name, ViewFeaturesBody(features=[park.model_copy(update={"name": "Garden"})]))
+    result = build_view_squares(store, name, "1")
+    assert [(feature.feature_id, feature.name, feature.squares) for feature in result.features] == [
+        (1, "Garden", [(20, 16)]), (2, "Sea", [(100, 12)])]
+    assert result.features[0].still_seen == [pytest.approx(0.4)]
+    assert result.features[1].still_seen == [None]
+
+
+def test_a_run_without_the_cells_file_has_no_view_squares_and_no_run_is_404(project_with_inputs):
+    store, name = project_with_inputs
+    with pytest.raises(ProjectError) as error:
+        build_view_squares(store, name)
+    assert error.value.status_code == 404
+    write_fake_run(store.open(name))                    # a run of another mode: its thresholding manifest names no cells file
+    assert build_view_squares(store, name) is None

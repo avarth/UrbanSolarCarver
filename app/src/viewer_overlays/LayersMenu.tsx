@@ -16,6 +16,8 @@ export interface LayersMenuEntry {
   parts?: LayersMenuPart[];
   /** What a layer without data says, in place of the stage's note. */
   note?: string;
+  /** The band of the view features: whether it shows what is still seen (true) or the features (false); absent: no switch. */
+  stillSeen?: boolean;
 }
 
 export interface LayersMenuPart {
@@ -32,9 +34,11 @@ interface LayersMenuProps {
   onVisibleChange: (name: LayerName, visible: boolean) => void;
   onPartVisibleChange?: (name: LayerName, partId: string, visible: boolean) => void;
   onSkyDomeOpacityChange: (opacity: number) => void;
+  /** The switch Features | Still seen on the band's row was pressed. */
+  onStillSeenChange?: (stillSeen: boolean) => void;
 }
 
-export function LayersMenu({ entries, skyDomeOpacity, theme, onVisibleChange, onPartVisibleChange, onSkyDomeOpacityChange }: LayersMenuProps) {
+export function LayersMenu({ entries, skyDomeOpacity, theme, onVisibleChange, onPartVisibleChange, onSkyDomeOpacityChange, onStillSeenChange }: LayersMenuProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -75,6 +79,15 @@ export function LayersMenu({ entries, skyDomeOpacity, theme, onVisibleChange, on
                 </p>
               )}
               {entry.available && entry.note !== undefined && <p className="viewer-layer-note viewer-muted">{entry.note}</p>}
+              {entry.available && entry.stillSeen !== undefined && (
+                <div className="segmented-switch viewer-band-shading" role="group" aria-label={messages.viewBandShadingLabel}>
+                  {([false, true] as const).map((stillSeen) => (
+                    <button key={String(stillSeen)} type="button" aria-pressed={entry.stillSeen === stillSeen} onClick={() => onStillSeenChange?.(stillSeen)}>
+                      {messages.viewBandShadings[stillSeen ? "still_seen" : "features"]}
+                    </button>
+                  ))}
+                </div>
+              )}
               {entry.available && entry.name === "sky_dome" && (
                 <label className="viewer-sky-dome-slider">
                   {messages.skyDomeTransparency}

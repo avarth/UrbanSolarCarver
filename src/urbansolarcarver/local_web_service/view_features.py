@@ -201,6 +201,36 @@ def region_names_now(run_names: list[str], feature_ids: list[int] | None, featur
             for position, name in enumerate(run_names)]
 
 
+def squares_of_cells(az_low_deg, az_high_deg, altitude_low_deg, altitude_high_deg, region_of_cell, open_empty, open_now,
+                     north_deg: float) -> list[dict[str, Any]]:
+    """Per region of a Views run (by its index in *region_of_cell*), the squares that hold its cells and the share of each still seen.
+
+    A cell belongs to the square that holds the centre of its bearings (the model azimuths less *north_deg*, wrapped) and altitudes;
+    a cell above or below the band belongs to none. A square's share is the open weight now over the open weight on an empty site of
+    its cells, clipped to 0 to 1 (rounding can put it a hair above 1), and None when the empty site's is not above 0. Each region is
+    ``{"squares": [[column, row], ...], "still_seen": [share or None, ...]}``, its squares in column, then row order.
+    """
+    bearing = ((np.asarray(az_low_deg, dtype=float) + np.asarray(az_high_deg, dtype=float)) / 2 - north_deg) % 360
+    altitude = (np.asarray(altitude_low_deg, dtype=float) + np.asarray(altitude_high_deg, dtype=float)) / 2
+    column = np.floor(bearing / SQUARE_DEG).astype(np.int64) % COLUMNS
+    row = np.floor((altitude - BOTTOM_DEG) / SQUARE_DEG).astype(np.int64)
+    region = np.asarray(region_of_cell, dtype=np.int64)
+    empty, now = np.asarray(open_empty, dtype=float), np.asarray(open_now, dtype=float)
+    on_band = (row >= 0) & (row < ROWS)
+    regions: list[dict[str, Any]] = []
+    for index in range(int(region.max()) + 1 if region.size else 0):
+        mine = on_band & (region == index)
+        keys, cell_square = np.unique(column[mine] * ROWS + row[mine], return_inverse=True)
+        empty_sum = np.bincount(cell_square, weights=empty[mine], minlength=len(keys))
+        now_sum = np.bincount(cell_square, weights=now[mine], minlength=len(keys))
+        regions.append({
+            "squares": [[int(key // ROWS), int(key % ROWS)] for key in keys],
+            "still_seen": [min(1.0, max(0.0, float(open_now_sum / open_empty_sum))) if open_empty_sum > 0 else None
+                           for open_now_sum, open_empty_sum in zip(now_sum, empty_sum)],
+        })
+    return regions
+
+
 def features_reply(project_json: ProjectJson) -> ViewFeaturesReply:
     return ViewFeaturesReply(features=project_json.view_features, eye_height_m=project_json.view_eye_height_m,
                              next_id=project_json.next_view_feature_id)

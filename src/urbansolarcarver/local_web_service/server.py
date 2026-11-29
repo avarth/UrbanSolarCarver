@@ -48,7 +48,7 @@ from .api_models import (
     UpdateCriterionRequest, AddStudyRequest, ReorderStudiesRequest, StudiesReply, StudyEntry, StudyWithState, UpdateStudyRequest,
     NewLibraryEntryRequest, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingRequest, TypicalBuildingWeightsReply,
     TypicalBuildingProgressReply, UpdateLibraryEntryRequest, MaxVolumeSourceRequest, SitesReply, SitesRequest, HeightsJson,
-    ViewFeaturePicksRequest, ViewFeaturesBody, ViewFeaturesReply,
+    ViewFeaturePicksRequest, ViewFeaturesBody, ViewFeaturesReply, ViewSquaresResult,
 )
 from .criteria import active_criteria, find_criterion
 from .example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
@@ -58,7 +58,7 @@ from .projects import (
     CONFIG_FILE_NAME, MESH_ROLES, RUN_FOLDER, WEATHER_ROLE, CriterionConfigError, GridOverBudget, ProjectError, ProjectStore, example_of_project,
     validate_project_name,
 )
-from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_dome, sun_path_for_config
+from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_dome, build_view_squares, sun_path_for_config
 from .run_worker import MissingInputs, RunConflict, RunWorker
 from .score_points import build_carved_by_criterion, build_score_points
 from .stage_records import stage_status_reply
@@ -1055,6 +1055,13 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         """The sky patches of a criterion's run (default: the last criterion that is on); null for a run without them (time-based and
         tilted plane runs). 404 for a criterion that has not run."""
         return build_sky_dome(folder_in_use.store, name, criterion)
+
+    @router.get("/projects/{name}/run/view-squares")
+    def run_view_squares(name: str, criterion: str | None = Query(None, description=RESULTS_CRITERION_QUERY_DESCRIPTION)) -> ViewSquaresResult | None:
+        """Per feature of a Views criterion's run (default: the last criterion that is on), its squares and the share of each the test
+        points still see after carving; null for a run without them (another mode, or an older preprocessing folder). 404 for a
+        criterion that has not been carved."""
+        return build_view_squares(folder_in_use.store, name, criterion)
 
     @router.get("/projects/{name}/run/skipped-surfaces")
     def run_skipped_surfaces(name: str, criterion: str | None = Query(None, description=RESULTS_CRITERION_QUERY_DESCRIPTION)) -> SkippedSurfaces | None:

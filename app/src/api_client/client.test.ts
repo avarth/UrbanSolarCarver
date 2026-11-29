@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   addCriterion, addCriterionTestSurface, addStudyTestSurface, deleteCriterion, duplicateCriterion, getCarvedByCriterion, getCriterionKeys, getCriterionSettings, getSkyPatches,
-  getFacingIntoMass, getSunPath, putSharedSettings, removeCriterionTestSurface, reorderCriteria, reuseTestSurface, updateCriterion,
+  getFacingIntoMass, getSunPath, getViewSquares, putSharedSettings, removeCriterionTestSurface, reorderCriteria, reuseTestSurface, updateCriterion,
   ApiError, addInput, chooseProjectsFolder, deleteProject, failureTextOf, getHealth, getInputFiles, getProjectsFolder, getScorePoints, openProjectFolder,
   projectDownloadUrl,
   readTokenFromLaunchUrl, renameProject, resetProjectToExample, runFileUrl, serviceProblemOf, startRun,
@@ -214,16 +214,20 @@ test("the results of one criterion are asked for with the criterion query", asyn
   await getScorePoints("secret", "demo", "2");
   await getSkyPatches("secret", "demo", "2");
   await getSunPath("secret", "demo", "2");
+  await getViewSquares("secret", "demo", "2");
   await getScorePoints("secret", "demo");
   await getSkyPatches("secret", "demo");
   await getSunPath("secret", "demo");
+  await getViewSquares("secret", "demo");
   expect(fetchStub.mock.calls.map(([address]) => address)).toEqual([
     "/api/projects/demo/run/score-points?criterion=2",
     "/api/projects/demo/run/sky-patches?criterion=2",
     "/api/projects/demo/sun-path?criterion=2",
+    "/api/projects/demo/run/view-squares?criterion=2",
     "/api/projects/demo/run/score-points",
     "/api/projects/demo/run/sky-patches",
     "/api/projects/demo/sun-path",
+    "/api/projects/demo/run/view-squares",
   ]);
 });
 

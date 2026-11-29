@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { extentOf, GRID, squareAt, squareRanges, squaresOfRectangle, withoutSquares, withSquares, type Square } from "./view_squares";
+import { extentOf, GRID, squareAt, squareRanges, squaresOfRectangle, stillSeenBandOf, withoutSquares, withSquares, type Square } from "./view_squares";
 
 const sorted = (squares: readonly Square[]) => [...squares].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 
@@ -56,4 +56,13 @@ test("one square belongs to one feature: giving squares to a feature takes them 
 test("clearing squares takes them from whichever feature holds them", () => {
   const features = [{ id: 1, squares: [[0, 0], [1, 0]] as [number, number][] }, { id: 2 }];
   expect(withoutSquares(features, [[1, 0], [9, 9]])).toEqual([{ id: 1, squares: [[0, 0]] }, { id: 2, squares: [] }]);
+});
+
+test("a Views run's result becomes the features the band draws under Still seen and the share of each square, keyed column,row", () => {
+  const { features, shades } = stillSeenBandOf({ features: [
+    { feature_id: 2, name: "Sea", squares: [[100, 13], [101, 13]], still_seen: [0.8, null] },
+    { feature_id: null, name: "Region 2", squares: [[5, 20]], still_seen: [0] },
+  ] });
+  expect(features.map(({ id, name, squares }) => [id, name, squares])).toEqual([[2, "Sea", [[100, 13], [101, 13]]], [-2, "Region 2", [[5, 20]]]]);
+  expect([...shades]).toEqual([["100,13", 0.8], ["101,13", null], ["5,20", 0]]);
 });

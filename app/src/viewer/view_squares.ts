@@ -96,3 +96,28 @@ export function withoutSquares<F extends HoldsSquares>(features: readonly F[], s
   const cleared = new Set(squares.map(squareKey));
   return features.map((feature) => ({ ...feature, squares: (feature.squares ?? []).filter((square) => !cleared.has(squareKey(square))) }));
 }
+
+/** A feature of a Views run as the service sends it: its squares and the share of each still seen (null: no test point sees it). */
+interface FeatureOfRun {
+  feature_id: number | null;
+  name: string;
+  squares: Square[];
+  still_seen: (number | null)[];
+}
+
+/** Never drawn: under "Still seen" every square of the run has a shade, which gives its colour. */
+const RUN_FEATURE_COLOUR = "#808080";
+
+/**
+ * What the band draws under "Still seen" from a Views run's result: each feature of the run with its squares (its id the one the run
+ * wrote, or minus its position from 1 when the run named none) and the share still seen of every square, keyed "column,row".
+ */
+export function stillSeenBandOf(result: { features: readonly FeatureOfRun[] }): { features: { id: number; name: string; colour: string; squares: Square[] }[];
+                                                                               shades: Map<string, number | null> } {
+  const shades = new Map<string, number | null>();
+  const features = result.features.map(({ feature_id, name, squares, still_seen }, position) => {
+    squares.forEach(([column, row], index) => shades.set(`${column},${row}`, still_seen[index] ?? null));
+    return { id: feature_id ?? -(position + 1), name, colour: RUN_FEATURE_COLOUR, squares };
+  });
+  return { features, shades };
+}

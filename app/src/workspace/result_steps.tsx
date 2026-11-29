@@ -56,10 +56,10 @@ const STEP_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, StepName> = {
   export_format: "export",
 };
 
-/** The layers each stage's results are drawn in. */
+/** The layers each stage's results are drawn in (the band of the view features only while it shows what is still seen). */
 const LAYERS_OF_STAGE: Record<PipelineStage, LayerName[]> = {
   preprocessing: ["sky_dome"],
-  thresholding: ["kept_voxels", "carved_voxels", "carved_by_criterion"],
+  thresholding: ["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features"],
   exporting: ["envelope"],
   massing: ["building_massing"],
 };

@@ -689,6 +689,20 @@ class SkyDome(BaseModel):
     weights: list[float]
 
 
+class ViewSquaresOfFeature(BaseModel):
+    """One region of a Views criterion's run: the feature it was written from, the squares that hold its cells and the share of each
+    that the test points still see after carving."""
+    feature_id: int | None              # the view feature the run wrote the region from; None when its record names none
+    name: str                           # the feature's name now; the region's name in the run when the feature is gone
+    squares: list[tuple[int, int]]      # (column, row) of the grid of view features
+    still_seen: list[float | None]      # per square, open now over open on an empty site (0 to 1); None when no test point sees it then
+
+
+class ViewSquaresResult(BaseModel):
+    """What a Views criterion's carving still sees of each painted square, in the order of the run's regions."""
+    features: list[ViewSquaresOfFeature]
+
+
 class SkippedSurface(BaseModel):
     """A test surface the sampling left out."""
     reason: Literal["degenerate", "non-planar", "no samples"]

@@ -10,7 +10,7 @@ import yaml
 from urbansolarcarver.chain_config import load_chain
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
 from urbansolarcarver.local_web_service.view_features import (
-    outline_of_rectangle, rectangles_of_squares, refused_features, region_of_feature, regions_of_picks, squares_inside)
+    outline_of_rectangle, rectangles_of_squares, refused_features, region_of_feature, regions_of_picks, squares_inside, squares_of_cells)
 from urbansolarcarver.pydantic_schemas import ViewRegion
 from urbansolarcarver.view_regions import view_cells
 
@@ -304,3 +304,39 @@ def test_a_deleted_features_number_is_refused_for_a_new_feature(client_with_inpu
     assert client.get("/api/projects/p/view-features").json() == before
     stored = put_features(client, [SEA, feature_body(3, "Ridge", [(40, 20)])])
     assert stored.status_code == 200 and stored.json()["next_id"] == 4
+
+
+def cells(*rows, north_deg=0.0):
+    """The arguments of squares_of_cells from rows (az_low, az_high, altitude_low, altitude_high, region, open_empty, open_now)."""
+    columns = list(zip(*rows))
+    return [np.array(column, dtype=float) for column in columns[:4]] + [
+        np.array(columns[4], dtype=np.int32), np.array(columns[5], dtype=float), np.array(columns[6], dtype=float), north_deg]
+
+
+def test_the_cells_of_one_square_add_up_to_its_share_still_seen():
+    """Square (5, 15) covers bearings 10 to 12 and altitudes 0 to 2: open 1 of 2 and 0 of 2 is 1 of 4."""
+    assert squares_of_cells(*cells((10, 11, 0, 1, 0, 2.0, 1.0), (11, 12, 1, 2, 0, 2.0, 0.0))) == [
+        {"squares": [[5, 15]], "still_seen": [0.25]}]
+
+
+def test_a_cell_across_the_edge_of_a_square_counts_for_the_square_of_its_centre():
+    [region] = squares_of_cells(*cells((11.5, 12.7, 1.5, 2.3, 0, 1.0, 1.0)))      # centre: bearing 12.1, altitude 1.9
+    assert region["squares"] == [[6, 15]]
+
+
+def test_north_turns_a_model_azimuth_into_a_bearing():
+    """With north at 90 degrees a model azimuth of 100 is the bearing 10: 45 columns to the left of column 50."""
+    assert squares_of_cells(*cells((100, 101, 0, 1, 0, 1.0, 1.0)))[0]["squares"] == [[50, 15]]
+    assert squares_of_cells(*cells((100, 101, 0, 1, 0, 1.0, 1.0), north_deg=90.0))[0]["squares"] == [[5, 15]]
+    assert squares_of_cells(*cells((-1, 0, 0, 1, 0, 1.0, 1.0)))[0]["squares"] == [[179, 15]]    # the bearing wraps past north
+
+
+def test_a_square_without_weight_on_an_empty_site_has_no_share():
+    assert squares_of_cells(*cells((10, 11, 0, 1, 0, 0.0, 0.0)))[0]["still_seen"] == [None]
+
+
+def test_each_region_has_its_own_squares_and_cells_off_the_band_have_none():
+    regions = squares_of_cells(*cells((10, 11, 0, 1, 1, 2.0, 2.0), (200, 201, -5, -4, 0, 4.0, 1.0), (40, 41, 50, 51, 0, 1.0, 1.0),
+                                      (12, 13, 0, 1, 1, 2.0, 2.2)))
+    assert regions == [{"squares": [[100, 12]], "still_seen": [0.25]},
+                       {"squares": [[5, 15], [6, 15]], "still_seen": [1.0, 1.0]}]     # clipped to 1: open now a hair above the empty site

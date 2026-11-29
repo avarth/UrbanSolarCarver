@@ -99,6 +99,10 @@
 .viewer-layers-panel .viewer-layer-parts li { padding-top: 6px; }
 .viewer-layers-panel .viewer-sky-dome-slider { display: flex; gap: 8px; align-items: center; margin: 4px 0 0 24px; font-size: var(--text-secondary); }
 .viewer-layers-panel input[type="range"] { flex: 1; accent-color: var(--colour-accent); }
+.viewer-layers-panel .viewer-band-shading { margin: 4px 0 0 24px; }
+.viewer-layers-panel .viewer-band-shading button:not([aria-pressed="true"]) { background: transparent; color: inherit; }
+.viewer-layers-menu[data-viewport-theme="dark"] .viewer-band-shading,
+.viewer-layers-menu[data-viewport-theme="dark"] .viewer-band-shading button + button { border-color: var(--colour-line-on-dark); }
 
 /* Drawn straight on the viewport (R2 2): no background, border or shadow on either viewport; the letters take the overlay's
    ink, var(--colour-ink) or var(--colour-ink-on-dark), with a thin outline in the viewport colour behind them, so they stay

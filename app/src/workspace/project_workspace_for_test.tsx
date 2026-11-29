@@ -385,6 +385,7 @@ export class FakeService {
     if (path === "/run/sky-patches") {
       return this.runSkyPatchesFailWith === null ? json<null>(null) : json<ErrorDetailReply>({ detail: "Failed" }, this.runSkyPatchesFailWith);
     }
+    if (path === "/run/view-squares") return json<null>(null);         // as for a run of another mode than Views
     if (method === "POST" && path.startsWith("/inputs/")) {
       await holdReply(this.uploadsAnswerWhen);
       const role = path.replace("/inputs/", "");

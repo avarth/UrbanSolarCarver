@@ -56,6 +56,8 @@ const SKY_PATCH_DEGREES_PER_COLUMN = 4;
 const VERTICAL_TOLERANCE_METRES = 1e-4;
 const BAND_OPACITY = 0.35;                 // the squares of a feature: the model behind the near side and the context beyond the wall stay readable
 const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the window of the features
+const BAND_SHADED_OPACITY = 0.7;           // the squares shaded by what is still seen: strong enough for the ramp to read on either viewport
+const BAND_UNSEEN_OPACITY = 0.15;          // a square no test point sees on an empty site: faint, so it reads as no value, not as one of the ramp
 const BAND_GRID_OPACITY = 0.3;
 const BAND_FRAME_OPACITY = 0.4;            // the foot and the top of the wall: faint, they do not compete with the model or the squares
 const BAND_SECTOR_COLUMNS = 5;             // lines and letters are built in pieces of 10 degrees of bearing, shown or hidden by the camera
@@ -961,7 +963,11 @@ export interface ViewBandOptions {
   grid: boolean;
   /** The feature drawn stronger than the others. */
   activeId?: number;
-  /** A share (0 to 1) of what is still seen for a square, keyed "column,row": the square is shaded between grey and its feature's colour; null: grey. */
+  /**
+   * A share (0 to 1) of what is still seen for a square, keyed "column,row": the square takes that share's colour on the cividis ramp,
+   * whatever its feature, and is drawn stronger than plain squares; null: no test point sees it on an empty site, and it is drawn faint
+   * in the muted tone. A square without a shade keeps its feature's colour.
+   */
   shades?: Map<string, number | null>;
   /**
    * What the eye sees, as a cube map (skyline.ts): drawn on the far half of the wall under the squares, the context and the terrain in
@@ -998,40 +1004,45 @@ function bandMutedColour(theme: ViewportTheme): string {
  * the wall), each feature one mesh. The material draws the faces turned away from the camera, which for outward-facing quads are those
  * of the half of the wall away from the camera. Lines and letters cannot be culled that way: they are built in pieces by bearing and
  * the layer's followCamera hook shows the pieces of the far half. Drawn with the ordinary depth test. With a skyline (the window of the
- * features) the whole wall shows it under the squares, also on its far half only.
+ * features) the whole wall shows it under the squares, also on its far half only. With shades, the squares no test point sees on an
+ * empty site (a null shade) leave their feature's mesh for one faint mesh of their own, "view_unseen_squares".
  */
 export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, northDeg: number, options: ViewBandOptions): THREE.Object3D {
   const layer = new THREE.Group();
-  const painted: { colours: THREE.Float32BufferAttribute; squares: Square[]; colour: THREE.Color }[] = [];
+  const shadeOf = ([column, row]: Square) => options.shades?.get(`${column},${row}`);
+  const unseen = features.flatMap(({ squares }) => squares.filter((square) => shadeOf(square) === null));
   for (const feature of features) {
-    if (feature.squares.length === 0) continue;
-    const positions = squareQuads(band, northDeg, feature.squares);
+    const squares = feature.squares.filter((square) => shadeOf(square) !== null);
+    if (squares.length === 0) continue;
+    const positions = squareQuads(band, northDeg, squares);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     const colours = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
     geometry.setAttribute("color", colours);
-    const opacity = feature.id === options.activeId ? BAND_ACTIVE_OPACITY : BAND_OPACITY;
+    const opacity = feature.id === options.activeId ? BAND_ACTIVE_OPACITY : options.shades ? BAND_SHADED_OPACITY : BAND_OPACITY;
     const material = layerMaterial(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true, depthWrite: false }), opacity);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `view_feature_${feature.id}`;
     layer.add(mesh);
-    painted.push({ colours, squares: feature.squares, colour: new THREE.Color(feature.colour) });
+    const colour = new THREE.Color(feature.colour), shown = new THREE.Color();
+    squares.forEach((square, index) => {
+      const share = shadeOf(square);
+      if (share === undefined || share === null) shown.copy(colour);
+      else shown.set(cividis(share));
+      for (let vertex = index * 6; vertex < index * 6 + 6; vertex++) colours.setXYZ(vertex, shown.r, shown.g, shown.b);
+    });
   }
-  const paint = (theme: ViewportTheme) => {
-    const grey = new THREE.Color(bandMutedColour(theme)), shown = new THREE.Color();
-    for (const { colours, squares, colour } of painted) {
-      squares.forEach(([column, row], index) => {
-        const share = options.shades?.get(`${column},${row}`);
-        if (share === undefined) shown.copy(colour);
-        else if (share === null) shown.copy(grey);
-        else shown.copy(grey).lerp(colour, Math.min(1, Math.max(0, share)));
-        for (let vertex = index * 6; vertex < index * 6 + 6; vertex++) colours.setXYZ(vertex, shown.r, shown.g, shown.b);
-      });
-      colours.needsUpdate = true;
-    }
-  };
-  paint("light");
-  const themed: ((theme: ViewportTheme) => void)[] = [paint];
+  const themed: ((theme: ViewportTheme) => void)[] = [];
+  if (unseen.length > 0) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(squareQuads(band, northDeg, unseen), 3));
+    const material = layerMaterial(new THREE.MeshBasicMaterial({ color: bandMutedColour("light"), side: THREE.BackSide, transparent: true, depthWrite: false }),
+                                   BAND_UNSEEN_OPACITY);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = "view_unseen_squares";
+    layer.add(mesh);
+    themed.push((theme) => material.color.set(bandMutedColour(theme)));
+  }
   if (options.skyline) {
     const wall = skylineWall(band, northDeg, options.skyline);
     layer.add(wall.mesh);

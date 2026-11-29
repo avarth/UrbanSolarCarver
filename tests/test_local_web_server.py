@@ -1464,6 +1464,7 @@ def test_an_unknown_criterion_is_404_with_its_id_in_every_route(client_with_two_
         ("delete", "/api/projects/p/criteria/9/test-surfaces/surface.ply", {}),
         ("get", "/api/projects/p/run/score-points", {"params": {"criterion": "9"}}),
         ("get", "/api/projects/p/run/sky-patches", {"params": {"criterion": "9"}}),
+        ("get", "/api/projects/p/run/view-squares", {"params": {"criterion": "9"}}),
     ]
     for method, url, arguments in requests:
         reply = getattr(client, method)(url, **arguments)
@@ -1486,6 +1487,8 @@ def test_results_of_a_criterion_and_of_the_chain_are_served(client_with_two_crit
         assert header["occupied_count"] == occupied and (kept == (indices % kept_every == 0)).all(), query
     no_patches = client.get("/api/projects/p/run/sky-patches", params={"criterion": "1"})
     assert no_patches.status_code == 200 and no_patches.json() is None                                     # a time-based run has none
+    no_squares = client.get("/api/projects/p/run/view-squares", params={"criterion": "1"})
+    assert no_squares.status_code == 200 and no_squares.json() is None                                     # nor view squares
     carved = client.get("/api/projects/p/run/carved-by-criterion")
     assert carved.status_code == 200 and carved.headers["content-type"] == "application/octet-stream"
     assert carved.headers["cache-control"] == "no-cache"

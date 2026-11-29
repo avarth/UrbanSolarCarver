@@ -10,7 +10,7 @@ import {
 import { layerHooks } from "./layer_hooks";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
 import { studyValuesOf } from "./study_values_for_test";
-import { colourToken } from "./colour_scales";
+import { cividis, colourToken } from "./colour_scales";
 import { studyPaletteColour, type StudyPalette } from "./study_palettes";
 import type { Point3 } from "./local_origin";
 import type { ScorePoints } from "./score_points_decoder";
@@ -557,15 +557,33 @@ test("the active feature is drawn stronger than the others", () => {
   expect(otherHills).toBeCloseTo(plainHills);
 });
 
-test("shades recolour squares: a share mixes the grey with the feature's colour, null leaves the grey, a square without a shade keeps its colour", () => {
+test("shades colour squares on one ramp whatever the feature, stronger than plain squares; a square without a shade keeps its colour", () => {
   setBandColourTokens();
-  const shades = new Map<string, number | null>([["100,13", 1], ["101,13", null]]);
-  const mesh = featureMeshes(viewBandLayer([{ ...SEA, squares: [[100, 13], [101, 13], [102, 13]] }], BAND, 0, { frame: false, grid: false, shades }))[0];
+  const shades = new Map<string, number | null>([["100,13", 1], ["101,13", 0], ["5,20", 0.5]]);
+  const layer = viewBandLayer([{ ...SEA, squares: [[100, 13], [101, 13], [102, 13]] }, HILLS], BAND, 0, { frame: false, grid: false, shades });
+  const [sea, hills] = featureMeshes(layer);
   const hex = (colour: string) => new THREE.Color(colour).getHexString();
-  expect([quadColour(mesh, 0), quadColour(mesh, 1), quadColour(mesh, 2)]).toEqual([hex(SEA.colour), hex(GREY), hex(SEA.colour)]);
-  const darkLayer = viewBandLayer([{ ...SEA, squares: [[101, 13]] }], BAND, 0, { frame: false, grid: false, shades: new Map([["101,13", null]]) });
-  layerHooks(darkLayer).applyTheme!("dark");
-  expect(quadColour(featureMeshes(darkLayer)[0], 0)).toBe(hex("#7d878c"));        // the grey follows the theme
+  expect([quadColour(sea, 0), quadColour(sea, 1), quadColour(sea, 2), quadColour(hills, 0)]).toEqual([hex(cividis(1)), hex(cividis(0)), hex(SEA.colour), hex(cividis(0.5))]);
+  expect(cividis(0)).not.toBe(cividis(1));
+  const plain = featureMeshes(viewBandLayer([SEA], BAND, 0, { frame: false, grid: false }))[0];
+  expect((sea.material as THREE.Material).opacity).toBeGreaterThan((plain.material as THREE.Material).opacity);
+});
+
+test("a square no test point sees on an empty site is left out of its feature's shaded squares and drawn faint in the muted tone of the theme", () => {
+  setBandColourTokens();
+  const shades = new Map<string, number | null>([["100,13", 0.5], ["101,13", null], ["5,20", null]]);
+  const layer = viewBandLayer([SEA, HILLS], BAND, 0, { frame: false, grid: false, shades });
+  const meshes = featureMeshes(layer);
+  expect(meshes.map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);       // Hills has no shaded square left
+  const [sea, unseen] = meshes;
+  expect(quadsOf(sea)).toBe(1);
+  expect(quadsOf(unseen)).toBe(2);
+  const unseenMaterial = unseen.material as THREE.MeshBasicMaterial;
+  expect(unseenMaterial.color.getHexString()).toBe(new THREE.Color(GREY).getHexString());
+  expect(unseenMaterial.opacity).toBeLessThan((sea.material as THREE.Material).opacity);
+  expect(unseenMaterial.side).toBe(THREE.BackSide);                          // the far half of the wall only, as the squares
+  layerHooks(layer).applyTheme!("dark");
+  expect(unseenMaterial.color.getHexString()).toBe(new THREE.Color("#7d878c").getHexString());
 });
 
 const textContext = { font: "", fillStyle: "", textBaseline: "", measureText: () => ({ width: 40 }), fillText() {} };

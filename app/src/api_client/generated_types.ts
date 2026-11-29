@@ -1565,6 +1565,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/run/view-squares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run View Squares
+         * @description Per feature of a Views criterion's run (default: the last criterion that is on), its squares and the share of each the test
+         *     points still see after carving; null for a run without them (another mode, or an older preprocessing folder). 404 for a
+         *     criterion that has not been carved.
+         */
+        get: operations["run_view_squares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/run/skipped-surfaces": {
         parameters: {
             query?: never;
@@ -3209,6 +3231,32 @@ export interface components {
             points_without_view_left: number;
             /** Name */
             name: string;
+        };
+        /**
+         * ViewSquaresOfFeature
+         * @description One region of a Views criterion's run: the feature it was written from, the squares that hold its cells and the share of each
+         *     that the test points still see after carving.
+         */
+        ViewSquaresOfFeature: {
+            /** Feature Id */
+            feature_id: number | null;
+            /** Name */
+            name: string;
+            /** Squares */
+            squares: [
+                number,
+                number
+            ][];
+            /** Still Seen */
+            still_seen: (number | null)[];
+        };
+        /**
+         * ViewSquaresResult
+         * @description What a Views criterion's carving still sees of each painted square, in the order of the run's regions.
+         */
+        ViewSquaresResult: {
+            /** Features */
+            features: components["schemas"]["ViewSquaresOfFeature"][];
         };
         /**
          * WarmUpState
@@ -6999,6 +7047,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkyDome"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_view_squares: {
+        parameters: {
+            query?: {
+                /** @description The id of a criterion; the last criterion that is on when omitted. */
+                criterion?: string | null;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewSquaresResult"] | null;
                 };
             };
             /** @description Validation Error */

@@ -37,6 +37,7 @@ export type StartRunReply = Schemas["StartRunReply"];
 export type CancelRunReply = Schemas["CancelRunReply"];
 export type RunSummary = Schemas["RunSummary"];
 export type SkyDome = Schemas["SkyDome"];
+export type ViewSquaresResult = Schemas["ViewSquaresResult"];
 export type SkippedSurfaces = Schemas["SkippedSurfaces"];
 export type ProjectsFolderReply = Schemas["ProjectsFolderReply"];
 export type ProjectsFolderChoiceReply = Schemas["ProjectsFolderChoiceReply"];
@@ -585,6 +586,9 @@ export const getSkippedSurfaces = (token: string, project: string, criterionId?:
   requestJson<SkippedSurfaces | null>(token, forCriterion(`${projectPath(project)}/run/skipped-surfaces`, criterionId));
 export const getSkyPatches = (token: string, project: string, criterionId?: string) =>
   requestJson<SkyDome | null>(token, forCriterion(`${projectPath(project)}/run/sky-patches`, criterionId));
+/** Per feature of a Views criterion's run, its squares and the share of each still seen; null for a run of another mode. */
+export const getViewSquares = (token: string, project: string, criterionId?: string) =>
+  requestJson<ViewSquaresResult | null>(token, forCriterion(`${projectPath(project)}/run/view-squares`, criterionId));
 
 /** The score points of the last run as the service packs them (binary); of the criterion given, else of the last criterion that is on. */
 export async function getScorePoints(token: string, project: string, criterionId?: string): Promise<ArrayBuffer> {

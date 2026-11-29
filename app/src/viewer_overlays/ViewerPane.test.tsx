@@ -683,3 +683,78 @@ test("the pointer text is cleared when the features change or the layer is hidde
   rendered = null;
   expect(scene.pointerRayListenerCount()).toBe(0);
 });
+
+// What is still seen (design/preserve-views.md, "What is still seen (after carving)") ----------------------------------------------
+
+const RUN_SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13], [101, 13]] as [number, number][] };
+const STILL_SEEN = { runFeatures: [RUN_SEA], shades: new Map<string, number | null>([["100,13", 0.8], ["101,13", null]]) };
+const NBSP = "\u00a0";
+
+function viewWithStillSeen(features = [SEA]): ViewerPaneProps {
+  return { ...viewWithBand("view", features), viewBand: { features, band: BAND, ...STILL_SEEN } };
+}
+const shadingButtons = () => [...rendered!.container.querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")];
+const bandMeshes = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
+const legendText = () => rendered!.container.querySelector(".viewer-legend")?.textContent ?? "";
+/** A ray from the middle of the band to the point of its wall at *bearing* and *altitude* (degrees). */
+function rayToBand(bearing: number, altitude: number) {
+  const azimuth = (bearing * Math.PI) / 180;
+  return { origin: [0, 0, 0] as [number, number, number], direction: [Math.sin(azimuth), Math.cos(azimuth), ((altitude + 30) * Math.PI) / 180] as [number, number, number] };
+}
+
+test("the switch Features | Still seen is on the band's row of the layers menu only with the run's result, and starts on Features", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  openLayersMenu();
+  expect(shadingButtons()).toHaveLength(0);
+  rendered.rerender(<ViewerPane {...viewWithStillSeen()} />);
+  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Features", "true"], ["Still seen", "false"]]);
+  expect(shadingButtons()[0].closest("li")!.textContent).toContain("View features");
+  expect(legendText()).not.toContain("View still seen");
+});
+
+test("under Still seen the band draws the run's squares on the ramp with the legend View still seen from 0 % to 100 %; the choice stays across steps", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen([{ ...SEA, squares: [[50, 20]] }])} />);
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);        // the feature's squares as they are now, plain
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+  const [seen, unseen] = bandMeshes();
+  expect(seen.geometry.getAttribute("position").count / 6).toBe(1);                // the run's squares: (100, 13) shaded,
+  const colours = seen.geometry.getAttribute("color");
+  expect(new THREE.Color(colours.getX(0), colours.getY(0), colours.getZ(0)).getHexString()).toBe(new THREE.Color(cividis(0.8)).getHexString());
+  expect(unseen.name).toBe("view_unseen_squares");                                   // and (101, 13), seen by no test point, faint
+  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain(`0${NBSP}%`);
+  expect(legendText()).toContain(`100${NBSP}%`);
+  rendered.rerender(<ViewerPane {...viewWithStillSeen([{ ...SEA, squares: [[50, 20]] }])} shownByDefault={["sky_dome"]} />);
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+  click(shadingButtons()[0]);
+  expect(legendText()).not.toContain("View still seen");
+  expect(bandMeshes().map((mesh) => mesh.geometry.getAttribute("position").count / 6)).toEqual([1]);
+});
+
+test("under Still seen pointing at a square says how much of it is still seen, or that no test point sees that direction", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
+  const scene = FakeViewerScene.latest!;
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe(`Sea: 80${NBSP}% of what an empty site leaves is still seen`);
+  act(() => scene.sendPointerRay(rayToBand(203, -3)));
+  expect(scene.pointerText).toBe("No test point sees this direction, even on an empty site");
+  click(shadingButtons()[0]);
+  expect(scene.pointerText).toBeNull();
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
+test("the shaded band is dimmed with the criterion's other results when they are out of date; the plain band is not", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} dimmedLayers={["view_features"]} />);
+  const stamp = () => rendered!.container.querySelector(".viewer-out-of-date");
+  expect(FakeViewerScene.latest!.dimmed.has("view_features")).toBe(false);
+  expect(stamp()).toBeNull();
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(FakeViewerScene.latest!.dimmed.has("view_features")).toBe(true);
+  expect(stamp()).not.toBeNull();
+});

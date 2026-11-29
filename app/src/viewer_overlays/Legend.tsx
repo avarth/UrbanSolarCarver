@@ -1,6 +1,6 @@
 // The legend of UX 8.1 and 8.2, bottom right of the 3D view: the colourings on screen and their units.
 import { messages } from "../messages";
-import { formattedNumber, withUnit } from "../format_numbers";
+import { formattedNumber, formatPercent, withUnit } from "../format_numbers";
 import { cividis, keptScoreRange, sunRamp } from "../viewer/colour_scales";
 import type { ViewportTheme } from "../viewer/scene";
 import "./overlays.css";
@@ -9,7 +9,9 @@ export interface LegendContent {
   /** *plain*: the kept voxels are drawn in one colour (keptVoxelColouring has no range), so the legend names them and draws no ramp. */
   keptVoxels?: { title: string; mode?: string; heights?: boolean; plain?: boolean; cutoff: number; unit?: string; thinningStep: number };
   skyDome?: { title: string; lowestWeight: number; highestWeight: number };
-  sunPath?: string;                               // sunPathLegend(sunPath)
+  /** The band of the view features shows how much of each square of the run is still seen: the ramp from 0 to 100 %. */
+  viewStillSeen?: boolean;
+  sunPath?: string;                              // sunPathLegend(sunPath)
   carvedByCriterion?: { criteria: { name: string; colour: string }[]; thinningStep: number };     // one swatch and name per criterion that was on
   /** Develop's massing: which of its parts are drawn (the buildable form, the extra, the floors received, the floors cut). */
   massing?: { form: boolean; room: boolean; received: boolean; outside: boolean };
@@ -46,9 +48,9 @@ function KeptVoxelsRange({ cutoff, unit }: { cutoff: number; unit?: string }) {
 }
 
 export function Legend({ content, theme }: LegendProps) {
-  const { keptVoxels, skyDome, sunPath, carvedByCriterion, massing } = content;
+  const { keptVoxels, skyDome, viewStillSeen, sunPath, carvedByCriterion, massing } = content;
   const massingParts = massing === undefined ? [] : (["form", "room", "received", "outside"] as const).filter((part) => massing[part]);
-  if (!keptVoxels && !skyDome && !sunPath && !carvedByCriterion && massingParts.length === 0) return null;
+  if (!keptVoxels && !skyDome && !viewStillSeen && !sunPath && !carvedByCriterion && massingParts.length === 0) return null;
   return (
     <div className="viewer-overlay viewer-legend" data-viewport-theme={theme} role="group" aria-label={messages.legend}>
       {keptVoxels && (
@@ -101,6 +103,12 @@ export function Legend({ content, theme }: LegendProps) {
         <section>
           <h3>{skyDome.title}</h3>
           <Ramp colourAt={(t) => sunRamp(t, theme)} low={formattedNumber(skyDome.lowestWeight)} high={formattedNumber(skyDome.highestWeight)} />
+        </section>
+      )}
+      {viewStillSeen && (
+        <section>
+          <h3>{messages.viewStillSeenLegend}</h3>
+          <Ramp colourAt={cividis} low={formatPercent(0)} high={formatPercent(100)} />
         </section>
       )}
       {sunPath && (

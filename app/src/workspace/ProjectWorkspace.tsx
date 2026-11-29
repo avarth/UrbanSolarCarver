@@ -44,6 +44,7 @@ import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/present
 import type { LayerName, ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
 import { viewBandOf } from "../viewer/view_band";
+import { stillSeenBandOf } from "../viewer/view_squares";
 import { SimulateView } from "../simulate/SimulateView";
 import type { StudyStand } from "../viewer/study_values";
 import { useStudies } from "../simulate/use_studies";
@@ -465,13 +466,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []);
   const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
   const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
-  const viewBand = useMemo(() => {
-    const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
-    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares }));
-    if (bounds === null || sceneSphere === null || !features.some(({ squares }) => squares.length > 0)) return null;
-    const eye: [number, number] = [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
-    return { features, band: viewBandOf(sceneSphere, eye), activeId: bandActiveId };
-  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, pickedFeatures, bandActiveId]);
 
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.
   const workspaceCriteria = useWorkspaceCriteria({
@@ -520,6 +514,18 @@ function OpenProject(props: ProjectWorkspaceProps) {
     goToSetting: workspaceCriteria.goToSetting,
   });
   const cards = workspaceCriteria.cardsOf(resultSteps, inputsDisabledReason);
+  // The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
+  // share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place.
+  const viewSquares = resultSteps.results.viewSquares;
+  const viewBand = useMemo(() => {
+    const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
+    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares }));
+    const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
+    const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
+    if (bounds === null || sceneSphere === null || !(hasSquares(features) || (run !== null && hasSquares(run.features)))) return null;
+    const eye: [number, number] = [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
+    return { features, band: viewBandOf(sceneSphere, eye), activeId: bandActiveId, ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
+  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, pickedFeatures, bandActiveId, viewSquares]);
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
     summary: resultSteps.results.summary, criteria: criteria.criteria, active,
