@@ -119,6 +119,12 @@ interface Press {
   time: number;
 }
 
+/** The ray under the pointer, in the frame the layers are built in. */
+export interface PointerRay {
+  origin: Point3;
+  direction: Point3;
+}
+
 /** A click on the view: pixels from its top left corner, and whether Shift was held. */
 export interface ViewClick {
   x: number;
@@ -185,6 +191,8 @@ export class ViewerScene {
   // How many pixels of the view's left side a floating panel covers, asked each time the camera frames something.
   private leftInset: () => number = () => 0;
   private pendingHover: { x: number; y: number } | null = null;
+  private readonly pointerRayListeners = new Set<(ray: PointerRay | null) => void>();
+  private pointerText: string | null = null;
   private press: Press | null = null;
   private readonly clickListeners = new Map<LayerName, Set<(intersection: THREE.Intersection) => void>>();
   private readonly viewClickListeners = new Set<(click: ViewClick) => void>();
@@ -235,7 +243,11 @@ export class ViewerScene {
       "font:var(--text-secondary)/var(--line-height) var(--font-family);";
     container.appendChild(this.hoverLabel);
     canvas.addEventListener("pointermove", (event) => this.queueHover(event));
-    canvas.addEventListener("pointerleave", () => { this.pendingHover = null; this.hoverLabel.style.display = "none"; });
+    canvas.addEventListener("pointerleave", () => {
+      this.pendingHover = null;
+      this.hoverLabel.style.display = "none";
+      for (const listener of [...this.pointerRayListeners]) listener(null);
+    });
     canvas.addEventListener("pointerdown", (event) => { this.press = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null; });
     canvas.addEventListener("pointercancel", () => { this.press = null; });
     canvas.addEventListener("pointerup", (event) => this.released(event));
@@ -384,6 +396,20 @@ export class ViewerScene {
     const offset = new THREE.Vector3(-northX * Math.sin(TOP_VIEW_TILT_RADIANS), -northY * Math.sin(TOP_VIEW_TILT_RADIANS), Math.cos(TOP_VIEW_TILT_RADIANS));
     offset.multiplyScalar(this.fittingDistance(radius));
     this.moveCamera(centre, offset);
+  }
+
+  /**
+   * Calls *listener* with the ray under the pointer, in the frame the layers are built in, as the pointer moves over the canvas, and with
+   * null when it leaves. Returns the function that stops the calls.
+   */
+  onPointerRay(listener: (ray: PointerRay | null) => void): () => void {
+    this.pointerRayListeners.add(listener);
+    return () => this.pointerRayListeners.delete(listener);
+  }
+
+  /** The text shown at the pointer where the layer under it has no label of its own (the view features' squares); null for none. */
+  setPointerText(text: string | null): void {
+    this.pointerText = text;
   }
 
   /** Calls *listener* now and after every camera change; returns the function that stops the calls. */
@@ -684,10 +710,18 @@ export class ViewerScene {
     this.requestRender();
   }
 
-  /** The hover label of the layer under the pointer (the storey of the building massing). */
+  /** The hover label of the layer under the pointer (the storey of the building massing), else the text the pane gave for the pointer. */
   private updateHover(): void {
     const pointer = this.pendingHover;
     this.pendingHover = null;
+    if (pointer && this.pointerRayListeners.size > 0) {
+      this.camera.updateMatrixWorld();
+      const raycaster = new THREE.Raycaster();
+      const width = this.container.clientWidth, height = this.container.clientHeight;
+      raycaster.setFromCamera(new THREE.Vector2((pointer.x / width) * 2 - 1, -(pointer.y / height) * 2 + 1), this.camera);
+      const { origin, direction } = raycaster.ray;
+      for (const listener of [...this.pointerRayListeners]) listener({ origin: origin.toArray(), direction: direction.toArray() });
+    }
     const massing = this.slots.get("building_massing")!;
     let label: string | null = null;
     const hoverLabelOf = massing.object && layerHooks(massing.object).hoverLabel;
@@ -698,6 +732,7 @@ export class ViewerScene {
       const hit = raycaster.intersectObject(massing.object, true).find((intersection) => intersection.object instanceof THREE.Mesh);
       label = hit ? hoverLabelOf(hit) : null;
     }
+    label ??= this.pointerText;
     if (!pointer) return;
     this.hoverLabel.style.display = label ? "block" : "none";
     if (label) {

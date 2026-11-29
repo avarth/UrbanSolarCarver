@@ -1,3 +1,4 @@
+import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
 import type { SkyDome } from "../api_client/client";
@@ -601,4 +602,61 @@ test("the line under the skipped surfaces counts them by reason", () => {
   const surface = (reason: "non-planar" | "no samples") => ({ reason, vertices: [] });
   expect(skippedSurfacesLine({ surface_count: 43, surfaces: [surface("non-planar"), surface("non-planar"), surface("no samples")] }))
     .toBe("3 of 43 surfaces not protected: 2 not flat, 1 too small for the grid.");
+});
+
+// The view features' band (design/preserve-views.md, "The main 3D view") ---------------------------------------------------------
+
+const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] as [number, number][] };
+const BAND = { centre: [0, 0, 0] as [number, number, number], radius: 100 };
+
+function viewWithBand(mode: string, features = [SEA]): ViewerPaneProps {
+  return { ...viewWithSkyDome(mode), results: NO_VIEWER_RESULTS, shownByDefault: [], viewBand: { features, band: BAND } };
+}
+
+test("the band layer is set for a Views criterion with picks, listed in the layers menu with its note, and not set for another mode or without picks", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
+  click(rendered.container.querySelector(".viewer-layers-menu button")!);
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Features are directions, drawn on a band around the model. They are not places in the model.");
+  rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+  expect(rendered.container.querySelector(".viewer-layers-panel")).toBeNull();
+  rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, squares: [] }])} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+});
+
+test("the layers menu switches the band off", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  click(rendered.container.querySelector(".viewer-layers-menu button")!);
+  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
+});
+
+test("the active feature given to the pane is drawn stronger", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view", [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }])} />);
+  const opacities = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
+  const [seaPlain, hillsPlain] = opacities();
+  expect(seaPlain).toBe(hillsPlain);
+  rendered.rerender(<ViewerPane {...viewWithBand("view", [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }])}
+                                viewBand={{ features: [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }], band: BAND, activeId: 2 }} />);
+  const [seaNow, hillsNow] = opacities();
+  expect(hillsNow).toBeGreaterThan(seaNow);
+});
+
+test("pointing at a painted square names its feature with its bearings and altitudes; an unpainted square and the end of the pointer show nothing", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  const scene = FakeViewerScene.latest!;
+  const rayTo = (bearing: number, altitude: number) => {      // from the middle of the band to a point of its wall
+    const azimuth = (bearing * Math.PI) / 180;
+    return { origin: [0, 0, 0] as [number, number, number], direction: [Math.sin(azimuth), Math.cos(azimuth), (altitude * Math.PI + 30 * Math.PI) / 180] as [number, number, number] };
+  };
+  act(() => scene.sendPointerRay(rayTo(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+  act(() => scene.sendPointerRay(rayTo(10, -3)));
+  expect(scene.pointerText).toBeNull();
+  act(() => scene.sendPointerRay(rayTo(201, -3)));
+  act(() => scene.sendPointerRay(null));
+  expect(scene.pointerText).toBeNull();
 });

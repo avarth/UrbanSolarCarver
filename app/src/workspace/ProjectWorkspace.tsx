@@ -43,6 +43,7 @@ import { shownValue, type SaveOutcome } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/presentation";
 import type { LayerName, ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
+import { viewBandOf } from "../viewer/view_band";
 import { SimulateView } from "../simulate/SimulateView";
 import type { StudyStand } from "../viewer/study_values";
 import { useStudies } from "../simulate/use_studies";
@@ -52,6 +53,7 @@ import { SunPanel } from "../simulate/SunPanel";
 import { NO_VIEWER_RESULTS, ViewerPane } from "../viewer_overlays/ViewerPane";
 import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
+import { useKeyedValue } from "../hooks/use_keyed_value";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole } from "../common/InputBox";
 import { regionLevelsOf, useResultSteps } from "./result_steps";
@@ -458,6 +460,18 @@ function OpenProject(props: ProjectWorkspaceProps) {
     if (named !== undefined) setActiveViewFeatureId(named.id);
     setViewFeaturesOpen(true);
   };
+  // The main view draws the features the shown Views criterion picks on a band round the maximum volume (its centre in plan is the
+  // eye), the one active in the open window stronger. Without a maximum volume, or without picked squares, there is no band.
+  const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []);
+  const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
+  const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
+  const viewBand = useMemo(() => {
+    const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
+    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares }));
+    if (bounds === null || sceneSphere === null || !features.some(({ squares }) => squares.length > 0)) return null;
+    const eye: [number, number] = [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
+    return { features, band: viewBandOf(sceneSphere, eye), activeId: bandActiveId };
+  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, pickedFeatures, bandActiveId]);
 
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.
   const workspaceCriteria = useWorkspaceCriteria({
@@ -1083,7 +1097,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </aside>
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
-                    sunStudy={sunStudy.view} sunTool={sunTool} viewFeaturesTool={viewFeaturesTool}
+                    sunStudy={sunStudy.view} sunTool={sunTool} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
                     maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}

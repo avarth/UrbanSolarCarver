@@ -5,7 +5,7 @@ import {
   applyLayerAppearance, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
   storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
-  skippedSurfacesLayer,
+  skippedSurfacesLayer, viewBandLayer, type BandFeature,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
@@ -498,4 +498,88 @@ test("the surfaces found facing into a mass are drawn in the error colour over t
   expect(indexOf(drawn)).toEqual([0, 1, 2, 3, 4, 5]);
   expect(colourOf(drawn)).toBe(new THREE.Color(colourToken("error")).getHexString());
   expect(leftOutOf(inspectFile({ facingIntoMass: new Set() }))).toBeUndefined();
+});
+
+// The view features' band -----------------------------------------------------------------------------------------------------
+
+const SEA: BandFeature = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13], [101, 13]] };
+const HILLS: BandFeature = { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] };
+const BAND = { centre: [0, 0, 0] as Point3, radius: 100 };
+const GREY = "#9aa3a7";
+
+function setBandColourTokens() {
+  setColourTokens();
+  for (const [name, colour] of [["muted", GREY], ["muted-on-dark", "#7d878c"], ["ink", "#1f2a30"], ["ink-on-dark", "#e6ecee"]]) document.documentElement.style.setProperty(`--colour-${name}`, colour);
+}
+
+const featureMeshes = (layer: THREE.Object3D) => layer.children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
+const quadsOf = (mesh: THREE.Mesh) => mesh.geometry.getAttribute("position").count / 6;
+/** The colour of the quad (two triangles, six vertices) at *index* of the mesh, as "rrggbb". */
+function quadColour(mesh: THREE.Mesh, index: number): string {
+  const colours = mesh.geometry.getAttribute("color");
+  return new THREE.Color(colours.getX(index * 6), colours.getY(index * 6), colours.getZ(index * 6)).getHexString();
+}
+
+test("the band layer has one quad per painted square, in the feature's colour, and none for an empty list or a feature without squares", () => {
+  setBandColourTokens();
+  const layer = viewBandLayer([SEA, HILLS, { id: 3, name: "Empty", colour: "#ff0000", squares: [] }], BAND, 0, { grid: false });
+  const meshes = featureMeshes(layer);
+  expect(meshes.map(quadsOf)).toEqual([2, 1]);
+  expect([quadColour(meshes[0], 0), quadColour(meshes[0], 1), quadColour(meshes[1], 0)]).toEqual(["3d85c6", "3d85c6", "81b29a"].map((hex) => new THREE.Color(`#${hex}`).getHexString()));
+  expect(featureMeshes(viewBandLayer([], BAND, 0, { grid: false }))).toHaveLength(0);
+});
+
+test("a square of the band lies on the wall at its bearings and altitudes, facing out, and only the faces turned away from the camera are drawn", () => {
+  setBandColourTokens();
+  const mesh = featureMeshes(viewBandLayer([{ ...SEA, squares: [[100, 13]] }], BAND, 0, { grid: false }))[0];       // bearings 200 to 202, altitudes -4 to -2
+  const positions = mesh.geometry.getAttribute("position");
+  const corners = Array.from({ length: positions.count }, (_, index) => new THREE.Vector3().fromBufferAttribute(positions, index));
+  for (const corner of corners) expect(Math.hypot(corner.x, corner.y)).toBeCloseTo(100, 4);
+  expect(Math.min(...corners.map((corner) => corner.z))).toBeCloseTo(100 * ((26 * Math.PI) / 180));
+  expect(Math.max(...corners.map((corner) => corner.z))).toBeCloseTo(100 * ((28 * Math.PI) / 180));
+  for (let triangle = 0; triangle < 2; triangle++) {
+    const [a, b, c] = corners.slice(triangle * 3, triangle * 3 + 3);
+    const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    const centre = new THREE.Vector3().add(a).add(b).add(c);
+    expect(normal.x * centre.x + normal.y * centre.y).toBeGreaterThan(0);       // outward
+  }
+  expect((mesh.material as THREE.Material).side).toBe(THREE.BackSide);       // a face turned away from the camera shows: the far half of the wall
+});
+
+test("the active feature is drawn stronger than the others", () => {
+  setBandColourTokens();
+  const opacities = (activeId?: number) => featureMeshes(viewBandLayer([SEA, HILLS], BAND, 0, { grid: false, activeId })).map((mesh) => (mesh.material as THREE.Material).opacity);
+  const [plainSea, plainHills] = opacities();
+  expect(plainSea).toBe(plainHills);
+  const [activeSea, otherHills] = opacities(1);
+  expect(activeSea).toBeGreaterThan(otherHills);
+  expect(activeSea).toBeLessThan(1);                  // the model behind the near side stays readable
+  expect(otherHills).toBeCloseTo(plainHills);
+});
+
+test("shades recolour squares: a share mixes the grey with the feature's colour, null leaves the grey, a square without a shade keeps its colour", () => {
+  setBandColourTokens();
+  const shades = new Map<string, number | null>([["100,13", 1], ["101,13", null]]);
+  const mesh = featureMeshes(viewBandLayer([{ ...SEA, squares: [[100, 13], [101, 13], [102, 13]] }], BAND, 0, { grid: false, shades }))[0];
+  const hex = (colour: string) => new THREE.Color(colour).getHexString();
+  expect([quadColour(mesh, 0), quadColour(mesh, 1), quadColour(mesh, 2)]).toEqual([hex(SEA.colour), hex(GREY), hex(SEA.colour)]);
+  const darkLayer = viewBandLayer([{ ...SEA, squares: [[101, 13]] }], BAND, 0, { grid: false, shades: new Map([["101,13", null]]) });
+  layerHooks(darkLayer).applyTheme!("dark");
+  expect(quadColour(featureMeshes(darkLayer)[0], 0)).toBe(hex("#7d878c"));        // the grey follows the theme
+});
+
+test("the grid lines, the horizon line and the letters N, E, S, W exist only with grid", () => {
+  setBandColourTokens();
+  const textContext = { font: "", fillStyle: "", textBaseline: "", measureText: () => ({ width: 40 }), fillText() {} };
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => (kind === "2d" ? textContext : null)) as never);
+  const without = viewBandLayer([SEA], BAND, 0, { grid: false });
+  expect(without.children.filter((child) => child instanceof THREE.LineSegments || child instanceof THREE.Sprite)).toHaveLength(0);
+  const withGrid = viewBandLayer([SEA], BAND, 0, { grid: true });
+  expect(withGrid.children.filter((child) => child instanceof THREE.LineSegments).map((child) => child.name)).toEqual(["band_grid", "band_horizon"]);
+  const letters = withGrid.children.filter((child): child is THREE.Sprite => child instanceof THREE.Sprite);
+  expect(letters.map((letter) => letter.userData.text)).toEqual(["N", "E", "S", "W"]);
+  expect(letters[1].position.x).toBeGreaterThan(90);          // E at bearing 90
+  expect(letters[1].position.z).toBeCloseTo(100 * ((76 * Math.PI) / 180), 0);       // on the upper rim
+  expect(featureMeshes(withGrid)).toHaveLength(1);
+  getContext.mockRestore();
 });

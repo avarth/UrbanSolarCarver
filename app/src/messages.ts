@@ -1142,6 +1142,7 @@ export const messages = {
     carved_by_criterion: "Carved voxels, by criterion",
     sun_path: "Sun path",
     sky_dome: "Sky dome",
+    view_features: "View features",
     envelope: "Carved envelope",
     building_massing: "Massing",
     massing_room: "Extra within the envelope",
@@ -1366,6 +1367,10 @@ export const messages = {
   countedHoursNote: "Hours with the sun up whose weight is above 0.01.",
   // The window of the view features (view_features/): the project's features, the squares of each, and the form that fills them by numbers.
   viewFeaturesTitle: "View features",
+  // The band of the picked features in the main 3D view (the layer "View features")
+  viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
+  viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
+    `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
   viewFeaturesButtonHint: "View features: the directions the criteria keep in view",
   closeFloatingWindow: "Close",
   viewFeatureListLabel: "Features",

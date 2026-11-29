@@ -5,7 +5,7 @@
 import type * as THREE from "three";
 import { vi } from "vitest";
 import type { Point3 } from "./local_origin";
-import type { CameraState, GroundAid, LayerName, ViewClick, ViewerScene, ViewportTheme } from "./scene";
+import type { CameraState, GroundAid, LayerName, PointerRay, ViewClick, ViewerScene, ViewportTheme } from "./scene";
 import type { Hemisphere } from "./sky_dome";
 
 /** Makes the canvas give a WebGL context, as a browser with WebGL does (jsdom gives none); vi.restoreAllMocks undoes it. */
@@ -169,6 +169,23 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
 
   pointOnLevel(x: number, y: number, levelZ: number): Point3 | null {
     return [(x - 400) / 10, (300 - y) / 10, levelZ];
+  }
+
+  private readonly pointerRayListeners = new Set<(ray: PointerRay | null) => void>();
+  onPointerRay(listener: (ray: PointerRay | null) => void): () => void {
+    this.pointerRayListeners.add(listener);
+    return () => { this.pointerRayListeners.delete(listener); };
+  }
+
+  /** Moves the pointer as the user would: *ray* is the ray under it, null when it leaves the canvas. */
+  sendPointerRay(ray: PointerRay | null): void {
+    for (const listener of [...this.pointerRayListeners]) listener(ray);
+  }
+
+  /** The text the pane gave for the pointer last; null for none. */
+  pointerText: string | null = null;
+  setPointerText(text: string | null): void {
+    this.pointerText = text;
   }
 
   /** The layers with an object, as the scene's accessible name would list them. */

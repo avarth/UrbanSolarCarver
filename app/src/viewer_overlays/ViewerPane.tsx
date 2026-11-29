@@ -23,16 +23,18 @@ import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
 import {
   buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer,
-  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, volumeOutline, type InspectLayerFile, type MaxVolumeAppearance,
-  type VolumeOutline,
+  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, viewBandLayer, volumeOutline,
+  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type VolumeOutline,
 } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Point3 } from "../viewer/local_origin";
-import { DEFAULT_SKY_DOME_OPACITY, ViewerScene, type CameraState, type GroundAid, type LayerName, type ViewportTheme } from "../viewer/scene";
+import { DEFAULT_SKY_DOME_OPACITY, ViewerScene, type CameraState, type GroundAid, type LayerName, type PointerRay, type ViewportTheme } from "../viewer/scene";
 import { voxelCentres, type ScorePoints } from "../viewer/score_points_decoder";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { sunPathLegend, sunPathObjects, type SunPathWithNorth } from "../viewer/sun_path";
 import { sunStudyObjects } from "../viewer/sun_study";
+import { squareUnderRay, type ViewBand } from "../viewer/view_band";
+import { squareRanges } from "../viewer/view_squares";
 import type { SunStudyView } from "../viewer/sun_study";
 import { useAppTheme } from "../theme/app_theme";
 import { AxisGizmo } from "./AxisGizmo";
@@ -239,6 +241,11 @@ export interface ViewerPaneProps {
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
   /** The toolbar's button that opens and closes the window of the view features (ProjectWorkspace shows the window); null: no button. */
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
+  /**
+   * The features the shown Views criterion picks, drawn on the band round the model (the layer "View features"; only while *mode* is
+   * "view"), with the one active in the window of the features, if it is open, drawn stronger; null: none.
+   */
+  viewBand?: { features: BandFeature[]; band: ViewBand; activeId?: number } | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
@@ -277,7 +284,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, viewFeaturesTool = null,
-                             sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null }: ViewerPaneProps) {
+                             viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -374,7 +381,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // score points) only while it is shown, and dropped when it is hidden again.
   // With a base volume (design/base-height.md) it is shown where the maximum volume is, and the maximum volume, then dotted edges, starts
   // hidden where it would be the solid
-  const shownAtFirst = (name: LayerName) => (name === "base_volume" ? shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume")
+  const shownAtFirst = (name: LayerName) => (name === "view_features" ? true : name === "base_volume" ? shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume")
     : name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid" ? false : shownByDefault.includes(name));
   const isVisible = (name: LayerName) => visibleByChoice[name]
     ?? (name === "inspect_surfaces" || (shownAtFirst(name) && !(name === "sky_dome" && skyDomeChoiceRemembered && skyDomeHidden)));
@@ -387,6 +394,12 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     && carvedByCriterionLayer({ voxels: carvedVoxelsOfCriteria, colours: criterionColours, voxelSize: carvedByCriterion.voxelSize }),
   [scene, carvedByCriterion, carvedVoxelsOfCriteria, criterionColours]);
   const skyDomeObject = useMemo(() => scene && skyDome && hemisphere && skyDomeLayer(skyDome, hemisphere), [scene, skyDome, hemisphere]);
+  // The band of the picked features: made again when the features, the band, the active feature or North change.
+  const bandDrawn = mode === "view" && viewBand !== null && viewBand.features.some(({ squares }) => squares.length > 0);
+  const viewBandObject = useMemo(() => (scene && bandDrawn && viewBand ? viewBandLayer(viewBand.features, viewBand.band, northDegrees, { grid: false, activeId: viewBand.activeId }) : null),
+                                 [scene, bandDrawn, viewBand, northDegrees]);
+  const featureOfSquare = useMemo(() => new Map((bandDrawn && viewBand ? viewBand.features : []).flatMap(({ name, squares }) => squares.map(([column, row]) => [`${column},${row}`, name] as const))),
+                                  [bandDrawn, viewBand]);
   const skippedSurfacesObject = useMemo(() => scene && skippedSurfaces && skippedSurfacesLayer(skippedSurfaces.surfaces, origin), [scene, skippedSurfaces, origin]);
   const envelopeObject = useMemo(() => scene && envelope && envelopeLayer(envelope.clone()), [scene, envelope]);
   const massingObject = useMemo(() => scene && massing && buildingMassingLayer(massing.clone()), [scene, massing]);
@@ -435,6 +448,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     layer("carved_by_criterion", carvedByCriterion !== null, carvedByCriterionObject),
     layer("sun_path", sunPath !== null && hemisphere !== null, sunPathObject),
     layer("sky_dome", skyDome !== null && hemisphere !== null, skyDomeObject),
+    layer("view_features", bandDrawn, viewBandObject),
     layer("envelope", envelope !== null, envelopeObject),
     layer("building_massing", massing !== null, massingObject),
     layer("massing_room", massingRoom !== null, massingRoomObject),
@@ -454,6 +468,23 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     scene?.redraw();
   });
   useEffect(() => paintStudy(), [studyObject, studyColumn, studyColourBy, studyLow, studyHigh, studyPalette]);
+
+  // Pointing at a square of the band names its feature and the square's bearings and altitudes (the scene shows the text at the pointer).
+  const bandPointedAt = useEffectEvent((ray: PointerRay | null) => {
+    const square = ray === null || viewBand === null || !isVisible("view_features") ? null : squareUnderRay(viewBand.band, northDegrees, ray);
+    const name = square === null ? undefined : featureOfSquare.get(`${square[0]},${square[1]}`);
+    if (square === null || name === undefined) return scene?.setPointerText(null);
+    const { bearing, altitude } = squareRanges(square);
+    scene?.setPointerText(messages.viewBandSquareLabel(name, bearing[0], bearing[1], altitude[0], altitude[1]));
+  });
+  useEffect(() => {
+    if (!scene || !bandDrawn) return;
+    const stop = scene.onPointerRay((ray) => bandPointedAt(ray));
+    return () => {
+      stop();
+      scene.setPointerText(null);
+    };
+  }, [scene, bandDrawn]);
 
   const surfaceClicked = useEffectEvent((intersection: THREE.Intersection) => {
     const hit = inspectObject && layerHooks(inspectObject).fileAndSurfaceOf?.(intersection);
@@ -493,7 +524,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       ? { name, available: true, visible: testSurfaceParts.some((part) => part.visible), partlyVisible: testSurfaceParts.some((part) => part.visible)
           && !testSurfaceParts.every((part) => part.visible), parts: testSurfaceParts, note: testSurfacesCutShown ? messages.testSurfacesNotCounted : undefined }
       : { name, available: true, visible: isVisible(name), note: name === "skipped_surfaces" && skippedSurfaces !== null ? skippedSurfacesLine(skippedSurfaces)
-          : name === "test_surfaces" && testSurfacesCutShown ? messages.testSurfacesNotCounted : undefined })),
+          : name === "test_surfaces" && testSurfacesCutShown ? messages.testSurfacesNotCounted
+          : name === "view_features" ? messages.viewFeaturesLayerNote : undefined })),
     ...missingLayers.filter((name) => !present.includes(name)).map((name) => ({ name, available: false, visible: false, note: missingLayerNotes?.[name] })),
   ];
   const changeVisible = (name: LayerName, visible: boolean) => {

@@ -1,8 +1,10 @@
 // The window of the view features in the workspace: opened and closed by the toolbar's button, its features read once from the service
 // and saved whole when they change, the criteria that keep a feature in view named in its panel.
 import { act } from "react";
+import type * as THREE from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
+import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
   CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, typeAndLeave,
@@ -309,4 +311,34 @@ test("a link that names no feature of the project opens the window and leaves th
   await warnAbout("Ghost");
   expect(featuresWindow()).not.toBeNull();
   expect(activeRow()).toBe("Sea");                         // the first, as when the window opens
+});
+
+// The band of the picked features in the main 3D view.
+const bandLayer = () => FakeViewerScene.latest!.layers.get("view_features") ?? null;
+const bandOpacities = () => bandLayer()!.children.map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
+
+test("the main view draws the features the shown Views criterion picks on a band, the active feature of the open window stronger, and none for other modes", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA, HILLS];
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1, 2] }] });
+  expect(FakeViewerScene.latest!.layersWithObjects()).toContain("view_features");
+  expect(bandLayer()!.children).toHaveLength(2);
+  const [plainSea, plainHills] = bandOpacities();
+  expect(plainSea).toBe(plainHills);
+  click(toolbarButton());
+  await settle();
+  const [activeSea, otherHills] = bandOpacities();
+  expect(activeSea).toBeGreaterThan(otherHills);
+  click(featuresWindow()!.querySelector("button[aria-label=Close]")!);
+  await settle();
+  expect(bandOpacities()[0]).toBe(bandOpacities()[1]);
+});
+
+test("a Views criterion that picks no feature has no band", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA];
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [] }] });
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
 });

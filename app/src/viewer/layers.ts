@@ -18,14 +18,16 @@ import { pointOnHemisphere, skyPatchOutline, skyPatchShares, type Hemisphere } f
 import type { SunPathObjects } from "./sun_path";
 import type { SunStudyObjects } from "./sun_study";
 import { recolourTextSprite, textSprite, type TextSprite } from "./text_sprite";
+import { pointOnBand, type ViewBand } from "./view_band";
+import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "view_features" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "view_features", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
@@ -51,6 +53,14 @@ const SKY_PATCH_GAP_DEGREES = 0.4;
 const SKY_PATCH_ROWS = 2;
 const SKY_PATCH_DEGREES_PER_COLUMN = 4;
 const VERTICAL_TOLERANCE_METRES = 1e-4;
+const BAND_OPACITY = 0.35;                 // the squares of a feature: the model behind the near side and the context beyond the wall stay readable
+const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the window of the features
+const BAND_GRID_OPACITY = 0.3;
+const BAND_HORIZON_OPACITY = 0.8;
+const BAND_LETTER_PIXELS = 16;
+const BAND_RING_STEPS = GRID.columns;      // a ring of the grid is a segment per square wide
+const BAND_TOP_DEGREES = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
+const COMPASS_BEARINGS = [0, 90, 180, 270];
 
 // Dimming and opacity --------------------------------------------------------------------------------------------------------
 
@@ -928,4 +938,108 @@ export function skyDomeLayer(skyDome: SkyDome, sphere: Hemisphere): THREE.Object
     colourAttribute.needsUpdate = true;
   };
   return dome;
+}
+
+/** A feature as the band draws it: its squares in its colour ("#RRGGBB"). */
+export interface BandFeature {
+  id: number;
+  name: string;
+  colour: string;
+  squares: Square[];
+}
+
+export interface ViewBandOptions {
+  /** Thin grid lines, the horizon line and the letters N, E, S and W on the upper rim (the window of the features). */
+  grid: boolean;
+  /** The feature drawn stronger than the others. */
+  activeId?: number;
+  /** A share (0 to 1) of what is still seen for a square, keyed "column,row": the square is shaded between grey and its feature's colour; null: grey. */
+  shades?: Map<string, number | null>;
+}
+
+function bandMutedColour(theme: ViewportTheme): string {
+  return colourToken(theme === "dark" ? "muted-on-dark" : "muted");
+}
+
+/**
+ * The squares of *features* on the wall of *band*, one quad per square (a square spans 2 degrees of the circle, so a flat quad follows
+ * the wall), each feature one mesh. The material draws the faces turned away from the camera, which for outward-facing quads are those
+ * of the half of the wall away from the camera: no hook follows the camera. Drawn with the ordinary depth test.
+ */
+export function viewBandLayer(features: BandFeature[], band: ViewBand, northDeg: number, options: ViewBandOptions): THREE.Object3D {
+  const layer = new THREE.Group();
+  const painted: { colours: THREE.Float32BufferAttribute; squares: Square[]; colour: THREE.Color }[] = [];
+  for (const feature of features) {
+    if (feature.squares.length === 0) continue;
+    const positions: number[] = [];
+    for (const square of feature.squares) {
+      const { bearing, altitude } = squareRanges(square);
+      const [a, b, c, d] = [pointOnBand(band, bearing[0], altitude[0], northDeg), pointOnBand(band, bearing[1], altitude[0], northDeg),
+                            pointOnBand(band, bearing[1], altitude[1], northDeg), pointOnBand(band, bearing[0], altitude[1], northDeg)];
+      positions.push(...a, ...d, ...c, ...a, ...c, ...b);        // counterclockwise seen from outside the wall: bearings run clockwise from above
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const colours = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
+    geometry.setAttribute("color", colours);
+    const opacity = feature.id === options.activeId ? BAND_ACTIVE_OPACITY : BAND_OPACITY;
+    const material = layerMaterial(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true, depthWrite: false }), opacity);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = `view_feature_${feature.id}`;
+    layer.add(mesh);
+    painted.push({ colours, squares: feature.squares, colour: new THREE.Color(feature.colour) });
+  }
+  const paint = (theme: ViewportTheme) => {
+    const grey = new THREE.Color(bandMutedColour(theme)), shown = new THREE.Color();
+    for (const { colours, squares, colour } of painted) {
+      squares.forEach(([column, row], index) => {
+        const share = options.shades?.get(`${column},${row}`);
+        if (share === undefined) shown.copy(colour);
+        else if (share === null) shown.copy(grey);
+        else shown.copy(grey).lerp(colour, Math.min(1, Math.max(0, share)));
+        for (let vertex = index * 6; vertex < index * 6 + 6; vertex++) colours.setXYZ(vertex, shown.r, shown.g, shown.b);
+      });
+      colours.needsUpdate = true;
+    }
+  };
+  paint("light");
+  const themed: ((theme: ViewportTheme) => void)[] = [paint];
+  if (options.grid) themed.push(...addBandGrid(layer, band, northDeg));
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
+  return layer;
+}
+
+/** The grid lines, the horizon line and the letters of a band; returns what each does when the theme changes. */
+function addBandGrid(layer: THREE.Group, band: ViewBand, northDeg: number): ((theme: ViewportTheme) => void)[] {
+  const gridPositions: number[] = [], horizonPositions: number[] = [];
+  for (let column = 0; column < GRID.columns; column++) {
+    gridPositions.push(...pointOnBand(band, column * GRID.squareDeg, GRID.bottomDeg, northDeg), ...pointOnBand(band, column * GRID.squareDeg, BAND_TOP_DEGREES, northDeg));
+  }
+  for (let row = 0; row <= GRID.rows; row++) {
+    const altitude = GRID.bottomDeg + row * GRID.squareDeg;
+    const into = altitude === 0 ? horizonPositions : gridPositions;
+    for (let step = 0; step < BAND_RING_STEPS; step++) {
+      into.push(...pointOnBand(band, step * GRID.squareDeg, altitude, northDeg), ...pointOnBand(band, (step + 1) * GRID.squareDeg, altitude, northDeg));
+    }
+  }
+  const lines = (name: string, positions: number[], opacity: number) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const segments = new THREE.LineSegments(geometry, layerMaterial(new THREE.LineBasicMaterial({ color: bandMutedColour("light"), transparent: true, depthWrite: false }), opacity));
+    segments.name = name;
+    layer.add(segments);
+    return segments;
+  };
+  const gridLines = lines("band_grid", gridPositions, BAND_GRID_OPACITY), horizon = lines("band_horizon", horizonPositions, BAND_HORIZON_OPACITY);
+  const letters: TextSprite[] = messages.compassRingLetters.map((letter, index) => {
+    const sprite = textSprite(letter, inkColour("light"), { pixels: BAND_LETTER_PIXELS }, [0.5, 0]);
+    layerMaterial(sprite.material);
+    sprite.position.set(...pointOnBand(band, COMPASS_BEARINGS[index], BAND_TOP_DEGREES, northDeg));
+    layer.add(sprite);
+    return sprite;
+  });
+  return [(theme: ViewportTheme) => {
+    for (const segments of [gridLines, horizon]) (segments.material as THREE.LineBasicMaterial).color.set(bandMutedColour(theme));
+    letters.forEach((sprite) => recolourTextSprite(sprite, inkColour(theme)));
+  }];
 }
