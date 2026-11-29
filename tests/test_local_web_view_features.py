@@ -280,3 +280,27 @@ def test_a_first_criterion_of_views_without_regions_still_gives_the_grid_plan_an
     assert client.get("/api/projects/p").json()["grid_plan"] is not None
     assert client.get("/api/projects/p/sun-path").status_code == 200
     assert client.post("/api/projects/p/runs", json={"produce": ["exporting"]}).status_code == 422
+
+
+def test_a_duplicate_of_a_views_criterion_keeps_its_picks_and_writes_the_same_regions(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    criterion_id = add_view_criterion(client)
+    put_features(client, [SEA, HILLS])
+    client.put(f"/api/projects/p/criteria/{criterion_id}/view-features", json={"ids": [2, 1]})
+    copied = client.post(f"/api/projects/p/criteria/{criterion_id}/duplicate")
+    assert copied.status_code == 200, copied.text
+    assert copied.json()["view_feature_ids"] == [2, 1]
+    assert (criterion_in_config(projects_folder, copied.json()["id"])["view_regions"]
+            == criterion_in_config(projects_folder, criterion_id)["view_regions"])
+
+
+def test_a_deleted_features_number_is_refused_for_a_new_feature(client_with_inputs):
+    client = client_with_inputs
+    put_features(client, [SEA, HILLS])
+    put_features(client, [SEA])
+    before = client.get("/api/projects/p/view-features").json()
+    refused = put_features(client, [SEA, feature_body(2, "Ridge", [(40, 20)])])
+    assert refused.status_code == 422 and "2" in refused.json()["detail"]
+    assert client.get("/api/projects/p/view-features").json() == before
+    stored = put_features(client, [SEA, feature_body(3, "Ridge", [(40, 20)])])
+    assert stored.status_code == 200 and stored.json()["next_id"] == 4

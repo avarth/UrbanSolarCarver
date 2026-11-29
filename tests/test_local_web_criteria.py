@@ -31,17 +31,30 @@ def _ids_in_config(store, name):
     return [criterion["id"] for criterion in _stored(store, name)["criteria"]]
 
 
-def test_a_view_criterion_is_added_without_regions_and_the_rest_of_the_chain_is_still_checked(tmp_path):
+def test_a_view_criterion_is_added_without_regions_and_the_rest_of_the_chain_is_still_checked(tmp_path, monkeypatch):
     """A new Views criterion picks no feature: it stores no view_regions and config.yaml gives it none (a run refuses it). The
-    chain check leaves it out and still checks the other criteria."""
+    chain check leaves it out and still checks the other criteria; once it picks a feature with squares it is checked too."""
     store = ProjectStore(tmp_path / "projects")
     store.create("p", "daylight")
     entry = store.add_criterion("p", "view")
     assert "view_regions" not in entry.settings and entry.view_feature_ids == []
     assert "view_regions" not in store.read_settings("p", entry.id)
     assert "view_regions" not in next(c for c in _stored(store, "p")["criteria"] if c["id"] == entry.id)
-    with pytest.raises(CriterionConfigError):
-        store.update_criterion("p", "1", values={"edge_taper": -1.0})
+    checked = []
+    original = ProjectStore._check_chain_loads
+
+    def recording(project_folder, config_text):
+        checked.append([criterion["id"] for criterion in yaml.safe_load(config_text)["criteria"]])
+        return original(project_folder, config_text)
+    monkeypatch.setattr(ProjectStore, "_check_chain_loads", staticmethod(recording))
+    store.update_criterion("p", "1", values={"edge_taper": 1.0})
+    assert checked == [["1"]]
+    assert [c["id"] for c in _stored(store, "p")["criteria"]] == ["1", entry.id]     # the file still holds both
+    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+    from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
+    save_view_features(store, "p", ViewFeaturesBody(features=[ViewFeatureJson(id=1, name="Sea", colour="#3366aa", squares=[(5, 15)])]))
+    pick_view_features(store, "p", entry.id, [1])
+    assert checked[-1] == ["1", entry.id]
 
 
 def test_a_chain_without_views_criteria_is_written_as_before_whatever_the_features(tmp_path):

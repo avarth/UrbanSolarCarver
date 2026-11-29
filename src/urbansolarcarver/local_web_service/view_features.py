@@ -209,13 +209,19 @@ def features_reply(project_json: ProjectJson) -> ViewFeaturesReply:
 def save_view_features(store, name: str, body: ViewFeaturesBody) -> ViewFeaturesReply:
     """Store the whole list of the project's view features and the eye height, and write config.yaml again: a criterion that picks
     a changed feature then goes out of date by its settings (a rename or a colour change is not part of them). The picks of a
-    feature that is gone are removed from every criterion. ProjectError 422 names every problem (refused_features), and then nothing
-    changes. The inputs revision is never raised, so the criteria of the other modes stay as they are."""
+    feature that is gone are removed from every criterion. ProjectError 422 names every problem (refused_features), or a new feature
+    numbered below next_view_feature_id (a deleted feature's number, which a run record may still name), and then nothing changes. The inputs revision is never raised, so the criteria of the other modes stay as they are."""
     with store.project_lock(name):
         refused = refused_features(body.features)
         if refused:
             raise ProjectError(" ".join(refused), status_code=422)
         project_json = store.read_project_json(name)
+        stored_ids = {feature.id for feature in project_json.view_features}
+        taken_before = sorted(feature.id for feature in body.features
+                              if feature.id not in stored_ids and feature.id < project_json.next_view_feature_id)
+        if taken_before:
+            raise ProjectError(f"The view feature number {', '.join(map(str, taken_before))} belonged to a deleted feature; give a new "
+                               f"feature the number {project_json.next_view_feature_id} or above.", status_code=422)
         if ([feature.model_dump() for feature in body.features] == [feature.model_dump() for feature in project_json.view_features]
                 and body.eye_height_m == project_json.view_eye_height_m):
             return features_reply(project_json)

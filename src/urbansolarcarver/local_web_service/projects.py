@@ -643,7 +643,7 @@ class ProjectStore:
             (project_folder / joined_test_surfaces_path(removed.id)).unlink(missing_ok=True)
 
     def duplicate_criterion(self, name: str, criterion_id: str) -> CriterionEntry:
-        """Add a copy of a criterion at the end of the chain: its settings and test surfaces, named by copy_name."""
+        """Add a copy of a criterion at the end of the chain: its settings, test surfaces and view feature picks, named by copy_name."""
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
@@ -651,6 +651,7 @@ class ProjectStore:
             copied = append_criterion(project_json, copy.deepcopy(source.settings), copy_name(source.name, [criterion.name for criterion in project_json.criteria]))
             copied.test_surface_files = list(source.test_surface_files)
             copied.energy_weighted = source.energy_weighted
+            copied.view_feature_ids = list(source.view_feature_ids)
             self._rewrite_chain(name, project_folder, project_json)
             source_joined_path = project_folder / joined_test_surfaces_path(source.id)
             if source_joined_path.is_file():
