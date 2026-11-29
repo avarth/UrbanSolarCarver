@@ -527,7 +527,7 @@ def write_view_cells_open(project_folder, rows, criterion_id="1"):
     """The thresholding of *criterion_id* as the engine writes it for a Views criterion: its manifest names view_cells_open.npz with
     the cells *rows* (az_low, az_high, altitude_low, altitude_high, region, open_empty, open_now), north 0."""
     folder = project_folder / "run" / "criteria" / criterion_id / "thresholding"
-    columns = list(zip(*rows))
+    columns = list(zip(*rows)) or [()] * 7
     np.savez_compressed(folder / "view_cells_open.npz", az_low_deg=np.array(columns[0], float), az_high_deg=np.array(columns[1], float),
                         altitude_low_deg=np.array(columns[2], float), altitude_high_deg=np.array(columns[3], float),
                         region_of_cell=np.array(columns[4], np.int32), open_empty=np.array(columns[5], float),
@@ -566,3 +566,21 @@ def test_a_run_without_the_cells_file_has_no_view_squares_and_no_run_is_404(proj
     assert error.value.status_code == 404
     write_fake_run(store.open(name))                    # a run of another mode: its thresholding manifest names no cells file
     assert build_view_squares(store, name) is None
+
+
+def test_a_cells_file_named_but_deleted_gives_no_view_squares(project_with_inputs):
+    store, name = project_with_inputs
+    write_fake_run(store.open(name))
+    write_view_cells_open(store.open(name), [(40, 41, 2, 3, 0, 2.0, 1.0)])
+    (store.open(name) / "run" / "criteria" / "1" / "thresholding" / "view_cells_open.npz").unlink()
+    assert build_view_squares(store, name) is None
+
+
+def test_a_cells_file_without_cells_lists_the_regions_of_the_run_with_no_squares(project_with_inputs):
+    store, name = project_with_inputs
+    write_fake_run(store.open(name))
+    write_view_diagnostics(store.open(name) / "run")            # the run's regions: Park and Sea
+    write_view_cells_open(store.open(name), [])
+    result = build_view_squares(store, name)
+    assert [(feature.feature_id, feature.name, feature.squares, feature.still_seen) for feature in result.features] == [
+        (None, "Park", [], []), (None, "Sea", [], [])]

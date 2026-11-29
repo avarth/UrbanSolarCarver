@@ -524,8 +524,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
     if (bounds === null || sceneSphere === null || !(hasSquares(features) || (run !== null && hasSquares(run.features)))) return null;
     const eye: [number, number] = [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
-    return { features, band: viewBandOf(sceneSphere, eye), activeId: bandActiveId, ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
-  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, pickedFeatures, bandActiveId, viewSquares]);
+    return { features, band: viewBandOf(sceneSphere, eye), activeId: bandActiveId, criterionId,
+             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
+  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, pickedFeatures, bandActiveId, viewSquares, criterionId]);
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
     summary: resultSteps.results.summary, criteria: criteria.criteria, active,

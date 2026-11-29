@@ -758,3 +758,25 @@ test("the shaded band is dimmed with the criterion's other results when they are
   expect(FakeViewerScene.latest!.dimmed.has("view_features")).toBe(true);
   expect(stamp()).not.toBeNull();
 });
+
+test("with Still seen on, a run without squares leaves the band's row and its switch, so Features can be chosen again", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  rendered.rerender(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], band: BAND, runFeatures: [{ ...RUN_SEA, squares: [] }], shades: new Map() }} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);                 // nothing of the run to draw
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+  click(shadingButtons()[0]);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+});
+
+test("the choice of Still seen is kept per criterion: another criterion starts on Features, and coming back finds it as left", () => {
+  const ofCriterion = (criterionId: string) => <ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], band: BAND, ...STILL_SEEN, criterionId }} />;
+  rendered = renderForTest(ofCriterion("1"));
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  rendered.rerender(ofCriterion("2"));
+  expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
+  rendered.rerender(ofCriterion("1"));
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+});

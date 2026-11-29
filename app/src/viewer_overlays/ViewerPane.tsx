@@ -246,8 +246,10 @@ export interface ViewerPaneProps {
    * "view"), with the one active in the window of the features, if it is open, drawn stronger; null: none. With the criterion's carving,
    * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
    * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.
+   * *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'.
    */
-  viewBand?: { features: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[]; shades?: Map<string, number | null> } | null;
+  viewBand?: { features: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[]; shades?: Map<string, number | null>;
+               criterionId?: string } | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
@@ -299,8 +301,9 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // (across steps, projects and launches on this computer) until shown again.
   const [skyDomeHidden, setSkyDomeHidden] = useState(rememberedSkyDomeHidden);
   const [skyDomeOpacity, setSkyDomeOpacity] = useState(DEFAULT_SKY_DOME_OPACITY);
-  // Whether the band shows what is still seen in place of the features: kept across steps while the project is open.
-  const [bandStillSeen, setBandStillSeen] = useState(false);
+  // Per criterion (viewBand.criterionId), whether the band shows what is still seen in place of the features: kept across steps while
+  // the project is open; a criterion not chosen for starts on the features.
+  const [stillSeenOfCriterion, setStillSeenOfCriterion] = useState<Readonly<Record<string, boolean>>>({});
   // A change of step brings back its layers: the choices made in the menu are dropped.
   useChangedDuringRender(shownByDefault.join(","), () => setVisibleByChoice({}));
   const { scorePoints, carving, skyDome, skippedSurfaces, envelope, massing, carvedByCriterion } = results;
@@ -406,13 +409,19 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // The band of the picked features: made again when the features, the band, the active feature, North or the choice of what it shows
   // change. Under "Still seen" it draws the squares of the run, each shaded by its share still seen, not the features as they are now.
   const stillSeenOffered = viewBand?.runFeatures !== undefined && viewBand.shades !== undefined;
-  const stillSeenShown = stillSeenOffered && bandStillSeen;
+  const bandCriterion = viewBand?.criterionId ?? "";
+  const stillSeenShown = stillSeenOffered && stillSeenOfCriterion[bandCriterion] === true;
+  const chooseStillSeen = (stillSeen: boolean) => setStillSeenOfCriterion((choices) => ({ ...choices, [bandCriterion]: stillSeen }));
   const bandFeatures = useMemo(() => (viewBand === null ? NO_BAND_FEATURES : stillSeenShown ? viewBand.runFeatures! : viewBand.features), [viewBand, stillSeenShown]);
   const bandShades = stillSeenShown ? viewBand!.shades : undefined;
-  const bandDrawn = mode === "view" && bandFeatures.some(({ squares }) => squares.length > 0);
-  const viewBandObject = useMemo(() => (scene && bandDrawn && viewBand
+  // The layer is listed while the features or the run have squares, so the switch stays reachable when the set shown has none (the
+  // features emptied after a run, or a run without squares); it then draws nothing.
+  const hasSquares = (features: readonly BandFeature[] | undefined) => features?.some(({ squares }) => squares.length > 0) ?? false;
+  const bandDrawn = mode === "view" && viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.runFeatures));
+  const shownHasSquares = hasSquares(bandFeatures);
+  const viewBandObject = useMemo(() => (scene && bandDrawn && shownHasSquares && viewBand
     ? viewBandLayer(bandFeatures, viewBand.band, northDegrees, { frame: true, grid: false, activeId: viewBand.activeId, shades: bandShades }) : null),
-  [scene, bandDrawn, viewBand, bandFeatures, bandShades, northDegrees]);
+  [scene, bandDrawn, shownHasSquares, viewBand, bandFeatures, bandShades, northDegrees]);
   const featureOfSquare = useMemo(() => new Map((bandDrawn ? bandFeatures : NO_BAND_FEATURES).flatMap(({ name, squares }) => squares.map(([column, row]) => [`${column},${row}`, name] as const))),
                                   [bandDrawn, bandFeatures]);
   const skippedSurfacesObject = useMemo(() => scene && skippedSurfaces && skippedSurfacesLayer(skippedSurfaces.surfaces, origin), [scene, skippedSurfaces, origin]);
@@ -623,7 +632,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       {sunTool !== null && sunTool.open && <div className="viewer-sun-tool">{sunTool.panel}</div>}
       {entries.length > 0 && (
         <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
-                    onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={setBandStillSeen} />
+                    onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={chooseStillSeen} />
       )}
       <AxisGizmo yawDegrees={camera.yawDegrees} elevationDegrees={camera.elevationDegrees} theme={theme} />
       <ScaleBar metresPerPixel={camera.metresPerPixel} theme={theme} />

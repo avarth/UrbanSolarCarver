@@ -343,3 +343,38 @@ test("a Views criterion that picks no feature has no band", async () => {
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [] }] });
   expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
 });
+
+// What is still seen: the band offers the squares of the shown criterion's run, each with its share still seen.
+const RUN_SQUARES = { features: [{ feature_id: 1, name: "Sea", squares: [[0, 15], [1, 15]] as [number, number][], still_seen: [0.5, null] }] };
+const shadingButton = (label: string) => [...container().querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")].find((button) => button.textContent === label);
+const openLayersMenu = () => click(container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
+async function openCarvedViewProject(picks: number[]) {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA, HILLS];
+  service.viewSquares = RUN_SQUARES;
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: picks }] });
+  return service;
+}
+
+test("a carved Views criterion's band starts on its features and offers Still seen, which draws the run's squares with their shares", async () => {
+  await openCarvedViewProject([2]);
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_2"]);           // the picks now: Hills
+  openLayersMenu();
+  expect(shadingButton("Features")!.getAttribute("aria-pressed")).toBe("true");
+  click(shadingButton("Still seen")!);
+  await settle();
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);      // the run's: Sea, one square unseen
+  expect(container().querySelector(".viewer-legend")!.textContent).toContain("View still seen");
+});
+
+test("with no picked squares left, the run's squares still list the band and its switch; the band draws nothing until Still seen", async () => {
+  await openCarvedViewProject([]);
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  openLayersMenu();
+  expect(shadingButton("Still seen")).toBeDefined();
+  click(shadingButton("Still seen")!);
+  await settle();
+  expect(FakeViewerScene.latest!.layersWithObjects()).toContain("view_features");
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);
+});

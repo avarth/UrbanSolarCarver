@@ -25,6 +25,7 @@ import type { PipelineStage, StageState } from "../stages";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 
 type ErrorDetailReply = components["schemas"]["ErrorDetailReply"];
+type ViewSquaresResult = components["schemas"]["ViewSquaresResult"];
 type StoredFileChangedReply = components["schemas"]["StoredFileChangedReply"];
 type SurfacePick = components["schemas"]["SurfacePick"];
 type PickedSurfacesRequest = components["schemas"]["PickedSurfacesRequest"];
@@ -166,6 +167,8 @@ export class FakeService {
   contextBlocksRefusal: string | null = null;
   /** What GET view-features answers and PUT view-features stores, and the body of every PUT. */
   viewFeatures: ViewFeatureJson[] = [];
+  /** What GET run/view-squares answers; null: as for a run of another mode than Views. */
+  viewSquares: ViewSquaresResult | null = null;
   readonly savedViewFeatures: { features: ViewFeatureJson[]; eye_height_m?: number | null }[] = [];
   /** The ids of every PUT criteria/1/view-features. */
   readonly viewFeaturePicks: number[][] = [];
@@ -385,7 +388,7 @@ export class FakeService {
     if (path === "/run/sky-patches") {
       return this.runSkyPatchesFailWith === null ? json<null>(null) : json<ErrorDetailReply>({ detail: "Failed" }, this.runSkyPatchesFailWith);
     }
-    if (path === "/run/view-squares") return json<null>(null);         // as for a run of another mode than Views
+    if (path === "/run/view-squares") return json<ViewSquaresResult | null>(this.viewSquares);
     if (method === "POST" && path.startsWith("/inputs/")) {
       await holdReply(this.uploadsAnswerWhen);
       const role = path.replace("/inputs/", "");

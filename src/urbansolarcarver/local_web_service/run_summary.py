@@ -212,7 +212,7 @@ def build_view_squares(store: ProjectStore, name: str, criterion_id: str | None 
     run_names = [] if cells is None else list(cells.regions)
     count = max(len(regions), len(run_names))
     run_names += [f"Feature {position + 1}" for position in range(len(run_names), count)]
-    regions += [{"squares": [], "still_seen": []}] * (count - len(regions))
+    regions += [{"squares": [], "still_seen": []} for _ in range(count - len(regions))]
     project_json = store.read_project_json(name)
     record = project_json.criterion_records.get(criterion_id, {}).get("preprocessing")
     feature_ids = None if record is None else record.view_feature_ids
