@@ -21,6 +21,7 @@ from .pydantic_schemas import (
     _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, ThresholdSpec, UserConfig, ViewRegion, resolve_grid_step,
     resolve_max_slope_deg, resolve_threshold,
 )
+from .view_regions import outlines_of
 
 PIPELINE_STAGES = ("preprocessing", "thresholding", "exporting", "massing")
 
@@ -149,9 +150,12 @@ class PreprocessingSettings(_StageSettings):
             unread.add("context_blocks_rays")
         values = {name: value for name, value in self.model_dump().items() if name not in unread}
         if values.get("view_regions"):
-            # A region's colour is only how the app draws it; it changes no score.
-            values["view_regions"] = [{k: v for k, v in region.items() if k != "colour"}
-                                      for region in values["view_regions"]]
+            # A region's colour and name are only how the app draws and labels it; they change no score. A region's
+            # shape is the one key ``outlines``, whether it was given as ``outline`` or as ``outlines``.
+            values["view_regions"] = [
+                {**{k: v for k, v in region.items() if k not in ("colour", "name", "outline", "outlines")},
+                 "outlines": outlines_of(region)}
+                for region in values["view_regions"]]
         return values
 
 

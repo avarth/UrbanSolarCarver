@@ -3,7 +3,7 @@ from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
 from urbansolarcarver.load_config import build_config
 from urbansolarcarver.mode_registry import MODES, canonical_mode_name
 from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
-from urbansolarcarver.stage_settings import ThresholdingSettings
+from urbansolarcarver.stage_settings import ThresholdingSettings, stages_to_rerun
 
 from _plot_scene import plot_scene
 
@@ -151,3 +151,22 @@ def test_score_smoothing_under_the_height_rule_is_unused_and_says_so(base):
 ])
 def test_score_smoothing_is_not_said_unused_where_it_applies_or_is_off(base, values):
     assert "score_smoothing_unused" not in _issue_codes({**base, "view_regions": [SEA], **values})
+
+
+LEFT, RIGHT = [[10, 0], [20, 0], [20, 10], [10, 10]], [[20, 0], [30, 0], [30, 10], [20, 10]]
+
+
+def _view_config(base, region):
+    return build_config({**base, "view_regions": [region]})
+
+
+def test_name_colour_and_the_spelling_of_one_outline_do_not_ask_for_a_rerun(base):
+    recorded = _view_config(base, {"name": "Sea", "outline": LEFT, "colour": "#1D9E75"})
+    current = _view_config(base, {"name": "Water", "outlines": [LEFT], "colour": "#000000"})
+    assert stages_to_rerun(recorded, current, {"exporting", "massing"}) == []
+
+
+def test_a_changed_outline_asks_for_preprocessing_again(base):
+    recorded = _view_config(base, {"name": "Sea", "outlines": [LEFT]})
+    current = _view_config(base, {"name": "Sea", "outlines": [LEFT, RIGHT]})
+    assert stages_to_rerun(recorded, current, {"exporting"})[0] == "preprocessing"

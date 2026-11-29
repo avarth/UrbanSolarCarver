@@ -20,7 +20,7 @@ from typing import Annotated, Optional, Union, List, Tuple, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .run_context import report_issue
-from .view_regions import outline_crosses_itself
+from .view_regions import outline_crosses_itself, outlines_of
 from .mode_registry import (
     ALL_MODE_NAMES, EXPERIMENTAL_MODES, MODES, MODES_NEEDING_EPW, MODES_NEEDING_PERIOD,
 )
@@ -289,10 +289,11 @@ class DevelopmentSite(BaseModel):
 
 
 class ViewRegion(BaseModel):
-    """A region of the view that the view mode keeps: an outline in compass bearing and altitude (degrees)."""
+    """A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees)."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str = Field(min_length=1)
-    outline: List[Tuple[float, float]]                      # [(bearing, altitude), ...]
+    outline: Optional[List[Tuple[float, float]]] = None     # [(bearing, altitude), ...]
+    outlines: Optional[List[List[Tuple[float, float]]]] = None   # several outlines of one region
     starts_at_m: Optional[float] = None                     # nearer things do not count as this view
     level_m: Optional[float] = None
     colour: Optional[str] = None
@@ -305,15 +306,20 @@ class ViewRegion(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def _check_outline(self) -> "ViewRegion":
-        if len(self.outline) < 3:
-            raise ValueError(f"view region '{self.name}': the outline needs at least three corners")
-        if not all(math.isfinite(bearing) and math.isfinite(altitude) for bearing, altitude in self.outline):
-            raise ValueError(f"view region '{self.name}': a bearing or an altitude is not a finite number")
-        if any(not -90.0 <= altitude <= 90.0 for _, altitude in self.outline):
-            raise ValueError(f"view region '{self.name}': an altitude must lie within -90 to 90 degrees")
-        if outline_crosses_itself(self.outline):
-            raise ValueError(f"view region '{self.name}': the outline crosses itself")
+    def _check_outlines(self) -> "ViewRegion":
+        if (self.outline is None) == (self.outlines is None):
+            raise ValueError(f"view region '{self.name}': give either outline or outlines, not both and not neither")
+        if self.outlines is not None and not self.outlines:
+            raise ValueError(f"view region '{self.name}': outlines needs at least one outline")
+        for outline in outlines_of(self):
+            if len(outline) < 3:
+                raise ValueError(f"view region '{self.name}': the outline needs at least three corners")
+            if not all(math.isfinite(bearing) and math.isfinite(altitude) for bearing, altitude in outline):
+                raise ValueError(f"view region '{self.name}': a bearing or an altitude is not a finite number")
+            if any(not -90.0 <= altitude <= 90.0 for _, altitude in outline):
+                raise ValueError(f"view region '{self.name}': an altitude must lie within -90 to 90 degrees")
+            if outline_crosses_itself(outline):
+                raise ValueError(f"view region '{self.name}': the outline crosses itself")
         return self
 
 

@@ -3,9 +3,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from pydantic import ValidationError
 from urbansolarcarver.pydantic_schemas import ViewRegion
 from urbansolarcarver.view_regions import (
-    MAX_VIEW_CELLS, MAX_VIEW_SUB_RAYS, cell_size_deg, cells_of_run, outline_crosses_itself, ray_side, view_cells,
+    MAX_VIEW_CELLS, MAX_VIEW_SUB_RAYS, cell_size_deg, cells_of_run, outline_crosses_itself, outlines_of, ray_side,
+    view_cells,
 )
 
 SEA = {"name": "Sea", "outline": [[190, -6], [260, -6], [260, 0], [190, 0]], "starts_at_m": 400.0}
@@ -131,3 +133,41 @@ def test_an_outline_that_crosses_itself_is_found_across_the_north_seam():
     assert not outline_crosses_itself(SEA["outline"])
     assert not outline_crosses_itself([[350, 0], [10, 0], [10, 6], [350, 6]])      # a rectangle over north
     assert outline_crosses_itself([[350, 0], [10, 5], [10, 0], [350, 5]])
+
+
+RECT = [[10, 0], [30, 0], [30, 10], [10, 10]]
+LEFT, RIGHT = [[10, 0], [20, 0], [20, 10], [10, 10]], [[20, 0], [30, 0], [30, 10], [20, 10]]
+
+
+@pytest.mark.parametrize("cell_deg", [1.0, 0.5, 8.0])      # at 8 a cell centre lies on the shared edge (bearing 20)
+def test_two_outlines_sharing_an_edge_give_the_cells_of_their_union(cell_deg):
+    one = view_cells([{"name": "a", "outline": RECT}], 0.0, cell_deg)
+    two = view_cells([{"name": "a", "outlines": [LEFT, RIGHT]}], 0.0, cell_deg)
+    assert np.array_equal(one.cells, two.cells) and np.allclose(one.weights, two.weights)
+
+
+def test_separate_outlines_of_one_region_are_one_region():
+    cells = view_cells([{"name": "a", "outlines": [LEFT, [[100, 0], [110, 0], [110, 10], [100, 10]]]}], 0.0, 1.0)
+    assert set(cells.region_of_cell) == {0} and len(cells.weights) == 400      # 10 columns by 20 rows, twice
+
+
+def test_a_region_holds_no_cell_only_when_all_its_outlines_hold_none():
+    tiny = [[50.1, 0.1], [50.2, 0.1], [50.2, 0.2]]
+    view_cells([{"name": "a", "outlines": [LEFT, tiny]}], 0.0, 1.0)          # no error
+    with pytest.raises(ValueError, match="holds no cell"):
+        view_cells([{"name": "a", "outlines": [tiny]}], 0.0, 1.0)
+
+
+def test_view_region_takes_outline_or_outlines_not_both_and_not_neither():
+    ViewRegion(name="a", outline=RECT)
+    ViewRegion(name="a", outlines=[LEFT, RIGHT])
+    for bad in ({"outline": RECT, "outlines": [LEFT]}, {}, {"outlines": []}, {"outlines": [[[0, 0], [1, 1]]]}):
+        with pytest.raises(ValidationError):
+            ViewRegion(name="a", **bad)
+
+
+def test_outlines_of_gives_a_list_of_outlines_for_a_mapping_and_an_object():
+    assert outlines_of({"name": "a", "outline": RECT}) == [RECT]
+    assert outlines_of({"name": "a", "outlines": [LEFT, RIGHT]}) == [LEFT, RIGHT]
+    assert [[list(c) for c in o] for o in outlines_of(ViewRegion(name="a", outline=RECT))] == [RECT]
+    assert [[list(c) for c in o] for o in outlines_of(ViewRegion(name="a", outlines=[LEFT, RIGHT]))] == [LEFT, RIGHT]

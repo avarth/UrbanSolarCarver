@@ -34,7 +34,7 @@ from ..sun import sample_period
 from ..voxelization import voxelize
 from ..surface_sampling import SkippedSurfaces, sample_surface
 from ..mode_registry import MODES, MODES_NEEDING_PERIOD
-from ..view_regions import cells_of_run
+from ..view_regions import cells_of_run, outlines_of
 from ..view_measure import ViewMeasure
 
 log = logging.getLogger(__name__)
@@ -119,7 +119,7 @@ def _warn_regions_below_the_horizon_without_ground(regions) -> None:
     to tell its land from what lies beyond it.
     """
     for region in regions:
-        if region.starts_at_m is None and any(altitude < 0.0 for _bearing, altitude in region.outline):
+        if region.starts_at_m is None and any(altitude < 0.0 for outline in outlines_of(region) for _bearing, altitude in outline):
             report_issue(
                 "view_below_horizon_without_ground",
                 f"preprocessing: view region '{region.name}' goes below the horizon, but the run has no terrain and "

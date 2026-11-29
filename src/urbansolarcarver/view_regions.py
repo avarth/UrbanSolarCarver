@@ -8,7 +8,9 @@ Pure NumPy.
 The cells lie on one global lattice, so regions share cells and a cell
 belongs to the first region that contains it. Columns are ``cell_deg`` wide
 in bearing from 0, rows are ``cell_deg / 2`` high in altitude from -90. A
-cell is kept when its centre lies inside an outline. Each cell is returned in
+cell is kept when its centre lies inside an outline; a region holds one
+outline or several, and a cell belongs to it when its centre lies inside any
+of them. Each cell is returned in
 the same form as a sky patch cell (see ``sky_patches.tregenza_patch_cells``):
 ``(sin_alt_low, sin_alt_high, az_low, az_high)`` with azimuth in radians
 clockwise from +Y, and a direction is ``(cos alt sin az, cos alt cos az,
@@ -20,7 +22,8 @@ Core Functions
 2. cell_size_deg(voxel_size, far_distance_m, rays_per_patch) → float
 3. ray_side(rays_per_patch) → int
 4. outline_crosses_itself(outline) → bool
-5. cells_of_run(settings, sample_points, grid_origin, grid_extent, frame_z, default_level) → RunCells
+5. outlines_of(region) → list
+6. cells_of_run(settings, sample_points, grid_origin, grid_extent, frame_z, default_level) → RunCells
 """
 
 from __future__ import annotations
@@ -79,6 +82,12 @@ def _field(region: Any, key: str, default: Any = None) -> Any:
     if isinstance(region, Mapping):
         return region.get(key, default)
     return getattr(region, key, default)
+
+
+def outlines_of(region: Any) -> list:
+    """The outlines of *region* (a mapping or an object) as a list: its ``outlines``, or its ``outline`` alone."""
+    outlines = _field(region, "outlines")
+    return list(outlines) if outlines is not None else [_field(region, "outline")]
 
 
 def _unwrapped_outline(outline: Sequence[Sequence[float]]) -> np.ndarray:
@@ -143,12 +152,14 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
     """Cut *regions* into direction cells.
 
     Each region has ``name``, ``outline`` (pairs of bearing and altitude in
-    degrees) and optionally ``starts_at_m`` and ``level_m``. A bearing is
+    degrees) or ``outlines`` (a list of such outlines; a cell belongs to the
+    region when its centre lies inside any of them), and optionally
+    ``starts_at_m`` and ``level_m``. A bearing is
     turned by *north_deg* into the model frame. Each corner of an outline is
     taken within 180 degrees of the one before, so a region wider than 180
     degrees needs corners in between. The closing edge is not unwrapped: the
     last corner connects back to the first as their unwrapped bearings stand.
-    Raises ``ValueError`` when a region's outline holds no cell, and, as a
+    Raises ``ValueError`` when none of a region's outlines holds a cell, and, as a
     guard for a *cell_deg* given directly, when the cells outnumber
     ``MAX_VIEW_CELLS`` (:func:`cells_of_run` sizes the cells of a run so it
     stays within the limit).
@@ -172,8 +183,9 @@ def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells
     claimed = np.zeros((n_cols, n_rows), dtype=bool)
     col_ids, row_ids, region_ids = [], [], []
     for index, region in enumerate(regions):
-        polygon = _unwrapped_outline(_field(region, "outline"))
-        own = _region_mask(polygon, col_centres, row_centres)
+        own = np.zeros((n_cols, n_rows), dtype=bool)
+        for outline in outlines_of(region):
+            own |= _region_mask(_unwrapped_outline(outline), col_centres, row_centres)
         if not own.any():
             raise ValueError(
                 f"view region {_field(region, 'name')!r} holds no cell at a cell size of "
@@ -222,7 +234,7 @@ def cells_of_run(settings: Any, sample_points: np.ndarray, grid_origin: Sequence
     ``_COARSEN_STEP`` while still above it; the 1 degree upper bound does not
     apply then. A region's level is turned from world z into the local frame
     by taking off *frame_z*; a region without a level takes *default_level*.
-    Raises ``ValueError`` when a region's outline holds no cell.
+    Raises ``ValueError`` when none of a region's outlines holds a cell.
     """
     corners = np.asarray(grid_origin, dtype=np.float64) + float(grid_extent) * np.array(
         [[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=np.float64)

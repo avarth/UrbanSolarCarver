@@ -131,7 +131,7 @@
       },
       "ViewRegion": {
         "additionalProperties": false,
-        "description": "A region of the view that the view mode keeps: an outline in compass bearing and altitude (degrees).",
+        "description": "A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees).",
         "properties": {
           "name": {
             "minLength": 1,
@@ -139,21 +139,57 @@
             "type": "string"
           },
           "outline": {
-            "items": {
-              "maxItems": 2,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "type": "number"
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
                 },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            "title": "Outline",
-            "type": "array"
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outline"
+          },
+          "outlines": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outlines"
           },
           "starts_at_m": {
             "anyOf": [
@@ -193,8 +229,7 @@
           }
         },
         "required": [
-          "name",
-          "outline"
+          "name"
         ],
         "title": "ViewRegion",
         "type": "object"
