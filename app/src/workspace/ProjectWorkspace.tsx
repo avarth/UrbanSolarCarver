@@ -468,7 +468,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     if (named !== undefined) setActiveViewFeatureId(named.id);
     setViewFeaturesOpen(true);
   };
-  // The main view draws the features of the project on a band round the maximum volume (its centre in plan is the eye): those the shown
+  // The main view draws the features of the project on a band standing on the compass ring (the eye above its centre): those the shown
   // Views criterion picks, the one active in the open window stronger, and the others fainter. Without a maximum volume, or without
   // painted squares, there is no band.
   const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []);
@@ -533,9 +533,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const bandWanted = form.mode === "view" || viewFeaturesOpen;
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
-    if (volume === null) return 0;
-    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(volume, heightM)));
-  }, [bandWanted, maxVolume, testSurfaces, contextGeometry]);
+    if (volume === null || sceneSphere === null) return 0;
+    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(sceneSphere, volume, heightM)));
+  }, [bandWanted, maxVolume, testSurfaces, contextGeometry, sceneSphere]);
   const viewBand = useMemo(() => {
     const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
     const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
@@ -544,7 +544,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
     if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
-    return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)), activeId: bandActiveId, criterionId,
+    return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
              ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
   }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
   const viewState = projectViewStateOf({

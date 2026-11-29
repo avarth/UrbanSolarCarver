@@ -5,6 +5,7 @@
 // change of theme draws nothing again. No service call. Also the eye: where it stands, its default height, and whether it is in a building.
 import * as THREE from "three";
 import type { Bounds3, Point3 } from "./local_origin";
+import type { Hemisphere } from "./sky_dome";
 import { directionVector } from "./view_band";
 
 /** The colour the surroundings are rendered in: the cube map's channel of "context or terrain". */
@@ -18,10 +19,13 @@ const ENCLOSED_STEP_M = 3;                 // about a storey
 // Up first: most places in the open have sky above, so the test usually ends after one ray
 const ENCLOSING_RAYS = [[0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
-/** The eye: the middle of the maximum volume in plan, *eyeHeightM* above its base, never below the base or above its top. */
-export function eyeOf(maxVolumeBounds: Bounds3, eyeHeightM: number): Point3 {
-  const [[x0, y0, bottom], [x1, y1, top]] = maxVolumeBounds;
-  return [(x0 + x1) / 2, (y0 + y1) / 2, bottom + Math.min(top - bottom, Math.max(0, eyeHeightM))];
+/**
+ * The eye: above the centre of the scene *hemisphere* in plan (the middle of the site, of the maximum volume and the test surfaces
+ * together, where the compass ring is centred), *eyeHeightM* above the base of the maximum volume, never below the base or above its top.
+ */
+export function eyeOf(hemisphere: Hemisphere, maxVolumeBounds: Bounds3, eyeHeightM: number): Point3 {
+  const [[, , bottom], [, , top]] = maxVolumeBounds;
+  return [hemisphere.centre[0], hemisphere.centre[1], bottom + Math.min(top - bottom, Math.max(0, eyeHeightM))];
 }
 
 /**

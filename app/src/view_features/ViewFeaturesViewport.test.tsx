@@ -204,13 +204,18 @@ test("when the eye stands inside a building the line under the view says so, in 
   expect(spotlit().map((object) => object.visible)).toEqual([true, true, true]);
 });
 
-test("the window's ground aid is the compass ring, drawn as the wall's foot line: round the eye in plan, on the ground, at the band's radius", () => {
-  // A hemisphere centred off the eye: the band's radius is the hemisphere's plus the eye's plan distance from its centre
-  rendered = renderForTest(viewport({ hemisphere: { centre: [0, 10, 5], radius: 50 } }));
+test("the window's ground aid is the compass ring of the hemisphere it is given, and the band stands on it: the same centre and radius", () => {
+  // A hemisphere centred off the maximum volume's middle (20, 10), as when the test surfaces stand to one side
+  const hemisphere: Hemisphere = { centre: [0, 10, 5], radius: 50 };
+  rendered = renderForTest(viewport({ hemisphere }));
   expect(scene().groundAid).toBe("compass_ring");
-  expect(scene().sceneHemisphere).toEqual({ centre: [20, 10, 5], radius: 70 });
-  rendered.rerender(viewport({ hemisphere: { centre: [0, 10, 5], radius: 50 }, eyeHeightM: 3 }));      // the eye's height leaves it where it is
-  expect(scene().sceneHemisphere).toEqual({ centre: [20, 10, 5], radius: 70 });
+  expect(scene().sceneHemisphere).toEqual(hemisphere);
+  expect(scene().framedBands.at(-1)).toEqual({ eye: [0, 10, 20], radius: 50, groundZ: 5 });
+  const squares = scene().layers.get("view_features")!.children.find((child) => child.name === "view_feature_1") as THREE.Mesh;
+  const positions = squares.geometry.getAttribute("position");
+  for (let index = 0; index < positions.count; index++) expect(Math.hypot(positions.getX(index) - 0, positions.getY(index) - 10)).toBeCloseTo(50, 4);
+  rendered.rerender(viewport({ hemisphere, eyeHeightM: 3 }));      // the eye's height leaves the ring where it is
+  expect(scene().sceneHemisphere).toEqual(hemisphere);
 });
 
 test("the window tells the band how wide a square is on screen where the pointer points, by a uniform only", () => {

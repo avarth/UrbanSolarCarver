@@ -80,8 +80,9 @@ test("a unit vector toward a bearing and an altitude", () => {
   expectPoint(directionVector(0, 0, 90), [1, 0, 0], 9);
 });
 
-test("the band of a scene is round the eye, the ground at the hemisphere's base, its radius the hemisphere's plus the eye's distance from its centre in plan", () => {
-  const sphere = { centre: [10, 20, 3] as Point3, radius: 50 };
-  expect(viewBandOf(sphere, [10, 20, 15])).toEqual({ eye: [10, 20, 15], radius: 50, groundZ: 3 });
-  expect(viewBandOf(sphere, [22, 36, 40])).toEqual({ eye: [22, 36, 40], radius: 70, groundZ: 3 });
+test("the band of a scene stands on the hemisphere's rim: the eye above its centre, its radius the hemisphere's, the ground at its base", () => {
+  const sphere = { centre: [10, 20, 0] as Point3, radius: 100 };
+  const band = viewBandOf(sphere, 12);
+  expect(band).toEqual({ eye: [10, 20, 12], radius: 100, groundZ: 0 });
+  expectPoint(landingOf(band, 0, 0, 0), [10, 120, 12], 9);
 });

@@ -5,11 +5,12 @@ import { defaultEyeHeightM, eyeIsEnclosed, eyeOf, lookupDirection, skylineScene,
 
 const expectPoint = (actual: Point3, expected: Point3) => actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index], 9));
 
-test("the eye stands in the middle of the maximum volume in plan, at the height given above its base", () => {
+test("the eye stands above the scene hemisphere's centre, the middle of the site, at the height given above the maximum volume's base", () => {
   const bounds: [Point3, Point3] = [[0, 0, 5], [40, 20, 35]];
-  expect(eyeOf(bounds, 3)).toEqual([20, 10, 8]);
-  expect(eyeOf(bounds, 0)).toEqual([20, 10, 5]);
-  expect(eyeOf(bounds, 50)).toEqual([20, 10, 35]);           // a height kept from a taller maximum volume stays inside this one
+  const sphere = { centre: [30, 4, 5] as Point3, radius: 60 };           // the test surfaces to one side: not the volume's middle
+  expect(eyeOf(sphere, bounds, 3)).toEqual([30, 4, 8]);
+  expect(eyeOf(sphere, bounds, 0)).toEqual([30, 4, 5]);
+  expect(eyeOf(sphere, bounds, 50)).toEqual([30, 4, 35]);    // a height kept from a taller maximum volume stays inside this one
 });
 
 test("the default eye height is the middle height of the test surfaces, from 1.5 m to the top, raised 3 m at a time while the eye is in a building", () => {

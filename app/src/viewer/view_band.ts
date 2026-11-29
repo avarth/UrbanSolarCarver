@@ -1,4 +1,5 @@
-// The band the view features are drawn on: the wall of a cylinder round the eye, a screen of sight lines (design/preserve-views.md,
+// The band the view features are drawn on: the wall of a cylinder round the eye, standing on the rim of the scene hemisphere (the compass
+// ring, which the sun path and the sky dome stand on too), a screen of sight lines (design/preserve-views.md,
 // "After the user's try (2026-11-29): the band as a screen of sight lines" and what the author asked after his second look). A direction
 // (bearing clockwise from true north, the model's azimuth being the bearing plus North; altitude) is drawn where a sight line from the eye
 // in that direction meets the wall: at the eye's height plus the radius times tan(altitude). The horizon is at the eye's height; the wall
@@ -22,10 +23,13 @@ const GRID_TOP_DEG = GRID.bottomDeg + GRID.rows * GRID.squareDeg;
 // A direction a hair under the lowest altitude of the grid is on it (the round trip of a point of the wall at -30 degrees)
 const ALTITUDE_TOLERANCE_DEG = 1e-9;
 
-/** The band of a scene: round *eye*, the ground at the hemisphere's base, its radius the hemisphere's plus the plan distance from its centre to the eye. */
-export function viewBandOf(hemisphere: Hemisphere, eye: Point3): ViewBand {
+/**
+ * The band of a scene: its axis at the hemisphere's centre, the eye *eyeZ* high on it (skyline.ts, eyeOf), its radius the hemisphere's
+ * and the ground at its base, so the wall's foot is the compass ring.
+ */
+export function viewBandOf(hemisphere: Hemisphere, eyeZ: number): ViewBand {
   const [x, y, z] = hemisphere.centre;
-  return { eye, radius: hemisphere.radius + Math.hypot(eye[0] - x, eye[1] - y), groundZ: z };
+  return { eye: [x, y, eyeZ], radius: hemisphere.radius, groundZ: z };
 }
 
 /** The point of the wall where a sight line from the eye toward a bearing and an altitude (degrees) meets it. */

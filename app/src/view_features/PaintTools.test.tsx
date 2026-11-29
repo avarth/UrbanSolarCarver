@@ -37,10 +37,11 @@ class FakeFeatures {
 const sea: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15], [1, 15]] };
 const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 16]] };
 
-// The maximum volume 10 by 10 m and 20 m high on the local origin: the eye at (5, 5, 10); the band around it on the hemisphere's base
+// The maximum volume 10 by 10 m and 20 m high on the local origin, the scene hemisphere centred on its middle: the eye at (5, 5, 10), the
+// band round it on the hemisphere's rim
 const MAX_VOLUME = new THREE.BoxGeometry(10, 10, 20).translate(5, 5, 10);
-const HEMISPHERE = { centre: [0, 0, 0] as [number, number, number], radius: 50 };
-const BAND = viewBandOf(HEMISPHERE, [5, 5, 10]);
+const HEMISPHERE = { centre: [5, 5, 0] as [number, number, number], radius: 50 };
+const BAND = viewBandOf(HEMISPHERE, 10);
 
 let rendered: RenderedOverlay | null = null;
 let service = new FakeFeatures([]);

@@ -2,6 +2,7 @@
 // and saved whole when they change, the criteria that keep a feature in view named in its panel.
 import { act } from "react";
 import type * as THREE from "three";
+import { Box3 } from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import type { PipelineStage, StageState } from "../stages";
@@ -372,6 +373,26 @@ test("while the middle of the site is inside a building of the context, the defa
   expect(eyeField().value).toBe("12");
   expect(eyeOfWindow()[2]).toBeCloseTo(12, 6);
   expect(horizonZOfBand()).toBeCloseTo(12, 4);
+});
+
+test("with the test surfaces to one side of the maximum volume, the main view's band stands on the compass ring: the scene hemisphere's centre and radius", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA];
+  service.inputFileContents["/inputs/max_volume/volume.obj"] = "v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 20\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n";
+  service.inputFileContents["/inputs/test_surfaces/surfaces.obj"] = "v 20 0 4\nv 30 0 4\nv 20 0 8\nf 1 2 3\n";      // 10 to 20 m east of the volume
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
+  const ring = FakeViewerScene.latest!.sceneHemisphere!;
+  const volumeMiddle = FakeViewerScene.latest!.layers.get("max_volume")!;
+  volumeMiddle.updateMatrixWorld(true);
+  const positions = (bandMeshes()[0] as THREE.Mesh).geometry.getAttribute("position");
+  for (let index = 0; index < positions.count; index++) {
+    expect(Math.hypot(positions.getX(index) - ring.centre[0], positions.getY(index) - ring.centre[1])).toBeCloseTo(ring.radius, 4);
+  }
+  // the ring's centre is the middle of the site, 15 m east of the volume's corner, not the volume's middle 5 m east of it
+  const box = new Box3().setFromObject(volumeMiddle);
+  expect(ring.centre[0] - box.min.x).toBeCloseTo(15, 4);
+  expect(ring.radius).toBeCloseTo(22.5, 4);
 });
 
 test("a saved eye height wins over the default, in the window and in the main view", async () => {
