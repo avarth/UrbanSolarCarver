@@ -1,0 +1,50 @@
+// "By numbers": a rectangle of bearings and altitudes typed in degrees, rounded outward to the grid, that Fill gives to the active
+// feature (taking the squares from the features that have them) or Clear takes from whichever feature has them.
+import { useState } from "react";
+import { messages } from "../messages";
+import { squaresOfRectangle, type Square } from "../viewer/view_squares";
+import "./view_features.css";
+
+interface ByNumbersProps {
+  /** The active feature's name; null while there is none (Fill then waits). */
+  featureName: string | null;
+  onFill: (squares: Square[]) => void;
+  onClear: (squares: Square[]) => void;
+}
+
+const FIELDS = [
+  { key: "from", label: messages.byNumbersFrom },
+  { key: "to", label: messages.byNumbersTo },
+  { key: "bottom", label: messages.byNumbersBottom },
+  { key: "top", label: messages.byNumbersTop },
+] as const;
+
+type Key = (typeof FIELDS)[number]["key"];
+
+export function ByNumbers({ featureName, onFill, onClear }: ByNumbersProps) {
+  const [texts, setTexts] = useState<Record<Key, string>>({ from: "0", to: "10", bottom: "0", top: "10" });
+  const numbers = FIELDS.map(({ key }) => (texts[key].trim() === "" ? NaN : Number(texts[key].replace(",", "."))));
+  const valid = numbers.every(Number.isFinite);
+  const squares = () => squaresOfRectangle(numbers[0], numbers[1], numbers[2], numbers[3]);
+  return (
+    <section className="by-numbers" aria-label={messages.viewFeaturesByNumbers}>
+      <h3 className="by-numbers-title" title={messages.viewFeaturesByNumbersHelp}>{messages.viewFeaturesByNumbers}</h3>
+      <div className="by-numbers-fields">
+        {FIELDS.map(({ key, label }) => (
+          <label key={key} className="by-numbers-field">
+            <span>{label}</span>
+            <input className="setting-number" value={texts[key]} title={messages.viewFeaturesByNumbersHelp}
+                   aria-label={featureName === null ? label : messages.byNumbersField(label, featureName)}
+                   onChange={(event) => setTexts({ ...texts, [key]: event.target.value })} />
+          </label>
+        ))}
+      </div>
+      <div className="by-numbers-buttons">
+        <button type="button" className="secondary-button" disabled={!valid || featureName === null} title={messages.byNumbersFillTitle}
+                onClick={() => onFill(squares())}>{messages.byNumbersFill}</button>
+        <button type="button" className="secondary-button" disabled={!valid} title={messages.byNumbersClearTitle}
+                onClick={() => onClear(squares())}>{messages.byNumbersClear}</button>
+      </div>
+    </section>
+  );
+}

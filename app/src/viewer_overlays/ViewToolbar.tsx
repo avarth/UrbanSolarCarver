@@ -34,6 +34,8 @@ interface ViewToolbarProps {
   onGroundAidChange: (aid: GroundAid) => void;
   /** The sun tool's toggle, in every workspace: open shows the sun path and the tool's panel; null: no button. */
   sunTool?: { open: boolean; onToggle: () => void } | null;
+  /** The button of the view features' window, in every workspace: open marks it pressed; null: no button. */
+  viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
 }
 
 const ICON_PROPS = { width: 20, height: 20, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.6,
@@ -77,7 +79,18 @@ function SunIcon() {
   );
 }
 
-export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundAidChange, sunTool = null }: ViewToolbarProps) {
+/** The band of squares the view features are painted on: two rows of squares, one of them filled. */
+function ViewFeaturesIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <rect x="2.5" y="5.5" width="15" height="9" />
+      <path d="M7.5 5.5v9M12.5 5.5v9M2.5 10h15" />
+      <rect x="7.5" y="10" width="5" height="4.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundAidChange, sunTool = null, viewFeaturesTool = null }: ViewToolbarProps) {
   const followingGroundAid = nextGroundAid(groundAid);
   const FollowingGroundAidIcon = GROUND_AID_ICONS[followingGroundAid];
   const switchGroundAid = () => {
@@ -96,6 +109,12 @@ export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundA
         <button type="button" className="viewer-sun-button" aria-label={messages.sunToolTitle} title={messages.sunToolHint} aria-pressed={sunTool.open}
                 onClick={sunTool.onToggle}>
           <SunIcon />
+        </button>
+      )}
+      {viewFeaturesTool !== null && (
+        <button type="button" className="viewer-view-features-button" aria-label={messages.viewFeaturesTitle} title={messages.viewFeaturesButtonHint}
+                aria-pressed={viewFeaturesTool.open} onClick={viewFeaturesTool.onToggle}>
+          <ViewFeaturesIcon />
         </button>
       )}
     </div>

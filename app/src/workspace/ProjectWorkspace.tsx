@@ -73,6 +73,8 @@ import { Subheading } from "../settings_form/Subheading";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor, SitePicker, type SiteTool } from "../sites/SiteEditor";
+import { useViewFeatures } from "../view_features/use_view_features";
+import { ViewFeaturesWindow } from "../view_features/ViewFeaturesWindow";
 import { ContextBlocksList } from "../sites/ContextBlocksList";
 import { drawingLevel } from "../sites/site_drawing";
 import {
@@ -940,6 +942,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
   const sunStudy = useSunStudy({ active: true, hasWeatherFile });
+  // The project's view features, read once here: the window shows them now, and a later change gives the criteria's panel and the 3D view
+  // the same list. Whether the window is open and which feature is active are kept here for the same reason.
+  const viewFeatures = useViewFeatures(token, project.name);
+  const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);
+  const [activeViewFeatureId, setActiveViewFeatureId] = useState<number | null>(null);
+  const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
@@ -1045,6 +1053,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {settingsButtonElement}
       {settingsDialog}
       {setupDialog}
+      {viewFeaturesOpen && (
+        <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
+                            criteria={criteria.criteria} onClose={() => setViewFeaturesOpen(false)} />
+      )}
       {importing !== null && (
         <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}
                            onCancel={() => setImporting(null)} />
@@ -1057,7 +1069,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </aside>
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
-                    sunStudy={sunStudy.view} sunTool={sunTool}
+                    sunStudy={sunStudy.view} sunTool={sunTool} viewFeaturesTool={viewFeaturesTool}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
                     maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}

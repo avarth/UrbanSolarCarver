@@ -1,0 +1,78 @@
+// The window "View features": one place, floating over the app, where the project's view features are made, whichever Views criterion
+// keeps them in view. Left: the list, and the panel of the active feature. Right: the viewport of the 3D band (a later change;
+// its place is kept empty) and the form that fills squares by numbers. The features are the hook's (ProjectWorkspace holds it once).
+import { useEffect, useRef } from "react";
+import { FloatingWindow } from "../common/FloatingWindow";
+import { messages } from "../messages";
+import { withoutSquares, withSquares } from "../viewer/view_squares";
+import { ByNumbers } from "./ByNumbers";
+import { FeatureList } from "./FeatureList";
+import { FeaturePanel } from "./FeaturePanel";
+import { newFeature } from "./new_feature";
+import type { ViewFeaturesHook } from "./use_view_features";
+import "./view_features.css";
+
+const STORAGE_KEY = "usc.viewFeaturesWindow";
+const INITIAL_SIZE = { width: 780, height: 540 };
+
+interface ViewFeaturesWindowProps {
+  features: ViewFeaturesHook;
+  /** The active feature's id; null for none. */
+  activeId: number | null;
+  onActivate: (id: number | null) => void;
+  /** The project's criteria, to name those that keep a feature in view. */
+  criteria: readonly { id: string; name: string; view_feature_ids?: number[] }[];
+  onClose: () => void;
+}
+
+export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, onClose }: ViewFeaturesWindowProps) {
+  const body = useRef<HTMLDivElement>(null);
+  // Where the focus goes once a delete has taken its row: the feature that follows, or the button that adds one.
+  const focusAfterDelete = useRef<number | "add" | null>(null);
+  useEffect(() => {
+    if (focusAfterDelete.current === null) return;
+    const target = focusAfterDelete.current === "add" ? "[data-add-feature]" : `[data-feature-id="${focusAfterDelete.current}"]`;
+    body.current?.querySelector<HTMLElement>(target)?.focus();
+    focusAfterDelete.current = null;
+  }, [features.features]);
+
+  const list = features.features;
+  const active = list.find((feature) => feature.id === activeId) ?? null;
+  const replace = (next: typeof list) => features.change({ features: next });
+
+  const add = () => {
+    const added = newFeature(list, features.nextId);
+    replace([...list, added]);
+    onActivate(added.id);
+  };
+  const remove = (id: number) => {
+    const at = list.findIndex((feature) => feature.id === id);
+    const following = list[at + 1] ?? list[at - 1] ?? null;
+    replace(list.filter((feature) => feature.id !== id));
+    onActivate(following?.id ?? null);
+    focusAfterDelete.current = following?.id ?? "add";
+  };
+
+  return (
+    <FloatingWindow title={messages.viewFeaturesTitle} onClose={onClose} storageKey={STORAGE_KEY} initial={INITIAL_SIZE}>
+      <div ref={body} className="view-features">
+        <div className="view-features-side">
+          <FeatureList features={list} activeId={active?.id ?? null} onSelect={onActivate} onAdd={add} />
+          {features.problem !== null && <p className="setting-error" role="alert">{features.problem}</p>}
+          {active !== null && (
+            <FeaturePanel key={active.id} feature={active} otherNames={list.filter((feature) => feature.id !== active.id).map((feature) => feature.name)}
+                          usedBy={criteria.filter((criterion) => (criterion.view_feature_ids ?? []).includes(active.id)).map((criterion) => criterion.name)}
+                          onChange={(changed) => replace(list.map((feature) => (feature.id === changed.id ? changed : feature)))}
+                          onDelete={() => remove(active.id)} />
+          )}
+        </div>
+        <div className="view-features-main">
+          <div className="view-features-viewport" aria-hidden="true" />
+          <ByNumbers featureName={active?.name ?? null}
+                     onFill={(squares) => active !== null && replace(withSquares(list, active.id, squares))}
+                     onClear={(squares) => replace(withoutSquares(list, squares))} />
+        </div>
+      </div>
+    </FloatingWindow>
+  );
+}

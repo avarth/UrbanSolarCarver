@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 import { vi } from "vitest";
 import type {
   ColdPeriodReply, ConfigErrorReply, ConfigReply, CriterionEntry, InputFileChange, InputFileInfo, InputFilesReply, InspectedFile, InspectReply, ModeInfo,
-  Heights, OutlinesReply, SiteJson, SitesReply,
+  Heights, OutlinesReply, SiteJson, SitesReply, ViewFeatureJson,
   ProjectDetail, RunSummary, StageStatusReply, StartRunReply, SunChart, SunPath, SunPositions,
 } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
@@ -160,6 +160,9 @@ export class FakeService {
   readonly savedContextBlocks: SiteJson[][] = [];
   /** While set, PUT context-blocks is refused (422) with this reason. */
   contextBlocksRefusal: string | null = null;
+  /** What GET view-features answers and PUT view-features stores, and the body of every PUT. */
+  viewFeatures: ViewFeatureJson[] = [];
+  readonly savedViewFeatures: { features: ViewFeatureJson[]; eye_height_m?: number | null }[] = [];
   /** What POST outlines answers (design/site-import.md): the outlines read, or a refusal with its status and reason. */
   outlinesReply: OutlinesReply | { status: number; detail: string } = { file: "plots.dxf", unit: "metres", outlines: [], left_out: [], distance_from_inputs: null };
   /** The name of the file of every POST outlines. */
@@ -291,6 +294,14 @@ export class FakeService {
         this.savedContextBlocks.push(this.contextBlocks);
       }
       return json({ blocks: this.contextBlocks, has_mesh: this.contextBlocks.length > 0 });
+    }
+    if (path === "/view-features") {
+      if (method === "PUT") {
+        const body = JSON.parse(String(init!.body)) as { features: ViewFeatureJson[]; eye_height_m?: number | null };
+        this.viewFeatures = body.features;
+        this.savedViewFeatures.push(body);
+      }
+      return json({ features: this.viewFeatures, eye_height_m: null, next_id: Math.max(1, ...this.viewFeatures.map((feature) => feature.id + 1)) });
     }
     if (path === "/context-blocks/mesh") return this.contextBlocks.length ? new Response(TRIANGLE_PLY) : json<ErrorDetailReply>({ detail: "No blocks." }, 404);
     if (path === "/max-volume") return new Response(TRIANGLE_PLY);

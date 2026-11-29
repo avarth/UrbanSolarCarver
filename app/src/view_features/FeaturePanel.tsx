@@ -1,0 +1,130 @@
+// The panel of the active view feature: its name, colour and ground rule (saved when a field is left), how many squares it has and
+// where, the criteria that keep it in view, and Delete. A feature that criteria pick is deleted only after a confirmation that names
+// them. Each field's accessible name holds the feature's name, so a screen reader says which feature a field belongs to.
+import { useId, useState, type FormEvent } from "react";
+import type { ViewFeatureJson } from "../api_client/client";
+import { DialogButtons, DialogFrame } from "../common/dialogs";
+import { useChangedDuringRender } from "../hooks/use_changed_during_render";
+import { listedWithAnd, messages } from "../messages";
+import { extentOf, type Square } from "../viewer/view_squares";
+import "./view_features.css";
+
+/** What a field of metres holds once left: the number, null for an empty field, or the reason it is refused. */
+function metresOf(text: string, mustBePositive: boolean): { value: number | null } | { problem: string } {
+  const trimmed = text.trim();
+  if (trimmed === "") return { value: null };
+  const value = Number(trimmed.replace(",", "."));
+  if (!Number.isFinite(value)) return { problem: messages.viewFeatureNotNumber };
+  if (mustBePositive && value <= 0) return { problem: messages.viewFeatureNeedsPositive };
+  return { value };
+}
+
+const textOf = (metres: number | null | undefined) => (metres == null ? "" : String(metres));
+
+/** A text field that keeps what is typed until it is left, then gives it to *commit*, which returns the reason it is refused or null. */
+function CommittedField({ label, name, value, help, commit, className }: {
+  label: string; name: string; value: string; help?: string; commit: (text: string) => string | null; className?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [problem, setProblem] = useState<string | null>(null);
+  const problemId = useId();
+  useChangedDuringRender(value, () => { setDraft(value); setProblem(null); });
+  const leave = () => {
+    if (draft === value) return setProblem(null);
+    setProblem(commit(draft));
+  };
+  return (
+    <div className="feature-field">
+      <label className="feature-field-label">
+        <span>{label}</span>
+        <input className={`setting-number ${className ?? ""}`} value={draft} aria-label={messages.viewFeatureFieldLabel(label, name)} title={help}
+               aria-invalid={problem !== null || undefined} aria-describedby={problem === null ? undefined : problemId}
+               onChange={(event) => { setDraft(event.target.value); setProblem(null); }} onBlur={leave}
+               onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+      </label>
+      {problem !== null && <p id={problemId} className="setting-error" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
+function DeleteFeatureDialog({ name, usedBy, onDelete, onClose }: { name: string; usedBy: readonly string[]; onDelete: () => void; onClose: () => void }) {
+  const explanationId = useId();
+  const remove = (event: FormEvent) => {
+    event.preventDefault();
+    onDelete();
+  };
+  return (
+    <DialogFrame title={messages.deleteViewFeatureTitle} busy={false} onClose={onClose} describedBy={explanationId}>
+      <form className="project-dialog-form" onSubmit={remove}>
+        <p id={explanationId}>{messages.deleteViewFeatureExplanation(name, listedWithAnd([...usedBy]))}</p>
+        <DialogButtons confirmLabel={messages.deleteViewFeature} confirmDisabled={false} busy={false} onCancel={onClose} cancelHasFocus />
+      </form>
+    </DialogFrame>
+  );
+}
+
+interface FeaturePanelProps {
+  feature: ViewFeatureJson;
+  /** The names of the other features. */
+  otherNames: readonly string[];
+  /** The names of the criteria that keep this feature in view. */
+  usedBy: readonly string[];
+  onChange: (feature: ViewFeatureJson) => void;
+  onDelete: () => void;
+}
+
+export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete }: FeaturePanelProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const squares = (feature.squares ?? []) as Square[];
+  const extent = extentOf(squares);
+  const commitName = (text: string) => {
+    const name = text.trim();
+    if (name === "") return messages.viewFeatureNameEmpty;
+    if (otherNames.some((other) => other.toLowerCase() === name.toLowerCase())) return messages.viewFeatureNameTaken;
+    if (name !== feature.name) onChange({ ...feature, name });
+    return null;
+  };
+  const commitMetres = (field: "starts_at_m" | "level_m") => (text: string) => {
+    const parsed = metresOf(text, field === "starts_at_m");
+    if ("problem" in parsed) return parsed.problem;
+    if (parsed.value !== (feature[field] ?? null)) onChange({ ...feature, [field]: parsed.value });
+    return null;
+  };
+  return (
+    <section className="feature-panel" aria-label={feature.name}>
+      <CommittedField label={messages.viewFeatureName} name={feature.name} value={feature.name} commit={commitName} className="feature-name-field" />
+      <div className="feature-field">
+        <label className="feature-field-label">
+          <span>{messages.viewFeatureColour}</span>
+          <ColourField name={feature.name} value={feature.colour} onCommit={(colour) => onChange({ ...feature, colour })} />
+        </label>
+      </div>
+      <CommittedField label={messages.viewFeatureStartsAt} name={feature.name} value={textOf(feature.starts_at_m)} help={messages.viewFeatureStartsAtHelp}
+                      commit={commitMetres("starts_at_m")} />
+      <CommittedField label={messages.viewFeatureLevel} name={feature.name} value={textOf(feature.level_m)} help={messages.viewFeatureLevelHelp}
+                      commit={commitMetres("level_m")} />
+      <p className="feature-extent">
+        {extent === null ? messages.viewFeatureNoSquares
+          : messages.viewFeatureExtent(squares.length, extent.bearing[0], extent.bearing[1], extent.altitude[0], extent.altitude[1])}
+      </p>
+      <p className="feature-used-by">
+        <span className="feature-used-by-label">{messages.viewFeatureUsedBy}</span>{" "}
+        {usedBy.length === 0 ? messages.viewFeatureUsedByNone : listedWithAnd([...usedBy])}
+      </p>
+      <button type="button" className="secondary-button feature-delete" onClick={() => (usedBy.length > 0 ? setConfirmingDelete(true) : onDelete())}>
+        {messages.deleteViewFeature}
+      </button>
+      {confirmingDelete && <DeleteFeatureDialog name={feature.name} usedBy={usedBy} onDelete={onDelete} onClose={() => setConfirmingDelete(false)} />}
+    </section>
+  );
+}
+
+/** The colour picker: what is picked shows at once and is saved when the picker is left. */
+function ColourField({ name, value, onCommit }: { name: string; value: string; onCommit: (colour: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useChangedDuringRender(value, () => setDraft(value));
+  return (
+    <input type="color" className="feature-colour-field" value={draft} aria-label={messages.viewFeatureFieldLabel(messages.viewFeatureColour, name)}
+           onChange={(event) => setDraft(event.target.value)} onBlur={() => { if (draft !== value) onCommit(draft); }} />
+  );
+}

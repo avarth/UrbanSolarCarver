@@ -15,6 +15,9 @@ export type InputFileInfo = Schemas["InputFileInfo"];
 export type SiteJson = Schemas["SiteJson"];
 export type ContextBlockJson = Schemas["ContextBlockJson"];
 export type ContextBlocksReply = Schemas["ContextBlocksReply"];
+export type ViewFeatureJson = Schemas["ViewFeatureJson"];
+export type ViewFeaturesReply = Schemas["ViewFeaturesReply"];
+export type ViewFeaturesBody = Schemas["ViewFeaturesBody"];
 export type SitesReply = Schemas["SitesReply"];
 export type OutlinesReply = Schemas["OutlinesReply"];
 export type MaxVolumeSource = SitesReply["source"];
@@ -317,6 +320,17 @@ export const getContextBlocks = (token: string, project: string) => requestJson<
 /** Store the whole list of drawn context blocks; 422 names every block that is refused (overlaps, names, outlines). */
 export const putContextBlocks = (token: string, project: string, blocks: ContextBlockJson[]) =>
   requestJson<ContextBlocksReply>(token, `${projectPath(project)}/context-blocks`, "PUT", { blocks });
+
+/** The project's view features (squares of bearing and altitude), the eye height of the window that paints them, and the id the next feature takes. */
+export const getViewFeatures = (token: string, project: string) => requestJson<ViewFeaturesReply>(token, `${projectPath(project)}/view-features`);
+
+/** Store the whole list of view features and the eye height; 422 gives every problem as sentences, and nothing changes. */
+export const saveViewFeatures = (token: string, project: string, body: ViewFeaturesBody) =>
+  requestJson<ViewFeaturesReply>(token, `${projectPath(project)}/view-features`, "PUT", body);
+
+/** The view features a Views criterion keeps in view, by id, in order. */
+export const setCriterionViewFeatures = (token: string, project: string, criterionId: string, ids: number[]) =>
+  requestJson<CriterionEntry>(token, `${projectPath(project)}/criteria/${encodeURIComponent(criterionId)}/view-features`, "PUT", { ids });
 
 /** The drawn blocks alone as one mesh, for the Context layer. */
 export function contextBlocksMeshUrl(project: string): string {

@@ -7,7 +7,7 @@
 // anything.
 const LAYERS = [
   ["workspace"],
-  ["steps", "criteria", "simulate", "inspect"],
+  ["steps", "criteria", "simulate", "inspect", "view_features"],
   ["common"],
   ["settings_form"],
   ["viewer_overlays"],

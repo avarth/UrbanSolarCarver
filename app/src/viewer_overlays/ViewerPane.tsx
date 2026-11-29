@@ -237,6 +237,8 @@ export interface ViewerPaneProps {
   sunStudy?: SunStudyView | null;
   /** The sun tool's button in the toolbar and, while open, its panel under it; null: no sun tool (no project open). */
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
+  /** The toolbar's button that opens and closes the window of the view features (ProjectWorkspace shows the window); null: no button. */
+  viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
@@ -274,7 +276,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              maxVolumeAppearance, shownByDefault,
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
-                             analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
+                             analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, viewFeaturesTool = null,
                              sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
@@ -558,7 +560,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       {progressBar}
       <Compass yawDegrees={camera.yawDegrees} northDegrees={northDegrees} theme={theme} onViewTop={() => scene?.viewTop()} />
       <ViewToolbar theme={theme} groundAid={groundAid} onFrameAll={() => scene?.frameAll()} onTopView={() => scene?.viewTop()}
-                   onGroundAidChange={setGroundAid} sunTool={sunTool === null ? null : { open: sunTool.open, onToggle: sunTool.onToggle }} />
+                   onGroundAidChange={setGroundAid} sunTool={sunTool === null ? null : { open: sunTool.open, onToggle: sunTool.onToggle }}
+                   viewFeaturesTool={viewFeaturesTool} />
       {sunTool !== null && sunTool.open && <div className="viewer-sun-tool">{sunTool.panel}</div>}
       {entries.length > 0 && (
         <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
