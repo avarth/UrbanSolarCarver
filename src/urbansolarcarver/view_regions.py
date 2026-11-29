@@ -24,6 +24,7 @@ Core Functions
 4. outline_crosses_itself(outline) → bool
 5. outlines_of(region) → list
 6. cells_of_run(settings, sample_points, grid_origin, grid_extent, frame_z, default_level) → RunCells
+7. outline_mask(outline, col_centres, row_centres) → bool array
 """
 
 from __future__ import annotations
@@ -146,6 +147,11 @@ def _region_mask(polygon: np.ndarray, col_centres: np.ndarray, row_centres: np.n
         found = _inside(polygon, shifted[cols], row_centres[rows])
         mask[np.ix_(cols, rows)] |= found
     return mask
+
+
+def outline_mask(outline: Sequence[Sequence[float]], col_centres: np.ndarray, row_centres: np.ndarray) -> np.ndarray:
+    """(columns, rows) mask of the lattice centres (bearings, altitudes in degrees) inside *outline*, read as the engine reads it."""
+    return _region_mask(_unwrapped_outline(outline), col_centres, row_centres)
 
 
 def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells:

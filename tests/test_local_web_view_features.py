@@ -42,6 +42,16 @@ def test_runs_are_joined():
     assert rectangles_of_squares([(10, 15), (11, 15), (10, 16), (11, 16)]) == [(20.0, 24.0, 0.0, 4.0)]
 
 
+def test_a_run_across_north_is_joined_with_an_equal_run_above():
+    squares = [(179, 15), (0, 15), (179, 16), (0, 16)]
+    assert rectangles_of_squares(squares) == [(358.0, 362.0, 0.0, 4.0)]
+    assert rectangles_of_squares([(c, r) for c in (178, 179, 0, 1) for r in (15, 16)]) == [(356.0, 364.0, 0.0, 4.0)]
+
+
+def test_two_full_rows_are_one_rectangle():
+    assert rectangles_of_squares([(c, r) for c in range(180) for r in (15, 16)]) == [(0.0, 360.0, 0.0, 4.0)]
+
+
 def test_rectangles_are_sorted_by_bottom_then_from():
     rectangles = rectangles_of_squares([(40, 20), (10, 20), (50, 3)])
     assert rectangles == [(100.0, 102.0, -24.0, -22.0), (20.0, 22.0, 10.0, 12.0), (80.0, 82.0, 10.0, 12.0)]
@@ -130,6 +140,14 @@ def test_regions_of_picks_leaves_out_empty_features_and_unknown_ids():
 
 def test_squares_inside_reads_a_rectangle_across_north():
     assert sorted(squares_inside(outline_of_rectangle(356, 364, 0, 2))) == [(0, 15), (1, 15), (178, 15), (179, 15)]
+
+
+def test_squares_inside_the_whole_horizon_is_every_column_of_the_row():
+    assert sorted(squares_inside(outline_of_rectangle(0, 360, 0, 2))) == [(c, 15) for c in range(180)]
+
+
+def test_squares_inside_an_outline_wider_than_180_degrees():
+    assert sorted(squares_inside(outline_of_rectangle(10, 250, 0, 2))) == [(c, 15) for c in range(5, 125)]
 
 
 def test_squares_inside_a_rectangle_above_the_grid_is_empty():

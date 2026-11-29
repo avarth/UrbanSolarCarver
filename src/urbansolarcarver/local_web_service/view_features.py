@@ -12,6 +12,7 @@ from typing import Any, Sequence
 
 import numpy as np
 
+from ..view_regions import outline_mask
 from .api_models import ViewFeatureJson
 from .criteria import COLOUR_PATTERN
 
@@ -143,29 +144,9 @@ def regions_of_picks(features: list[ViewFeatureJson], ids: list[int]) -> tuple[l
     return regions, used
 
 
-def _inside_even_odd(polygon: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Even-odd test of the grid of points (x[:, None], y[None, :]), half-open as the engine's is."""
-    inside = np.zeros((len(x), len(y)), dtype=bool)
-    for i in range(len(polygon)):
-        x0, y0 = polygon[i - 1]
-        x1, y1 = polygon[i]
-        if y0 == y1:
-            continue
-        crosses = (y0 > y) != (y1 > y)
-        x_at = x0 + (y - y0) * (x1 - x0) / (y1 - y0)
-        inside ^= crosses[None, :] & (x[:, None] < x_at[None, :])
-    return inside
-
-
 def squares_inside(outline: Sequence[Sequence[float]]) -> list[tuple[int, int]]:
     """The grid squares whose centre lies inside *outline*, each corner taken within 180 degrees of the one before."""
-    polygon = np.array(outline, dtype=np.float64).reshape(-1, 2)
-    for i in range(1, len(polygon)):
-        polygon[i, 0] -= 360.0 * round((polygon[i, 0] - polygon[i - 1, 0]) / 360.0)
     column_centres = (np.arange(COLUMNS) + 0.5) * SQUARE_DEG
     row_centres = BOTTOM_DEG + (np.arange(ROWS) + 0.5) * SQUARE_DEG
-    low, high = polygon.min(axis=0), polygon.max(axis=0)
-    mask = np.zeros((COLUMNS, ROWS), dtype=bool)
-    for turn in range(math.floor((low[0] - 360.0) / 360.0), math.ceil(high[0] / 360.0) + 1):
-        mask |= _inside_even_odd(polygon, column_centres + 360.0 * turn, row_centres)
+    mask = outline_mask(outline, column_centres, row_centres)
     return [(int(column), int(row)) for column, row in zip(*np.nonzero(mask))]

@@ -7,11 +7,18 @@ from pydantic import ValidationError
 from urbansolarcarver.pydantic_schemas import ViewRegion
 from urbansolarcarver.view_regions import (
     MAX_VIEW_CELLS, MAX_VIEW_SUB_RAYS, cell_size_deg, cells_of_run, outline_crosses_itself, outlines_of, ray_side,
-    view_cells,
+    outline_mask, view_cells,
 )
 
 SEA = {"name": "Sea", "outline": [[190, -6], [260, -6], [260, 0], [190, 0]], "starts_at_m": 400.0}
 RIDGE = {"name": "Ridge", "outline": [[80, 0], [130, 0], [130, 6], [80, 6]]}
+
+
+def test_outline_mask_marks_the_centres_inside_an_outline_across_north():
+    outline = [[356.0, 0.0], [360.0, 0.0], [364.0, 0.0], [364.0, 2.0], [360.0, 2.0], [356.0, 2.0]]
+    mask = outline_mask(outline, np.array([1.0, 357.0, 359.0, 100.0]), np.array([-1.0, 1.0, 3.0]))
+    assert mask.shape == (4, 3)
+    assert {tuple(i) for i in np.argwhere(mask)} == {(0, 1), (1, 1), (2, 1)}
 
 
 def test_a_rectangle_gives_one_cell_per_step_of_bearing_and_half_step_of_altitude():
