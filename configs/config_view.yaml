@@ -29,6 +29,8 @@ view_regions:
   - name: Sea
     # Corners as [bearing, altitude] in degrees: bearing clockwise from north (0-360),
     # altitude from -90 (down) to 90 (up). At least three corners, edges that do not cross.
+    # The app writes a feature it painted as a region with "outlines" (a list of outlines, one
+    # rectangle for each run of squares); a config you write by hand may give one "outline".
     outline: [[190, -6], [260, -6], [260, 0], [190, 0]]
     # Things nearer than this (metres, above 0) do not count as this view. Leave out to count all.
     starts_at_m: 400.0

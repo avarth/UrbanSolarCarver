@@ -18,8 +18,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **View mode (`view`)**: keeps the view from the test surfaces toward regions you mark, outlines of bearing and altitude
-  such as the sea or a ridge. It has two threshold rules. The default, `view_from_height` (`view_from_height_m`, metres above
+- **View mode (`view`)**: keeps the view from the test surfaces toward regions you mark, such as the sea or a ridge. A region
+  is an outline of bearing and altitude (`outline`, or `outlines` for several) in a config file; in the app it is a view
+  feature. It has two threshold rules. The default, `view_from_height` (`view_from_height_m`, metres above
   the lowest test point, default 0), keeps every sight line of every test point at or above the height; the points below are
   not counted. It applies no score smoothing. The alternative, `view_kept` (default
   0.75), carves the least that keeps that share of the view an empty site leaves: one trace gives the view kept at every
@@ -29,8 +30,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
   gives the view kept in all, per region and by height, the test points with no view left and, under the height rule, the
   counted points. On the Allatini example the height rule from 12 m keeps 54.4 % of the volume and 89.5 % of the view, and
   the share rule asking 75 % keeps 68.2 % and reaches 75.1 %; the carving step takes 2 to 3 s. The view kept on voxels differed by 0.0003 from the same measure on meshes on the test scene. In the app it is a
-  seventh mode tile: the regions are typed in a list (from, to, bottom, top, starts at, and a folded level), the carving
-  step offers Whole view and Share of the view. Under Whole view every test point counts unless a height is set under More
+  seventh mode tile. View features belong to the project and are painted in the window View features (from Draw features in
+  the criterion or the toolbar button): squares 2 degrees on a side on a band around the model, from 30 degrees below to 46
+  above the horizon, with the tools Look around, Paint, Erase, Box, Point and By numbers, undo and redo, a grey picture of
+  what the middle of the site sees, the eye height, and Look from a test surface. A feature has a name, a colour and, for a
+  view below the horizon, Starts at and Level. A criterion ticks the features it keeps in view under Features to keep in
+  view, and a change to a picked feature's squares or ground puts it out of date, a rename or a colour does not. A
+  criterion's view is weighted by solid angle over its picked features, so a small landmark belongs in a criterion of its
+  own. The main view shows the band of the picked features, and after a run a switch, Features or Still seen, shades each
+  square by how much of its direction the test points still see. The carving step offers Whole view and Share of the view. Under Whole view every test point counts unless a height is set under More
   carving settings (Count test points from); a height above 0 is said in the main view with the points it counts, and the
   3D view draws the test surfaces below it grey. The results show the view kept in all,
   per region and by height, the chart How the view and the volume change, and the share before carving. See
