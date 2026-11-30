@@ -67,6 +67,10 @@ test("the FAR meter: the form, its extra, the cut and what not even the maximum 
   expect(short.limit).toBe("coverage");
   const coverageOnly = developReport({ ...DEVELOPMENT, floor_area_target: null, binding: "coverage" }, OPTIONS);
   expect([coverageOnly.meter, coverageOnly.limit]).toEqual([null, "coverage"]);
+  // A height limit alone (no FAR, no coverage cap that trims) names itself
+  const heightOnly = developReport({ ...DEVELOPMENT, floor_area_target: null, footprint_cap: null, binding: "height_limit" },
+                                   { ...OPTIONS, heightLimit: 11 });
+  expect([heightOnly.meter, heightOnly.limit]).toEqual([null, "height limit"]);
 });
 
 test("with a FAR the extra, the floors received, the cut and what not even the maximum volume holds are the meter's, not rows", () => {

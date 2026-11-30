@@ -182,7 +182,8 @@ Two questions follow the trimmed form, both under the same coverage cap and heig
 footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
 limit that binds (`binding`): `envelope` when the full fill holds less than the target (`height_limit` when it would hold it
 without the height limit), `coverage` when the coverage cap keeps the floor area under the target, `far` when the target trims
-the form, null when nothing is set. `room_floor_area_m2` and `envelope_cut` are described above. Also:
+the form; without a FAR and without a coverage cap that trims, `height_limit` when the envelope holds floors above the height
+limit; null otherwise (nothing set, or a limit that cuts nothing). `room_floor_area_m2` and `envelope_cut` are described above. Also:
 
 - `within_rules`: what the envelope holds within the rules, the form and its room together (floor area, footprint, storeys,
   height). The full fill's capacity leaves coverage out; this does not.

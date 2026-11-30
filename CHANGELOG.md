@@ -9,6 +9,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Develop, height limit alone**: when the height limit is what stops the massing (no FAR, and no coverage cap that trims), the
+  massing now names it as the binding limit (`binding: "height_limit"` in `plates.json`) and Develop shows "Limited by height
+  limit"; before, no limit was named. With rules per site, a site whose own height limit stops it names it in its row.
 - **Massing trimmed to FAR or coverage**: with `plate_stacking: supported`, a module whose module below was dropped after
   trimming (left narrower than the grid module once a stack beside it was removed) is now dropped too, instead of floating over
   the empty floor. It showed on a terrain, where the modules beside it stand on the ground; a module on the ground stays.

@@ -10,6 +10,7 @@ report.
 """
 from __future__ import annotations
 
+import functools
 import json
 import time
 from dataclasses import dataclass
@@ -303,7 +304,8 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
     as drawn (*drawn_area* of a list of floors), which the narrow-part pass and the drawing of plates make differ. So after
     trimming, modules are removed one by one while the drawn floor area exceeds the target, and then put back one by one, on
     top of the stacks kept (the lowest first) or as new stacks within the footprint target, while it stays at or under it.
-    *relabel* gives the floors of a (F, B) mask of bays."""
+    *relabel* gives the floors of a (F, B) mask of bays; *uncapped* the envelope's full fill on every floor level, without the
+    height limit, which names the height limit as the binding limit when it keeps the envelope's upper floors out."""
     n_bays = len(bay_area)
     kept = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
     plot = footprint_area if settings.plot_area is None else settings.plot_area      # no plot area: the maximum volume's footprint
@@ -334,7 +336,13 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
         if target is not None:
             floors = _to_the_drawn_target(trimmed, removed, floors, target, np.inf if cap is None else cap, bay_area, bay_depth,
                                           settings.keep_side, relabel, drawn_area)
-    built = [f for f in floors if f.kept_bays.any()]
+    if binding is None and settings.height_limit is not None:
+        # No FAR, and no coverage cap that trims: the height limit is the limit when the envelope holds floors above it,
+        # that is when the full fill on every floor level holds more than the fill under the limit.
+        uncapped_capacity = sum(float(bay_area[f.kept_bays].sum()) for f in uncapped())
+        if uncapped_capacity > capacity + 1e-6:
+            binding = "height_limit"
+    built =[f for f in floors if f.kept_bays.any()]
     reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
     development = {
         "plot_area": plot, "max_volume_footprint_m2": footprint_area,
@@ -638,11 +646,19 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         return [site.name for index, site in enumerate(drawn_sites)
                 if envelope_bays[pooled_site_of_bay == index].any() and not kept[pooled_site_of_bay == index].any()]
 
+    @functools.cache
+    def uncapped_fill(site_index=None):
+        """The envelope's full fill on every floor level, without the height limit: on all sites (*site_index* None) or on
+        drawn site *site_index* (rules per site). Kept once built, as each step of height or spread compared asks for it."""
+        if site_index is None:
+            return floors_on(all_levels)
+        return relabel_all(envelope_all & (site_of_bay == site_index)[None, :])
+
     def planned(plan_settings, with_room=True):
         """The massing of *plan_settings*: its floors, its development figures, the extra and cut masks ((F, B)) and, with rules
         per site, what the transfer needs of each site (its form, extra and envelope masks, its coverage cap, whether it receives)."""
         if not sites:
-            plan_floors, development, room, cut = developed(full_fill, plan_settings, lambda: floors_on(all_levels),
+            plan_floors, development, room, cut = developed(full_fill, plan_settings, uncapped_fill,
                                                             mask_of(site_base), site_base, float(footprint.area), with_room)
             development["sites"] = None
             development["empty_sites"] = empty_sites_of(plan_floors)
@@ -661,7 +677,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             group_full = relabel_all(envelope_all & plot)
             group_settings = plan_settings.model_copy(update={**values, "plot_area": site_areas[index]})
             group_floors, site_development, site_room, site_cut = developed(
-                group_full, group_settings, lambda in_site=in_site: relabel_all(envelope_all & in_site[None, :]),
+                group_full, group_settings, functools.partial(uncapped_fill, index),
                 max_volume_all & plot, site_base, site_areas[index], with_room)
             site_reached = mask_of(group_floors)
             reached |= site_reached
