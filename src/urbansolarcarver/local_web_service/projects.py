@@ -1096,7 +1096,7 @@ class ProjectStore:
         if uses_sites(project_json) and project_json.sites:
             return {**settings, "plot_area": sites_plot_area(project_json), "development_sites": development_sites(project_json)}
         plot_area = settings.get("plot_area")
-        if project_json.sites and plot_area is not None and math.isclose(plot_area, sites_plot_area(project_json), abs_tol=1e-6, rel_tol=1e-9):
+        if project_json.sites and isinstance(plot_area, (int, float)) and math.isclose(plot_area, sites_plot_area(project_json), abs_tol=1e-6, rel_tol=1e-9):
             # The source went back to mesh files, and the stored plot area is the one the sites wrote, not a number the person
             # typed: drop it, so the setting follows its default (the footprint). A typed value that equals the sites' area to this
             # tolerance (the area is a float, written to YAML and read back) cannot be told apart and is taken as not typed.
