@@ -121,7 +121,8 @@ runs for every criterion from the first one that traced on, so a criterion decid
 before it. `threshold_from` names a criterion, earlier in the chain than the first traced one, whose thresholding is run
 again as well. With `start_from="thresholding"`, every criterion is thresholded again, or, with `threshold_from`, only that
 criterion and the ones after it; the ones before it keep their thresholding folders (`StageChainError` when one is
-missing). A `trace` that names no criterion of the chain (an empty one too, with `start_from="preprocessing"`) and
+missing). The manifest of every existing folder the run reads is checked before any stage runs, so a missing or outdated one raises
+`StageChainError` without thresholding the criteria before it again. A `trace` that names no criterion of the chain (an empty one too, with `start_from="preprocessing"`) and
 a `threshold_from` that is not in the chain (with either start) raise `ValueError` before anything is touched. The default of both is the
 behaviour without them: every criterion traces and thresholds.
 

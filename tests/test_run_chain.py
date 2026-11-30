@@ -293,3 +293,75 @@ def test_tracing_a_criterion_without_the_preprocessing_of_a_later_one_names_the_
     shutil.rmtree(out / "criteria/2/preprocessing")
     with pytest.raises(StageChainError, match=r"criteria.2.preprocessing"):
         run_chain(chain, out, produce=("thresholding",), trace={"1"})
+
+
+def _error_the_folder_gives(folder, stage):
+    """The message load_upstream, the reader the stages use, raises for *folder*."""
+    from urbansolarcarver.api_core._stage_io import load_upstream
+    with pytest.raises(StageChainError) as error:
+        load_upstream(folder, stage)
+    return str(error.value)
+
+
+def test_rethresholding_with_a_later_criterions_preprocessing_missing_fails_before_thresholding_the_first(
+        tmp_path, monkeypatch):
+    from urbansolarcarver.api_core import chain as chain_module
+    out = tmp_path / "run"
+    chain = _two_criteria(tmp_path)
+    run_chain(chain, out, produce=("thresholding",))
+    old_thr_1 = _run_id(out / "criteria/1/thresholding")
+    shutil.rmtree(out / "criteria/2/preprocessing")
+    expected = _error_the_folder_gives(out / "criteria/2/preprocessing", "preprocessing")
+    thresholded = []
+    real_thresholding = chain_module.thresholding
+    monkeypatch.setattr(chain_module, "thresholding",
+                        lambda *args, **kwargs: thresholded.append(args[2]) or real_thresholding(*args, **kwargs))
+    with pytest.raises(StageChainError) as error:
+        run_chain(chain, out, produce=("thresholding",), start_from="thresholding")
+    # The same error the run gave when it reached criterion 2, raised before criterion 1 was thresholded again.
+    assert str(error.value) == expected
+    assert thresholded == []
+    assert _run_id(out / "criteria/1/thresholding") == old_thr_1
+    assert (out / "criteria/chain.json").is_file()
+
+
+def test_tracing_the_first_with_a_later_criterions_preprocessing_missing_fails_before_tracing(tmp_path):
+    out = tmp_path / "run"
+    chain = _two_criteria(tmp_path)
+    run_chain(chain, out, produce=("thresholding",))
+    old = {stage: _run_id(out / f"criteria/1/{stage}") for stage in ("preprocessing", "thresholding")}
+    shutil.rmtree(out / "criteria/2/preprocessing")
+    with pytest.raises(StageChainError, match=r"criteria.2.preprocessing"):
+        run_chain(chain, out, produce=("thresholding",), trace={"1"})
+    assert {stage: _run_id(out / f"criteria/1/{stage}") for stage in ("preprocessing", "thresholding")} == old
+
+
+def test_exporting_again_without_the_last_thresholding_leaves_the_export(tmp_path):
+    out = tmp_path / "run"
+    chain = _two_criteria(tmp_path)
+    run_chain(chain, out)
+    old_export = _run_id(out / "exporting")
+    shutil.rmtree(out / "criteria/2/thresholding")
+    expected = _error_the_folder_gives(out / "criteria/2/thresholding", "thresholding")
+    with pytest.raises(StageChainError) as error:
+        run_chain(chain, out, start_from="exporting")
+    assert str(error.value) == expected
+    assert _run_id(out / "exporting") == old_export
+
+
+def test_the_engine_request_of_the_app_gets_the_same_error_before_any_work(tmp_path):
+    # The app's service starts a chain run with a run request through handle_engine_request; the error reaches it as before.
+    from local_web_test_support import FakeSession
+    from urbansolarcarver.engine_requests import RunRequest, handle_engine_request
+    out = tmp_path / "run"
+    chain = _two_criteria(tmp_path)
+    run_chain(chain, out, produce=("thresholding",))
+    old_thr_1 = _run_id(out / "criteria/1/thresholding")
+    shutil.rmtree(out / "criteria/2/preprocessing")
+    expected = _error_the_folder_gives(out / "criteria/2/preprocessing", "preprocessing")
+    request = RunRequest(cmd="run", produce=["thresholding"], start_from="thresholding",
+                         config=str(tmp_path / "cfg" / "chain.yaml"), run_folder=str(out))
+    with pytest.raises(StageChainError) as error:
+        handle_engine_request(request, FakeSession(), RunContext())
+    assert str(error.value) == expected
+    assert _run_id(out / "criteria/1/thresholding") == old_thr_1

@@ -9,6 +9,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Chains run from a later stage**: a chain run from thresholding or exporting (`usc run -c chain.yaml --start-from
+  thresholding`), or with a `trace` that leaves criteria out, checks the manifest of every existing criterion folder it reads
+  before it runs anything. A missing folder or an unreadable or outdated manifest now stops the run with the same
+  `StageChainError` before the earlier criteria are thresholded again; `chain.json` and the earlier results stay as they were.
 - **Simulate, study surfaces with no test point**: a study that samples its geometry's faces and whose other surfaces give no
   test point (a surface that is not one flat face is skipped) now runs on the geometry's points and says so in a warning,
   instead of being refused. An unexpected error while sampling the geometry's faces is now reported, not taken for "no points".
