@@ -168,7 +168,7 @@ test("the Site step holds the site's geometry, then the project's test surfaces;
   openProjectSettings();
   const location = projectSettings()!.querySelector(".setting-group-essential")!;
   expect(location.parentElement!.querySelector(".setting-group-title")!.textContent).toBe("Location");
-  expect([...location.children].map((child) => child.getAttribute("data-setting"))).toEqual(["weather_file", "north_deg"]);
+  expect([...location.children].map((child) => child.getAttribute("data-setting"))).toEqual(["weather_file", "latitude", "longitude", "time_zone", "north_deg"]);
   expect(location.querySelector('[data-setting="weather_file"] h3')!.textContent).toBe("Weather file");
   closeProjectSettings();
   expect(stepRow("Site").querySelector(".step-mark-done")).not.toBeNull();         // the maximum volume is there

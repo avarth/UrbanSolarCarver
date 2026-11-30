@@ -49,7 +49,10 @@ test("page 1 has the weather file's box and north; Next and Back go between the 
   expect(weather.querySelector("h3")!.textContent).toBe("Weather file");
   expect(weather.querySelector(".input-box-title-row button")!.textContent).toBe("Import");
   expect(setup()!.querySelector('[data-setting="north_deg"]')).not.toBeNull();
-  expect(setup()!.querySelector('[data-setting="voxel_size"]')).toBeNull();      // only the Location group's north
+  // The location: its three fields, free to type without a weather file, and no switch to take it from one
+  for (const name of ["latitude", "longitude", "time_zone"]) expect(setup()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!.disabled).toBe(false);
+  expect(setup()!.querySelector("[role='switch']")).toBeNull();
+  expect(setup()!.querySelector('[data-setting="voxel_size"]')).toBeNull();      // only the Location group's settings
   expect(buttonIn(setup()!, "Back")).toBeUndefined();
   act(() => setupButton("Next").click());
   expect(pageCount()).toBe("2 of 3");

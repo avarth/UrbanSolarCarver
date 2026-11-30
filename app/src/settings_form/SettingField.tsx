@@ -35,6 +35,12 @@ export interface SettingFieldExtras {
   disabled?: boolean;
   /** The maximum volume's footprint (m2) the plot area stands for when none is typed (Develop); null until a massing is built. */
   footprintArea?: number | null;
+  /** The value shown in place of the form's (the weather file's location in Location, with the field disabled); absent: the form's. */
+  shownValue?: number | null;
+  /** A text pasted into the field: returns whether the page took it, so the field does not (a pair of coordinates in Latitude). */
+  onPasteText?: (text: string) => boolean;
+  /** Lines under the field in the error style, for a setting that is accepted but may not be what was meant. */
+  warnings?: string[];
 }
 
 export interface SettingFieldProps {
@@ -204,7 +210,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
   const types = typesOf(property);
   const isShadowTolerated = thresholdIsShadowToleratedIn(form.mode);
   const voxelSize = shownValue(form, "voxel_size");
-  const shown = toDisplayValue(view.name, shownValue(form, view.name), voxelSize);
+  const shown = extras?.shownValue !== undefined ? extras.shownValue : toDisplayValue(view.name, shownValue(form, view.name), voxelSize);
   const unit = unitBesideValue(view, shown);
   const changeTo = (value: unknown) => onChange({ [view.name]: fromDisplayValue(view.name, value, voxelSize) });
   // Controls made of several inputs are labelled as a group; the others are the target of their label.
@@ -331,7 +337,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
             <NumberInput id={inputId} value={value} mayBeEmpty={mayBeEmpty} wholeNumbers={types.includes("integer") && view.display === undefined}
                          invalid={control.invalid}
                          describedBy={control.describedBy} disabled={disabled} {...engineRange} onValue={changeTo} onRefused={setRefusedInput}
-                         placeholder={placeholder} />
+                         placeholder={placeholder} onPasteText={extras?.onPasteText} />
             {unit && <span className="setting-unit">{unit}</span>}
           </div>
         );
@@ -350,6 +356,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       </div>
       {controlElement}
       {error !== undefined && <p id={errorId} className="setting-error"><WarningIcon /><span>{refusedInput ?? extras?.errorContent ?? error}</span></p>}
+      {extras?.warnings?.map((warning) => <p key={warning} className="setting-error"><WarningIcon /><span>{warning}</span></p>)}
       {extras?.notes?.map((note, index) => <p key={index} className="setting-note">{note}</p>)}
     </div>
   );

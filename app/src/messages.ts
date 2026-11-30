@@ -413,6 +413,10 @@ export const messages = {
   contextHint: "Existing urban context, such as current buildings and trees that stay in place.",
   terrainHint: "The ground. It blocks sun and sky; the site stays buildable above it.",
   weatherNeededFor: (modeNames: string) => `Needed for ${modeNames}.`,
+  // The Location group of Settings (design/place-on-planet.md, 4.5)
+  useWeatherFileLocation: "Use the weather file's location",
+  timeZoneEstimated: "estimated from the longitude, check it",
+  timeZonesDiffer: (weatherFileZone: string, siteZone: string) => `The weather file's hours are in ${weatherFileZone}; the site's clock is ${siteZone}.`,
   orDropFilesHere: "You can also drag files onto this box.",
   orDropWeatherFileHere: "You can also drag the .epw file onto this box.",
   replaceFile: "Replace",

@@ -75,6 +75,8 @@ import { useWorkspaceInspection } from "./use_workspace_inspection";
 import { useKeptScroll } from "./use_kept_scroll";
 import { useStageStatus } from "./use_stage_status";
 import { periodChangedSince, weatherChangeSuggestion } from "../settings_form/weather_change_notice";
+import { locationGroupOf } from "../settings_form/LocationLead";
+import { isLocationSetting, LOCATION_SETTINGS } from "../settings_form/site_location";
 import { projectViewStateOf } from "./workspace_view_state";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 import { CarvingUpdatesGroup, useCarvingUpdates } from "./use_carving_updates";
@@ -416,6 +418,21 @@ function OpenProject(props: ProjectWorkspaceProps) {
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} showsDisabledReason={false} />
   );
   const changeSettings = (values: Record<string, unknown>) => dispatch({ type: "values_changed", values });
+  // The Location group: the weather file, its distance and the switch first, the typed location's rules on its fields. The setup
+  // window and Settings draw the same group.
+  const locationGroup = locationGroupOf({
+    form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: settingsWeatherBox,
+    disabled: inputsDisabledReason !== null, onChange: changeSettings,
+  });
+  // The source, the file's values and the distance depend on the saved location (the service derives them): asked again when it changes.
+  const storedLocation = JSON.stringify(LOCATION_SETTINGS.map((name) => form.stored.values[name] ?? null));
+  const storedLocationBefore = useRef(storedLocation);
+  const refreshSite = useEffectEvent(() => weather.refreshSite());
+  useEffect(() => {
+    if (storedLocationBefore.current === storedLocation) return;
+    storedLocationBefore.current = storedLocation;
+    refreshSite();
+  }, [storedLocation]);
   // A new project asks for the mode of its first criterion once: the mode goes with the criterion's settings, its editor opens.
   const [modeToChoose, setModeToChoose] = useState(project.mode_to_choose);
   const chooseFirstMode = (mode: string) => {
@@ -626,9 +643,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     props.settingsButtonSlot,
   );
   const settingsDialog = settingsOpen && (
-    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={changeSettings}
+    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={locationGroup.onChange}
                            disabledReason={inputsDisabledReason} inputRoles={inputRolesWithFiles} onClose={closeSettings} contentRef={settingsContent}
-                           weather={<div data-setting={WEATHER_SETTING}>{settingsWeatherBox}</div>}
+                           weather={<div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div>} fieldExtras={locationGroup.fieldExtras}
                            carving={<CarvingUpdatesGroup on={carvingUpdatesItself} onChange={changeCarvingUpdates} />}
                            heights={siteInput.source === null ? undefined : (
                              <HeightsSettings fromSites={siteInput.source === "sites"} heights={siteInput.heights} onChange={siteInput.setHeights}
@@ -645,8 +662,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const setupDialog = setupOpen && !settingsOpen && (
     <ProjectSetupDialog way={setupWay} disabledReason={inputsDisabledReason}
                         location={(
-                          <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={changeSettings} disabledReason={inputsDisabledReason}
-                                        settingShown={(name) => name === "north_deg"} groupLeads={{ Location: settingsWeatherBox }} />
+                          <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
+                                        settingShown={(name) => name === "north_deg" || isLocationSetting(name)} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
                         )}
                         onChooseWay={(way) => {
                           if (way === "sites") void siteInput.setSource("sites");

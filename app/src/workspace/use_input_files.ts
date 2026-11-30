@@ -12,13 +12,14 @@ import {
 import { NO_HEIGHTS, baseHeightOf, heightsOf, type Heights, type Site, type SiteOverlap } from "../sites/site_geometry";
 import { useProjectSession } from "../api_client/project_session";
 import { hemisphereOfLatitude, seasonsOfLatitude, type Hemisphere } from "../settings_form/analysis_period";
-import type { FormState, SettingsForm } from "../settings_form/form_state";
+import { shownValue, type FormState, type SettingsForm } from "../settings_form/form_state";
 import { localOrigin, type Bounds3, type Point3 } from "../viewer/local_origin";
 import { useInputGeometry, type InputGeometry, type MeshRole } from "../steps/input_meshes";
 import { inputProblemText, type AddInputFiles, type InputRole, type RemoveInputFile } from "../common/InputBox";
 import { analysisPeriodOf } from "../steps/sun_path_request";
 import type { LastRemoval } from "../common/last_removal";
 import type { WeatherFileChange } from "../settings_form/weather_change_notice";
+import type { SiteState } from "../settings_form/LocationLead";
 
 const NO_SHIFT: Point3 = [0, 0, 0];
 
@@ -36,6 +37,11 @@ export interface InputFilesContext {
   onFileAdded?: (role: InputRole, fileName: string) => void;
 }
 
+/** The site's location, its distance from the weather file and the file's time zone, from a project or input-files reply. */
+function siteOf(reply: Pick<ProjectDetail, "site_location" | "weather_distance_km" | "weather_time_zone">): SiteState {
+  return { location: reply.site_location, weatherDistanceKm: reply.weather_distance_km, weatherTimeZone: reply.weather_time_zone };
+}
+
 export interface InputFiles {
   files: Record<InputRole, InputFileInfo[]>;
   joinedBounds: Bounds3 | null;
@@ -44,6 +50,10 @@ export interface InputFiles {
   weather: {
     location: string | null;
     latitude: number | null;
+    /** The site's location and its distance from the weather file, as the service last said (the project and input-files replies). */
+    site: SiteState;
+    /** Asks the service again, after the saved location changed: the source, the file's values and the distance depend on it. */
+    refreshSite: () => void;
     /** Goes up whenever the weather file is added, replaced or removed: the service keeps one name for it, so its file list may not change. */
     fileRevision: number;
     /**
@@ -142,6 +152,7 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   const [joinedBounds, setJoinedBounds] = useState<Bounds3 | null>(project.joined_bounds as Bounds3 | null);
   const [weatherLocation, setWeatherLocation] = useState(project.weather_location);
   const [weatherLatitude, setWeatherLatitude] = useState(project.weather_latitude);
+  const [site, setSite] = useState<SiteState>(siteOf(project));
   const [inputRevisions, setInputRevisions] = useState<Record<MeshRole, number>>({ max_volume: 0, test_surfaces: 0, context: 0, terrain: 0 });
   const [weatherFileRevision, setWeatherFileRevision] = useState(0);
   const weatherFileRevisionNow = useRef(0);
@@ -229,6 +240,7 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
     setJoinedBounds(reply.joined_bounds as Bounds3 | null);
     setWeatherLocation(reply.weather_location);
     setWeatherLatitude(reply.weather_latitude);
+    setSite(siteOf(reply));
     if (reply.role === "weather") {
       weatherFileRevisionNow.current += 1;
       setWeatherFileRevision(weatherFileRevisionNow.current);
@@ -345,8 +357,23 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
         setJoinedBounds(detail.joined_bounds as Bounds3 | null);
         setWeatherLocation(detail.weather_location);
         setWeatherLatitude(detail.weather_latitude);
+        setSite(siteOf(detail));
+        if (roles.includes("weather")) keepLocationOfRemovedFile(detail);
       }).catch(onServiceProblem);
     }
+  };
+  const refreshSite = () => {
+    getProject(token, project.name).then((detail) => setSite(siteOf(detail))).catch(onServiceProblem);
+  };
+  // A weather file removed while the location came from it: the service keeps the file's location as typed values (the site has not
+  // moved because a file left), and the form takes them, so it shows them and a later weather file does not take the location over.
+  const keepLocationOfRemovedFile = (detail: ProjectDetail) => {
+    const kept = detail.site_location;
+    if (kept === null || kept.source !== "typed" || detail.weather_location !== null) return;
+    const shown = currentForm();
+    const values = { latitude: kept.latitude, longitude: kept.longitude, time_zone: kept.time_zone };
+    if (Object.entries(values).every(([name, value]) => shownValue(shown, name) === value)) return;
+    sharedForm.dispatch({ type: "values_changed", values });
   };
 
   const applySitesReply = (reply: SitesReply) => {
@@ -467,7 +494,7 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   return {
     sites: { source, sites, overlaps, save: saveSitesUndoable, setSource, heights, setHeights, undo, redo, canUndo: undoStack.length > 0, canRedo: redoStack.length > 0, refusal },
     files, joinedBounds, origin,
-    weather: { location: weatherLocation, latitude: weatherLatitude, fileRevision: weatherFileRevision, fileChange: weatherFileChange,
+    weather: { location: weatherLocation, latitude: weatherLatitude, site, refreshSite, fileRevision: weatherFileRevision, fileChange: weatherFileChange,
                setFileChange: setWeatherFileChange },
     inputRevisions, addFiles, removeFile, lastRemoval, removedFiles: { count: removedCount, show: showRemovedFiles }, storeTestSurfaceFiles, reloadRoles, followedInputChange, inputChangesUnderWay, waitForInputChanges,
     meshes: { max_volume: maxVolume, test_surfaces: testSurfaces, context: contextMesh, terrain }, baseVolume,

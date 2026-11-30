@@ -126,8 +126,7 @@ STEP_STAGES = {"settings": {*PreprocessingSettings.model_fields, *RunOptions.mod
 # so its 3000 m default costs nothing). The Bliss constant, the detailed statistics and the fragment size keep their defaults: configuration files set them.
 # rules_per_site and site_rules are drawn by the Develop panel itself (develop/SiteRules.tsx), not by the settings form
 NOT_IN_THE_FORM = {*SERVICE_OWNED_SETTINGS, "mode", "diagnostic_plots", "grid_step", "margin_frac", "ray_length", "bliss_k", "diagnostics", "min_face_count",
-                   "rules_per_site", "site_rules", "transfer_shortfall",
-                   "latitude", "longitude", "time_zone"}    # the site's location: Settings shows it in the Location group (a later task of site-location)
+                   "rules_per_site", "site_rules", "transfer_shortfall"}
 
 
 def presented_settings() -> dict:
@@ -162,8 +161,9 @@ def decimal_bounds_of(name: str) -> dict | None:
 
 
 # Develop's plot rules are typed numbers (user, 2026-11-21): a slider suggests a range of values they do not have;
-# view_from_height_m has no top in the schema: the carving step draws its slider from the highest test point of the last run
-TYPED_WITHOUT_A_SLIDER = {"floor_area_ratio", "site_coverage", "height_limit", "plot_area", "view_from_height_m"}
+# view_from_height_m has no top in the schema: the carving step draws its slider from the highest test point of the last run;
+# the site's latitude, longitude and time zone are typed or pasted from a map to four decimals, which a slider cannot give
+TYPED_WITHOUT_A_SLIDER = {"floor_area_ratio", "site_coverage", "height_limit", "plot_area", "view_from_height_m", "latitude", "longitude", "time_zone"}
 
 
 def test_every_decimal_setting_with_an_engine_range_has_a_slider():

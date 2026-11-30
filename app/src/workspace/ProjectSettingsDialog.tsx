@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import type { ReactNode, Ref } from "react";
 import { messages } from "../messages";
 import type { FormState } from "../settings_form/form_state";
+import type { SettingFieldExtras } from "../settings_form/SettingField";
 import { SettingsStep } from "../settings_form/SettingsStep";
 import { DialogFrame } from "../common/dialogs";
 import "../theme/panels.css";
@@ -62,17 +63,20 @@ interface ProjectSettingsDialogProps {
   heights?: ReactNode;
   /** The weather file's box, first in the Location group (design/new-project-setup.md). */
   weather?: ReactNode;
+  /** What the Location group adds to its fields (LocationLead). */
+  fieldExtras?: Readonly<Record<string, SettingFieldExtras>>;
   /** The Carving group: whether the carving reruns as its settings change. */
   carving?: ReactNode;
 }
 
-export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChange, disabledReason, inputRoles, onClose, contentRef, heights, weather, carving }: ProjectSettingsDialogProps) {
+export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChange, disabledReason, inputRoles, onClose, contentRef, heights, weather, fieldExtras, carving }: ProjectSettingsDialogProps) {
   // Drawn into the page's body, as the typical building's window: inside the panel its backdrop could not cover the view's overlays.
   return createPortal(
     <DialogFrame title={messages.projectSettingsTitle} busy={false} onClose={onClose} closeLabel={messages.closeProjectSettings} titleTakesFocus>
       <div ref={contentRef} className="project-settings">
         <SettingsStep form={form} stepErrors={stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles}
-                      withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name)} groupLeads={weather === undefined ? undefined : { Location: weather }} />
+                      withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name)} groupLeads={weather === undefined ? undefined : { Location: weather }}
+                      fieldExtras={fieldExtras} />
         {carving}
         {heights}
       </div>

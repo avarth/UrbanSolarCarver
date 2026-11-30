@@ -327,6 +327,8 @@ interface SettingsStepProps {
   showsDisabledReason?: boolean;
   /** What a group shows first, by group title: the weather file in Location, in the project settings. */
   groupLeads?: Readonly<Record<string, ReactNode>>;
+  /** What a step's caller adds under or in some fields, by setting name (the Location fields, LocationLead). */
+  fieldExtras?: Readonly<Record<string, SettingFieldExtras>>;
 }
 
 const NO_INPUT_ROLES: readonly string[] = [];
@@ -350,13 +352,14 @@ function edgeStripOutsideItsField(form: FormState): number | null {
 
 export function SettingsStep({ form, onChange, disabledReason, coldPeriod = null, hemisphere = "northern",
                                weatherChangeNotice, inputRoles = NO_INPUT_ROLES, withoutInputs = "hidden", settingShown, stepErrors = form.stepErrors,
-                               showsDisabledReason = true, groupLeads = {} }: SettingsStepProps) {
+                               showsDisabledReason = true, groupLeads = {}, fieldExtras: extrasGiven = {} }: SettingsStepProps) {
   const groups = settingsForStep("settings", form.mode, withoutInputs === "hidden" ? inputRoles : null, settingShown);
   const fieldExtras: Record<string, SettingFieldExtras> = { voxel_size: voxelSizeExtras(form), [ANALYSIS_PERIOD_FIELDS[0]]: { coldPeriod, hemisphere } };
   // Drawn without its inputs ("disabled"): greyed out, with the reason under it.
   for (const view of groups.flatMap((group) => [...group.essential, ...group.folded])) {
     if (!settingHasInputs(view.name, inputRoles)) fieldExtras[view.name] = { ...fieldExtras[view.name], disabled: true, notes: [messages.needsSurroundingsOrTerrain] };
   }
+  for (const [name, extras] of Object.entries(extrasGiven)) fieldExtras[name] = { ...fieldExtras[name], ...extras };
   const edgeStripCarriedOver = edgeStripOutsideItsField(form);
   return (
     <div className="settings-step">

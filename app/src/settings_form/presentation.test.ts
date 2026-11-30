@@ -8,10 +8,10 @@ const names = (views: { name: string }[]) => views.map((view) => view.name);
 
 test("essential settings of the Settings step per mode", () => {
   const essentialNames = (mode: string) => settingsForStep("settings", mode).flatMap((group) => names(group.essential));
-  expect(essentialNames("time-based")).toEqual(["north_deg", "start_month", "voxel_size"]);
+  expect(essentialNames("time-based")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "start_month", "voxel_size"]);
   expect(essentialNames("benefit")).toContain("balance_temperature");
-  expect(essentialNames("tilted_plane")).toEqual(["north_deg", "tilted_plane_angle_deg", "voxel_size"]);
-  expect(essentialNames("radiative_cooling")).toEqual(["north_deg", "dew_point_celsius", "voxel_size"]);
+  expect(essentialNames("tilted_plane")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "tilted_plane_angle_deg", "voxel_size"]);
+  expect(essentialNames("radiative_cooling")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "dew_point_celsius", "voxel_size"]);
 });
 
 test("the Settings step groups, their folds and their fold labels", () => {
@@ -63,7 +63,7 @@ test("a ranged setting has its slider in the units shown: a share stored as 0 to
 test("the analysis period is one setting labelled by its start month entry", () => {
   const when = settingsForStep("settings", "irradiance").find((group) => group.title === "When")!;
   expect(when.essential[0]).toMatchObject({ name: "start_month", label: "Analysis period", widget: "analysis_period" });
-  expect(names(settingsForStep("settings", "daylight")[0].essential)).toEqual(["north_deg"]);
+  expect(names(settingsForStep("settings", "daylight")[0].essential)).toEqual(["latitude", "longitude", "time_zone", "north_deg"]);
 });
 
 test("time-based carving folds the cut-above and slope settings", () => {
