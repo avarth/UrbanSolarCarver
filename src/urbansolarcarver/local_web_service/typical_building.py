@@ -46,6 +46,7 @@ import yaml
 from ..errors import ConfigError, ConfigFieldError
 from ..simulated_weights import (FREE_RUNNING_DEFAULTS, HOURS, ZoneParams, _shading_factors, expand_shoebox,
                                  read_simulated_weights)
+from ..site_location import SiteLocation
 from . import user_preferences
 from .api_models import ProjectJson, TypicalBuildingEntry, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingWeightsReply
 from .project_names import ProjectError
@@ -553,15 +554,18 @@ def _file_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-def weights_key(values: dict, weather_path: Path | str | None) -> str:
+def weights_key(values: dict, weather_path: Path | str | None, site: SiteLocation | None = None) -> str:
     """The key of the weights these values and this weather file give: the sha256 of the values as sorted JSON, of WEIGHTS_METHOD
     and of the weather file's bytes (a project without a weather file has a key of its own, which no calculation gives). A key of
-    LATER_VALUE_DEFAULTS at its default is left out, so a building stored before it keeps its key."""
+    LATER_VALUE_DEFAULTS at its default is left out, so a building stored before it keeps its key. A typed *site* is added to the key;
+    without one the key is what it was before sites."""
     hashed = {key: value for key, value in values.items() if key not in LATER_VALUE_DEFAULTS or value != LATER_VALUE_DEFAULTS[key]}
     digest = hashlib.sha256(json.dumps(hashed, sort_keys=True).encode("utf-8"))
     digest.update(b"\0method:" + WEIGHTS_METHOD.encode("ascii"))
     digest.update(b"\0weather:")
     digest.update(_file_digest(Path(weather_path)).encode("ascii") if weather_path is not None else b"none")
+    if site is not None:
+        digest.update(b"\0site:" + repr(site).encode("utf-8"))
     return digest.hexdigest()
 
 
@@ -675,10 +679,10 @@ def calculation_progress(store, name: str) -> float | None:
         return _progress.get(folder)
 
 
-def calculate(store, name: str, values: dict | None = None, progress=None) -> str:
+def calculate(store, name: str, values: dict | None = None, progress=None, site: SiteLocation | None = None) -> str:
     """Calculate the weights of *values* (default: the stored building) with the project's weather file into WEIGHTS_PATH and record
     their key in project.json; the key. While it runs, calculation_progress gives the share done, which *progress*, when given, is
-    also called with (0 to 1, rising).
+    also called with (0 to 1, rising). *site*, when given, places the sun in place of the weather file's location.
 
     The generator writes into a new folder beside WEIGHTS_PATH, and the files replace the earlier ones together with the record of the
     key, under the project lock, so the file and its key always belong together. The lock is not held while the generator runs (about
@@ -694,7 +698,7 @@ def calculate(store, name: str, values: dict | None = None, progress=None) -> st
     weather_path = store.weather_file_path(name)
     if weather_path is None:
         raise ProjectError(NO_WEATHER_FILE_MESSAGE, status_code=404)
-    key = weights_key(values, weather_path)
+    key = weights_key(values, weather_path, site)
     target = weights_file(store.open(name))
     target.parent.mkdir(parents=True, exist_ok=True)
     work_folder = Path(tempfile.mkdtemp(dir=target.parent, prefix="calculating-"))
@@ -710,7 +714,7 @@ def calculate(store, name: str, values: dict | None = None, progress=None) -> st
     try:
         try:
             written = Path(generate_simulated_weights(str(weather_path), archetype_of(values, weather_path), work_folder / target.name,
-                                                      progress=report))
+                                                      progress=report, site=site))
         except Exception as error:      # the weather file cannot be read, or the generator refuses the archetype
             raise ProjectError(f"The typical building could not be calculated: {error}", status_code=422) from error
         with store.project_lock(name):
