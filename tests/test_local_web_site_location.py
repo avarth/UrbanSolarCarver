@@ -144,6 +144,26 @@ def test_removing_the_weather_file_keeps_its_location_as_typed(store_with_golden
     assert "epw_path" not in read_config_yaml(store_with_golden)          # the Sun hours criterion runs from the typed location
 
 
+def test_removing_a_weather_file_whose_time_zone_is_not_in_quarter_hours_keeps_it_rounded(empty_store):
+    # A LOCATION line with UTC+5.8: the engine takes a typed time zone only in quarter hours, so the kept one is the nearest, 5.75.
+    odd_time_zone_epw = (b"LOCATION,Somewhere,,IND,IWEC,000000,28.60,77.20,5.8,216.0\n"
+                         + b"".join(BUNDLED_EPW.read_bytes().splitlines(keepends=True)[1:]))
+    empty_store.add_input(NAME, "weather", "odd.epw", odd_time_zone_epw)
+    empty_store.remove_input(NAME, "weather", "weather.epw")
+    location = project_reply(empty_store).site_location
+    assert (location.source, location.latitude, location.longitude, location.time_zone) == ("typed", 28.6, 77.2, 5.75)
+    assert not (empty_store.open(NAME) / "inputs" / "weather.epw").exists()
+
+
+def test_a_hand_edited_latitude_that_is_not_a_number_does_not_stop_the_project_opening(store_with_golden):
+    config_path = store_with_golden.open(NAME) / "config.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config.update({"latitude": "forty", "longitude": 22.95, "time_zone": 2})
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    assert store_with_golden.typed_site_location(NAME) is None
+    project_reply(store_with_golden)          # 200: the engine's own check reports the value when the settings are checked
+
+
 def test_removing_the_weather_file_keeps_a_typed_location_as_it_is(store_with_golden):
     store_with_golden.write_shared_settings(NAME, THESSALONIKI)
     store_with_golden.remove_input(NAME, "weather", "weather.epw")

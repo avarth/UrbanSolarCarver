@@ -44,7 +44,7 @@ from typing import Sequence, Tuple
 import numpy as np
 
 from .archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, OPERATIONS, SHOEBOX_EXPOSURE_DEFAULTS
-from .site_location import SiteLocation, ladybug_location
+from .site_location import SiteLocation, solar_irradiance_wea_at
 from .weather_file import read_weather_file
 
 log = logging.getLogger(__name__)
@@ -653,16 +653,10 @@ def transmitted_solar_from_epw(
     return _summed_gains(_window_gains(epw_path, windows, site), hourly_factors)
 
 
-def _wea_at(epw_path: str, site: SiteLocation | None):
-    """The weather file's hourly radiation as a Ladybug Wea, placed at *site* when given, else at the file's own location."""
-    location = ladybug_location(site, epw_path) if site is not None else None
-    return read_weather_file(epw_path).solar_irradiance_wea(location)
-
-
 def _window_gains(epw_path: str, windows, site: SiteLocation | None = None) -> list:
     """The unshaded hourly gain of each window [W]: area x g x irradiance on
     its plane, one (8760,) array per window (see transmitted_solar_from_epw)."""
-    wea = _wea_at(epw_path, site)
+    wea = solar_irradiance_wea_at(epw_path, site)
     hours = _sun_hours(wea)
     gains = []
     for window in windows:
@@ -732,7 +726,7 @@ def sun_up_hours(epw_path: str, site: SiteLocation | None = None) -> np.ndarray:
     Ladybug Sunpath at the middle of each hour (the Wea's datetimes).
     """
     from ladybug.sunpath import Sunpath
-    wea = _wea_at(epw_path, site)
+    wea = solar_irradiance_wea_at(epw_path, site)
     sunpath = Sunpath.from_location(wea.location)
     sunpath.is_leap_year = wea.is_leap_year
     return np.array([1 if sunpath.calculate_sun_from_date_time(moment).altitude > 0 else 0

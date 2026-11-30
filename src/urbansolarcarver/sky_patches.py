@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Sequence
 import math
 from urbansolarcarver.session import session_cache
 from urbansolarcarver.run_context import report_issue
-from urbansolarcarver.site_location import ladybug_location
+from urbansolarcarver.site_location import solar_irradiance_wea_at
 from urbansolarcarver.weather_file import read_weather_file
 
 if TYPE_CHECKING:
@@ -507,13 +507,6 @@ def compute_radiative_cooling_weights(
         return torch.full_like(raw, fill_value=1.0 / raw.numel())
     return (raw / total).to(torch.float32)
 
-def _wea_at(epw_path: str, site: "SiteLocation | None"):
-    """The weather file's hourly radiation as a Ladybug Wea, placed at *site*
-    when given, else at the file's own location."""
-    location = ladybug_location(site, epw_path) if site is not None else None
-    return read_weather_file(epw_path).solar_irradiance_wea(location)
-
-
 def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
                               expected_patches: int, site: "SiteLocation | None" = None) -> np.ndarray:
     """Cumulative Tregenza sky matrix with each hour's direct normal (DNI)
@@ -531,7 +524,7 @@ def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
     from ladybug.wea import Wea
 
     w = np.asarray(hourly_weights, dtype=np.float64)
-    wea = _wea_at(epw_path, site)
+    wea = solar_irradiance_wea_at(epw_path, site)
     dni = wea.direct_normal_irradiance
     dhi = wea.diffuse_horizontal_irradiance
     dni.values = [float(v) * float(s) for v, s in zip(dni.values, w)]
@@ -799,7 +792,7 @@ def compute_EPW_based_weights(
         # kWh/m² values it returns, so we do not multiply by Ωᵢ here
         # (unlike daylight mode, which builds weights from raw CIE
         # luminance and must apply solid angles explicitly).
-        wea = _wea_at(epw_path, site)
+        wea = solar_irradiance_wea_at(epw_path, site)
         sky = SkyMatrix.from_components(
             wea.location,
             wea.direct_normal_irradiance,
@@ -873,7 +866,7 @@ def compute_EPW_based_weights(
             return torch.zeros(P, device=device)
 
         SkyMatrix = _load_sky_matrix()
-        wea = _wea_at(epw_path, site)
+        wea = solar_irradiance_wea_at(epw_path, site)
 
         def _cumulative_patch_matrix(sel_hoys):
             # Ladybug's SkyMatrix already includes solid angles in the

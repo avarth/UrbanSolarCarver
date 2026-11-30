@@ -1354,13 +1354,17 @@ class ProjectStore:
     def _keep_weather_files_location(self, name: str, project_folder: Path, project_json: ProjectJson) -> None:
         """Before the weather file is removed: when the site's location comes from it (config.yaml holds none typed), write the file's
         latitude, longitude and time zone as the typed location, with *project_json*. Nothing changes when a location is typed or
-        the file has no usable LOCATION line."""
+        the file has no usable LOCATION line.
+
+        A typed time zone is a whole number of quarter hours (the engine refuses others), so the file's is rounded to the nearest
+        quarter hour: a LOCATION line with 5.8 is kept as 5.75, which moves the sun by at most about 7 minutes."""
         shared = self._stored_shared_settings(project_folder, name)
         location = self.weather_file_location(name)
         if has_typed_location(shared) or location is None:
             return
         project_json.time_zone_estimated = False
-        typed = {"latitude": location.latitude, "longitude": location.longitude, "time_zone": location.time_zone}
+        time_zone_in_quarter_hours = round(location.time_zone * 4) / 4
+        typed = {"latitude": location.latitude, "longitude": location.longitude, "time_zone": time_zone_in_quarter_hours}
         self._write_chain(name, project_folder, project_json, {**shared, **typed})
 
     def restore_removed_input(self, name: str, role: str, kept_as: str, file_name: str) -> InputFilesReply:
@@ -1491,11 +1495,17 @@ class ProjectStore:
         return SiteLocation(latitude, longitude, time_zone)
 
     def typed_site_location(self, name: str) -> SiteLocation | None:
-        """The location typed in the settings: latitude, longitude and time_zone at the top of config.yaml; None when they are not set."""
+        """The location typed in the settings: latitude, longitude and time_zone at the top of config.yaml; None when they are not set.
+
+        Also None when one of them is not a number (a config.yaml edited by hand): the project still opens, and the engine's own
+        check of the settings reports the value."""
         shared = self._stored_shared_settings(self.open(name), name)
         if not has_typed_location(shared):
             return None
-        return SiteLocation(float(shared["latitude"]), float(shared["longitude"]), float(shared["time_zone"]))
+        try:
+            return SiteLocation(float(shared["latitude"]), float(shared["longitude"]), float(shared["time_zone"]))
+        except (TypeError, ValueError):
+            return None
 
     def site_location(self, name: str) -> SiteLocation | None:
         """The site's location that sets the sun: the typed one when config.yaml has it, else the weather file's, else None."""

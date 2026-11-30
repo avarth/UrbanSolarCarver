@@ -80,6 +80,14 @@ def ladybug_location(site: SiteLocation | None, epw_path: str | None):
     )
 
 
+def solar_irradiance_wea_at(epw_path: str, site: SiteLocation | None):
+    """The weather file's hourly radiation as a Ladybug Wea, placed at *site* when given, else at the file's own location."""
+    from urbansolarcarver.weather_file import read_weather_file
+
+    location = ladybug_location(site, epw_path) if site is not None else None
+    return read_weather_file(epw_path).solar_irradiance_wea(location)
+
+
 def distance_km(latitude_a: float, longitude_a: float, latitude_b: float, longitude_b: float) -> float:
     """The great-circle distance [km] between two points [°], on a sphere of radius 6,371.0 km (haversine)."""
     phi_a = math.radians(latitude_a)
