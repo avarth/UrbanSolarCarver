@@ -951,3 +951,14 @@ def test_settings_digest_counts_a_typed_location():
     from urbansolarcarver.check_settings import build_check_settings, settings_digest
     typed = build_check_settings({"metric": "sky_component", **_LOCATION})
     assert settings_digest(typed) != settings_digest(build_check_settings({"metric": "sky_component"}))
+
+
+@REQUIRES_WARP_CPU
+def test_a_sun_hours_study_from_a_typed_location_runs_without_a_weather_file_and_records_none(tmp_path):
+    from urbansolarcarver.solar_check import simulate_study
+    surface, max_volume, _context = _study_files(tmp_path)
+    settings = _settings("sun_hours", sample_spacing=2.0, **SUN_PERIOD, **_LOCATION)
+    result = simulate_study(surface, max_volume, settings, out_dir=tmp_path / "study", device="cpu")
+    assert result.summary["fingerprints"]["weather"] is None
+    assert result.summary["inputs"]["weather"] is None
+    assert np.max(result.values["open"]) > 0

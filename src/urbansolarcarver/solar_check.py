@@ -48,6 +48,7 @@ from .check_files import EXACT_SURFACE_TOLERANCE, POINTS_FILE, SKY_FILE, SUMMARY
 from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
 from .compute_device import resolve_compute_device, warp_device_name
 from .run_context import active_context, report_issue, report_progress
+from .site_location import site_of
 
 if TYPE_CHECKING:
     import trimesh
@@ -128,7 +129,8 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
         parts, weights = [], []
         for counted_days, moments in groups.items():
             found = get_sun_vectors(settings.epw_path, moments, settings.min_altitude,
-                                    north_deg=settings.north_deg, time_basis=settings.time_basis)
+                                    north_deg=settings.north_deg, time_basis=settings.time_basis,
+                                    site=site_of(settings))
             found = np.asarray(found.cpu().numpy() if hasattr(found, "cpu") else found, dtype=np.float64).reshape(-1, 3)
             parts.append(found)
             weights.append(np.full(len(found), counted_days / settings.sun_steps_per_hour))
@@ -695,7 +697,7 @@ def solar_check(
         "inputs": {
             "test_surfaces": file_fingerprint(test_surface_path),
             "blocking": [file_fingerprint(path) for path in blocking_paths],
-            "weather": file_fingerprint(settings.epw_path) if settings.spec.needs_epw else None,
+            "weather": file_fingerprint(settings.epw_path) if settings.spec.needs_epw and settings.epw_path else None,
         },
         "blocking_triangles": int(len(blocking_mesh.faces)) if blocking_mesh is not None else 0,
         "columns": column_summaries,
@@ -947,7 +949,7 @@ def simulate_study(
         "test_surface": file_fingerprint(test_surface_path),
         "max_volume": file_fingerprint(max_volume_path),
         "geometries": {geometry.name: file_fingerprint(geometry.path) for geometry in geometries if geometry.name != "max_volume"},
-        "weather": file_fingerprint(settings.epw_path) if settings.spec.needs_epw else None,
+        "weather": file_fingerprint(settings.epw_path) if settings.spec.needs_epw and settings.epw_path else None,
         "context": file_fingerprint(context_path),
         "terrain": file_fingerprint(terrain_path),
         "ground_disc": ([round(float(value), 3) for value in ground_disc]

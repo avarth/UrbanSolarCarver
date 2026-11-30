@@ -67,6 +67,7 @@ from .scoring import get_weights
 from .mode_registry import MODES, canonical_mode_name
 from .stage_settings import PreprocessingSettings
 from .sky_patches import fetch_tregenza_patch_cells, fetch_tregenza_patch_directions, patch_facing_margin
+from .site_location import site_of
 from .sun import get_sun_vectors
 from .run_context import active_context, report_issue, report_progress
 from .ray_tracing import (
@@ -320,14 +321,15 @@ def sun_ray_set(device, sample_points, sample_normals, settings: PreprocessingSe
     """The rays of time-based carving: from each sample point toward the sun
     at each of *datetimes* that it faces, on *device*.
 
-    Uses ``epw_path``, ``min_altitude``, ``north_deg`` and ``time_basis``
-    of *settings*.  Returns None when no sun position is above
+    Uses ``epw_path``, ``min_altitude``, ``north_deg``, ``time_basis`` and
+    the typed location (``latitude``, ``longitude``, ``time_zone``) of
+    *settings*.  Returns None when no sun position is above
     ``min_altitude``.
     """
     # Sun directions in model coordinates (rotated by north_deg).
     sun_dirs = get_sun_vectors(
         settings.epw_path, datetimes, settings.min_altitude,
-        north_deg=settings.north_deg, time_basis=settings.time_basis,
+        north_deg=settings.north_deg, time_basis=settings.time_basis, site=site_of(settings),
     )
     if isinstance(sun_dirs, torch.Tensor):
         sun_arr = sun_dirs.clone().detach().to(device)

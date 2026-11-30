@@ -2,8 +2,8 @@
 Sun direction vectors for UrbanSolarCarver.
 
 ``get_sun_vectors(epw_file, date_list, min_altitude, device, north_deg,
-time_basis)`` reads the site location from an EnergyPlus weather (EPW)
-file, computes the sun position for each Ladybug ``DateTime`` (local
+time_basis, site)`` takes the site location from a typed ``SiteLocation``
+or, with none, from an EnergyPlus weather (EPW) file, computes the sun position for each Ladybug ``DateTime`` (local
 standard time; daylight saving time, one hour ahead, with
 ``time_basis="daylight_saving"``; or true solar time with
 ``time_basis="solar"``) with a Ladybug ``Sunpath``,
@@ -27,7 +27,7 @@ from ladybug.dt import DateTime
 from ladybug.sunpath import Sunpath
 
 from .run_context import report_issue
-from .weather_file import read_weather_file
+from .site_location import SiteLocation, ladybug_location
 from .stage_settings import PreprocessingSettings
 
 TIME_BASES = ("standard", "daylight_saving", "solar")
@@ -60,20 +60,23 @@ def _initialize_sunpath(
     return sunpath_object
 
 def get_sun_vectors(
-    epw_file: str,
+    epw_file: str | None,
     date_list: Sequence[DateTime],
     min_altitude: float = 5.0,
     device: torch.device = torch.device('cpu'),
     north_deg: float = 0.0,
     time_basis: str = "standard",
+    site: SiteLocation | None = None,
 ) -> torch.Tensor:
     """
     Unit vectors toward the sun at the given times, for times when the sun
     is above ``min_altitude``.
 
     Args:
-      epw_file    : Path to the EPW weather file; only its location
-                    (latitude, longitude, time zone) is used.
+      epw_file    : Path to the EPW weather file, or None with a *site*.
+                    Only a location (latitude, longitude, time zone) is
+                    taken from it, and the location is *site*'s when
+                    given, else the weather file's.
       date_list   : Iterable of Ladybug DateTime objects, in the clock
                     ``time_basis`` names.
       min_altitude: Sun altitude in degrees; times with the sun at or
@@ -87,6 +90,7 @@ def get_sun_vectors(
                     standard time plus one hour, on every date. "solar":
                     they are true solar time, in which the sun crosses the
                     meridian at 12:00.
+      site        : A typed location that replaces the weather file's.
 
     Returns:
       A float32 torch.Tensor of shape (N, 3), N <= len(date_list), one
@@ -94,14 +98,15 @@ def get_sun_vectors(
       Empty (0, 3) with a UserWarning if no time is kept.
 
     Raises:
-      ValueError: If date_list is not iterable, is empty or holds
+      ValueError: If there is neither a site nor a weather file, or
+        date_list is not iterable, is empty or holds
         non-DateTime items, min_altitude is not a finite number, or
         time_basis is not one of ``TIME_BASES``.
       FileNotFoundError, IOError: If the EPW file is missing or unreadable.
       RuntimeError: If the sun position calculation fails.
     """
-    # Step 1: Load EPW and extract geographic info
-    location_info = read_weather_file(epw_file).location
+    # Step 1: The location, typed or from the EPW
+    location_info = ladybug_location(site, epw_file)
 
     # Step 2: Validate the list of DateTime inputs
     if not hasattr(date_list, '__iter__'):
