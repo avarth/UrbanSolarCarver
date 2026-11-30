@@ -764,7 +764,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         report_issue(
             "view_height_above_points",
             f"thresholding: views are to be kept from {float(spec.value):g} m up, above the highest test point "
-            f"({points_top_m:g} m above the lowest), so no test point is counted and nothing is carved.",
+            f"({points_top_m:g} m above the lowest), so no test point is counted and no voxel is carved for the views.",
         )
     masks = mask_at(thr_val)
     mask = masks.by_cutoff

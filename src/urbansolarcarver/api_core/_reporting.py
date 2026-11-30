@@ -344,7 +344,9 @@ def generate_run_report(
         pts = pre_summary.get("test_surface_points")
         if pts is not None:
             lines.append(f"- **Test surface sample points:** {pts:,}")
-        if pre_summary.get("view"):
+        # In a chain each view criterion's regions are in its own block above; this section describes the last criterion's
+        # preprocessing, so its regions would be said twice.
+        if pre_summary.get("view") and not chain_rows:
             lines.append(_view_cells_line(pre_summary["view"]))
             if pre_summary["view"].get("protect_hidden_views"):
                 lines.append(_HIDDEN_VIEWS_LINE)

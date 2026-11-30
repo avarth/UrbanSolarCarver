@@ -203,6 +203,27 @@ def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(
     assert "View regions" not in report.split("## Preprocessing")[1]
 
 
+@pytest.mark.slow
+def test_the_run_report_gives_the_regions_of_a_last_view_criterion_once(tmp_path):
+    """A chain of two on the plot scene, daylight first and view last: the Preprocessing section describes the view
+    criterion's run, whose regions are already in its own block, so the report says them once."""
+    from urbansolarcarver import run_chain
+    from urbansolarcarver.chain_config import load_chain
+    scene = plot_scene(tmp_path)
+    data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
+                **SCENE_SETTINGS, criteria=[
+                    {"name": "Daylight", "mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.3},
+                    {"name": "Sea view", "mode": "view", "test_surface_path": str(scene.facade),
+                     "view_regions": [SOUTH, EAST], "threshold": "view_kept", "view_kept": 0.6},
+                ])
+    path = tmp_path / "chain.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    run_chain(load_chain(str(path)), tmp_path / "run")
+    report = (tmp_path / "run" / "run_report.md").read_text(encoding="utf-8")
+    assert report.count("- **View regions:**") == 1
+    assert "- **View regions:** South, East" in report.split("### View of criterion 2: Sea view")[1].split("## Preprocessing")[0]
+
+
 def _kept_north_half(folder):
     """A closed box over the plot's north half (y from 0 m, past the plot's north edge at 6 m, up to 20 m), as a PLY file in *folder*: the voxels
     in it are never carved, and they lie between the facade and the south."""
