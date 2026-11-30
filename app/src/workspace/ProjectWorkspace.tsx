@@ -209,14 +209,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
     onFileAdded: (role, fileName) => { if (role === "test_surfaces") inspectPrompt.offerFor(fileName); },
   });
   // The studies are read again when the sites, their heights or the source of the maximum volume change: a study on the base volume
-  // waits once there is no base height, and the others go out of date (also when the change is made in Settings while in Simulate)
-  const refreshStudiesAfterSites = useEffectEvent(() => void studies.refresh());
-  const sitesKey = JSON.stringify([siteInput.heights, siteInput.sites, siteInput.source]);     // the values, not the objects read again
-  const sitesSeen = useRef<string | null>(null);
+  // waits once there is no base height, and the others go out of date (also when the change is made in Settings while in Simulate).
+  // So they are when the site's location or the weather file changes: Sun hours, which waits for a location, can then be added and run.
+  const refreshStudiesAfterInputs = useEffectEvent(() => void studies.refresh());
+  const studyInputsKey = JSON.stringify([siteInput.heights, siteInput.sites, siteInput.source,       // the values, not the objects read again
+                                         weather.site.location, weather.fileRevision]);
+  const studyInputsSeen = useRef<string | null>(null);
   useEffect(() => {
-    if (sitesSeen.current !== null && sitesSeen.current !== sitesKey) refreshStudiesAfterSites();
-    sitesSeen.current = sitesKey;
-  }, [sitesKey]);
+    if (studyInputsSeen.current !== null && studyInputsSeen.current !== studyInputsKey) refreshStudiesAfterInputs();
+    studyInputsSeen.current = studyInputsKey;
+  }, [studyInputsKey]);
   const inputChangesNotice = <InputChangesNotice changes={inputChanges} onDismiss={dismissChanges} />;
   const tellSettingsSaver = useEffectEvent((open: boolean) => {
     props.onSettingsSaverReady?.(open ? { flush: flushSave, cancel: cancelSave, waitForInputChanges } : null);
@@ -280,7 +282,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   }, [form.saveFailure]);
 
   // The sun path of the stored period (UX 8.2), as soon as the weather file and the period are there, before any run.
-  const sunPath = useSunPathOfStoredPeriod({ form, hasLocation, northDegrees, criterionId: resultsCriterionId });
+  const sunPath = useSunPathOfStoredPeriod({ form, siteLocation, northDegrees, criterionId: resultsCriterionId });
   const { coldPeriod, answeredWeatherFileRevision } = useColdPeriod({ form, hasWeatherFile, weatherFileRevision: weather.fileRevision });
   const modeReadsPeriod = modeInfo?.needs_period ?? false;
   const periodShown = analysisPeriodOf(form, modeReadsPeriod);
@@ -414,7 +416,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     sites: siteInput.source === "sites" ? { count: siteInput.sites.length, area: siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) } : null,
   });
 
-  const weatherHint = messages.weatherNeededFor(listedWithAnd(modes.filter((mode) => mode.needs_epw).map((mode) => plainModeName(mode.name))));
+  // The modes the weather file is needed for: Sun hours, which reads only the sun's position, not once the project has a location.
+  const modesNeedingWeatherFile = modes.filter((mode) => mode.needs_epw && !(mode.sun_position_only && hasLocation));
+  const weatherHint = messages.weatherNeededFor(listedWithAnd(modesNeedingWeatherFile.map((mode) => plainModeName(mode.name))));
   const weatherBox = (
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} weatherNeeded showsDisabledReason={false} />

@@ -111,3 +111,26 @@ test("a weather file added after that leaves the location typed, and the switch 
   expect(fieldInput("latitude").disabled).toBe(true);
   expect(locationValues()).toEqual(["40.52", "22.97", "2"]);
 });
+
+test("the weather box names Sun hours among the modes that need a weather file only while the project has no location", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(false));
+  openProjectSettings();
+  expect(settingsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Sun hours, Solar energy and Solar heating.");
+  endWorkspaceTest();
+  startWorkspaceTest();
+  await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true));
+  openProjectSettings();
+  expect(settingsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Solar energy and Solar heating.");
+});
+
+test("a weather file replaced while the location comes from it draws Carve's sun path again, at the new file's place", async () => {
+  const service = await openWithLocationFromFile();
+  service.sunPath = { days: [{ date: "12-21", day_path: [[0, 1, 0], [0, 0, 1]], period_path: [], markers: [] }] };
+  await settle();
+  const sunPathReads = () => service.requests.filter((request) => request.startsWith("GET /sun-path")).length;
+  const readsBefore = sunPathReads();
+  service.fileLocation = { latitude: -27.38, longitude: 153.1, time_zone: 10 };          // Brisbane
+  await addWeatherFileInSettings();
+  await settle();
+  expect(sunPathReads()).toBeGreaterThan(readsBefore);
+});

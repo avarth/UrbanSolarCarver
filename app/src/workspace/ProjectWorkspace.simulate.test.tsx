@@ -13,7 +13,7 @@ import { studyPaletteColour } from "../viewer/study_palettes";
 import { press } from "../viewer_overlays/render_for_test";
 import {
   CARVING, ENVELOPE, NOTHING_RUN, NO_LOCATION, FakeService, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf,
-  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings,
+  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, waitForTheSave,
 } from "./project_workspace_for_test";
 import {
   addStudyButton, addStudyMenuItems, chooseAddStudy, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
@@ -363,6 +363,23 @@ test("a change of the heights in Settings reads the studies again, so a study on
   await settle();
   expect(simulateService.count("GET /studies")).toBeGreaterThan(readsBefore);
   expect(studyRow("Sky view factor").textContent).toContain("Set a base height in Settings");
+});
+
+test("a location typed in Settings while in Simulate reads the studies again, so Sun hours no longer waits for it", async () => {
+  await openSimulate(undefined, (service) => { service.hasWeatherFile = false; });
+  const readsBefore = simulateService.count("GET /studies");
+  simulateService.hasTypedLocation = true;          // the studies route's answer once the location is saved
+  openProjectSettings();
+  await settle();
+  await typeIn(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="latitude"] input')!, "40.52");
+  await typeIn(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="longitude"] input')!, "22.97");
+  closeProjectSettings();
+  await waitForTheSave();
+  await settle();
+  expect(simulateService.count("GET /studies")).toBeGreaterThan(readsBefore);
+  act(() => addStudyButton().click());
+  expect(addStudyMenuItems().find((item) => item.label === "Sun hours")!.disabled).toBe(false);
+  expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
 });
 
 test("a study's spacing follows Carve until typed, and Follow Carve takes it back", async () => {
