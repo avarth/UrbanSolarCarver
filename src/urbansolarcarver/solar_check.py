@@ -396,7 +396,7 @@ def sample_test_surfaces(test_surfaces, spacing: float, frame=None) -> CheckPoin
     if len(points) == 0 or analysis_mesh is None:
         raise InputError(
             f"No test points were sampled from the test surfaces at a spacing of {spacing:g} m: check that they are "
-            f"flat panels larger than the spacing.")
+            f"flat panels, each a single flat face; a folded or curved surface gives no point.")
     quads = np.asarray(analysis_mesh.vertices, dtype=np.float64)[np.asarray(analysis_mesh.faces)] + frame
     return CheckPoints(np.asarray(points, dtype=np.float64) + frame, np.asarray(normals, dtype=np.float64), quads)
 
