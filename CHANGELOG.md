@@ -9,6 +9,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Site area after sites**: when the maximum volume goes back from the drawn sites to mesh files, the sites' area no longer stays
+  as a typed "Custom site area" that FAR and coverage are read against; the site area follows the footprint again. A site area
+  typed on mesh files stays.
 - **Drawn context blocks**: the height field takes the focus only once, right after a block is drawn, not again when its name or
   height is changed later. A height typed with Enter and left by clicking away is stored once, so one Undo takes it back. The
   closed Site step counts the drawn blocks beside the context files. A joined context that cannot be replaced (another program

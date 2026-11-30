@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import math
 import os
 import re
 import shutil
@@ -1087,10 +1088,19 @@ class ProjectStore:
     def _with_sites_plot_area(project_json: ProjectJson, settings: dict) -> dict:
         """*settings* with the drawn sites' area as the plot area while the maximum volume comes from them (Develop's FAR and
         coverage are read against it), and their outlines for Develop's rules per site: before a save is validated and in every
-        config.yaml written."""
+        config.yaml written.
+
+        Without sites in use, the plot area the sites wrote is dropped (see below), so a switch back to mesh files does not leave
+        their area as a typed custom site area."""
         from .site_input import development_sites, sites_plot_area, uses_sites
         if uses_sites(project_json) and project_json.sites:
             return {**settings, "plot_area": sites_plot_area(project_json), "development_sites": development_sites(project_json)}
+        plot_area = settings.get("plot_area")
+        if project_json.sites and plot_area is not None and math.isclose(plot_area, sites_plot_area(project_json), abs_tol=1e-6, rel_tol=1e-9):
+            # The source went back to mesh files, and the stored plot area is the one the sites wrote, not a number the person
+            # typed: drop it, so the setting follows its default (the footprint). A typed value that equals the sites' area to this
+            # tolerance (the area is a float, written to YAML and read back) cannot be told apart and is taken as not typed.
+            return {key: value for key, value in settings.items() if key != "plot_area"}
         return settings
 
     def _chain_config_document(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> dict:
