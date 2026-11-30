@@ -1387,6 +1387,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.pydantic_schemas.ViewRegion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ViewRegion
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.pydantic_schemas.UserConfig" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1932,6 +1943,17 @@
     <span class="md-ellipsis">
       
         DevelopmentSite
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#urbansolarcarver.pydantic_schemas.ViewRegion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ViewRegion
       
     </span>
   </a>
@@ -3017,6 +3039,25 @@ time, so downstream stages never re-interpret raw user input.</p>
                 </div>
               </td>
             </tr>
+            <tr class="doc-section-item">
+              <td><code><span title="urbansolarcarver.pydantic_schemas.ThresholdSpec.* ``view_kept``">* ``view_kept``</span></code></td>
+              <td>
+                <div class="doc-md-description">
+                  <p>keep <code>value</code> (above 0, at most 1) of the view an empty site leaves;
+one trace gives the view kept at every candidate cutoff and the
+cutoff is read from it.</p>
+                </div>
+              </td>
+            </tr>
+            <tr class="doc-section-item">
+              <td><code><span title="urbansolarcarver.pydantic_schemas.ThresholdSpec.* ``view_from_height``">* ``view_from_height``</span></code></td>
+              <td>
+                <div class="doc-md-description">
+                  <p><code>value</code> (metres above the lowest test point, &gt;= 0) keeps every
+sight line it has to the view regions.</p>
+                </div>
+              </td>
+            </tr>
       </tbody>
     </table>
 
@@ -3115,6 +3156,54 @@ time, so downstream stages never re-interpret raw user input.</p>
 
 
         <p>A drawn site's outline in plan, in the input files' coordinates, for Develop's rules per site (written by the service).</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="urbansolarcarver.pydantic_schemas.ViewRegion" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <code>ViewRegion</code>
+
+
+<a href="#urbansolarcarver.pydantic_schemas.ViewRegion" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees).</p>
 
 
 
@@ -3463,7 +3552,7 @@ validation reports it.</p>
 
 
 <h3 id="urbansolarcarver.pydantic_schemas.resolve_threshold" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">resolve_threshold</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="n">threshold</span><span class="p">,</span> <span class="n">carve_fraction</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">resolve_threshold</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="n">threshold</span><span class="p">,</span> <span class="n">carve_fraction</span><span class="p">,</span> <span class="n">view_kept</span><span class="o">=</span><span class="mf">0.75</span><span class="p">,</span> <span class="n">view_from_height_m</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.pydantic_schemas.resolve_threshold" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -3472,11 +3561,13 @@ validation reports it.</p>
 
         <p>The complete thresholding strategy for <em>mode</em>.</p>
 <p><em>threshold</em> is the config's field as written: None takes the mode
-default (carve_fraction with the <em>carve_fraction</em> value for the
-weighted modes, cutoff 0 for the violation-count modes), and
-<code>carve_fraction</code> without a value takes <em>carve_fraction</em>.  Raises
-ValueError for a method the mode cannot use: violation-count scores
-take only a cutoff, and tilted_plane only cutoff 0.</p>
+default (view_from_height with the <em>view_from_height_m</em> value for the
+view mode, carve_fraction with the <em>carve_fraction</em> value for the other
+weighted modes, cutoff 0 for the violation-count modes); a method
+without a value takes its setting (<code>carve_fraction</code>, <code>view_kept</code>,
+<code>view_from_height_m</code>).  Raises ValueError for a method the mode
+cannot use: violation-count scores take only a cutoff, tilted_plane
+only cutoff 0, and view_kept and view_from_height only the view mode.</p>
 
 
     </div>
@@ -3498,7 +3589,8 @@ take only a cutoff, and tilted_plane only cutoff 0.</p>
 <p>An explicit <em>max_slope_deg</em> applies as given (90 = off).  Unset, it is 75
 degrees for the weighted modes, whose per-voxel score cutoffs can leave
 cliffs and spires, and off for the violation-count modes (time-based,
-tilted_plane), whose results follow the rays exactly.</p>
+tilted_plane) and for the view mode, whose corridors have vertical sides
+that a slope limit would turn into ramps.</p>
 
 
     </div>

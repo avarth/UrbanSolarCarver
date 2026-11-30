@@ -1547,7 +1547,7 @@
 <li><strong>USC_BenefitParams</strong>: benefit-mode hour weighting: balance temperature and offset (simple weights), or a <code>simulated_weights.json</code> artifact plus the experimental <code>include_harm</code> toggle (simulated weights)</li>
 <li><strong>USC_TiltedPlane</strong>: fixed-angle envelope parameters</li>
 <li><strong>USC_RadCooling</strong> (<em>USC Radiative Cooling</em>): radiative cooling parameters (dew point, Bliss constant)</li>
-<li><strong>USC_Threshold</strong>: thresholding strategy, score smoothing, column carve-above post-processing, and the slope limit (<code>max_slope</code>; empty = 75 degrees for the weighted modes, 90 = off). Connect its output to <strong>USC_ThresholdStage</strong>'s <code>threshold_overrides</code> input (not Config) so threshold changes only re-run thresholding.</li>
+<li><strong>USC_Threshold</strong>: thresholding strategy, score smoothing, column carve-above post-processing, and the slope limit (<code>max_slope</code>; empty = 75 degrees for the weighted modes except view, 90 = off). Connect its output to <strong>USC_ThresholdStage</strong>'s <code>threshold_overrides</code> input (not Config) so threshold changes only re-run thresholding.</li>
 <li><strong>USC_Postprocess</strong>: smoothing and cleanup settings. Connect its output to <strong>USC_Export</strong>'s <code>postprocess_overrides</code> input (not Config) so mesh cleanup changes only re-run export.</li>
 <li><strong>USC_Diagnostics</strong>: detailed score statistics and diagnostic plot images</li>
 </ul>

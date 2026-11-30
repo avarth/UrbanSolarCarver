@@ -1716,7 +1716,7 @@ stored: it goes when Inspect reads the files again (after a save, a restore, or 
 </tr>
 <tr>
 <td><code>GET /projects/{name}/inspect/test_surfaces/{file}/facing-into-mass</code></td>
-<td>The surfaces of the file that face into the context (<code>surfaces</code>, their <code>area_m2</code>, <code>masses</code>: <code>["context"]</code>, or empty without a context, the file's <code>version</code>), worked out only when asked and kept until the file or the context file changes; allowed while a run is going</td>
+<td>The surfaces of the file that face into the context (<code>surfaces</code>, their <code>area_m2</code>, <code>masses</code>: <code>["context"]</code>, or empty without a context, the file's <code>version</code>), worked out only when asked and kept until the file or the context file changes; a context replaced in the project folder is joined first; 503 when the check cannot run on the GPU just now (press again); allowed while a run is going</td>
 </tr>
 <tr>
 <td><code>POST /projects/{name}/inspect/test_surfaces/{file}/turn</code></td>

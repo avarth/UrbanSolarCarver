@@ -1607,7 +1607,7 @@ is a chain file, and <code>load_config</code> refuses it: use <code>load_chain</
 <tbody>
 <tr>
 <td><strong>Each criterion</strong></td>
-<td><code>id</code>, <code>name</code>, <code>mode</code>, <code>test_surface_path</code>; the carving rule (<code>threshold</code>, <code>carve_fraction</code>, <code>score_smoothing</code>, <code>carve_above</code>, <code>carve_above_min_consecutive</code>, <code>max_slope_deg</code>); the mode's own settings (the analysis period <code>start_month</code> .. <code>end_hour</code> or an <code>analysis_period:</code> mapping, <code>sun_steps_per_hour</code>, <code>min_altitude</code>, <code>time_basis</code>, <code>balance_temperature</code>, <code>balance_offset</code>, <code>simulated_weights_path</code>, <code>include_harm</code>, <code>tilted_plane_angle_deg</code>, <code>dew_point_celsius</code>, <code>bliss_k</code>, <code>min_sky_elevation_deg</code>); <code>edge_taper</code></td>
+<td><code>id</code>, <code>name</code>, <code>mode</code>, <code>test_surface_path</code>; the carving rule (<code>threshold</code>, <code>carve_fraction</code>, <code>score_smoothing</code>, <code>carve_above</code>, <code>carve_above_min_consecutive</code>, <code>max_slope_deg</code>); the mode's own settings (the analysis period <code>start_month</code> .. <code>end_hour</code> or an <code>analysis_period:</code> mapping, <code>sun_steps_per_hour</code>, <code>min_altitude</code>, <code>time_basis</code>, <code>balance_temperature</code>, <code>balance_offset</code>, <code>simulated_weights_path</code>, <code>include_harm</code>, <code>tilted_plane_angle_deg</code>, <code>dew_point_celsius</code>, <code>bliss_k</code>, <code>min_sky_elevation_deg</code>, <code>view_regions</code>, <code>view_from_height_m</code>, <code>view_kept</code>); <code>edge_taper</code></td>
 </tr>
 <tr>
 <td><strong>Shared by the chain</strong></td>
@@ -1652,7 +1652,8 @@ runs for every criterion from the first one that traced on, so a criterion decid
 before it. <code>threshold_from</code> names a criterion, earlier in the chain than the first traced one, whose thresholding is run
 again as well. With <code>start_from="thresholding"</code>, every criterion is thresholded again, or, with <code>threshold_from</code>, only that
 criterion and the ones after it; the ones before it keep their thresholding folders (<code>StageChainError</code> when one is
-missing). A <code>trace</code> that names no criterion of the chain (an empty one too, with <code>start_from="preprocessing"</code>) and
+missing). The manifest of every existing folder the run reads is checked before any stage runs, so a missing or outdated one raises
+<code>StageChainError</code> without thresholding the criteria before it again. A <code>trace</code> that names no criterion of the chain (an empty one too, with <code>start_from="preprocessing"</code>) and
 a <code>threshold_from</code> that is not in the chain (with either start) raise <code>ValueError</code> before anything is touched. The default of both is the
 behaviour without them: every criterion traces and thresholds.</p>
 <p>The daemon runs a chain when a <code>run</code> request names a chain file; its overrides set shared settings only, and its

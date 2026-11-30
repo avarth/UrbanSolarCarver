@@ -1983,6 +1983,9 @@ hourly weights. See docs/simulated-weights.md.</p>
 (<code>expand_shoebox</code> + <code>ZoneParams.from_archetype</code>) before writing, and
 the derived floor area, volume, and per-facade window areas are printed
 so mistakes surface here rather than inside a simulation.</p>
+<p><code>operation</code>, <code>vent_above</code> and <code>vent_ach</code> (how a free-running zone is
+run) are accepted as <code>-s</code> keys and in a <code>--from</code> file, and checked as
+<code>simulate-weights</code> checks them.</p>
 <p>Only the shoebox form is built by this command; explicit-area archetypes
 are edited directly in YAML (see configs/archetype_example.yaml).</p>
 

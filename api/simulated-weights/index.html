@@ -1281,6 +1281,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.simulated_weights.check_window_opening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_window_opening
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.simulated_weights.generate_simulated_weights" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1694,6 +1705,17 @@
     <span class="md-ellipsis">
       
         expand_shoebox
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#urbansolarcarver.simulated_weights.check_window_opening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_window_opening
       
     </span>
   </a>
@@ -2306,6 +2328,26 @@ explicit-area keys, non-positive, or define no window; for both
 <code>u_opaque</code> and <code>u_wall</code>, for <code>u_roof</code>/<code>u_floor</code> without
 <code>u_wall</code>, for a missing U of an exposed roof or floor, or for an
 exposure that is not true or false.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="urbansolarcarver.simulated_weights.check_window_opening" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">check_window_opening</span><span class="p">(</span><span class="n">operation</span><span class="p">,</span> <span class="n">vent</span><span class="p">)</span></code>
+
+<a href="#urbansolarcarver.simulated_weights.check_window_opening" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The window-opening keys (<em>vent</em>, the FREE_RUNNING_DEFAULTS keys an archetype gave) checked for <em>operation</em>.</p>
+<p>A free-running zone gets every key, the default where the archetype gave none, as floats; a negative vent_ach is
+refused.  A conditioned zone takes none, so any key given is refused.  <code>usc archetype</code> checks its keys here too.</p>
 
 
     </div>

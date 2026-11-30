@@ -1516,7 +1516,7 @@ layer above. The layers, top first:</p>
 </tr>
 <tr>
 <td>2. Browser UI service</td>
-<td><code>local_web_service/</code>: projects, criteria, studies, runs and the HTTP routes the app calls</td>
+<td><code>local_web_service/</code>: projects, criteria, studies, runs and the HTTP routes the app calls; <code>view_features.py</code> keeps a project's view features and writes each Views criterion's <code>view_regions</code> from them</td>
 </tr>
 <tr>
 <td>3. Requests</td>
@@ -1570,13 +1570,13 @@ and from the layers below, not from a layer above and not from another folder of
 </tr>
 <tr>
 <td>3. Screens</td>
-<td><code>steps/</code>, <code>criteria/</code>, <code>simulate/</code>, <code>inspect/</code></td>
-<td>the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect</td>
+<td><code>steps/</code>, <code>criteria/</code>, <code>simulate/</code>, <code>inspect/</code>, <code>view_features/</code></td>
+<td>the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect; the floating window of the project's view features (the list, the panel, the tools and the 3D view of the band)</td>
 </tr>
 <tr>
 <td>4. Shared parts</td>
 <td><code>common/</code></td>
-<td>what several screens use: the dialog frame, menus, the input box, the run's state and progress, the test-surfaces box</td>
+<td>what several screens use: the dialog frame, the floating window, menus, the input box, the run's state and progress, the test-surfaces box</td>
 </tr>
 <tr>
 <td>5. Settings</td>
@@ -1596,7 +1596,7 @@ and from the layers below, not from a layer above and not from another folder of
 <tr>
 <td>8. 3D scene</td>
 <td><code>viewer/</code></td>
-<td>the three.js scene, its loaders and decoders</td>
+<td>the three.js scene, its loaders and decoders; the band of view features and its squares (<code>view_band.ts</code>, <code>view_squares.ts</code>) and the grey picture drawn on it (<code>skyline.ts</code>)</td>
 </tr>
 <tr>
 <td>9. Service client</td>

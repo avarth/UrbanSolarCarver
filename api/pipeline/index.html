@@ -3240,7 +3240,8 @@ Ignored for the other values of <em>start_from</em>.</p>
               <div class="doc-md-description">
                 <p>If a folder to read before <code>start_from</code> (or the preprocessing folder of a criterion that <em>trace</em> leaves
 out, or of a criterion before <em>threshold_from</em> with <code>start_from="thresholding"</code>) has no usable output; the
-message names the stage to re-run.</p>
+message names the stage to re-run. These folders are all checked before any stage runs, so the run folder is
+left as it was.</p>
               </div>
             </td>
           </tr>
@@ -4161,8 +4162,9 @@ blocks sun or sky from the test surfaces.  The steps are:</p>
 (<code>cfg.terrain_path</code>) meshes, step 1 also removes every voxel column the
 context overlaps and the voxels below the ground, and in the ray-based
 modes step 3 drops every ray that hits the context or the terrain before
-scoring (unless <code>cfg.context_blocks_rays</code> is off).  <code>tilted_plane</code>
-loses the voxels only.</p>
+scoring (unless <code>cfg.context_blocks_rays</code> is off; a view run with
+<code>cfg.protect_hidden_views</code> on drops only the rays that hit the terrain).
+<code>tilted_plane</code> loses the voxels only.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4298,7 +4300,17 @@ allocated).</p>
     Sample points (world coordinates), their normals, and the analysis
     mesh, for diagnostics and Grasshopper display.
 <code>patch_weights.npy</code>
-    Per-sky-patch weights (sky-patch modes only).
+    Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
+<code>view_measure.npz</code>
+    The view mode only: the view cells, the test points and the grid in
+    the local frame, and the parts the carver traced with their skip
+    masks (<code>view_measure.ViewMeasure</code>), so thresholding can measure
+    the view kept without a mesh.
+<code>view_heights.npy</code>
+    The view mode only: flat <code>float32</code> like <code>scores.npy</code>, per voxel
+    the height above the lowest test point of the highest one whose
+    sight line crosses it, -1.0 where none does
+    (<code>carving.VIEW_HEIGHT_NONE</code>).
 <code>manifest.json</code>
     Machine-readable manifest (<code>PreprocessingManifest</code>) recording a
     random <code>run_id</code> (new on every run), grid shape, world origin, voxel
@@ -4321,7 +4333,7 @@ allocated).</p>
     </div>
 
 </div><h2 id="thresholding">Thresholding<a class="headerlink" href="#thresholding" title="Permanent link">&para;</a></h2>
-<p>Converts the score array into a binary carving mask: optional score smoothing, then <code>carve_fraction</code>, head/tail breaks, or a numeric cutoff over the occupied voxels, with <code>carve_above</code> applied through <code>column_postprocessing.carve_above_scores</code> (the cutoff at which carve_above removes each voxel, so that <code>carve_fraction</code> counts what carve_above removes), then the slope limit (<code>max_slope_deg</code>, 75 degrees for the weighted modes; <code>column_postprocessing.limit_column_slope</code>). Writes <code>mask.npy</code> and <code>scores_compared_with_cutoff.npy</code> (float32, the grid shape: the values the cutoff is applied to before the slope limit, which are the <code>carve_above</code> removal cutoffs when <code>carve_above</code> is on and the smoothed scores otherwise); the diagnostics record <code>max_slope_deg</code>, <code>slope_limit_extra_voxels_removed</code> and <code>obstruction_fraction_carved_by_slope_limit</code>.</p>
+<p>Converts the score array into a binary carving mask: optional score smoothing, then <code>carve_fraction</code>, head/tail breaks, or a numeric cutoff over the occupied voxels, with <code>carve_above</code> applied through <code>column_postprocessing.carve_above_scores</code> (the cutoff at which carve_above removes each voxel, so that <code>carve_fraction</code> counts what carve_above removes), then the slope limit (<code>max_slope_deg</code>, 75 degrees for the weighted modes except Views; <code>column_postprocessing.limit_column_slope</code>). Writes <code>mask.npy</code> and <code>scores_compared_with_cutoff.npy</code> (float32, the grid shape: the values the cutoff is applied to before the slope limit, which are the <code>carve_above</code> removal cutoffs when <code>carve_above</code> is on and the smoothed scores otherwise); the diagnostics record <code>max_slope_deg</code>, <code>slope_limit_extra_voxels_removed</code> and <code>obstruction_fraction_carved_by_slope_limit</code>.</p>
 <p>With <code>after=</code> (the previous criterion's <code>ThresholdingResult</code>, thresholding folder or <code>manifest.json</code>), the stage decides only among the voxels the previous criterion kept and never keeps a voxel it removed. The manifest records <code>after_manifest</code> and <code>after_run_id</code>, the diagnostics record <code>voxels_at_start</code>, and a previous criterion on another grid, one re-run since, or the previous criterion's own output folder as <code>out_dir</code> raises <code>StageChainError</code>.</p>
 
 
@@ -4338,10 +4350,10 @@ allocated).</p>
     <div class="doc doc-contents first">
 
         <p>Thresholding stage: decide which voxels to carve from their scores.</p>
-<p>Reads the preprocessing scores, optionally smooths them, applies the threshold (<code>carve_fraction</code>, <code>headtail</code> or a
-number) together with <code>carve_above</code> and the slope limit, and writes the kept voxels to <code>mask.npy</code>. With <code>after</code>
-(the previous criterion's result) it decides only among the voxels that criterion kept. It can be re-run with other
-threshold settings without tracing the rays again.</p>
+<p>Reads the preprocessing scores, optionally smooths them, applies the threshold (<code>carve_fraction</code>, <code>headtail</code>, a
+number, or in the view mode <code>view_from_height</code>, which cuts the view height field, or <code>view_kept</code>) together with <code>carve_above</code> and the slope limit, and writes the kept
+voxels to <code>mask.npy</code>. With <code>after</code> (the previous criterion's result) it decides only among the voxels that
+criterion kept. It can be re-run with other threshold settings without tracing the rays again.</p>
 
 
 
@@ -4469,7 +4481,52 @@ unset):</p>
   cutoff.  It finds the cutoff at which the removed voxels hold the
   given fraction of the building's total score mass, counting the
   voxels that carve_above removes along with them.</li>
+<li><code>view_from_height</code> (default for the view mode): every test point at
+  or above the height (metres above the lowest test point) keeps every
+  sight line it has to the view regions.  The cut compares the view
+  height field (<code>view_heights.npy</code>) instead of the scores: a voxel is
+  kept when the highest test point whose sight line crosses it is below
+  the height.  <code>carve_above</code> and <code>scores_compared_with_cutoff.npy</code>
+  read that field too; the scores are not smoothed, and the score
+  statistics and obstruction figures still read them.  A height above
+  the highest test point counts no point and carves nothing
+  (<code>view_height_above_points</code>); counted points that keep less than
+  their whole view (a kept volume on their sight lines) give
+  <code>view_counted_points_lose_view</code>.  The <code>threshold_value</code> reported
+  (summary, result, report) is the height asked for, not the float32
+  just below it that the comparison uses.</li>
+<li><code>view_kept</code>: the least carving whose
+  test points keep the given share of the view an empty site leaves.
+  One trace (:meth:<code>~urbansolarcarver.view_measure.ViewMeasure.open_curve</code>)
+  gives the view kept at up to 4096 candidate cutoffs of the values
+  <code>scores_compared_with_cutoff.npy</code> holds
+  (:mod:<code>~urbansolarcarver.view_curve</code>); the cutoff is the largest
+  candidate that reaches the share.  Nothing is carved when the
+  maximum volume already keeps it (<code>nothing_carved</code>).  When no
+  candidate reaches it, the cutoff carves every voxel that holds a
+  value, with the issue <code>view_kept_not_reached</code>.  The slope limit only
+  removes more, so the view kept on the final mask can be above the
+  share.</li>
 </ul>
+<p>Under either view rule, when no test point sees a region on an empty
+site, <code>view_no_open_rays</code> is reported in place of <code>nothing_carved</code>.</p>
+<p>In the view mode the diagnostics hold <code>view</code> for every method: the
+view kept now and at the start, per region and per height band
+(:func:<code>~urbansolarcarver.view_measure.view_summary</code>), the view kept
+by the counted points (<code>counted</code>, None unless the method is
+<code>view_from_height</code>), and
+<code>curve</code> (None for the other methods, or when there is nothing to
+decide or no candidate cutoff): <code>against</code> (<code>"height_m"</code> or
+<code>"view_kept"</code>), at most 64 <code>points</code> of <code>value</code>, <code>view_kept</code>
+and <code>volume_kept</code> (the share of the voxels this criterion started
+with that the cut keeps), <code>chosen</code> (the height or share asked for)
+and <code>before_slope_limit</code> (true when a slope limit applied, so the
+curve does not include what it removes).  Under <code>view_from_height</code>
+the values are heights from 0 to the highest test point in equal
+steps plus the one asked for, and the view kept is over all test
+points, counted or not; under <code>view_kept</code> the value is the view
+kept.  Under both rules the stage traces twice, the curve and the
+final mask, each half of its progress.</p>
 <p>All threshold statistics, retention counts and smoothing use occupied
 voxels only; the mask is False on empty cells.  With <code>carve_above</code>
 (the default), occupied voxels above a carved run in their column are
@@ -4640,8 +4697,17 @@ first or only criterion, which decides among all occupied voxels.</p>
     these are the cutoffs at which each voxel is removed
     (:func:<code>~urbansolarcarver.column_postprocessing.carve_above_scores</code>);
     otherwise the scores after score smoothing (the raw scores for the
-    violation-count modes).  A voxel is kept when it is occupied and its
+    violation-count modes, the view height field under
+    <code>view_from_height</code>).  A voxel is kept when it is occupied and its
     value is at most the threshold.
+<code>view_cells_open.npz</code>
+    The view mode only, when preprocessing stored the empty site's open
+    weight per view cell: per cell, its model azimuths
+    (<code>az_low_deg</code>, <code>az_high_deg</code>, clockwise from +Y, north
+    included) and altitudes (<code>altitude_low_deg</code>,
+    <code>altitude_high_deg</code>) in degrees, its region (<code>region_of_cell</code>),
+    its open weight on an empty site (<code>open_empty</code>) and through the
+    final mask (<code>open_now</code>), and the run's <code>north_deg</code>.
 <code>manifest.json</code>
     <code>ThresholdingManifest</code> recording a random <code>run_id</code> (new on every
     run), the mask path, the path of <code>scores_compared_with_cutoff.npy</code>,

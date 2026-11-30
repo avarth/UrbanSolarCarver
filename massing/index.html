@@ -1724,7 +1724,8 @@ their drawn areas.</p>
 <li><strong>Floor area.</strong> While the floor area exceeds the target, the top built module of the tallest stack is removed, ending at or
    under the target.</li>
 <li>Ties go by <code>keep_side</code>, then by bay order. Parts narrower than the module are dropped and the plates formed again, as for the
-   full fill.</li>
+   full fill, floor by floor from the lowest; with <code>plate_stacking: supported</code> a module whose module below was dropped this way
+   is dropped as well, unless it stands on the ground.</li>
 <li><strong>Drawn floor area.</strong> The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
    the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
    removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
@@ -1767,7 +1768,8 @@ gets <code>received_m2</code>.</p>
 footprint and storeys (its <em>capacity</em>, after the height limit), the trimmed footprint, storeys and height, the module, and the
 limit that binds (<code>binding</code>): <code>envelope</code> when the full fill holds less than the target (<code>height_limit</code> when it would hold it
 without the height limit), <code>coverage</code> when the coverage cap keeps the floor area under the target, <code>far</code> when the target trims
-the form, null when nothing is set. <code>room_floor_area_m2</code> and <code>envelope_cut</code> are described above. Also:</p>
+the form; without a FAR and without a coverage cap that trims, <code>height_limit</code> when the envelope holds floors above the height
+limit; null otherwise (nothing set, or a limit that cuts nothing). <code>room_floor_area_m2</code> and <code>envelope_cut</code> are described above. Also:</p>
 <ul>
 <li><code>within_rules</code>: what the envelope holds within the rules, the form and its room together (floor area, footprint, storeys,
   height). The full fill's capacity leaves coverage out; this does not.</li>

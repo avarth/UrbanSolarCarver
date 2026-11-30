@@ -986,6 +986,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.carving.view_cell_ray_set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        view_cell_ray_set
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.carving.sky_patch_ray_set" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1602,6 +1613,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.carving.view_cell_ray_set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        view_cell_ray_set
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.carving.sky_patch_ray_set" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1800,6 +1822,7 @@
 <li><strong>Plane carving</strong> (<code>carve_with_planes</code>): removes voxels above a tilted cut plane at a fixed angle from each test surface. Used by the <code>tilted_plane</code> mode.</li>
 </ul>
 <p>All three take a voxel grid and surface sample points with normals. Sky-patch carving returns per-voxel weighted scores; sun-ray and plane carving return a carved grid and, on request, per-voxel hit counts. The preprocessing stage stores these as <code>scores.npy</code> (for <code>time-based</code>, the counts are converted to m²·h), and the thresholding stage turns them into a binary carving mask.</p>
+<p>In the <code>view</code> mode the sky-patch carver traces direction cells of the view regions instead of Tregenza patches (<code>view_regions.py</code> cuts the regions into cells). <code>carve_with_sky_patch_rays</code> takes them as <code>view_cells</code>, and <code>sky_patch_ray_set</code> takes <code>view_cells</code> with <code>cell_range</code>, a pair of cell indices that limits the ray set to those cells. <code>view_cell_ray_set(device, sample_points, sample_normals, view_cells, cell_range, rays_per_patch, point_weights)</code> builds the rays of one cell range, always as sub-rays (at least 4 per cell), and <code>view_measure.ViewMeasure.open_weight</code> builds them again the same way. The cells are traced in parts of at most 20 million point and cell pairs, a part never spanning two regions. The result carries <code>view_parts</code>, the cell range of each part, and <code>view_skip_bits</code>, per part the <code>np.packbits</code> of the skip mask of its sub-rays: the sub-rays the context, or the ground before a region's <code>starts_at_m</code>, already block. Preprocessing stores both in <code>view_measure.npz</code>, and writes <code>scores.npy</code> and, beside it, <code>view_heights.npy</code> (per voxel, the height of the highest test point whose sight line crosses it, -1 where none does; the manifest names it as <code>view_heights_path</code>), so thresholding measures the view kept on the voxel grid without a mesh. Both are <code>None</code> outside the view mode.</p>
 <p><code>sun_ray_set</code> and <code>sky_patch_ray_set</code> build the rays (and, for the sky patches, the patch and edge_taper weights) that the carvers trace, so the access evaluation below traces the same ones.</p>
 
 
@@ -2066,8 +2089,56 @@ of <em>settings</em>.  Returns None when no sun position is above
 <div class="doc doc-object doc-function">
 
 
+<h3 id="urbansolarcarver.carving.view_cell_ray_set" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">view_cell_ray_set</span><span class="p">(</span><span class="n">device</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">view_cells</span><span class="p">,</span> <span class="n">cell_range</span><span class="p">,</span> <span class="n">rays_per_patch</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+
+<a href="#urbansolarcarver.carving.view_cell_ray_set" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The rays of the view cells <code>cell_range[0]</code> to <code>cell_range[1] - 1</code>, on <em>device</em>.</p>
+<p>One ray from each sample point toward every cell of the range that its
+surface faces in part; rays of points whose <em>point_weights</em> (edge_taper)
+entry is 0 are dropped.  The kernels trace each ray as <code>ray_side(
+rays_per_patch) ** 2</code> jittered sub-rays, at least 4, and skip those the
+surface does not face.  <code>patch_ids</code> index the whole cell list, and the
+cells and weights given to the kernels are those of all the cells, so a
+ray is traced the same way whatever range it is built in.</p>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <em>point_weights</em> does not have one entry per sample point.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="urbansolarcarver.carving.sky_patch_ray_set" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">sky_patch_ray_set</span><span class="p">(</span><span class="n">device</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">sky_patch_ray_set</span><span class="p">(</span><span class="n">device</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">view_cells</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cell_range</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.carving.sky_patch_ray_set" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2084,6 +2155,9 @@ cos θ to its surface's normal, which the kernels apply per ray or sub-ray.</p>
 <p>With <code>settings.rays_per_patch</code> above 1, the kernels trace each ray as
 that many jittered sub-rays (<code>sub_rays</code>), and a ray is kept for every
 patch the surface faces in part, not only those whose centre it faces.</p>
+<p>With <em>view_cells</em> the rays go toward the view cells instead, those of
+<em>cell_range</em> (default all), with the cells' weights
+(:func:<code>view_cell_ray_set</code>).</p>
 
 
 <p><span class="doc-section-title">Raises:</span></p>
@@ -2451,7 +2525,7 @@ behind it): the max volume plus the context and the ground; default
 
 
 <h3 id="urbansolarcarver.carving.carve_with_sky_patch_rays" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sky_patch_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sky_patch_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">view_cells</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.carving.carve_with_sky_patch_rays" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2469,6 +2543,15 @@ behind it): the max volume plus the context and the ground; default
     the patch solid angle.
   • radiative_cooling: long-wave cooling potential from the dew point and
     the Bliss angular law, normalized to sum to 1.</p>
+<p>With <em>view_cells</em> (the view mode) the rays go toward the view cells
+instead, each with its share of the view, always through sub-rays.
+The cells are traced in parts so that no part holds more than
+<code>VIEW_RAYS_PER_PART</code> point and cell pairs, and a part never spans two
+regions; the scores and the ray drop add up over the parts.  A
+sub-ray that goes down to its region's level closer than the region's
+"starts at" distance lands on land and is dropped like one the context
+blocks; once any region has a start, every part is tested, even
+without <em>blocking_mesh</em>.</p>
 <p>Procedure:
   1. Take the 145 Tregenza patch directions.
   2. Cast a ray from each sample point toward every patch on the outward
@@ -2718,6 +2801,23 @@ keyword only.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>view_cells</code>
+            </td>
+            <td>
+                  <code><span title="urbansolarcarver.view_regions.ViewCells">ViewCells</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The cells of the view regions, for the view mode; <em>hoys</em> and the
+weight settings are then not read; keyword only.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -2741,8 +2841,18 @@ keyword only.</p>
 - ray_origins (N, 3): ray start points, or None unless return_rays.
 - ray_directions (N, 3): unit ray vectors, or None unless return_rays.
 - raw_voxel_scores (X<em>Y</em>Z,): accumulated weights per voxel (float32).
-- patch_weights (P,): weight per Tregenza sky patch.
-- ray_drop: the RayDrop of <em>blocking_mesh</em>, or None without it.</p>
+- patch_weights (P,): weight per Tregenza sky patch, or per view cell.
+- ray_drop: the RayDrop of <em>blocking_mesh</em> and of the ground rule
+  of the view regions, or None when neither applies.
+- view_parts: the cell range of each part, or None without <em>view_cells</em>.
+- view_skip_bits: per part, the packed skip mask of its sub-rays
+  (None when nothing was tested), or None without <em>view_cells</em>.
+- view_sub_rays: per part, the number of its sub-rays, or None
+  without <em>view_cells</em>.
+- view_heights (X<em>Y</em>Z,): per voxel, the height above the lowest
+  sample point of the highest one whose sight line crosses it
+  (<code>VIEW_HEIGHT_NONE</code> where none does), traced with the scores
+  under the same rules, or None without <em>view_cells</em>.</p>
               </div>
             </td>
           </tr>
@@ -3425,7 +3535,8 @@ still does not block it.  Default <em>occupancy</em>; pass it whenever
             </td>
             <td>
               <div class="doc-md-description">
-                <p>For <code>tilted_plane</code>, whose planes have no rays toward the sky.</p>
+                <p>For <code>tilted_plane</code>, whose planes have no rays toward the sky, and
+for <code>view</code>, whose view kept :class:<code>~urbansolarcarver.view_measure.ViewMeasure</code> measures.</p>
               </div>
             </td>
           </tr>

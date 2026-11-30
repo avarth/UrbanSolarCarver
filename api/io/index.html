@@ -1527,7 +1527,8 @@
     <div class="doc doc-contents first">
 
         <p>Mesh file input and output, and the preprocessing inputs.</p>
-<p><code>load_mesh</code> reads a mesh file (PLY, OBJ, STL...) into a trimesh mesh;
+<p><code>load_mesh</code> reads a mesh file (PLY, OBJ, STL...) into a trimesh mesh (a GLB is
+turned from glTF's Y-up to USC's Z-up on the way in, see <code>GLTF_TO_USC</code>);
 <code>save_mesh</code> writes one, switching PLY to double-precision vertices when
 float32 would round georeferenced coordinates.  <code>validate_inputs</code> checks
 that the files a preprocessing run needs exist, and <code>load_meshes</code> loads
@@ -1575,6 +1576,8 @@ closed body that is stored inside out so its normals point outward.
 With <em>fix_normals</em> False that step is left out (for meshes whose face
 orientation nothing reads, such as context and terrain: it takes seconds
 on large meshes).</p>
+<p>A GLB file is glTF, which is Y-up: its scene is turned to Z-up on reading
+(<code>GLTF_TO_USC</code>), so the mesh is in USC's frame like any other format.</p>
 
 
 <p><span class="doc-section-title">Raises:</span></p>
