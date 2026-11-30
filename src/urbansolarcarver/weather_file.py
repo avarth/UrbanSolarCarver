@@ -50,8 +50,11 @@ class ParsedWeatherFile:
         """A new float64 array of the 8760 hourly dry-bulb temperatures [°C]."""
         return np.array(self._epw.dry_bulb_temperature.values, dtype=np.float64)
 
-    def solar_irradiance_wea(self):
+    def solar_irradiance_wea(self, location=None):
         """A new Ladybug Wea with the file's hourly direct normal and diffuse horizontal irradiance [W/m²].
+
+        *location* (a Ladybug Location) takes the place of the file's own
+        when given: the irradiance values stay the file's.
 
         Built as ``Wea.from_epw_file`` builds it, from the same values,
         location, one value per hour and the file's leap-year flag; only
@@ -60,7 +63,7 @@ class ParsedWeatherFile:
         """
         from ladybug.wea import Wea
         return Wea.from_annual_values(
-            self._epw.location.duplicate(),
+            location.duplicate() if location is not None else self._epw.location.duplicate(),
             self._epw.direct_normal_radiation.values,
             self._epw.diffuse_horizontal_radiation.values,
             timestep=1,

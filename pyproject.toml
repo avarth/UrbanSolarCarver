@@ -119,7 +119,8 @@ layers = [
   "api_core | solar_check | access_evaluation | sites",
   "view_measure : view_curve : carving : scoring : context_geometry : voxelization : floor_plates : meshing : surface_sampling : sun : sky_patches : simulated_weights : ray_tracing : warp_kernels : io : column_postprocessing : cold_period : session : check_files",
   "outlines",
-  "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : run_context : errors : compute_device : weather_file : archetype_defaults : grid_planning : daemon_client : view_regions",
+  "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : run_context : errors : compute_device : site_location : archetype_defaults : grid_planning : daemon_client : view_regions",
+  "weather_file",
 ]
 
 [[tool.importlinter.contracts]]

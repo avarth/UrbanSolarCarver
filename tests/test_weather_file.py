@@ -5,6 +5,7 @@ import shutil
 import numpy as np
 import pytest
 
+from urbansolarcarver.site_location import SiteLocation, ladybug_location
 from urbansolarcarver.weather_file import read_weather_file
 
 
@@ -106,3 +107,10 @@ class TestRefusals:
         not_weather.write_text("not a weather file\n", encoding="utf-8")
         with pytest.raises(IOError, match="Cannot read the EPW weather file"):
             read_weather_file(not_weather)
+
+
+def test_solar_irradiance_wea_takes_another_location_and_keeps_the_values(example_epw_path):
+    weather = read_weather_file(example_epw_path)
+    moved = weather.solar_irradiance_wea(ladybug_location(SiteLocation(40.0, 23.0, 2.0), example_epw_path))
+    assert moved.location.latitude == 40.0
+    assert list(moved.direct_normal_irradiance.values) == list(weather.solar_irradiance_wea().direct_normal_irradiance.values)
