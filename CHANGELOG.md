@@ -18,6 +18,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Massing trimmed to FAR or coverage**: with `plate_stacking: supported`, a module whose module below was dropped after
   trimming (left narrower than the grid module once a stack beside it was removed) is now dropped too, instead of floating over
   the empty floor. It showed on a terrain, where the modules beside it stand on the ground; a module on the ground stays.
+  The same rule now also applies to each site's own floors when the rules are per site, so a module there with nothing under it
+  is dropped too, with or without FAR and coverage.
 - **Chains run from a later stage**: a chain run from thresholding or exporting (`usc run -c chain.yaml --start-from
   thresholding`), or with a `trace` that leaves criteria out, checks the manifest of every existing criterion folder it reads
   before it runs anything. A missing folder or an unreadable or outdated manifest now stops the run with the same

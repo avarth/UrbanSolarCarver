@@ -642,8 +642,8 @@ def solar_check(
         # Said again when the points are read back (all of them on the geometry), so every run of the study says it.
         report_issue(
             "study_surfaces_without_points",
-            f"The study surfaces gave no test point at a spacing of {settings.sample_spacing:g} m (each must be a flat "
-            f"panel); the study ran on the {len(check_points.points):,} test points on the geometry's faces alone.")
+            f"The study surfaces gave no test point at a spacing of {settings.sample_spacing:g} m (each must be a single "
+            f"flat face); the study ran on the {len(check_points.points):,} test points on the geometry's faces alone.")
     frame = check_points.points.min(axis=0)
     directions = check_directions(settings)
 

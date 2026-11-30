@@ -36,7 +36,7 @@ test("the three kinds of zero weights point to the setting each depends on", () 
 });
 
 test("a study whose surfaces gave no point says it ran on its geometry's points, with the spacing and the count", () => {
-  const message = "The study surfaces gave no test point at a spacing of 0.5 m (each must be a flat panel); the study ran on the 12,345 test points on the geometry's faces alone.";
+  const message = "The study surfaces gave no test point at a spacing of 0.5 m (each must be a single flat face); the study ran on the 12,345 test points on the geometry's faces alone.";
   const { text, setting } = issueTextOf({ code: "study_surfaces_without_points", message }, labelOf);
   expect(text).toBe(messages.issues.studySurfacesWithoutPoints("0.5", groupedDigits(12345)));
   expect(text).toMatch(/^The study surfaces gave no test point at a spacing of 0\.5 m/);

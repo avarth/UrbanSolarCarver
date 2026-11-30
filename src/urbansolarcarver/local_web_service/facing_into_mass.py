@@ -63,6 +63,8 @@ def surfaces_facing_into(mesh: trimesh.Trimesh, surface_of_face: np.ndarray, sur
             inside |= points_inside(points, mass) | points_inside(points, reversed_mass)
     # A Warp or CUDA failure (memory, a driver reset) arrives as a RuntimeError (torch's out-of-memory error is one too): not the
     # user's file, so not a 500. Any other error is a bug and stays one.
+    except (NotImplementedError, RecursionError):
+        raise                       # RuntimeErrors too, but bugs: not a failure to try again
     except RuntimeError as error:
         _log.warning("The facing-into-the-context check could not run: %s", error)
         raise ProjectError(INSIDE_TEST_FAILED_TEXT, status_code=503) from error
