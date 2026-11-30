@@ -788,6 +788,76 @@ def test_a_study_samples_its_geometrys_faces_after_its_other_surfaces(tmp_path):
     assert alone.values["max_volume"][alone.points.normals[:, 2] > 0.7].min() > 95.0
 
 
+def test_sampling_a_geometrys_flat_faces_turns_only_the_samplers_refusal_into_no_points(monkeypatch):
+    """The sampler refuses flat panels that give no point with an InputError: the geometry then has no points. Any other error
+    is a bug and goes through."""
+    from urbansolarcarver import solar_check
+    from urbansolarcarver.errors import InputError
+    box = box_between([0, 0, 0], [2, 2, 2])
+
+    def refuse(*_args, **_kwargs):
+        raise InputError("No test points were sampled from the test surfaces")
+
+    monkeypatch.setattr(solar_check, "sample_test_surfaces", refuse)
+    assert len(solar_check.sample_geometry_faces(box, 0.25, frame=np.zeros(3)).points) == 0
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("a bug in the sampler")
+
+    monkeypatch.setattr(solar_check, "sample_test_surfaces", fail)
+    with pytest.raises(RuntimeError, match="a bug in the sampler"):
+        solar_check.sample_geometry_faces(box, 0.25, frame=np.zeros(3))
+
+
+def _folded_panel(tmp_path):
+    """A wall and a roof joined along an edge, 1 m east of the 10 m cube of _study_files: one surface that is not flat, which the
+    sampler skips, so it gives no point (a flat panel, however small, gives at least one)."""
+    from urbansolarcarver.io import save_mesh
+    panel = trimesh.Trimesh(vertices=[[11, 0, 0], [11, 2, 0], [11, 2, 2], [11, 0, 2], [13, 0, 2], [13, 2, 2]],
+                            faces=[[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4]], process=False)
+    save_mesh(panel, str(tmp_path / "folded_panel.ply"))
+    return tmp_path / "folded_panel.ply"
+
+
+@REQUIRES_WARP_CPU
+def test_a_study_whose_surface_files_give_no_point_runs_on_its_geometrys_points_and_says_so(tmp_path):
+    from urbansolarcarver.run_context import RunContext, run_context, stage_context
+    from urbansolarcarver.solar_check import simulate_study
+    _surface, max_volume, _context = _study_files(tmp_path)
+    panel = _folded_panel(tmp_path)
+    alone = simulate_study(None, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, sample_geometry=True),
+                           out_dir=tmp_path / "alone", device="cpu")
+    context = RunContext()
+    with run_context(context), stage_context("check"):
+        result = simulate_study(panel, max_volume,
+                                _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, sample_geometry=True),
+                                out_dir=tmp_path / "study", device="cpu")
+    # The points and values are those of the geometry alone.
+    np.testing.assert_allclose(result.points.points, alone.points.points)
+    np.testing.assert_allclose(result.values["max_volume"], alone.values["max_volume"])
+    assert result.summary["geometry_point_count"] == len(result.points.points) > 0
+    notes = [issue for issue in context.issues if issue.code == "study_surfaces_without_points"]
+    assert len(notes) == 1 and "2 m" in notes[0].message and notes[0].stage == "check"
+    # A run that reads the points back (another metric) says it again.
+    again = RunContext()
+    with run_context(again), stage_context("check"):
+        reused = simulate_study(panel, max_volume,
+                                _settings("sky_component", sample_spacing=2.0, rays_per_patch=1, sample_geometry=True),
+                                out_dir=tmp_path / "study", device="cpu")
+    assert reused.summary["points_reused"] is True
+    assert [issue.code for issue in again.issues].count("study_surfaces_without_points") == 1
+
+
+def test_a_study_with_no_point_at_all_is_still_refused(tmp_path):
+    from urbansolarcarver.errors import InputError
+    from urbansolarcarver.solar_check import simulate_study
+    _surface, max_volume, _context = _study_files(tmp_path)
+    panel = _folded_panel(tmp_path)
+    with pytest.raises(InputError, match="No test points were sampled from the test surfaces at a spacing of 2 m"):
+        simulate_study(panel, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1),
+                       out_dir=tmp_path / "study", device="cpu")
+
+
 # --- Ladybug's incident radiation ------------------------------------------------------------------------------
 
 def _radiance_available():

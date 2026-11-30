@@ -112,6 +112,10 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.noSunVectors, setting: "min_altitude" };
     case "no_sun_positions":
       return { text: words.noSunPositions, setting: "min_altitude" };
+    case "study_surfaces_without_points":
+      // The spacing is the study's own (its popover), not a setting of the form: no link.
+      if (n.length < 2) break;
+      return { text: words.studySurfacesWithoutPoints(n[0], groupedDigits(Number(n[1].replace(/,/g, "")))), setting: null };
     case "zero_patch_weights":
       if (message.includes("below")) return { text: words.noColdHours, setting: "balance_temperature" };
       if (message.includes("harm")) return { text: words.harmEverywhere, setting: "include_harm" };

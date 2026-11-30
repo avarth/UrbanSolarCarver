@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import { issueTextOf, viewFeatureFailureOf } from "./issue_text";
+import { groupedDigits } from "../format_numbers";
+import { messages } from "../messages";
 
 const labelOf = (name: string) => ({ edge_taper: "Lower weight near edges", voxel_size: "Voxel size" })[name] ?? name;
 
@@ -31,6 +33,14 @@ test("the three kinds of zero weights point to the setting each depends on", () 
   expect(settingOf("benefit mode: no hours in the analysis period are below balance_temperature - balance_offset = 12 °C")).toBe("balance_temperature");
   expect(settingOf("benefit mode (include_harm=true): hot-hour harm exceeds cold-hour benefit for every sky patch")).toBe("include_harm");
   expect(settingOf("benefit mode (simulated_weights_path): the artifact's benefit weights are zero everywhere")).toBe("start_month");
+});
+
+test("a study whose surfaces gave no point says it ran on its geometry's points, with the spacing and the count", () => {
+  const message = "The study surfaces gave no test point at a spacing of 0.5 m (each must be a flat panel); the study ran on the 12,345 test points on the geometry's faces alone.";
+  const { text, setting } = issueTextOf({ code: "study_surfaces_without_points", message }, labelOf);
+  expect(text).toBe(messages.issues.studySurfacesWithoutPoints("0.5", groupedDigits(12345)));
+  expect(text).toMatch(/^The study surfaces gave no test point at a spacing of 0\.5 m/);
+  expect(setting).toBeNull();
 });
 
 test("an unknown code, or a message whose numbers cannot be read, keeps the engine's wording", () => {

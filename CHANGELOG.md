@@ -9,6 +9,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Simulate, study surfaces with no test point**: a study that samples its geometry's faces and whose other surfaces give no
+  test point (a surface that is not one flat face is skipped) now runs on the geometry's points and says so in a warning,
+  instead of being refused. An unexpected error while sampling the geometry's faces is now reported, not taken for "no points".
 - **`usc archetype` operation keys**: `-s` and `--from` accept `operation`, `vent_above` and `vent_ach` and write them to the
   file, checked as `simulate-weights` checks them, instead of refusing them as unknown keys.
 - **Site area after sites**: when the maximum volume goes back from the drawn sites to mesh files, the sites' area no longer stays

@@ -716,6 +716,8 @@ export const messages = {
     nonfiniteScores: (percent: string) => `${percent}% of the voxels have no valid score and are always carved. Check the input geometry.`,
     noSunVectors: "The sun is never above the “Ignore sun below” altitude in the analysis period, so nothing was carved.",
     noSunPositions: "The sun is never above the “Ignore sun below” altitude in the check period, so every test point gets 0 sun hours.",
+    studySurfacesWithoutPoints: (spacing: string, count: string) =>
+      `The study surfaces gave no test point at a spacing of ${spacing} m: each one must be a single flat face. The study ran on the ${count} test points on the faces of its geometry alone.`,
     noColdHours: "No hour of the analysis period is below the balance temperature, so no sun counts as useful and the carving has nothing to go on. Widen the period or raise the balance temperature.",
     harmEverywhere: "Overheating outweighs the useful sun from every part of the sky, so the carving has nothing to go on. Narrow the period or stop subtracting summer overheating.",
     zeroWeights: "The typical building gains nothing from the sun in the analysis period, so the carving has nothing to go on. Widen the period.",
