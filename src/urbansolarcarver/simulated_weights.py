@@ -1117,6 +1117,22 @@ def _save_heatmaps(benefit: np.ndarray, harm: np.ndarray, path, operation: str =
 _ROOM_STEP_SHARES = {"windows": 0.17, "attribution": 0.83}
 
 
+def check_window_opening(operation: str, vent: dict) -> dict:
+    """The window-opening keys (*vent*, the FREE_RUNNING_DEFAULTS keys an archetype gave) checked for *operation*.
+
+    A free-running zone gets every key, the default where the archetype gave none, as floats; a negative vent_ach is
+    refused.  A conditioned zone takes none, so any key given is refused.  ``usc archetype`` checks its keys here too.
+    """
+    if operation == "free_running":
+        vent = {key: float(vent.get(key, default)) for key, default in FREE_RUNNING_DEFAULTS.items()}
+        if vent["vent_ach"] < 0.0:
+            raise ValueError(f"vent_ach must not be negative, got {vent['vent_ach']:g}")
+        return vent
+    if vent:
+        raise ValueError(f"archetype: {', '.join(sorted(vent))} apply to a free-running zone only (operation: free_running)")
+    return vent
+
+
 def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, outdoor_temperature,
                   progress=None, operation: str = "conditioned") -> dict:
     """The benefit and harm series of one room, its explicit archetype *arch*
@@ -1130,12 +1146,7 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
     report = progress if progress is not None else (lambda share: None)
     arch = dict(arch)
     vent = {key: arch.pop(key) for key in FREE_RUNNING_DEFAULTS if key in arch}
-    if operation == "free_running":
-        vent = {key: float(vent.get(key, default)) for key, default in FREE_RUNNING_DEFAULTS.items()}
-        if vent["vent_ach"] < 0.0:
-            raise ValueError(f"vent_ach must not be negative, got {vent['vent_ach']:g}")
-    elif vent:
-        raise ValueError(f"archetype: {', '.join(sorted(vent))} apply to a free-running zone only (operation: free_running)")
+    vent = check_window_opening(operation, vent)
     profile = arch.pop("internal_gains_profile_w_m2", None)
     flat = arch.pop("internal_gains_w_m2", None)
     if internal_gains_w_m2 is None:

@@ -9,6 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`usc archetype` operation keys**: `-s` and `--from` accept `operation`, `vent_above` and `vent_ach` and write them to the
+  file, checked as `simulate-weights` checks them, instead of refusing them as unknown keys.
 - **Site area after sites**: when the maximum volume goes back from the drawn sites to mesh files, the sites' area no longer stays
   as a typed "Custom site area" that FAR and coverage are read against; the site area follows the footprint again. A site area
   typed on mesh files stays.

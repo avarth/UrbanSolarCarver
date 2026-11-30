@@ -112,6 +112,55 @@ class TestArchetypeCommand:
         assert data["width"] == 15.0
         assert data["mass_class"] == "heavy"
 
+    def test_writes_operation_and_window_opening_keys(self, tmp_path):
+        import yaml
+        out = tmp_path / "free.yaml"
+        res = self._invoke(["archetype", "-o", str(out), "-s", "operation=free_running",
+                            "-s", "vent_above=24", "-s", "vent_ach=6"])
+        assert res.exit_code == 0, res.output
+        data = yaml.safe_load(out.read_text(encoding="utf-8"))
+        assert data["operation"] == "free_running"
+        assert data["vent_above"] == 24.0 and data["vent_ach"] == 6.0
+        # The file is one simulate-weights takes: a hand-written archetype with the same keys.
+        assert data["width"] == 10.0
+
+    def test_from_a_file_keeps_operation_and_window_opening_keys(self, tmp_path):
+        import yaml
+        base = tmp_path / "base.yaml"
+        assert self._invoke(["archetype", "-o", str(base), "-s", "operation=free_running",
+                             "-s", "vent_ach=2"]).exit_code == 0
+        variant = tmp_path / "variant.yaml"
+        res = self._invoke(["archetype", "-o", str(variant), "--from", str(base), "-s", "vent_above=27"])
+        assert res.exit_code == 0, res.output
+        data = yaml.safe_load(variant.read_text(encoding="utf-8"))
+        assert data["operation"] == "free_running"
+        assert data["vent_above"] == 27.0 and data["vent_ach"] == 2.0
+
+    def test_from_a_hand_written_file_with_the_keys(self, tmp_path):
+        import yaml
+        base = tmp_path / "hand.yaml"
+        base.write_text("width: 8\nlength: 9\nwwr: {south: 0.3}\noperation: free_running\nvent_ach: 3\n",
+                        encoding="utf-8")
+        out = tmp_path / "out.yaml"
+        res = self._invoke(["archetype", "-o", str(out), "--from", str(base)])
+        assert res.exit_code == 0, res.output
+        data = yaml.safe_load(out.read_text(encoding="utf-8"))
+        assert data["operation"] == "free_running" and data["vent_ach"] == 3.0
+        assert "vent_above" not in data
+
+    @pytest.mark.parametrize("args, message", [
+        (["-s", "operation=hovering"], "operation must be one of"),
+        (["-s", "vent_ach=4"], "apply to a free-running zone only"),
+        (["-s", "operation=conditioned", "-s", "vent_above=25"], "apply to a free-running zone only"),
+        (["-s", "operation=free_running", "-s", "vent_ach=-1"], "vent_ach must not be negative"),
+    ])
+    def test_refuses_a_bad_operation_or_window_opening_as_simulate_weights_does(self, tmp_path, args, message):
+        out = tmp_path / "a.yaml"
+        res = self._invoke(["archetype", "-o", str(out), *args])
+        assert res.exit_code == 1
+        assert "INVALID archetype" in res.output and message in res.output
+        assert not out.exists()
+
     def test_invalid_archetype_fails(self, tmp_path):
         res = self._invoke(["archetype", "-o", str(tmp_path / "a.yaml"),
                             "-s", "wwr_south=0", "-s", "wwr_east=0",
@@ -335,6 +384,27 @@ def test_validate_lists_the_criteria(tmp_path):
     assert result.exit_code == 0, result.output
     assert "South daylight" in result.output and "East daylight" in result.output
     assert "Traceback" not in result.output
+
+
+def test_validate_on_a_chain_file_applies_a_shared_override_to_every_criterion(tmp_path, monkeypatch):
+    from urbansolarcarver import carver_cli
+    _, config = _chain_yaml(tmp_path)
+    loaded = []
+    real_load_chain = carver_cli.load_chain
+
+    def spy(path, overrides=None):
+        chain = real_load_chain(path, overrides)
+        loaded.append(chain)
+        return chain
+
+    monkeypatch.setattr(carver_cli, "load_chain", spy)
+    result = _invoke(["validate", "-c", str(config), "-o", "voxel_size=1.5"])
+    assert result.exit_code == 0, result.output
+    chain = loaded[0]
+    assert len(chain.criteria) == 2
+    assert chain.shared.voxel_size == 1.5
+    assert [criterion.config.voxel_size for criterion in chain.criteria] == [1.5, 1.5]
+    assert "voxel_size: 1.5" in result.output
 
 
 def test_validate_reports_the_invalid_criterion_of_a_chain(tmp_path):
