@@ -744,7 +744,7 @@ export const messages = {
     scoreSmoothingUnused: (label: string) =>
       `${label} is not used: Whole view follows the sight lines exactly, so nothing is smoothed. It applies again under Share of the view, where it can be changed.`,
     viewHeightAbovePoints: (height: string, top: string) =>
-      `Test points are to be counted from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and nothing was carved. Lower the height.`,
+      `Test points are to be counted from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and no voxel was carved for the views. Lower the height.`,
     viewCountedPointsLoseView: (height: string, kept: string) =>
       `The test points from ${height} m up keep ${kept} % of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.`,
   },

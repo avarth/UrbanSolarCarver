@@ -44,7 +44,7 @@ const VIEW_MESSAGES = {
   belowHorizon: "preprocessing: view region 'Sea' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
   coarsened: "preprocessing: the view regions would need direction cells 0.25 degrees wide, more than one run traces; they are cut 0.5 degrees wide instead. Sight lines are then farther apart than one voxel at the far side of the site, so the scores can show bands. A larger voxel_size or smaller regions avoid it.",
   unused: "view_kept=0.75 is unused: mode 'view' thresholds with 'carve_fraction'.",
-  aboveHighestPoint: "thresholding: views are to be kept from 40 m up, above the highest test point (30 m above the lowest), so no test point is counted and nothing is carved.",
+  aboveHighestPoint: "thresholding: views are to be kept from 40 m up, above the highest test point (30 m above the lowest), so no test point is counted and no voxel is carved for the views.",
   countedLoseView: "thresholding: the test points from 12 m up keep 80.5% of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.",
   heightUnused: "view_from_height_m=12.0 is unused: mode 'view' thresholds with 'view_kept'.",
   disagrees: "threshold value 0.8 and view_kept=0.75 disagree; using the threshold value 0.8.",
@@ -76,7 +76,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_kept",
   });
   expect(of("view_height_above_points", VIEW_MESSAGES.aboveHighestPoint)).toEqual({
-    text: "Test points are to be counted from 40 m up, but the highest test point is 30 m above the lowest, so no test point is counted and nothing was carved. Lower the height.",
+    text: "Test points are to be counted from 40 m up, but the highest test point is 30 m above the lowest, so no test point is counted and no voxel was carved for the views. Lower the height.",
     setting: "view_from_height_m",
   });
   expect(of("view_counted_points_lose_view", VIEW_MESSAGES.countedLoseView)).toEqual({
