@@ -391,15 +391,10 @@ export const messages = {
   deleteCriterionTitle: "Delete criterion",
   deleteCriterionExplanation: (criterionName: string) =>
     `Delete ${criterionName}? Its settings and results are deleted; test surface files no other criterion uses go to the recycle bin.`,
-  massingSummary: (floorAreaText: string, storeysText: string) => `${floorAreaText}, ${storeysText}`,
   notBuiltYet: "Not built yet",
   // What exists of the two parts of Envelope and massing (R2 5): "Envelope built, massing not built".
   envelopePartStates: { current: "Envelope built", out_of_date: "Envelope out of date", missing: "Envelope not built" },
-  massingPartStates: { current: "massing built", out_of_date: "massing out of date", missing: "massing not built" },
-  envelopeAndMassingParts: (envelopeText: string, massingText: string) => `${envelopeText}, ${massingText}`,
-  exportReady: "Ready",
   envelopeReady: "Envelope ready",
-  massingReady: "Massing ready",
   carvingNeedsAnalysis: "Run the analysis to see the carving",
   envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope",
   exportNeedsBuild: "Build the envelope to export it",

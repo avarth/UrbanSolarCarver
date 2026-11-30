@@ -1,6 +1,7 @@
 """Mesh file input and output, and the preprocessing inputs.
 
-``load_mesh`` reads a mesh file (PLY, OBJ, STL...) into a trimesh mesh;
+``load_mesh`` reads a mesh file (PLY, OBJ, STL...) into a trimesh mesh (a GLB is
+turned from glTF's Y-up to USC's Z-up on the way in, see ``GLTF_TO_USC``);
 ``save_mesh`` writes one, switching PLY to double-precision vertices when
 float32 would round georeferenced coordinates.  ``validate_inputs`` checks
 that the files a preprocessing run needs exist, and ``load_meshes`` loads
@@ -43,6 +44,9 @@ def load_mesh(path: str, fix_normals: bool = True) -> trimesh.Trimesh:
     orientation nothing reads, such as context and terrain: it takes seconds
     on large meshes).
 
+    A GLB file is glTF, which is Y-up: its scene is turned to Z-up on reading
+    (``GLTF_TO_USC``), so the mesh is in USC's frame like any other format.
+
     Raises
     ------
     InputError
@@ -62,6 +66,8 @@ def load_mesh(path: str, fix_normals: bool = True) -> trimesh.Trimesh:
 def _read_triangles(path: str, fix_normals: bool = True):
     """The triangle mesh in *path* (normals fixed as :func:`load_mesh` describes, unless *fix_normals* is False), or None
     when it has no triangles.
+
+    A GLB scene is turned from glTF's Y-up to USC's Z-up as it is read.
 
     Raises InputError if *path* is not a file or trimesh cannot parse it.
     """
