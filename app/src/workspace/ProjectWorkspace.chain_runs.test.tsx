@@ -312,6 +312,26 @@ test("a run refused for criterion 2's settings, seen from criterion 1, names cri
   expect(selectedCardName()).toBe("Spring sun on windows");
 });
 
+test("a link's request to focus a setting in a fold is done once it focused: criterion 1's fold, drawn later, stays closed", async () => {
+  await openChain([FACADES, WINDOWS], { 1: CURRENT, 2: OUT_OF_DATE });
+  chainService.runRefusal = {
+    status: 422, body: { field_errors: [{ field: "max_slope_deg", message: "Input should be less than 90" }], grid_plan: null, criterion: "2" },
+  };
+  await pressRunAnalysis();
+  await select("Winter sun on facades");
+  await act(async () => buttonIn(pinnedBar(), "Go to steepest slope of the envelope of Spring sun on windows").click());
+  await settle();
+  expect(container().querySelector('[data-setting="max_slope_deg"]')!.contains(document.activeElement)).toBe(true);
+  // Criterion 1 holds no error in that field. Its Carving rule, closed and opened again, draws its group anew: the fold stays closed.
+  await select("Winter sun on facades");
+  togglePanelSection("Carving rule");
+  expect(panelSectionOpen("Carving rule")).toBe(false);
+  togglePanelSection("Carving rule");
+  await settle();
+  expect(panelSectionOpen("Carving rule")).toBe(true);
+  expect(container().querySelector('[data-setting="max_slope_deg"]')).toBeNull();
+});
+
 test("with several criteria the build buttons name the criterion whose analysis they wait for", async () => {
   await openChain([FACADES, WINDOWS], { 1: CURRENT, 2: OUT_OF_DATE });
   // The build pinned in Criteria says the same.

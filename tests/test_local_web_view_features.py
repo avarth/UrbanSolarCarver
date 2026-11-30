@@ -2,12 +2,15 @@
 picks and the config.yaml written from them."""
 import json
 import math
+import re
+from pathlib import Path
 
 import numpy as np
 import pytest
 import yaml
 
 from urbansolarcarver.chain_config import load_chain
+from urbansolarcarver.local_web_service import view_features
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
 from urbansolarcarver.local_web_service.view_features import (
     outline_of_rectangle, rectangles_of_squares, refused_features, region_of_feature, regions_of_picks, squares_inside, squares_of_cells)
@@ -399,3 +402,17 @@ def test_the_cells_of_a_feature_fall_in_its_own_squares_whatever_the_cell_size(s
     the engine gives a feature at such an edge count for the feature's square, not for the one beyond it."""
     for cell_count in [*range(363, 1441, 6), 1326, 1410, 2418]:
         assert squares_of_engine_cells(squares, north_deg, cell_count) == sorted(squares), cell_count
+
+
+APP_VIEW_SQUARES_PATH = Path(__file__).resolve().parent.parent / "app" / "src" / "viewer" / "view_squares.ts"
+
+
+def test_the_grid_of_squares_is_the_same_in_the_service_and_the_app():
+    """The squares' grid is written in Python and in TypeScript: a difference would put a painted square in another direction, silently."""
+    source = APP_VIEW_SQUARES_PATH.read_text(encoding="utf-8")
+    found = re.search(r"export const GRID = \{ squareDeg: (-?\d+), columns: (-?\d+), rows: (-?\d+), bottomDeg: (-?\d+) \}", source)
+    assert found is not None, "GRID in view_squares.ts is no longer written as one line this test reads; update the test"
+    app_grid = tuple(int(value) for value in found.groups())
+    assert app_grid == (view_features.SQUARE_DEG, view_features.COLUMNS, view_features.ROWS, view_features.BOTTOM_DEG)
+    # The columns go once round the full circle of bearings.
+    assert view_features.SQUARE_DEG * view_features.COLUMNS == 360

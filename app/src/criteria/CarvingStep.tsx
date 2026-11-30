@@ -46,6 +46,8 @@ const VIEW_CARVING_RULES: readonly CarvingRule[] = ["view_from_height", "view_ke
 // The settings that decide the cutoff: the rule (and its value), the carve amount, the view kept and the height.
 const THRESHOLD_SETTINGS = ["threshold", "carve_fraction", "view_kept", "view_from_height_m"] as const;
 const COUNTED_FROM_SETTING = "view_from_height_m";
+// The settings of a view criterion's two rules: Whole view's height and Share of the view's share.
+const VIEW_RULE_SETTINGS = ["view_from_height_m", "view_kept"] as const;
 // A height's slider moves in steps of one metre.
 const HEIGHT_STEP = 1;
 // A carve amount set from the line on the histogram is rounded to a tenth of a percent.
@@ -395,6 +397,8 @@ export interface CarvingStepProps {
   showsDisabledReason?: boolean;
   /** The height moved or typed in the fold under Whole view and not handed on yet, or null: the 3D view cuts the test surfaces at it. */
   onHeldHeightChange?: (heldHeight: number | null) => void;
+  /** The criterion shown: the value each view rule last had is remembered per criterion. Absent: one criterion. */
+  criterionId?: string;
 }
 
 interface CountingFromLineProps {
@@ -433,6 +437,10 @@ export function CarvingStep(props: CarvingStepProps) {
   // Change beside the height in use opens the fold and moves the focus to the height's field.
   const [unfoldRequest, setUnfoldRequest] = useState(0);
   const carvingSettings = useRef<HTMLDivElement>(null);
+  // The value each rule of a view criterion last had, by criterion and setting ("criterion/view_kept"). Choosing a rule unsets the
+  // other rule's setting (the engine warns about a setting its rule does not read), so without this, Share and back to Whole view
+  // would start the height again at 0. Kept while the project is open, not saved.
+  const lastViewRuleValues = useRef(new Map<string, unknown>());
   useChangedDuringRender(summary, () => setReleased(null));
   const comparedScores = scorePoints?.comparedScores ?? null;
   const kept = scorePoints?.kept ?? null;
@@ -535,11 +543,26 @@ export function CarvingStep(props: CarvingStepProps) {
   // without a cut to start from). Automatic reads no carve amount. One of a view criterion's rules starts at the value the form holds
   // for its setting, the setting's default when the rule before it left it unset. Each rule leaves unset what the one it replaces
   // had set and it does not read.
+  // A view rule chosen again starts at the value it had when the user left it, unless the form holds a value for its setting.
+  const viewRuleKey = (setting: string) => `${props.criterionId ?? ""}/${setting}`;
+  const rememberViewRuleValues = () => {
+    for (const setting of VIEW_RULE_SETTINGS) {
+      const value = form.userValues[setting];
+      if (value !== undefined && value !== null) lastViewRuleValues.current.set(viewRuleKey(setting), value);
+    }
+  };
+  const viewRuleStart = (setting: (typeof VIEW_RULE_SETTINGS)[number]) => {
+    const held = form.userValues[setting];
+    if (held !== undefined && held !== null) return held;
+    const remembered = lastViewRuleValues.current.get(viewRuleKey(setting));
+    return remembered !== undefined ? remembered : shownValue(form, setting);
+  };
   const chooseRule = (next: CarvingRule) => {
     setSwitchedFromAutomatic(false);
+    rememberViewRuleValues();
     if (next === "headtail") applyThreshold({ threshold: { method: "headtail" }, carve_fraction: null });
-    else if (next === "view_from_height") applyThreshold(viewRuleSettings(next, shownValue(form, "view_from_height_m")));
-    else if (next === "view_kept") applyThreshold(viewRuleSettings(next, shownValue(form, "view_kept")));
+    else if (next === "view_from_height") applyThreshold(viewRuleSettings(next, viewRuleStart("view_from_height_m")));
+    else if (next === "view_kept") applyThreshold(viewRuleSettings(next, viewRuleStart("view_kept")));
     else applyThreshold(ranked === null || shownCutoff === null ? manualSettings() : settingsForCutoff(true, ranked, shownCutoff, 0));
   };
   const automaticLine = summary !== null && !formDiffersFromCarving ? messages.automaticCut(cutoffText(summary.threshold_value)) : messages.automaticBeforeCarving;
@@ -556,7 +579,9 @@ export function CarvingStep(props: CarvingStepProps) {
     carvingSettings.current?.querySelector<HTMLInputElement>(`[data-setting="${COUNTED_FROM_SETTING}"] input[type=number]`)?.focus();
   });
   useEffect(() => { if (unfoldRequest > 0) focusCountedFrom(); }, [unfoldRequest]);
-  const topHeight = (props.viewCells?.points_top_m ?? 0) > 0 ? props.viewCells!.points_top_m! : null;
+  // The height of the highest test point above the lowest, the end of the height's slider; null without one above 0 (no slider).
+  const pointsTop = props.viewCells?.points_top_m ?? null;
+  const topHeight = pointsTop !== null && pointsTop > 0 ? pointsTop : null;
   const countedFromField = countedFromControl === null ? null : {
     setting: COUNTED_FROM_SETTING,
     holdsAnError: fieldErrorOf(form, countedFromControl) !== undefined,

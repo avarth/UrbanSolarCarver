@@ -1379,7 +1379,9 @@ export const messages = {
   viewBandShadingLabel: "The band shows",
   viewBandShadings: { features: "Features", still_seen: "Still seen" },
   viewStillSeenLegend: "View still seen",
-  viewStillSeenSquareLabel: (name: string, percent: number) => `${name}: ${formatPercent(percent)} of what an empty site leaves is still seen`,
+  // Below 100 % it never reads "100 %" (99.6 would round up): a square that lost some of its view says 99 % at most.
+  viewStillSeenSquareLabel: (name: string, percent: number) =>
+    `${name}: ${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen`,
   viewStillSeenNone: "No test point sees this direction, even on an empty site",
   viewFeaturesButtonHint: "View features: the directions the criteria keep in view",
   closeFloatingWindow: "Close",

@@ -1,15 +1,22 @@
-// The 3D view of the window "View features": a second ViewerScene, made when the window opens and disposed when it closes. It shows the
-// maximum volume, the test surfaces of every criterion (the features belong to the project), the context and the terrain drawn faint, and
-// the band round the eye: a wall with the features' squares where their sight lines meet it, standing on the compass ring of the scene
-// hemisphere the workspace gives, as in the main view. Near the direction under the pointer the band also shows, lightly, its grid, its
-// horizon line and a grey picture of what the eye in the middle of the site sees (viewer/skyline.ts), drawn again only when the eye or
-// the geometry changes, and not shown while the eye is inside a building. With *belowHorizon* off the wall, its aids and the tools start
-// at the horizon (the camera frames the band as before). A compass as in the main view sits in a corner, and under the
-// view the eye height (saved with the features when its field is left; while none is saved, the workspace's default), with a line under
-// it that says it is only for this drawing. The chosen tool is
-// worked here (PaintTools.tsx): the square under the pointer is marked with its sight line, and the line under the view names it, or says
-// what the last stroke left to other features until the pointer next moves over the wall. Without a maximum volume, or without WebGL, a
-// plain line. The camera frames the band when the view opens and when the band's place or size changes.
+// The 3D view of the window "View features": a second ViewerScene, made when the window opens and disposed when it closes.
+//
+// What it shows: the maximum volume, the test surfaces of every criterion (the features belong to the project), the context and the
+// terrain drawn faint, and the band round the eye. The band is a wall with the features' squares where their sight lines meet it,
+// standing on the compass ring of the scene hemisphere the workspace gives, as in the main view. A compass as in the main view sits in a
+// corner. Without a maximum volume, or without WebGL, a plain line instead.
+//
+// Aids near the pointer: around the direction under the pointer the band shows, lightly, its grid, its horizon line and a grey picture
+// of what the eye in the middle of the site sees (viewer/skyline.ts). The picture is drawn again only when the eye or the geometry
+// changes, and is not shown while the eye is inside a building. With *belowHorizon* off, the wall, its aids and the tools start at the
+// horizon.
+//
+// The tools: the chosen tool is worked here (PaintTools.tsx). The square under the pointer is marked with its sight line, and the line
+// under the view names it, or says what the last stroke left to other features until the pointer next moves over the wall.
+//
+// Under the view: the eye height (saved with the features when its field is left; while none is saved, the workspace's default), with a
+// line that says it is only for this drawing.
+//
+// The camera frames the band when the view opens and when the band's place or size changes (not when *belowHorizon* changes).
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { formatNumber } from "../format_numbers";

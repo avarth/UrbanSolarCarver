@@ -436,6 +436,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     const labelled = field?.dataset.inputId === undefined ? null : document.getElementById(field.dataset.inputId);
     // A field's input, or a box's button (the weather file's Add files)
     (labelled ?? field?.querySelector<HTMLElement>(":is(input:not([type=file]), select)") ?? field?.querySelector<HTMLElement>("button"))?.focus();
+    // The request is done: held, it would open the fold of a group drawn later that holds the same setting (SettingGroup), once.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only after the focus, which needs the fields drawn: one render more per link
+    setSettingToFocus(null);
   }, [settingToFocus]);
   // The criterion panel's open sections, kept here so they outlast the Criteria step while it is closed (not stored). A setting of
   // the panel to focus opens the section that holds it first, in the same render.
