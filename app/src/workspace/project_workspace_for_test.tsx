@@ -112,6 +112,12 @@ export class FakeService {
   modes: ModeInfo[] = MODES;
   /** The shared settings stored by the saves of this test, which a shared settings save is merged into. */
   sharedSettings: Record<string, unknown> = {};
+  /**
+   * The weather file's own location. When set, the replies report the site as the service derives it: typed when the shared settings
+   * hold the three values, else the weather file's while the project has a file; and a weather file removed while the location came
+   * from it leaves its values stored as typed. Null: the replies report no site.
+   */
+  fileLocation: { latitude: number; longitude: number; time_zone: number } | null = null;
   /** The settings of criterion 1 as stored: those the project opened with (openWorkspace), then those of the last criterion save. */
   criterionSettings: Record<string, unknown> = {};
   /** The test surface files of criterion 1 (openWorkspace gives the opened project's), changed by its test surface routes. */
@@ -220,6 +226,21 @@ export class FakeService {
     this.summary = { carving, envelope: null, massing: null };
   }
 
+  /** The site fields of the project and input-files replies (see fileLocation). */
+  private siteFields() {
+    const none = { site_location: null, weather_distance_km: null, weather_time_zone: null };
+    const file = this.fileLocation;
+    if (file === null) return none;
+    const hasFile = (this.opened?.inputs.weather ?? []).length > 0;
+    const { latitude, longitude, time_zone: timeZone } = this.sharedSettings;
+    if (typeof latitude === "number" && typeof longitude === "number" && typeof timeZone === "number") {
+      return { site_location: { latitude, longitude, time_zone: timeZone, source: "typed" as const, time_zone_estimated: false },
+               weather_distance_km: hasFile ? 14 : null, weather_time_zone: hasFile ? file.time_zone : null };
+    }
+    if (!hasFile) return none;
+    return { site_location: { ...file, source: "weather_file" as const, time_zone_estimated: false }, weather_distance_km: null, weather_time_zone: file.time_zone };
+  }
+
   answer = async (address: string, init?: RequestInit): Promise<Response> => {
     const method = init?.method ?? "GET";
     // Requests are listed with their query (the criterion of a result); they are answered by their path.
@@ -318,7 +339,7 @@ export class FakeService {
     }
     if (method === "GET" && path === "" && this.opened !== null) {
       // The project as it is when the request is made, held back when a test asks (the reads are held in the order they come).
-      const read = json<ProjectDetail>({ ...this.opened, criteria: [criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds)] });
+      const read = json<ProjectDetail>({ ...this.opened, ...this.siteFields(), criteria: [criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds)] });
       await holdReply(this.projectReadsHeld.shift());
       return read;
     }
@@ -397,8 +418,18 @@ export class FakeService {
       await holdReply(this.uploadsAnswerWhen);
       const role = path.replace("/inputs/", "");
       const files = role === "weather" ? [{ name: "weather.epw", triangle_count: 0 }] : [{ name: "more.obj", triangle_count: 1 }];
+      if (role === "weather" && this.fileLocation !== null && this.opened !== null) {
+        this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: files }, weather_location: this.uploadedWeather.location };
+      }
       return json<InputFilesReply>({ role, files, joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: this.uploadedWeather.location,
-                    weather_latitude: this.uploadedWeather.latitude, site_location: null, weather_distance_km: null, weather_time_zone: null });
+                    weather_latitude: this.uploadedWeather.latitude, ...this.siteFields() });
+    }
+    if (method === "DELETE" && path.startsWith("/inputs/weather/") && this.fileLocation !== null && this.opened !== null) {
+      // The location that came from the file stays, as typed values (the site has not moved because a file left)
+      if (this.siteFields().site_location?.source === "weather_file") this.sharedSettings = { ...this.sharedSettings, ...this.fileLocation };
+      this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: [] }, weather_location: null, weather_latitude: null };
+      return json<InputFilesReply>({ role: "weather", files: [], joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: null, weather_latitude: null,
+                    ...this.siteFields() });
     }
     if (path.startsWith("/cold-period")) return json<ColdPeriodReply>(this.coldPeriodReply);
     if (method === "GET" && path === "/inspect") {
@@ -525,7 +556,7 @@ export class FakeService {
   private testSurfacesReply(): Response {
     return json<InputFilesReply>({ role: "test_surfaces", files: this.storedSetsWithUsers(), joined_bounds: [[0, 0, 0], [1, 1, 0]],
                                    weather_location: this.uploadedWeather.location, weather_latitude: this.uploadedWeather.latitude,
-                                   site_location: null, weather_distance_km: null, weather_time_zone: null });
+                                   ...this.siteFields() });
   }
 
   count(request: string): number {

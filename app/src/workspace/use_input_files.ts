@@ -298,7 +298,10 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
       applyFilesReply(reply);
       setRemoval(reply.kept_as ? { role, fileName, name, keptAs: reply.kept_as } : null);
       readRemovedCount();
-      if (role === "weather") setWeatherFileChange(null);         // the notice was about the file removed
+      if (role === "weather") {
+        setWeatherFileChange(null);         // the notice was about the file removed
+        keepLocationOfRemovedFile(reply);
+      }
       afterInputsChanged(role);
       return null;
     } catch (error) {
@@ -367,7 +370,7 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   };
   // A weather file removed while the location came from it: the service keeps the file's location as typed values (the site has not
   // moved because a file left), and the form takes them, so it shows them and a later weather file does not take the location over.
-  const keepLocationOfRemovedFile = (detail: ProjectDetail) => {
+  const keepLocationOfRemovedFile = (detail: Pick<ProjectDetail, "site_location" | "weather_location">) => {
     const kept = detail.site_location;
     if (kept === null || kept.source !== "typed" || detail.weather_location !== null) return;
     const shown = currentForm();
