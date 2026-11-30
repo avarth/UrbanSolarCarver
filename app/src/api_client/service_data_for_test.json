@@ -442,6 +442,51 @@
         "title": "North Deg",
         "type": "number"
       },
+      "latitude": {
+        "anyOf": [
+          {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Site latitude in degrees, north positive; with longitude and time_zone it replaces the weather file's location",
+        "title": "Latitude"
+      },
+      "longitude": {
+        "anyOf": [
+          {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Site longitude in degrees, east positive",
+        "title": "Longitude"
+      },
+      "time_zone": {
+        "anyOf": [
+          {
+            "maximum": 14,
+            "minimum": -12,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Site time zone in hours from UTC, standard time, in steps of 0.25",
+        "title": "Time Zone"
+      },
       "voxel_size": {
         "default": 1.0,
         "description": "Voxel edge length (m), 0.01–100",

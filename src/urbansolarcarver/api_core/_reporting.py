@@ -302,6 +302,10 @@ def generate_run_report(
         ]
         if mode in MODES_NEEDING_EPW:
             cfg_items.append(("EPW", run_cfg.get("epw_path") or _DASH))
+            typed_location = [run_cfg.get(key) for key in ("latitude", "longitude", "time_zone")]
+            if None not in typed_location:
+                latitude, longitude, time_zone = typed_location
+                cfg_items.append(("Location", f"{latitude:g}, {longitude:g}, UTC{time_zone:+g}"))
             if run_cfg.get("start_month") is not None:
                 period = (f"{run_cfg['start_month']}/{run_cfg['start_day']} {run_cfg['start_hour']}:00 \u2192 "
                           f"{run_cfg['end_month']}/{run_cfg['end_day']} {run_cfg['end_hour']}:00")

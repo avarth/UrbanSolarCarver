@@ -652,3 +652,35 @@ class TestBuildConfig:
         with pytest.raises(ConfigError) as caught:
             parse_overrides(overrides)
         assert caught.value.errors[0].field is None
+
+
+# --- the site's location: latitude, longitude and time_zone -----------------------------------------------------
+
+_SUN_PERIOD = dict(start_month=12, start_day=21, start_hour=10, end_month=12, end_day=21, end_hour=14)
+_PLACE = dict(latitude=40.6, longitude=22.95, time_zone=2.0)
+
+
+def test_location_is_all_three_or_none():
+    with pytest.raises(ValidationError, match="latitude, longitude and time_zone"):
+        _make_config(mode="daylight", latitude=40.6, longitude=22.95)
+
+
+def test_time_zone_is_in_quarter_hours():
+    _make_config(mode="daylight", latitude=27.7, longitude=85.3, time_zone=5.75)
+    with pytest.raises(ValidationError, match="0.25"):
+        _make_config(mode="daylight", latitude=27.7, longitude=85.3, time_zone=5.6)
+
+
+def test_sun_hours_runs_from_a_typed_location_without_a_weather_file():
+    config = _make_config(mode="time-based", epw_path=None, **_SUN_PERIOD, **_PLACE)
+    assert config.epw_path is None
+
+
+def test_sun_hours_without_a_location_or_a_weather_file_is_refused():
+    with pytest.raises(ValidationError, match="requires epw_path or latitude, longitude and time_zone"):
+        _make_config(mode="time-based", epw_path=None, **_SUN_PERIOD)
+
+
+def test_solar_energy_still_requires_the_weather_file_with_a_typed_location():
+    with pytest.raises(ValidationError, match="requires epw_path"):
+        _make_config(mode="irradiance", epw_path=None, **_SUN_PERIOD, **_PLACE)

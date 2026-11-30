@@ -20,6 +20,7 @@ from typing import Annotated, Optional, Union, List, Tuple, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .run_context import report_issue
+from .site_location import check_location_settings, site_of
 from .view_regions import outline_crosses_itself, outlines_of
 from .mode_registry import (
     ALL_MODE_NAMES, EXPERIMENTAL_MODES, MODES, MODES_NEEDING_EPW, MODES_NEEDING_PERIOD,
@@ -399,6 +400,11 @@ class UserConfig(BaseModel):
 
     # sky model parameters
     north_deg: float = Field(0.0, ge=0.0, lt=360.0, description="North direction in degrees clockwise from the +Y axis (0 = +Y points north)")
+
+    # the site's location: when typed, it sets the sun in place of the weather file's location
+    latitude: Optional[float] = Field(None, ge=-90, le=90, description="Site latitude in degrees, north positive; with longitude and time_zone it replaces the weather file's location")
+    longitude: Optional[float] = Field(None, ge=-180, le=180, description="Site longitude in degrees, east positive")
+    time_zone: Optional[float] = Field(None, ge=-12, le=14, description="Site time zone in hours from UTC, standard time, in steps of 0.25")
 
     # grid & ray parameters
     voxel_size:    float = Field(1.0, ge=0.01, le=100.0, description="Voxel edge length (m), 0.01–100")
@@ -856,8 +862,13 @@ class UserConfig(BaseModel):
     @model_validator(mode='after')
     def _check_mode_requirements(self) -> 'UserConfig':
         """Require the EPW and the analysis period where the mode uses them."""
+        check_location_settings(self.latitude, self.longitude, self.time_zone)
         if self.mode in MODES_NEEDING_EPW and not self.epw_path:
-            raise ValueError(f"mode '{self.mode}' requires epw_path")
+            if MODES[self.mode].sun_position_only:
+                if site_of(self) is None:
+                    raise ValueError(f"mode '{self.mode}' requires epw_path or latitude, longitude and time_zone")
+            else:
+                raise ValueError(f"mode '{self.mode}' requires epw_path")
         if self.mode in MODES_NEEDING_PERIOD:
             period_fields = {
                 'start_month': self.start_month, 'start_day': self.start_day,

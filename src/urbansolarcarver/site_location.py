@@ -37,6 +37,19 @@ def site_of(settings) -> SiteLocation | None:
     return SiteLocation(settings.latitude, settings.longitude, settings.time_zone)
 
 
+def check_location_settings(latitude, longitude, time_zone) -> None:
+    """Refuse a partly typed location or a time zone that is not a whole number of quarter hours.
+
+    Raises:
+      ValueError: With the message a settings validator shows.
+    """
+    given = [value is not None for value in (latitude, longitude, time_zone)]
+    if any(given) and not all(given):
+        raise ValueError("latitude, longitude and time_zone go together: give all three or none")
+    if time_zone is not None and abs(time_zone * 4 - round(time_zone * 4)) > 1e-9:
+        raise ValueError("time_zone must be a whole number of quarter hours (0.25)")
+
+
 def ladybug_location(site: SiteLocation | None, epw_path: str | None):
     """The Ladybug Location that every sun and sky computation uses.
 
