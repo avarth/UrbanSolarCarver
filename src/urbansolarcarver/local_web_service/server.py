@@ -1019,10 +1019,14 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         return Response(inspection.inspection_geometry(folder_in_use.store, name, file_name), media_type="application/octet-stream", headers=NO_CACHE)
 
     @router.get("/projects/{name}/inspect/test_surfaces/{file_name}/facing-into-mass",
-                responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file."}, 422: _ERROR_RESPONSES[422]})
+                responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file."}, 422: _ERROR_RESPONSES[422],
+                           503: {"model": ErrorDetailReply, "description": "The check could not run on the GPU just now."}})
     def inspect_facing_into_mass(name: str, file_name: str) -> FacingIntoMassReply:
         """The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
-        only when Inspect asks, on the user's press; allowed while a run is active."""
+        only when Inspect asks, on the user's press; allowed while a run is active. A context replaced in the
+        project folder is built into the joined context first."""
+        folder_in_use.store.open(name)      # 404 for an unknown project, before the refresh
+        refresh_changed_inputs(name)
         return facing_into_mass.check_test_surface_file(folder_in_use.store, name, file_name)
 
     @router.post("/projects/{name}/inspect/test_surfaces/{file_name}/turn",

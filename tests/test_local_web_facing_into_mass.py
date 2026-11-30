@@ -1,10 +1,12 @@
 """Inspect's on-demand check for test surfaces facing into a mass (local_web_service/facing_into_mass.py)."""
+import os
+
 import numpy as np
 import pytest
 import trimesh
 
 from local_web_test_support import box_bytes, build_client, create_project, upload, upload_test_surfaces
-from urbansolarcarver.local_web_service import inspection
+from urbansolarcarver.local_web_service import facing_into_mass, inspection
 from urbansolarcarver.local_web_service.facing_into_mass import check_test_surface_file, surfaces_facing_into
 from urbansolarcarver.local_web_service.projects import ProjectStore
 
@@ -150,3 +152,32 @@ def test_the_route_answers_the_check_and_404_for_an_unknown_file(tmp_path):
     assert upload_test_surfaces(client, "p", ("roofs.ply", _roofs_file())).status_code == 200
     reply = client.get("/api/projects/p/inspect/test_surfaces/roofs.ply/facing-into-mass")
     assert reply.status_code == 200 and len(reply.json()["surfaces"]) == 1 and reply.json()["masses"] == ["context"]
+
+
+def test_a_context_replaced_in_the_folder_is_what_the_check_reads(tmp_path):
+    client, _ = build_client(tmp_path / "projects")
+    create_project(client)
+    assert upload(client, "p", "context", ("town.ply", box_bytes([40, 0, 5]))).status_code == 200      # not under the roof
+    assert upload_test_surfaces(client, "p", ("roofs.ply", _roofs_file())).status_code == 200
+    url = "/api/projects/p/inspect/test_surfaces/roofs.ply/facing-into-mass"
+    assert client.get(url).json()["surfaces"] == []
+    stored = tmp_path / "projects" / "p" / "inputs" / "context" / "town.ply"
+    old_time = stored.stat().st_mtime_ns
+    stored.write_bytes(box_bytes([0, 0, 5]))
+    os.utime(stored, ns=(old_time + 10 ** 9, old_time + 10 ** 9))
+    assert len(client.get(url).json()["surfaces"]) == 1
+
+
+def test_a_failure_of_the_inside_test_answers_503_with_a_sentence(tmp_path, monkeypatch):
+    client, _ = build_client(tmp_path / "projects")
+    create_project(client)
+    assert upload(client, "p", "context", ("town.ply", box_bytes([0, 0, 5]))).status_code == 200
+    assert upload_test_surfaces(client, "p", ("roofs.ply", _roofs_file())).status_code == 200
+
+    def fail(*_arguments, **_keywords):
+        raise RuntimeError("CUDA error: out of memory")
+
+    monkeypatch.setattr("urbansolarcarver.solar_check.points_inside", fail)
+    reply = client.get("/api/projects/p/inspect/test_surfaces/roofs.ply/facing-into-mass")
+    assert reply.status_code == 503
+    assert reply.json()["detail"] == facing_into_mass.INSIDE_TEST_FAILED_TEXT

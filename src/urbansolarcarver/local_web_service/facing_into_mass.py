@@ -16,6 +16,7 @@ test surface file or the context file changes.
 """
 from __future__ import annotations
 
+import logging
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -35,6 +36,8 @@ MAX_FLAGGED_NORMAL_Z = 0.1          # a triangle whose normal rises more than th
 # The masses in the order a reply names them, with the joined file of each in the project folder.
 MASS_FILES = (("context", OPTIONAL_SERVICE_PATHS["context"][1]),)
 KEPT_REPLY_COUNT = 16
+INSIDE_TEST_FAILED_TEXT = "The check could not run on the GPU just now. Try again in a moment."
+_log = logging.getLogger(__name__)
 
 _kept: OrderedDict[tuple, FacingIntoMassReply] = OrderedDict()
 _kept_lock = threading.Lock()
@@ -53,10 +56,14 @@ def surfaces_facing_into(mesh: trimesh.Trimesh, surface_of_face: np.ndarray, sur
     normals = mesh.face_normals[usable]
     points = np.vstack([centres + FRONT_BACK_REACH_M * normals, centres - FRONT_BACK_REACH_M * normals])
     inside = np.zeros(len(points), dtype=bool)
-    for mass in masses:
-        reversed_mass = mass.copy()
-        reversed_mass.invert()
-        inside |= points_inside(points, mass) | points_inside(points, reversed_mass)
+    try:
+        for mass in masses:
+            reversed_mass = mass.copy()
+            reversed_mass.invert()
+            inside |= points_inside(points, mass) | points_inside(points, reversed_mass)
+    except Exception as error:      # a Warp or CUDA failure (memory, a driver reset): not the user's file, so not a 500
+        _log.warning("The facing-into-the-context check could not run: %s", error)
+        raise ProjectError(INSIDE_TEST_FAILED_TEXT, status_code=503) from error
     front_inside, back_inside = np.split(inside, 2)
     facing_in = np.zeros(len(areas), dtype=bool)
     facing_in[usable] = front_inside & ~back_inside

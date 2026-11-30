@@ -9,6 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Inspect, surfaces facing into the context**: the check now reads a context replaced in the project folder, not the
+  previously joined one, and a GPU failure during it answers "try again" instead of a server error.
 - **Massing under a low height limit**: with FAR or coverage set and a height limit under the ground floor, the build
   stopped on an error ("argmax of an empty sequence"); it now builds nothing and reports the whole floor area FAR permits as short.
 - **Run summary of older runs**: a project whose run was written by an earlier version (its carving diagnostic has no
