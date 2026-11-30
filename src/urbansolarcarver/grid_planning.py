@@ -68,18 +68,18 @@ def check_voxel_grid_budget(plan: VoxelGridPlan) -> None:
         raise ConfigError(message, [ConfigFieldError("voxel_size", message)])
 
 
-def estimate_grid_memory(voxel_size: float, mesh_path: str, margin_frac: float = 0.01) -> dict:
+def estimate_grid_memory(voxel_size: float, bounds, margin_frac: float = 0.01) -> dict:
     """Estimate voxel grid dimensions and memory without running the full pipeline.
 
     Plans the grid with :func:`plan_voxel_grid`, the same function
-    :func:`~urbansolarcarver.voxelization.voxelize_mesh` uses.  The mesh is loaded
-    with trimesh (imported here, so this module needs only numpy to import).
+    :func:`~urbansolarcarver.voxelization.voxelize_mesh` uses, for a maximum
+    volume with axis-aligned *bounds* ``[min, max]``.  The caller reads the mesh
+    with :func:`urbansolarcarver.io.load_mesh`, as preprocessing does (a DXF's
+    faces in metres, a GLB turned to Z-up); this module needs only numpy.
 
     Returns dict with keys: grid_dims, total_voxels, memory_mb, warning.
     """
-    import trimesh
-    mesh = trimesh.load(mesh_path, force='mesh')
-    plan = plan_voxel_grid(mesh.bounds, voxel_size, margin_frac)
+    plan = plan_voxel_grid(bounds, voxel_size, margin_frac)
     resolution, total = plan.resolution, plan.total_voxels
     # 4 bytes (float32 score) + 1 byte (uint8 occupancy) per voxel
     mem_mb = total * 5 / (1024**2)

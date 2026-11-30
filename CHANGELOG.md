@@ -9,6 +9,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`usc preprocessing --dry-run` with a DXF maximum volume**: the grid estimate reads the maximum volume as a run does (a DXF's
+  faces in metres from its units, a GLB turned to Z-up), instead of with trimesh alone, which read a DXF as curves and failed
+  with a traceback. A file without triangles now gives the same `Error:` line as a run. OBJ, PLY and STL estimates are unchanged.
 - **Develop, height limit alone**: when the height limit is what stops the massing (no FAR, and no coverage cap that trims), the
   massing now names it as the binding limit (`binding: "height_limit"` in `plates.json`) and Develop shows "Limited by height
   limit"; before, no limit was named. With rules per site, a site whose own height limit stops it names it in its row.

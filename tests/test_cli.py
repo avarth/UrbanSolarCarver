@@ -54,6 +54,37 @@ def test_preprocessing_dry_run_prints_the_grid_estimate_and_writes_nothing(tmp_p
     assert not (tmp_path / "run").exists()
 
 
+@pytest.mark.parametrize("suffix", [".obj", ".glb", ".dxf"])
+def test_preprocessing_dry_run_reads_the_maximum_volume_as_a_run_does(tmp_path, suffix):
+    """The dry run reads the maximum volume with io.load_mesh, as preprocessing does: a DXF's faces (trimesh reads DXF as
+    curves only) in metres from its units, a GLB turned to Z-up. The 10 m cube gives the (11, 11, 11) grid in every format."""
+    import ezdxf
+    from _stage_scene import cube_volume
+    from ezdxf import units
+    cube = cube_volume()
+    path = tmp_path / f"max_volume{suffix}"
+    if suffix == ".dxf":
+        document = ezdxf.new("R2010")
+        document.header["$INSUNITS"] = units.CM                 # read in its raw units, the cube would be 1000 wide
+        for triangle in cube.triangles:
+            document.modelspace().add_3dface([tuple(100.0 * triangle[k]) for k in (0, 1, 2, 2)])    # a triangle repeats its last corner
+        document.saveas(path)
+    else:
+        cube.export(str(path))
+    config = _write_cube_config(tmp_path, max_volume_path=str(path))
+    result = _invoke(["preprocessing", "-c", str(config), "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "Grid: 11 x 11 x 11" in result.output and "Voxels: 1,331" in result.output
+
+
+def test_preprocessing_dry_run_of_a_maximum_volume_without_triangles_says_so(tmp_path):
+    path = tmp_path / "empty.ply"
+    path.write_bytes(b"")
+    config = _write_cube_config(tmp_path, max_volume_path=str(path))
+    result = _invoke(["preprocessing", "-c", str(config), "--dry-run"])
+    assert result.exit_code == 1 and "no triangle geometry found" in result.output
+
+
 class TestArchetypeCommand:
     """`usc archetype` builds, validates, and reports a shoebox archetype."""
 
