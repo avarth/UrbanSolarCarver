@@ -4,17 +4,21 @@
 // the 3D view draws of the results (dimmed while out of date or replaced, listed as missing after a run that stopped before their
 // stage). ProjectWorkspace gives them the project's form, stage status and run loop; the results are fetched here and again as
 // each stage of a run is done.
-import { useRef, useState, type ReactNode } from "react";
-import { downloadWithToken, failureTextOf, reportServiceProblem, type RunSummary, type ViewCellsSummary } from "../api_client/client";
+// Parts of it have files of their own: the stages each button runs (result_stages.ts), the layers dimmed, missing or unreadable
+// (result_layers.ts), the selected criterion's part of a run summary (results_of_criterion.ts), the queue of threshold changes
+// (use_threshold_updates.ts), the fetches of the results the service holds (use_result_fetches.ts) and the cards that wait for
+// their numbers after a run (use_criteria_awaiting_numbers.ts).
+import { useState, type ReactNode } from "react";
+import { downloadWithToken, failureTextOf, reportServiceProblem } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
-import { analysisDiffersFromStored, shownValue, type FormState, type SaveOutcome } from "../settings_form/form_state";
+import { shownValue, type FormState, type SaveOutcome } from "../settings_form/form_state";
 import type { StepFormAction } from "../settings_form/two_forms";
 import type { Point3 } from "../viewer/local_origin";
 import type { LayerName } from "../viewer/scene";
 import type { ViewerPaneProps } from "../viewer_overlays/ViewerPane";
-import { CarvingStep, countedFromHeightOf, thresholdControlOf } from "../criteria/CarvingStep";
+import { CarvingStep, thresholdControlOf } from "../criteria/CarvingStep";
 import { CriteriaRunBar } from "../criteria/CriteriaRunBar";
 import { carvingUpdatedText, runActionOf } from "../criteria/criteria_state";
 import type { CriteriaOfResults } from "../criteria/use_workspace_criteria";
@@ -26,25 +30,17 @@ import { RunProgress, type GoToSetting } from "../common/RunProgress";
 import { RunReportPanel } from "../steps/RunReportPanel";
 import { runAnalysisAfterSaving, RunAnalysisButton, SettingsToFix } from "../settings_form/SettingsStep";
 import {
-  activeRunReason, criteriaCarvedBy, criterionProgressOf, pipelineRecordOf, runProgressShare, runStages, stageRunState, type RunLoop, type RunOrigin, type RunOutcome,
+  activeRunReason, criteriaCarvedBy, pipelineRecordOf, runProgressShare, runStages, stageRunState, type RunLoop, type RunOrigin, type RunOutcome,
   type RunRecord,
 } from "../common/run_state";
-import { useResultsFollowingRun, useRunResults, type ResultName, type RunResults } from "../steps/run_results";
+import { useResultsFollowingRun, useRunResults, type RunResults } from "../steps/run_results";
 import type { PipelineStage, StageState, StepName } from "../stages";
-import { createThresholdUpdateQueue, type ThresholdUpdateQueue } from "./threshold_queue";
-
-export const ANALYSIS_STAGES: PipelineStage[] = ["thresholding"];     // Run analysis: preprocessing is added when it is out of date
-export const CARVING_STAGES: PipelineStage[] = ["thresholding"];
-export const BUILD_STAGES: PipelineStage[] = ["exporting"];     // Build envelope, pinned in Criteria (Develop builds the massing)
-// Build envelope and Build massing (R2 5): the massing reads the carving, not the envelope, so each runs its own stage. A mesh
-// format change runs the envelope's.
-export const ENVELOPE_STAGES: PipelineStage[] = ["exporting"];
-export const MASSING_STAGES: PipelineStage[] = ["massing"];
-// A mesh format change rebuilds every part that exists: the envelope (Carve) and the massing (Develop).
-const FORMAT_STAGES: PipelineStage[] = ["exporting", "massing"];
-const PIPELINE_STAGES: readonly PipelineStage[] = ["preprocessing", "thresholding", "exporting", "massing"];
-/** The stages each criterion runs on its own; exporting and massing read the whole chain. */
-const ANALYSIS_OF_CRITERION: readonly PipelineStage[] = ["preprocessing", "thresholding"];
+import { dimmedLayersOf, isStageDimmed, missingLayersOf, unreadableLayerNotes } from "./result_layers";
+import { ANALYSIS_STAGES, BUILD_STAGES, CARVING_STAGES, ENVELOPE_STAGES, FORMAT_STAGES, MASSING_STAGES } from "./result_stages";
+import { carvingOfCriterion, testSurfacesCutOf, viewCellsOfCriterion } from "./results_of_criterion";
+import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
+import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
+import { useThresholdUpdates } from "./use_threshold_updates";
 
 /** The step whose summary counts the warnings of a run started by each button (a simulation's are Simulate's). */
 const STEP_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, StepName> = {
@@ -55,119 +51,6 @@ const STEP_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, StepName> = {
   build_massing: "envelope_and_massing",
   export_format: "export",
 };
-
-/** The layers each stage's results are drawn in (the band of the view features only while it shows what is still seen). */
-const LAYERS_OF_STAGE: Record<PipelineStage, LayerName[]> = {
-  preprocessing: ["sky_dome"],
-  thresholding: ["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features"],
-  exporting: ["envelope"],
-  massing: ["building_massing"],
-};
-
-/** Whether the results hold what a layer draws: the voxels need the score points with the carving's mask and its summary. */
-function layerHasData(layer: LayerName, results: RunResults): boolean {
-  switch (layer) {
-    case "kept_voxels":
-    case "carved_voxels":
-      return results.scorePoints?.kept != null && results.summary?.carving != null;
-    case "sky_dome":
-      return results.skyDome !== null;
-    case "envelope":
-      return results.envelope !== null;
-    case "building_massing":
-      return results.massing !== null;
-    default:
-      return true;
-  }
-}
-
-/**
- * Whether a stage's layers are dimmed: while a run of the project brings the stage up to date, until the run has done it;
- * after a run of a value the user has since left, whose results were not fetched (the run that follows brings them); while
- * the stage's results are fetched again (*stagesBeingFetched*), since what is on screen may be older; otherwise while its stage
- * status is not current (UX 6.3).
- */
-export function isStageDimmed(stage: PipelineStage, record: RunRecord | null, stages: Record<PipelineStage, StageState>,
-                              stagesBeingFetched: readonly PipelineStage[] = [], criterion?: string): boolean {
-  if (stagesBeingFetched.includes(stage)) return true;
-  // The selected criterion's analysis and carving (*criterion*) are dimmed by a run that has that stage to do for it, until the
-  // run is done with the stage for every criterion (its results are fetched then); a run that thresholds only the criteria after
-  // it leaves its carving as it is.
-  const ownStageInRun = record !== null && stageRunState(record.state, stage, criterion) !== null;
-  const inRun = ownStageInRun ? stageRunState(record.state, stage) : null;
-  const runUnderWay = record !== null && record.state.final === null && record.refusal === null;
-  if (runUnderWay && inRun !== null) return inRun !== "done";
-  if (record !== null && inRun !== null && (record.isSuperseded?.() ?? false)) return true;
-  return stages[stage] !== "current";
-}
-
-/** *criterion*: the selected one, whose analysis and carving are drawn (isStageDimmed). */
-export function dimmedLayersOf(record: RunRecord | null, stages: Record<PipelineStage, StageState>,
-                               stagesBeingFetched: readonly PipelineStage[] = [], criterion?: string): LayerName[] {
-  return (Object.keys(LAYERS_OF_STAGE) as PipelineStage[])
-    .filter((stage) => isStageDimmed(stage, record, stages, stagesBeingFetched, ANALYSIS_OF_CRITERION.includes(stage) ? criterion : undefined))
-    .flatMap((stage) => LAYERS_OF_STAGE[stage]);
-}
-
-/** The layers each result draws; a result without one shows nowhere in the view. */
-const LAYERS_OF_RESULT: Partial<Record<ResultName, LayerName[]>> = {
-  scorePoints: ["kept_voxels", "carved_voxels"], skyDome: ["sky_dome"], envelope: ["envelope"], massing: ["building_massing"],
-};
-
-/** The layers whose result could not be read, with the note the layers menu shows for each. */
-export function unreadableLayerNotes(results: RunResults): Partial<Record<LayerName, string>> {
-  return Object.fromEntries(results.unreadable.flatMap((name) => (LAYERS_OF_RESULT[name] ?? []).map(
-    (layer) => [layer, name === "skyDome" ? messages.skyDomeUnreadable : messages.resultUnreadable]))) as Partial<Record<LayerName, string>>;
-}
-
-/** The layers of a run that was cancelled or failed whose stage left no data: listed with the missing-result note (UX 8.2). */
-export function missingLayersOf(record: RunRecord | null, results: RunResults, isWeightedMode: boolean): LayerName[] {
-  if (record === null || (record.state.final !== "cancelled" && record.state.final !== "failed")) return [];
-  // layerHasData has no case for the by-criterion layer, which exists only with several criteria: useResultSteps lists it as missing then.
-  return runStages(record.state).flatMap((stage) => LAYERS_OF_STAGE[stage as PipelineStage] ?? [])
-    .filter((layer) => (layer !== "sky_dome" || isWeightedMode) && !layerHasData(layer, results));
-}
-
-/**
- * The stages whose results to fetch when the service answers that *produce* is up to date: the stages asked for, and the
- * earlier ones the page does not hold as current. "Up to date" says all of them are current, and a page that did not follow
- * the run that made them (it was reloaded during the run, or the run was started in another tab) holds an older status and
- * no results or older ones for them.
- */
-export function stagesToFetchWhenUpToDate(produce: readonly string[], stages: Record<PipelineStage, StageState>): PipelineStage[] {
-  const lastAskedFor = Math.max(...produce.map((stage) => PIPELINE_STAGES.indexOf(stage as PipelineStage)));
-  return PIPELINE_STAGES.filter((stage, index) => produce.includes(stage) || (index < lastAskedFor && stages[stage] !== "current"));
-}
-
-/**
- * The carving of the selected criterion in the run summary (its entry of the chain's criteria); without a criterion, or from a
- * summary that lists none, the carving of the last criterion that is on.
- */
-export function carvingOfCriterion(summary: RunSummary | null, criterionId?: string): RunSummary["carving"] {
-  const entries = summary?.criteria ?? [];
-  if (criterionId === undefined || entries.length === 0) return summary?.carving ?? null;
-  return entries.find((entry) => entry.id === criterionId)?.carving ?? null;
-}
-
-/** How the selected criterion's view regions were cut into cells in the run summary (a view criterion's entry); null for another mode or no run. */
-export function viewCellsOfCriterion(summary: RunSummary | null, criterionId?: string): ViewCellsSummary | null {
-  const entries = summary?.criteria ?? [];
-  const entry = criterionId === undefined ? entries[entries.length - 1] : entries.find((candidate) => candidate.id === criterionId);
-  return entry?.view_cells ?? null;
-}
-
-/**
- * Where the 3D view cuts the selected criterion's test surfaces: for a view criterion on Whole view that counts its test points from a
- * height above 0 (the one the fold's control shows, *heldHeight* while it is moved), at the elevation of its lowest test point plus that
- * height, in the local coordinates of the meshes; null in every other case, and before an analysis has reported that elevation.
- */
-export function testSurfacesCutOf(form: FormState, criterionId: string | undefined, heldHeight: number | null, cells: ViewCellsSummary | null,
-                                  origin: Point3): { groupId: string; z: number } | null {
-  const height = countedFromHeightOf(form, heldHeight);
-  const lowestZ = cells?.points_lowest_z ?? null;
-  if (height === null || lowestZ === null || criterionId === undefined) return null;
-  return { groupId: criterionId, z: lowestZ + height - origin[2] };
-}
 
 export interface ResultStepsContext extends CriteriaOfResults {
   /** The selected criterion, whose carving, score points and sky dome are shown; absent: the service's default. */
@@ -201,12 +84,6 @@ export interface ResultStepsContext extends CriteriaOfResults {
   origin: Point3;
   openStep: (step: StepName) => void;
   goToSetting: GoToSetting;
-}
-
-/** A value of the threshold queue: the threshold settings and the mode they were given in (the queue keys it by criterion). */
-interface ThresholdValue {
-  values: Record<string, unknown>;
-  mode: string;
 }
 
 export interface ResultSteps {
@@ -251,7 +128,6 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   // The height moved in the carving step's fold and not handed on yet: the 3D view's cut of the test surfaces follows it.
   const [heldCountedFromHeight, setHeldCountedFromHeight] = useState<number | null>(null);
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
-  const [fetchesUnderWay, setFetchesUnderWay] = useState<Partial<Record<PipelineStage, number>>>({});
   const record: RunRecord | null = pipelineRecordOf(runs, project);
   const running = record !== null && record.state.final === null && record.refusal === null;
 
@@ -269,34 +145,12 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   }, () => void reloadSummary());
 
   // A criterion whose thresholding the run has done shows its numbers once a run summary asked for since is answered: until then its
-  // card goes on saying Running (the summary held before has its numbers from before the run). A failed answer ends the wait too.
-  const [summaryWhenCarved, setSummaryWhenCarved] = useState<{ serial: number | null; byCriterion: ReadonlyMap<string, number> }>(
-    { serial: null, byCriterion: new Map() });
-  if (record !== null) {
-    const newRun = summaryWhenCarved.serial !== record.serial;
-    const carvedNow = Object.entries(criterionProgressOf(record.state))
-      .filter(([id, progress]) => progress.thresholding === "done" && (newRun || !summaryWhenCarved.byCriterion.has(id)))
-      .map(([id]): [string, number] => [id, summaryAnswers]);
-    if (newRun || carvedNow.length > 0) {
-      setSummaryWhenCarved({ serial: record.serial, byCriterion: new Map([...(newRun ? [] : summaryWhenCarved.byCriterion), ...carvedNow]) });
-    }
-  }
-  const criteriaAwaitingNumbers = new Set([...summaryWhenCarved.byCriterion].filter(([, answers]) => answers === summaryAnswers).map(([id]) => id));
+  // card goes on saying Running.
+  const criteriaAwaitingNumbers = useCriteriaAwaitingNumbers(record, summaryAnswers);
 
-  // The results the service holds, fetched again with the stage status, when the page may show older ones. After the last
-  // threshold value ended without a run (its save was not stored, its run did not start, or the service had nothing to run),
-  // the run before it is no longer superseded, but its results were not fetched; and "up to date" may come to a page that did
-  // not follow the run that made the results. The stages stay dimmed until those fetches have ended, so results from before
-  // are never shown as current.
-  const showResultsTheServiceHolds = (stagesToFetch: readonly PipelineStage[]) => {
-    const countFetches = (change: number) => setFetchesUnderWay((current) => ({
-      ...current, ...Object.fromEntries(stagesToFetch.map((stage) => [stage, (current[stage] ?? 0) + change])),
-    }));
-    countFetches(1);
-    void reloadResults(stagesToFetch).then(() => countFetches(-1));
-    context.refreshStageStatus();
-  };
-  const stagesBeingFetched = PIPELINE_STAGES.filter((stage) => (fetchesUnderWay[stage] ?? 0) > 0);
+  // The results the service holds, fetched again with the stage status when the page may show older ones; the stages stay dimmed
+  // until those fetches have ended.
+  const { showResultsTheServiceHolds, stagesBeingFetched } = useResultFetches(reloadResults, context.refreshStageStatus);
 
   // On "up to date" the steps would otherwise go on saying, from an old stage status, that a stage has not run.
   const startRun = async (produce: string[], origin: RunOrigin): Promise<RunOutcome> => {
@@ -316,49 +170,10 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   // What the threshold queue, made once, reads when a value's turn comes, and a format change once its save ends: the context and
   // locks of the latest render.
   const latest = useLatest({ context, analysisOutOfDate, chainAnalysisOutOfDate, showResultsTheServiceHolds });
-  /** Every criterion that is on has a current analysis (the selected one's, and the others' by analysisWaitsFor). */
-  const carvingRunsNow = () => !latest.current.analysisOutOfDate && (latest.current.context.analysisWaitsFor ?? null) === null;
-  /** Whether the save just stored changed what the analysis reads, or the form still shows other analysis settings. */
-  const analysisChangedBy = (revisionBefore: number) => {
-    const shownForm = latest.current.context.currentForm();
-    return shownForm.storedAnalysisRevision !== revisionBefore || analysisDiffersFromStored(shownForm);
-  };
-
-
   // Threshold changes with auto-update on go through the queue: one carving run at a time, the last value of each criterion next.
-  // A run whose value the user left while it ran is marked so (RunRecord.isSuperseded): its results are not fetched and the
-  // carving stays dimmed until the next value's run, or, when none follows, until the results the service holds have been fetched.
-  // Each value is saved to the criterion it was given for, with the mode it was given in: through the form while that criterion is
-  // shown, else straight to it (saveToCriterion); a value of a mode the criterion no longer has, or of a criterion gone, is dropped.
-  // Made at the first threshold change, not during a render, as its runs read the latest render's context (*latest*).
-  const thresholdQueue = useRef<ThresholdUpdateQueue<ThresholdValue> | null>(null);
-  // A change is on its way to a carving run (saved, then the run asked for): the view says Updating from the change on, not Out of
-  // date for the moment before the run starts, and nothing offers Update carving meanwhile.
-  const [carvingUpdatePending, setCarvingUpdatePending] = useState(false);
-  const queueEnded = () => setCarvingUpdatePending(false);
-  const newThresholdQueue = () => createThresholdUpdateQueue<ThresholdValue>(async ({ values, mode }, isSuperseded, criterionId) => {
-    const now = latest.current.context;
-    if (thresholdControlOf(mode) === null) return false;
-    if (criterionId === (now.criterionId ?? "")) {
-      if (now.form.mode !== mode || latest.current.analysisOutOfDate) return false;
-      const revisionBefore = now.currentForm().storedAnalysisRevision;
-      const outcome = await now.changeAndSave(values);
-      if (outcome !== "saved" && outcome !== "none") return false;
-      // The save stored a mode or an analysis setting a refused save had left in the form: the carving waits for Run analysis.
-      if (analysisChangedBy(revisionBefore)) return false;
-    } else if (now.saveToCriterion === undefined || !(await now.saveToCriterion(criterionId, mode, values))) {
-      return false;
-    }
-    if (!carvingRunsNow()) return false;
-    // The service thresholds again from the first criterion whose carving is not current, this one, and the criteria after it.
-    const runOutcome = await now.runs.start(project, CARVING_STAGES, "carving_update", { isSuperseded, chainOrder: latest.current.context.chainOrder });
-    return runOutcome !== "up_to_date" && runOutcome !== "not_started";
-  }, () => latest.current.showResultsTheServiceHolds(CARVING_STAGES), queueEnded);
-  const submitThreshold = (values: Record<string, unknown>) => {
-    thresholdQueue.current ??= newThresholdQueue();
-    setCarvingUpdatePending(true);
-    thresholdQueue.current.submit({ values, mode: form.mode }, context.criterionId ?? "");
-  };
+  const thresholdUpdates = useThresholdUpdates(latest, project);
+  const carvingUpdatePending = thresholdUpdates.carvingUpdatePending;
+  const submitThreshold = (values: Record<string, unknown>) => thresholdUpdates.submitThreshold(values, form.mode, context.criterionId ?? "");
 
   const feedback = (origin: RunOrigin, foldWarnings = false, finishedNote: string | null = null) => (
     <RunProgress runs={runs} project={project} origin={origin} mode={form.mode} onGoToSetting={context.goToSetting} criterionNames={context.criterionNames}

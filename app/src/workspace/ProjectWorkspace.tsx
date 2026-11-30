@@ -11,11 +11,14 @@
 // view, which draws the orientation of the test surfaces (use_inspection.ts); turns not saved are reported to the app, which asks
 // before Inspect is left. The project's typical building (use_typical_building.ts) is read once the shown criterion counts its hours
 // by it (Energy-weighted, in Solar heating).
+// The parts of the Site step have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
+// picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts), and the prompt to check face
+// directions in Inspect (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting
+// to focus (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and the layers shown by default
+// (workspace_layers.ts).
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import {
-  failureTextOf, getSurfacePicks, markInspectPromptAnswered, markModeChosen, pickSurfaceSet, readOutlines, renameSurfaceSet, reportServiceProblem, setCarvingUpdates, terrainHeights, type HealthReply, type OutlinesReply, type ModeInfo, type ProjectDetail,
-} from "../api_client/client";
+import { failureTextOf, markModeChosen, reportServiceProblem, type HealthReply, type ModeInfo, type ProjectDetail } from "../api_client/client";
 import { ProjectSessionContext } from "../api_client/project_session";
 import { activeCriteria } from "../criteria/criteria_state";
 import { SurfaceSetsBox } from "../common/SurfaceSetsBox";
@@ -26,28 +29,21 @@ import { CriteriaStep, type CriteriaShows } from "../criteria/CriteriaStep";
 import { firstCriteriaShows } from "../criteria/criteria_shows";
 import { CriterionPanel } from "../criteria/CriterionPanel";
 import { FirstMode } from "../criteria/FirstMode";
-import { usePanelSections } from "../criteria/PanelSection";
-import { sectionOfSetting } from "../criteria/section_summaries";
 import { useTestSurfaceCalls } from "../criteria/test_surface_calls";
 import { useCriteria } from "../criteria/use_criteria";
 import { useTypicalBuilding } from "../criteria/use_typical_building";
 import { useWorkspaceCriteria } from "../criteria/use_workspace_criteria";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { AnalysisOutOfDateNotice, InspectView } from "../inspect/InspectView";
-import { InspectPrompt } from "../inspect/InspectPrompt";
 import type { InspectTurns } from "../inspect/UnsavedTurnsDialog";
 import { useInspectView } from "../inspect/use_inspection";
 import { listedWithAnd, messages } from "../messages";
 import { hemisphereOfLatitude } from "../settings_form/analysis_period";
 import { shownValue, type SaveOutcome } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/presentation";
-import type { LayerName, ViewerScene, ViewportTheme } from "../viewer/scene";
+import type { ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
-import { defaultEyeHeightM, eyeIsEnclosed, eyeOf } from "../viewer/skyline";
-import { viewBandOf } from "../viewer/view_band";
-import { stillSeenBandOf } from "../viewer/view_squares";
 import { SimulateView } from "../simulate/SimulateView";
-import type { StudyStand } from "../viewer/study_values";
 import { useStudies } from "../simulate/use_studies";
 import { useStudyView } from "../simulate/use_study_view";
 import { useSunStudy } from "../simulate/use_sun_study";
@@ -55,12 +51,11 @@ import { SunPanel } from "../simulate/SunPanel";
 import { NO_VIEWER_RESULTS, ViewerPane } from "../viewer_overlays/ViewerPane";
 import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
-import { useKeyedValue } from "../hooks/use_keyed_value";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole } from "../common/InputBox";
 import { useResultSteps } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
-import { placeOfSetting, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
+import { SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { StepAccordion, type AccordionStep } from "./StepAccordion";
 import { projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary } from "./step_summaries";
@@ -68,23 +63,11 @@ import { plainModeName } from "../modes";
 import { STEP_NAMES, type SettingPlace, type StepName } from "../stages";
 import { analysisPeriodOf, useSunPathOfStoredPeriod } from "../steps/sun_path_request";
 import { useInputFiles } from "./use_input_files";
-import { InputChoice, SiteBox, SwitchInputLink } from "../sites/SiteInput";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
-import { ImportSitesDialog } from "../sites/ImportSitesDialog";
-import { ContextPicker, type PickTarget, type SurfacePick } from "../viewer_overlays/ContextPicker";
-import { browserAutoUpdateChoice, forgetBrowserAutoUpdateChoice } from "../criteria/CarvingStep";
-import { Subheading } from "../settings_form/Subheading";
-import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { HeightsSettings } from "../sites/HeightsSettings";
-import { SiteEditor, SitePicker, type SiteTool } from "../sites/SiteEditor";
-import { useViewFeaturePicks } from "../criteria/use_view_feature_picks";
-import { namesOrColoursChanged, useViewFeatures } from "../view_features/use_view_features";
+import { SiteEditor } from "../sites/SiteEditor";
 import { ViewFeaturesWindow } from "../view_features/ViewFeaturesWindow";
-import { ContextBlocksList } from "../sites/ContextBlocksList";
-import { drawingLevel } from "../sites/site_drawing";
-import {
-  allPoints, elevationRange, holesOf, nextSiteName, ringsOf, siteArea, siteRise, withRings, type Site, type SitePoint,
-} from "../sites/site_geometry";
+import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
 import { useTestSurfaceDrawing } from "./use_test_surface_drawing";
@@ -94,46 +77,18 @@ import { useStageStatus } from "./use_stage_status";
 import { periodChangedSince, weatherChangeSuggestion } from "../settings_form/weather_change_notice";
 import { projectViewStateOf } from "./workspace_view_state";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
+import { CarvingUpdatesGroup, useCarvingUpdates } from "./use_carving_updates";
+import { useInspectPrompt, useSelectPromptedFile } from "./use_inspect_prompt";
+import { useSettingToFocus } from "./use_setting_to_focus";
+import { DEFAULT_SITE_HEIGHT, useSiteEditing } from "./use_site_editing";
+import { useSurfacePicking } from "./use_surface_picking";
+import { useViewBand, useWorkspaceViewFeatures } from "./use_workspace_view_features";
+import {
+  LAYERS_SHOWN_IN_DEVELOP, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP, STEPS_WITH_SOLID_MAX_VOLUME,
+} from "./workspace_layers";
 
 // The id the service gives the first criterion of a project (a new one's, or an earlier version's made a chain of one).
 const FIRST_CRITERION_ID = "1";
-const DEFAULT_SITE_HEIGHT = 30;     // m, the height of a project's first site
-const STEPS_WITH_SOLID_MAX_VOLUME: readonly StepName[] = ["inputs"];
-// A drawn context block starts this high, in m (design/context-blocks.md).
-const NEW_BLOCK_HEIGHT = 10;
-
-/** The first "Block N" not taken by a block. */
-function nextBlockName(blocks: readonly Site[]): string {
-  const taken = new Set(blocks.map((block) => block.name.toLowerCase()));
-  let number = 1;
-  while (taken.has(messages.blockNamed(number).toLowerCase())) number += 1;
-  return messages.blockNamed(number);
-}
-
-// The layers each step shows by default (UX 8.2); the later steps add their result layers. The carved voxels start hidden, as
-// they cover the kept ones; the Layers menu shows them. Criteria shows what the Mode and Carving steps showed together, the maximum
-// volume as a ghost. Envelope and massing shows the base volume (only listed with a base height), so the built mass reads against
-// the level below which nothing is carved.
-export const LAYERS_SHOWN_IN_STEP: Record<StepName, readonly LayerName[]> = {
-  inputs: ["max_volume", "test_surfaces", "context", "terrain"],
-  criteria: ["max_volume", "test_surfaces", "context", "terrain", "sun_path", "kept_voxels", "sky_dome"],
-  envelope_and_massing: ["base_volume", "test_surfaces", "context", "terrain", "envelope"],
-  export: ["context", "terrain", "envelope"],
-};
-// The layers Simulate shows by default, for each geometry its study values are shown on.
-const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
-  none: ["max_volume", "context", "terrain", "study_values"],     // the maximum volume as a ghost, so the site still reads
-  max_volume: ["max_volume", "context", "terrain", "study_values"],
-  base_volume: ["base_volume", "context", "terrain", "study_values"],
-  envelope: ["envelope", "context", "terrain", "study_values"],
-  massing: ["building_massing", "context", "terrain", "study_values"],
-};
-// The layers Develop shows by default: the building massing in the envelope, the maximum volume as a ghost, the surroundings.
-// Develop draws the form, the room the envelope leaves (green) and what the envelope cuts from the form FAR asks (red); the
-// maximum volume and the envelope are in the layer list, off, as the three together already fill the envelope.
-const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["context", "terrain", "building_massing", "massing_room", "massing_received", "massing_outside"];
-// The layers Inspect shows by default, besides the orientation of the test surfaces: the other inputs, the maximum volume as a ghost.
-const LAYERS_SHOWN_IN_INSPECT: readonly LayerName[] = ["max_volume", "context", "terrain"];
 
 interface ProjectWorkspaceProps {
   /** Design: the steps beside the 3D view. Simulate and Inspect: the steps are hidden and the view has the whole window. */
@@ -198,16 +153,6 @@ export interface OpenProjectSettingsSaver {
   waitForInputChanges: () => Promise<void>;
 }
 
-/** Picking test surfaces on the surroundings, from the Site step (design/test-surfaces-on-context.md). */
-interface PickingState {
-  /** Edit picks: the set edited, with its name and picks. */
-  editing?: { file: string; name: string; picks: SurfacePick[] };
-  busy: boolean;
-  problem: string | null;
-}
-
-/** The Carving group of Settings (data-setting), whose switch the carving's reruns follow. */
-const CARVING_UPDATES_SETTING = "carving_updates_itself";
 /** What a reason that leads to the weather file focuses in Settings: its box (data-setting). */
 const WEATHER_SETTING = "weather_file";
 const NO_STEP_ERRORS: readonly string[] = [];
@@ -252,17 +197,14 @@ function OpenProject(props: ProjectWorkspaceProps) {
       void studies.refresh();
     },
   });
-  // The prompt to check face directions in Inspect (InspectPrompt): the first test surface file imported while it is not answered,
-  // and the file Open Inspect selects there.
-  const [inspectPromptAnswered, setInspectPromptAnswered] = useState(props.project.inspect_prompt_answered ?? false);
-  const [inspectPromptFile, setInspectPromptFile] = useState<string | null>(null);
-  const fileToSelectInInspect = useRef<string | null>(null);
+  // The prompt to check face directions in Inspect: offered with the first test surface file imported while it is not answered.
+  const inspectPrompt = useInspectPrompt(project, props.onGoToInspect);
   const [framingRequest, setFramingRequest] = useState(0);
   const frameAllInputs = () => setFramingRequest((count) => count + 1);
   const { files, origin, weather, meshes, baseVolume, addFiles, removeFile, lastRemoval, removedFiles, storeTestSurfaceFiles, reloadRoles, followedInputChange, waitForInputChanges,
           sites: siteInput, contextBlocks, contextBlocksMesh } = useInputFiles({
     project, modes, currentForm, sharedForm, refreshStageStatus, onInputsLoaded: frameAllInputs,
-    onFileAdded: (role, fileName) => { if (role === "test_surfaces") setInspectPromptFile((shown) => shown ?? fileName); },
+    onFileAdded: (role, fileName) => { if (role === "test_surfaces") inspectPrompt.offerFor(fileName); },
   });
   // The studies are read again when the sites, their heights or the source of the maximum volume change: a study on the base volume
   // waits once there is no base height, and the others go out of date (also when the change is made in Settings while in Simulate)
@@ -273,28 +215,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
     if (sitesSeen.current !== null && sitesSeen.current !== sitesKey) refreshStudiesAfterSites();
     sitesSeen.current = sitesKey;
   }, [sitesKey]);
-  // A site as the input (design/site-input.md): the tool drawing or editing a site in the view, and the tile chosen before any content
-  const [siteTool, setSiteTool] = useState<SiteTool | null>(null);
-  // Drawing or editing a context block (design/context-blocks.md); one of the two tools at a time
-  const [blockTool, setBlockTool] = useState<SiteTool | null>(null);
-  const [focusBlockHeight, setFocusBlockHeight] = useState<number | null>(null);
-  useEffect(() => {
-    if (focusBlockHeight === null) return;
-    // The request is done once the row has taken the focus (its effect runs before this one): held, a later change of that block's row
-    // would send the focus to its height field again.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- only after the row took the focus: one render more per drawn block
-    setFocusBlockHeight(null);
-  }, [focusBlockHeight]);
-  const [siteToolSeen, setSiteToolSeen] = useState<SiteTool | null>(null);
-  if (siteTool !== siteToolSeen) {        // a site tool started: the block tool ends
-    setSiteToolSeen(siteTool);
-    if (siteTool !== null && blockTool !== null) setBlockTool(null);
-  }
-  const [picking, setPicking] = useState<PickingState | null>(null);
-  // An outline file read and shown in the import window (design/site-import.md), and what the last import or placing said
-  const [importing, setImporting] = useState<{ found: OutlinesReply; busy: boolean } | null>(null);
-  const [siteNote, setSiteNote] = useState<{ text: string; warning: boolean } | null>(null);
-  const [maxVolumeChosen, setMaxVolumeChosen] = useState(false);
   const inputChangesNotice = <InputChangesNotice changes={inputChanges} onDismiss={dismissChanges} />;
   const tellSettingsSaver = useEffectEvent((open: boolean) => {
     props.onSettingsSaverReady?.(open ? { flush: flushSave, cancel: cancelSave, waitForInputChanges } : null);
@@ -318,42 +238,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // In Simulate the panel is hidden, not unmounted (Design then finds its open step, folds and forms as left); its scroll is kept.
   const keepScroll = useKeptScroll(panel, props.mode === "design");
   const [addFilesRequest, setAddFilesRequest] = useState(0);
-  const [settingToFocus, setSettingToFocus] = useState<{ name: string } | null>(null);
   // The project settings window, opened from the Settings button or from a reason or link that names one of its settings.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(props.startsWithSetup === true);
-  // The carving reruns as its settings change: the project's choice (project.json), in Settings > Carving. A choice an earlier
-  // version kept in this browser is moved into the project once.
-  const [carvingUpdatesItself, setCarvingUpdatesItselfShown] = useState(
-    () => browserAutoUpdateChoice(props.project.name) ?? props.project.carving_updates_itself ?? true);
-  const changeCarvingUpdates = (on: boolean) => {
-    setCarvingUpdatesItselfShown(on);
-    setCarvingUpdates(props.token, props.project.name, on).catch((error: unknown) => {
-      if (!reportServiceProblem(error, props.onServiceProblem)) setCarvingUpdatesItselfShown(!on);
-    });
-  };
-  const moveBrowserChoice = useEffectEvent(() => {
-    const kept = browserAutoUpdateChoice(props.project.name);
-    if (kept === null) return;
-    forgetBrowserAutoUpdateChoice(props.project.name);
-    if (kept !== (props.project.carving_updates_itself ?? true)) {
-      setCarvingUpdates(props.token, props.project.name, kept).catch((error: unknown) => reportServiceProblem(error, props.onServiceProblem));
-    }
-  });
-  useEffect(() => moveBrowserChoice(), []);
+  // The carving reruns as its settings change: the project's choice (project.json), in Settings > Carving.
+  const { carvingUpdatesItself, changeCarvingUpdates } = useCarvingUpdates(project);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsContent = useRef<HTMLDivElement>(null);
   const closeSettings = () => {
     setSettingsOpen(false);
     settingsButton.current?.focus();
-  };
-  // A criterion's setting to focus is in its editor, a shared one in the project settings window: either is shown in the same render
-  // that asks for the focus, so its field is there.
-  const focusSettingInPanel = (settingName: string) => {
-    const place = placeOfSetting(settingName, criterionKeys);
-    if (place === "criteria") setCriteriaShows("editor");
-    if (place === "project_settings") setSettingsOpen(true);
-    setSettingToFocus({ name: settingName });
   };
 
   const modeInfo = modes.find((candidate) => candidate.name === form.mode);
@@ -408,14 +302,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     onUnsavedChange: props.onInspectUnsavedChange, onTurnsReady: props.onInspectTurnsReady,
   });
   const inspectView = useInspectView(inspection, origin, inspecting);
-  // Open Inspect on the prompt selects the file once Inspect has read the files (it reads them only when it opens).
-  useEffect(() => {
-    const wanted = fileToSelectInInspect.current;
-    if (!inspecting || wanted === null || inspection.reply === null) return;
-    fileToSelectInInspect.current = null;
-    const file = inspection.reply.files.find((candidate) => candidate.role === "test_surfaces" && candidate.file_name === wanted);
-    if (file !== undefined && inspection.selected !== file) inspection.select(file);
-  }, [inspecting, inspection]);
+  useSelectPromptedFile(inspectPrompt.fileToSelectRef, inspecting, inspection);
   // Set once the render is committed: the hooks above call these with a reply.
   useLayoutEffect(() => {
     reloadInspection.current = inspection.reload;
@@ -435,23 +322,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
     else if (place !== "develop") openTheStep(place);      // a Develop setting is fixed in the Develop workspace's panel
   };
 
-  useEffect(() => {
-    if (settingToFocus === null) return;
-    // The input the field's label targets: the number field of a slider, the balance temperature's number of the balance widget.
-    const selector = `[data-setting="${settingToFocus.name}"]`;
-    const field = settingsContent.current?.querySelector<HTMLElement>(selector) ?? panel.current?.querySelector<HTMLElement>(selector);
-    const labelled = field?.dataset.inputId === undefined ? null : document.getElementById(field.dataset.inputId);
-    // A field's input, or a box's button (the weather file's Add files)
-    (labelled ?? field?.querySelector<HTMLElement>(":is(input:not([type=file]), select)") ?? field?.querySelector<HTMLElement>("button"))?.focus();
-    // The request is done: held, it would open the fold of a group drawn later that holds the same setting (SettingGroup), once.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- only after the focus, which needs the fields drawn: one render more per link
-    setSettingToFocus(null);
-  }, [settingToFocus]);
-  // The criterion panel's open sections, kept here so they outlast the Criteria step while it is closed (not stored). A setting of
-  // the panel to focus opens the section that holds it first, in the same render.
-  const openSectionRequest = useMemo(() => (settingToFocus === null || placeOfSetting(settingToFocus.name, criterionKeys) !== "criteria" ? null
-    : { section: sectionOfSetting(settingToFocus.name) }), [settingToFocus, criterionKeys]);
-  const panelSections = usePanelSections(openSectionRequest);
+  // A setting to focus, in the criterion's editor or the project settings window, and the criterion panel's open sections, kept here
+  // so they outlast the Criteria step while it is closed (not stored).
+  const { settingToFocus, setSettingToFocus, focusSettingInPanel, panelSections } = useSettingToFocus({
+    panel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
+  });
 
   // Either button of the notice ends it; the focus, on a button that goes away, moves to the period the notice was about.
   const endWeatherChangeNotice = () => {
@@ -460,30 +335,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
   };
 
   // The project's view features, read once here: the window shows them, and the criteria's panels tick them. Whether the window is open
-  // and which feature is active are kept here for the same reason. After each save the criteria are read again (a deleted feature has
-  // left their picks) and so is the stage status (a criterion whose picked feature changed is out of date). A save that renamed,
-  // recoloured or deleted a feature also fetches again the shown run summary and view squares, which name a run's regions by the
-  // features' current names; one that changed only squares, ground or the eye height fetches nothing more.
-  const viewFeaturePicks = useViewFeaturePicks({ criteria, followed: followedInputChange, refreshStageStatus });
-  const reloadFeatureNames = useRef<() => void>(() => {});        // the result steps' (set below, once the render is committed)
-  const viewFeatures = useViewFeatures(token, project.name, (before, after) => {
-    viewFeaturePicks.refresh();
-    if (namesOrColoursChanged(before, after)) reloadFeatureNames.current();
+  // and which feature is active are kept here for the same reason.
+  const {
+    viewFeaturePicks, viewFeatures, viewFeaturesOpen, setViewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
+    pickedFeatures, bandActiveId, reloadFeatureNamesRef,
+  } = useWorkspaceViewFeatures({
+    criteria, followed: followedInputChange, refreshStageStatus, criterionId, storedPicks: criterion?.view_feature_ids ?? [],
   });
-  const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);
-  const [activeViewFeatureId, setActiveViewFeatureId] = useState<number | null>(null);
-  // Opens the window, on the feature called *featureName* when the project has one (a link from a run's warning names it).
-  const openViewFeatures = (featureName?: string) => {
-    const named = featureName === undefined ? undefined : viewFeatures.features.find((feature) => feature.name === featureName);
-    if (named !== undefined) setActiveViewFeatureId(named.id);
-    setViewFeaturesOpen(true);
-  };
-  // The main view draws the features of the project on a band standing on the compass ring (the eye above its centre): those the shown
-  // Views criterion picks, the one active in the open window stronger, and the others fainter. Without a maximum volume, or without
-  // painted squares, there is no band.
-  const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []);
-  const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
-  const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
 
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.
   const workspaceCriteria = useWorkspaceCriteria({
@@ -533,30 +391,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
   });
   const cards = workspaceCriteria.cardsOf(resultSteps, inputsDisabledReason);
   useLayoutEffect(() => {
-    reloadFeatureNames.current = resultSteps.reloadFeatureNames;
+    reloadFeatureNamesRef.current = resultSteps.reloadFeatureNames;
   });
-  // The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
-  // share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place.
-  const viewSquares = resultSteps.results.viewSquares;
-  // The eye of the band, the same in the main view and in the window: the stored height, else the default (skyline.ts), found once per
-  // geometry and only while a band is drawn. 0 without a maximum volume, when no band is drawn.
-  const bandWanted = form.mode === "view" || viewFeaturesOpen;
-  const defaultEyeHeight = useMemo(() => {
-    const volume = bandWanted ? boundsOf([maxVolume]) : null;
-    if (volume === null || sceneSphere === null) return 0;
-    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(sceneSphere, volume, heightM)));
-  }, [bandWanted, maxVolume, testSurfaces, contextGeometry, sceneSphere]);
-  const viewBand = useMemo(() => {
-    const bounds = form.mode === "view" ? boundsOf([maxVolume]) : null;
-    const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
-    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(bandFeatureOf);
-    const unpicked = viewFeatures.features.filter(({ id, squares = [] }) => !pickedFeatures.includes(id) && squares.length > 0).map(bandFeatureOf);
-    const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
-    const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
-    if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
-    return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
-             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
-  }, [form.mode, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
+  // The band of the shown Views criterion in the main view, and its eye's default height, which the window uses too.
+  const { defaultEyeHeight, viewBand } = useViewBand({
+    mode: form.mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
+    viewSquares: resultSteps.results.viewSquares, criterionId,
+  });
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
     summary: resultSteps.results.summary, criteria: criteria.criteria, active,
@@ -599,183 +440,17 @@ function OpenProject(props: ProjectWorkspaceProps) {
       return reportServiceProblem(error, onServiceProblem) ? null : failureTextOf(error);
     }
   };
-  const usesSites = siteInput.source === "sites";
-  const choosingInput = siteInput.source === "mesh" && files.max_volume.length === 0 && siteInput.sites.length === 0 && !maxVolumeChosen
-    && (project.carving_chain ?? []).length === 0;
-  const lastHeight = siteInput.sites.length ? siteInput.sites[siteInput.sites.length - 1].height : DEFAULT_SITE_HEIGHT;
-  const surroundings = boundsOf([contextGeometry, terrainMesh.geometry]);
-  const siteLevel = drawingLevel(siteInput.sites.map((site) => allPoints(site)), surroundings === null ? null : surroundings[0][2] + origin[2]);
-  const changeSite = (index: number, site: Site) => siteInput.save(siteInput.sites.map((other, at) => (at === index ? site : other)));
-  const deleteSite = (index: number) => {
-    if (siteTool?.kind === "edit") setSiteTool(null);
-    void siteInput.save(siteInput.sites.filter((_, at) => at !== index));
-  };
-  // The height a new site gets: the last site's, or more when the site rises more
-  const newSiteHeight = (points: SitePoint[]) => Math.max(lastHeight, Math.ceil(siteRise(points) + 1));
-  // Draw makes a new site; Draw hole in a site's editor draws a hole of that site, its vertices at the site's lowest elevation
-  // (user, 2026-11-12: holes are drawn on purpose, and sites may not overlap or nest, which the service refuses). One save, one undo;
-  // a refused hole leaves the drawing open with the reason.
-  const finishDrawing = (points: SitePoint[]) => {
-    if (siteTool?.kind === "draw_hole") {
-      const index = siteTool.index;
-      const site = siteInput.sites[index];
-      if (!site) return;
-      const lowest = elevationRange(allPoints(site))[0];
-      const hole = points.map((point): SitePoint => [point[0], point[1], lowest]);
-      void siteInput.save(siteInput.sites.map((other, at) => (at === index ? withRings(site, [...ringsOf(site), hole]) : other)))
-        .then((refused) => { if (refused === null) setSiteTool({ kind: "edit", index }); });
-      return;
-    }
-    const added = [...siteInput.sites, { name: nextSiteName(siteInput.sites), points, height: newSiteHeight(points) }];
-    void siteInput.save(added).then((refused) => { if (refused === null) setSiteTool({ kind: "edit", index: added.length - 1 }); });
-  };
-  // A site lying wholly inside another made that one's hole, and a hole made a site again or deleted (design/site-holes.md): one save each
-  const makeHoleOf = (index: number, outerIndex: number) => {
-    const inner = siteInput.sites[index], outer = siteInput.sites[outerIndex];
-    if (!inner || !outer) return;
-    if (siteTool?.kind === "edit") setSiteTool(null);
-    void siteInput.save(siteInput.sites.flatMap((site, at) => (at === index ? [] : at === outerIndex ? [withRings(outer, [...ringsOf(outer), inner.points])] : [site])));
-  };
-  const deleteHole = (index: number, hole: number) => {
-    const site = siteInput.sites[index];
-    if (!site || !holesOf(site)[hole]) return;
-    void changeSite(index, withRings(site, ringsOf(site).filter((_, ring) => ring !== hole + 1)));
-  };
-  // Sites from DXF and OBJ files and Place on terrain (design/site-import.md): the service reads and places the outlines; they are
-  // added here as one undoable change, as a drawing adds a site
-  const hasTerrain = files.terrain.length > 0;
-  // Each vertex of the rings (an outline and its holes) takes the terrain's height below it, in one request
-  const onTerrain = async (rings: SitePoint[][]): Promise<{ rings: SitePoint[][]; off: number }> => {
-    const reply = await terrainHeights(token, project.name, rings.flat().map((point) => [point[0], point[1]]));
-    let off = 0, at = 0;
-    const placed = rings.map((ring) => ring.map((point): SitePoint => {
-      const height = reply.heights[at++];
-      if (height === null || height === undefined) {
-        off += 1;
-        return point;
-      }
-      return [point[0], point[1], height];
-    }));
-    return { rings: placed, off };
-  };
-  const reportSiteProblem = (error: unknown) => {
-    if (reportServiceProblem(error, onServiceProblem)) return;
-    setSiteNote({ text: failureTextOf(error), warning: true });
-  };
-  // The names the outlines are added with: their own, or the next "Site n" after the sites there and those before them
-  const importedNames = (found: OutlinesReply): string[] => {
-    const named: Site[] = [...siteInput.sites];
-    return found.outlines.map((outline) => {
-      const siteName = (outline.name || nextSiteName(named)).slice(0, 80);
-      named.push({ name: siteName, points: [], height: 1 });
-      return siteName;
-    });
-  };
-  const importOutlines = (file: File) => {
-    setSiteNote(null);
-    readOutlines(token, project.name, file).then((found) => setImporting({ found, busy: false }), reportSiteProblem);
-  };
-  const finishImport = async (placeOnTerrain: boolean) => {
-    if (importing === null) return;
-    setImporting({ ...importing, busy: true });
-    try {
-      const sites = [...siteInput.sites];
-      const names = importedNames(importing.found);
-      let off = 0;
-      for (const [index, outline] of importing.found.outlines.entries()) {
-        const asRing = (ring: number[][]) => ring.map((point) => [point[0], point[1], point[2]] as SitePoint);
-        const originalRings = [asRing(outline.points), ...(outline.holes ?? []).map(asRing)];
-        let rings = originalRings;
-        if (placeOnTerrain) {
-          const placed = await onTerrain(originalRings);
-          rings = placed.rings;
-          off += placed.off;
-        }
-        const original = originalRings.length > 1 ? { file: importing.found.file, points: originalRings[0], holes: originalRings.slice(1) }
-          : { file: importing.found.file, points: originalRings[0] };
-        sites.push(withRings({ name: names[index], points: rings[0], height: newSiteHeight(rings.flat()), original }, rings));
-      }
-      setImporting(null);
-      const refused = await siteInput.save(sites);
-      if (refused === null) {
-        if (off > 0) setSiteNote({ text: messages.placedOffTerrain(off), warning: false });
-        frameAllInputs();
-      }
-    } catch (error) {
-      setImporting(null);
-      reportSiteProblem(error);
-    }
-  };
-  // Drawn context blocks: Draw block adds one 10 m high (its height field then takes the focus), Draw hole a hole of the edited one
-  const startBlockTool = (tool: SiteTool) => {
-    setSiteTool(null);
-    setBlockTool(tool);
-  };
-  const changeBlock = (index: number, block: Site) => contextBlocks.save(contextBlocks.blocks.map((other, at) => (at === index ? block : other)));
-  const removeBlock = (index: number) => {
-    setBlockTool(null);
-    void contextBlocks.save(contextBlocks.blocks.filter((_, at) => at !== index));
-  };
-  const finishBlockDrawing = (points: SitePoint[]) => {
-    if (blockTool?.kind === "draw_hole") {
-      const index = blockTool.index;
-      const block = contextBlocks.blocks[index];
-      if (!block) return;
-      const lowest = elevationRange(allPoints(block))[0];
-      const hole = points.map((point): SitePoint => [point[0], point[1], lowest]);
-      void changeBlock(index, withRings(block, [...ringsOf(block), hole])).then((refused) => { if (refused === null) setBlockTool({ kind: "edit", index }); });
-      return;
-    }
-    const added = [...contextBlocks.blocks, { name: nextBlockName(contextBlocks.blocks), points, height: NEW_BLOCK_HEIGHT }];
-    void contextBlocks.save(added).then((refused) => {
-      if (refused !== null) return;
-      setBlockTool(null);
-      setFocusBlockHeight(added.length - 1);
-    });
-  };
-  const placeBlockOnTerrain = async (index: number) => {
-    setSiteNote(null);
-    try {
-      const block = contextBlocks.blocks[index];
-      const placed = await onTerrain(ringsOf(block));
-      const refused = await changeBlock(index, withRings(block, placed.rings));
-      if (refused === null && placed.off > 0) setSiteNote({ text: messages.placedOffTerrain(placed.off), warning: false });
-    } catch (error) {
-      reportSiteProblem(error);
-    }
-  };
-  const placeSiteOnTerrain = async (index: number) => {
-    setSiteNote(null);
-    try {
-      const site = siteInput.sites[index];
-      const placed = await onTerrain(ringsOf(site));
-      const refused = await changeSite(index, withRings(site, placed.rings));
-      if (refused === null && placed.off > 0) setSiteNote({ text: messages.placedOffTerrain(placed.off), warning: false });
-    } catch (error) {
-      reportSiteProblem(error);
-    }
-  };
-  const restoreOriginal = (index: number) => {
-    const site = siteInput.sites[index];
-    if (site.original) void changeSite(index, withRings(site, [site.original.points, ...(site.original.holes ?? [])]));
-  };
-  const maxVolumeBox = siteInput.source === null ? undefined : choosingInput ? (
-    <InputChoice disabledReason={inputsDisabledReason} onChooseMaxVolume={() => setMaxVolumeChosen(true)}
-                 onChooseSite={() => { void siteInput.setSource("sites"); }} />
-  ) : usesSites ? (
-    <SiteBox sites={siteInput.sites} heights={siteInput.heights} tool={siteTool} refusal={siteInput.refusal} disabledReason={inputsDisabledReason}
-             onDraw={() => setSiteTool({ kind: "draw" })} onEdit={(index) => setSiteTool({ kind: "edit", index })}
-             onChangeSite={changeSite} onDeleteSite={deleteSite} onImport={importOutlines} onPlaceOnTerrain={(index) => { void placeSiteOnTerrain(index); }}
-             onRestoreOriginal={restoreOriginal} hasTerrain={hasTerrain} note={siteNote} overlaps={siteInput.overlaps}
-             onMakeHole={makeHoleOf} onDeleteHole={deleteHole}
-             onSwitch={() => { setSiteTool(null); setMaxVolumeChosen(true); void siteInput.setSource("mesh"); }} />
-  ) : undefined;
-  const maxVolumeFooter = siteInput.source === "mesh" && !choosingInput ? (
-    <SwitchInputLink toSite asks={files.max_volume.length > 0} disabledReason={inputsDisabledReason} onSwitch={() => { void siteInput.setSource("sites"); }} />
-  ) : null;
   // The site tools work while Inputs is open in Carve; a run in progress stops them. The block tools too, whatever the maximum
   // volume is made from.
   const inputsToolsOpen = props.mode === "design" && openStep === "inputs" && inputsDisabledReason === null;
+  // The sites and the drawn context blocks, as the Site step edits them
+  const {
+    siteTool, setSiteTool, blockTool, setBlockTool, usesSites, maxVolumeChosen, setMaxVolumeChosen, siteLevel,
+    maxVolumeBox, maxVolumeFooter, drawBlockButton, contextBlocksList, importDialog, blockEditor, siteEditor, sitePicker,
+  } = useSiteEditing({
+    siteInput, contextBlocks, files, origin, contextGeometry, terrain: terrainMesh.geometry, disabledReason: inputsDisabledReason,
+    toolsOpen: inputsToolsOpen, carvedFurther: (project.carving_chain ?? []).length > 0, onImported: frameAllInputs,
+  });
   // Test surfaces drawn on the ground (design/test-surfaces-on-ground.md), with the site editor; one tool open at a time
   const ground = useGroundSurfaces({
     token, project: project.name, sets: files.test_surfaces, onServiceProblem,
@@ -787,132 +462,37 @@ function OpenProject(props: ProjectWorkspaceProps) {
   });
   if (ground.tool !== null && (!inputsToolsOpen || siteTool !== null || blockTool !== null
     || (ground.editedFile !== null && !files.test_surfaces.some((file) => file.name === ground.editedFile)))) ground.end();
+  // Test surfaces picked on the surroundings: picking starts in the Site step's Test surfaces box and ends when the step is not shown
+  // any more.
+  const hasSurroundingsFiles = files.context.length > 0;
+  const surfacePicking = useSurfacePicking({
+    testSurfaceFiles: files.test_surfaces, applies: props.mode === "design" && openStep === "inputs", context: contextMesh.geometry, origin,
+    onStart: () => ground.end(), reloadStoredFiles: testSurfaceCalls.reloadStoredFiles, reloadRoles, refreshStageStatus,
+  });
   const startGround = (tool: GroundTool) => {
     setSiteTool(null);
     setBlockTool(null);
-    setPicking(null);
+    surfacePicking.cancelPicking();
     ground.start(tool);
   };
-  const siteToolShown = inputsToolsOpen && usesSites ? siteTool : null;
-  const blockToolShown = inputsToolsOpen ? blockTool : null;
-  const pickedSites = usesSites ? siteInput.sites : [];
-  const sceneTool = blockToolShown !== null ? (scene: ViewerScene) => (
-      <SiteEditor scene={scene} origin={origin} sites={contextBlocks.blocks} snapSites={siteInput.sites} tool={blockToolShown} level={siteLevel}
-                  newSiteName={nextBlockName(contextBlocks.blocks)} onFinishDrawing={finishBlockDrawing}
-                  onChangeSite={(index, block) => { void changeBlock(index, block); }}
-                  onClose={() => setBlockTool(blockTool?.kind === "draw_hole" ? { kind: "edit", index: blockTool.index } : null)}
-                  onDrawHole={(index) => setBlockTool({ kind: "draw_hole", index })}
-                  onUndo={contextBlocks.undo} onRedo={contextBlocks.redo} canUndo={contextBlocks.canUndo} canRedo={contextBlocks.canRedo}
-                  refusal={contextBlocks.refusal} />
-    )
-    : !inputsToolsOpen ? null
-    : ground.editorTool !== null ? (scene: ViewerScene) => (
-      <SiteEditor scene={scene} origin={origin} sites={ground.site ? [ground.site] : []} snapSites={[...siteInput.sites, ...contextBlocks.blocks]}
-                  tool={ground.editorTool!} level={ground.site ? ground.site.points[0][2] : siteLevel} newSiteName={ground.newName} onFinishDrawing={ground.finishDrawing}
-                  onChangeSite={(_, site) => ground.change(site)} onClose={ground.close} onDrawHole={ground.startHole}
-                  onUndo={ground.undo} onRedo={ground.redo} canUndo={ground.canUndo} canRedo={ground.canRedo} refusal={ground.refusal} flatElevation />
-    )
-    : siteToolShown !== null ? (scene: ViewerScene) => (
-      <SiteEditor scene={scene} origin={origin} sites={siteInput.sites} snapSites={contextBlocks.blocks} tool={siteToolShown} level={siteLevel} newSiteName={nextSiteName(siteInput.sites)}
-                  onFinishDrawing={finishDrawing} onChangeSite={(index, site) => { void changeSite(index, site); }}
-                  onClose={() => setSiteTool(siteTool?.kind === "draw_hole" ? { kind: "edit", index: siteTool.index } : null)}
-                  onDrawHole={(index) => setSiteTool({ kind: "draw_hole", index })}
-                  onUndo={siteInput.undo} onRedo={siteInput.redo} canUndo={siteInput.canUndo} canRedo={siteInput.canRedo} refusal={siteInput.refusal}
-                  heights={siteInput.heights} />
-    ) : pickedSites.length === 0 && contextBlocks.blocks.length === 0 ? null
-    : (scene: ViewerScene) => (
-      // A click in a site or a block edits it (the smaller outline where both are under the click), whatever the maximum volume is made of
-      <SitePicker scene={scene} origin={origin} sites={pickedSites} onPick={(index) => setSiteTool({ kind: "edit", index })}
-                  blocks={contextBlocks.blocks} onPickBlock={(index) => startBlockTool({ kind: "edit", index })} />
-    );
-  // Test surfaces picked on the surroundings (design/test-surfaces-on-context.md): picking starts in the Site step's Test surfaces box
-  // and ends when the step is not shown any more. Use makes a surface set (or adds to one, or saves an edit), which no criterion uses
-  // until it is switched on there; the stored files and the test surfaces drawn are read again.
-  const hasSurroundingsFiles = files.context.length > 0;
-  const setNames: Record<string, string> = Object.fromEntries(files.test_surfaces.map((file) => [file.name, file.shown_name ?? file.name]));
-  const pickedSets = files.test_surfaces.filter((file) => file.picked === true).map((file) => ({ file: file.name, name: file.shown_name ?? file.name }));
-  const nextPickedName = () => {
-    const shown = new Set(files.test_surfaces.map((file) => (file.shown_name ?? file.name).toLowerCase()));
-    let number = 1;
-    while (shown.has(`picked ${number}`)) number += 1;
-    return `Picked ${number}`;
-  };
-  const pickingApplies = picking !== null && props.mode === "design" && openStep === "inputs";
-  if (picking !== null && !pickingApplies) setPicking(null);
-  const startPicking = () => {
-    ground.end();
-    setPicking({ busy: false, problem: null });
-  };
-  const reportPickProblem = (error: unknown) => {
-    if (!reportServiceProblem(error, onServiceProblem)) setPicking((now) => now && { ...now, busy: false, problem: failureTextOf(error) });
-  };
-  const editPicks = async (fileName: string) => {
-    try {
-      const reply = await getSurfacePicks(token, project.name, fileName);
-      setPicking({ editing: { file: fileName, name: setNames[fileName] ?? fileName, picks: reply.picks }, busy: false, problem: null });
-    } catch (error) {
-      reportServiceProblem(error, onServiceProblem);
-    }
-  };
-  const renameSet = async (fileName: string, setName: string): Promise<string | null> => {
-    try {
-      await renameSurfaceSet(token, project.name, fileName, setName);
-      await testSurfaceCalls.reloadStoredFiles();
-      return null;
-    } catch (error) {
-      return reportServiceProblem(error, onServiceProblem) ? null : failureTextOf(error);
-    }
-  };
-  const savePicks = async (picks: SurfacePick[], target: PickTarget) => {
-    if (picking === null) return;
-    const now = picking;
-    setPicking({ ...now, busy: true, problem: null });
-    try {
-      if (now.editing !== undefined) {
-        await pickSurfaceSet(token, project.name, { picks, replace: now.editing.file });
-      } else if (target.kind === "add") {
-        const before = await getSurfacePicks(token, project.name, target.file);
-        await pickSurfaceSet(token, project.name, { picks: [...before.picks, ...picks], replace: target.file });
-      } else {
-        await pickSurfaceSet(token, project.name, { picks, name: target.name.trim() });
-      }
-      await testSurfaceCalls.reloadStoredFiles();
-      reloadRoles(["test_surfaces"]);
-      refreshStageStatus();
-      setPicking(null);
-    } catch (error) {
-      reportPickProblem(error);
-    }
-  };
-  const pickingColour = "#4477aa";
-  const pickerTool = picking === null || !pickingApplies || contextMesh.geometry === null ? null : (scene: ViewerScene) => (
-    <ContextPicker scene={scene} origin={origin} geometry={contextMesh.geometry!} colour={pickingColour}
-                   editing={picking.editing === undefined ? undefined : { name: picking.editing.name, picks: picking.editing.picks }}
-                   pickedSets={pickedSets} newSetName={nextPickedName()} busy={picking.busy} problem={picking.problem}
-                   onUse={(picks, target) => { void savePicks(picks, target); }} onCancel={() => setPicking(null)} />
+  // The tool of the view while Inputs is open: the block editor, the editor of the test surfaces drawn on the ground, the site editor,
+  // or the picker of a site or block to edit, the first that applies. Picking on the surroundings comes before them all.
+  const groundTool = ground.editorTool;
+  const groundEditor = groundTool === null ? null : (scene: ViewerScene) => (
+    <SiteEditor scene={scene} origin={origin} sites={ground.site ? [ground.site] : []} snapSites={[...siteInput.sites, ...contextBlocks.blocks]}
+                tool={groundTool} level={ground.site ? ground.site.points[0][2] : siteLevel} newSiteName={ground.newName} onFinishDrawing={ground.finishDrawing}
+                onChangeSite={(_, site) => ground.change(site)} onClose={ground.close} onDrawHole={ground.startHole}
+                onUndo={ground.undo} onRedo={ground.redo} canUndo={ground.canUndo} canRedo={ground.canRedo} refusal={ground.refusal} flatElevation />
   );
-  const inspectPromptShown = props.onGoToInspect !== undefined && !inspectPromptAnswered && inspectPromptFile !== null;
-  const answerInspectPrompt = (openInspect: boolean) => {
-    if (openInspect) {
-      fileToSelectInInspect.current = inspectPromptFile;
-      props.onGoToInspect?.();
-    }
-    setInspectPromptAnswered(true);
-    setInspectPromptFile(null);
-    markInspectPromptAnswered(props.token, props.project.name).catch((error: unknown) => reportServiceProblem(error, props.onServiceProblem));
-  };
-  const inspectPrompt = inspectPromptShown && (
-    <InspectPrompt fileName={files.test_surfaces.find((file) => file.name === inspectPromptFile)?.shown_name ?? inspectPromptFile}
-                   onOpenInspect={() => answerInspectPrompt(true)} onNotNow={() => answerInspectPrompt(false)} />
-  );
+  const sceneTool = blockEditor ?? (inputsToolsOpen ? groundEditor ?? siteEditor ?? sitePicker : null);
   const testSurfacesBox = (
     <>
     <SurfaceSetsBox files={files.test_surfaces} onAddFiles={addFiles} onRemoveFile={removeFile} disabledReason={inputsDisabledReason}
-                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasSurroundingsFiles && props.mode === "design" ? startPicking : undefined}
-                    onRenameSet={renameSet} onEditPicks={(fileName) => { void editPicks(fileName); }}
+                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasSurroundingsFiles && props.mode === "design" ? surfacePicking.startPicking : undefined}
+                    onRenameSet={surfacePicking.renameSet} onEditPicks={(fileName) => { void surfacePicking.editPicks(fileName); }}
                     onDraw={props.mode === "design" ? () => startGround({ kind: "draw" }) : undefined}
                     onEditOutline={props.mode === "design" ? (fileName) => startGround({ kind: "edit", file: fileName }) : undefined} />
-    {inspectPrompt}
+    {inspectPrompt.prompt(files.test_surfaces)}
     </>
   );
   const stepContent: Record<StepName, ReactNode> = {
@@ -920,19 +500,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <InputsStep files={files} inputsBounds={inputsBounds} onAddFiles={addFiles} testSurfacesBox={testSurfacesBox}
                   onRemoveFile={removeFile} disabledReason={inputsDisabledReason} maxVolumeNote={carvedByNote(project.carving_chain ?? [])}
                   maxVolumeBox={maxVolumeBox} maxVolumeFooter={maxVolumeFooter} removedFiles={removedFiles}
-                  contextExtraAction={(
-                    <button type="button" className="input-add" disabled={inputsDisabledReason !== null}
-                            onClick={() => startBlockTool({ kind: "draw" })}>{messages.drawBlock}</button>
-                  )}
-                  contextFooter={(
-                    <ContextBlocksList blocks={contextBlocks.blocks} disabledReason={inputsDisabledReason} hasTerrain={hasTerrain}
-                                       focusHeightOf={focusBlockHeight} refusal={contextBlocks.refusal}
-                                       editing={blockToolShown !== null && blockToolShown.kind !== "draw" ? blockToolShown.index : null}
-                                       onEdit={(index) => startBlockTool({ kind: "edit", index })} onChange={changeBlock} onRemove={removeBlock}
-                                       onDrawHole={(index) => startBlockTool({ kind: "draw_hole", index })}
-                                       onPlaceOnTerrain={(index) => { void placeBlockOnTerrain(index); }}
-                                       canUndo={contextBlocks.canUndo} onUndo={contextBlocks.undo} />
-                  )}
+                  contextExtraAction={drawBlockButton} contextFooter={contextBlocksList}
                   drawingProblems={{ max_volume: maxVolumeMesh.drawingProblems, context: contextMesh.drawingProblems, terrain: terrainMesh.drawingProblems }} />
     ),
     criteria: (
@@ -1061,19 +629,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={changeSettings}
                            disabledReason={inputsDisabledReason} inputRoles={inputRolesWithFiles} onClose={closeSettings} contentRef={settingsContent}
                            weather={<div data-setting={WEATHER_SETTING}>{settingsWeatherBox}</div>}
-                           carving={(
-                             <div className="setting-group" data-setting={CARVING_UPDATES_SETTING}>
-                               <Subheading className="setting-group-title">{messages.carvingGroup}</Subheading>
-                               <div className="setting-label-row">
-                                 <label className="switch-row">
-                                   <input type="checkbox" role="switch" className="setting-switch" checked={carvingUpdatesItself}
-                                          onChange={(event) => changeCarvingUpdates(event.target.checked)} />
-                                   {messages.updateWhenThresholdChanges}
-                                 </label>
-                                 <SettingTooltip settingLabel={messages.updateWhenThresholdChanges} help={messages.updateWhenThresholdChangesHelp} />
-                               </div>
-                             </div>
-                           )}
+                           carving={<CarvingUpdatesGroup on={carvingUpdatesItself} onChange={changeCarvingUpdates} />}
                            heights={siteInput.source === null ? undefined : (
                              <HeightsSettings fromSites={siteInput.source === "sites"} heights={siteInput.heights} onChange={siteInput.setHeights}
                                               startingMax={siteInput.sites[0]?.height ?? DEFAULT_SITE_HEIGHT} disabledReason={inputsDisabledReason} />
@@ -1124,10 +680,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                             north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight}
                             disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
       )}
-      {importing !== null && (
-        <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}
-                           onCancel={() => setImporting(null)} />
-      )}
+      {importDialog}
       {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       <aside ref={panel} className="workspace-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
         {inputChangesNotice}
@@ -1145,7 +698,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
                     {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})}
-                    sceneTool={pickerTool ?? sceneTool} />
+                    sceneTool={surfacePicking.pickerTool ?? sceneTool} />
       </section>
     </div>
     </SettingToFocusContext.Provider>

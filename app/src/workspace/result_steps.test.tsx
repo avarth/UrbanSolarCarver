@@ -7,7 +7,8 @@ import { initialFormState, type SaveOutcome } from "../settings_form/form_state"
 import { holdReply, renderForTest, settle, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { messages } from "../messages";
-import { dimmedLayersOf, isStageDimmed, missingLayersOf, unreadableLayerNotes, useResultSteps, type ResultSteps } from "./result_steps";
+import { dimmedLayersOf, isStageDimmed, missingLayersOf, unreadableLayerNotes } from "./result_layers";
+import { useResultSteps, type ResultSteps } from "./result_steps";
 import { resultsAtOpen, resultsOfStages, useResultsFollowingRun, type RunResults } from "../steps/run_results";
 import { initialRunState, runReducer, useRunLoop, type RunRecord, type RunState } from "../common/run_state";
 import type { PipelineStage, StageState } from "../stages";

@@ -1,0 +1,117 @@
+// The project's view features as the open project holds them (design: view protection): read once here, as the View features window
+// shows them and the criteria's panels tick them; whether the window is open and which feature is active in it; and the band the main
+// view draws them on (useViewBand). After each save the criteria are read again (a deleted feature has left their picks) and so is
+// the stage status (a criterion whose picked feature changed is out of date). A save that renamed, recoloured or deleted a feature
+// also fetches again the shown run summary and view squares, which name a run's regions by the features' current names
+// (reloadFeatureNamesRef, set by the workspace once the result steps are made); one that changed only squares, ground or the eye height
+// fetches nothing more.
+import { useMemo, useRef, useState, type RefObject } from "react";
+import type { BufferGeometry } from "three";
+import type { ViewSquaresResult } from "../api_client/client";
+import { useProjectSession } from "../api_client/project_session";
+import type { CriteriaHook } from "../criteria/use_criteria";
+import { useViewFeaturePicks, type ViewFeaturePicksHook } from "../criteria/use_view_feature_picks";
+import { useKeyedValue } from "../hooks/use_keyed_value";
+import { boundsOf } from "../steps/input_meshes";
+import { namesOrColoursChanged, useViewFeatures, type ViewFeaturesHook } from "../view_features/use_view_features";
+import type { Hemisphere } from "../viewer/sky_dome";
+import { defaultEyeHeightM, eyeIsEnclosed, eyeOf } from "../viewer/skyline";
+import { viewBandOf } from "../viewer/view_band";
+import { stillSeenBandOf } from "../viewer/view_squares";
+
+interface WorkspaceViewFeaturesOptions {
+  criteria: CriteriaHook;
+  followed: <Reply>(request: Promise<Reply>) => Promise<Reply>;
+  refreshStageStatus: () => void;
+  /** The shown criterion and the features it has stored as picked: the band draws its picks. */
+  criterionId: string;
+  storedPicks: readonly number[];
+}
+
+export interface WorkspaceViewFeatures {
+  viewFeaturePicks: ViewFeaturePicksHook;
+  viewFeatures: ViewFeaturesHook;
+  viewFeaturesOpen: boolean;
+  setViewFeaturesOpen: (open: boolean | ((open: boolean) => boolean)) => void;
+  activeViewFeatureId: number | null;
+  setActiveViewFeatureId: (id: number | null) => void;
+  /** Opens the window, on the feature called *featureName* when the project has one (a link from a run's warning names it). */
+  openViewFeatures: (featureName?: string) => void;
+  /** The features the shown criterion picks, the same array while the ids are the same. */
+  pickedFeatures: readonly number[];
+  /** The feature drawn stronger on the band: the one active in the open window; absent while the window is closed. */
+  bandActiveId: number | undefined;
+  /** The result steps' fetch of the names of a run's regions, called after a save that renamed, recoloured or deleted a feature. */
+  reloadFeatureNamesRef: RefObject<() => void>;
+}
+
+export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatus, criterionId, storedPicks }: WorkspaceViewFeaturesOptions): WorkspaceViewFeatures {
+  const { token, project } = useProjectSession();
+  const viewFeaturePicks = useViewFeaturePicks({ criteria, followed, refreshStageStatus });
+  const reloadFeatureNamesRef = useRef<() => void>(() => {});
+  const viewFeatures = useViewFeatures(token, project, (before, after) => {
+    viewFeaturePicks.refresh();
+    if (namesOrColoursChanged(before, after)) reloadFeatureNamesRef.current();
+  });
+  const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);
+  const [activeViewFeatureId, setActiveViewFeatureId] = useState<number | null>(null);
+  const openViewFeatures = (featureName?: string) => {
+    const named = featureName === undefined ? undefined : viewFeatures.features.find((feature) => feature.name === featureName);
+    if (named !== undefined) setActiveViewFeatureId(named.id);
+    setViewFeaturesOpen(true);
+  };
+  // The main view draws the features of the project on a band standing on the compass ring (the eye above its centre): those the shown
+  // Views criterion picks, the one active in the open window stronger, and the others fainter.
+  const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, storedPicks);
+  const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
+  const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
+  return {
+    viewFeaturePicks, viewFeatures, viewFeaturesOpen, setViewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
+    pickedFeatures, bandActiveId, reloadFeatureNamesRef,
+  };
+}
+
+interface ViewBandOptions {
+  /** The shown criterion's mode: the main view draws a band for a Views criterion only. */
+  mode: string;
+  viewFeaturesOpen: boolean;
+  maxVolume: BufferGeometry | null;
+  testSurfaces: BufferGeometry | null;
+  /** The context files and the drawn blocks together: an eye inside them is moved up (defaultEyeHeightM). */
+  contextGeometry: BufferGeometry | null;
+  sceneSphere: Hemisphere | null;
+  viewFeatures: ViewFeaturesHook;
+  pickedFeatures: readonly number[];
+  bandActiveId: number | undefined;
+  /** The squares of the shown criterion's run with the share of each still seen; null before it is carved. */
+  viewSquares: ViewSquaresResult | null;
+  criterionId: string;
+}
+
+/**
+ * The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
+ * share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place. Without a maximum volume, or without
+ * painted squares, there is no band. The eye of the band, the same in the main view and in the window: the stored height, else the
+ * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
+ */
+export function useViewBand({ mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
+                              bandActiveId, viewSquares, criterionId }: ViewBandOptions) {
+  const bandWanted = mode === "view" || viewFeaturesOpen;
+  const defaultEyeHeight = useMemo(() => {
+    const volume = bandWanted ? boundsOf([maxVolume]) : null;
+    if (volume === null || sceneSphere === null) return 0;
+    return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(sceneSphere, volume, heightM)));
+  }, [bandWanted, maxVolume, testSurfaces, contextGeometry, sceneSphere]);
+  const viewBand = useMemo(() => {
+    const bounds = mode === "view" ? boundsOf([maxVolume]) : null;
+    const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
+    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(bandFeatureOf);
+    const unpicked = viewFeatures.features.filter(({ id, squares = [] }) => !pickedFeatures.includes(id) && squares.length > 0).map(bandFeatureOf);
+    const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
+    const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
+    if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
+    return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
+             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
+  }, [mode, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
+  return { defaultEyeHeight, viewBand };
+}

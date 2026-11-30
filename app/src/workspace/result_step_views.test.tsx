@@ -16,7 +16,7 @@ import { RunReportPanel } from "../steps/RunReportPanel";
 import { initialRunState, runReducer, type RunLoop, type RunRecord } from "../common/run_state";
 import { ScoreHistogram } from "../criteria/ScoreHistogram";
 import { createThresholdUpdateQueue } from "./threshold_queue";
-import { testSurfacesCutOf } from "./result_steps";
+import { testSurfacesCutOf } from "./results_of_criterion";
 import { SettingToFocusContext } from "../settings_form/setting_to_focus";
 import { messages } from "../messages";
 import { inProjectSession } from "../api_client/project_session_for_test";

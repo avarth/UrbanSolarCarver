@@ -211,7 +211,7 @@ test("while a dimmed result is shown, a stamp at the top of the view says it is 
 
 test("with context and terrain, the layers menu lists them after the test surfaces, shown as the step asks", async () => {
   const { BoxGeometry } = await import("three");
-  const { LAYERS_SHOWN_IN_STEP } = await import("../workspace/ProjectWorkspace");
+  const { LAYERS_SHOWN_IN_STEP } = await import("../workspace/workspace_layers");
   rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} testSurfaces={[group("1", "#4477aa", new BoxGeometry(1, 1, 0.1))]} context={new BoxGeometry(2, 2, 2)}
                                        terrain={new BoxGeometry(50, 50, 0.1)} shownByDefault={LAYERS_SHOWN_IN_STEP.inputs} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(expect.arrayContaining(["context", "terrain"]));
