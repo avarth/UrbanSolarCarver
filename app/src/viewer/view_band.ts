@@ -3,7 +3,8 @@
 // "After the user's try (2026-11-29): the band as a screen of sight lines" and what the author asked after his second look). A direction
 // (bearing clockwise from true north, the model's azimuth being the bearing plus North; altitude) is drawn where a sight line from the eye
 // in that direction meets the wall: at the eye's height plus the radius times tan(altitude). The horizon is at the eye's height; the wall
-// runs from -30 degrees up to 46, so its lower rows may be below the ground, and are drawn there. No floor: features are distant things.
+// runs from -30 degrees up to 46, so its lower rows may be below the ground, and are drawn there. The window of the features can start
+// the wall at the horizon instead (its toggle "Include below the horizon" off). No floor: features are distant things.
 // Pure functions: the layer and the pointer read them.
 import { GRID, squareAt, squareRanges, type Square } from "./view_squares";
 import type { Point3 } from "./local_origin";
@@ -15,6 +16,8 @@ export interface ViewBand {
   radius: number;
   /** The height of the ground: the camera frames the wall from there (or from the wall's bottom when that is higher). */
   groundZ: number;
+  /** The lowest altitude of the wall, degrees: the grid's bottom (-30), or 0 when the wall starts at the horizon. */
+  bottomDeg: number;
 }
 
 const DEGREES = 180 / Math.PI;
@@ -25,11 +28,12 @@ const ALTITUDE_TOLERANCE_DEG = 1e-9;
 
 /**
  * The band of a scene: its axis at the hemisphere's centre, the eye *eyeZ* high on it (skyline.ts, eyeOf), its radius the hemisphere's
- * and the ground at its base, so the wall's foot is the compass ring.
+ * and the ground at its base, so the wall's foot is the compass ring. The wall reaches down to *bottomDeg* (the grid's bottom, or 0 to start
+ * it at the horizon).
  */
-export function viewBandOf(hemisphere: Hemisphere, eyeZ: number): ViewBand {
+export function viewBandOf(hemisphere: Hemisphere, eyeZ: number, bottomDeg: number = GRID.bottomDeg): ViewBand {
   const [x, y, z] = hemisphere.centre;
-  return { eye: [x, y, eyeZ], radius: hemisphere.radius, groundZ: z };
+  return { eye: [x, y, eyeZ], radius: hemisphere.radius, groundZ: z, bottomDeg };
 }
 
 /** The point of the wall where a sight line from the eye toward a bearing and an altitude (degrees) meets it. */
@@ -39,13 +43,13 @@ export function landingOf(band: ViewBand, bearingDeg: number, altitudeDeg: numbe
           band.eye[2] + band.radius * Math.tan(altitudeDeg / DEGREES)];
 }
 
-/** The direction from the eye to *point*, bearing 0 up to 360; null at the eye or outside the grid's altitudes (-30 up to, not including, 46). */
+/** The direction from the eye to *point*, bearing 0 up to 360; null at the eye or outside the wall's altitudes (its bottom up to, not including, 46). */
 export function directionOfBandPoint(band: ViewBand, point: Point3, northDeg: number): { bearingDeg: number; altitudeDeg: number } | null {
   const [dx, dy, dz] = [point[0] - band.eye[0], point[1] - band.eye[1], point[2] - band.eye[2]];
   const across = Math.hypot(dx, dy);
   if (across === 0 && dz === 0) return null;
   const altitudeDeg = Math.atan2(dz, across) * DEGREES;
-  if (altitudeDeg < GRID.bottomDeg - ALTITUDE_TOLERANCE_DEG || altitudeDeg >= GRID_TOP_DEG) return null;
+  if (altitudeDeg < band.bottomDeg - ALTITUDE_TOLERANCE_DEG || altitudeDeg >= GRID_TOP_DEG) return null;
   const azimuthDeg = Math.atan2(dx, dy) * DEGREES;
   return { bearingDeg: (((azimuthDeg - northDeg) % FULL_TURN) + FULL_TURN) % FULL_TURN, altitudeDeg };
 }
@@ -59,7 +63,7 @@ export function directionVector(bearingDeg: number, altitudeDeg: number, northDe
 /**
  * Where a ray leaves the cylinder through its wall, whether it starts outside or inside: the inside of the far wall. A ray pointed at the
  * ground inside the cylinder goes on to the wall behind it. Null when it has no direction, runs along the axis, misses the cylinder,
- * leaves behind its origin, or leaves above the wall's top or below its bottom (outside the grid's altitudes from the eye).
+ * leaves behind its origin, or leaves above the wall's top or below its bottom (outside the wall's altitudes from the eye).
  */
 export function exitOf(band: ViewBand, origin: Point3, direction: Point3): Point3 | null {
   const [dx, dy, dz] = direction;

@@ -83,6 +83,7 @@
 .paint-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
 .paint-tools .segmented-switch button { padding: var(--space-unit) calc(var(--space-unit) * 2); }
 .paint-tools .segmented-switch button:disabled { color: var(--colour-muted); cursor: default; }
+.paint-tools-toggle { display: flex; align-items: center; gap: var(--space-unit); font-size: var(--text-secondary); }
 .paint-tools-history { display: flex; gap: var(--space-unit); margin-left: auto; }
 .paint-tools-note { flex-basis: 100%; margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .view-features-view-pointer { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); }

@@ -1,4 +1,5 @@
-// The tools of the window "View features": the row of toggle buttons (Look around, Paint, Erase, Box, Point) with undo and redo, and
+// The tools of the window "View features": the row of toggle buttons (Look around, Paint, Erase, Box, Point), the toggle "Include below
+// the horizon" (the window keeps its state), undo and redo, and
 // usePainting, which works the chosen tool from the window's scene. While a tool is on, the left button works it and the right button
 // orbits (ViewerScene.setToolHoldsLeftButton). Paint, Erase and Box find the square by their own ray test: where the ray leaves the band,
 // on the far wall (squareUnderRay), so the near wall and the faint surroundings in front never block a stroke; Point asks the scene where the ray meets the context or the terrain and
@@ -10,7 +11,7 @@ import { messages } from "../messages";
 import type { Point3 } from "../viewer/local_origin";
 import type { LayerName, PointerRay, ViewerScene } from "../viewer/scene";
 import { squareUnderRay, type ViewBand } from "../viewer/view_band";
-import type { Square } from "../viewer/view_squares";
+import { squareRanges, type Square } from "../viewer/view_squares";
 import { boxSquares, squaresBetween, squareSeenFrom, type Stroke, type Tool } from "./painting";
 import "./view_features.css";
 
@@ -38,9 +39,13 @@ interface PaintToolsProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  /** The toggle "Include below the horizon": whether it is on, and its change. */
+  belowHorizon: boolean;
+  onBelowHorizon: (on: boolean) => void;
 }
 
-export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReason = null, canUndo, canRedo, onUndo, onRedo }: PaintToolsProps) {
+export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReason = null, canUndo, canRedo, onUndo, onRedo, belowHorizon,
+  onBelowHorizon }: PaintToolsProps) {
   return (
     <div className="paint-tools">
       <div className="segmented-switch" role="group" aria-label={text.label}>
@@ -49,6 +54,10 @@ export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReaso
                   title={entry.tool === "look" ? entry.help : disabledReason ?? entry.help} onClick={() => onTool(entry.tool)}>{entry.label}</button>
         ))}
       </div>
+      <label className="paint-tools-toggle" title={disabledReason ?? text.belowHorizonHelp}>
+        <input type="checkbox" aria-label={text.belowHorizon} checked={belowHorizon} disabled={disabledReason !== null} onChange={(event) => onBelowHorizon(event.target.checked)} />
+        <span>{text.belowHorizon}</span>
+      </label>
       <div className="paint-tools-history">
         <button type="button" className="secondary-button" disabled={!canUndo} title={text.undoHelp} onClick={onUndo}>{text.undo}</button>
         <button type="button" className="secondary-button" disabled={!canRedo} title={text.redoHelp} onClick={onRedo}>{text.redo}</button>
@@ -99,6 +108,11 @@ export function usePainting(scene: ViewerScene | null, { tool, band, north, eye,
     const place = ray === null ? null : scene?.firstHit(ray, POINT_LAYERS) ?? null;
     const square = place === null ? null : squareSeenFrom(eye, place, north);
     if (square === null) setProblem(place === null ? messages.viewFeaturesPointMissed : messages.viewFeaturesPointOutsideBand);
+    // A place seen under the wall's bottom, when the wall starts at the horizon: no tool reaches a square there
+    if (square !== null && band !== null && squareRanges(square).altitude[0] < band.bottomDeg) {
+      setProblem(messages.viewFeaturesPointBelowHorizon);
+      return null;
+    }
     return square;
   });
   const draft = useEffectEvent((stroke: Stroke | null) => onDraft(stroke));

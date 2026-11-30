@@ -608,7 +608,7 @@ test("the line under the skipped surfaces counts them by reason", () => {
 // The view features' band (design/preserve-views.md, "The main 3D view") ---------------------------------------------------------
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] as [number, number][] };
-const BAND = { eye: [0, 0, 50] as [number, number, number], radius: 100, groundZ: 0 };
+const BAND = { eye: [0, 0, 50] as [number, number, number], radius: 100, groundZ: 0, bottomDeg: -30 };
 /** A ray from the eye along the sight line at *bearing* and *altitude* (degrees): it leaves the band on that square. */
 function rayToBand(bearing: number, altitude: number) {
   const azimuth = (bearing * Math.PI) / 180;

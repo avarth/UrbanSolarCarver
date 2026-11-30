@@ -91,6 +91,7 @@ const down = (square: Square) => act(() => scene().pressPointer(true, rayTo(squa
 const move = (square: Square) => act(() => scene().sendPointerRay(rayTo(square)));
 const up = (square: Square, alt = false) => act(() => scene().pressPointer(false, rayTo(square), { alt }));
 const tool = (container: HTMLElement, name: string) => click(byRole(container, "button", name));
+const belowHorizonToggle = (container: HTMLElement) => container.querySelector<HTMLInputElement>('input[aria-label="Include below the horizon"]')!;
 /** The squares the stroke layer draws given (in the active feature's colour) and taken away (crossed out); null without a stroke. */
 function strokeDrawn(): { added: number; taken: number } | null {
   const layer = scene().layers.get("view_stroke");
@@ -434,6 +435,7 @@ test("the line under the view names the square under the pointer, its feature, a
 
 test("a click aimed at the ground inside the band paints the square of the wall behind it, below the ground level", async () => {
   const container = await open([sea, hills], 2);
+  click(belowHorizonToggle(container));
   tool(container, "Paint");
   // From above and outside, toward the ground 20 m north of the eye: the ray goes on through the ground to the far wall
   const origin: [number, number, number] = [5, -195, 60];
@@ -458,7 +460,8 @@ test("with a terrain, a sight line under the pointer is measured to the terrain'
 
 test("when the view opens the camera frames the band", async () => {
   await open([sea, hills], 1);
-  expect(scene().framedBands.at(-1)).toEqual(BAND);
+  // No square below the horizon: the wall starts at the horizon, which does not change the framing
+  expect(scene().framedBands.at(-1)).toEqual({ ...BAND, bottomDeg: 0 });
 });
 
 test("with no active feature the tools are off and a line says to add a feature", async () => {
@@ -466,4 +469,29 @@ test("with no active feature the tools are off and a line says to add a feature"
   for (const name of ["Paint", "Erase", "Box", "Point"]) expect(byRole<HTMLButtonElement>(container, "button", name).disabled).toBe(true);
   expect(container.textContent).toContain("Add a feature to paint");
   expect(scene().toolHoldsLeftButton).toBe(false);
+});
+
+test("with Include below the horizon off, a drag down stops at the horizon and Point says a place below it paints nothing", async () => {
+  const container = await open([sea, hills], 2);
+  expect(belowHorizonToggle(container).checked).toBe(false);
+  tool(container, "Paint");
+  down([20, 16]);
+  move([20, 15]);
+  move([20, 10]);                                     // below the horizon: off the wall
+  up([20, 10]);
+  await settle();
+  expect(squaresOf(lastSaved(), 2)).toEqual([[10, 16], [20, 15], [20, 16]]);
+  tool(container, "Point");
+  const saves = service.saved.length;
+  scene().nextHit = [5, 5 + 100, 10 - 100 * Math.tan((5 * Math.PI) / 180)];      // north, 5 degrees down from the eye
+  down([60, 20]);
+  up([60, 20]);
+  await settle();
+  expect(service.saved).toHaveLength(saves);
+  expect(container.textContent).toContain("That place is seen below the horizon. Turn on Include below the horizon to paint it.");
+  click(belowHorizonToggle(container));
+  down([60, 20]);
+  up([60, 20]);
+  await settle();
+  expect(squaresOf(lastSaved(), 2)).toContainEqual([0, 12]);
 });

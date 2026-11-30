@@ -506,7 +506,7 @@ test("the surfaces found facing into a mass are drawn in the error colour over t
 const SEA: BandFeature = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13], [101, 13]] };
 const HILLS: BandFeature = { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] };
 // The eye 50 m above the ground, the wall 100 m round it: the wall runs from -7.7 m (-30 degrees, below the ground) up to 153.6 m
-const BAND: ViewBand = { eye: [0, 0, 50], radius: 100, groundZ: 0 };
+const BAND: ViewBand = { eye: [0, 0, 50], radius: 100, groundZ: 0, bottomDeg: -30 };
 const GREY = "#9aa3a7";
 const FEATURES_ONLY = { spotlight: false };
 const tanDeg = (degrees: number) => Math.tan((degrees * Math.PI) / 180);
@@ -811,4 +811,18 @@ test("a feature's squares below the horizon are drawn as its others, active or n
     expect(layer.children.filter((child) => child.name.startsWith("view_")).map((child) => child.name)).toEqual(["view_feature_1", "view_feature_2"]);
     expect(layer.children.some((child) => child instanceof THREE.Line && (child.material instanceof THREE.LineDashedMaterial))).toBe(false);
   }
+});
+
+test("a band that starts at the horizon draws its grid and its grey picture from the horizon up, not below", () => {
+  setBandColourTokens();
+  const level: ViewBand = { ...BAND, bottomDeg: 0 };
+  const layer = viewBandLayer([], level, 0, { spotlight: true, skyline: new THREE.CubeTexture() });
+  for (const lines of ["band_grid", "band_grid_major"].map((name) => named(layer, name) as THREE.LineSegments)) {
+    expect(Math.min(...cornersOf(lines).map((corner) => corner.z))).toBeCloseTo(50, 3);
+  }
+  const screen = skylineScreenOf(layer)!;
+  const positions = screen.geometry.getAttribute("position");
+  const heights = Array.from({ length: positions.count }, (_, index) => positions.getZ(index));
+  expect(Math.min(...heights)).toBeCloseTo(50, 3);
+  expect(Math.max(...heights)).toBeCloseTo(50 + 100 * tanDeg(46), 3);
 });

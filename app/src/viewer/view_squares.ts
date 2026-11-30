@@ -6,6 +6,12 @@ export const GRID = { squareDeg: 2, columns: 180, rows: 38, bottomDeg: -30 } as 
 
 export type Square = readonly [number, number];
 
+/** The row whose bottom edge is the horizon (altitude 0): the rows under it look down. */
+export const HORIZON_ROW = -GRID.bottomDeg / GRID.squareDeg;
+
+/** Whether *square* lies below the horizon. */
+export const isBelowHorizon = ([, row]: Square) => row < HORIZON_ROW;
+
 const FULL_TURN = 360;
 // A degree value a hair under a grid line is on it (0.1 + 0.2 is not 0.3 in floating point).
 const TOLERANCE = 1e-9;

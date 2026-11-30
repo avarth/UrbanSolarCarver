@@ -178,11 +178,11 @@ test("closing the window frees the skyline before the scene's renderer, and lets
 test("the camera frames the band when the view opens and when the band's size changes, not when the eye only rises", () => {
   rendered = renderForTest(viewport());
   // the band round the eye at (20, 10, 20), on the hemisphere's base, its radius the hemisphere's
-  expect(scene().framedBands).toEqual([{ eye: [20, 10, 20], radius: 50, groundZ: 5 }]);
+  expect(scene().framedBands).toEqual([{ eye: [20, 10, 20], radius: 50, groundZ: 5, bottomDeg: -30 }]);
   rendered.rerender(viewport({ eyeHeightM: 3 }));
   expect(scene().framedBands).toHaveLength(1);
   rendered.rerender(viewport({ eyeHeightM: 3, hemisphere: { ...HEMISPHERE, radius: 80 } }));
-  expect(scene().framedBands.at(-1)).toEqual({ eye: [20, 10, 8], radius: 80, groundZ: 5 });
+  expect(scene().framedBands.at(-1)).toEqual({ eye: [20, 10, 8], radius: 80, groundZ: 5, bottomDeg: -30 });
   expect(scene().framedBands).toHaveLength(2);
 });
 
@@ -210,7 +210,7 @@ test("the window's ground aid is the compass ring of the hemisphere it is given,
   rendered = renderForTest(viewport({ hemisphere }));
   expect(scene().groundAid).toBe("compass_ring");
   expect(scene().sceneHemisphere).toEqual(hemisphere);
-  expect(scene().framedBands.at(-1)).toEqual({ eye: [0, 10, 20], radius: 50, groundZ: 5 });
+  expect(scene().framedBands.at(-1)).toEqual({ eye: [0, 10, 20], radius: 50, groundZ: 5, bottomDeg: -30 });
   const squares = scene().layers.get("view_features")!.children.find((child) => child.name === "view_feature_1") as THREE.Mesh;
   const positions = squares.geometry.getAttribute("position");
   for (let index = 0; index < positions.count; index++) expect(Math.hypot(positions.getX(index), positions.getY(index) - 10)).toBeCloseTo(50, 4);

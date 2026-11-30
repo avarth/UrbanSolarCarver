@@ -1155,7 +1155,7 @@ void main() {
 }`;
 
 /**
- * The aids of the window that follow the pointer, over the whole wall of *band*: the grid lines between the squares, the horizon line,
+ * The aids of the window that follow the pointer, over the whole wall of *band* (from its bottom up): the grid lines between the squares, the horizon line,
  * and the grey picture of *skyline*, all see-through and writing no depth, drawn before the squares; nowhere else is anything filled in.
  * Hidden at first; *setPointer* shows them near a direction (a unit vector from the eye), at full strength within SPOTLIGHT_FULL_DEG of it
  * and gone at SPOTLIGHT_GONE_DEG, by changing one shared uniform, or hides them (null). *setSkyline* reads another cube map, or none
@@ -1165,7 +1165,9 @@ void main() {
 function spotlightOf(band: ViewBand, northDeg: number, skyline: THREE.CubeTexture | null) {
   const shared = { pointer: { value: new THREE.Vector3(0, 1, 0) }, fullCos: { value: Math.cos(SPOTLIGHT_FULL_DEG * RADIANS) },
                    goneCos: { value: Math.cos(SPOTLIGHT_GONE_DEG * RADIANS) } };
-  const altitudes = Array.from({ length: GRID.rows + 1 }, (_, row) => GRID.bottomDeg + row * GRID.squareDeg);
+  // The altitudes of the grid lines from the wall's bottom (the grid's, or the horizon) up to its top
+  const firstRow = Math.round((band.bottomDeg - GRID.bottomDeg) / GRID.squareDeg);
+  const altitudes = Array.from({ length: GRID.rows - firstRow + 1 }, (_, index) => GRID.bottomDeg + (firstRow + index) * GRID.squareDeg);
   const placeOf = (bearing: number, altitude: number) => landingOf(band, bearing, altitude, northDeg);
   const directionOf = (bearing: number, altitude: number) => lookupDirection(bearing, altitude, northDeg);
   const objects: THREE.Object3D[] = [];

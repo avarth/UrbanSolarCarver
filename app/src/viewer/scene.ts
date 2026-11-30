@@ -444,7 +444,8 @@ export class ViewerScene {
    */
   frameBand(band: ViewBand): void {
     const top = band.eye[2] + band.radius * Math.tan(BAND_FRAMED_ALTITUDE_DEGREES * Math.PI / 180);
-    // From the ground, or from the wall's bottom (-30 degrees) when the eye is so high that it is above the ground
+    // From the ground, or from the grid's bottom (-30 degrees) when the eye is so high that it is above the ground. The grid's bottom
+    // even when the wall starts at the horizon: switching what is below the horizon on or off does not move the camera
     const bottom = Math.max(band.groundZ, band.eye[2] - band.radius * Math.tan(-GRID.bottomDeg * Math.PI / 180));
     const target = new THREE.Vector3(band.eye[0], band.eye[1], (bottom + top) / 2);
     const facing = this.camera.position.clone().sub(this.controls.target).setZ(0);
