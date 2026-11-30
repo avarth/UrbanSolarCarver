@@ -96,8 +96,13 @@ def save_context_blocks(store, name: str, entries: list[ContextBlockJson]) -> Co
             if changed:
                 project_json.inputs_revision += 1
             store.write_project_json(name, project_json)
-            store._replace_joined_file(project_folder, CONTEXT_ROLE, joined_temporary_path)
-            _replace_blocks_file(project_folder, blocks_temporary_path)
+            try:
+                store._replace_joined_file(project_folder, CONTEXT_ROLE, joined_temporary_path)
+                _replace_blocks_file(project_folder, blocks_temporary_path)
+            except OSError as error:
+                # project.json already lists the new blocks; a program holding a file (antivirus) or a full disk stops the replace
+                raise ProjectError(f"The drawn blocks could not be saved: {error}. Close any program that has the project's files open "
+                                   "and save again.", status_code=500) from error
             if changed:
                 store.rebuild_picked_sets(project_folder, project_json)
                 store.write_project_json(name, project_json)

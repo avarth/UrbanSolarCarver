@@ -278,6 +278,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // Drawing or editing a context block (design/context-blocks.md); one of the two tools at a time
   const [blockTool, setBlockTool] = useState<SiteTool | null>(null);
   const [focusBlockHeight, setFocusBlockHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (focusBlockHeight === null) return;
+    // The request is done once the row has taken the focus (its effect runs before this one): held, a later change of that block's row
+    // would send the focus to its height field again.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only after the row took the focus: one render more per drawn block
+    setFocusBlockHeight(null);
+  }, [focusBlockHeight]);
   const [siteToolSeen, setSiteToolSeen] = useState<SiteTool | null>(null);
   if (siteTool !== siteToolSeen) {        // a site tool started: the block tool ends
     setSiteToolSeen(siteTool);
@@ -553,6 +560,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
     summary: resultSteps.results.summary, criteria: criteria.criteria, active,
+    drawnBlocks: contextBlocks.blocks.length,
     sites: siteInput.source === "sites" ? { count: siteInput.sites.length, area: siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) } : null,
   });
 

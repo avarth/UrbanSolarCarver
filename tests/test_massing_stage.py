@@ -468,6 +468,22 @@ def test_height_limit_drops_upper_floors(tmp_path):
     _set_mask(thr, lambda occ: occ)
     res = _massing(cfg, thr, tmp_path / "m", height_limit=11.0)
     assert len(res.floor_areas) == 3 and _plates(res)["development"]["storeys"] == 3
+    assert _plates(res)["development"]["binding"] == "height_limit"         # the limit alone stops the form
+
+
+def test_a_height_limit_above_the_envelope_binds_nothing(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", height_limit=40.0)
+    assert len(res.floor_areas) == 6 and _plates(res)["development"]["binding"] is None
+
+
+def test_a_height_limit_binds_when_a_coverage_cap_trims_nothing(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", height_limit=11.0, site_coverage=1.0, min_plate_dimension=6.0)
+    dev = _plates(res)["development"]
+    assert dev["storeys"] == 3 and dev["binding"] == "height_limit"
 
 
 def test_height_limit_below_the_ground_floor_builds_nothing(tmp_path):
@@ -646,6 +662,7 @@ def test_a_sites_height_limit_leaves_its_own_upper_floors_empty(tmp_path):
                         site_rules={"West": {"height_limit": 8.0}, "East": {"floor_area_ratio": 6.0}})
     west, east = _plates(res)["development"]["sites"]
     assert west["storeys"] == 2 and west["height_m"] <= 8.0 + 1e-6
+    assert west["binding"] == "height_limit"                    # West's own limit alone stops it
     assert east["storeys"] == 6
 
 

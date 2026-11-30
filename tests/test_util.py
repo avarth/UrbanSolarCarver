@@ -7,7 +7,7 @@ from urbansolarcarver.api_core._diagnostics import save_histogram, score_statist
 
 
 class TestEstimateGridMemory:
-    def test_matches_actual_cubic_grid(self, tmp_path):
+    def test_matches_actual_cubic_grid(self):
         """The dry-run estimate must mirror voxelize_mesh, which always
         builds a CUBIC grid sized to the longest bounding-box side."""
         import trimesh
@@ -15,10 +15,7 @@ class TestEstimateGridMemory:
         from urbansolarcarver.voxelization import voxelize_mesh
 
         slab = trimesh.creation.box(extents=(40.0, 10.0, 5.0))
-        slab_path = tmp_path / "slab.ply"
-        slab.export(str(slab_path))
-
-        est = estimate_grid_memory(2.0, str(slab_path), margin_frac=0.01)
+        est = estimate_grid_memory(2.0, slab.bounds, margin_frac=0.01)
         _, _, _, res = voxelize_mesh.__wrapped__(slab, voxel_size=2.0, margin_frac=0.01)
         assert est["grid_dims"] == (res, res, res)
         assert est["total_voxels"] == res ** 3

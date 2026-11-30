@@ -919,7 +919,7 @@ class StudyWithState(BaseModel):
     # refused: it cannot run (reason says why); not_run: no result; out_of_date: a file or setting it was computed from changed
     state: StudyState
     reason: str | None = None
-    geometries: list[str] = Field(default_factory=list)    # the geometries of the last result: max_volume, then envelope, massing when built
+    geometries: list[str] = Field(default_factory=list)    # the geometry of the last result: the one the study accounted for (max_volume, base_volume, envelope or massing), none for nothing
 
 
 class StudiesReply(BaseModel):

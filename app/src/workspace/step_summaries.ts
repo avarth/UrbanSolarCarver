@@ -12,6 +12,8 @@ export interface ProjectViewState {
   hasWeatherFile: boolean;
   /** The files of the optional existing surroundings and terrain; absent: none. */
   contextFiles?: number;
+  /** The context blocks drawn in the Site step, kept in the project and joined into the context. */
+  drawnBlocks?: number;
   terrainFiles?: number;
   /** The mode of the criterion. */
   mode: string;
@@ -39,10 +41,10 @@ export interface ProjectViewState {
 function inputsSummary(state: ProjectViewState): string {
   if (state.sites) {
     if (state.sites.count === 0) return messages.siteMissing;
-    return messages.sitesInputsSummary(state.sites.count, state.sites.area, state.contextFiles ?? 0, (state.terrainFiles ?? 0) > 0);
+    return messages.sitesInputsSummary(state.sites.count, state.sites.area, state.contextFiles ?? 0, (state.terrainFiles ?? 0) > 0, state.drawnBlocks ?? 0);
   }
   if (state.maxVolumeFiles === 0) return messages.maxVolumeMissing;
-  return messages.inputsSummary(state.maxVolumeFiles, state.contextFiles ?? 0, (state.terrainFiles ?? 0) > 0);
+  return messages.inputsSummary(state.maxVolumeFiles, state.contextFiles ?? 0, (state.terrainFiles ?? 0) > 0, state.drawnBlocks ?? 0);
 }
 
 /** The settings to fix in a step, or in the project settings window. */

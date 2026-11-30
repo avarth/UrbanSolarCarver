@@ -844,6 +844,7 @@ class Floor:
     kept_bays: np.ndarray      # (B,) bool
     outside_share: np.ndarray  # (B,) share of each bay's volume outside the envelope
     plate: np.ndarray          # (N,) plate index of each column, -1 = not built
+    on_ground: np.ndarray | None = None   # (B,) bool: the bays the ground supports on this floor (None: no terrain)
 
 
 def _disc(side):
@@ -975,7 +976,7 @@ def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
             keep &= below | on_ground
         keep = _drop_narrow_bays(keep, bay, cells_ij, grid_shape, side, column_share, bay_columns)
         floors.append(Floor(zb=zb, zt=zt, kept_bays=keep, outside_share=outside,
-                            plate=_label_plates(keep[bay], cells_ij, grid_shape)))
+                            plate=_label_plates(keep[bay], cells_ij, grid_shape), on_ground=on_ground))
         below = keep
     return floors
 
@@ -1103,13 +1104,26 @@ def floors_of_mask(floors, kept, cells_ij, bay, grid_shape):
             for floor, keep in zip(floors, np.asarray(kept, dtype=bool))]
 
 
-def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, bay_columns):
-    """*floors* with the bays of *kept* ((F, B) bool), the parts narrower than *side* columns dropped again and the plates
-    labelled again, as ``build_floors`` does."""
-    out = []
+def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, bay_columns, stacking="free"):
+    """*floors* (the full fill of ``build_floors``) with the bays of *kept* ((F, B) bool), decided floor by floor from the
+    lowest as ``build_floors`` does: with ``stacking == "supported"`` a bay stays only on a bay kept on the floor below or on
+    the ground, then the parts narrower than *side* columns are dropped and the plates labelled again.
+
+    A floor whose bays come out as those of *floors* keeps its plates: the narrow parts of the full fill are dropped already,
+    and dropping them again could drop more (a bay dropped can leave its neighbour narrow)."""
+    out, below = [], None
     for floor, keep in zip(floors, np.asarray(kept, dtype=bool)):
-        keep = _drop_narrow_bays(keep, bay, cells_ij, grid_shape, side, column_share, bay_columns)
-        out.append(replace(floor, kept_bays=keep, plate=_label_plates(keep[bay], cells_ij, grid_shape)))
+        if stacking == "supported" and below is not None:
+            # The support rule of build_floors applied again: the narrow-part pass on the floor below can drop a bay that
+            # the full fill had (trimming took a neighbour that made its part wide enough), and the bay above it would then
+            # stand on nothing. A bay the ground supports needs nothing below.
+            on_ground = floor.on_ground if floor.on_ground is not None else np.zeros_like(keep)
+            keep = keep & (below | on_ground)
+        if not np.array_equal(keep, floor.kept_bays):
+            keep = _drop_narrow_bays(keep, bay, cells_ij, grid_shape, side, column_share, bay_columns)
+            floor = replace(floor, kept_bays=keep, plate=_label_plates(keep[bay], cells_ij, grid_shape))
+        out.append(floor)
+        below = floor.kept_bays
     return out
 
 # ----------------------------------------------------------------- plate geometry

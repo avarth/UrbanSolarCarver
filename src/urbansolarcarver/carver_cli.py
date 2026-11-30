@@ -49,7 +49,7 @@ from typer.core import TyperGroup
 
 # Light imports only: no torch, warp or api_core at module level.
 from .archetype_defaults import (
-    ARCHETYPE_DEFAULTS, ARCHETYPE_OPTIONAL_KEYS, WINDOW_TO_WALL_DEFAULTS,
+    ARCHETYPE_DEFAULTS, ARCHETYPE_OPTIONAL_KEYS, FREE_RUNNING_DEFAULTS, OPERATIONS, WINDOW_TO_WALL_DEFAULTS,
 )
 from .chain_config import is_chain_file, load_chain
 from .errors import UrbanSolarCarverError
@@ -364,7 +364,11 @@ def cmd_preprocessing(
 
     if dry_run:
         from .grid_planning import estimate_grid_memory
-        est = estimate_grid_memory(cfg.voxel_size, cfg.max_volume_path, cfg.margin_frac)
+        from .io import load_mesh
+        # The maximum volume read as preprocessing reads it (a DXF's faces in metres, a GLB turned to Z-up); the normals do
+        # not change its bounding box, so they are not fixed.
+        bounds = load_mesh(cfg.max_volume_path, fix_normals=False).bounds
+        est = estimate_grid_memory(cfg.voxel_size, bounds, cfg.margin_frac)
         typer.secho(f"\n  Dry-run estimate ({cfg.mode})", fg="cyan", bold=True)
         typer.echo(f"    Grid: {est['grid_dims'][0]} x {est['grid_dims'][1]} x {est['grid_dims'][2]}")
         typer.echo(f"    Voxels: {est['total_voxels']:,}")
@@ -667,7 +671,15 @@ mass_class: {mass_class}       # very_light | light | medium | heavy | very_heav
 t_set_heating: {t_set_heating}      # deg C
 t_set_cooling: {t_set_cooling}      # deg C
 internal_gains_w_m2: {internal_gains_w_m2} # W per m2 floor area, flat schedule
-{shading_block}"""
+{operation_block}{shading_block}"""
+
+# Written only when the archetype names an operation or a window opening.
+_OPERATION_TEMPLATE = """
+# --- Operation (omit = conditioned: ideal heating and cooling to the set points) ---
+{operation_line}
+{vent_above_line}
+{vent_ach_line}
+"""
 
 _SHADING_TEMPLATE = """\
 
@@ -680,6 +692,10 @@ _SHADING_TEMPLATE = """\
 """
 
 _WWR_SIDES = ("north", "east", "south", "west")
+
+# Archetype keys that say how the zone is run; like the shading keys they are
+# written only when given, and ZoneParams.from_archetype does not take them.
+_OPERATION_KEYS = ("operation",) + tuple(FREE_RUNNING_DEFAULTS)
 
 
 @app.command(help="Create and validate a shoebox archetype YAML for simulate-weights")
@@ -702,12 +718,16 @@ def archetype(
     the derived floor area, volume, and per-facade window areas are printed
     so mistakes surface here rather than inside a simulation.
 
+    ``operation``, ``vent_above`` and ``vent_ach`` (how a free-running zone is
+    run) are accepted as ``-s`` keys and in a ``--from`` file, and checked as
+    ``simulate-weights`` checks them.
+
     Only the shoebox form is built by this command; explicit-area archetypes
     are edited directly in YAML (see configs/archetype_example.yaml).
     """
     import yaml
     from urbansolarcarver.simulated_weights import (
-        ZoneParams, expand_shoebox,
+        ZoneParams, check_window_opening, expand_shoebox,
     )
 
     values = dict(ARCHETYPE_DEFAULTS)
@@ -726,7 +746,7 @@ def archetype(
                         "edit that YAML directly instead", fg="red")
             raise typer.Exit(1)
         unknown = (set(base) - set(ARCHETYPE_DEFAULTS) - {"wwr"}
-                   - set(ARCHETYPE_OPTIONAL_KEYS))
+                   - set(ARCHETYPE_OPTIONAL_KEYS) - set(_OPERATION_KEYS))
         if unknown:
             typer.secho(f"  Unknown archetype keys in --from file: "
                         f"{sorted(unknown)}", fg="red")
@@ -758,6 +778,12 @@ def archetype(
         if key in ("shading_permanent", "shading_hot"):
             values[key] = float(raw)
             continue
+        if key in FREE_RUNNING_DEFAULTS:
+            values[key] = float(raw)
+            continue
+        if key == "operation":
+            values[key] = raw
+            continue
         if key not in ARCHETYPE_DEFAULTS:
             typer.secho(f"  Unknown archetype key {key!r}", fg="red")
             raise typer.Exit(1)
@@ -774,9 +800,14 @@ def archetype(
     # arguments, so those keys are left out here (shading is checked
     # separately below); a zero orientation is the default and is dropped.
     arch = {k: v for k, v in values.items()
-            if k not in ("internal_gains_w_m2",) + ARCHETYPE_OPTIONAL_KEYS
+            if k not in ("internal_gains_w_m2",) + ARCHETYPE_OPTIONAL_KEYS + _OPERATION_KEYS
             and not (k == "orientation" and not v)}
     try:
+        # The operation and window-opening keys are checked as simulate-weights checks them.
+        operation = values.get("operation", "conditioned")
+        if operation not in OPERATIONS:
+            raise ValueError(f"operation must be one of {', '.join(OPERATIONS)}, got {operation!r}")
+        check_window_opening(operation, {k: values[k] for k in FREE_RUNNING_DEFAULTS if k in values})
         expanded = expand_shoebox(arch)
         windows = expanded.pop("windows")
         ZoneParams.from_archetype(**expanded)
@@ -815,12 +846,25 @@ def archetype(
             if "hot_months" in values else
             "# hot_months: [6, 7, 8, 9]"),
     )
+    operation_block = ""
+    if any(k in values for k in _OPERATION_KEYS):
+        operation_block = _OPERATION_TEMPLATE.format(
+            operation_line=(f"operation: {values['operation']}"
+                            if "operation" in values else
+                            "# operation: free_running"),
+            vent_above_line=(f"vent_above: {values['vent_above']}        # deg C, windows open above this"
+                             if "vent_above" in values else
+                             f"# vent_above: {FREE_RUNNING_DEFAULTS['vent_above']}"),
+            vent_ach_line=(f"vent_ach: {values['vent_ach']}            # 1/h, extra air changes with windows open"
+                           if "vent_ach" in values else
+                           f"# vent_ach: {FREE_RUNNING_DEFAULTS['vent_ach']}"),
+        )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(_ARCHETYPE_TEMPLATE.format(
         wwr_block=wwr_block, orientation_line=orientation_line,
-        shading_block=shading_block,
+        operation_block=operation_block, shading_block=shading_block,
         **{k: v for k, v in values.items()
-           if k not in ("wwr", "orientation") + ARCHETYPE_OPTIONAL_KEYS},
+           if k not in ("wwr", "orientation") + ARCHETYPE_OPTIONAL_KEYS + _OPERATION_KEYS},
     ), encoding="utf-8")
 
     typer.secho(f"  Wrote {out}", fg="green", bold=True)

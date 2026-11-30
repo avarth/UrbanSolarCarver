@@ -9,6 +9,7 @@ interface StateOverrides {
   maxVolume?: number;
   weather?: boolean;
   context?: number;
+  blocks?: number;
   terrain?: number;
   mode?: string;
   north?: number;
@@ -25,6 +26,7 @@ function stateWith(overrides: StateOverrides): ProjectViewState {
     maxVolumeFiles: overrides.maxVolume ?? 1,
     hasWeatherFile: overrides.weather ?? false,
     contextFiles: overrides.context ?? 0,
+    drawnBlocks: overrides.blocks ?? 0,
     terrainFiles: overrides.terrain ?? 0,
     mode: overrides.mode ?? "time-based",
     northDegrees: overrides.north ?? 0,
@@ -141,6 +143,14 @@ test("the inputs summary counts the context files and names the terrain when the
   expect(stepSummary("inputs", stateWith({ maxVolume: 1, context: 3 }))).toBe("1 volume, 3 context files");
   expect(stepSummary("inputs", stateWith({ maxVolume: 1, context: 1, terrain: 1, weather: true }))).toBe("1 volume, 1 context file, terrain");
   expect(stepSummary("inputs", stateWith({ maxVolume: 1, terrain: 2 }))).toBe("1 volume, terrain");
+});
+
+test("the inputs summary counts the drawn blocks beside the context files, with sites or with files", () => {
+  expect(stepSummary("inputs", stateWith({ maxVolume: 1, context: 2, blocks: 3 }))).toBe("1 volume, 2 context files, 3 drawn blocks");
+  expect(stepSummary("inputs", stateWith({ maxVolume: 1, blocks: 1, terrain: 1 }))).toBe("1 volume, 1 drawn block, terrain");
+  const withSites = { ...stateWith({ blocks: 2, context: 1 }), sites: { count: 1, area: 800 } };
+  expect(stepSummary("inputs", withSites)).toBe("1 site, 800 m², 1 context file, 2 drawn blocks");
+  expect(stepSummary("inputs", { ...withSites, contextFiles: 0, drawnBlocks: 2 })).toBe("1 site, 800 m², 2 drawn blocks");
 });
 
 test("criteria the user did not name read by their mode in the summary, by their whole name when two share a mode, numbered when that is shared too", () => {

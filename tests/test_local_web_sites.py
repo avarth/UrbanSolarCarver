@@ -335,3 +335,31 @@ def test_a_sites_project_saved_without_a_plot_area_takes_a_far(client_with_input
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     assert config["plot_area"] == pytest.approx(600.0) and config["floor_area_ratio"] == 2.0
 
+
+
+def _stored_config(projects_folder):
+    return yaml.safe_load((projects_folder / "p" / "config.yaml").read_text(encoding="utf-8"))
+
+
+def test_the_sites_plot_area_is_dropped_when_the_source_goes_back_to_mesh_files(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    assert client.put("/api/projects/p/sites", json={"sites": [{"name": "A", "points": _flat(0, 0, 20, 30), "height": 20}]}).status_code == 200
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
+    assert _stored_config(projects_folder)["plot_area"] == pytest.approx(600.0)
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "mesh"}).status_code == 200
+    assert "plot_area" not in _stored_config(projects_folder)           # the setting follows its default, the footprint
+    # a later save does not bring it back
+    assert client.put("/api/projects/p/shared-settings", json={"values": {"floor_area_ratio": 2.0}}).status_code == 200
+    assert "plot_area" not in _stored_config(projects_folder)
+
+
+def test_a_typed_plot_area_survives_the_switch_back_to_mesh_files(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    assert client.put("/api/projects/p/sites", json={"sites": [{"name": "A", "points": _flat(0, 0, 20, 30), "height": 20}]}).status_code == 200
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
+    assert _stored_config(projects_folder)["plot_area"] == pytest.approx(600.0)     # while sites are used, theirs
+    # a value typed while on mesh files, different from the sites' area, stays through later saves on mesh files
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "mesh"}).status_code == 200
+    assert client.put("/api/projects/p/shared-settings", json={"values": {"plot_area": 1234.0}}).status_code == 200
+    assert client.put("/api/projects/p/shared-settings", json={"values": {"floor_area_ratio": 2.0}}).status_code == 200
+    assert _stored_config(projects_folder)["plot_area"] == pytest.approx(1234.0)

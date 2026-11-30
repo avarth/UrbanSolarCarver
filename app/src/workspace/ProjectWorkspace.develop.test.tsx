@@ -319,6 +319,16 @@ test("the plot area is the maximum volume's footprint, or another value typed af
   expect(service.savedValues.at(-1)).toMatchObject({ plot_area: null });
 });
 
+test("a height limit alone that keeps the envelope's upper floors out is named as the limit, without a FAR meter", async () => {
+  await openDevelop(BUILT, (service) => {
+    service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: null, footprint_cap: null, plot_area: null,
+                                                     binding: "height_limit" } };
+  }, { height_limit: 8 });
+  const meter = panel().querySelector(".develop-meter")!;
+  expect(meter.querySelector(".develop-meter-figures")).toBeNull();
+  expect(meter.querySelector(".develop-limit-tag")!.textContent).toBe("Limited by height limit");
+});
+
 test("an empty FAR reads no limit", async () => {
   await openDevelop(CARVED);
   expect(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[type="number"]')!.placeholder).toBe("no limit");

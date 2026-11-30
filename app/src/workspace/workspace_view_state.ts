@@ -26,6 +26,8 @@ export interface ProjectViewInputs {
   active: CriterionEntry[];
   /** A project whose maximum volume is made from its sites: how many and their plan area; null otherwise. */
   sites?: { count: number; area: number } | null;
+  /** The context blocks drawn in the Site step. */
+  drawnBlocks?: number;
 }
 
 export function projectViewStateOf(inputs: ProjectViewInputs): ProjectViewState {
@@ -36,6 +38,7 @@ export function projectViewStateOf(inputs: ProjectViewInputs): ProjectViewState 
     sites: inputs.sites ?? null,
     hasWeatherFile: files.weather.length > 0,
     contextFiles: files.context.length,
+    drawnBlocks: inputs.drawnBlocks ?? 0,
     terrainFiles: files.terrain.length,
     mode: form.mode,
     northDegrees: inputs.northDegrees,

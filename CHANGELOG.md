@@ -9,6 +9,35 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`usc preprocessing --dry-run` with a DXF maximum volume**: the grid estimate reads the maximum volume as a run does (a DXF's
+  faces in metres from its units, a GLB turned to Z-up), instead of with trimesh alone, which read a DXF as curves and failed
+  with a traceback. A file without triangles now gives the same `Error:` line as a run. OBJ, PLY and STL estimates are unchanged.
+- **Develop, height limit alone**: when the height limit is what stops the massing (no FAR, and no coverage cap that trims), the
+  massing now names it as the binding limit (`binding: "height_limit"` in `plates.json`) and Develop shows "Limited by height
+  limit"; before, no limit was named. With rules per site, a site whose own height limit stops it names it in its row.
+- **Massing trimmed to FAR or coverage**: with `plate_stacking: supported`, a module whose module below was dropped after
+  trimming (left narrower than the grid module once a stack beside it was removed) is now dropped too, instead of floating over
+  the empty floor. It showed on a terrain, where the modules beside it stand on the ground; a module on the ground stays.
+  The same rule now also applies to each site's own floors when the rules are per site, so a module there with nothing under it
+  is dropped too, with or without FAR and coverage.
+- **Chains run from a later stage**: a chain run from thresholding or exporting (`usc run -c chain.yaml --start-from
+  thresholding`), or with a `trace` that leaves criteria out, checks the manifest of every existing criterion folder it reads
+  before it runs anything. A missing folder or an unreadable or outdated manifest now stops the run with the same
+  `StageChainError` before the earlier criteria are thresholded again; `chain.json` and the earlier results stay as they were.
+- **Simulate, study surfaces with no test point**: a study that samples its geometry's faces and whose other surfaces give no
+  test point (a surface that is not one flat face is skipped) now runs on the geometry's points and says so in a warning,
+  instead of being refused. An unexpected error while sampling the geometry's faces is now reported, not taken for "no points".
+- **`usc archetype` operation keys**: `-s` and `--from` accept `operation`, `vent_above` and `vent_ach` and write them to the
+  file, checked as `simulate-weights` checks them, instead of refusing them as unknown keys.
+- **Site area after sites**: when the maximum volume goes back from the drawn sites to mesh files, the sites' area no longer stays
+  as a typed "Custom site area" that FAR and coverage are read against; the site area follows the footprint again. A site area
+  typed on mesh files stays.
+- **Drawn context blocks**: the height field takes the focus only once, right after a block is drawn, not again when its name or
+  height is changed later. A height typed with Enter and left by clicking away is stored once, so one Undo takes it back. The
+  closed Site step counts the drawn blocks beside the context files. A joined context that cannot be replaced (another program
+  holds it) answers a sentence saying to close it and save again, instead of "Internal Server Error".
+- **Inspect, surfaces facing into the context**: the check now reads a context replaced in the project folder, not the
+  previously joined one, and a GPU failure during it answers "try again" instead of a server error.
 - **Massing under a low height limit**: with FAR or coverage set and a height limit under the ground floor, the build
   stopped on an error ("argmax of an empty sequence"); it now builds nothing and reports the whole floor area FAR permits as short.
 - **Run summary of older runs**: a project whose run was written by an earlier version (its carving diagnostic has no

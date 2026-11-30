@@ -284,9 +284,10 @@ export const messages = {
     export: "Export",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
-  inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false) =>
+  inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
     `${volumeCount} ${volumeCount === 1 ? "volume" : "volumes"}` +
     (contextCount > 0 ? `, ${contextCount} ${contextCount === 1 ? "context file" : "context files"}` : "") +
+    (blockCount > 0 ? `, ${blockCount} ${blockCount === 1 ? "drawn block" : "drawn blocks"}` : "") +
     (hasTerrain ? ", terrain" : ""),
   maxVolumeMissing: "Maximum volume missing",
   // The project settings, in the Settings button's tooltip: "THESSALONIKI, GRC. North 10°, 0.5 m voxels"
@@ -317,9 +318,10 @@ export const messages = {
   needsSurroundingsOrTerrain: "Add context or terrain in Site to use this.",
   siteMissing: "Site missing",
   // A project that uses its sites: "2 sites, 3,450 m², terrain"
-  sitesInputsSummary: (siteCount: number, area: number, contextCount = 0, hasTerrain = false) =>
+  sitesInputsSummary: (siteCount: number, area: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
     `${siteCount} ${siteCount === 1 ? "site" : "sites"}, ${groupedDigits(Math.round(area))}\u00a0m²` +
     (contextCount > 0 ? `, ${contextCount} ${contextCount === 1 ? "context file" : "context files"}` : "") +
+    (blockCount > 0 ? `, ${blockCount} ${blockCount === 1 ? "drawn block" : "drawn blocks"}` : "") +
     (hasTerrain ? ", terrain" : ""),
   addSiteToRun: "Draw a site to run the analysis",
   // Criteria with one criterion: its mode and its carving, "Solar heating, 56 % kept"
@@ -389,15 +391,10 @@ export const messages = {
   deleteCriterionTitle: "Delete criterion",
   deleteCriterionExplanation: (criterionName: string) =>
     `Delete ${criterionName}? Its settings and results are deleted; test surface files no other criterion uses go to the recycle bin.`,
-  massingSummary: (floorAreaText: string, storeysText: string) => `${floorAreaText}, ${storeysText}`,
   notBuiltYet: "Not built yet",
   // What exists of the two parts of Envelope and massing (R2 5): "Envelope built, massing not built".
   envelopePartStates: { current: "Envelope built", out_of_date: "Envelope out of date", missing: "Envelope not built" },
-  massingPartStates: { current: "massing built", out_of_date: "massing out of date", missing: "massing not built" },
-  envelopeAndMassingParts: (envelopeText: string, massingText: string) => `${envelopeText}, ${massingText}`,
-  exportReady: "Ready",
   envelopeReady: "Envelope ready",
-  massingReady: "Massing ready",
   carvingNeedsAnalysis: "Run the analysis to see the carving",
   envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope",
   exportNeedsBuild: "Build the envelope to export it",
@@ -719,6 +716,8 @@ export const messages = {
     nonfiniteScores: (percent: string) => `${percent}% of the voxels have no valid score and are always carved. Check the input geometry.`,
     noSunVectors: "The sun is never above the “Ignore sun below” altitude in the analysis period, so nothing was carved.",
     noSunPositions: "The sun is never above the “Ignore sun below” altitude in the check period, so every test point gets 0 sun hours.",
+    studySurfacesWithoutPoints: (spacing: string, count: string) =>
+      `The study surfaces gave no test point at a spacing of ${spacing} m: each one must be a single flat face. The study ran on the ${count} test points on the faces of its geometry alone.`,
     noColdHours: "No hour of the analysis period is below the balance temperature, so no sun counts as useful and the carving has nothing to go on. Widen the period or raise the balance temperature.",
     harmEverywhere: "Overheating outweighs the useful sun from every part of the sky, so the carving has nothing to go on. Narrow the period or stop subtracting summer overheating.",
     zeroWeights: "The typical building gains nothing from the sun in the analysis period, so the carving has nothing to go on. Widen the period.",

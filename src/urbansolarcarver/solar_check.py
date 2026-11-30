@@ -396,7 +396,7 @@ def sample_test_surfaces(test_surfaces, spacing: float, frame=None) -> CheckPoin
     if len(points) == 0 or analysis_mesh is None:
         raise InputError(
             f"No test points were sampled from the test surfaces at a spacing of {spacing:g} m: check that they are "
-            f"flat panels larger than the spacing.")
+            f"flat panels, each a single flat face; a folded or curved surface gives no point.")
     quads = np.asarray(analysis_mesh.vertices, dtype=np.float64)[np.asarray(analysis_mesh.faces)] + frame
     return CheckPoints(np.asarray(points, dtype=np.float64) + frame, np.asarray(normals, dtype=np.float64), quads)
 
@@ -501,9 +501,10 @@ def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset:
     piece_areas = np.array([part.area for part in pieces.split(only_watertight=False)]) if len(pieces.faces) else np.zeros(0)
     large = float(piece_areas[piece_areas >= spacing * spacing].sum())
     if large >= 0.5 * float(faces.area):
+        from .errors import InputError
         try:
             points = sample_test_surfaces(pieces, spacing, frame)
-        except Exception:      # InputError: no flat panel large enough
+        except InputError:      # the sampler's refusal when no flat piece gives a point; another error is a bug and goes up
             points = _no_points()
     else:
         points = sample_triangles(faces, spacing)
@@ -577,7 +578,9 @@ def solar_check(
     ``settings.sample_spacing`` meters (:func:`sample_test_surfaces`, in
     *sampling_frame*; None for none) and appends *geometry_points* (the points on a geometry's faces,
     :func:`sample_geometry_faces`) after them (or takes *reuse_points*, ``(points, geometry point count)`` read back from an
-    earlier run whose surfaces and spacing were the same, and keeps its points file), then
+    earlier run whose surfaces and spacing were the same, and keeps its points file).  Test surfaces that give no point
+    while the geometry's faces give some are reported (issue ``study_surfaces_without_points``) and the check runs on the
+    geometry's points; with no point at all it raises InputError.  It then
     traces each geometry with :func:`evaluate_test_points`, clipped by its
     ``clip`` mesh and with its own surface tolerance.  *blocking* (meshes or
     mesh files, or None: the context and terrain), joined into one mesh,
@@ -614,17 +617,33 @@ def solar_check(
     test_surface_path = str(test_surfaces) if isinstance(test_surfaces, (str, Path)) else None
     blocking_mesh, blocking_paths = join_blocking(blocking)
     device = resolve_compute_device(device or "auto")
+    from .errors import InputError
     if reuse_points is not None:
         check_points, geometry_count = reuse_points
+        surfaces_gave_none = test_surfaces is not None and geometry_count == len(check_points.points)
     else:
         geometry_points = geometry_points if geometry_points is not None else _no_points()
-        surface_points = (sample_test_surfaces(test_surfaces, settings.sample_spacing, sampling_frame)
-                          if test_surfaces is not None else _no_points())
+        surfaces_gave_none = False
+        surface_points = _no_points()
+        if test_surfaces is not None:
+            try:
+                surface_points = sample_test_surfaces(test_surfaces, settings.sample_spacing, sampling_frame)
+            except InputError:
+                # The surfaces gave no point.  With points on the geometry's faces the study runs on those and says so;
+                # with none it is refused with the sampler's message.
+                if not len(geometry_points.points):
+                    raise
+                surfaces_gave_none = True
         check_points = _joined_points([surface_points, geometry_points])
         geometry_count = len(geometry_points.points)
     if not len(check_points.points):
-        from .errors import InputError
         raise InputError(f"No test points were sampled at a spacing of {settings.sample_spacing:g} m.")
+    if surfaces_gave_none:
+        # Said again when the points are read back (all of them on the geometry), so every run of the study says it.
+        report_issue(
+            "study_surfaces_without_points",
+            f"The study surfaces gave no test point at a spacing of {settings.sample_spacing:g} m (each must be a single "
+            f"flat face); the study ran on the {len(check_points.points):,} test points on the geometry's faces alone.")
     frame = check_points.points.min(axis=0)
     directions = check_directions(settings)
 

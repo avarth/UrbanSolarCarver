@@ -90,7 +90,7 @@ A study accounts for one geometry, chosen under **Account for** in its settings 
 
 ## Run
 
-**Run** runs every study that can run. Each study traces its points twice: with the geometry it accounts for, and with nothing built (the no-build values, see below). A study that cannot run says why on its row (nothing to simulate, no surroundings or terrain file for a study that samples them, no maximum volume, its envelope or massing not built, no weather file for a metric that needs one, a setting the engine refuses). One that the engine refuses, for example for too many test points, keeps its message until its inputs change, and the other studies still run.
+**Run** runs every study that can run. Each study traces its points twice: with the geometry it accounts for, and with nothing built (the no-build values, see below). A study that cannot run says why on its row (nothing to simulate, no surroundings or terrain file for a study that samples them, no maximum volume, its envelope or massing not built, no weather file for a metric that needs one, a setting the engine refuses). One that the engine refuses, for example for too many test points, keeps its message until its inputs change, and the other studies still run. A study whose surfaces give no test point (a surface that is not one flat face is skipped) but whose geometry's faces do runs on the geometry's points, and its warning says so; a study with no test point at all is refused.
 
 There is one job at a time. While a carving run is going, Run shows "A carving run is in progress" and waits; while a simulation is going, Carve's run buttons say so. Nothing is queued. The progress shows under Run with a Cancel button.
 
