@@ -19,6 +19,8 @@ const QUOTED_MODE = /\bmode '([a-z_-]+)'/g;
 const DAY_NOT_IN_MONTH = /\b(start|end)_day=(\d+) is invalid for month (\d+) \(max (\d+) days\)/;
 const PERIOD_MISSING = /\bmode '([a-z_-]+)' requires analysis period fields/;
 const WEATHER_FILE_MISSING = /\brequires epw_path\b/;
+// A mode that reads only the sun's position (Sun hours) has the location in place of the file
+const LOCATION_MISSING = /\brequires epw_path or latitude, longitude and time_zone\b/;
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -52,6 +54,7 @@ function knownConfigError(message: string, mode: string): ShownConfigError | nul
   }
   const period = PERIOD_MISSING.exec(message);
   if (period !== null) return { settings: [ANALYSIS_PERIOD_FIELDS[0]], message: messages.periodIncomplete(plainModeName(period[1])) };
+  if (LOCATION_MISSING.test(message)) return { settings: [], message: messages.locationNeeded };
   if (WEATHER_FILE_MISSING.test(message)) return { settings: [], message: messages.weatherFileNeeded };
   return null;
 }

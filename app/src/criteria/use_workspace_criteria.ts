@@ -57,8 +57,12 @@ export interface WorkspaceCriteriaSource {
   /** The stored test surface files (every criterion's). */
   testSurfaceFiles: number;
   hasWeatherFile: boolean;
+  /** The project has a location, typed or from its weather file. */
+  hasLocation: boolean;
   /** The mode the form shows needs a weather file. */
   modeNeedsWeatherFile: boolean;
+  /** The mode the form shows reads only the sun's position from the weather file (Sun hours): a location serves in its place. */
+  modeSunPositionOnly: boolean;
   /** Each criterion's stages, as the stage status gives them. */
   criterionStages: StagesByCriterion;
   /** Stages as the steps show them: out of date while the form's analysis settings are not the stored ones. */
@@ -208,7 +212,13 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
   const protectingNothing = criteriaProtectingNothing(criteria.criteria);
   const severalCriteria = criteria.criteria.length >= 2;
   const modeOf = (entry: CriterionEntry) => (entry.id === criterion?.id ? form.mode : entry.settings?.mode);
-  const needingWeatherFile = active.filter((entry) => source.modes.find((mode) => mode.name === modeOf(entry))?.needs_epw);
+  // What another criterion that is on lacks: the weather file, or only the location when its mode reads only the sun's position
+  const lackingOf = (entry: CriterionEntry) => {
+    const mode = source.modes.find((candidate) => candidate.name === modeOf(entry));
+    if (mode === undefined || !mode.needs_epw) return null;
+    return (mode.sun_position_only ? !source.hasLocation : !source.hasWeatherFile) ? { sunPositionOnly: mode.sun_position_only } : null;
+  };
+  const otherLacking = active.filter((entry) => entry.id !== criterion?.id).find((entry) => lackingOf(entry) !== null);
   const otherProtectingNothing = protectingNothing.find((entry) => entry.id !== criterion?.id);
   const runConditions = {
     runActive: runs.activeRun !== null, simulationActive: runs.activeRun?.origin === "simulate", maxVolumeFiles: source.maxVolumeFiles, maxVolumeFromSites: source.maxVolumeFromSites,
@@ -216,8 +226,9 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
     otherCriterionWithoutTestSurfaces: otherProtectingNothing?.name ?? null,
     noCriterionOn: criteria.criteria.length > 0 && active.length === 0,
     modeNeedsWeatherFile: source.modeNeedsWeatherFile && !(criterion?.bypassed ?? false),
-    otherCriterionNeedingWeatherFile: needingWeatherFile.find((entry) => entry.id !== criterion?.id)?.name ?? null,
-    hasWeatherFile: source.hasWeatherFile, form, warmUpState: source.warmUpState, criterionKeys,
+    modeSunPositionOnly: source.modeSunPositionOnly,
+    otherCriterionNeedingWeatherFile: otherLacking?.name ?? null, otherCriterionSunPositionOnly: otherLacking !== undefined && lackingOf(otherLacking)?.sunPositionOnly === true,
+    hasWeatherFile: source.hasWeatherFile, hasLocation: source.hasLocation, form, warmUpState: source.warmUpState, criterionKeys,
     shownCriterionName: severalCriteria ? criterion?.name ?? null : null,
     stepErrorsByPlace: { project_settings: source.sharedForm.form.stepErrors, criteria: source.criterionForm.form.stepErrors },
   };

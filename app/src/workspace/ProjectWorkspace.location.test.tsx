@@ -1,10 +1,11 @@
 // The Location group of the project settings in the open project against a fake service: the weather file removed while the location
 // comes from it leaves its values as the typed location, and a weather file added afterwards does not take the location over again.
+import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { click } from "../viewer_overlays/render_for_test";
 import {
-  addWeatherFileInSettings, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project, projectSettings, settle,
-  startWorkspaceTest, waitForTheSave,
+  addWeatherFileInSettings, buttonIn, container, endWorkspaceTest, FakeService, NO_LOCATION, NOTHING_RUN, openProjectSettings, openStep, openWorkspace,
+  pinnedBar, project, projectSettings, reasonOf, settingsWeatherBox, settle, startWorkspaceTest, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -47,6 +48,51 @@ test("a weather file removed while the location comes from it leaves its values,
   expect(locationSwitch()).toBeNull();
   expect(locationValues()).toEqual(["40.52", "22.97", "2"]);
   for (const name of ["latitude", "longitude", "time_zone"]) expect(fieldInput(name).disabled).toBe(false);
+});
+
+/** A project with no weather file, as Create project makes it, with the location typed or not. */
+function withoutWeatherFile(typed: boolean, settings: Record<string, unknown> = {}) {
+  const opened = project(NOTHING_RUN, settings);
+  const location = typed ? { site_location: { ...THESSALONIKI, source: "typed" as const, time_zone_estimated: false }, weather_distance_km: null, weather_time_zone: null }
+    : NO_LOCATION;
+  return { ...opened, inputs: { ...opened.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...location };
+}
+
+const weatherDropZone = () => [...container().querySelectorAll(".input-box h4")].find((title) => title.textContent === "Weather file") ?? null;
+
+test("the criterion's weather drop zone shows for Sun hours only while the project has no location at all", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(false));
+  openStep("Criteria");
+  expect(weatherDropZone()).not.toBeNull();
+  endWorkspaceTest();
+  startWorkspaceTest();
+  await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true));
+  openStep("Criteria");
+  expect(weatherDropZone()).toBeNull();
+});
+
+test("Solar heating asks for the weather file in its drop zone and in its run reason, a typed location or not", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true, { mode: "benefit" }));
+  openStep("Criteria");
+  expect(weatherDropZone()).not.toBeNull();
+  const run = buttonIn(pinnedBar(), "Run analysis");
+  expect(run.disabled).toBe(true);
+  expect(reasonOf(run)).toBe("Add a weather file in Settings to run this mode");
+});
+
+test("Sun hours with a typed location and no weather file is not held back for a location or a weather file", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true));
+  openStep("Criteria");
+  const run = buttonIn(pinnedBar(), "Run analysis");
+  const reasonId = run.getAttribute("aria-describedby");
+  expect(reasonId === null ? "" : document.getElementById(reasonId)!.textContent).not.toMatch(/location|weather file/i);
+});
+
+test("Solar heating's run reason opens Settings on the weather file's Import, not on the location", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true, { mode: "benefit" }));
+  openStep("Criteria");
+  act(() => buttonIn(pinnedBar(), "Open settings").click());
+  expect(document.activeElement).toBe(settingsWeatherBox()!.querySelector(".input-box-title-row button"));
 });
 
 test("a weather file added after that leaves the location typed, and the switch can be turned on", async () => {

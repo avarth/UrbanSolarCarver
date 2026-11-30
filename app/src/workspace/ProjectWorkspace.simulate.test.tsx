@@ -12,7 +12,7 @@ import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { studyPaletteColour } from "../viewer/study_palettes";
 import { press } from "../viewer_overlays/render_for_test";
 import {
-  CARVING, ENVELOPE, NOTHING_RUN, FakeService, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf,
+  CARVING, ENVELOPE, NOTHING_RUN, NO_LOCATION, FakeService, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf,
   settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings,
 } from "./project_workspace_for_test";
 import {
@@ -81,7 +81,7 @@ test("Simulate puts its own content over the 3D view, and Design takes it away",
 
 test("in Simulate the empty view does not offer to add files, which the Site step in the hidden steps would take", async () => {
   const opened = project(NOTHING_RUN);
-  await openWorkspace(new FakeService(NOTHING_RUN, null), { ...opened, inputs: { max_volume: [], test_surfaces: [], weather: [] } });
+  await openWorkspace(new FakeService(NOTHING_RUN, null), { ...opened, inputs: { max_volume: [], test_surfaces: [], weather: [] }, ...NO_LOCATION });
   expect(container().querySelector(".viewer-empty-state")).not.toBeNull();
   await switchMode("simulate");
   expect(container().querySelector(".viewer-empty-state")).toBeNull();
@@ -111,10 +111,28 @@ test("Add study lists the criteria first as Like <name>, then the metrics, Sun h
     { label: "Cooling sky", disabled: false },
     { label: "Sky view factor", disabled: false },
   ]);
-  const sunHours = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')][1];
-  expect(document.getElementById(sunHours.getAttribute("aria-describedby")!)!.textContent).toBe("Add a weather file in Settings");
+  const items = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')];
+  const [sunHours, solarEnergy] = [items[1], items[2]];
+  const reasonOf = (item: HTMLButtonElement) => document.getElementById(item.getAttribute("aria-describedby")!)!.textContent;
+  expect(reasonOf(sunHours)).toBe("Set the location in Settings");           // Sun hours reads only the sun's position: a location serves
+  expect(reasonOf(solarEnergy)).toBe("Add a weather file in Settings");
   await act(async () => sunHours.click());       // a disabled item adds nothing
   expect(simulateService.requests).not.toContain("POST /studies");
+});
+
+test("with a typed location and no weather file Add study offers Sun hours, and Solar energy still asks for the file", async () => {
+  await openSimulate(undefined, (service) => { service.hasWeatherFile = false; service.hasTypedLocation = true; });
+  act(() => addStudyButton().click());
+  expect(addStudyMenuItems().filter((item) => item.disabled).map((item) => item.label)).toEqual(["Solar energy", "Useful solar gains"]);
+  const solarEnergy = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')][2];
+  expect(document.getElementById(solarEnergy.getAttribute("aria-describedby")!)!.textContent).toBe("Add a weather file in Settings");
+  expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
+});
+
+test("with a typed location and no weather file the Sun panel reads the sun", async () => {
+  await openSunPanel((service) => { service.hasWeatherFile = false; service.hasTypedLocation = true; });
+  expect(sunPanel().textContent).not.toContain("Set the location or add a weather file");
+  expect(simulateService.requests).toContain("GET /sun-positions?from=12-21&to=12-21&start=0&end=1440&step=5&time_basis=standard");
 });
 
 test("Same as Winter sun on facades adds a study with the criterion's files and selects it", async () => {
@@ -797,9 +815,9 @@ test("the clock of the Sun panel is local standard, local solar or local dayligh
   expect(simulateService.requests).toContain("GET /sun-positions?from=12-21&to=12-21&start=0&end=1440&step=5&time_basis=solar");
 });
 
-test("without a weather file the Sun panel says one is needed and reads nothing", async () => {
+test("with neither a location nor a weather file the Sun panel says one is needed and reads nothing", async () => {
   await openSunPanel((service) => { service.hasWeatherFile = false; });
-  expect(sunPanel().textContent).toContain("Add a weather file in Settings to see the sun");
+  expect(sunPanel().textContent).toContain("Set the location or add a weather file in Settings to see the sun");
   expect(simulateService.requests.some((request) => request.includes("/sun-"))).toBe(false);
 });
 

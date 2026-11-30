@@ -177,7 +177,7 @@ test("the Site step holds the site's geometry, then the project's test surfaces;
 test("the project settings show only shared settings, and no run button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN, { north_deg: 10, voxel_size: 0.5 }));
-  expect(settingsButton().title).toBe("Golden, CO, USA. North 10°, 0.5\u00a0m voxels. Opens the settings every criterion shares.");
+  expect(settingsButton().title).toBe("Golden, CO, USA (weather file). North 10°, 0.5\u00a0m voxels. Opens the settings every criterion shares.");
   openProjectSettings();
   const inWindow = (setting: string) => projectSettings()!.querySelector(`[data-setting="${setting}"]`);
   expect(inWindow("voxel_size")).not.toBeNull();

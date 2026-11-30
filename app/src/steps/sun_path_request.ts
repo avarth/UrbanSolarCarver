@@ -1,10 +1,11 @@
-// The sun path of the stored analysis period (UX 8.2), asked for as soon as the mode reads one, the weather file is there and
-// every part of the period is set, before any run; of the selected criterion, asked for again when another is selected.
+// The sun path of the stored analysis period (UX 8.2), asked for as soon as the mode reads one, the project has a location (typed or its
+// weather file's) and every part of the period is set, before any run; of the selected criterion, asked for again when another is selected.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getSunPath, reportServiceProblem } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { shownValue, storedValue, type FormState } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS } from "../settings_form/presentation";
+import { LOCATION_SETTINGS } from "../settings_form/site_location";
 import { settingsToFixCount } from "../settings_form/SettingsStep";
 import type { SunPathWithNorth } from "../viewer/sun_path";
 
@@ -29,21 +30,23 @@ export function analysisPeriodOf(form: FormState, modeReadsPeriod: boolean): Ana
 
 interface SunPathSource {
   form: FormState;
-  hasWeatherFile: boolean;
+  /** The project has a location, typed or from its weather file. */
+  hasLocation: boolean;
   northDegrees: number;
   /** The criterion whose period it is; absent: the service's default criterion. */
   criterionId?: string;
 }
 
 /**
- * The sun path of the stored period, with the stored North it was computed with; null when the mode has none, the weather file or a
- * part of the period is missing.
+ * The sun path of the stored period, with the stored North it was computed with; null when the mode has none, the location or a part
+ * of the period is missing.
  */
-export function useSunPathOfStoredPeriod({ form, hasWeatherFile, northDegrees, criterionId }: SunPathSource): SunPathWithNorth | null {
+export function useSunPathOfStoredPeriod({ form, hasLocation, northDegrees, criterionId }: SunPathSource): SunPathWithNorth | null {
   const { token, project, onServiceProblem } = useProjectSession();
   const [sunPath, setSunPath] = useState<SunPathWithNorth | null>(null);
-  const sunPathKey = JSON.stringify([form.mode, ANALYSIS_PERIOD_FIELDS.map((name) => shownValue(form, name)), northDegrees, hasWeatherFile, criterionId]);
-  const sunPathWanted = form.mode === MODE_WITH_SUN_PATH && hasWeatherFile && analysisPeriodOf(form, true) !== null;
+  const storedLocation = LOCATION_SETTINGS.map((name) => storedValue(form, name) ?? null);
+  const sunPathKey = JSON.stringify([form.mode, ANALYSIS_PERIOD_FIELDS.map((name) => shownValue(form, name)), northDegrees, hasLocation, storedLocation, criterionId]);
+  const sunPathWanted = form.mode === MODE_WITH_SUN_PATH && hasLocation && analysisPeriodOf(form, true) !== null;
   const sunPathRequestKey = useRef<string | null>(null);      // the period last asked for; only its reply is kept
   if (!sunPathWanted && sunPath !== null) setSunPath(null);
   const askForSunPath = useEffectEvent(() => {

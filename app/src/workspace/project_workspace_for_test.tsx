@@ -226,12 +226,16 @@ export class FakeService {
     this.summary = { carving, envelope: null, massing: null };
   }
 
-  /** The site fields of the project and input-files replies (see fileLocation). */
-  private siteFields() {
+  /**
+   * The site fields of the project and input-files replies. The weather file's location is fileLocation, else the latitude of
+   * uploadedWeather (at longitude 0 and UTC+0); *fileJustAdded*: the reply is the one to an upload, which the project did not have yet.
+   */
+  private siteFields(fileJustAdded = false) {
     const none = { site_location: null, weather_distance_km: null, weather_time_zone: null };
-    const file = this.fileLocation;
+    const { latitude: uploadedLatitude } = this.uploadedWeather;
+    const file = this.fileLocation ?? (typeof uploadedLatitude === "number" ? { latitude: uploadedLatitude, longitude: 0, time_zone: 0 } : null);
     if (file === null) return none;
-    const hasFile = (this.opened?.inputs.weather ?? []).length > 0;
+    const hasFile = fileJustAdded || (this.opened?.inputs.weather ?? []).length > 0;
     const { latitude, longitude, time_zone: timeZone } = this.sharedSettings;
     if (typeof latitude === "number" && typeof longitude === "number" && typeof timeZone === "number") {
       return { site_location: { latitude, longitude, time_zone: timeZone, source: "typed" as const, time_zone_estimated: false },
@@ -422,12 +426,12 @@ export class FakeService {
         this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: files }, weather_location: this.uploadedWeather.location };
       }
       return json<InputFilesReply>({ role, files, joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: this.uploadedWeather.location,
-                    weather_latitude: this.uploadedWeather.latitude, ...this.siteFields() });
+                    weather_latitude: this.uploadedWeather.latitude, ...this.siteFields(role === "weather") });
     }
     if (method === "DELETE" && path.startsWith("/inputs/weather/") && this.fileLocation !== null && this.opened !== null) {
       // The location that came from the file stays, as typed values (the site has not moved because a file left)
       if (this.siteFields().site_location?.source === "weather_file") this.sharedSettings = { ...this.sharedSettings, ...this.fileLocation };
-      this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: [] }, weather_location: null, weather_latitude: null };
+      this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION };
       return json<InputFilesReply>({ role: "weather", files: [], joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: null, weather_latitude: null,
                     ...this.siteFields() });
     }
@@ -591,6 +595,12 @@ export function packedInspectGeometry(frame: [number, number, number], corners: 
   return buffer;
 }
 
+/** The location of the weather file project() has: Golden, as the service reports a location it takes from the file. */
+const GOLDEN_LOCATION = { latitude: 39.74, longitude: -105.18, time_zone: -7, source: "weather_file" as const, time_zone_estimated: false };
+
+/** The site fields of a project without a weather file or a typed location: set them over project()'s when it has no weather file. */
+export const NO_LOCATION = { site_location: null, weather_distance_km: null, weather_time_zone: null };
+
 /** The project "p" of one criterion; *settings* are flat, the shared ones with those of criterion 1, as GET project gives them. */
 export function project(stages: Record<PipelineStage, StageState>, settings: Record<string, unknown> = {}): ProjectDetail {
   const flatSettings = { mode: "time-based", ...settings };
@@ -600,7 +610,7 @@ export function project(stages: Record<PipelineStage, StageState>, settings: Rec
     inputs: { max_volume: [{ name: "volume.obj", triangle_count: 1 }], test_surfaces: [{ name: "surfaces.obj", triangle_count: 1, used_by: ["time-based"] }],
               weather: [{ name: "weather.epw", triangle_count: 0 }] },
     joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: "Golden, CO, USA", weather_latitude: 39.74, stage_status: { stages }, grid_plan: null,
-    site_location: null, weather_distance_km: null, weather_time_zone: null,
+    site_location: GOLDEN_LOCATION, weather_distance_km: null, weather_time_zone: GOLDEN_LOCATION.time_zone,
     criteria: [criterionEntry(criterionSettings)], criterion_status: { 1: stages }, mode_to_choose: false, carving_updates_itself: true,
     inspect_prompt_answered: true,   // the prompt after the first test surface file: ProjectWorkspace.inspect_prompt.test.tsx
   };

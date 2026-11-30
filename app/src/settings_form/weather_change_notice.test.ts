@@ -10,7 +10,7 @@ const BRISBANE_COLD_DATES = { startMonth: 5, startDay: 3, endMonth: 9, endDay: 2
 const BRISBANE_COLD: ColdPeriodState = { kind: "found", dates: BRISBANE_COLD_DATES, baseTemperature: 13 };
 
 const toBrisbane = (periodBefore: Period | null = WINTER_DAY): WeatherFileChange =>
-  ({ weatherFileRevision: 1, location: "Brisbane, AUS", previousHemisphere: "northern", newHemisphere: "southern", periodBefore });
+  ({ cause: "weather_file", weatherFileRevision: 1, location: "Brisbane, AUS", previousHemisphere: "northern", newHemisphere: "southern", periodBefore });
 
 function situation(overrides: Partial<WeatherChangeSituation> = {}): WeatherChangeSituation {
   return { mode: "time-based", modeReadsPeriod: true, period: WINTER_DAY, coldPeriod: null, answeredWeatherFileRevision: null, ...overrides };
@@ -22,7 +22,7 @@ test("no weather change in this session: no suggestion", () => {
 
 test("a period-reading mode, the other hemisphere: the period six months on", () => {
   expect(weatherChangeSuggestion(toBrisbane(), situation())).toEqual(
-    { kind: "six_months", location: "Brisbane, AUS", hemisphere: "southern", suggested: period(6, 21, 10, 6, 21, 14) });
+    { kind: "six_months", cause: "weather_file", location: "Brisbane, AUS", hemisphere: "southern", suggested: period(6, 21, 10, 6, 21, 14) });
   expect(weatherChangeSuggestion(toBrisbane(), situation({ mode: "irradiance" }))?.kind).toBe("six_months");
 });
 
@@ -33,7 +33,15 @@ test("a period that covers the whole year, the starting value of Solar energy, c
 
 test("a new file without a location: the suggestion still comes, without a name", () => {
   expect(weatherChangeSuggestion({ ...toBrisbane(), location: null }, situation())).toEqual(
-    { kind: "six_months", location: null, hemisphere: "southern", suggested: period(6, 21, 10, 6, 21, 14) });
+    { kind: "six_months", cause: "weather_file", location: null, hemisphere: "southern", suggested: period(6, 21, 10, 6, 21, 14) });
+});
+
+test("a location that moved the site to the other hemisphere: the same offer, about the site; none in Solar heating, which reads the file's cold period", () => {
+  const typedSouth: WeatherFileChange = { ...toBrisbane(), cause: "location", location: null };
+  expect(weatherChangeSuggestion(typedSouth, situation())).toEqual(
+    { kind: "six_months", cause: "location", location: null, hemisphere: "southern", suggested: period(6, 21, 10, 6, 21, 14) });
+  const benefit = { mode: "benefit", period: COLD_SEASON, coldPeriod: BRISBANE_COLD, answeredWeatherFileRevision: 1 };
+  expect(weatherChangeSuggestion({ ...typedSouth, periodBefore: COLD_SEASON }, situation(benefit))).toBeNull();
 });
 
 test("the same hemisphere, a file without a latitude or in the tropics, a mode that reads no period, or a period not set: no suggestion", () => {

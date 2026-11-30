@@ -84,7 +84,7 @@ export function SunPanel({ sunStudy }: { sunStudy: SunStudyHook }) {
       </div>
       {(
         <div className="sun-panel-body">
-          {!sunStudy.available ? <p className="sun-panel-note">{messages.sunToolNoWeatherFile}</p> : (
+          {!sunStudy.available ? <p className="sun-panel-note">{messages.sunToolNoLocation}</p> : (
             <>
               <div className="segmented-switch sun-panel-views" role="group" aria-label={messages.sunToolShow}>
                 {SUN_VIEWS.map((view) => (

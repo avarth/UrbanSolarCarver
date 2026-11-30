@@ -254,7 +254,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   const modeInfo = modes.find((candidate) => candidate.name === form.mode);
   const modeNeedsWeatherFile = modeInfo?.needs_epw ?? false;
+  const modeSunPositionOnly = modeInfo?.sun_position_only ?? false;
   const hasWeatherFile = files.weather.length > 0;
+  // The site's location, typed or from the weather file: the Sun tool and Sun hours, which read only the sun's position, need it and not the file.
+  const siteLocation = weather.site.location;
+  const hasLocation = siteLocation !== null;
+  const modeLacksWeatherInput = modeNeedsWeatherFile && !(modeSunPositionOnly ? hasLocation : hasWeatherFile);
   const maxVolumeMesh = meshes.max_volume, testSurfacesMesh = meshes.test_surfaces, contextMesh = meshes.context, terrainMesh = meshes.terrain;
   // The Context layer draws the context files and the drawn blocks together (design/context-blocks.md)
   const contextGeometry = useMemo(() => joinedOrNull([contextMesh.geometry, contextBlocksMesh.geometry]), [contextMesh.geometry, contextBlocksMesh.geometry]);
@@ -275,7 +280,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   }, [form.saveFailure]);
 
   // The sun path of the stored period (UX 8.2), as soon as the weather file and the period are there, before any run.
-  const sunPath = useSunPathOfStoredPeriod({ form, hasWeatherFile, northDegrees, criterionId: resultsCriterionId });
+  const sunPath = useSunPathOfStoredPeriod({ form, hasLocation, northDegrees, criterionId: resultsCriterionId });
   const { coldPeriod, answeredWeatherFileRevision } = useColdPeriod({ form, hasWeatherFile, weatherFileRevision: weather.fileRevision });
   const modeReadsPeriod = modeInfo?.needs_period ?? false;
   const periodShown = analysisPeriodOf(form, modeReadsPeriod);
@@ -350,7 +355,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     criteria, shownCriterionId, setShownCriterionId, criterion, resultsCriterionId, sharedForm, criterionForm, form, dispatch,
     currentForm, schema: props.schema, modes, criterionKeys, runs, warmUpState,
     maxVolumeFiles: siteInput.source === "sites" ? siteInput.sites.length : files.max_volume.length, maxVolumeFromSites: siteInput.source === "sites",
-    testSurfaceFiles: files.test_surfaces.length, hasWeatherFile, modeNeedsWeatherFile, criterionStages, shownAs, refreshStageStatus,
+    testSurfaceFiles: files.test_surfaces.length, hasWeatherFile, hasLocation, modeNeedsWeatherFile, modeSunPositionOnly, criterionStages, shownAs, refreshStageStatus,
     followed: followedInputChange, reloadTestSurfaces: testSurfaceCalls.reloadStoredFiles, openPlace,
     focusSetting: (settingName) => focusSettingInPanel(fieldSettingOf(settingName)), openViewFeatures, onShowCriterion: () => setCriteriaShows("editor"),
   });
@@ -385,7 +390,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
         if (firstShared !== undefined) focusSettingInPanel(fieldSettingOf(firstShared));
         else {
           setSettingsOpen(true);
-          if (!hasWeatherFile) setSettingToFocus({ name: WEATHER_SETTING });
+          // Sun hours asks for the location (its first field), the other weather modes for the weather file
+          if (modeSunPositionOnly && !hasLocation) setSettingToFocus({ name: LOCATION_SETTINGS[0] });
+          else if (!hasWeatherFile) setSettingToFocus({ name: WEATHER_SETTING });
         }
       }}>{messages.openProjectSettings}</button>
     ),
@@ -529,8 +536,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         onToggleTestSurface={(fileName, on) => (on ? testSurfaceCalls.use(fileName) : testSurfaceCalls.remove(fileName))} form={form}
                         stepErrors={criterionForm.form.stepErrors} criterionKeys={criterionKeys}
                         onChange={changeSettings} disabledReason={inputsDisabledReason}
-                        weatherDropZone={criterionOn && modeNeedsWeatherFile && !hasWeatherFile ? weatherBox : null} inputRoles={inputRolesWithFiles}
-                        coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(weather.latitude)}
+                        weatherDropZone={criterionOn && modeLacksWeatherInput ? weatherBox : null} inputRoles={inputRolesWithFiles}
+                        coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(siteLocation?.latitude ?? null)}
                         weatherChangeNotice={weatherChangeSuggestionNow === null ? null : { suggestion: weatherChangeSuggestionNow, onDismiss: endWeatherChangeNotice }}
                         carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit}
                         viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []), onPick: (ids) => viewFeaturePicks.pick(criterionId, ids),
@@ -596,7 +603,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const studyView = useStudyView({
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
-  const sunStudy = useSunStudy({ active: true, hasWeatherFile });
+  const sunStudy = useSunStudy({ active: true, location: siteLocation });
   const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
@@ -638,7 +645,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
-    <ProjectSettingsButton summary={projectSettingsSummary(viewState, hasWeatherFile ? weather.location : null)} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
+    <ProjectSettingsButton summary={projectSettingsSummary(viewState, { location: siteLocation, place: hasWeatherFile ? weather.location : null })} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
                            onOpen={() => setSettingsOpen(true)} buttonRef={settingsButton} />,
     props.settingsButtonSlot,
   );

@@ -279,8 +279,17 @@ def test_scene_circle_follows_the_rings_rule_on_known_bounds(monkeypatch):
 def test_a_study_whose_metric_needs_the_missing_weather_file_is_refused(service):
     _client, worker, _engine = service
     store = worker.store
+    solar_energy = add_study(store, "p", metric="solar_energy")
+    assert state_of(store, "p", solar_energy) == ("refused", "Add a weather file")
+    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    assert state_of(store, "p", solar_energy) == ("not_run", None)
+
+
+def test_a_sun_hours_study_with_neither_a_location_nor_a_weather_file_asks_for_the_location(service):
+    _client, worker, _engine = service
+    store = worker.store
     sun_hours = add_study(store, "p", metric="sun_hours")
-    assert state_of(store, "p", sun_hours) == ("refused", "Add a weather file")
+    assert state_of(store, "p", sun_hours) == ("refused", "Set the location in Settings")
     store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     assert state_of(store, "p", sun_hours) == ("not_run", None)
 

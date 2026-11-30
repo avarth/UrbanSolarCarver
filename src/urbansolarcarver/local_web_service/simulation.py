@@ -45,6 +45,8 @@ ADD_MAX_VOLUME = "Add a maximum volume"
 # A study that samples the surroundings or the terrain (its settings' surfaces_from) waits for the project's file of that role.
 ADD_SOURCE_FILE = {"context": "Add context", "terrain": "Add a terrain"}
 ADD_WEATHER_FILE = "Add a weather file"
+# A metric that reads only the sun positions asks for the location, which a typed one or the file gives.
+SET_LOCATION = "Set the location in Settings"
 # A study on the envelope or the massing waits until Carve has built it.
 BUILD_ENVELOPE = "Build the envelope in Carve"
 BUILD_MASSING = "Build the massing in Develop"
@@ -170,8 +172,10 @@ def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
         return SET_BASE_HEIGHT
     spec = CHECK_METRICS.get(study.metric)
     if spec is not None and spec.needs_epw and store.weather_file_path(name) is None:
-        if not (spec.sun_position_only and store.site_location(name) is not None):
+        if not spec.sun_position_only:
             return ADD_WEATHER_FILE
+        if store.site_location(name) is None:
+            return SET_LOCATION
     try:
         study_settings(store, name, study)
     except ConfigError as error:
