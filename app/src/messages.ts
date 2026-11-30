@@ -425,6 +425,8 @@ export const messages = {
   useWeatherFileLocation: "Use the weather file's location",
   timeZoneEstimated: "estimated from the longitude, check it",
   timeZonesDiffer: (weatherFileZone: string, siteZone: string) => `The weather file's hours are in ${weatherFileZone}; the site's clock is ${siteZone}.`,
+  timeZoneFarFromLongitude: (siteZone: string) => `${siteZone} is far from this longitude; check the time zone.`,
+  locationPartlyTyped: "Type the latitude, longitude and time zone: all three are needed.",
   orDropFilesHere: "You can also drag files onto this box.",
   orDropWeatherFileHere: "You can also drag the .epw file onto this box.",
   replaceFile: "Replace",

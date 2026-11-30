@@ -32,14 +32,21 @@ interface HarnessProps {
   settings?: Record<string, unknown>;
   hasWeatherFile?: boolean;
   saved: Record<string, unknown>[];
+  /** The engine's messages of a refused save the form starts with (no field: a model validator's). */
+  refusedWith?: string[];
 }
 
 /** The Location group as the workspace draws it: the form's state follows the changes, as the saver's saves would. */
-function Harness({ site, settings = { mode: "time-based" }, hasWeatherFile = true, saved }: HarnessProps) {
-  const [form, dispatch] = useReducer(formReducer, undefined, () => initialFormState({
-    schema: SERVICE_SCHEMA, modes: serviceModes("time-based"), settings,
-    gridPlan: { resolution: 62, voxel_size: 1, total_voxels: 238328, extent: 62, budget_voxels: 500000000 },
-  }));
+function Harness({ site, settings = { mode: "time-based" }, hasWeatherFile = true, saved, refusedWith = [] }: HarnessProps) {
+  const [form, dispatch] = useReducer(formReducer, undefined, () => {
+    const opened = initialFormState({
+      schema: SERVICE_SCHEMA, modes: serviceModes("time-based"), settings,
+      gridPlan: { resolution: 62, voxel_size: 1, total_voxels: 238328, extent: 62, budget_voxels: 500000000 },
+    });
+    if (refusedWith.length === 0) return opened;
+    const fieldErrors = refusedWith.map((message) => ({ field: null, message: `Value error, ${message}` }));
+    return formReducer(opened, { type: "save_rejected", reply: { field_errors: fieldErrors, grid_plan: null } });
+  });
   const location = locationGroupOf({
     form, site, weatherPlace: "Thessaloniki, GRC", hasWeatherFile, weatherBox: <p>the weather box</p>, disabled: false,
     onChange: (values) => {
@@ -118,11 +125,80 @@ test("a longitude typed while the time zone is empty fills the time zone from it
   expect(container.textContent).not.toContain("estimated from the longitude");
 });
 
-test("a longitude typed over a time zone the user has set leaves the time zone alone", () => {
+test("a time zone the longitude suggests follows a longitude typed over it; a new longitude with the same estimate leaves it alone", () => {
   const saved: Record<string, unknown>[] = [];
   const container = render({ site: typedSite(), settings: { mode: "time-based", ...TYPED_ATHENS }, saved });
-  type(fieldInput(container, "longitude"), "30");
+  type(fieldInput(container, "longitude"), "30");          // still UTC+2
   expect(saved).toEqual([{ longitude: 30 }]);
+  type(fieldInput(container, "longitude"), "-105.18");      // across the world: UTC+2 said nothing the old longitude did not
+  expect(saved[1]).toEqual({ longitude: -105.18, time_zone: -7, time_zone_estimated: true });
+  expect(container.textContent).toContain("estimated from the longitude, check it");
+});
+
+test("a longitude typed over a time zone unlike the longitude's estimate leaves the time zone alone", () => {
+  // Madrid keeps UTC+1, while round(longitude / 15) gives 0 there: the user set it on purpose
+  const madrid = { latitude: 40.42, longitude: -3.7, time_zone: 1 };
+  const saved: Record<string, unknown>[] = [];
+  const site = typedSite({ location: { ...madrid, source: "typed", time_zone_estimated: false }, weatherTimeZone: 1 });
+  const container = render({ site, settings: { mode: "time-based", ...madrid }, saved });
+  type(fieldInput(container, "longitude"), "-3.6");
+  expect(saved).toEqual([{ longitude: -3.6 }]);
+});
+
+test("a time zone copied from the weather file by the switch follows a longitude typed after it", () => {
+  const golden = { latitude: 39.74, longitude: -105.18, time_zone: -7 };
+  const saved: Record<string, unknown>[] = [];
+  const site = fileSite({ location: { ...golden, source: "weather_file", time_zone_estimated: false }, weatherTimeZone: -7 });
+  const container = render({ site, saved });
+  click(switchOf(container));
+  expect(saved).toEqual([{ ...golden, time_zone_estimated: false }]);
+  expect(container.textContent).not.toContain("estimated from the longitude");          // the file's zone is not an estimate
+  type(fieldInput(container, "longitude"), "22.95");          // Thessaloniki: not UTC−7
+  expect(saved[1]).toEqual({ longitude: 22.95, time_zone: 2, time_zone_estimated: true });
+  expect(fieldInput(container, "time_zone").value).toBe("2");
+});
+
+test("a time zone more than 3 hours from the longitude's is warned about", () => {
+  const farZone = { ...TYPED_ATHENS, time_zone: -7 };
+  const site = typedSite({ location: { ...farZone, source: "typed", time_zone_estimated: false } });
+  const container = render({ site, settings: { mode: "time-based", ...farZone }, saved: [] });
+  expect(container.textContent).toContain("UTC−7 is far from this longitude; check the time zone.");
+});
+
+test("a time zone within 3 hours of the longitude's has no such warning, Spain's UTC+1 included", () => {
+  let container = render({ site: typedSite(), settings: { mode: "time-based", ...TYPED_ATHENS }, saved: [] });
+  expect(container.textContent).not.toContain("far from this longitude");
+  rendered?.unmount();
+  const madrid = { latitude: 40.42, longitude: -3.7, time_zone: 1 };
+  container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", ...madrid }, saved: [] });
+  expect(container.textContent).not.toContain("far from this longitude");
+});
+
+test("a location partly typed says once, in a muted note, that all three are needed", () => {
+  const container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", latitude: 40.52 }, saved: [] });
+  const notes = [...container.querySelectorAll(".setting-note")].filter((note) => note.textContent === "Type the latitude, longitude and time zone: all three are needed.");
+  expect(notes).toHaveLength(1);
+  expect(notes[0].closest("[data-setting]")!.getAttribute("data-setting")).toBe("time_zone");
+});
+
+test("the engine's refusal of a partly typed location draws no error under the three fields; other errors still show", () => {
+  const partly = "latitude, longitude and time_zone go together: give all three or none";
+  let container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", latitude: 40.52 }, saved: [], refusedWith: [partly] });
+  expect(container.querySelectorAll(".setting-error")).toHaveLength(0);
+  for (const name of LOCATION_SETTINGS) expect(fieldInput(container, name).getAttribute("aria-invalid")).not.toBe("true");
+  expect(container.textContent).toContain("Type the latitude, longitude and time zone: all three are needed.");
+  rendered?.unmount();
+  const quarterHours = "time_zone must be a whole number of quarter hours (0.25)";
+  container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", ...TYPED_ATHENS }, saved: [], refusedWith: [quarterHours] });
+  expect(container.querySelector('[data-setting="time_zone"] .setting-error')).not.toBeNull();
+});
+
+test("no location, or all three typed, has no such note", () => {
+  let container = render({ site: NO_SITE, hasWeatherFile: false, saved: [] });
+  expect(container.textContent).not.toContain("all three are needed");
+  rendered?.unmount();
+  container = render({ site: typedSite(), settings: { mode: "time-based", ...TYPED_ATHENS }, saved: [] });
+  expect(container.textContent).not.toContain("all three are needed");
 });
 
 test("the estimate the service stored is still marked when the project is opened", () => {

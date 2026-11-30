@@ -41,6 +41,11 @@ export interface SettingFieldExtras {
   onPasteText?: (text: string) => boolean;
   /** Lines under the field in the error style, for a setting that is accepted but may not be what was meant. */
   warnings?: string[];
+  /**
+   * A message of the last refused save that a note of the step says instead: the field then draws neither it nor the error outline
+   * (a partly typed location, said once under the Location fields). Any other message is drawn as usual.
+   */
+  errorSaidByNote?: string;
 }
 
 export interface SettingFieldProps {
@@ -203,7 +208,8 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
   const errorId = `${inputId}-error`;
   // A number refused in the field itself (out of range) is said under it, in place of the last save's message: it is newer.
   const [refusedInput, setRefusedInput] = useState<string | null>(null);
-  const error = refusedInput ?? fieldErrorOf(form, view);
+  const savedError = fieldErrorOf(form, view);
+  const error = refusedInput ?? (savedError === extras?.errorSaidByNote ? undefined : savedError);
   const control: ControlProps = { inputId, labelId, invalid: error !== undefined, describedBy: error === undefined ? undefined : errorId, disabled,
                                   onRefusedInput: setRefusedInput };
   const property = form.schemaProperties[view.name];

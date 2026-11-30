@@ -17,6 +17,15 @@ export function estimatedTimeZone(longitude: number): number {
   return hours === 0 ? 0 : hours;       // Math.round(-0.25) is -0
 }
 
+/** A time zone farther than this from the longitude's own (longitude / 15, hours) is warned about. */
+export const FAR_TIME_ZONE_HOURS = 3;
+
+/** Whether *timeZone* is more than FAR_TIME_ZONE_HOURS from the time the sun keeps at *longitude*: likely a mistake (a time zone
+ * left from another place, a sign dropped). Real time zones stray from it by up to about 3 hours (Spain by 1). */
+export function isTimeZoneFarFromLongitude(timeZone: number, longitude: number): boolean {
+  return Math.abs(timeZone - longitude / 15) > FAR_TIME_ZONE_HOURS;
+}
+
 // A decimal number with an optional sign, as a web map copies one.
 const DECIMAL = "[+-]?\\d+(?:\\.\\d+)?";
 const PAIR = new RegExp(`^(${DECIMAL})(?:\\s*,\\s*|\\s+)(${DECIMAL})$`);
