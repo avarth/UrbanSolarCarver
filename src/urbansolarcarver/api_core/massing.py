@@ -342,7 +342,7 @@ def _trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, dra
         uncapped_capacity = sum(float(bay_area[f.kept_bays].sum()) for f in uncapped())
         if uncapped_capacity > capacity + 1e-6:
             binding = "height_limit"
-    built =[f for f in floors if f.kept_bays.any()]
+    built = [f for f in floors if f.kept_bays.any()]
     reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
     development = {
         "plot_area": plot, "max_volume_footprint_m2": footprint_area,
