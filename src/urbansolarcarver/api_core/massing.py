@@ -521,11 +521,11 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
 
     def relabel_on(base):
         def relabel(kept_bays):
-            # Only a floor trimming changed has its narrow parts dropped again: the base floors keep their plates.
-            changed = [not np.array_equal(row, floor.kept_bays) for row, floor in zip(kept_bays, base)]
-            again = mg.with_kept_bays(base, kept_bays, cells_ij, bay, occ.shape[:2],
-                                      max(1, int(round(settings.min_plate_dimension / vs))), column_share, bay_columns)
-            return [new if moved else old for new, old, moved in zip(again, base, changed)]
+            # Only a floor trimming changed has its narrow parts dropped again: the base floors keep their plates. With
+            # supported stacking a module the narrow-part pass leaves on nothing is dropped as well (floor_plates.with_kept_bays).
+            return mg.with_kept_bays(base, kept_bays, cells_ij, bay, occ.shape[:2],
+                                     max(1, int(round(settings.min_plate_dimension / vs))), column_share, bay_columns,
+                                     stacking=settings.plate_stacking)
         return relabel
 
     def polygons_of(floor):

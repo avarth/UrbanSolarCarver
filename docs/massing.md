@@ -133,7 +133,8 @@ their drawn areas.
 4. **Floor area.** While the floor area exceeds the target, the top built module of the tallest stack is removed, ending at or
    under the target.
 5. Ties go by `keep_side`, then by bay order. Parts narrower than the module are dropped and the plates formed again, as for the
-   full fill.
+   full fill, floor by floor from the lowest; with `plate_stacking: supported` a module whose module below was dropped this way
+   is dropped as well, unless it stands on the ground.
 6. **Drawn floor area.** The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
    the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
    removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new

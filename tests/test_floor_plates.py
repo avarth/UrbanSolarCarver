@@ -991,6 +991,57 @@ def test_with_kept_bays_relabels_plates():
     assert out[0].kept_bays.tolist() == [True, False, True]
     assert out[0].plate.tolist() == [0, -1, 1]
 
+
+def _stepped_ground_fill():
+    """Four bays A B C D side by side, each 2 x 3 columns of 1 m, five floors of 3 m, modules of 3 m. The ground rises to 6 m
+    under C and D, and the maximum volume ends at 6 m over A. The full fill: A and B on floors 0 and 1 (4 m wide together),
+    B on every floor, C and D on floors 2 to 4, standing on the ground. Returns (floors, the grid arguments of with_kept_bays)."""
+    nx, ny, nz = 8, 3, 16
+    cells_ij = np.argwhere(np.ones((nx, ny), bool))
+    bay = cells_ij[:, 0] // 2
+    occ = np.zeros((nx, ny, nz), bool)
+    occ[0:2, :, :6] = True
+    occ[2:, :, :] = True
+    ground = np.zeros_like(occ)
+    ground[4:, :, :6] = True
+    levels = [(0.0, 3.0), (3.0, 6.0), (6.0, 9.0), (9.0, 12.0), (12.0, 15.0)]
+    floors = mg.build_floors(cells_ij, bay, occ, occ.copy(), 0.0, 1.0, levels, 0.0, "supported", 3.0, ground=ground)
+    grid = (cells_ij, bay, (nx, ny), 3, np.ones(len(bay)), mg.bay_column_counts(bay, 4))
+    return floors, grid
+
+
+def test_a_module_the_narrow_part_pass_leaves_on_nothing_is_dropped_with_supported_stacking():
+    """A coverage target removes stack A, the lowest. B alone on floors 0 and 1 is 2 m wide, narrower than the module, so the
+    narrow-part pass drops it; B on floor 2 then stands on nothing (C and D beside it make that part wide enough) and must go.
+    C and D stand on the ground and stay."""
+    floors, grid = _stepped_ground_fill()
+    full = np.array([f.kept_bays for f in floors])
+    assert full.astype(int).tolist() == [[1, 1, 0, 0], [1, 1, 0, 0], [0, 1, 1, 1], [0, 1, 1, 1], [0, 1, 1, 1]]
+    trimmed = mg.trim_bays(full, grid[-1], np.zeros(4), None, 18.0, "frontage")
+    assert not trimmed[:, 0].any() and trimmed[:, 1:].sum(axis=0).tolist() == [5, 3, 3]
+    out = mg.with_kept_bays(floors, trimmed, *grid, stacking="supported")
+    assert np.array([f.kept_bays for f in out]).astype(int).tolist() == [
+        [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]]
+    for lower, upper in zip(out, out[1:]):
+        assert not (upper.kept_bays & ~lower.kept_bays & ~upper.on_ground).any()
+    assert (out[2].plate[grid[1] == 1] == -1).all()
+    # Free stacking builds each floor on its own: B stays on floors 2 to 4.
+    free = mg.with_kept_bays(floors, trimmed, *grid, stacking="free")
+    assert [bool(f.kept_bays[1]) for f in free] == [False, False, True, True, True]
+
+
+def test_with_kept_bays_keeps_the_plates_of_a_floor_left_as_the_full_fill():
+    """Trimming that leaves a floor as it was does not drop its narrow parts again, and supported stacking takes nothing from
+    a floor whose bays all stand on a bay below or on the ground."""
+    floors, grid = _stepped_ground_fill()
+    full = np.array([f.kept_bays for f in floors])
+    trimmed = full.copy()
+    trimmed[4, 1:] = False                     # the top floor removed: floors 0 to 3 stay as they were
+    out = mg.with_kept_bays(floors, trimmed, *grid, stacking="supported")
+    assert all(new is old for new, old in zip(out[:4], floors[:4]))
+    assert not out[4].kept_bays.any()
+
+
 def test_trimming_reports_the_modules_it_removed_in_order():
     kept, order = mg.trim_with_order(_stacks([5, 5, 2, 1]), AREA, DEPTH, 1000.0, 300.0, "frontage")
     assert kept.sum() * 100.0 == 1000.0
