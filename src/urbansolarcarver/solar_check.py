@@ -197,6 +197,7 @@ def _patch_radiation(settings: CheckSettings) -> np.ndarray:
         settings.epw_path, hoys, device=torch.device("cpu"),
         balance_temperature=settings.balance_temperature, balance_offset=settings.balance_offset,
         north=settings.north_deg, include_harm=settings.include_harm, simulated_weights=simulated,
+        site=site_of(settings),
     )
     return weights.cpu().numpy().astype(np.float64)
 

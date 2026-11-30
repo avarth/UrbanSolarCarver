@@ -43,10 +43,12 @@ from typing import TYPE_CHECKING, Sequence
 import math
 from urbansolarcarver.session import session_cache
 from urbansolarcarver.run_context import report_issue
+from urbansolarcarver.site_location import ladybug_location
 from urbansolarcarver.weather_file import read_weather_file
 
 if TYPE_CHECKING:
     from ladybug.viewsphere import ViewSphere
+    from urbansolarcarver.site_location import SiteLocation
 
 # Ladybug objects are imported on first use, so importing this module does
 # not require Ladybug, and are then kept for reuse.
@@ -505,8 +507,15 @@ def compute_radiative_cooling_weights(
         return torch.full_like(raw, fill_value=1.0 / raw.numel())
     return (raw / total).to(torch.float32)
 
+def _wea_at(epw_path: str, site: "SiteLocation | None"):
+    """The weather file's hourly radiation as a Ladybug Wea, placed at *site*
+    when given, else at the file's own location."""
+    location = ladybug_location(site, epw_path) if site is not None else None
+    return read_weather_file(epw_path).solar_irradiance_wea(location)
+
+
 def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
-                              expected_patches: int) -> np.ndarray:
+                              expected_patches: int, site: "SiteLocation | None" = None) -> np.ndarray:
     """Cumulative Tregenza sky matrix with each hour's direct normal (DNI)
     and diffuse horizontal (DHI) irradiance scaled by ``hourly_weights``
     (length 8760, non-negative).
@@ -522,7 +531,7 @@ def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
     from ladybug.wea import Wea
 
     w = np.asarray(hourly_weights, dtype=np.float64)
-    wea = read_weather_file(epw_path).solar_irradiance_wea()
+    wea = _wea_at(epw_path, site)
     dni = wea.direct_normal_irradiance
     dhi = wea.diffuse_horizontal_irradiance
     dni.values = [float(v) * float(s) for v, s in zip(dni.values, w)]
@@ -543,7 +552,7 @@ def _period_mask(hoys_list) -> np.ndarray:
 
 
 def _simulated_patch_weights(epw_path: str, benefit, harm, hoys_list, lb_north: float, expected_patches: int,
-                             include_harm: bool) -> np.ndarray:
+                             include_harm: bool, site: "SiteLocation | None" = None) -> np.ndarray:
     """Benefit-mode patch weights [kWh/m²] of hourly simulated weights: the
     cumulative sky matrix with each hour of the period scaled by benefit[t];
     with ``include_harm`` minus the same with harm[t], clipped at 0.  Zeros
@@ -553,11 +562,12 @@ def _simulated_patch_weights(epw_path: str, benefit, harm, hoys_list, lb_north: 
     w_ben = np.asarray(benefit, dtype=np.float64) * period
     if not w_ben.any():
         return np.zeros(expected_patches)
-    weights = _scaled_cumulative_matrix(epw_path, w_ben, lb_north, expected_patches)
+    weights = _scaled_cumulative_matrix(epw_path, w_ben, lb_north, expected_patches, site)
     if include_harm:
         w_harm = np.asarray(harm, dtype=np.float64) * period
         if w_harm.any():
-            weights = np.clip(weights - _scaled_cumulative_matrix(epw_path, w_harm, lb_north, expected_patches), 0.0, None)
+            weights = np.clip(weights - _scaled_cumulative_matrix(epw_path, w_harm, lb_north, expected_patches, site),
+                              0.0, None)
     return weights
 
 
@@ -573,6 +583,7 @@ def compute_EPW_based_weights(
     north: float = 0.0,                                     # north direction (degrees CW from +Y, USC convention)
     include_harm: bool = False,                             # benefit only: subtract hot-hour radiation (clipped at 0)
     simulated_weights: "tuple | None" = None,               # benefit only: (benefit[8760], harm[8760]) hourly weights
+    site: "SiteLocation | None" = None,                     # irradiance, benefit: typed location of the sun and sky (default: the file's)
 ) -> torch.Tensor:
     """
     Return a vector of sky-patch weights (length P = 145) derived from
@@ -788,7 +799,7 @@ def compute_EPW_based_weights(
         # kWh/m² values it returns, so we do not multiply by Ωᵢ here
         # (unlike daylight mode, which builds weights from raw CIE
         # luminance and must apply solid angles explicitly).
-        wea = read_weather_file(epw_path).solar_irradiance_wea()
+        wea = _wea_at(epw_path, site)
         sky = SkyMatrix.from_components(
             wea.location,
             wea.direct_normal_irradiance,
@@ -822,7 +833,7 @@ def compute_EPW_based_weights(
                 )
                 return torch.zeros(P, device=device)
             weights_np = _simulated_patch_weights(epw_path, benefit_series, harm_series, hoys_list,
-                                                  lb_north, P, include_harm)
+                                                  lb_north, P, include_harm, site)
             if include_harm and not weights_np.any():
                 report_issue(
                     "zero_patch_weights",
@@ -862,7 +873,7 @@ def compute_EPW_based_weights(
             return torch.zeros(P, device=device)
 
         SkyMatrix = _load_sky_matrix()
-        wea = weather.solar_irradiance_wea()
+        wea = _wea_at(epw_path, site)
 
         def _cumulative_patch_matrix(sel_hoys):
             # Ladybug's SkyMatrix already includes solid angles in the

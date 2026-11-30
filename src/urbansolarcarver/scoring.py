@@ -31,7 +31,10 @@ import torch
 from .compute_device import resolve_compute_device
 from .session import session_cache
 from .sky_patches import compute_EPW_based_weights, compute_radiative_cooling_weights
-from typing import Sequence
+from typing import TYPE_CHECKING, Sequence
+
+if TYPE_CHECKING:
+    from .site_location import SiteLocation
 
 
 def _file_contents_digest(path) -> str:
@@ -71,6 +74,7 @@ def get_weights(
     min_sky_elevation_deg: float = 0.0,
     include_harm: bool = False,
     simulated_weights_path: str = None,
+    site: "SiteLocation | None" = None,
 ) -> torch.Tensor:
     """
     Return one weight per Tregenza sky patch for the given analysis mode.
@@ -120,6 +124,10 @@ def get_weights(
         benefit only: file of simulated hourly benefit/harm weights, read
         with :func:`read_simulated_weights`; each hour's irradiance is
         scaled by its weight instead of the 0/1 temperature filter.
+    site : SiteLocation, optional
+        irradiance and benefit: the typed location where the sun and sky are
+        computed, with the weather file's radiation; default the file's own
+        location.
 
     Returns
     -------
@@ -179,6 +187,7 @@ def get_weights(
             north=north_deg,
             include_harm=include_harm,
             simulated_weights=sim_weights,
+            site=site,
         )
 
     raise ValueError(f"get_weights: unsupported mode '{mode}'")

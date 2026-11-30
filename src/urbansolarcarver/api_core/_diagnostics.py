@@ -426,6 +426,7 @@ def _write_simulated_weights_comparison(summary: dict, folder: Path, settings: P
     import torch
     from ..sun import sample_period
     from ..scoring import get_weights
+    from ..site_location import site_of
     _, hours_of_year = sample_period(settings)
     simple = get_weights(
         "benefit", device=torch.device("cpu"),
@@ -434,6 +435,7 @@ def _write_simulated_weights_comparison(summary: dict, folder: Path, settings: P
         balance_offset=settings.balance_offset,
         north_deg=settings.north_deg,
         include_harm=settings.include_harm,
+        site=site_of(settings),
     ).cpu().numpy()
     comparison = save_sky_patch_comparison(
         simple, np.asarray(patch_weights, dtype=float), folder,

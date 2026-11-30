@@ -497,6 +497,7 @@ def sky_patch_ray_set(device, sample_points, sample_normals, settings: Preproces
         min_sky_elevation_deg=settings.min_sky_elevation_deg,
         include_harm=settings.include_harm,
         simulated_weights_path=settings.simulated_weights_path,
+        site=site_of(settings),
     )
     return SkyPatchRaySet(ray_origins, ray_directions, patch_ids, point_idx.to(torch.int32),
                           surface_normals, pw_t, patch_weights, sub_rays,
