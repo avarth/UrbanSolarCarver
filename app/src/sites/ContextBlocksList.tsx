@@ -87,6 +87,8 @@ function BlockRow({ block, disabledReason, hasTerrain, focusHeight, editing, onC
   const [height, setHeight] = useState(formattedNumber(block.height));
   const row = useRef<HTMLLIElement>(null);
   const heightField = useRef<HTMLInputElement>(null);
+  // The height Enter just stored: leaving the field right after must not store it a second time (a second undo step).
+  const committedByEnter = useRef<number | null>(null);
   useEffect(() => {
     if (focusHeight) heightField.current?.focus();
   }, [focusHeight]);
@@ -100,9 +102,11 @@ function BlockRow({ block, disabledReason, hasTerrain, focusHeight, editing, onC
     setRenaming(false);
     if (name !== "" && name !== block.name) void store({ ...block, name });
   };
-  const commitHeight = () => {
+  const commitHeight = (byEnter = false) => {
     const value = Number(height.replace(",", "."));
     if (!Number.isFinite(value) || value <= 0) return setHeight(formattedNumber(block.height));
+    if (!byEnter && value === committedByEnter.current) return;
+    committedByEnter.current = byEnter ? value : null;
     if (value !== block.height) void store({ ...block, height: value });
   };
   return (
@@ -119,8 +123,8 @@ function BlockRow({ block, disabledReason, hasTerrain, focusHeight, editing, onC
         ) : block.name}
       </span>
       <input ref={heightField} type="text" className="site-row-height" aria-label={messages.blockHeightLabel(block.name)} inputMode="decimal"
-             value={height} disabled={disabled} onChange={(event) => setHeight(event.target.value)} onBlur={commitHeight}
-             onKeyDown={(event) => { if (event.key === "Enter") commitHeight(); }} />
+             value={height} disabled={disabled} onChange={(event) => setHeight(event.target.value)} onBlur={() => commitHeight()}
+             onKeyDown={(event) => { if (event.key === "Enter") commitHeight(true); }} />
       <ActionMenu label={messages.blockActions(block.name)} symbol={<span aria-hidden="true">⋯</span>} onChoose={onChoose}
                   items={[
                     { key: "edit", label: messages.editBlock, disabledReason },

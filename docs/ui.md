@@ -185,7 +185,8 @@ highlighted, as an edited site's is. **Undo** under the rows takes back the last
 the Site step is open in Carve and nothing is drawn or edited, a click on a block in the view edits it, as a click on a site does;
 where the click lies inside both a site and a block, the smaller outline is edited, so a block on a large site can still be picked.
 Past five rows, the rows scroll inside the box, and a row that starts being edited scrolls into view. Blocks work whether the
-maximum volume comes from sites or from files, and without any context file.
+maximum volume comes from sites or from files, and without any context file. The closed Site step counts the blocks beside the context
+files ("1 site, 800 m2, 2 context files, 3 drawn blocks"). A height is stored once when Enter is pressed and the field is left right after.
 
 Blocks are kept in `project.json` (`context_blocks`) and joined into the context with the context files, which are never written:
 removing a file keeps the blocks, and the blocks alone make a context (`context_path`). A change of a block puts the criteria out of

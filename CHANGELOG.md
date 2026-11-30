@@ -9,6 +9,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Drawn context blocks**: the height field takes the focus only once, right after a block is drawn, not again when its name or
+  height is changed later. A height typed with Enter and left by clicking away is stored once, so one Undo takes it back. The
+  closed Site step counts the drawn blocks beside the context files. A joined context that cannot be replaced (another program
+  holds it) answers a sentence saying to close it and save again, instead of "Internal Server Error".
 - **Inspect, surfaces facing into the context**: the check now reads a context replaced in the project folder, not the
   previously joined one, and a GPU failure during it answers "try again" instead of a server error.
 - **Massing under a low height limit**: with FAR or coverage set and a height limit under the ground floor, the build

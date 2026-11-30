@@ -110,6 +110,37 @@ test("Draw in the Context box draws a block in a project whose maximum volume co
   expect(service.count("GET /context-blocks/mesh")).toBeGreaterThan(0);
 });
 
+test("after a block is drawn, changing its row does not send the focus back to its height field", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  await drawSquare(service);
+  expect(document.activeElement).toBe(heightOf(rows()[0]));
+  act(() => { heightOf(rows()[0]).blur(); });
+  await rename(rows()[0], "Tower");
+  expect(rows().map(nameOf)).toEqual(["Tower"]);
+  expect(document.activeElement).not.toBe(heightOf(rows()[0]));
+});
+
+test("a height stored by Enter is not stored again when the field is left right after: one save, one undo step", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.contextBlocks = [{ ...BLOCK, holes: [] }];
+  await openWorkspace(service, project(NOTHING_RUN));
+  const saved = service.savedContextBlocks.length;
+  const field = heightOf(rows()[0]);
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "18");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // Enter and the blur in one batch, before the row is drawn again for the stored block
+  act(() => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  await settle();
+  expect(service.savedContextBlocks.length).toBe(saved + 1);
+  expect(service.savedContextBlocks.at(-1)![0].height).toBe(18);
+});
+
 test("a block drawn before any maximum volume exists is saved and drawn", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, newProject());

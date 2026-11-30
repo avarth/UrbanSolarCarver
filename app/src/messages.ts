@@ -284,9 +284,10 @@ export const messages = {
     export: "Export",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
-  inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false) =>
+  inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
     `${volumeCount} ${volumeCount === 1 ? "volume" : "volumes"}` +
     (contextCount > 0 ? `, ${contextCount} ${contextCount === 1 ? "context file" : "context files"}` : "") +
+    (blockCount > 0 ? `, ${blockCount} ${blockCount === 1 ? "drawn block" : "drawn blocks"}` : "") +
     (hasTerrain ? ", terrain" : ""),
   maxVolumeMissing: "Maximum volume missing",
   // The project settings, in the Settings button's tooltip: "THESSALONIKI, GRC. North 10°, 0.5 m voxels"
@@ -317,9 +318,10 @@ export const messages = {
   needsSurroundingsOrTerrain: "Add context or terrain in Site to use this.",
   siteMissing: "Site missing",
   // A project that uses its sites: "2 sites, 3,450 m², terrain"
-  sitesInputsSummary: (siteCount: number, area: number, contextCount = 0, hasTerrain = false) =>
+  sitesInputsSummary: (siteCount: number, area: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
     `${siteCount} ${siteCount === 1 ? "site" : "sites"}, ${groupedDigits(Math.round(area))}\u00a0m²` +
     (contextCount > 0 ? `, ${contextCount} ${contextCount === 1 ? "context file" : "context files"}` : "") +
+    (blockCount > 0 ? `, ${blockCount} ${blockCount === 1 ? "drawn block" : "drawn blocks"}` : "") +
     (hasTerrain ? ", terrain" : ""),
   addSiteToRun: "Draw a site to run the analysis",
   // Criteria with one criterion: its mode and its carving, "Solar heating, 56 % kept"

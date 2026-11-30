@@ -138,6 +138,19 @@ def test_removing_the_last_block_without_files_removes_the_joined_context_and_th
     assert not (store.open("p") / "inputs" / "joined" / "context_blocks.ply").exists()
 
 
+def test_a_failed_replace_of_the_joined_context_answers_a_sentence_not_a_bare_error(tmp_path, monkeypatch):
+    store = empty_store(tmp_path)
+
+    def locked(*args):
+        raise PermissionError("context.ply is in use by another program")
+    monkeypatch.setattr(store, "_replace_joined_file", locked)
+    with pytest.raises(ProjectError) as failed:
+        save_context_blocks(store, "p", [block("Block 1", square(100, 100))])
+    message = str(failed.value)
+    assert failed.value.status_code == 500
+    assert "could not be saved" in message and "in use by another program" in message and "and save again" in message
+
+
 def test_a_refused_list_stores_nothing_and_names_every_problem(tmp_path):
     store = empty_store(tmp_path)
     with pytest.raises(ProjectError) as refused:
