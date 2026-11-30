@@ -6,6 +6,8 @@ from _epw import BUNDLED_EPW
 from local_web_test_support import create_project, upload
 from urbansolarcarver.local_web_service import sun_study
 from urbansolarcarver.local_web_service.project_names import ProjectError
+from urbansolarcarver.local_web_service.sun_study import SunSite
+from urbansolarcarver.site_location import SiteLocation
 
 
 def config(epw, north_deg=0.0, time_basis="standard"):
@@ -79,3 +81,16 @@ def test_the_routes_follow_the_uploaded_weather_file(client):
     assert chart["day"]["date"] == "02-01" and len(chart["key_days"]) == 3
     positions = client.get("/api/projects/p/sun-positions", params={"from": "12-21", "to": "12-21", "start": 480, "end": 960, "step": 60}).json()
     assert positions["days_sampled"] == 1 and [position["minute"] for position in positions["positions"]] == list(range(480, 961, 60))
+
+
+def test_the_sun_tool_works_from_a_typed_location_and_no_weather_file():
+    chart = sun_study.sun_chart(SunSite(None, 0.0, site=SiteLocation(40.6, 22.95, 2.0)), 12, 21)   # no ProjectError 404
+    assert chart.day.date == "12-21" and chart.day.runs
+
+
+def test_a_typed_location_sets_the_sun_in_place_of_the_weather_files(example_epw_path):
+    own = sun_study.sun_positions(config(example_epw_path), (6, 21), (6, 21), 720, 720, 15).positions[0]
+    same_place = SunSite(str(example_epw_path), 0.0, site=SiteLocation(39.74, -105.18, -7.0))
+    assert sun_study.sun_positions(same_place, (6, 21), (6, 21), 720, 720, 15).positions[0] == own
+    thessaloniki = SunSite(str(example_epw_path), 0.0, site=SiteLocation(40.6, 22.95, 2.0))
+    assert sun_study.sun_positions(thessaloniki, (6, 21), (6, 21), 720, 720, 15).positions[0].azimuth != own.azimuth

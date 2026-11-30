@@ -337,7 +337,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
                 settings=store.read_settings(name),
                 inputs={role: store.input_files(name, role) for role in (*MESH_ROLES, WEATHER_ROLE)},
                 joined_bounds=store.joined_bounds(name), weather_location=store.weather_location(name),
-                weather_latitude=store.weather_latitude(name),
+                weather_latitude=store.weather_latitude(name), **store.site_location_fields(name, project_json),
                 stage_status=status, grid_plan=store.stored_grid_plan(name),
                 carving_chain=project_json.carving_chain, criteria=project_json.criteria,
                 criterion_status=status.criteria, mode_to_choose=project_json.mode_to_choose,
@@ -358,8 +358,9 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     @router.get("/modes")
     def modes() -> list[ModeInfo]:
         return [ModeInfo(name=mode.name, description=mode.description, needs_epw=mode.needs_epw, needs_period=mode.needs_period,
-                         experimental=mode.experimental, score_kind=mode.score_kind, weight_unit=mode.weight_unit, score_unit=mode.score_unit,
-                         starting_values=dict(mode.starting_values)) for mode in MODES.values()]
+                         sun_position_only=mode.sun_position_only, experimental=mode.experimental, score_kind=mode.score_kind,
+                         weight_unit=mode.weight_unit, score_unit=mode.score_unit, starting_values=dict(mode.starting_values))
+                for mode in MODES.values()]
 
     @router.get("/projects-folder")
     def projects_folder() -> ProjectsFolderReply:
@@ -490,14 +491,15 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         return sun_path_for_config(store.load_project_config(name, criterion))
 
     def sun_site(name: str, time_basis: str) -> sun_study.SunSite:
-        """What Simulate's sun tool reads: the project's weather file and North (shared by the criteria; the first that is on)."""
+        """What Simulate's sun tool reads: the project's weather file, North (shared by the criteria; the first that is on) and the
+        site's location (typed, else the weather file's)."""
         store = folder_in_use.store
         active = active_criteria(store.criteria(name))
         weather = store.weather_file_path(name)
         north = store.load_project_config(name, active[0].id if active else None).north_deg
-        return sun_study.SunSite(str(weather) if weather is not None else None, north, time_basis)
+        return sun_study.SunSite(str(weather) if weather is not None else None, north, time_basis, store.site_location(name))
 
-    @router.get("/projects/{name}/sun-chart", responses={404: {"model": ErrorDetailReply, "description": sun_study.NO_WEATHER_FILE_MESSAGE},
+    @router.get("/projects/{name}/sun-chart", responses={404: {"model": ErrorDetailReply, "description": sun_study.NO_LOCATION_MESSAGE},
                                                          422: {"model": ErrorDetailReply, "description": "The date is not MM-DD."}})
     def sun_chart(name: str, date: str = Query("06-21", description="The day whose arc is drawn, MM-DD."),
                   time_basis: str = Query("standard", description=TIME_BASIS_QUERY_DESCRIPTION)) -> SunChart:
@@ -506,7 +508,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         day = sun_study.parse_date(date)
         return sun_study.sun_chart(sun_site(name, time_basis), *day)
 
-    @router.get("/projects/{name}/sun-positions", responses={404: {"model": ErrorDetailReply, "description": sun_study.NO_WEATHER_FILE_MESSAGE},
+    @router.get("/projects/{name}/sun-positions", responses={404: {"model": ErrorDetailReply, "description": sun_study.NO_LOCATION_MESSAGE},
                                                              422: {"model": ErrorDetailReply, "description": "A date or a time is out of range."}})
     def sun_positions(name: str, from_date: str = Query(alias="from", description="The first day, MM-DD."),
                       to_date: str = Query(alias="to", description="The last day, MM-DD (before the first: over the new year)."),
@@ -854,7 +856,8 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
                 state, reason = simulation.study_state(store, name, study)
                 studies.append(StudyWithState(entry=study, state=state, reason=reason,
                                               geometries=simulation.result_geometries(store, name, study.id)))
-            return StudiesReply(studies=studies, metrics=metric_infos(store.weather_file_path(name) is not None))
+            return StudiesReply(studies=studies, metrics=metric_infos(store.weather_file_path(name) is not None,
+                                                                      store.site_location(name) is not None))
 
     @router.post("/projects/{name}/studies", responses={**_STUDY_RESPONSES, 404: {"model": ErrorDetailReply, "description": "There is no such criterion."}})
     def add_study(name: str, request: AddStudyRequest) -> StudyEntry:

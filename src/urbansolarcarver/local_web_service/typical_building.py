@@ -570,10 +570,15 @@ def weights_key(values: dict, weather_path: Path | str | None, site: SiteLocatio
 
 
 def current_key(store, name: str, project_json: ProjectJson | None = None) -> str:
-    """The key of the project's building and weather file now; NO_BUILDING_KEY when the project has no building."""
+    """The key of the project's building, weather file and typed location now; NO_BUILDING_KEY when the project has no building.
+
+    Only a typed location is part of the key: with the weather file's own location the key is the one it was before locations
+    could be typed, so earlier weights stay current."""
     project_json = store.read_project_json(name) if project_json is None else project_json
     building = building_of(project_json)
-    return weights_key(building.values, store.weather_file_path(name)) if building is not None else NO_BUILDING_KEY
+    if building is None:
+        return NO_BUILDING_KEY
+    return weights_key(building.values, store.weather_file_path(name), store.typed_site_location(name))
 
 
 def weights_file(project_folder: Path) -> Path:
@@ -679,10 +684,11 @@ def calculation_progress(store, name: str) -> float | None:
         return _progress.get(folder)
 
 
-def calculate(store, name: str, values: dict | None = None, progress=None, site: SiteLocation | None = None) -> str:
+def calculate(store, name: str, values: dict | None = None, progress=None) -> str:
     """Calculate the weights of *values* (default: the stored building) with the project's weather file into WEIGHTS_PATH and record
     their key in project.json; the key. While it runs, calculation_progress gives the share done, which *progress*, when given, is
-    also called with (0 to 1, rising). *site*, when given, places the sun in place of the weather file's location.
+    also called with (0 to 1, rising). The project's typed location, when it has one, places the sun in place of the weather file's
+    location (the key says so: current_key).
 
     The generator writes into a new folder beside WEIGHTS_PATH, and the files replace the earlier ones together with the record of the
     key, under the project lock, so the file and its key always belong together. The lock is not held while the generator runs (about
@@ -698,6 +704,7 @@ def calculate(store, name: str, values: dict | None = None, progress=None, site:
     weather_path = store.weather_file_path(name)
     if weather_path is None:
         raise ProjectError(NO_WEATHER_FILE_MESSAGE, status_code=404)
+    site = store.typed_site_location(name)
     key = weights_key(values, weather_path, site)
     target = weights_file(store.open(name))
     target.parent.mkdir(parents=True, exist_ok=True)

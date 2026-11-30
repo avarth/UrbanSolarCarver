@@ -398,7 +398,7 @@ export class FakeService {
       const role = path.replace("/inputs/", "");
       const files = role === "weather" ? [{ name: "weather.epw", triangle_count: 0 }] : [{ name: "more.obj", triangle_count: 1 }];
       return json<InputFilesReply>({ role, files, joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: this.uploadedWeather.location,
-                    weather_latitude: this.uploadedWeather.latitude });
+                    weather_latitude: this.uploadedWeather.latitude, site_location: null, weather_distance_km: null, weather_time_zone: null });
     }
     if (path.startsWith("/cold-period")) return json<ColdPeriodReply>(this.coldPeriodReply);
     if (method === "GET" && path === "/inspect") {
@@ -524,7 +524,8 @@ export class FakeService {
 
   private testSurfacesReply(): Response {
     return json<InputFilesReply>({ role: "test_surfaces", files: this.storedSetsWithUsers(), joined_bounds: [[0, 0, 0], [1, 1, 0]],
-                                   weather_location: this.uploadedWeather.location, weather_latitude: this.uploadedWeather.latitude });
+                                   weather_location: this.uploadedWeather.location, weather_latitude: this.uploadedWeather.latitude,
+                                   site_location: null, weather_distance_km: null, weather_time_zone: null });
   }
 
   count(request: string): number {
@@ -568,6 +569,7 @@ export function project(stages: Record<PipelineStage, StageState>, settings: Rec
     inputs: { max_volume: [{ name: "volume.obj", triangle_count: 1 }], test_surfaces: [{ name: "surfaces.obj", triangle_count: 1, used_by: ["time-based"] }],
               weather: [{ name: "weather.epw", triangle_count: 0 }] },
     joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: "Golden, CO, USA", weather_latitude: 39.74, stage_status: { stages }, grid_plan: null,
+    site_location: null, weather_distance_km: null, weather_time_zone: null,
     criteria: [criterionEntry(criterionSettings)], criterion_status: { 1: stages }, mode_to_choose: false, carving_updates_itself: true,
     inspect_prompt_answered: true,   // the prompt after the first test surface file: ProjectWorkspace.inspect_prompt.test.tsx
   };

@@ -28,7 +28,7 @@ from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
 from . import stored_files, test_surfaces, typical_building, view_features
 from .api_models import ProjectJson, StageRecord, StageState, StageStatusReply
-from .criteria import active_criteria, criterion_run_folder, reads_weather_file, uses_typical_building
+from .criteria import active_criteria, criterion_run_folder, names_weather_file, uses_typical_building
 from .projects import INPUTS_FOLDER, JOINED_FOLDER, REQUIRED_MESH_ROLES, RUN_FOLDER, WEATHER_FILE_NAME, WEATHER_ROLE, ProjectStore
 from .score_points import resolve_stored_path
 
@@ -436,8 +436,9 @@ def _record(store: ProjectStore, name: str, settings: RunSettings, run_ids: dict
 def missing_inputs(store: ProjectStore, name: str) -> list[str]:
     """What a run of the project still lacks: the required meshes without a joined file (the role), a criterion that is on and
     protects nothing ("test_surfaces:<id>"), "criteria" when no criterion is on, the weather file when the mode of a criterion
-    that is on reads one, and the typical building (typical_building.MISSING_ROLE) when an energy-weighted criterion is on and the
-    project has none. Context and terrain are optional; a bypassed criterion needs nothing."""
+    that is on reads one (not Sun hours with a typed location: criteria.names_weather_file), and the typical building
+    (typical_building.MISSING_ROLE) when an energy-weighted criterion is on and the project has none. Context and terrain are
+    optional; a bypassed criterion needs nothing."""
     project_folder = store.open(name)
     absent = [role for role in REQUIRED_MESH_ROLES if not (project_folder / JOINED_FOLDER / f"{role}.ply").is_file()]
     active = active_criteria(store.criteria(name))
@@ -445,9 +446,10 @@ def missing_inputs(store: ProjectStore, name: str) -> list[str]:
         absent.append("criteria")
     absent += [f"{test_surfaces.ROLE}:{criterion.id}" for criterion in active
                if not criterion.test_surface_files or not test_surfaces.joined_path(project_folder, criterion.id).is_file()]
-    if (any(reads_weather_file(criterion.settings.get("mode")) for criterion in active)
-            and not (project_folder / INPUTS_FOLDER / WEATHER_FILE_NAME).is_file()):
-        absent.append(WEATHER_ROLE)
+    if not (project_folder / INPUTS_FOLDER / WEATHER_FILE_NAME).is_file():
+        location_typed = store.typed_site_location(name) is not None
+        if any(names_weather_file(criterion.settings.get("mode"), location_typed) for criterion in active):
+            absent.append(WEATHER_ROLE)
     if (any(uses_typical_building(criterion) for criterion in active)
             and typical_building.building_of(store.read_project_json(name)) is None):
         absent.append(typical_building.MISSING_ROLE)

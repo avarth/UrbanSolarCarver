@@ -1,8 +1,8 @@
-"""Simulate's sun tool: the sun path of the year and of a chosen day, and the sun at chosen times, for the project's weather file.
+"""Simulate's sun tool: the sun path of the year and of a chosen day, and the sun at chosen times, at the project's site.
 
-The sun is computed as the engine computes it (sun.get_sun_vectors: Ladybug's sunpath at the weather file's location, the project's
-North), from clock times in the time basis asked for: the weather file's local standard time, daylight saving time (an hour ahead
-on every date, as the engine reads it) or true solar time. The vectors point from the model toward the sun, in model coordinates.
+The sun is computed as the engine computes it (sun.get_sun_vectors: Ladybug's sunpath at the site's location, typed or the weather
+file's, and the project's North), from clock times in the time basis asked for: the site's local standard time, daylight saving time
+(an hour ahead on every date, as the engine reads it) or true solar time. The vectors point from the model toward the sun, in model coordinates.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 from typing import NamedTuple, Optional
 
+from ..site_location import SiteLocation, ladybug_location
 from .api_models import SunChart, SunChartDay, SunHourLine, SunPosition, SunPositions
 from .project_names import ProjectError
 
@@ -23,15 +24,16 @@ HOUR_LINE_STEP_DAYS = 7
 MAX_POSITIONS = 240
 DAYS_OF_MONTH = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 MINUTES_PER_DAY = 24 * 60
-NO_WEATHER_FILE_MESSAGE = "The project has no weather file: add one in Design (Inputs) to see the sun."
+NO_LOCATION_MESSAGE = "The project has no location: set it in Settings or add a weather file to see the sun."
 
 
 class SunSite(NamedTuple):
-    """Where and how the sun is computed: the project's weather file (None without one), its North (north_deg), and the clock the
-    times are read in (sun.TIME_BASES)."""
+    """Where and how the sun is computed: the project's weather file (None without one), its North (north_deg), the clock the
+    times are read in (sun.TIME_BASES), and the site's location (None: the weather file's)."""
     epw_path: Optional[str]
     north_deg: float
     time_basis: str = "standard"
+    site: Optional[SiteLocation] = None
 
 
 def days_of_year() -> list[tuple[int, int]]:
@@ -52,14 +54,15 @@ def parse_date(text: str) -> tuple[int, int]:
 
 
 def _sunpath(site: SunSite):
-    """Ladybug's sunpath at the weather file's location with the project's North; ProjectError 404 without a weather file."""
+    """Ladybug's sunpath at the site's location (site.site, else the weather file's) with the project's North; ProjectError 404
+    without either."""
     from ..sun import TIME_BASES, _initialize_sunpath
     if site.time_basis not in TIME_BASES:
         raise ProjectError(f"The time basis must be one of {', '.join(TIME_BASES)}.", status_code=422)
-    if site.epw_path is None or not Path(site.epw_path).is_file():
-        raise ProjectError(NO_WEATHER_FILE_MESSAGE, status_code=404)
-    from ..weather_file import read_weather_file
-    location = read_weather_file(site.epw_path).location
+    has_weather_file = site.epw_path is not None and Path(site.epw_path).is_file()
+    if site.site is None and not has_weather_file:
+        raise ProjectError(NO_LOCATION_MESSAGE, status_code=404)
+    location = ladybug_location(site.site, site.epw_path if has_weather_file else None)
     return _initialize_sunpath(location.latitude, location.longitude, location.time_zone, north_angle=-float(site.north_deg))
 
 

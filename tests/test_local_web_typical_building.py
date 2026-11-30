@@ -714,3 +714,16 @@ def test_the_key_changes_with_the_site():
     assert key != typical_building.weights_key(DEFAULT, BUNDLED_EPW)
     assert key == typical_building.weights_key(DEFAULT, BUNDLED_EPW, SiteLocation(40.6, 22.95, 2.0))
     assert key != typical_building.weights_key(DEFAULT, BUNDLED_EPW, SiteLocation(40.6, 22.95, 3.0))
+
+
+
+def test_a_typed_location_places_the_sun_of_the_calculation_and_dates_the_weights(tmp_path, fake_generator):
+    from urbansolarcarver.site_location import SiteLocation
+    store, name = with_building(*benefit_project(tmp_path))
+    typical_building.calculate(store, name)
+    assert typical_building.reply(store, name).state == "current"
+    store.write_shared_settings(name, {"latitude": 40.6, "longitude": 22.95, "time_zone": 2.0})
+    assert typical_building.reply(store, name).state == "out_of_date"
+    typical_building.calculate(store, name)
+    assert fake_generator.sites == [None, SiteLocation(40.6, 22.95, 2.0)]
+    assert typical_building.reply(store, name).state == "current"

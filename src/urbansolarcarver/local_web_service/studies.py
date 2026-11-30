@@ -95,10 +95,12 @@ def default_study_settings(metric: str) -> dict:
     return settings
 
 
-def metric_infos(has_weather_file: bool) -> list[MetricInfo]:
-    """Every metric with whether its inputs exist and the settings a new study of it starts with."""
-    return [MetricInfo(name=spec.name, label=spec.label, unit=spec.unit, needs_epw=spec.needs_epw,
-                       available=has_weather_file or not spec.needs_epw, default_settings=default_study_settings(spec.name))
+def metric_infos(has_weather_file: bool, has_site_location: bool) -> list[MetricInfo]:
+    """Every metric with whether its inputs exist and the settings a new study of it starts with. A metric that needs the weather file
+    is available with one, or, when it reads only the sun positions from it, with the site's location (typed or the file's)."""
+    return [MetricInfo(name=spec.name, label=spec.label, unit=spec.unit, needs_epw=spec.needs_epw, sun_position_only=spec.sun_position_only,
+                       available=not spec.needs_epw or has_weather_file or (spec.sun_position_only and has_site_location),
+                       default_settings=default_study_settings(spec.name))
             for spec in CHECK_METRICS.values()]
 
 
