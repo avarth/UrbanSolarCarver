@@ -1075,6 +1075,26 @@ test("choosing a rule saves exactly its settings, starting at the setting's defa
   expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null, carve_fraction: null });
 });
 
+test("a view rule chosen again starts where the user left it, per criterion: Share and back to Whole view keeps the height", () => {
+  const onChange = vi.fn();
+  const props = (settings: Record<string, unknown>, criterionId = "a") => viewCarvingProps(settings, { autoUpdate: false, onChange, criterionId });
+  rendered = renderForTest(<CarvingStep {...props({ view_from_height_m: 8 })} />);
+  click(ruleChoices(rendered.container)[1]);
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.75, view_from_height_m: null, carve_fraction: null });
+  // The form as that choice left it, with the share then moved to 60 %: back to Whole view starts at 8 m, not 0.
+  rendered.rerender(<CarvingStep {...props({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null })} />);
+  click(ruleChoices(rendered.container)[0]);
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null, carve_fraction: null });
+  // And Share again starts at 60 %, not the default 75 %.
+  rendered.rerender(<CarvingStep {...props({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null })} />);
+  click(ruleChoices(rendered.container)[1]);
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null, carve_fraction: null });
+  // Another criterion does not take this one's height: it starts at the default.
+  rendered.rerender(<CarvingStep {...props({ threshold: { method: "view_kept" }, view_kept: 0.5 }, "b")} />);
+  click(ruleChoices(rendered.container)[0]);
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 0, view_kept: null, carve_fraction: null });
+});
+
 test("a view criterion whose config names another rule shows neither rule chosen and says it can be replaced", () => {
   const line = "This criterion uses a rule set in its config file. Choose a rule here to replace it.";
   for (const settings of [{ threshold: { method: "carve_fraction" } }, { threshold: { method: "headtail" } }, { threshold: { method: "cutoff", value: 1.5 } }]) {

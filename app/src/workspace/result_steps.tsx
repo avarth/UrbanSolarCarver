@@ -440,7 +440,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                    onChange={changeSettings}
                    onThresholdCommit={submitThreshold}
                    onCarvingSettingCommit={() => { if (thresholdView !== null) submitThreshold({}); }}
-                   showsDisabledReason={false} onHeldHeightChange={setHeldCountedFromHeight} />
+                   showsDisabledReason={false} onHeldHeightChange={setHeldCountedFromHeight} criterionId={context.criterionId} />
     </>
   );
   // Criteria's pinned bar: the run the project needs and the build, with the progress and outcome of Run analysis and of a carving

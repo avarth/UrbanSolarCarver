@@ -119,7 +119,8 @@ score_smoothing: null
 # Unset = mode default (view_from_height for the view mode, carve_fraction for the other weighted modes, 0 for count modes).
 threshold: 'carve_fraction'
 carve_fraction: 0.7
-view_kept: 0.75                # view mode: share of the view an empty site leaves to keep (above 0, at most 1)
+# view_kept: 0.75              # view mode: share of the view an empty site leaves to keep (above 0, at most 1);
+#                               # left unset here, as a mode that thresholds otherwise warns that it is unused
 view_from_height_m: 0.0        # view mode: height (m above the lowest test point) from which every view is kept (>= 0)
 
 # Benefit mode settings (used when mode: benefit)

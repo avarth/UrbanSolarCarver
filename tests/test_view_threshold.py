@@ -487,11 +487,14 @@ def test_the_share_rule_traces_twice(monkeypatch, thresholding_summary):
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:The view asked for is already kept")
-def test_a_share_already_kept_carves_nothing(thresholding_summary):
+def test_a_share_already_kept_carves_nothing(monkeypatch, thresholding_summary):
     start = thresholding_summary(threshold={"method": "view_kept", "value": 0.5})["view"]["view_kept_start"]
+    curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_by_cell")
     summary = thresholding_summary(threshold={"method": "view_kept", "value": start / 2})
     assert summary["mask"].sum() == summary["voxels_occupied"] and "nothing_carved" in summary["issues"]
     assert summary["view"]["view_kept"] == summary["view"]["view_kept_start"]
+    # The curve once; the final mask, the whole occupied volume, once more only for the open weight of each view cell.
+    assert (len(curves), len(measures)) == (1, 1)
 
 
 @pytest.mark.slow
