@@ -8,7 +8,8 @@ import { messages } from "../messages";
 import { shownValue, type FormState } from "./form_state";
 import { WarningIcon, type SettingFieldExtras } from "./SettingField";
 import {
-  estimatedTimeZone, isFarWeatherFile, isTimeZoneFarFromLongitude, LOCATION_SETTINGS, parsedLatitudeLongitude, utcOffsetText, weatherFileLine,
+  estimatedTimeZone, isFarWeatherFile, isTimeZoneFarFromLongitude, LOCATION_SETTINGS, parsedLatitudeLongitude, timeZoneInQuarterHours, utcOffsetText,
+  weatherFileLine,
 } from "./site_location";
 
 /** What the service says about the site (the project and input-files replies), as the page last heard it. */
@@ -110,9 +111,11 @@ export function locationGroupOf({ form, site, weatherPlace, hasWeatherFile, weat
   }
 
   const switchOn = () => onChange({ latitude: null, longitude: null, time_zone: null, time_zone_estimated: false });
+  // The file's values become the typed location; its time zone in quarter hours, which a typed one must be.
   const switchOff = () => {
     if (fileLocation !== null) {
-      onChange({ latitude: fileLocation.latitude, longitude: fileLocation.longitude, time_zone: fileLocation.time_zone, time_zone_estimated: false });
+      onChange({ latitude: fileLocation.latitude, longitude: fileLocation.longitude, time_zone: timeZoneInQuarterHours(fileLocation.time_zone),
+                 time_zone_estimated: false });
     }
   };
   const lead = (

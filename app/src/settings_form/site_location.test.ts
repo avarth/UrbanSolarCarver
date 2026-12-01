@@ -1,10 +1,20 @@
 import { expect, test } from "vitest";
-import { estimatedTimeZone, isFarWeatherFile, parsedLatitudeLongitude, utcOffsetText, weatherFileLine } from "./site_location";
+import {
+  estimatedTimeZone, isFarWeatherFile, isTimeZoneFarFromLongitude, parsedLatitudeLongitude, utcOffsetText, weatherFileLine,
+} from "./site_location";
 
 test("the time zone is estimated from the longitude", () => {
   expect(estimatedTimeZone(22.95)).toBe(2);
   expect(estimatedTimeZone(-3.7)).toBe(0);
   expect(estimatedTimeZone(-105.18)).toBe(-7);
+});
+
+test("a time zone far from the longitude's is told apart from one across the date line", () => {
+  expect(isTimeZoneFarFromLongitude(2, -105)).toBe(true);
+  expect(isTimeZoneFarFromLongitude(2, 22.95)).toBe(false);       // Thessaloniki
+  // West of the date line by the longitude, east of it by the clock: a day apart, not 24 hours wrong
+  expect(isTimeZoneFarFromLongitude(13, -172)).toBe(false);       // Samoa
+  expect(isTimeZoneFarFromLongitude(14, -157)).toBe(false);       // Kiritimati
 });
 
 test("a pasted pair of decimal numbers fills both fields", () => {

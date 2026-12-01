@@ -17,13 +17,24 @@ export function estimatedTimeZone(longitude: number): number {
   return hours === 0 ? 0 : hours;       // Math.round(-0.25) is -0
 }
 
+/** *timeZone* to the nearest quarter hour, as the engine takes a typed one and the service keeps a removed weather file's
+ * (a LOCATION line with 5.8 gives 5.75, which moves the sun by at most about 7 minutes). */
+export function timeZoneInQuarterHours(timeZone: number): number {
+  return Math.round(timeZone * 4) / 4;
+}
+
 /** A time zone farther than this from the longitude's own (longitude / 15, hours) is warned about. */
 export const FAR_TIME_ZONE_HOURS = 3;
 
 /** Whether *timeZone* is more than FAR_TIME_ZONE_HOURS from the time the sun keeps at *longitude*: likely a mistake (a time zone
- * left from another place, a sign dropped). Real time zones stray from it by up to about 3 hours (Spain by 1). */
+ * left from another place, a sign dropped). Real time zones stray from it by up to about 3 hours (Spain by 1).
+ *
+ * The difference is taken to the nearest whole day: a clock across the date line from its longitude is a day ahead, not 24 hours
+ * off (Samoa keeps UTC+13 at longitude -172, where the sun keeps about UTC−11.5). */
 export function isTimeZoneFarFromLongitude(timeZone: number, longitude: number): boolean {
-  return Math.abs(timeZone - longitude / 15) > FAR_TIME_ZONE_HOURS;
+  const difference = timeZone - longitude / 15;
+  const differenceWithinADay = difference - 24 * Math.round(difference / 24);
+  return Math.abs(differenceWithinADay) > FAR_TIME_ZONE_HOURS;
 }
 
 // A decimal number with an optional sign, as a web map copies one.

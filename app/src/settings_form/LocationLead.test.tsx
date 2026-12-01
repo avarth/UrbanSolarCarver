@@ -98,6 +98,15 @@ test("switching off saves the file's three values and frees the fields", () => {
   for (const name of LOCATION_SETTINGS) expect(fieldInput(container, name).disabled).toBe(false);
 });
 
+test("switching off rounds the weather file's time zone to the nearest quarter hour, as the engine takes a typed one", () => {
+  const somewhere = { latitude: 28.6, longitude: 77.2, time_zone: 5.8 };
+  const saved: Record<string, unknown>[] = [];
+  const site = fileSite({ location: { ...somewhere, source: "weather_file", time_zone_estimated: false }, weatherTimeZone: 5.8 });
+  const container = render({ site, saved });
+  click(switchOf(container));
+  expect(saved).toEqual([{ ...somewhere, time_zone: 5.75, time_zone_estimated: false }]);
+});
+
 test("switching on saves the three as null", () => {
   const saved: Record<string, unknown>[] = [];
   const container = render({ site: typedSite(), settings: { mode: "time-based", ...TYPED_ATHENS }, saved });
