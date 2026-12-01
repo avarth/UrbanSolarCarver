@@ -1416,8 +1416,8 @@
 
         <p>Sun direction vectors for UrbanSolarCarver.</p>
 <p><code>get_sun_vectors(epw_file, date_list, min_altitude, device, north_deg,
-time_basis)</code> reads the site location from an EnergyPlus weather (EPW)
-file, computes the sun position for each Ladybug <code>DateTime</code> (local
+time_basis, site)</code> takes the site location from a typed <code>SiteLocation</code>
+or, with none, from an EnergyPlus weather (EPW) file, computes the sun position for each Ladybug <code>DateTime</code> (local
 standard time; daylight saving time, one hour ahead, with
 <code>time_basis="daylight_saving"</code>; or true solar time with
 <code>time_basis="solar"</code>) with a Ladybug <code>Sunpath</code>,
@@ -1454,7 +1454,7 @@ into the Ladybug <code>DateTime</code> list the sun positions are computed for.<
 
 
 <h3 id="urbansolarcarver.sun.get_sun_vectors" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">get_sun_vectors</span><span class="p">(</span><span class="n">epw_file</span><span class="p">,</span> <span class="n">date_list</span><span class="p">,</span> <span class="n">min_altitude</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s1">'cpu'</span><span class="p">),</span> <span class="n">north_deg</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">time_basis</span><span class="o">=</span><span class="s1">'standard'</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">get_sun_vectors</span><span class="p">(</span><span class="n">epw_file</span><span class="p">,</span> <span class="n">date_list</span><span class="p">,</span> <span class="n">min_altitude</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s1">'cpu'</span><span class="p">),</span> <span class="n">north_deg</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">time_basis</span><span class="o">=</span><span class="s1">'standard'</span><span class="p">,</span> <span class="n">site</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.sun.get_sun_vectors" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -1464,8 +1464,10 @@ into the Ladybug <code>DateTime</code> list the sun positions are computed for.<
         <p>Unit vectors toward the sun at the given times, for times when the sun
 is above <code>min_altitude</code>.</p>
 <p>Args:
-  epw_file    : Path to the EPW weather file; only its location
-                (latitude, longitude, time zone) is used.
+  epw_file    : Path to the EPW weather file, or None with a <em>site</em>.
+                Only a location (latitude, longitude, time zone) is
+                taken from it, and the location is <em>site</em>'s when
+                given, else the weather file's.
   date_list   : Iterable of Ladybug DateTime objects, in the clock
                 <code>time_basis</code> names.
   min_altitude: Sun altitude in degrees; times with the sun at or
@@ -1478,13 +1480,15 @@ is above <code>min_altitude</code>.</p>
                 time. "daylight_saving": they are daylight saving time,
                 standard time plus one hour, on every date. "solar":
                 they are true solar time, in which the sun crosses the
-                meridian at 12:00.</p>
+                meridian at 12:00.
+  site        : A typed location that replaces the weather file's.</p>
 <p>Returns:
   A float32 torch.Tensor of shape (N, 3), N &lt;= len(date_list), one
   unit vector per kept time pointing from the model toward the sun.
   Empty (0, 3) with a UserWarning if no time is kept.</p>
 <p>Raises:
-  ValueError: If date_list is not iterable, is empty or holds
+  ValueError: If there is neither a site nor a weather file, or
+    date_list is not iterable, is empty or holds
     non-DateTime items, min_altitude is not a finite number, or
     time_basis is not one of <code>TIME_BASES</code>.
   FileNotFoundError, IOError: If the EPW file is missing or unreadable.

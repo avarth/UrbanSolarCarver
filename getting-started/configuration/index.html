@@ -1734,7 +1734,12 @@
 <tr>
 <td><code>epw_path</code></td>
 <td><code>time-based</code>, <code>irradiance</code>, <code>benefit</code></td>
-<td>Path to EPW weather file</td>
+<td>Path to EPW weather file (<code>time-based</code> can do without it when the location is given)</td>
+</tr>
+<tr>
+<td><code>latitude</code>, <code>longitude</code>, <code>time_zone</code></td>
+<td><code>time-based</code>, <code>irradiance</code>, <code>benefit</code></td>
+<td>The site's location, all three or none (default none: the weather file's location). See <a href="../../modes/#the-sites-location-latitude-longitude-time_zone">the site's location</a></td>
 </tr>
 <tr>
 <td><code>start_month</code> .. <code>end_hour</code></td>

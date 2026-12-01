@@ -2077,8 +2077,9 @@ memory costs hundreds of MB at typical ray counts.</p>
 
         <p>The rays of time-based carving: from each sample point toward the sun
 at each of <em>datetimes</em> that it faces, on <em>device</em>.</p>
-<p>Uses <code>epw_path</code>, <code>min_altitude</code>, <code>north_deg</code> and <code>time_basis</code>
-of <em>settings</em>.  Returns None when no sun position is above
+<p>Uses <code>epw_path</code>, <code>min_altitude</code>, <code>north_deg</code>, <code>time_basis</code> and
+the typed location (<code>latitude</code>, <code>longitude</code>, <code>time_zone</code>) of
+<em>settings</em>.  Returns None when no sun position is above
 <code>min_altitude</code>.</p>
 
 

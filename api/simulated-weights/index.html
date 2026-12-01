@@ -2190,7 +2190,7 @@ silently, larger ones with a warning (as in :func:<code>attribute_solar_gains</c
 
 
 <h3 id="urbansolarcarver.simulated_weights.transmitted_solar_from_epw" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">transmitted_solar_from_epw</span><span class="p">(</span><span class="n">epw_path</span><span class="p">,</span> <span class="n">windows</span><span class="p">,</span> <span class="n">hourly_factors</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">transmitted_solar_from_epw</span><span class="p">(</span><span class="n">epw_path</span><span class="p">,</span> <span class="n">windows</span><span class="p">,</span> <span class="n">hourly_factors</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">site</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.simulated_weights.transmitted_solar_from_epw" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2210,6 +2210,7 @@ windows (:func:<code>_plane_irradiance</code>); it is multiplied by area and
 g_value.</p>
 <p><code>hourly_factors</code>: optional per-window hourly transmission multipliers
 (one (8760,) array per window, e.g. shading coefficients); default 1.</p>
+<p><code>site</code>: the location that places the sun; default the weather file's own.</p>
 <p>Returns an (8760,) array of the summed gain over all windows [W].</p>
 
 
@@ -2221,7 +2222,7 @@ g_value.</p>
 
 
 <h3 id="urbansolarcarver.simulated_weights.sun_up_hours" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">sun_up_hours</span><span class="p">(</span><span class="n">epw_path</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">sun_up_hours</span><span class="p">(</span><span class="n">epw_path</span><span class="p">,</span> <span class="n">site</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.simulated_weights.sun_up_hours" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2229,7 +2230,7 @@ g_value.</p>
     <div class="doc doc-contents ">
 
         <p>(8760,) array of 0 and 1: 1 for the hours with the sun above the
-horizon at the weather file's site.</p>
+horizon at <em>site</em>, default the weather file's own.</p>
 <p>The sun is placed as :func:<code>transmitted_solar_from_epw</code> places it: by a
 Ladybug Sunpath at the middle of each hour (the Wea's datetimes).</p>
 
@@ -2358,7 +2359,7 @@ refused.  A conditioned zone takes none, so any key given is refused.  <code>usc
 
 
 <h3 id="urbansolarcarver.simulated_weights.generate_simulated_weights" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">generate_simulated_weights</span><span class="p">(</span><span class="n">epw_path</span><span class="p">,</span> <span class="n">archetype</span><span class="p">,</span> <span class="n">out_path</span><span class="p">,</span> <span class="n">internal_gains_w_m2</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">progress</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">generate_simulated_weights</span><span class="p">(</span><span class="n">epw_path</span><span class="p">,</span> <span class="n">archetype</span><span class="p">,</span> <span class="n">out_path</span><span class="p">,</span> <span class="n">internal_gains_w_m2</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">progress</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">site</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.simulated_weights.generate_simulated_weights" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2392,7 +2393,9 @@ They may come from the <code>internal_gains_w_m2</code> /
 :func:<code>attribute_solar_gains</code>.  <code>progress</code>, when given, is called
 with the share of the calculation done (0 to 1, rising, by the
 measured time of each step), about 20 times, and with 1 once
-the artifact is written.  Writes the JSON artifact to
+the artifact is written.  <code>site</code>, when given, is the location that
+places the sun (the weather file's own otherwise); the weather is the
+file's either way.  Writes the JSON artifact to
 <code>out_path</code> and, if matplotlib is installed, a heatmap PNG of the
 series next to it with the same name; returns the artifact
 path.  The artifact's meta also holds the zone's annual heating and

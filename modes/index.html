@@ -616,6 +616,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-sites-location-latitude-longitude-time_zone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The site's location (latitude, longitude, time_zone)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sky-patches-and-rays-per-patch-rays_per_patch" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1502,6 +1513,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-sites-location-latitude-longitude-time_zone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The site's location (latitude, longitude, time_zone)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sky-patches-and-rays-per-patch-rays_per_patch" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1720,8 +1742,8 @@
 <tr>
 <td><code>time-based</code></td>
 <td>Violation count</td>
-<td>Sun vectors from EPW</td>
-<td>EPW + analysis period</td>
+<td>Sun vectors at the site</td>
+<td>Location (typed or from the EPW) + analysis period</td>
 </tr>
 <tr>
 <td><code>irradiance</code></td>
@@ -1761,6 +1783,42 @@
 </tr>
 </tbody>
 </table>
+<h2 id="the-sites-location-latitude-longitude-time_zone">The site's location (<code>latitude</code>, <code>longitude</code>, <code>time_zone</code>)<a class="headerlink" href="#the-sites-location-latitude-longitude-time_zone" title="Permanent link">&para;</a></h2>
+<p>Three optional settings place the site: <code>latitude</code> (degrees, -90 to 90, north positive), <code>longitude</code> (degrees, -180 to 180,
+east positive) and <code>time_zone</code> (hours from UTC, standard time, -12 to 14 in steps of 0.25: India is 5.5, Nepal 5.75). Give all
+three or none; one or two of them are refused. The default is none.</p>
+<p>With the three, the sun and the sky are computed at that place; the weather file gives only the weather (radiation and
+temperatures). This holds for <code>time-based</code>, <code>irradiance</code>, <code>benefit</code>, Simulate, the Sun tool and the sunrise and sunset in the
+run summary. With none, the location is the weather file's, as before: a project that sets no location gives the results it
+gave. The typed location takes the weather file's elevation when the project has a file, else 0. <code>time_basis</code> applies to the
+site's time zone: standard time is the site's, daylight saving is one hour later and solar time is true solar time.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>time-based</code> (Simulate: sun hours)</td>
+<td>the three settings or a weather file</td>
+</tr>
+<tr>
+<td><code>irradiance</code>, <code>benefit</code> (Simulate: solar energy, useful solar energy)</td>
+<td>a weather file; the three settings are optional</td>
+</tr>
+<tr>
+<td><code>daylight</code>, <code>radiative_cooling</code>, <code>view</code>, <code>tilted_plane</code></td>
+<td>neither</td>
+</tr>
+</tbody>
+</table>
+<p><code>time-based</code> reads only the sun's position from the weather file, so with a typed location it runs without one. The sky of
+<code>irradiance</code> and <code>benefit</code> takes the file's direct and diffuse radiation and builds the sky matrix at the site; the typical
+building's weights are computed at the site too. A typed location far from the file's is the user's choice: the app shows the
+distance and warns above 50 km, and warns when the typed time zone differs from the file's, because the file's hours are in
+its own standard time.</p>
 <h2 id="sky-patches-and-rays-per-patch-rays_per_patch">Sky patches and rays per patch (<code>rays_per_patch</code>)<a class="headerlink" href="#sky-patches-and-rays-per-patch-rays_per_patch" title="Permanent link">&para;</a></h2>
 <p>The four weighted modes divide the sky into the 145 Tregenza patches, give each patch a weight, and trace rays from
 every test point toward the patches its surface faces. A voxel's score is the weight of the rays that cross it.</p>
