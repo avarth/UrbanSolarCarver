@@ -1,8 +1,9 @@
 // The Location group of the project settings in the open project against a fake service: the weather file removed while the location
-// comes from it leaves its values as the typed location, and a weather file added afterwards does not take the location over again.
+// comes from it leaves its values as the typed location, the undo of that removal gives the location back to the file while it is
+// unchanged, and a weather file added afterwards does not take the location over again.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { click } from "../viewer_overlays/render_for_test";
+import { click, type } from "../viewer_overlays/render_for_test";
 import {
   addWeatherFileInSettings, buttonIn, container, endWorkspaceTest, FakeService, NO_LOCATION, NOTHING_RUN, openProjectSettings, openStep, openWorkspace,
   pinnedBar, project, projectSettings, reasonOf, settingsWeatherBox, settle, startWorkspaceTest, waitForTheSave,
@@ -48,6 +49,40 @@ test("a weather file removed while the location comes from it leaves its values,
   expect(locationSwitch()).toBeNull();
   expect(locationValues()).toEqual(["40.52", "22.97", "2"]);
   for (const name of ["latitude", "longitude", "time_zone"]) expect(fieldInput(name).disabled).toBe(false);
+});
+
+/** Undoes the last removal with the Undo of the weather file's box in the project settings window. */
+async function undoWeatherFileRemoval() {
+  openProjectSettings();
+  const undo = buttonIn(settingsWeatherBox()!, "Undo");
+  await act(async () => {
+    click(undo);
+  });
+  await settle();
+  await waitForTheSave();
+  await settle();
+}
+
+test("the undo of that removal takes the location from the weather file again, while the location is still the file's", async () => {
+  const service = await openWithLocationFromFile();
+  await removeWeatherFile();
+  await undoWeatherFileRemoval();
+  expect(service.savedValues.at(-1)).toMatchObject({ latitude: null, longitude: null, time_zone: null });
+  expect(locationSwitch()!.checked).toBe(true);
+  expect(fieldInput("latitude").disabled).toBe(true);
+  expect(locationValues()).toEqual(["40.52", "22.97", "2"]);
+});
+
+test("the undo of that removal keeps a location changed since", async () => {
+  const service = await openWithLocationFromFile();
+  await removeWeatherFile();
+  type(fieldInput("latitude"), "41");
+  await waitForTheSave();
+  const savesBefore = service.savedValues.length;
+  await undoWeatherFileRemoval();
+  expect(service.savedValues.slice(savesBefore).some((values) => values.latitude === null)).toBe(false);
+  expect(locationSwitch()!.checked).toBe(false);
+  expect(locationValues()).toEqual(["41", "22.97", "2"]);
 });
 
 /** A project with no weather file, as Create project makes it, with the location typed or not. */

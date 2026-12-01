@@ -418,9 +418,10 @@ export class FakeService {
       return this.runSkyPatchesFailWith === null ? json<null>(null) : json<ErrorDetailReply>({ detail: "Failed" }, this.runSkyPatchesFailWith);
     }
     if (path === "/run/view-squares") return json<ViewSquaresResult | null>(this.viewSquares);
+    // An upload, or the undo of a removal (POST inputs/{role}/restore), which adds the file back as an upload does
     if (method === "POST" && path.startsWith("/inputs/")) {
       await holdReply(this.uploadsAnswerWhen);
-      const role = path.replace("/inputs/", "");
+      const role = path.replace("/inputs/", "").replace(/\/restore$/, "");
       const files = role === "weather" ? [{ name: "weather.epw", triangle_count: 0 }] : [{ name: "more.obj", triangle_count: 1 }];
       if (role === "weather" && this.fileLocation !== null && this.opened !== null) {
         this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: files }, weather_location: this.uploadedWeather.location };
@@ -433,7 +434,7 @@ export class FakeService {
       if (this.siteFields().site_location?.source === "weather_file") this.sharedSettings = { ...this.sharedSettings, ...this.fileLocation };
       this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION };
       return json<InputFilesReply>({ role: "weather", files: [], joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: null, weather_latitude: null,
-                    ...this.siteFields() });
+                    ...this.siteFields(), kept_as: "weather.epw" });
     }
     if (path.startsWith("/cold-period")) return json<ColdPeriodReply>(this.coldPeriodReply);
     if (method === "GET" && path === "/inspect") {
