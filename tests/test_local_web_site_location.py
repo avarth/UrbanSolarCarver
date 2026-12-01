@@ -1,5 +1,7 @@
 """The site's location in the local web service: stored as shared settings in config.yaml, its source derived (typed, or the weather
 file's), reported with the weather file's distance, and read by the run, Simulate, the sun tool and the typical building."""
+import json
+
 import pytest
 import yaml
 
@@ -113,25 +115,48 @@ def test_a_partly_typed_location_is_refused(store_with_golden):
     assert "latitude" not in read_config_yaml(store_with_golden)
 
 
-def test_the_time_zone_estimate_mark_is_kept_in_project_json_not_in_config_yaml(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_estimated": True})
-    assert store_with_golden.read_project_json(NAME).time_zone_estimated is True
-    assert "time_zone_estimated" not in read_config_yaml(store_with_golden)
-    assert project_reply(store_with_golden).site_location.time_zone_estimated is True
-    store_with_golden.write_shared_settings(NAME, {"time_zone": 2.0, "time_zone_estimated": False})
-    assert project_reply(store_with_golden).site_location.time_zone_estimated is False
+def test_where_the_time_zone_came_from_is_kept_in_project_json_not_in_config_yaml(store_with_golden):
+    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "estimated"})
+    assert store_with_golden.read_project_json(NAME).time_zone_origin == "estimated"
+    assert "time_zone_origin" not in read_config_yaml(store_with_golden)
+    assert project_reply(store_with_golden).site_location.time_zone_origin == "estimated"
+    store_with_golden.write_shared_settings(NAME, {"time_zone": 2.0, "time_zone_origin": "typed"})
+    assert project_reply(store_with_golden).site_location.time_zone_origin == "typed"
+    store_with_golden.write_shared_settings(NAME, {"time_zone_origin": "weather_file"})
+    assert project_reply(store_with_golden).site_location.time_zone_origin == "weather_file"
+
+
+def test_a_time_zone_origin_that_is_not_one_of_the_three_is_refused(store_with_golden):
+    from urbansolarcarver.errors import ConfigError
+    with pytest.raises(ConfigError):
+        store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "guessed"})
+    assert "latitude" not in read_config_yaml(store_with_golden)
+
+
+def test_the_weather_files_location_has_the_files_time_zone(store_with_golden):
+    assert project_reply(store_with_golden).site_location.time_zone_origin == "weather_file"
 
 
 def test_returning_to_the_weather_file_drops_the_estimate_mark(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_estimated": True})
+    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "estimated"})
     store_with_golden.write_shared_settings(NAME, NO_LOCATION)
-    assert store_with_golden.read_project_json(NAME).time_zone_estimated is False
+    assert store_with_golden.read_project_json(NAME).time_zone_origin == "typed"
 
 
-def test_a_criterion_save_ignores_the_estimate_mark(store_with_golden):
+def test_a_project_json_with_the_older_estimate_mark_reads_it_as_the_time_zones_origin(store_with_golden):
+    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
+    project_json_path = store_with_golden.open(NAME) / "project.json"
+    for older_mark, origin in ((True, "estimated"), (False, "typed")):
+        stored = json.loads(project_json_path.read_text(encoding="utf-8"))
+        stored.pop("time_zone_origin", None)
+        project_json_path.write_text(json.dumps({**stored, "time_zone_estimated": older_mark}), encoding="utf-8")
+        assert project_reply(store_with_golden).site_location.time_zone_origin == origin
+
+
+def test_a_criterion_save_ignores_the_time_zones_origin(store_with_golden):
     settings = store_with_golden.read_settings(NAME)
-    store_with_golden.write_config_from_values(NAME, {**settings, "time_zone_estimated": True}, "1")
-    assert "time_zone_estimated" not in read_config_yaml(store_with_golden)
+    store_with_golden.write_config_from_values(NAME, {**settings, "time_zone_origin": "estimated"}, "1")
+    assert "time_zone_origin" not in read_config_yaml(store_with_golden)
 
 
 # ---- The weather file comes and goes ----
@@ -140,7 +165,7 @@ def test_removing_the_weather_file_keeps_its_location_as_typed(store_with_golden
     store_with_golden.remove_input(NAME, "weather", "weather.epw")
     location = project_reply(store_with_golden).site_location
     assert (location.source, location.latitude, location.longitude, location.time_zone) == ("typed", 39.74, -105.18, -7.0)
-    assert location.time_zone_estimated is False
+    assert location.time_zone_origin == "weather_file"          # copied from the file: it follows a new longitude in Settings
     assert "epw_path" not in read_config_yaml(store_with_golden)          # the Sun hours criterion runs from the typed location
 
 

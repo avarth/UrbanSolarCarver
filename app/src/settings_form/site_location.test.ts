@@ -1,7 +1,30 @@
 import { expect, test } from "vitest";
 import {
-  estimatedTimeZone, isFarWeatherFile, isTimeZoneFarFromLongitude, parsedLatitudeLongitude, utcOffsetText, weatherFileLine,
+  estimatedTimeZone, isFarWeatherFile, isTimeZoneFarFromLongitude, parsedLatitudeLongitude, timeZoneForLongitude, utcOffsetText, weatherFileLine,
 } from "./site_location";
+
+test("a time zone the user typed stays when the longitude moves, even across a 15 degree band", () => {
+  // Thessaloniki with UTC+2 typed, its longitude moved to 21.7, where round(longitude / 15) gives 1: Greece is still UTC+2
+  const start = { longitude: 22.95, timeZone: 2, timeZoneOrigin: "typed" } as const;
+  expect(timeZoneForLongitude(start, 21.7)).toEqual({ timeZone: 2, timeZoneOrigin: "typed" });
+});
+
+test("an estimated time zone follows the longitude, and an empty one becomes its estimate", () => {
+  expect(timeZoneForLongitude({ longitude: 22.95, timeZone: 2, timeZoneOrigin: "estimated" }, 21.7)).toEqual({ timeZone: 1, timeZoneOrigin: "estimated" });
+  expect(timeZoneForLongitude({ longitude: null, timeZone: null, timeZoneOrigin: "typed" }, 22.95)).toEqual({ timeZone: 2, timeZoneOrigin: "estimated" });
+});
+
+test("a time zone copied from the weather file follows a longitude whose estimate is another, if it was the old longitude's estimate", () => {
+  const golden = { longitude: -105.18, timeZone: -7, timeZoneOrigin: "weather_file" } as const;
+  expect(timeZoneForLongitude(golden, 22.95)).toEqual({ timeZone: 2, timeZoneOrigin: "estimated" });
+  expect(timeZoneForLongitude(golden, -104)).toEqual({ timeZone: -7, timeZoneOrigin: "weather_file" });     // the same estimate: left alone
+  // Madrid's file keeps UTC+1 where round(longitude / 15) gives 0: set on purpose, it stays
+  expect(timeZoneForLongitude({ longitude: -3.7, timeZone: 1, timeZoneOrigin: "weather_file" }, 10)).toEqual({ timeZone: 1, timeZoneOrigin: "weather_file" });
+});
+
+test("a longitude emptied leaves the time zone as it was", () => {
+  expect(timeZoneForLongitude({ longitude: 22.95, timeZone: 2, timeZoneOrigin: "estimated" }, null)).toEqual({ timeZone: 2, timeZoneOrigin: "estimated" });
+});
 
 test("the time zone is estimated from the longitude", () => {
   expect(estimatedTimeZone(22.95)).toBe(2);

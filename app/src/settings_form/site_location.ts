@@ -1,5 +1,7 @@
-// The site's location in Settings, as plain functions: the time zone a longitude suggests, a pair of coordinates pasted from a
-// web map, and the words about the weather file's distance from the site (LocationLead draws them).
+// The site's location in Settings, as plain functions: the time zone a longitude suggests and when it follows a new longitude,
+// a pair of coordinates pasted from a web map, and the words about the weather file's distance from the site (LocationLead
+// draws them).
+import type { SiteLocationReply } from "../api_client/client";
 
 /** The three settings that make the site's location: all three or none. */
 export const LOCATION_SETTINGS = ["latitude", "longitude", "time_zone"] as const;
@@ -15,6 +17,45 @@ export const FAR_WEATHER_FILE_KM = 50;
 export function estimatedTimeZone(longitude: number): number {
   const hours = Math.round(longitude / 15);
   return hours === 0 ? 0 : hours;       // Math.round(-0.25) is -0
+}
+
+/**
+ * Where the site's time zone came from (the service keeps it in project.json): "typed" by the user, "estimated" from the longitude
+ * and not checked yet, or "weather_file", copied from the weather file (the switch turned off, or the file removed) and not
+ * changed since. It decides whether the zone follows a new longitude (timeZoneForLongitude).
+ */
+export type TimeZoneOrigin = SiteLocationReply["time_zone_origin"];
+
+export const TIME_ZONE_ORIGINS: readonly TimeZoneOrigin[] = ["typed", "estimated", "weather_file"];
+
+/** The longitude and the time zone, and where the zone came from, as they were when the user began to change the longitude. */
+export interface LongitudeEditStart {
+  longitude: number | null;
+  timeZone: number | null;
+  timeZoneOrigin: TimeZoneOrigin;
+}
+
+/**
+ * Whether a longitude changed to *newLongitude* replaces the time zone with the new longitude's estimate, decided from the
+ * values the edit began with (*start*), never from those a keystroke on the way left. An empty time zone and an estimate not
+ * checked yet always follow; one the user typed never does. One copied from the weather file follows when it is just the one
+ * the longitude before suggests and the new longitude suggests another: the Golden file's UTC−7 says nothing its longitude
+ * does not. A file's zone unlike that estimate (Madrid's UTC+1, India's UTC+5:30) was set on purpose and stays.
+ */
+function timeZoneFollows(start: LongitudeEditStart, newLongitude: number): boolean {
+  if (start.timeZone === null || start.timeZoneOrigin === "estimated") return true;
+  if (start.timeZoneOrigin === "typed") return false;
+  const suggestedBefore = start.longitude === null ? null : estimatedTimeZone(start.longitude);
+  return start.timeZone === suggestedBefore && estimatedTimeZone(newLongitude) !== start.timeZone;
+}
+
+/** The time zone, and where it came from, once the longitude edit that began with *start* has reached *newLongitude* (null: the
+ * field emptied): the new longitude's estimate when the zone follows it (timeZoneFollows), else the zone the edit began with. */
+export function timeZoneForLongitude(start: LongitudeEditStart, newLongitude: number | null): { timeZone: number | null; timeZoneOrigin: TimeZoneOrigin } {
+  if (newLongitude !== null && timeZoneFollows(start, newLongitude)) {
+    return { timeZone: estimatedTimeZone(newLongitude), timeZoneOrigin: "estimated" };
+  }
+  return { timeZone: start.timeZone, timeZoneOrigin: start.timeZoneOrigin };
 }
 
 /** *timeZone* to the nearest quarter hour, as the engine takes a typed one and the service keeps a removed weather file's

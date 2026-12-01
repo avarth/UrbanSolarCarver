@@ -238,11 +238,11 @@ export class FakeService {
     const hasFile = fileJustAdded || (this.opened?.inputs.weather ?? []).length > 0;
     const { latitude, longitude, time_zone: timeZone } = this.sharedSettings;
     if (typeof latitude === "number" && typeof longitude === "number" && typeof timeZone === "number") {
-      return { site_location: { latitude, longitude, time_zone: timeZone, source: "typed" as const, time_zone_estimated: false },
+      return { site_location: { latitude, longitude, time_zone: timeZone, source: "typed" as const, time_zone_origin: "typed" as const },
                weather_distance_km: hasFile ? 14 : null, weather_time_zone: hasFile ? file.time_zone : null };
     }
     if (!hasFile) return none;
-    return { site_location: { ...file, source: "weather_file" as const, time_zone_estimated: false }, weather_distance_km: null, weather_time_zone: file.time_zone };
+    return { site_location: { ...file, source: "weather_file" as const, time_zone_origin: "weather_file" as const }, weather_distance_km: null, weather_time_zone: file.time_zone };
   }
 
   answer = async (address: string, init?: RequestInit): Promise<Response> => {
@@ -596,7 +596,7 @@ export function packedInspectGeometry(frame: [number, number, number], corners: 
 }
 
 /** The location of the weather file project() has: Golden, as the service reports a location it takes from the file. */
-const GOLDEN_LOCATION = { latitude: 39.74, longitude: -105.18, time_zone: -7, source: "weather_file" as const, time_zone_estimated: false };
+const GOLDEN_LOCATION = { latitude: 39.74, longitude: -105.18, time_zone: -7, source: "weather_file" as const, time_zone_origin: "weather_file" as const };
 
 /** The site fields of a project without a weather file or a typed location: set them over project()'s when it has no weather file. */
 export const NO_LOCATION = { site_location: null, weather_distance_km: null, weather_time_zone: null };

@@ -2612,8 +2612,11 @@ export interface components {
              * @enum {string}
              */
             source: "typed" | "weather_file";
-            /** Time Zone Estimated */
-            time_zone_estimated: boolean;
+            /**
+             * Time Zone Origin
+             * @enum {string}
+             */
+            time_zone_origin: "typed" | "estimated" | "weather_file";
         };
         /**
          * SiteOriginal

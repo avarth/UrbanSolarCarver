@@ -191,7 +191,7 @@ export async function openSimulate(entries: CriterionEntry[] = [FACADES], prepar
     const withStages = { ...opened, inputs, stage_status: { stages: simulateService.stages } };
     if (simulateService.hasWeatherFile) return withStages;
     const location = simulateService.hasTypedLocation
-      ? { site_location: { latitude: 40.52, longitude: 22.97, time_zone: 2, source: "typed" as const, time_zone_estimated: false }, weather_distance_km: null, weather_time_zone: null }
+      ? { site_location: { latitude: 40.52, longitude: 22.97, time_zone: 2, source: "typed" as const, time_zone_origin: "typed" as const }, weather_distance_km: null, weather_time_zone: null }
       : NO_LOCATION;
     return { ...withStages, inputs: { ...inputs, weather: [] }, ...location };
   });

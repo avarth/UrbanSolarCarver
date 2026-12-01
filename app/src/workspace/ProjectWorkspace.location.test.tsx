@@ -24,7 +24,7 @@ const locationValues = () => ["latitude", "longitude", "time_zone"].map((name) =
 async function openWithLocationFromFile() {
   const service = new FakeService(NOTHING_RUN, null);
   service.fileLocation = THESSALONIKI;
-  const opened = { ...project(NOTHING_RUN), site_location: { ...THESSALONIKI, source: "weather_file" as const, time_zone_estimated: false },
+  const opened = { ...project(NOTHING_RUN), site_location: { ...THESSALONIKI, source: "weather_file" as const, time_zone_origin: "weather_file" as const },
                    weather_time_zone: THESSALONIKI.time_zone };
   await openWorkspace(service, opened);
   return service;
@@ -53,7 +53,7 @@ test("a weather file removed while the location comes from it leaves its values,
 /** A project with no weather file, as Create project makes it, with the location typed or not. */
 function withoutWeatherFile(typed: boolean, settings: Record<string, unknown> = {}) {
   const opened = project(NOTHING_RUN, settings);
-  const location = typed ? { site_location: { ...THESSALONIKI, source: "typed" as const, time_zone_estimated: false }, weather_distance_km: null, weather_time_zone: null }
+  const location = typed ? { site_location: { ...THESSALONIKI, source: "typed" as const, time_zone_origin: "typed" as const }, weather_distance_km: null, weather_time_zone: null }
     : NO_LOCATION;
   return { ...opened, inputs: { ...opened.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...location };
 }

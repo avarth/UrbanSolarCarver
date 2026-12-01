@@ -75,7 +75,7 @@ import { useWorkspaceInspection } from "./use_workspace_inspection";
 import { useKeptScroll } from "./use_kept_scroll";
 import { useStageStatus } from "./use_stage_status";
 import { periodChangedSince, weatherChangeSuggestion } from "../settings_form/weather_change_notice";
-import { locationGroupOf } from "../settings_form/LocationLead";
+import { useLocationGroup } from "../settings_form/LocationLead";
 import { isLocationSetting, LOCATION_SETTINGS } from "../settings_form/site_location";
 import { projectViewStateOf } from "./workspace_view_state";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
@@ -431,7 +431,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const changeSettings = (values: Record<string, unknown>) => dispatch({ type: "values_changed", values });
   // The Location group: the weather file, its distance and the switch first, the typed location's rules on its fields. The setup
   // window and Settings draw the same group.
-  const locationGroup = locationGroupOf({
+  const locationGroup = useLocationGroup({
     form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: settingsWeatherBox,
     disabled: inputsDisabledReason !== null, onChange: changeSettings,
   });

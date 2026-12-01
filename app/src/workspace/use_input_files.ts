@@ -384,13 +384,14 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   };
   // A weather file removed while the location came from it: the service keeps the file's location as typed values (the site has not
   // moved because a file left), and the form takes them, so it shows them and a later weather file does not take the location over.
+  // The time zone is marked as the file's, as the service marks it: it follows a new longitude.
   const keepLocationOfRemovedFile = (detail: Pick<ProjectDetail, "site_location" | "weather_location">) => {
     const kept = detail.site_location;
     if (kept === null || kept.source !== "typed" || detail.weather_location !== null) return;
     const shown = currentForm();
     const values = { latitude: kept.latitude, longitude: kept.longitude, time_zone: kept.time_zone };
     if (Object.entries(values).every(([name, value]) => shownValue(shown, name) === value)) return;
-    sharedForm.dispatch({ type: "values_changed", values });
+    sharedForm.dispatch({ type: "values_changed", values: { ...values, time_zone_origin: kept.time_zone_origin } });
   };
 
   const applySitesReply = (reply: SitesReply) => {

@@ -241,6 +241,12 @@ class SurfaceSetJson(BaseModel):
     outline: GroundOutline | None = None
 
 
+# Where the site's time zone came from, which decides whether it follows a new longitude in Settings: "typed" by the user (or
+# checked by them: it never follows), "estimated" from the longitude and not checked yet, or "weather_file", copied from the
+# weather file (the switch turned off, or the file removed) and not changed since.
+TimeZoneOrigin = Literal["typed", "estimated", "weather_file"]
+
+
 class ProjectJson(BaseModel):
     """The content of a project's project.json."""
     name: str
@@ -279,9 +285,19 @@ class ProjectJson(BaseModel):
     view_features: list[ViewFeatureJson] = Field(default_factory=list)
     next_view_feature_id: int = 1
     view_eye_height_m: float | None = None
-    # The typed time zone was estimated from the longitude and not checked yet (a shared-settings save that carries
-    # time_zone_estimated sets it; it is not an engine setting)
-    time_zone_estimated: bool = False
+    # Where the typed time zone came from (a shared-settings save that carries time_zone_origin sets it; it is not an engine
+    # setting); "typed" while no location is typed
+    time_zone_origin: TimeZoneOrigin = "typed"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _time_zone_origin_from_the_older_mark(cls, data):
+        """A project.json written before time_zone_origin has time_zone_estimated instead: true is an estimate not checked yet."""
+        if isinstance(data, dict) and "time_zone_origin" not in data and "time_zone_estimated" in data:
+            older_mark = data["time_zone_estimated"]
+            data = {key: value for key, value in data.items() if key != "time_zone_estimated"}
+            data["time_zone_origin"] = "estimated" if older_mark is True else "typed"
+        return data
 
 
 StageState = Literal["current", "out_of_date", "missing"]
@@ -385,7 +401,7 @@ class SiteLocationReply(BaseModel):
     longitude: float                    # degrees, east positive
     time_zone: float                    # hours from UTC, standard time
     source: Literal["typed", "weather_file"]
-    time_zone_estimated: bool           # a typed time zone estimated from the longitude and not checked yet; False for the file's
+    time_zone_origin: TimeZoneOrigin    # where a typed time zone came from (ProjectJson.time_zone_origin); "weather_file" for the file's
 
 
 class InputFilesReply(BaseModel):
