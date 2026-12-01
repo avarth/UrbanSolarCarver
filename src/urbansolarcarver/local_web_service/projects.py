@@ -18,6 +18,7 @@ import threading
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import get_args
 
 import trimesh
 import yaml
@@ -36,7 +37,7 @@ from . import context_blocks, ground_surfaces, picked_surfaces, site_input, stor
 from .api_models import GroundOutline, SurfacePick, SurfaceSetJson
 from .api_models import (
     ColdPeriodDates, ColdPeriodReply, ConfigReply, CriterionEntry, ExampleProject, GridPlanReply, HeightsJson, InputFileInfo, InputFilesReply,
-    NEW_PROJECT_HEIGHTS, ProjectJson, ProjectSummary, SiteLocationReply, StudyEntry,
+    NEW_PROJECT_HEIGHTS, ProjectJson, ProjectSummary, SiteLocationReply, StudyEntry, TimeZoneOrigin,
 )
 from .criteria import (
     kept_volume_service_path, has_typed_location, LOCATION_KEYS,
@@ -79,9 +80,13 @@ SERVICE_OWNED_SETTINGS = ("max_volume_path", "test_surface_path", "context_path"
 # Settings the browser does not set, left to the engine's own value: the sample spacing on the test surfaces (half the voxel
 # size). One stored by an earlier version, or sent by an older page, is left out when the settings are read and written.
 SETTINGS_LEFT_TO_THE_ENGINE = ("grid_step",)
-# A key the browser sends with the shared settings that is not an engine setting: the typed time zone was estimated from the
-# longitude. A shared-settings save keeps it in project.json (ProjectJson.time_zone_estimated); no save passes it to the engine.
-TIME_ZONE_ESTIMATED = "time_zone_estimated"
+# A key the browser sends with the shared settings that is not an engine setting: where the typed time zone came from (typed,
+# estimated from the longitude, or copied from the weather file). A shared-settings save keeps it in project.json
+# (ProjectJson.time_zone_origin); no save passes it to the engine.
+TIME_ZONE_ORIGIN = "time_zone_origin"
+# The key a page opened before time_zone_origin sends in its place, until it is reloaded: true is "estimated", false says nothing
+OLDER_TIME_ZONE_MARK = "time_zone_estimated"
+TIME_ZONE_MARKS = (TIME_ZONE_ORIGIN, OLDER_TIME_ZONE_MARK)
 # SERVICE_PATHS and OPTIONAL_SERVICE_PATHS (the shared paths of config.yaml) are in criteria.py; each criterion's test_surface_path is
 # the joined file of its own test surfaces.
 UNWANTED_FILE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]")
@@ -540,14 +545,21 @@ class ProjectStore:
         engine's budget raises GridOverBudget. Nothing is stored then. The reply holds the shared settings as stored.
 
         The site's location: latitude, longitude and time_zone given as None are removed, so the location comes from the weather
-        file again (the engine refuses some of the three without the others). TIME_ZONE_ESTIMATED, when given, is kept in
-        project.json, and is cleared when no location is typed after the save.
+        file again (the engine refuses some of the three without the others). TIME_ZONE_ORIGIN, when given, is kept in
+        project.json (a ConfigError when it is not one of TimeZoneOrigin), and goes back to "typed" when no location is typed
+        after the save. OLDER_TIME_ZONE_MARK, sent by a page opened before it, is read as TIME_ZONE_ORIGIN "estimated" when true.
         """
+        time_zone_origin = values.get(TIME_ZONE_ORIGIN)
+        if time_zone_origin is None and values.get(OLDER_TIME_ZONE_MARK) is True:
+            time_zone_origin = "estimated"
+        if time_zone_origin is not None and time_zone_origin not in get_args(TimeZoneOrigin):
+            message = f"time_zone_origin is one of {', '.join(get_args(TimeZoneOrigin))}, not {time_zone_origin!r}."
+            raise ConfigError(message, [ConfigFieldError("time_zone", message)])
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             browser_values = {key: value for key, value in values.items()
-                              if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key != TIME_ZONE_ESTIMATED}
+                              if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key not in TIME_ZONE_MARKS}
             criterion_keys = sorted(key for key in browser_values if key in CRITERION_KEYS)
             if criterion_keys:
                 raise ConfigError(
@@ -574,10 +586,10 @@ class ProjectStore:
                     shared[key] = getattr(readers[0], key)
                 elif key in shared_values:
                     shared[key] = _validated_field(key, shared_values[key])
-            if TIME_ZONE_ESTIMATED in values:
-                project_json.time_zone_estimated = bool(values[TIME_ZONE_ESTIMATED])
+            if time_zone_origin is not None:
+                project_json.time_zone_origin = time_zone_origin
             if not has_typed_location(shared):
-                project_json.time_zone_estimated = False
+                project_json.time_zone_origin = "typed"
             self._write_chain(name, project_folder, project_json, shared)
             return ConfigReply(settings=shared, grid_plan=grid_plan)
 
@@ -1061,7 +1073,7 @@ class ProjectStore:
         """
         browser_values = self._without_location_set_to_none(
             {key: value for key, value in values.items()
-             if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key != TIME_ZONE_ESTIMATED})
+             if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key not in TIME_ZONE_MARKS})
         # A shared mode setting the criterion's mode does not read is left out, as the chain loader does (no warning about it)
         spec = MODES.get(canonical_mode_name(values.get("mode"))) if values.get("mode") else None
         if spec is not None:
@@ -1353,8 +1365,9 @@ class ProjectStore:
 
     def _keep_weather_files_location(self, name: str, project_folder: Path, project_json: ProjectJson) -> None:
         """Before the weather file is removed: when the site's location comes from it (config.yaml holds none typed), write the file's
-        latitude, longitude and time zone as the typed location, with *project_json*. Nothing changes when a location is typed or
-        the file has no usable LOCATION line.
+        latitude, longitude and time zone as the typed location, with *project_json*, its time zone marked as the file's (it
+        follows a new longitude in Settings, as one copied by the switch does). Nothing changes when a location is typed or the
+        file has no usable LOCATION line.
 
         A typed time zone is a whole number of quarter hours (the engine refuses others), so the file's is rounded to the nearest
         quarter hour: a LOCATION line with 5.8 is kept as 5.75, which moves the sun by at most about 7 minutes."""
@@ -1362,7 +1375,7 @@ class ProjectStore:
         location = self.weather_file_location(name)
         if has_typed_location(shared) or location is None:
             return
-        project_json.time_zone_estimated = False
+        project_json.time_zone_origin = "weather_file"
         time_zone_in_quarter_hours = round(location.time_zone * 4) / 4
         typed = {"latitude": location.latitude, "longitude": location.longitude, "time_zone": time_zone_in_quarter_hours}
         self._write_chain(name, project_folder, project_json, {**shared, **typed})
@@ -1520,9 +1533,9 @@ class ProjectStore:
         typed = self.typed_site_location(name)
         from_file = self.weather_file_location(name)
         if typed is not None:
-            site_location = SiteLocationReply(**asdict(typed), source="typed", time_zone_estimated=project_json.time_zone_estimated)
+            site_location = SiteLocationReply(**asdict(typed), source="typed", time_zone_origin=project_json.time_zone_origin)
         elif from_file is not None:
-            site_location = SiteLocationReply(**asdict(from_file), source="weather_file", time_zone_estimated=False)
+            site_location = SiteLocationReply(**asdict(from_file), source="weather_file", time_zone_origin="weather_file")
         else:
             site_location = None
         distance = None

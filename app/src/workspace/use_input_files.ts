@@ -20,6 +20,7 @@ import { analysisPeriodOf } from "../steps/sun_path_request";
 import type { LastRemoval } from "../common/last_removal";
 import type { WeatherFileChange } from "../settings_form/weather_change_notice";
 import type { SiteState } from "../settings_form/LocationLead";
+import { LOCATION_SETTINGS } from "../settings_form/site_location";
 
 const NO_SHIFT: Point3 = [0, 0, 0];
 
@@ -40,6 +41,20 @@ export interface InputFilesContext {
 /** The site's location, its distance from the weather file and the file's time zone, from a project or input-files reply. */
 function siteOf(reply: Pick<ProjectDetail, "site_location" | "weather_distance_km" | "weather_time_zone">): SiteState {
   return { location: reply.site_location, weatherDistanceKm: reply.weather_distance_km, weatherTimeZone: reply.weather_time_zone };
+}
+
+/** The site's latitude, longitude and time zone. */
+type LocationValues = Record<typeof LOCATION_SETTINGS[number], number>;
+
+/** The last removal of an input file, which its Undo adds back. */
+interface Removal {
+  role: InputRole;
+  fileName: string;
+  /** The name the file was shown by. */
+  name: string;
+  keptAs: string;
+  /** A weather file removed while the location came from it: the location the service kept from it as typed values; else null. */
+  keptLocation: LocationValues | null;
 }
 
 export interface InputFiles {
@@ -218,7 +233,7 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   const contextBlocksMesh = useInputGeometry("context", blocksHaveMesh ? CONTEXT_BLOCKS_FILE : [], origin, blocksRevision, onInputsLoaded,
                                              () => contextBlocksMeshUrl(project.name));
 
-  const [removal, setRemoval] = useState<{ role: InputRole; fileName: string; name: string; keptAs: string } | null>(null);
+  const [removal, setRemoval] = useState<Removal | null>(null);
   const [removedCount, setRemovedCount] = useState(0);
   const readRemovedCount = () => {
     getRemovedInputs(token, project.name).then((reply) => setRemovedCount(reply.count)).catch(() => {});    // the line just stays as it was
@@ -305,10 +320,15 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
 
   const removeFileAndApply: RemoveInputFile = async (role, fileName) => {
     const name = files[role].find((file) => file.name === fileName)?.shown_name ?? fileName;
+    // The weather file gives the location now: the service keeps it as typed values, which the undo gives back to the file.
+    const locationFromFile = role === "weather" && site.location?.source === "weather_file";
     try {
       const reply = await removeInput(token, project.name, role, fileName);
       applyFilesReply(reply);
-      setRemoval(reply.kept_as ? { role, fileName, name, keptAs: reply.kept_as } : null);
+      const kept = reply.site_location;
+      const keptLocation = locationFromFile && kept?.source === "typed"
+        ? { latitude: kept.latitude, longitude: kept.longitude, time_zone: kept.time_zone } : null;
+      setRemoval(reply.kept_as ? { role, fileName, name, keptAs: reply.kept_as, keptLocation } : null);
       readRemovedCount();
       if (role === "weather") {
         setWeatherFileChange(null);         // the notice was about the file removed
@@ -321,13 +341,14 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
       return inputProblemText(error, fileName);
     }
   };
-  const undoRemoval = async (undone: NonNullable<typeof removal>): Promise<string | null> => {
+  const undoRemoval = async (undone: Removal): Promise<string | null> => {
     try {
       const reply = await restoreRemovedInput(token, project.name, undone.role, undone.keptAs, undone.fileName);
       applyFilesReply(reply);
       setRemoval(null);
       readRemovedCount();
       if (undone.role === "weather") noteNewWeatherFile(reply);
+      if (undone.keptLocation !== null) giveLocationBackToFile(undone.keptLocation);
       afterInputsChanged(undone.role);
       return null;
     } catch (error) {
@@ -384,13 +405,22 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   };
   // A weather file removed while the location came from it: the service keeps the file's location as typed values (the site has not
   // moved because a file left), and the form takes them, so it shows them and a later weather file does not take the location over.
+  // The time zone is marked as the file's, as the service marks it: it follows a new longitude.
   const keepLocationOfRemovedFile = (detail: Pick<ProjectDetail, "site_location" | "weather_location">) => {
     const kept = detail.site_location;
     if (kept === null || kept.source !== "typed" || detail.weather_location !== null) return;
     const shown = currentForm();
     const values = { latitude: kept.latitude, longitude: kept.longitude, time_zone: kept.time_zone };
     if (Object.entries(values).every(([name, value]) => shownValue(shown, name) === value)) return;
-    sharedForm.dispatch({ type: "values_changed", values });
+    sharedForm.dispatch({ type: "values_changed", values: { ...values, time_zone_origin: kept.time_zone_origin } });
+  };
+  // The undo of that removal: while the form still holds exactly the location kept from the file, the three go back to null, so the
+  // location comes from the file again (the switch is on) and what depends on the sun (the typical building's weights, Simulate's
+  // results) is not out of date for the same sun. A location changed in between is the user's and stays typed.
+  const giveLocationBackToFile = (kept: LocationValues) => {
+    const shown = currentForm();
+    if (!LOCATION_SETTINGS.every((name) => shownValue(shown, name) === kept[name])) return;
+    sharedForm.dispatch({ type: "values_changed", values: { latitude: null, longitude: null, time_zone: null, time_zone_origin: "typed" } });
   };
 
   const applySitesReply = (reply: SitesReply) => {

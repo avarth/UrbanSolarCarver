@@ -39,6 +39,8 @@ export interface SettingFieldExtras {
   shownValue?: number | null;
   /** A text pasted into the field: returns whether the page took it, so the field does not (a pair of coordinates in Latitude). */
   onPasteText?: (text: string) => boolean;
+  /** The number field was left, which ends its editing (Longitude: the time zone is decided from the values its editing began with). */
+  onLeave?: () => void;
   /** Lines under the field in the error style, for a setting that is accepted but may not be what was meant. */
   warnings?: string[];
   /**
@@ -343,7 +345,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
             <NumberInput id={inputId} value={value} mayBeEmpty={mayBeEmpty} wholeNumbers={types.includes("integer") && view.display === undefined}
                          invalid={control.invalid}
                          describedBy={control.describedBy} disabled={disabled} {...engineRange} onValue={changeTo} onRefused={setRefusedInput}
-                         placeholder={placeholder} onPasteText={extras?.onPasteText} />
+                         placeholder={placeholder} onPasteText={extras?.onPasteText} onLeave={extras?.onLeave} />
             {unit && <span className="setting-unit">{unit}</span>}
           </div>
         );

@@ -238,11 +238,11 @@ export class FakeService {
     const hasFile = fileJustAdded || (this.opened?.inputs.weather ?? []).length > 0;
     const { latitude, longitude, time_zone: timeZone } = this.sharedSettings;
     if (typeof latitude === "number" && typeof longitude === "number" && typeof timeZone === "number") {
-      return { site_location: { latitude, longitude, time_zone: timeZone, source: "typed" as const, time_zone_estimated: false },
+      return { site_location: { latitude, longitude, time_zone: timeZone, source: "typed" as const, time_zone_origin: "typed" as const },
                weather_distance_km: hasFile ? 14 : null, weather_time_zone: hasFile ? file.time_zone : null };
     }
     if (!hasFile) return none;
-    return { site_location: { ...file, source: "weather_file" as const, time_zone_estimated: false }, weather_distance_km: null, weather_time_zone: file.time_zone };
+    return { site_location: { ...file, source: "weather_file" as const, time_zone_origin: "weather_file" as const }, weather_distance_km: null, weather_time_zone: file.time_zone };
   }
 
   answer = async (address: string, init?: RequestInit): Promise<Response> => {
@@ -418,9 +418,10 @@ export class FakeService {
       return this.runSkyPatchesFailWith === null ? json<null>(null) : json<ErrorDetailReply>({ detail: "Failed" }, this.runSkyPatchesFailWith);
     }
     if (path === "/run/view-squares") return json<ViewSquaresResult | null>(this.viewSquares);
+    // An upload, or the undo of a removal (POST inputs/{role}/restore), which adds the file back as an upload does
     if (method === "POST" && path.startsWith("/inputs/")) {
       await holdReply(this.uploadsAnswerWhen);
-      const role = path.replace("/inputs/", "");
+      const role = path.replace("/inputs/", "").replace(/\/restore$/, "");
       const files = role === "weather" ? [{ name: "weather.epw", triangle_count: 0 }] : [{ name: "more.obj", triangle_count: 1 }];
       if (role === "weather" && this.fileLocation !== null && this.opened !== null) {
         this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: files }, weather_location: this.uploadedWeather.location };
@@ -433,7 +434,7 @@ export class FakeService {
       if (this.siteFields().site_location?.source === "weather_file") this.sharedSettings = { ...this.sharedSettings, ...this.fileLocation };
       this.opened = { ...this.opened, inputs: { ...this.opened.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION };
       return json<InputFilesReply>({ role: "weather", files: [], joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: null, weather_latitude: null,
-                    ...this.siteFields() });
+                    ...this.siteFields(), kept_as: "weather.epw" });
     }
     if (path.startsWith("/cold-period")) return json<ColdPeriodReply>(this.coldPeriodReply);
     if (method === "GET" && path === "/inspect") {
@@ -596,7 +597,7 @@ export function packedInspectGeometry(frame: [number, number, number], corners: 
 }
 
 /** The location of the weather file project() has: Golden, as the service reports a location it takes from the file. */
-const GOLDEN_LOCATION = { latitude: 39.74, longitude: -105.18, time_zone: -7, source: "weather_file" as const, time_zone_estimated: false };
+const GOLDEN_LOCATION = { latitude: 39.74, longitude: -105.18, time_zone: -7, source: "weather_file" as const, time_zone_origin: "weather_file" as const };
 
 /** The site fields of a project without a weather file or a typed location: set them over project()'s when it has no weather file. */
 export const NO_LOCATION = { site_location: null, weather_distance_km: null, weather_time_zone: null };

@@ -56,7 +56,7 @@ test("the inputs summary counts the site's files per role and names a missing ma
   expect(stepSummary("inputs", stateWith({ maxVolume: 0, weather: true }))).toBe("Maximum volume missing");
 });
 
-const THESSALONIKI = { latitude: 40.5965, longitude: 22.9519, time_zone: 2, time_zone_estimated: false };
+const THESSALONIKI = { latitude: 40.5965, longitude: 22.9519, time_zone: 2, time_zone_origin: "typed" as const };
 
 test("the Settings summary begins with a typed location, two decimals, S and W for negatives", () => {
   const typed = { location: { ...THESSALONIKI, source: "typed" as const }, place: null };

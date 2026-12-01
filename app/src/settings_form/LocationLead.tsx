@@ -1,14 +1,16 @@
 // The Location group of Settings (design/place-on-planet.md, 4.5): what it draws first (the weather file, how far it is from the
 // site, and the switch that takes the location from it) and what it adds to the three fields. The fields themselves are the
 // form's (setting_presentation.json); the location is saved through the same saver as every shared setting, as three values or as
-// three nulls (the service derives the source: typed when it holds the three, the weather file's when it holds none).
-import type { ReactNode } from "react";
+// three nulls (the service derives the source: typed when it holds the three, the weather file's when it holds none), with
+// time_zone_origin, which says where the time zone came from (site_location.ts, TimeZoneOrigin).
+import { useRef, type ReactNode } from "react";
 import type { SiteLocationReply } from "../api_client/client";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "./form_state";
 import { WarningIcon, type SettingFieldExtras } from "./SettingField";
 import {
-  estimatedTimeZone, isFarWeatherFile, isTimeZoneFarFromLongitude, LOCATION_SETTINGS, parsedLatitudeLongitude, utcOffsetText, weatherFileLine,
+  isFarWeatherFile, isTimeZoneFarFromLongitude, LOCATION_SETTINGS, parsedLatitudeLongitude, TIME_ZONE_ORIGINS, timeZoneForLongitude,
+  timeZoneInQuarterHours, utcOffsetText, weatherFileLine, type LongitudeEditStart, type TimeZoneOrigin,
 } from "./site_location";
 
 /** What the service says about the site (the project and input-files replies), as the page last heard it. */
@@ -45,7 +47,13 @@ function numberOrNull(value: unknown): number | null {
   return typeof value === "number" ? value : null;
 }
 
-export function locationGroupOf({ form, site, weatherPlace, hasWeatherFile, weatherBox, disabled, onChange }: LocationGroupInput): LocationGroup {
+/** Where the time zone shown came from: the form's, once it has been changed here, else the one the service stored. */
+function timeZoneOriginOf(form: FormState, site: SiteState): TimeZoneOrigin {
+  const setByForm = TIME_ZONE_ORIGINS.find((origin) => origin === form.userValues.time_zone_origin);
+  return setByForm ?? site.location?.time_zone_origin ?? "typed";
+}
+
+export function useLocationGroup({ form, site, weatherPlace, hasWeatherFile, weatherBox, disabled, onChange }: LocationGroupInput): LocationGroup {
   const valueOf = (name: LocationSetting) => numberOrNull(shownValue(form, name));
   const timeZone = valueOf("time_zone");
   const longitude = valueOf("longitude");
@@ -54,36 +62,39 @@ export function locationGroupOf({ form, site, weatherPlace, hasWeatherFile, weat
   const usesWeatherFile = hasWeatherFile && typedCount === 0;
   const isPartlyTyped = typedCount > 0 && typedCount < LOCATION_SETTINGS.length;
   const fileLocation = site.location?.source === "weather_file" ? site.location : null;
-  // The mark of a time zone not checked yet: the form's, once it has been changed here, else the one the service stored.
-  const markedByForm = form.userValues.time_zone_estimated;
-  const timeZoneEstimated = typeof markedByForm === "boolean" ? markedByForm : site.location?.source === "typed" && site.location.time_zone_estimated;
+  const timeZoneOrigin = timeZoneOriginOf(form, site);
 
-  // Whether a new longitude replaces the time zone with the new longitude's estimate. Always while the time zone is empty or an
-  // estimate not checked yet. Also when the time zone is just the one the longitude before suggests, as the switch copies a weather
-  // file's (UTC-7 with Golden's longitude): it says nothing the longitude does not, so it follows it once the new longitude suggests
-  // another. A time zone unlike that estimate was set on purpose (Spain's UTC+1) and stays.
-  const timeZoneFollows = (newLongitude: number) => {
-    if (timeZone === null || timeZoneEstimated) return true;
-    const suggestedBefore = longitude === null ? null : estimatedTimeZone(longitude);
-    return timeZone === suggestedBefore && estimatedTimeZone(newLongitude) !== timeZone;
+  // The longitude field passes on every keystroke ("3" on the way to "30"), so whether the time zone follows is decided from the
+  // values the longitude edit began with, kept here from its first change until the field is left or goes away (the Settings
+  // window closed with Escape: no blur), or another field changes.
+  const longitudeEditStart = useRef<LongitudeEditStart | null>(null);
+  const valuesNow = (): LongitudeEditStart => ({ longitude, timeZone, timeZoneOrigin });
+  // *values* with the time zone the new longitude gives (timeZoneForLongitude), when that is not the one shown.
+  const withTimeZoneOfLongitude = (values: Record<string, unknown>, start: LongitudeEditStart) => {
+    const next = timeZoneForLongitude(start, numberOrNull(values.longitude));
+    if (next.timeZone === timeZone && next.timeZoneOrigin === timeZoneOrigin) return values;
+    return { ...values, time_zone: next.timeZone, time_zone_origin: next.timeZoneOrigin };
   };
-  // Typing a longitude fills the time zone with its estimate (timeZoneFollows); the user's own time zone ends the estimate.
+  // Typing a longitude may fill the time zone with its estimate; the user's own time zone ends the estimate.
   const changeLocation = (values: Record<string, unknown>) => {
-    const newLongitude = numberOrNull(values.longitude);
-    const timeZoneTyped = numberOrNull(values.time_zone);
-    if (newLongitude !== null && !("time_zone" in values) && timeZoneFollows(newLongitude)) {
-      onChange({ ...values, time_zone: estimatedTimeZone(newLongitude), time_zone_estimated: true });
-    } else if (timeZoneTyped !== null) {
-      onChange({ ...values, time_zone_estimated: false });
-    } else {
-      onChange(values);
+    if ("longitude" in values && !("time_zone" in values)) {
+      longitudeEditStart.current ??= valuesNow();
+      onChange(withTimeZoneOfLongitude(values, longitudeEditStart.current));
+      return;
     }
+    longitudeEditStart.current = null;
+    onChange(numberOrNull(values.time_zone) !== null ? { ...values, time_zone_origin: "typed" } : values);
   };
+  // A pasted pair is a whole new longitude at once: decided from the values shown.
   const pasteCoordinates = (text: string) => {
     const pair = parsedLatitudeLongitude(text);
     if (pair === null) return false;
-    changeLocation(pair);
+    longitudeEditStart.current = null;
+    onChange(withTimeZoneOfLongitude(pair, valuesNow()));
     return true;
+  };
+  const endLongitudeEdit = () => {
+    longitudeEditStart.current = null;
   };
 
   const fieldExtras: Record<string, SettingFieldExtras> = {};
@@ -94,10 +105,11 @@ export function locationGroupOf({ form, site, weatherPlace, hasWeatherFile, weat
     // puts it under the three); one muted note under the last of them says it, from the form's values, before any save.
     const errorSaidByNote = messages.locationPartlyTyped;
     fieldExtras.latitude = { onPasteText: pasteCoordinates, errorSaidByNote };
-    fieldExtras.longitude = { errorSaidByNote };
+    fieldExtras.longitude = { errorSaidByNote, onLeave: endLongitudeEdit };
     const weatherTimeZone = site.weatherTimeZone;
     const notes: string[] = [];
-    if (timeZone !== null && timeZoneEstimated) notes.push(messages.timeZoneEstimated);
+    if (timeZone !== null && timeZoneOrigin === "estimated") notes.push(messages.timeZoneEstimated);
+    if (timeZone !== null && timeZoneOrigin === "weather_file_unchecked") notes.push(messages.timeZoneFromWeatherFileUnchecked);
     if (isPartlyTyped) notes.push(messages.locationPartlyTyped);
     const warnings: string[] = [];
     if (timeZone !== null && weatherTimeZone !== null && timeZone !== weatherTimeZone) {
@@ -109,10 +121,17 @@ export function locationGroupOf({ form, site, weatherPlace, hasWeatherFile, weat
     fieldExtras.time_zone = { notes, warnings, errorSaidByNote };
   }
 
-  const switchOn = () => onChange({ latitude: null, longitude: null, time_zone: null, time_zone_estimated: false });
+  const switchOn = () => {
+    longitudeEditStart.current = null;
+    onChange({ latitude: null, longitude: null, time_zone: null, time_zone_origin: "typed" });
+  };
+  // The file's values become the typed location; its time zone in quarter hours, which a typed one must be, and marked as the
+  // file's: it follows a new longitude, and is not an estimate to check.
   const switchOff = () => {
     if (fileLocation !== null) {
-      onChange({ latitude: fileLocation.latitude, longitude: fileLocation.longitude, time_zone: fileLocation.time_zone, time_zone_estimated: false });
+      longitudeEditStart.current = null;
+      onChange({ latitude: fileLocation.latitude, longitude: fileLocation.longitude, time_zone: timeZoneInQuarterHours(fileLocation.time_zone),
+                 time_zone_origin: "weather_file" });
     }
   };
   const lead = (

@@ -43,6 +43,8 @@ interface NumberInputProps extends NumberRange {
   onRefused?: (message: string | null) => void;
   /** A text pasted into the field; returns true when the page took it (the field then does not). */
   onPasteText?: (text: string) => boolean;
+  /** The field was left, or went away, which ends its editing. */
+  onLeave?: () => void;
 }
 
 /** Why *value* cannot be taken (the message to show), or null when it can. */
@@ -60,7 +62,7 @@ export function refusalOf(value: number, range: NumberRange, wholeNumbers = fals
 }
 
 export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLabelledBy, invalid, describedBy, disabled, minimum, maximum,
-                              exclusiveMinimum, exclusiveMaximum, wholeNumbers, className, placeholder, onRefused, onPasteText }: NumberInputProps) {
+                              exclusiveMinimum, exclusiveMaximum, wholeNumbers, className, placeholder, onRefused, onPasteText, onLeave }: NumberInputProps) {
   const [typedText, setTypedText] = useState<string | null>(null);
   const valueAtEditStart = useRef<number | null>(value);
   const refusing = useRef(false);
@@ -74,6 +76,9 @@ export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLab
     if (typedText === null && refusing.current) report(null);
   });
   useEffect(() => endRefusal(), [value]);
+  // A field taken away while focused (its window closed with Escape) gets no blur: going away ends its editing as leaving it does.
+  const leave = useEffectEvent(() => onLeave?.());
+  useEffect(() => () => leave(), []);
   // The browser's own limits for the spinner: an exclusive bound is the nearest the spinner may go, and is refused there.
   const lowest = minimum ?? exclusiveMinimum, highest = maximum ?? exclusiveMaximum;
   return (
@@ -99,6 +104,9 @@ export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLab
            onPaste={(event) => {
              if (onPasteText?.(event.clipboardData.getData("text")) === true) event.preventDefault();
            }}
-           onBlur={() => setTypedText(null)} />
+           onBlur={() => {
+             setTypedText(null);
+             onLeave?.();
+           }} />
   );
 }
