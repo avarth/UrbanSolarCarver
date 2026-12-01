@@ -457,8 +457,8 @@
 .setting-row > .setting-field:nth-child(2) > :nth-child(-n + 2) { grid-column: 2; }
 .setting-row > .setting-field:nth-child(3) > :nth-child(-n + 2) { grid-column: 3; }
 .setting-row > .setting-field > :nth-child(n + 3) { grid-column: 1 / -1; }
-/* A number field is about seven characters wide, so each unit stays beside it in its third of the row. */
-.setting-row .setting-number { width: 8ch; min-width: 0; }
+/* A number field holds nine characters ("-105.1834") and its padding and border, so each unit stays beside it in its third of the row. */
+.setting-row .setting-number { width: calc(9ch + var(--space-unit) * 4 + 2px); min-width: 0; }
 .setting-row .setting-control { flex-wrap: nowrap; gap: var(--space-unit); }
 
 .location-switch { display: flex; align-items: center; gap: var(--space-unit); }
