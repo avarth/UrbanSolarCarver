@@ -339,6 +339,8 @@ interface SettingsStepProps {
   withoutInputs?: "hidden" | "disabled";
   /** Which settings to draw: the shared ones (the project settings) or a criterion's (its panel); absent, all. */
   settingShown?: (name: string) => boolean;
+  /** The groups' titles in the order to draw them, in place of the presentation file's; a group not named follows. */
+  groupOrder?: readonly string[];
   /** The messages that name no setting to show here (those of the form these settings are saved by); absent, the form's. */
   stepErrors?: readonly string[];
   /** Whether the reason things are disabled is written here; false where another part says it (a criterion's Run analysis). */
@@ -369,9 +371,11 @@ function edgeStripOutsideItsField(form: FormState): number | null {
 }
 
 export function SettingsStep({ form, onChange, disabledReason, coldPeriod = null, hemisphere = "northern",
-                               weatherChangeNotice, inputRoles = NO_INPUT_ROLES, withoutInputs = "hidden", settingShown, stepErrors = form.stepErrors,
+                               weatherChangeNotice, inputRoles = NO_INPUT_ROLES, withoutInputs = "hidden", settingShown, groupOrder = [], stepErrors = form.stepErrors,
                                showsDisabledReason = true, groupLeads = {}, fieldExtras: extrasGiven = {} }: SettingsStepProps) {
-  const groups = settingsForStep("settings", form.mode, withoutInputs === "hidden" ? inputRoles : null, settingShown);
+  const positionOf = (title: string) => groupOrder.includes(title) ? groupOrder.indexOf(title) : groupOrder.length;
+  const groups = settingsForStep("settings", form.mode, withoutInputs === "hidden" ? inputRoles : null, settingShown)
+    .sort((first, second) => positionOf(first.title) - positionOf(second.title));
   const fieldExtras: Record<string, SettingFieldExtras> = { voxel_size: voxelSizeExtras(form), [ANALYSIS_PERIOD_FIELDS[0]]: { coldPeriod, hemisphere } };
   // Drawn without its inputs ("disabled"): greyed out, with the reason under it.
   for (const view of groups.flatMap((group) => [...group.essential, ...group.folded])) {

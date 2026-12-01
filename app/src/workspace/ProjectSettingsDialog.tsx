@@ -87,7 +87,8 @@ export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChang
         </div>
         <div className="project-settings-column" data-column="rest">
           <SettingsStep form={form} stepErrors={[]} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles} showsDisabledReason={false}
-                        withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name) && !isInLocationColumn(name)} fieldExtras={fieldExtras} />
+                        withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name) && !isInLocationColumn(name)} groupOrder={["Detail", "Context"]}
+                        fieldExtras={fieldExtras} />
           {carving}
           {heights}
         </div>

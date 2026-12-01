@@ -1,6 +1,6 @@
 {
   "steps": {
-    "settings": ["Location", "When", "Mode specific", "Detail", "Context"],
+    "settings": ["Location", "When", "Mode specific", "Context", "Detail"],
     "carving": ["How much to carve"],
     "envelope_and_massing": ["Envelope"],
     "develop": ["Plot", "Form", "Floors"],
@@ -48,7 +48,7 @@
       "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
     "time_zone": {
-      "label": "Time zone", "unit": "h from UTC",
+      "label": "Time zone", "unit": "h",
       "help": "The site's standard time, in hours from UTC and without daylight saving: 2 for Greece, 1 for Spain, 9 for Japan. Steps of 0.25 are allowed.",
       "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
