@@ -2616,7 +2616,7 @@ export interface components {
              * Time Zone Origin
              * @enum {string}
              */
-            time_zone_origin: "typed" | "estimated" | "weather_file";
+            time_zone_origin: "typed" | "estimated" | "weather_file" | "weather_file_unchecked";
         };
         /**
          * SiteOriginal

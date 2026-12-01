@@ -124,9 +124,11 @@ def test_where_the_time_zone_came_from_is_kept_in_project_json_not_in_config_yam
     assert project_reply(store_with_golden).site_location.time_zone_origin == "typed"
     store_with_golden.write_shared_settings(NAME, {"time_zone_origin": "weather_file"})
     assert project_reply(store_with_golden).site_location.time_zone_origin == "weather_file"
+    store_with_golden.write_shared_settings(NAME, {"longitude": 30.0, "time_zone_origin": "weather_file_unchecked"})
+    assert project_reply(store_with_golden).site_location.time_zone_origin == "weather_file_unchecked"
 
 
-def test_a_time_zone_origin_that_is_not_one_of_the_three_is_refused(store_with_golden):
+def test_a_time_zone_origin_that_is_not_one_of_the_four_is_refused(store_with_golden):
     from urbansolarcarver.errors import ConfigError
     with pytest.raises(ConfigError):
         store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "guessed"})
@@ -151,6 +153,18 @@ def test_a_project_json_with_the_older_estimate_mark_reads_it_as_the_time_zones_
         stored.pop("time_zone_origin", None)
         project_json_path.write_text(json.dumps({**stored, "time_zone_estimated": older_mark}), encoding="utf-8")
         assert project_reply(store_with_golden).site_location.time_zone_origin == origin
+
+
+def test_a_page_opened_before_the_origin_still_saves_with_its_older_estimate_mark(store_with_golden):
+    # Such a page sends time_zone_estimated with every shared save until it is reloaded: true is an estimate, false says nothing
+    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_estimated": True})
+    assert "time_zone_estimated" not in read_config_yaml(store_with_golden)
+    assert store_with_golden.read_project_json(NAME).time_zone_origin == "estimated"
+    store_with_golden.write_shared_settings(NAME, {"time_zone_origin": "weather_file", "time_zone_estimated": False})
+    assert store_with_golden.read_project_json(NAME).time_zone_origin == "weather_file"
+    settings = store_with_golden.read_settings(NAME)
+    store_with_golden.write_config_from_values(NAME, {**settings, "time_zone_estimated": True}, "1")
+    assert "time_zone_estimated" not in read_config_yaml(store_with_golden)
 
 
 def test_a_criterion_save_ignores_the_time_zones_origin(store_with_golden):

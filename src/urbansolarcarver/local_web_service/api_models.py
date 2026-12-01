@@ -242,9 +242,10 @@ class SurfaceSetJson(BaseModel):
 
 
 # Where the site's time zone came from, which decides whether it follows a new longitude in Settings: "typed" by the user (or
-# checked by them: it never follows), "estimated" from the longitude and not checked yet, or "weather_file", copied from the
-# weather file (the switch turned off, or the file removed) and not changed since.
-TimeZoneOrigin = Literal["typed", "estimated", "weather_file"]
+# checked by them: it never follows), "estimated" from the longitude and not checked yet, "weather_file", copied from the
+# weather file (the switch turned off, or the file removed) and not changed since, or "weather_file_unchecked", the file's
+# zone kept at a new longitude whose estimate is another (Madrid's UTC+1 at Athens' longitude): not checked for that longitude.
+TimeZoneOrigin = Literal["typed", "estimated", "weather_file", "weather_file_unchecked"]
 
 
 class ProjectJson(BaseModel):

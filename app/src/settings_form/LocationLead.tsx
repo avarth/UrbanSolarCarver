@@ -65,7 +65,8 @@ export function useLocationGroup({ form, site, weatherPlace, hasWeatherFile, wea
   const timeZoneOrigin = timeZoneOriginOf(form, site);
 
   // The longitude field passes on every keystroke ("3" on the way to "30"), so whether the time zone follows is decided from the
-  // values the longitude edit began with, kept here from its first change until the field is left or another field changes.
+  // values the longitude edit began with, kept here from its first change until the field is left or goes away (the Settings
+  // window closed with Escape: no blur), or another field changes.
   const longitudeEditStart = useRef<LongitudeEditStart | null>(null);
   const valuesNow = (): LongitudeEditStart => ({ longitude, timeZone, timeZoneOrigin });
   // *values* with the time zone the new longitude gives (timeZoneForLongitude), when that is not the one shown.
@@ -108,6 +109,7 @@ export function useLocationGroup({ form, site, weatherPlace, hasWeatherFile, wea
     const weatherTimeZone = site.weatherTimeZone;
     const notes: string[] = [];
     if (timeZone !== null && timeZoneOrigin === "estimated") notes.push(messages.timeZoneEstimated);
+    if (timeZone !== null && timeZoneOrigin === "weather_file_unchecked") notes.push(messages.timeZoneFromWeatherFileUnchecked);
     if (isPartlyTyped) notes.push(messages.locationPartlyTyped);
     const warnings: string[] = [];
     if (timeZone !== null && weatherTimeZone !== null && timeZone !== weatherTimeZone) {

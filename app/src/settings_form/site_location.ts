@@ -21,12 +21,15 @@ export function estimatedTimeZone(longitude: number): number {
 
 /**
  * Where the site's time zone came from (the service keeps it in project.json): "typed" by the user, "estimated" from the longitude
- * and not checked yet, or "weather_file", copied from the weather file (the switch turned off, or the file removed) and not
- * changed since. It decides whether the zone follows a new longitude (timeZoneForLongitude).
+ * and not checked yet, "weather_file", copied from the weather file (the switch turned off, or the file removed) and not changed
+ * since, or "weather_file_unchecked", the file's zone kept at a new longitude whose estimate is another, not checked for it. It
+ * decides whether the zone follows a new longitude (timeZoneForLongitude) and which note the zone has.
  */
 export type TimeZoneOrigin = SiteLocationReply["time_zone_origin"];
 
-export const TIME_ZONE_ORIGINS: readonly TimeZoneOrigin[] = ["typed", "estimated", "weather_file"];
+export const TIME_ZONE_ORIGINS: readonly TimeZoneOrigin[] = ["typed", "estimated", "weather_file", "weather_file_unchecked"];
+
+const isWeatherFileOrigin = (origin: TimeZoneOrigin) => origin === "weather_file" || origin === "weather_file_unchecked";
 
 /** The longitude and the time zone, and where the zone came from, as they were when the user began to change the longitude. */
 export interface LongitudeEditStart {
@@ -38,7 +41,8 @@ export interface LongitudeEditStart {
 /**
  * Whether a longitude changed to *newLongitude* replaces the time zone with the new longitude's estimate, decided from the
  * values the edit began with (*start*), never from those a keystroke on the way left. An empty time zone and an estimate not
- * checked yet always follow; one the user typed never does. One copied from the weather file follows when it is just the one
+ * checked yet always follow; one the user typed never does. One copied from the weather file (checked for its longitude or
+ * not) follows when it is just the one
  * the longitude before suggests and the new longitude suggests another: the Golden file's UTC−7 says nothing its longitude
  * does not. A file's zone unlike that estimate (Madrid's UTC+1, India's UTC+5:30) was set on purpose and stays.
  */
@@ -49,13 +53,21 @@ function timeZoneFollows(start: LongitudeEditStart, newLongitude: number): boole
   return start.timeZone === suggestedBefore && estimatedTimeZone(newLongitude) !== start.timeZone;
 }
 
-/** The time zone, and where it came from, once the longitude edit that began with *start* has reached *newLongitude* (null: the
- * field emptied): the new longitude's estimate when the zone follows it (timeZoneFollows), else the zone the edit began with. */
+/**
+ * The time zone, and where it came from, once the longitude edit that began with *start* has reached *newLongitude* (null: the
+ * field emptied): the new longitude's estimate when the zone follows it (timeZoneFollows), else the zone the edit began with. A
+ * file's zone that stays is marked "weather_file_unchecked" where the new longitude's estimate is another, so it says to check
+ * it, and "weather_file" again where the estimate is the zone. A longitude back where the edit began changes nothing.
+ */
 export function timeZoneForLongitude(start: LongitudeEditStart, newLongitude: number | null): { timeZone: number | null; timeZoneOrigin: TimeZoneOrigin } {
-  if (newLongitude !== null && timeZoneFollows(start, newLongitude)) {
-    return { timeZone: estimatedTimeZone(newLongitude), timeZoneOrigin: "estimated" };
+  const unchanged = { timeZone: start.timeZone, timeZoneOrigin: start.timeZoneOrigin };
+  if (newLongitude === null || newLongitude === start.longitude) return unchanged;
+  if (timeZoneFollows(start, newLongitude)) return { timeZone: estimatedTimeZone(newLongitude), timeZoneOrigin: "estimated" };
+  if (isWeatherFileOrigin(start.timeZoneOrigin) && start.timeZone !== null) {
+    const checkedByEstimate = estimatedTimeZone(newLongitude) === start.timeZone;
+    return { timeZone: start.timeZone, timeZoneOrigin: checkedByEstimate ? "weather_file" : "weather_file_unchecked" };
   }
-  return { timeZone: start.timeZone, timeZoneOrigin: start.timeZoneOrigin };
+  return unchanged;
 }
 
 /** *timeZone* to the nearest quarter hour, as the engine takes a typed one and the service keeps a removed weather file's

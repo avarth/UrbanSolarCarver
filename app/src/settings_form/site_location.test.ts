@@ -18,8 +18,17 @@ test("a time zone copied from the weather file follows a longitude whose estimat
   const golden = { longitude: -105.18, timeZone: -7, timeZoneOrigin: "weather_file" } as const;
   expect(timeZoneForLongitude(golden, 22.95)).toEqual({ timeZone: 2, timeZoneOrigin: "estimated" });
   expect(timeZoneForLongitude(golden, -104)).toEqual({ timeZone: -7, timeZoneOrigin: "weather_file" });     // the same estimate: left alone
+});
+
+test("a file's time zone unlike its longitude's estimate stays, marked as not checked for a new longitude whose estimate is another", () => {
   // Madrid's file keeps UTC+1 where round(longitude / 15) gives 0: set on purpose, it stays
-  expect(timeZoneForLongitude({ longitude: -3.7, timeZone: 1, timeZoneOrigin: "weather_file" }, 10)).toEqual({ timeZone: 1, timeZoneOrigin: "weather_file" });
+  const madrid = { longitude: -3.7, timeZone: 1, timeZoneOrigin: "weather_file" } as const;
+  expect(timeZoneForLongitude(madrid, 23.7)).toEqual({ timeZone: 1, timeZoneOrigin: "weather_file_unchecked" });
+  expect(timeZoneForLongitude(madrid, 15)).toEqual({ timeZone: 1, timeZoneOrigin: "weather_file" });      // UTC+1 is 15's estimate too
+  // Not checked yet, it stays so at the next longitude, and is the file's again where that longitude's estimate is the zone
+  const unchecked = { longitude: 23.7, timeZone: 1, timeZoneOrigin: "weather_file_unchecked" } as const;
+  expect(timeZoneForLongitude(unchecked, 24)).toEqual({ timeZone: 1, timeZoneOrigin: "weather_file_unchecked" });
+  expect(timeZoneForLongitude(unchecked, 15)).toEqual({ timeZone: 1, timeZoneOrigin: "weather_file" });
 });
 
 test("a longitude emptied leaves the time zone as it was", () => {

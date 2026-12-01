@@ -67,7 +67,7 @@ test("the undo of that removal takes the location from the weather file again, w
   const service = await openWithLocationFromFile();
   await removeWeatherFile();
   await undoWeatherFileRemoval();
-  expect(service.savedValues.at(-1)).toMatchObject({ latitude: null, longitude: null, time_zone: null });
+  expect(service.savedValues.at(-1)).toMatchObject({ latitude: null, longitude: null, time_zone: null, time_zone_origin: "typed" });
   expect(locationSwitch()!.checked).toBe(true);
   expect(fieldInput("latitude").disabled).toBe(true);
   expect(locationValues()).toEqual(["40.52", "22.97", "2"]);

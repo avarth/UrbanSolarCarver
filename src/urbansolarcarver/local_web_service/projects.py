@@ -84,6 +84,9 @@ SETTINGS_LEFT_TO_THE_ENGINE = ("grid_step",)
 # estimated from the longitude, or copied from the weather file). A shared-settings save keeps it in project.json
 # (ProjectJson.time_zone_origin); no save passes it to the engine.
 TIME_ZONE_ORIGIN = "time_zone_origin"
+# The key a page opened before time_zone_origin sends in its place, until it is reloaded: true is "estimated", false says nothing
+OLDER_TIME_ZONE_MARK = "time_zone_estimated"
+TIME_ZONE_MARKS = (TIME_ZONE_ORIGIN, OLDER_TIME_ZONE_MARK)
 # SERVICE_PATHS and OPTIONAL_SERVICE_PATHS (the shared paths of config.yaml) are in criteria.py; each criterion's test_surface_path is
 # the joined file of its own test surfaces.
 UNWANTED_FILE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]")
@@ -544,9 +547,11 @@ class ProjectStore:
         The site's location: latitude, longitude and time_zone given as None are removed, so the location comes from the weather
         file again (the engine refuses some of the three without the others). TIME_ZONE_ORIGIN, when given, is kept in
         project.json (a ConfigError when it is not one of TimeZoneOrigin), and goes back to "typed" when no location is typed
-        after the save.
+        after the save. OLDER_TIME_ZONE_MARK, sent by a page opened before it, is read as TIME_ZONE_ORIGIN "estimated" when true.
         """
         time_zone_origin = values.get(TIME_ZONE_ORIGIN)
+        if time_zone_origin is None and values.get(OLDER_TIME_ZONE_MARK) is True:
+            time_zone_origin = "estimated"
         if time_zone_origin is not None and time_zone_origin not in get_args(TimeZoneOrigin):
             message = f"time_zone_origin is one of {', '.join(get_args(TimeZoneOrigin))}, not {time_zone_origin!r}."
             raise ConfigError(message, [ConfigFieldError("time_zone", message)])
@@ -554,7 +559,7 @@ class ProjectStore:
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             browser_values = {key: value for key, value in values.items()
-                              if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key != TIME_ZONE_ORIGIN}
+                              if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key not in TIME_ZONE_MARKS}
             criterion_keys = sorted(key for key in browser_values if key in CRITERION_KEYS)
             if criterion_keys:
                 raise ConfigError(
@@ -1068,7 +1073,7 @@ class ProjectStore:
         """
         browser_values = self._without_location_set_to_none(
             {key: value for key, value in values.items()
-             if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key != TIME_ZONE_ORIGIN})
+             if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key not in TIME_ZONE_MARKS})
         # A shared mode setting the criterion's mode does not read is left out, as the chain loader does (no warning about it)
         spec = MODES.get(canonical_mode_name(values.get("mode"))) if values.get("mode") else None
         if spec is not None:

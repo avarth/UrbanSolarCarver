@@ -424,6 +424,7 @@ export const messages = {
   // The Location group of Settings (design/place-on-planet.md, 4.5)
   useWeatherFileLocation: "Use the weather file's location",
   timeZoneEstimated: "estimated from the longitude, check it",
+  timeZoneFromWeatherFileUnchecked: "from the weather file, check it for this longitude",
   timeZonesDiffer: (weatherFileZone: string, siteZone: string) => `The weather file's hours are in ${weatherFileZone}; the site's clock is ${siteZone}.`,
   timeZoneFarFromLongitude: (siteZone: string) => `${siteZone} is far from this longitude; check the time zone.`,
   locationPartlyTyped: "Type the latitude, longitude and time zone: all three are needed.",

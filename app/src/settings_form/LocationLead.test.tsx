@@ -1,4 +1,4 @@
-import { act, useReducer } from "react";
+import { act, useReducer, useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import { SERVICE_SCHEMA, serviceModes } from "../api_client/service_data_for_test";
 import { byRole, click, renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
@@ -54,9 +54,16 @@ function Harness({ site, settings = { mode: "time-based" }, hasWeatherFile = tru
       dispatch({ type: "values_changed", values });
     },
   });
+  // "Close settings" takes the fields away while the group stays, as the Settings window closing does (Escape, no blur first)
+  const [fieldsShown, setFieldsShown] = useState(true);
   return (
-    <SettingsStep form={form} disabledReason={null} onChange={location.onChange} settingShown={(name) => LOCATION_SETTINGS.has(name)}
-                  groupLeads={{ Location: location.lead }} fieldExtras={location.fieldExtras} />
+    <>
+      <button type="button" onClick={() => setFieldsShown((shown) => !shown)}>{fieldsShown ? "Close settings" : "Open settings"}</button>
+      {fieldsShown && (
+        <SettingsStep form={form} disabledReason={null} onChange={location.onChange} settingShown={(name) => LOCATION_SETTINGS.has(name)}
+                      groupLeads={{ Location: location.lead }} fieldExtras={location.fieldExtras} />
+      )}
+    </>
   );
 }
 
@@ -78,7 +85,11 @@ function paste(field: HTMLInputElement, text: string): boolean {
   return event.defaultPrevented;
 }
 
-const SWITCH_NAME = "Use the weather file's location";
+function buttonIn(root: HTMLElement, text: string): HTMLButtonElement {
+  return [...root.querySelectorAll("button")].find((button) => button.textContent === text)!;
+}
+
+const SWITCH_NAME ="Use the weather file's location";
 const switchOf = (container: HTMLElement) => byRole<HTMLInputElement>(container, "switch", SWITCH_NAME);
 
 test("with the location from the weather file the switch is on and the fields show the file's values, read-only", () => {
@@ -194,6 +205,43 @@ test("a new longitude edit, after the field was left, starts from the values the
   type(longitude, "23");                        // this edit begins with an estimate, which follows: UTC+2, still an estimate
   expect(saved.at(-1)).toEqual({ longitude: 23, time_zone: 2, time_zone_origin: "estimated" });
   expect(container.textContent).toContain("estimated from the longitude, check it");
+});
+
+test("a longitude edit ends when the settings close with the field never left, so the next edit starts from the values then", () => {
+  const saved: Record<string, unknown>[] = [];
+  const container = render({ site: fileSite(), saved });
+  click(switchOf(container));
+  type(fieldInput(container, "longitude"), "-105.18");     // the file's UTC+2 follows: UTC−7, an estimate
+  click(buttonIn(container, "Close settings"));
+  click(buttonIn(container, "Open settings"));
+  type(fieldInput(container, "longitude"), "23");          // begins with the estimate, which follows: UTC+2, still an estimate
+  expect(saved.at(-1)).toEqual({ longitude: 23, time_zone: 2, time_zone_origin: "estimated" });
+  expect(container.textContent).toContain("estimated from the longitude, check it");
+});
+
+test("a time zone copied from the weather file that stays at a longitude whose estimate is another says to check it", () => {
+  // Madrid's file (UTC+1) borrowed for Athens: the zone stays, as it was set on purpose, but nobody checked it for Athens
+  const madrid = { latitude: 40.42, longitude: -3.7, time_zone: 1 };
+  const saved: Record<string, unknown>[] = [];
+  const site = fileSite({ location: { ...madrid, source: "weather_file", time_zone_origin: "weather_file" }, weatherTimeZone: 1 });
+  const container = render({ site, saved });
+  click(switchOf(container));
+  expect(container.textContent).not.toContain("check it");             // at the file's own place it is the file's zone
+  type(fieldInput(container, "longitude"), "23.7");
+  expect(fieldInput(container, "time_zone").value).toBe("1");
+  expect(saved.at(-1)).toEqual({ longitude: 23.7, time_zone: 1, time_zone_origin: "weather_file_unchecked" });
+  expect(container.textContent).toContain("from the weather file, check it for this longitude");
+  expect(container.textContent).not.toContain("estimated from the longitude");
+  // Typing the zone is checking it
+  type(fieldInput(container, "time_zone"), "2");
+  expect(container.textContent).not.toContain("check it");
+});
+
+test("the service's mark of a file's time zone not checked for the longitude is still shown when the project is opened", () => {
+  const borrowed = { ...TYPED_ATHENS, time_zone: 1 };
+  const site = typedSite({ location: { ...borrowed, source: "typed", time_zone_origin: "weather_file_unchecked" }, weatherTimeZone: 1 });
+  const container = render({ site, settings: { mode: "time-based", ...borrowed }, saved: [] });
+  expect(container.textContent).toContain("from the weather file, check it for this longitude");
 });
 
 test("a longitude typed over a time zone unlike the longitude's estimate leaves the time zone alone", () => {
