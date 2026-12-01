@@ -4,7 +4,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { press } from "../viewer_overlays/render_for_test";
 import {
-  buttonIn, container, endWorkspaceTest, FakeService, NOTHING_RUN, openWorkspace, project, settle, startWorkspaceTest, stepIsOpen,
+  buttonIn, container, endWorkspaceTest, FakeService, NO_LOCATION, NOTHING_RUN, openWorkspace, project, settle, startWorkspaceTest, stepIsOpen,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -17,7 +17,7 @@ afterEach(endWorkspaceTest);
 /** A project Create project has just made: no maximum volume and no weather file yet. */
 function newProject() {
   const detail = project(NOTHING_RUN);
-  return { ...detail, inputs: { ...detail.inputs, max_volume: [], weather: [] }, joined_bounds: null, weather_location: null, weather_latitude: null };
+  return { ...detail, inputs: { ...detail.inputs, max_volume: [], weather: [] }, joined_bounds: null, weather_location: null, weather_latitude: null, ...NO_LOCATION };
 }
 
 /** The setup window, drawn into the page's body; null while it is closed. */
@@ -43,13 +43,18 @@ test("the setup window opens over a project Create project has just made, and no
   expect(setup()).toBeNull();
 });
 
-test("page 1 has the weather file's box and north; Next and Back go between the pages", async () => {
+test("page 1 has the location's fields, the weather file's box and north; Next and Back go between the pages", async () => {
   await openWithSetup(new FakeService(NOTHING_RUN, null));
   const weather = setup()!.querySelector<HTMLElement>(".input-box")!;
   expect(weather.querySelector("h3")!.textContent).toBe("Weather file");
   expect(weather.querySelector(".input-box-title-row button")!.textContent).toBe("Import");
   expect(setup()!.querySelector('[data-setting="north_deg"]')).not.toBeNull();
-  expect(setup()!.querySelector('[data-setting="voxel_size"]')).toBeNull();      // only the Location group's north
+  // The location: its three fields, free to type without a weather file, and no switch to take it from one
+  for (const name of ["latitude", "longitude", "time_zone"]) expect(setup()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!.disabled).toBe(false);
+  expect(setup()!.querySelector("[role='switch']")).toBeNull();
+  expect(setup()!.querySelector(".project-settings-intro")!.textContent).toBe("Type the site's latitude and longitude, or add a weather file: "
+    + "the modes that count the sun need one of them. North turns the site to the compass.");
+  expect(setup()!.querySelector('[data-setting="voxel_size"]')).toBeNull();      // only the Location group's settings
   expect(buttonIn(setup()!, "Back")).toBeUndefined();
   act(() => setupButton("Next").click());
   expect(pageCount()).toBe("2 of 3");

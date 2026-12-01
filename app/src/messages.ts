@@ -104,8 +104,11 @@ export const messages = {
   addStudyMenuTitle: "New study",
   likeCriterion: (criterionName: string) => `Same as ${criterionName}`,
   metricNeedsWeatherFile: "Add a weather file in Settings",
+  // A metric that reads only the sun positions (Sun hours) asks for the location, which a typed one or a weather file gives
+  metricNeedsLocation: "Set the location in Settings",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
-  metricUnavailableOption: (label: string) => `${label}, needs a weather file (Settings)`,
+  metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
+    `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Settings)`,
   runStudies: "Run",
   studySettingsOf: (studyName: string) => `${studyName} settings`,
   studyName: "Name",
@@ -290,9 +293,14 @@ export const messages = {
     (blockCount > 0 ? `, ${blockCount} ${blockCount === 1 ? "drawn block" : "drawn blocks"}` : "") +
     (hasTerrain ? ", terrain" : ""),
   maxVolumeMissing: "Maximum volume missing",
-  // The project settings, in the Settings button's tooltip: "THESSALONIKI, GRC. North 10°, 0.5 m voxels"
-  projectSettingsSummary: (location: string | null, northText: string, voxelsText: string) =>
-    `${location ?? "No weather file"}. North ${northText}°, ${voxelsText}`,
+  // The project settings, in the Settings button's tooltip: "40.60° N, 22.95° E. North 10°, 0.5 m voxels"
+  projectSettingsSummary: (locationText: string, northText: string, voxelsText: string) =>
+    `${locationText}. North ${northText}°, ${voxelsText}`,
+  // The site's location in that line: coordinates (a weather file with no place gives them too), the file's place, or none
+  locationSummaryCoordinates: (latitudeText: string, northern: boolean, longitudeText: string, eastern: boolean) =>
+    `${latitudeText}° ${northern ? "N" : "S"}, ${longitudeText}° ${eastern ? "E" : "W"}`,
+  locationSummaryFromWeatherFile: (placeOrCoordinates: string) => `${placeOrCoordinates} (weather file)`,
+  locationNotSet: "Location not set",
   // The project settings window (the settings every criterion shares), opened from the Settings button in the top bar
   projectSettingsButton: "Settings",
   // Where a setting to fix is, in "Fix the voxel size in Settings to run the analysis"
@@ -304,8 +312,8 @@ export const messages = {
   // The setup of a new project (design/new-project-setup.md): the project settings a page at a time
   setupTitle: "Set up the project",
   setupPageOf: (page: number, pages: number) => `${page} of ${pages}`,
-  setupLocationLine: "The weather file gives the site's sun and sky; the modes that count sun or sky need it. North turns the site to the compass. "
-    + "You can set both later in Settings.",
+  setupLocationLine: "Type the site's latitude and longitude, or add a weather file: the modes that count the sun need one of them. "
+    + "North turns the site to the compass.",
   setupSiteTitle: "The site",
   setupSiteLine: "How you define the largest volume that may be built. You can switch later in the Site step.",
   setupHeightsLine: "You can change them later in Settings.",
@@ -413,6 +421,12 @@ export const messages = {
   contextHint: "Existing urban context, such as current buildings and trees that stay in place.",
   terrainHint: "The ground. It blocks sun and sky; the site stays buildable above it.",
   weatherNeededFor: (modeNames: string) => `Needed for ${modeNames}.`,
+  // The Location group of Settings (design/place-on-planet.md, 4.5)
+  useWeatherFileLocation: "Use the weather file's location",
+  timeZoneEstimated: "estimated from the longitude, check it",
+  timeZonesDiffer: (weatherFileZone: string, siteZone: string) => `The weather file's hours are in ${weatherFileZone}; the site's clock is ${siteZone}.`,
+  timeZoneFarFromLongitude: (siteZone: string) => `${siteZone} is far from this longitude; check the time zone.`,
+  locationPartlyTyped: "Type the latitude, longitude and time zone: all three are needed.",
   orDropFilesHere: "You can also drag files onto this box.",
   orDropWeatherFileHere: "You can also drag the .epw file onto this box.",
   replaceFile: "Replace",
@@ -627,6 +641,9 @@ export const messages = {
   weatherFileNeeded: "Add a weather file in Settings to run this mode",
   // A criterion that is on has a mode that needs a weather file (with several criteria the shown one is named too)
   weatherFileNeededFor: (criterionName: string) => `Add a weather file in Settings to run ${criterionName}`,
+  // A criterion that is on reads only the sun's position (Sun hours): a typed location serves as well as a weather file
+  locationNeeded: "Set the location in Settings to run this mode",
+  locationNeededFor: (criterionName: string) => `Set the location in Settings to run ${criterionName}`,
   fixSettingToRun: (settingLabel: string) => `Fix the ${inSentence(settingLabel)} to run the analysis`,
   fixSettingInStepToRun: (settingLabel: string, stepTitle: string) => `Fix the ${inSentence(settingLabel)} in ${stepTitle} to run the analysis`,
   // A setting of the shown criterion, with several criteria
@@ -1032,6 +1049,10 @@ export const messages = {
   weatherChangeOtherHemisphere: (location: string | null, hemisphere: "northern" | "southern", shiftedPeriodText: string) =>
     `The new weather file${location === null ? "" : ` (${location})`} is in the ${hemisphere} hemisphere: winter there is ${hemisphere === "southern" ? "June to August" : "December to February"}. ` +
     `Shift the analysis period by six months, to ${shiftedPeriodText}?`,
+  // The same, when a typed location (or the weather file's, taken again) moves the site to the other hemisphere
+  siteOtherHemisphere: (hemisphere: "northern" | "southern", shiftedPeriodText: string) =>
+    `The site is in the ${hemisphere} hemisphere: winter there is ${hemisphere === "southern" ? "June to August" : "December to February"}. ` +
+    `Shift the analysis period by six months, to ${shiftedPeriodText}?`,
   shiftBySixMonthsButton: "Shift by six months",
   keepAnalysisPeriodButton: "Keep",
   keepAnalysisPeriodName: "Keep the analysis period",
@@ -1215,7 +1236,7 @@ export const messages = {
   legend: "Legend",
   // Simulate's sun tool (the Sun panel) and the hours in shade on the view.
   sunToolTitle: "Sun",
-  sunToolNoWeatherFile: "Add a weather file in Settings to see the sun: its location gives the sun's path.",
+  sunToolNoLocation: "Set the location or add a weather file in Settings to see the sun: the location gives the sun's path.",
   sunToolDay: "Day",
   sunToolClock: "Clock",
   sunToolTimeBases: { standard: "Local standard time", solar: "Local solar time", daylight_saving: "Local daylight saving time" } as Record<string, string>,

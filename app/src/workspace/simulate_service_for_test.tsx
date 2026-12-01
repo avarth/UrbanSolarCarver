@@ -5,7 +5,7 @@ import { act } from "react";
 import type { CriterionEntry, InputFileInfo, MetricInfo, SkyDome, StartRunReply, StudiesReply, StudyEntry, StudyWithState } from "../api_client/client";
 import type { components } from "../api_client/generated_types";
 import { ChainService, CURRENT, FACADES, OUT_OF_DATE, openChainWith, type CriterionStages } from "./chain_service_for_test";
-import { buttonIn, container, json, settle, switchMode } from "./project_workspace_for_test";
+import { buttonIn, container, json, NO_LOCATION, settle, switchMode } from "./project_workspace_for_test";
 import type { PipelineStage, StageState } from "../stages";
 
 type ErrorDetailReply = components["schemas"]["ErrorDetailReply"];
@@ -15,13 +15,13 @@ const PERIOD = { start_month: 12, start_day: 21, start_hour: 10, end_month: 12, 
 
 /** The metrics as the service lists them, every one available; SimulateService marks those that need a weather file unavailable without one. */
 export const METRICS: MetricInfo[] = [
-  { name: "sun_hours", label: "Sun hours", unit: "h", needs_epw: true, available: true, default_settings: PERIOD },
-  { name: "solar_energy", label: "Solar energy", unit: "kWh/m²", needs_epw: true, available: true, default_settings: PERIOD },
-  { name: "useful_solar_energy", label: "Useful solar gains", unit: "kWh/m²", needs_epw: true, available: true,
+  { name: "sun_hours", label: "Sun hours", unit: "h", needs_epw: true, sun_position_only: true, available: true, default_settings: PERIOD },
+  { name: "solar_energy", label: "Solar energy", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true, default_settings: PERIOD },
+  { name: "useful_solar_energy", label: "Useful solar gains", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true,
     default_settings: { ...PERIOD, balance_temperature: 15, balance_offset: 2, include_harm: false } },
-  { name: "sky_component", label: "Overcast sky component", unit: "%", needs_epw: false, available: true, default_settings: {} },
-  { name: "cooling_sky", label: "Cooling sky", unit: "%", needs_epw: false, available: true, default_settings: { dew_point_celsius: 10, bliss_k: 1.8 } },
-  { name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, available: true, default_settings: {} },
+  { name: "sky_component", label: "Overcast sky component", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+  { name: "cooling_sky", label: "Cooling sky", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { dew_point_celsius: 10, bliss_k: 1.8 } },
+  { name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
 ];
 const METRIC_OF_MODE: Record<string, string> = { "time-based": "sun_hours", daylight: "sky_component" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -50,6 +50,8 @@ export class SimulateService extends ChainService {
   studies: StudyWithState[] = [];
   /** The project has a weather file: the metrics that need one are available. */
   hasWeatherFile = true;
+  /** The project has a typed location (and no weather file, when hasWeatherFile is false): the metrics that read only the sun's position are available. */
+  hasTypedLocation = false;
   /** The project's surroundings and terrain files, as the opened project lists them (none by default). */
   surroundingsFiles: InputFileInfo[] = [];
   terrainFiles: InputFileInfo[] = [];
@@ -93,7 +95,8 @@ export class SimulateService extends ChainService {
     this.requests.push(`${method} ${path}`);
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {};
     if (method === "GET" && path === "/studies") {
-      return json<StudiesReply>({ studies: this.studies, metrics: METRICS.map((info) => ({ ...info, available: this.hasWeatherFile || !info.needs_epw })) });
+      const available = (info: MetricInfo) => this.hasWeatherFile || !info.needs_epw || (this.hasTypedLocation && info.sun_position_only);
+      return json<StudiesReply>({ studies: this.studies, metrics: METRICS.map((info) => ({ ...info, available: available(info) })) });
     }
     if (method === "POST" && path === "/studies") {
       const id = String(Math.max(0, ...this.studies.map((each) => Number(each.entry.id))) + 1);
@@ -186,7 +189,11 @@ export async function openSimulate(entries: CriterionEntry[] = [FACADES], prepar
     simulateService.stages = { ...simulateService.stages, ...designStages };
     const inputs = { ...opened.inputs, context: simulateService.surroundingsFiles, terrain: simulateService.terrainFiles };
     const withStages = { ...opened, inputs, stage_status: { stages: simulateService.stages } };
-    return simulateService.hasWeatherFile ? withStages : { ...withStages, inputs: { ...inputs, weather: [] } };
+    if (simulateService.hasWeatherFile) return withStages;
+    const location = simulateService.hasTypedLocation
+      ? { site_location: { latitude: 40.52, longitude: 22.97, time_zone: 2, source: "typed" as const, time_zone_estimated: false }, weather_distance_km: null, weather_time_zone: null }
+      : NO_LOCATION;
+    return { ...withStages, inputs: { ...inputs, weather: [] }, ...location };
   });
   await switchMode("simulate");
   await settle();

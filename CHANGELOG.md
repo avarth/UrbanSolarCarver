@@ -47,6 +47,18 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The site's location (`latitude`, `longitude`, `time_zone`)**: three optional settings, all three or none (time zone in hours
+  from UTC, standard time, -12 to 14 in quarter hours), that place the site. With them the sun (Sun hours, Simulate's sun hours,
+  the Sun tool, the run summary's sunrise and sunset) and the sky (Solar energy, Solar heating, the typical building's weights)
+  are computed there, and the weather file gives only the weather. With none, every result is what it was. The typed location
+  takes the weather file's elevation when the project has a file. Sun hours and Simulate's sun hours run with a typed location
+  and no weather file; Solar energy and Solar heating still need the file. In the app, Settings has a Location group:
+  Latitude, Longitude, a Time zone estimated from the longitude (with a note to check it), the weather file with its
+  distance from the site (a warning above 50 km), a switch "Use the weather file's location", a warning when the time zone
+  differs from the file's, and North. Pasting "lat, lon" into Latitude fills both. The Settings button's tooltip begins with
+  the location, a Sun hours run with neither a location nor a file says "Set the location in Settings to run Sun hours", and
+  the southern-hemisphere notice follows the site's latitude. Removing the weather file while the location comes from it
+  keeps that location as typed values. The Grasshopper components do not have the new settings.
 - **View mode (`view`)**: keeps the view from the test surfaces toward regions you mark, such as the sea or a ridge. A region
   is an outline of bearing and altitude (`outline`, or `outlines` for several) in a config file; in the app it is a view
   feature. It has two threshold rules. The default, `view_from_height` (`view_from_height_m`, metres above

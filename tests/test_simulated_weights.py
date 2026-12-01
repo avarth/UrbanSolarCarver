@@ -720,13 +720,13 @@ def test_a_version_1_file_and_one_with_rooms_per_direction_are_read(tmp_path):
 def test_the_generator_reports_the_share_done(tmp_path, monkeypatch):
     import urbansolarcarver.simulated_weights as sw
 
-    def room_weights(epw_path, arch, gains, eps, outdoor_temperature, progress=None, operation="conditioned"):
+    def room_weights(epw_path, arch, gains, eps, outdoor_temperature, progress=None, operation="conditioned", site=None):
         progress(0.5)
         progress(1.0)
         return {"benefit": np.full(HOURS, 0.5), "harm": np.zeros(HOURS), "archetype": dict(arch),
                 "heating_kwh_m2": 1.0, "cooling_kwh_m2": 1.0}
     monkeypatch.setattr(sw, "_room_weights", room_weights)
-    monkeypatch.setattr(sw, "sun_up_hours", lambda epw: np.zeros(HOURS, dtype=np.int8))
+    monkeypatch.setattr(sw, "sun_up_hours", lambda epw, site=None: np.zeros(HOURS, dtype=np.int8))
     monkeypatch.setattr(sw, "_save_heatmaps", lambda benefit, harm, path, operation="conditioned": None)
     shares = []
     sw.generate_simulated_weights("weather.epw", {"width": 10.0, "length": 10.0, "height": 3.0, "wwr": {"south": 0.4}},
@@ -742,3 +742,35 @@ def test_the_hourly_march_reports_the_share_of_the_year_done():
     sw._march(p, np.full(HOURS, 5.0), np.zeros(HOURS), np.zeros(HOURS), progress=shares.append)
     assert len(shares) == 20 and shares[0] == pytest.approx(438 / HOURS) and shares[-1] == 1.0
     assert shares == sorted(shares)
+
+
+def test_the_sun_up_hours_follow_the_site(example_epw_path):
+    from urbansolarcarver.simulated_weights import sun_up_hours
+    from urbansolarcarver.site_location import SiteLocation
+
+    own = sun_up_hours(str(example_epw_path))
+    assert np.array_equal(own, sun_up_hours(str(example_epw_path), site=SiteLocation(39.74, -105.18, -7.0)))
+    assert not np.array_equal(own, sun_up_hours(str(example_epw_path), site=SiteLocation(40.6, 22.95, 2.0)))
+
+
+@pytest.mark.slow
+def test_the_window_gains_follow_the_site(example_epw_path):
+    from urbansolarcarver.simulated_weights import transmitted_solar_from_epw
+    from urbansolarcarver.site_location import SiteLocation
+
+    windows = [(180.0, 1.0, 0.6)]
+    own = transmitted_solar_from_epw(str(example_epw_path), windows)
+    assert np.array_equal(own, transmitted_solar_from_epw(str(example_epw_path), windows, site=SiteLocation(39.74, -105.18, -7.0)))
+    assert not np.array_equal(own, transmitted_solar_from_epw(str(example_epw_path), windows, site=SiteLocation(40.6, 22.95, 2.0)))
+
+
+@pytest.mark.slow
+def test_weights_with_the_files_own_location_typed_are_identical(tmp_path, example_epw_path):
+    from urbansolarcarver.simulated_weights import generate_simulated_weights
+    from urbansolarcarver.site_location import SiteLocation
+
+    archetype = _example_archetype_without_gains()
+    plain = read_simulated_weights(generate_simulated_weights(str(example_epw_path), archetype, tmp_path / "a.json"))[:2]
+    typed = read_simulated_weights(generate_simulated_weights(str(example_epw_path), archetype, tmp_path / "b.json",
+                                                              site=SiteLocation(39.74, -105.18, -7.0)))[:2]
+    assert all(np.array_equal(a, b) for a, b in zip(plain, typed))

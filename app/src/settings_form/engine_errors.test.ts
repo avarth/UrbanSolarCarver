@@ -5,11 +5,13 @@ import { expect, test } from "vitest";
 import { errorOfHiddenSetting, shownConfigErrorOf } from "./engine_errors";
 
 const SCHEMAS = readFileSync("../src/urbansolarcarver/pydantic_schemas.py", "utf8").replaceAll("\r\n", "\n");
+const SITE_LOCATION = readFileSync("../src/urbansolarcarver/site_location.py", "utf8").replaceAll("\r\n", "\n");
 
 test("the engine still writes the messages the form says in its own words", () => {
   expect(SCHEMAS).toContain('f"{prefix}_day={day} is invalid for month {month} "\n                        f"(max {max_day} days)"');
   expect(SCHEMAS).toContain('f"mode \'{self.mode}\' requires analysis period fields: {\', \'.join(missing)}"');
   expect(SCHEMAS).toContain('raise ValueError(f"mode \'{self.mode}\' requires epw_path")');
+  expect(SITE_LOCATION).toContain('raise ValueError("latitude, longitude and time_zone go together: give all three or none")');
 });
 
 test("each of those messages, as the engine renders it, gets the interface's sentence", () => {
@@ -20,6 +22,11 @@ test("each of those messages, as the engine renders it, gets the interface's sen
   expect(shown("mode 'benefit' requires analysis period fields: start_day", "benefit"))
     .toEqual({ settings: ["start_month"], message: "Solar heating needs the whole analysis period: every day, month and hour." });
   expect(shown("mode 'irradiance' requires epw_path", "irradiance")).toEqual({ settings: [], message: "Add a weather file in Settings to run this mode" });
+  expect(shown("mode 'time-based' requires epw_path or latitude, longitude and time_zone", "time-based"))
+    .toEqual({ settings: [], message: "Set the location in Settings to run this mode" });
+  // Under the three location fields, which leave it to the Location group's note (LocationLead.tsx) and draw no error of their own
+  expect(shown("latitude, longitude and time_zone go together: give all three or none"))
+    .toEqual({ settings: ["latitude", "longitude", "time_zone"], message: "Type the latitude, longitude and time zone: all three are needed." });
 });
 
 test("a field the form does not show is named in plain words, and a hidden setting's label is not said twice", () => {

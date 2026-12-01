@@ -59,6 +59,9 @@ class ModeSpec:
         of these modes are radiation per m² facing the patch, so the
         cosine makes a ray's weight the radiation its surface receives
         from that direction.
+    sun_position_only : bool
+        The mode reads only the location from the weather file (the sun
+        positions), so a typed location serves in its place.
     """
 
     name: str
@@ -72,6 +75,7 @@ class ModeSpec:
     description: str = ""
     starting_values: Mapping[str, object] = field(default_factory=dict)
     incidence: bool = False
+    sun_position_only: bool = False
 
     def __post_init__(self):
         # A read-only copy: the registry is shared by every caller.
@@ -112,6 +116,7 @@ MODES: Dict[str, ModeSpec] = {
             "point during those hours. Requires EPW + analysis period."
         ),
         starting_values=_period_values(12, 21, 10, 12, 21, 14),
+        sun_position_only=True,
     ),
     "irradiance": ModeSpec(
         name="irradiance",

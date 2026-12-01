@@ -10,6 +10,8 @@ import { createPortal } from "react-dom";
 import type { ReactNode, Ref } from "react";
 import { messages } from "../messages";
 import type { FormState } from "../settings_form/form_state";
+import type { SettingFieldExtras } from "../settings_form/SettingField";
+import { SETTING_PRESENTATIONS } from "../settings_form/presentation";
 import { SettingsStep } from "../settings_form/SettingsStep";
 import { DialogFrame } from "../common/dialogs";
 import "../theme/panels.css";
@@ -44,6 +46,9 @@ export function ProjectSettingsButton({ summary, settingsToFix, open, onOpen, bu
   );
 }
 
+/** Whether the setting is drawn in the window's first column, the Location group's. */
+const isInLocationColumn = (name: string) => SETTING_PRESENTATIONS[name]?.group === "Location";
+
 interface ProjectSettingsDialogProps {
   /** The two forms as one (useBothForms): the window draws the shared settings of it. */
   form: FormState;
@@ -62,19 +67,31 @@ interface ProjectSettingsDialogProps {
   heights?: ReactNode;
   /** The weather file's box, first in the Location group (design/new-project-setup.md). */
   weather?: ReactNode;
+  /** What the Location group adds to its fields (LocationLead). */
+  fieldExtras?: Readonly<Record<string, SettingFieldExtras>>;
   /** The Carving group: whether the carving reruns as its settings change. */
   carving?: ReactNode;
 }
 
-export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChange, disabledReason, inputRoles, onClose, contentRef, heights, weather, carving }: ProjectSettingsDialogProps) {
+export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChange, disabledReason, inputRoles, onClose, contentRef, heights, weather, fieldExtras, carving }: ProjectSettingsDialogProps) {
   // Drawn into the page's body, as the typical building's window: inside the panel its backdrop could not cover the view's overlays.
   return createPortal(
-    <DialogFrame title={messages.projectSettingsTitle} busy={false} onClose={onClose} closeLabel={messages.closeProjectSettings} titleTakesFocus>
-      <div ref={contentRef} className="project-settings">
-        <SettingsStep form={form} stepErrors={stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles}
-                      withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name)} groupLeads={weather === undefined ? undefined : { Location: weather }} />
-        {carving}
-        {heights}
+    <DialogFrame title={messages.projectSettingsTitle} busy={false} onClose={onClose} closeLabel={messages.closeProjectSettings} titleTakesFocus
+                 className="project-dialog-settings">
+      <div ref={contentRef} className="project-settings project-settings-columns">
+        {/* Two columns from 720 px, one under it: the location on the left; the detail, context, carving and heights on the right. */}
+        <div className="project-settings-column" data-column="location">
+          <SettingsStep form={form} stepErrors={stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles}
+                        withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name) && isInLocationColumn(name)}
+                        groupLeads={weather === undefined ? undefined : { Location: weather }} fieldExtras={fieldExtras} />
+        </div>
+        <div className="project-settings-column" data-column="rest">
+          <SettingsStep form={form} stepErrors={[]} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles} showsDisabledReason={false}
+                        withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name) && !isInLocationColumn(name)} groupOrder={["Detail", "Context"]}
+                        fieldExtras={fieldExtras} />
+          {carving}
+          {heights}
+        </div>
       </div>
       <div className="project-dialog-buttons">
         <button type="button" className="primary-button" onClick={onClose}>{messages.done}</button>

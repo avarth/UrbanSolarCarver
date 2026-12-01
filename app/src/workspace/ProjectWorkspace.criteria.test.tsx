@@ -168,7 +168,9 @@ test("the Site step holds the site's geometry, then the project's test surfaces;
   openProjectSettings();
   const location = projectSettings()!.querySelector(".setting-group-essential")!;
   expect(location.parentElement!.querySelector(".setting-group-title")!.textContent).toBe("Location");
-  expect([...location.children].map((child) => child.getAttribute("data-setting"))).toEqual(["weather_file", "north_deg"]);
+  // The latitude, longitude and time zone are one row (.setting-row, no data-setting of its own), between the weather file and North.
+  expect([...location.children].map((child) => child.getAttribute("data-setting"))).toEqual(["weather_file", null, "north_deg"]);
+  expect([...location.querySelectorAll(".setting-row > [data-setting]")].map((child) => child.getAttribute("data-setting"))).toEqual(["latitude", "longitude", "time_zone"]);
   expect(location.querySelector('[data-setting="weather_file"] h3')!.textContent).toBe("Weather file");
   closeProjectSettings();
   expect(stepRow("Site").querySelector(".step-mark-done")).not.toBeNull();         // the maximum volume is there
@@ -177,7 +179,7 @@ test("the Site step holds the site's geometry, then the project's test surfaces;
 test("the project settings show only shared settings, and no run button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN, { north_deg: 10, voxel_size: 0.5 }));
-  expect(settingsButton().title).toBe("Golden, CO, USA. North 10°, 0.5\u00a0m voxels. Opens the settings every criterion shares.");
+  expect(settingsButton().title).toBe("Golden, CO, USA (weather file). North 10°, 0.5\u00a0m voxels. Opens the settings every criterion shares.");
   openProjectSettings();
   const inWindow = (setting: string) => projectSettings()!.querySelector(`[data-setting="${setting}"]`);
   expect(inWindow("voxel_size")).not.toBeNull();

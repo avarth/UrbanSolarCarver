@@ -75,6 +75,8 @@ import { useWorkspaceInspection } from "./use_workspace_inspection";
 import { useKeptScroll } from "./use_kept_scroll";
 import { useStageStatus } from "./use_stage_status";
 import { periodChangedSince, weatherChangeSuggestion } from "../settings_form/weather_change_notice";
+import { locationGroupOf } from "../settings_form/LocationLead";
+import { isLocationSetting, LOCATION_SETTINGS } from "../settings_form/site_location";
 import { projectViewStateOf } from "./workspace_view_state";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 import { CarvingUpdatesGroup, useCarvingUpdates } from "./use_carving_updates";
@@ -207,14 +209,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
     onFileAdded: (role, fileName) => { if (role === "test_surfaces") inspectPrompt.offerFor(fileName); },
   });
   // The studies are read again when the sites, their heights or the source of the maximum volume change: a study on the base volume
-  // waits once there is no base height, and the others go out of date (also when the change is made in Settings while in Simulate)
-  const refreshStudiesAfterSites = useEffectEvent(() => void studies.refresh());
-  const sitesKey = JSON.stringify([siteInput.heights, siteInput.sites, siteInput.source]);     // the values, not the objects read again
-  const sitesSeen = useRef<string | null>(null);
+  // waits once there is no base height, and the others go out of date (also when the change is made in Settings while in Simulate).
+  // So they are when the site's location or the weather file changes: Sun hours, which waits for a location, can then be added and run.
+  const refreshStudiesAfterInputs = useEffectEvent(() => void studies.refresh());
+  const studyInputsKey = JSON.stringify([siteInput.heights, siteInput.sites, siteInput.source,       // the values, not the objects read again
+                                         weather.site.location, weather.fileRevision]);
+  const studyInputsSeen = useRef<string | null>(null);
   useEffect(() => {
-    if (sitesSeen.current !== null && sitesSeen.current !== sitesKey) refreshStudiesAfterSites();
-    sitesSeen.current = sitesKey;
-  }, [sitesKey]);
+    if (studyInputsSeen.current !== null && studyInputsSeen.current !== studyInputsKey) refreshStudiesAfterInputs();
+    studyInputsSeen.current = studyInputsKey;
+  }, [studyInputsKey]);
   const inputChangesNotice = <InputChangesNotice changes={inputChanges} onDismiss={dismissChanges} />;
   const tellSettingsSaver = useEffectEvent((open: boolean) => {
     props.onSettingsSaverReady?.(open ? { flush: flushSave, cancel: cancelSave, waitForInputChanges } : null);
@@ -252,7 +256,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   const modeInfo = modes.find((candidate) => candidate.name === form.mode);
   const modeNeedsWeatherFile = modeInfo?.needs_epw ?? false;
+  const modeSunPositionOnly = modeInfo?.sun_position_only ?? false;
   const hasWeatherFile = files.weather.length > 0;
+  // The site's location, typed or from the weather file: the Sun tool and Sun hours, which read only the sun's position, need it and not the file.
+  const siteLocation = weather.site.location;
+  const hasLocation = siteLocation !== null;
+  const modeLacksWeatherInput = modeNeedsWeatherFile && !(modeSunPositionOnly ? hasLocation : hasWeatherFile);
   const maxVolumeMesh = meshes.max_volume, testSurfacesMesh = meshes.test_surfaces, contextMesh = meshes.context, terrainMesh = meshes.terrain;
   // The Context layer draws the context files and the drawn blocks together (design/context-blocks.md)
   const contextGeometry = useMemo(() => joinedOrNull([contextMesh.geometry, contextBlocksMesh.geometry]), [contextMesh.geometry, contextBlocksMesh.geometry]);
@@ -273,7 +282,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   }, [form.saveFailure]);
 
   // The sun path of the stored period (UX 8.2), as soon as the weather file and the period are there, before any run.
-  const sunPath = useSunPathOfStoredPeriod({ form, hasWeatherFile, northDegrees, criterionId: resultsCriterionId });
+  const sunPath = useSunPathOfStoredPeriod({ form, siteLocation, northDegrees, criterionId: resultsCriterionId });
   const { coldPeriod, answeredWeatherFileRevision } = useColdPeriod({ form, hasWeatherFile, weatherFileRevision: weather.fileRevision });
   const modeReadsPeriod = modeInfo?.needs_period ?? false;
   const periodShown = analysisPeriodOf(form, modeReadsPeriod);
@@ -348,7 +357,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     criteria, shownCriterionId, setShownCriterionId, criterion, resultsCriterionId, sharedForm, criterionForm, form, dispatch,
     currentForm, schema: props.schema, modes, criterionKeys, runs, warmUpState,
     maxVolumeFiles: siteInput.source === "sites" ? siteInput.sites.length : files.max_volume.length, maxVolumeFromSites: siteInput.source === "sites",
-    testSurfaceFiles: files.test_surfaces.length, hasWeatherFile, modeNeedsWeatherFile, criterionStages, shownAs, refreshStageStatus,
+    testSurfaceFiles: files.test_surfaces.length, hasWeatherFile, hasLocation, modeNeedsWeatherFile, modeSunPositionOnly, criterionStages, shownAs, refreshStageStatus,
     followed: followedInputChange, reloadTestSurfaces: testSurfaceCalls.reloadStoredFiles, openPlace,
     focusSetting: (settingName) => focusSettingInPanel(fieldSettingOf(settingName)), openViewFeatures, onShowCriterion: () => setCriteriaShows("editor"),
   });
@@ -383,7 +392,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
         if (firstShared !== undefined) focusSettingInPanel(fieldSettingOf(firstShared));
         else {
           setSettingsOpen(true);
-          if (!hasWeatherFile) setSettingToFocus({ name: WEATHER_SETTING });
+          // Sun hours asks for the location (its first field), the other weather modes for the weather file
+          if (modeSunPositionOnly && !hasLocation) setSettingToFocus({ name: LOCATION_SETTINGS[0] });
+          else if (!hasWeatherFile) setSettingToFocus({ name: WEATHER_SETTING });
         }
       }}>{messages.openProjectSettings}</button>
     ),
@@ -405,7 +416,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     sites: siteInput.source === "sites" ? { count: siteInput.sites.length, area: siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) } : null,
   });
 
-  const weatherHint = messages.weatherNeededFor(listedWithAnd(modes.filter((mode) => mode.needs_epw).map((mode) => plainModeName(mode.name))));
+  // The modes the weather file is needed for: Sun hours, which reads only the sun's position, not once the project has a location.
+  const modesNeedingWeatherFile = modes.filter((mode) => mode.needs_epw && !(mode.sun_position_only && hasLocation));
+  const weatherHint = messages.weatherNeededFor(listedWithAnd(modesNeedingWeatherFile.map((mode) => plainModeName(mode.name))));
   const weatherBox = (
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} weatherNeeded showsDisabledReason={false} />
@@ -416,6 +429,21 @@ function OpenProject(props: ProjectWorkspaceProps) {
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} showsDisabledReason={false} />
   );
   const changeSettings = (values: Record<string, unknown>) => dispatch({ type: "values_changed", values });
+  // The Location group: the weather file, its distance and the switch first, the typed location's rules on its fields. The setup
+  // window and Settings draw the same group.
+  const locationGroup = locationGroupOf({
+    form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: settingsWeatherBox,
+    disabled: inputsDisabledReason !== null, onChange: changeSettings,
+  });
+  // The source, the file's values and the distance depend on the saved location (the service derives them): asked again when it changes.
+  const storedLocation = JSON.stringify(LOCATION_SETTINGS.map((name) => form.stored.values[name] ?? null));
+  const storedLocationBefore = useRef(storedLocation);
+  const refreshSite = useEffectEvent(() => weather.refreshSite());
+  useEffect(() => {
+    if (storedLocationBefore.current === storedLocation) return;
+    storedLocationBefore.current = storedLocation;
+    refreshSite();
+  }, [storedLocation]);
   // A new project asks for the mode of its first criterion once: the mode goes with the criterion's settings, its editor opens.
   const [modeToChoose, setModeToChoose] = useState(project.mode_to_choose);
   const chooseFirstMode = (mode: string) => {
@@ -512,8 +540,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         onToggleTestSurface={(fileName, on) => (on ? testSurfaceCalls.use(fileName) : testSurfaceCalls.remove(fileName))} form={form}
                         stepErrors={criterionForm.form.stepErrors} criterionKeys={criterionKeys}
                         onChange={changeSettings} disabledReason={inputsDisabledReason}
-                        weatherDropZone={criterionOn && modeNeedsWeatherFile && !hasWeatherFile ? weatherBox : null} inputRoles={inputRolesWithFiles}
-                        coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(weather.latitude)}
+                        weatherDropZone={criterionOn && modeLacksWeatherInput ? weatherBox : null} inputRoles={inputRolesWithFiles}
+                        coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(siteLocation?.latitude ?? null)}
                         weatherChangeNotice={weatherChangeSuggestionNow === null ? null : { suggestion: weatherChangeSuggestionNow, onDismiss: endWeatherChangeNotice }}
                         carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit}
                         viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []), onPick: (ids) => viewFeaturePicks.pick(criterionId, ids),
@@ -579,7 +607,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const studyView = useStudyView({
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
-  const sunStudy = useSunStudy({ active: true, hasWeatherFile });
+  const sunStudy = useSunStudy({ active: true, location: siteLocation });
   const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
@@ -621,14 +649,14 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
-    <ProjectSettingsButton summary={projectSettingsSummary(viewState, hasWeatherFile ? weather.location : null)} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
+    <ProjectSettingsButton summary={projectSettingsSummary(viewState, { location: siteLocation, place: hasWeatherFile ? weather.location : null })} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
                            onOpen={() => setSettingsOpen(true)} buttonRef={settingsButton} />,
     props.settingsButtonSlot,
   );
   const settingsDialog = settingsOpen && (
-    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={changeSettings}
+    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={locationGroup.onChange}
                            disabledReason={inputsDisabledReason} inputRoles={inputRolesWithFiles} onClose={closeSettings} contentRef={settingsContent}
-                           weather={<div data-setting={WEATHER_SETTING}>{settingsWeatherBox}</div>}
+                           weather={<div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div>} fieldExtras={locationGroup.fieldExtras}
                            carving={<CarvingUpdatesGroup on={carvingUpdatesItself} onChange={changeCarvingUpdates} />}
                            heights={siteInput.source === null ? undefined : (
                              <HeightsSettings fromSites={siteInput.source === "sites"} heights={siteInput.heights} onChange={siteInput.setHeights}
@@ -645,8 +673,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const setupDialog = setupOpen && !settingsOpen && (
     <ProjectSetupDialog way={setupWay} disabledReason={inputsDisabledReason}
                         location={(
-                          <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={changeSettings} disabledReason={inputsDisabledReason}
-                                        settingShown={(name) => name === "north_deg"} groupLeads={{ Location: settingsWeatherBox }} />
+                          <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
+                                        settingShown={(name) => name === "north_deg" || isLocationSetting(name)} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
                         )}
                         onChooseWay={(way) => {
                           if (way === "sites") void siteInput.setSource("sites");

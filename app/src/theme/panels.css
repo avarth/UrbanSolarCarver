@@ -384,6 +384,12 @@
 
 /* The project settings window (ProjectSettingsDialog): its line on what the settings apply to, then the settings. */
 .project-settings { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
+/* The window of Settings is wider than the other project dialogs, with its groups in two columns from 720 px of window. */
+.project-dialog-settings { width: min(760px, 100%); }
+.project-settings-column { display: flex; flex-direction: column; min-width: 0; }
+@media (min-width: 720px) {
+  .project-settings-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: calc(var(--space-unit) * 6); }
+}
 /* The setup of a new project: the page count above, Skip setup at the left of Back and Next */
 .project-setup-count { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .project-setup-buttons { align-items: center; }

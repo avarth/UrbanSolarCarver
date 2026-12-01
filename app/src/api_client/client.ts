@@ -10,6 +10,7 @@ export type ExampleInfo = Schemas["ExampleInfo"];
 export type ProjectSummary = Schemas["ProjectSummary"];
 export type ProjectDetail = Schemas["ProjectDetail"];
 export type InputFilesReply = Schemas["InputFilesReply"];
+export type SiteLocationReply = Schemas["SiteLocationReply"];
 export type RemovedInputsReply = Schemas["RemovedInputsReply"];
 export type InputFileInfo = Schemas["InputFileInfo"];
 export type SiteJson = Schemas["SiteJson"];

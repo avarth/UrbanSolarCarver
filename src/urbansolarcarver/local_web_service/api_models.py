@@ -279,6 +279,9 @@ class ProjectJson(BaseModel):
     view_features: list[ViewFeatureJson] = Field(default_factory=list)
     next_view_feature_id: int = 1
     view_eye_height_m: float | None = None
+    # The typed time zone was estimated from the longitude and not checked yet (a shared-settings save that carries
+    # time_zone_estimated sets it; it is not an engine setting)
+    time_zone_estimated: bool = False
 
 
 StageState = Literal["current", "out_of_date", "missing"]
@@ -375,6 +378,16 @@ class InputFileInfo(BaseModel):
     used_by: list[str] | None = None        # the names of the criteria, then the studies, that use a surface set
 
 
+class SiteLocationReply(BaseModel):
+    """The site's location that sets the sun, and where it comes from: typed in Settings (config.yaml holds the three values) or the
+    weather file's LOCATION line (config.yaml holds none and the project has a file)."""
+    latitude: float                     # degrees, north positive
+    longitude: float                    # degrees, east positive
+    time_zone: float                    # hours from UTC, standard time
+    source: Literal["typed", "weather_file"]
+    time_zone_estimated: bool           # a typed time zone estimated from the longitude and not checked yet; False for the file's
+
+
 class InputFilesReply(BaseModel):
     """The files of one input role after an upload or a removal."""
     role: str
@@ -382,6 +395,9 @@ class InputFilesReply(BaseModel):
     joined_bounds: list[list[float]] | None   # [[xmin, ymin, zmin], [xmax, ymax, zmax]] of the joined max volume, whatever the role
     weather_location: str | None              # "<city>, <country>" from the weather file, None without one
     weather_latitude: float | None            # degrees north, negative in the southern hemisphere; None without a usable weather file
+    site_location: SiteLocationReply | None   # None without a typed location and without a weather file
+    weather_distance_km: float | None         # from the typed location to the weather file's; None without either
+    weather_time_zone: float | None           # the weather file's time zone, hours from UTC; None without a usable weather file
     kept_as: str | None = None                # after a removal: the file's name under inputs/removed/<role>/, for an undo
 
 
@@ -805,6 +821,7 @@ class ModeInfo(BaseModel):
     description: str
     needs_epw: bool
     needs_period: bool
+    sun_position_only: bool     # it reads only the location from the weather file, so a typed location serves in its place
     experimental: bool
     score_kind: Literal["weighted_sum", "violation_count"]
     weight_unit: str            # of the sky-patch weights
@@ -906,7 +923,8 @@ class MetricInfo(BaseModel):
     label: str
     unit: str
     needs_epw: bool
-    available: bool                     # its inputs exist: the weather file when it needs one
+    sun_position_only: bool             # it reads only the location from the weather file, so a typed location serves in its place
+    available: bool                     # its inputs exist: the weather file when it needs one, or a typed location for sun_position_only
     default_settings: dict              # the period and the mode settings a new study of this metric starts with
 
 
@@ -944,6 +962,9 @@ class ProjectDetail(BaseModel):
     joined_bounds: list[list[float]] | None     # as in InputFilesReply
     weather_location: str | None
     weather_latitude: float | None              # as in InputFilesReply
+    site_location: SiteLocationReply | None     # as in InputFilesReply
+    weather_distance_km: float | None           # as in InputFilesReply
+    weather_time_zone: float | None             # as in InputFilesReply
     stage_status: StageStatusReply
     grid_plan: GridPlanReply | None             # of the stored settings, as a save would plan it; None without a max volume
     carving_chain: list[CarvingChainStep] = Field(default_factory=list)   # as in ProjectJson

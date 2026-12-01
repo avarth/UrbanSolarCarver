@@ -11,7 +11,7 @@ import {
   type CriterionStages,
 } from "./chain_service_for_test";
 import {
-  buildPart, buttonIn, container, endWorkspaceTest, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, settle, showCriterionCards,
+  buildPart, buttonIn, container, endWorkspaceTest, NO_LOCATION, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, settle, showCriterionCards,
   showCriterionEditor, startWorkspaceTest, switchMode, thresholdField, thresholdOf, togglePanelSection, typeAndLeave, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -346,16 +346,16 @@ test("with several criteria the build buttons name the criterion whose analysis 
   expect(reasonOf(buttonIn(container().querySelector(".develop-view")!, "Build massing"))).toBe("Run the analysis for Spring sun on windows first");
 });
 
-test("Run analysis asks for the weather file a criterion that is on needs, naming it, also when the shown one needs none", async () => {
-  const withoutWeatherFile = (opened: ProjectDetail): ProjectDetail => ({ ...opened, inputs: { ...opened.inputs, weather: [] } });
+test("Run analysis asks for the location a Sun hours criterion that is on needs, naming it, also when the shown one needs none", async () => {
+  const withoutWeatherFile = (opened: ProjectDetail): ProjectDetail => ({ ...opened, inputs: { ...opened.inputs, weather: [] }, ...NO_LOCATION });
   await openChain([{ ...ROOFS, id: "1" }, { ...FACADES, id: "2" }], { 1: CURRENT, 2: OUT_OF_DATE }, undefined, [], withoutWeatherFile);
-  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Add a weather file in Settings to run Winter sun on facades");
+  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Set the location in Settings to run Winter sun on facades");
   await select("Winter sun on facades");
-  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Add a weather file in Settings to run Winter sun on facades");
+  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Set the location in Settings to run Winter sun on facades");
 });
 
 test("a criterion that is off is not flagged for a missing weather file", async () => {
-  const withoutWeatherFile = (opened: ProjectDetail): ProjectDetail => ({ ...opened, inputs: { ...opened.inputs, weather: [] } });
+  const withoutWeatherFile = (opened: ProjectDetail): ProjectDetail => ({ ...opened, inputs: { ...opened.inputs, weather: [] }, ...NO_LOCATION });
   await openChain([{ ...ROOFS, id: "1" }, { ...FACADES, id: "2", bypassed: true }], undefined, undefined, [], withoutWeatherFile);
   await select("Winter sun on facades");
   expect(panelSectionOpen("Settings")).toBe(false);
@@ -501,13 +501,13 @@ test("in Carve the Out of date stamp offers Run analysis when the analysis is ou
 });
 
 test("the stamp's run is disabled while a run cannot start, with the pinned bar's reason as its title", async () => {
-  const withoutWeatherFile = (opened: ProjectDetail): ProjectDetail => ({ ...opened, inputs: { ...opened.inputs, weather: [] } });
+  const withoutWeatherFile = (opened: ProjectDetail): ProjectDetail => ({ ...opened, inputs: { ...opened.inputs, weather: [] }, ...NO_LOCATION });
   await openChain([FACADES], { 1: THRESHOLD_OUT_OF_DATE }, withScorePoints, [], withoutWeatherFile);
   const barButton = buttonIn(pinnedBar(), "Update carving");
   expect(barButton.disabled).toBe(true);
   expect(stampButton()!.disabled).toBe(true);
   expect(stampButton()!.title).toBe(reasonOf(barButton));
-  expect(stampButton()!.title).toBe("Add a weather file in Settings to run this mode");
+  expect(stampButton()!.title).toBe("Set the location in Settings to run this mode");
   await act(async () => stampButton()!.click());
   expect(chainService.runsStarted).toEqual([]);
 });

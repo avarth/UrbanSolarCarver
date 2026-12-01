@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .errors import ConfigError, ConfigFieldError
 from .mode_registry import MODES
 from .pydantic_schemas import resolve_grid_step
+from .site_location import check_location_settings, site_of
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,9 @@ class CheckMetric:
         project).
     description : str
         One sentence on what a value means.
+    sun_position_only : bool
+        The metric reads only the location from the weather file (the sun
+        positions), so a typed location serves in its place.
     """
 
     name: str
@@ -52,6 +56,7 @@ class CheckMetric:
     needs_period: bool
     period_from_mode: Optional[str]
     description: str
+    sun_position_only: bool = False
 
 
 CHECK_METRICS: Dict[str, CheckMetric] = {
@@ -59,6 +64,7 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
         "sun_hours", "Sun hours", "h", True, True, "time-based",
         "Hours of direct sun on the surface in the period, counted at the sun positions of each hour "
         "that are above the lowest sun altitude and in front of the surface.",
+        sun_position_only=True,
     ),
     "solar_energy": CheckMetric(
         "solar_energy", "Solar energy", "kWh/m²", True, True, "irradiance",
@@ -125,6 +131,9 @@ class CheckSettings(BaseModel):
     time_basis: Literal["standard", "daylight_saving", "solar"] = "standard"
     min_altitude: float = Field(5.0, ge=0, le=90, description="sun_hours: lowest sun altitude counted (°)")
     north_deg: float = Field(0.0, ge=0.0, lt=360.0)
+    latitude: Optional[float] = Field(None, ge=-90, le=90, description="Site latitude (°, north positive)")
+    longitude: Optional[float] = Field(None, ge=-180, le=180, description="Site longitude (°, east positive)")
+    time_zone: Optional[float] = Field(None, ge=-12, le=14, description="Site time zone (hours from UTC, standard time)")
     balance_temperature: float = 15.0
     balance_offset: float = Field(2.0, ge=0.0)
     include_harm: bool = False
@@ -164,8 +173,13 @@ class CheckSettings(BaseModel):
     @model_validator(mode="after")
     def _metric_inputs(self) -> "CheckSettings":
         spec = CHECK_METRICS[self.metric]
+        check_location_settings(self.latitude, self.longitude, self.time_zone)
         if spec.needs_epw and not self.epw_path:
-            raise ValueError(f"the check metric '{self.metric}' needs a weather file (epw_path)")
+            if not spec.sun_position_only:
+                raise ValueError(f"the check metric '{self.metric}' needs a weather file (epw_path)")
+            if site_of(self) is None:
+                raise ValueError(
+                    f"the check metric '{self.metric}' needs a weather file (epw_path) or latitude, longitude and time_zone")
         if spec.needs_period:
             missing = [name for name in _PERIOD_FIELDS if getattr(self, name) is None]
             if missing:
@@ -214,9 +228,14 @@ class CheckSettings(BaseModel):
 
 def settings_digest(settings: CheckSettings) -> str:
     """The sha256 of the settings' JSON (sorted keys) without the weather file's path, which a result records apart (with its
-    size and time), so moving the project's folder leaves the digest as it was. An empty ``surfaces_from`` is left out too, so
-    the results written before the setting existed keep their digest."""
-    values = settings.model_dump(exclude={"epw_path"} if settings.surfaces_from else {"epw_path", "surfaces_from"})
+    size and time), so moving the project's folder leaves the digest as it was. An empty ``surfaces_from`` and an unset location
+    are left out too, so the results written before those settings existed keep their digest."""
+    left_out = {"epw_path"}
+    if not settings.surfaces_from:
+        left_out.add("surfaces_from")
+    if site_of(settings) is None:
+        left_out.update({"latitude", "longitude", "time_zone"})
+    values = settings.model_dump(exclude=left_out)
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()
 
 

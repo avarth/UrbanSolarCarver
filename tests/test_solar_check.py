@@ -512,9 +512,10 @@ def test_simulate_study_records_the_fingerprints_and_the_settings_digest(tmp_pat
     assert saved["max_volume"] == file_fingerprint(max_volume)
     assert saved["context"] == file_fingerprint(context) and saved["context"]["size"] > 0
     assert saved["terrain"] is None and saved["weather"] is None and saved["geometries"] == {}
-    # An empty surfaces_from is left out, so the results written before it existed keep their digest.
+    # An empty surfaces_from and an unset location are left out, so the results written before them keep their digest.
+    left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone"}
     assert saved["settings_digest"] == hashlib.sha256(
-        json.dumps(settings.model_dump(exclude={"epw_path", "surfaces_from"}), sort_keys=True).encode("utf-8")).hexdigest()
+        json.dumps(settings.model_dump(exclude=left_out), sort_keys=True).encode("utf-8")).hexdigest()
     assert result.summary["inputs"]["blocking"] == [saved["context"]]
     # The digest follows the settings and the context follows the file.
     other = simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=4),
@@ -918,3 +919,46 @@ def test_solar_energy_matches_ladybugs_incident_radiation_with_one_ray_per_patch
     ours = _evaluate(settings, sensors, sensor_normals, box)
     # The ground under the box gets nothing in both.
     np.testing.assert_allclose(ours, ladybug, rtol=1e-4, atol=1e-3)
+
+
+# --- the site's location in the check settings -------------------------------------------------------------------
+
+# settings_digest of {"metric": "sky_component"} before the location settings existed.
+DIGEST_BEFORE_THE_LOCATION = "34ce48f33d263afd158ff2e3c3af1a6262c72b5d16456835eea91b520e49a3df"
+_LOCATION = {"latitude": 40.6, "longitude": 22.95, "time_zone": 2.0}
+
+
+def test_check_sun_hours_runs_from_a_typed_location():
+    from urbansolarcarver.check_settings import build_check_settings
+    period = dict(start_month=12, start_day=21, start_hour=10, end_month=12, end_day=21, end_hour=14)
+    build_check_settings({"metric": "sun_hours", **period, **_LOCATION})
+
+
+def test_check_solar_energy_still_needs_the_weather_file_with_a_typed_location():
+    from urbansolarcarver.check_settings import build_check_settings
+    from urbansolarcarver.errors import ConfigError
+    period = dict(start_month=1, start_day=1, start_hour=0, end_month=12, end_day=31, end_hour=23)
+    with pytest.raises(ConfigError, match="needs a weather file"):
+        build_check_settings({"metric": "solar_energy", **period, **_LOCATION})
+
+
+def test_settings_digest_leaves_out_an_unset_location():
+    from urbansolarcarver.check_settings import build_check_settings, settings_digest
+    assert settings_digest(build_check_settings({"metric": "sky_component"})) == DIGEST_BEFORE_THE_LOCATION
+
+
+def test_settings_digest_counts_a_typed_location():
+    from urbansolarcarver.check_settings import build_check_settings, settings_digest
+    typed = build_check_settings({"metric": "sky_component", **_LOCATION})
+    assert settings_digest(typed) != settings_digest(build_check_settings({"metric": "sky_component"}))
+
+
+@REQUIRES_WARP_CPU
+def test_a_sun_hours_study_from_a_typed_location_runs_without_a_weather_file_and_records_none(tmp_path):
+    from urbansolarcarver.solar_check import simulate_study
+    surface, max_volume, _context = _study_files(tmp_path)
+    settings = _settings("sun_hours", sample_spacing=2.0, **SUN_PERIOD, **_LOCATION)
+    result = simulate_study(surface, max_volume, settings, out_dir=tmp_path / "study", device="cpu")
+    assert result.summary["fingerprints"]["weather"] is None
+    assert result.summary["inputs"]["weather"] is None
+    assert np.max(result.values["open"]) > 0

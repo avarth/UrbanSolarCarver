@@ -31,6 +31,8 @@ SERVICE_PATHS = {
     "epw_path": "inputs/weather.epw",
     "out_dir": "run",
 }
+# The shared settings of a typed site location (site_location.py): all three or none, at the top of config.yaml like north_deg.
+LOCATION_KEYS = ("latitude", "longitude", "time_zone")
 # The paths of the optional mesh roles, set in config.yaml exactly when the role's joined file exists.
 OPTIONAL_SERVICE_PATHS = {
     "context": ("context_path", "inputs/joined/context.ply"),
@@ -86,6 +88,27 @@ def reads_weather_file(mode) -> bool:
     so its error is reported by the engine's own validation)."""
     mode_settings = MODES.get(canonical_mode_name(mode))
     return mode_settings is None or mode_settings.needs_epw
+
+
+def reads_sun_positions_only(mode) -> bool:
+    """Whether a criterion of this mode reads only the location from the weather file (ModeSpec.sun_position_only), so a typed
+    location serves in its place."""
+    mode_settings = MODES.get(canonical_mode_name(mode))
+    return mode_settings is not None and mode_settings.sun_position_only
+
+
+def has_typed_location(settings: Mapping[str, Any]) -> bool:
+    """Whether *settings* hold a typed location: latitude, longitude and time_zone all set (the engine refuses some without the others)."""
+    return all(settings.get(key) is not None for key in LOCATION_KEYS)
+
+
+def names_weather_file(mode, location_without_weather_file: bool) -> bool:
+    """Whether a criterion of this mode is given the weather file's path (epw_path): when its mode reads a weather file, except a
+    mode that reads only the sun positions when *location_without_weather_file* (a typed location and no weather file in the
+    project). That criterion runs from the location, and a path to a file that is not there would make the engine refuse it."""
+    if not reads_weather_file(mode):
+        return False
+    return not (location_without_weather_file and reads_sun_positions_only(mode))
 
 
 def uses_typical_building(entry: CriterionEntry) -> bool:
@@ -214,18 +237,20 @@ def set_criterion_settings(entry: CriterionEntry, settings: dict) -> None:
 
 
 def flat_settings(shared_and_paths: dict, entry: CriterionEntry | None, for_engine: bool = True,
-                  features: Sequence[ViewFeatureJson] = ()) -> dict:
+                  features: Sequence[ViewFeatureJson] = (), has_weather_file: bool = True) -> dict:
     """The top of a chain config.yaml and one criterion as the flat mapping of a single-criterion config.
 
-    The weather file is in it exactly when the criterion's mode reads one, as the engine's chain loader does. The criterion's settings
-    are those config.yaml gives the engine (engine_settings, with the project's view *features*), or with *for_engine* false those it
-    stores (the browser's).
+    The weather file is in it exactly when the criterion's mode reads one, as the engine's chain loader does, except for a mode that
+    reads only the sun positions with a typed location and no weather file (*has_weather_file* false; names_weather_file). The
+    criterion's settings are those config.yaml gives the engine (engine_settings, with the project's view *features*), or with
+    *for_engine* false those it stores (the browser's).
     """
     flat = dict(shared_and_paths)
     if entry is not None:
         flat.update(engine_settings(entry, features) if for_engine else criterion_own(entry.settings))
         flat["test_surface_path"] = joined_test_surfaces_path(entry.id)
-        if reads_weather_file(entry.settings.get("mode")):
+        location_without_weather_file = has_typed_location(flat) and not has_weather_file
+        if names_weather_file(entry.settings.get("mode"), location_without_weather_file):
             flat.setdefault("epw_path", SERVICE_PATHS["epw_path"])
         else:
             flat.pop("epw_path", None)
@@ -259,14 +284,17 @@ def chain_config_document(shared: dict, criteria: list[CriterionEntry], project_
     """The config.yaml mapping: the service paths and *shared* settings at the top, then one entry per criterion that is on.
 
     *shared* holds the shared settings (and the device); the paths are the service's, so any path in it is replaced. The
-    weather file is named at the top when a criterion that is on reads one, and an optional mesh path when its joined file
-    exists in *project_folder*. A criterion entry is its id, name and settings (engine_settings, with the project's view
-    *features*), and the joined file of its test surfaces.
+    weather file is named at the top when a criterion that is on reads one (not one that reads only the sun positions while
+    *shared* holds a typed location and *project_folder* has no weather file: names_weather_file), and an optional mesh path when
+    its joined file exists in *project_folder*. A criterion entry is its id, name and settings (engine_settings, with the project's
+    view *features*), and the joined file of its test surfaces.
     """
     active = active_criteria(criteria)
     shared = with_lifted_settings(shared, criteria)
+    location_without_weather_file = has_typed_location(shared) and not (project_folder / SERVICE_PATHS["epw_path"]).is_file()
     paths = {key: path for key, path in SERVICE_PATHS.items()
-             if key != "epw_path" or any(reads_weather_file(criterion.settings.get("mode")) for criterion in active)}
+             if key != "epw_path" or any(names_weather_file(criterion.settings.get("mode"), location_without_weather_file)
+                                         for criterion in active)}
     paths.update({key: path for key, path in OPTIONAL_SERVICE_PATHS.values() if (project_folder / path).is_file()})
     paths.update(kept_volume_service_path(project_folder))
     path_keys = {*SERVICE_PATHS, *(key for key, _path in OPTIONAL_SERVICE_PATHS.values()), "kept_volume_path"}

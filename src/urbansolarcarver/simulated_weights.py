@@ -44,6 +44,7 @@ from typing import Sequence, Tuple
 import numpy as np
 
 from .archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, OPERATIONS, SHOEBOX_EXPOSURE_DEFAULTS
+from .site_location import SiteLocation, solar_irradiance_wea_at
 from .weather_file import read_weather_file
 
 log = logging.getLogger(__name__)
@@ -627,6 +628,7 @@ def transmitted_solar_from_epw(
     epw_path: str,
     windows: Sequence[Sequence[float]],
     hourly_factors: "Sequence[np.ndarray] | None" = None,
+    site: SiteLocation | None = None,
 ) -> np.ndarray:
     """Hourly transmitted solar gain [W] for a set of windows.
 
@@ -644,15 +646,17 @@ def transmitted_solar_from_epw(
     ``hourly_factors``: optional per-window hourly transmission multipliers
     (one (8760,) array per window, e.g. shading coefficients); default 1.
 
+    ``site``: the location that places the sun; default the weather file's own.
+
     Returns an (8760,) array of the summed gain over all windows [W].
     """
-    return _summed_gains(_window_gains(epw_path, windows), hourly_factors)
+    return _summed_gains(_window_gains(epw_path, windows, site), hourly_factors)
 
 
-def _window_gains(epw_path: str, windows) -> list:
+def _window_gains(epw_path: str, windows, site: SiteLocation | None = None) -> list:
     """The unshaded hourly gain of each window [W]: area x g x irradiance on
     its plane, one (8760,) array per window (see transmitted_solar_from_epw)."""
-    wea = read_weather_file(epw_path).solar_irradiance_wea()
+    wea = solar_irradiance_wea_at(epw_path, site)
     hours = _sun_hours(wea)
     gains = []
     for window in windows:
@@ -714,15 +718,15 @@ def _summed_gains(window_gains, hourly_factors=None) -> np.ndarray:
     return total
 
 
-def sun_up_hours(epw_path: str) -> np.ndarray:
+def sun_up_hours(epw_path: str, site: SiteLocation | None = None) -> np.ndarray:
     """(8760,) array of 0 and 1: 1 for the hours with the sun above the
-    horizon at the weather file's site.
+    horizon at *site*, default the weather file's own.
 
     The sun is placed as :func:`transmitted_solar_from_epw` places it: by a
     Ladybug Sunpath at the middle of each hour (the Wea's datetimes).
     """
     from ladybug.sunpath import Sunpath
-    wea = read_weather_file(epw_path).solar_irradiance_wea()
+    wea = solar_irradiance_wea_at(epw_path, site)
     sunpath = Sunpath.from_location(wea.location)
     sunpath.is_leap_year = wea.is_leap_year
     return np.array([1 if sunpath.calculate_sun_from_date_time(moment).altitude > 0 else 0
@@ -1134,7 +1138,7 @@ def check_window_opening(operation: str, vent: dict) -> dict:
 
 
 def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, outdoor_temperature,
-                  progress=None, operation: str = "conditioned") -> dict:
+                  progress=None, operation: str = "conditioned", site: SiteLocation | None = None) -> dict:
     """The benefit and harm series of one room, its explicit archetype *arch*
     (after :func:`expand_shoebox`), with the outcome of its base run (keys
     _OUTCOME_KEYS[operation]) and its archetype as the artifact's meta
@@ -1175,7 +1179,7 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
 
     # The irradiance of each window is computed once for the shaded and the
     # unshaded sums.
-    window_gains = _window_gains(epw_path, windows)
+    window_gains = _window_gains(epw_path, windows, site)
     report(_ROOM_STEP_SHARES["windows"])
     phi_sol = _summed_gains(window_gains, shading)
     if shading is not None:
@@ -1262,6 +1266,7 @@ def generate_simulated_weights(
     internal_gains_w_m2: "float | Sequence[float] | None" = None,
     eps: float = 1.0,
     progress=None,
+    site: SiteLocation | None = None,
 ) -> Path:
     """Run the full 5R1C weights pipeline: EPW + archetype → artifact.
 
@@ -1294,7 +1299,9 @@ def generate_simulated_weights(
     :func:`attribute_solar_gains`.  ``progress``, when given, is called
     with the share of the calculation done (0 to 1, rising, by the
     measured time of each step), about 20 times, and with 1 once
-    the artifact is written.  Writes the JSON artifact to
+    the artifact is written.  ``site``, when given, is the location that
+    places the sun (the weather file's own otherwise); the weather is the
+    file's either way.  Writes the JSON artifact to
     ``out_path`` and, if matplotlib is installed, a heatmap PNG of the
     series next to it with the same name; returns the artifact
     path.  The artifact's meta also holds the zone's annual heating and
@@ -1319,7 +1326,7 @@ def generate_simulated_weights(
 
     outdoor_temperature = functools.lru_cache(maxsize=1)(lambda: read_weather_file(epw_path).dry_bulb_temperature())
     main = _room_weights(epw_path, expand_shoebox(archetype), internal_gains_w_m2, eps, outdoor_temperature,
-                         progress=report, operation=operation)
+                         progress=report, operation=operation, site=site)
 
     from datetime import datetime, timezone
     meta = {
@@ -1329,7 +1336,7 @@ def generate_simulated_weights(
         "archetype": main["archetype"],
         "eps_w": eps if operation == "conditioned" else _FREE_RUNNING_EPS,
         **{key: main[key] for key in _OUTCOME_KEYS[operation]},
-        "sun_up": [int(v) for v in sun_up_hours(epw_path)],
+        "sun_up": [int(v) for v in sun_up_hours(epw_path, site)],
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "generator": "usc simulate-weights (iso13790-5r1c)",
     }

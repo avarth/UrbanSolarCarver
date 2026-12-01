@@ -183,6 +183,7 @@ function projectDetail(name: string, modified = "2026-10-17T09:00:00", example: 
   return {
     name, created: "2026-10-17T09:00:00", modified, example, settings: { mode: "time-based" }, mode_to_choose: false,
     inputs: { max_volume: [], test_surfaces: [], weather: [] }, joined_bounds: null, weather_location: null, weather_latitude: null,
+    site_location: null, weather_distance_km: null, weather_time_zone: null,
     stage_status: { stages: { preprocessing: "missing", thresholding: "missing", exporting: "missing", massing: "missing" } }, grid_plan: null,
     carving_updates_itself: true,
     inspect_prompt_answered: true,

@@ -13,6 +13,7 @@ import numpy as np
 
 from ..mode_registry import canonical_mode_name
 from ..pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdingManifest, UserConfig
+from ..site_location import ladybug_location, site_of
 from ..stage_settings import stage_folder
 from .api_models import (
     CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, ProjectJson,
@@ -250,14 +251,15 @@ def sun_marker_hours(start_hour: int, end_hour: int) -> list[int]:
 def sun_path_for_config(config: UserConfig) -> SunPath:
     """The sun path of the first and the last day of the stored analysis period (one day when they are the same).
 
-    Empty unless the mode is time-based and the weather file and the period are set. The vectors point
-    toward the sun in model coordinates (the stored ``north_deg`` applied). The analysis hours drawn
+    Empty unless the mode is time-based, the period is set and the location is known (typed, or the weather file's). The vectors
+    point toward the sun in model coordinates (the stored ``north_deg`` applied). The analysis hours drawn
     are the engine's own: the times of its analysis period that fall on the day, in its ``time_basis``.
     """
     period = (config.start_month, config.start_day, config.start_hour, config.end_month, config.end_day, config.end_hour)
     if canonical_mode_name(config.mode) != SUN_PATH_MODE or None in period:
         return SunPath(days=[])
-    if config.epw_path is None or not Path(config.epw_path).is_file():
+    has_weather_file = config.epw_path is not None and Path(config.epw_path).is_file()
+    if site_of(config) is None and not has_weather_file:
         return SunPath(days=[])
     first_day = (config.start_month, config.start_day)
     last_day = (config.end_month, config.end_day)
@@ -315,8 +317,8 @@ def _sunrise_and_sunset_minutes_of_year(config: UserConfig, month: int, day: int
     Sunset can fall after midnight, on the next calendar day, which the minute of the year keeps.
     """
     from ladybug.sunpath import Sunpath
-    from ..weather_file import read_weather_file
-    sunrise_and_sunset = Sunpath.from_location(read_weather_file(config.epw_path).location).calculate_sunrise_sunset(month, day)
+    location = ladybug_location(site_of(config), config.epw_path)
+    sunrise_and_sunset = Sunpath.from_location(location).calculate_sunrise_sunset(month, day)
     sunrise, sunset = sunrise_and_sunset["sunrise"], sunrise_and_sunset["sunset"]
     if sunrise is None or sunset is None:
         return None
@@ -350,7 +352,7 @@ def _sun_vectors(config: UserConfig, date_times, min_altitude: float, time_basis
     from ..sun import get_sun_vectors
     with run_context(RunContext()):
         vectors = get_sun_vectors(config.epw_path, date_times, min_altitude, torch.device("cpu"), config.north_deg,
-                                  time_basis)
+                                  time_basis, site=site_of(config))
     return vectors.tolist()
 
 

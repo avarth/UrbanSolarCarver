@@ -31,14 +31,15 @@ from ..io import load_mesh, save_mesh
 from ..load_config import build_config, build_config_from_mode_starting_values
 from ..mode_registry import MODES, canonical_mode_name
 from ..pydantic_schemas import UserConfig
+from ..site_location import SiteLocation, distance_km
 from . import context_blocks, ground_surfaces, picked_surfaces, site_input, stored_files, test_surfaces, uploads, view_features
 from .api_models import GroundOutline, SurfacePick, SurfaceSetJson
 from .api_models import (
     ColdPeriodDates, ColdPeriodReply, ConfigReply, CriterionEntry, ExampleProject, GridPlanReply, HeightsJson, InputFileInfo, InputFilesReply,
-    NEW_PROJECT_HEIGHTS, ProjectJson, ProjectSummary, StudyEntry,
+    NEW_PROJECT_HEIGHTS, ProjectJson, ProjectSummary, SiteLocationReply, StudyEntry,
 )
 from .criteria import (
-    kept_volume_service_path,
+    kept_volume_service_path, has_typed_location, LOCATION_KEYS,
     CRITERIA_FOLDER, OPTIONAL_SERVICE_PATHS, SERVICE_PATHS, active_criteria, append_criterion, chain_config_document, chain_config_text, checked_colour,
     checked_criterion_name, criterion_run_folder, find_criterion, flat_settings, joined_test_surfaces_path, picked_view_regions,
     reads_weather_file, LIFTED_TO_SHARED, lifted_from_config, set_criterion_settings, split_settings, with_lifted_settings,
@@ -78,6 +79,9 @@ SERVICE_OWNED_SETTINGS = ("max_volume_path", "test_surface_path", "context_path"
 # Settings the browser does not set, left to the engine's own value: the sample spacing on the test surfaces (half the voxel
 # size). One stored by an earlier version, or sent by an older page, is left out when the settings are read and written.
 SETTINGS_LEFT_TO_THE_ENGINE = ("grid_step",)
+# A key the browser sends with the shared settings that is not an engine setting: the typed time zone was estimated from the
+# longitude. A shared-settings save keeps it in project.json (ProjectJson.time_zone_estimated); no save passes it to the engine.
+TIME_ZONE_ESTIMATED = "time_zone_estimated"
 # SERVICE_PATHS and OPTIONAL_SERVICE_PATHS (the shared paths of config.yaml) are in criteria.py; each criterion's test_surface_path is
 # the joined file of its own test surfaces.
 UNWANTED_FILE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]")
@@ -534,18 +538,23 @@ class ProjectStore:
         the new shared settings (a criterion that refuses them raises a CriterionConfigError naming it), and the chain they make
         must load; the grid of the joined max volume is planned and a grid over the
         engine's budget raises GridOverBudget. Nothing is stored then. The reply holds the shared settings as stored.
+
+        The site's location: latitude, longitude and time_zone given as None are removed, so the location comes from the weather
+        file again (the engine refuses some of the three without the others). TIME_ZONE_ESTIMATED, when given, is kept in
+        project.json, and is cleared when no location is typed after the save.
         """
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             browser_values = {key: value for key, value in values.items()
-                              if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE}
+                              if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key != TIME_ZONE_ESTIMATED}
             criterion_keys = sorted(key for key in browser_values if key in CRITERION_KEYS)
             if criterion_keys:
                 raise ConfigError(
                     f"{', '.join(criterion_keys)}: a setting of one criterion, not shared by the criteria; save it with the criterion.",
                     [ConfigFieldError(key, "A setting of one criterion, not shared by the criteria.") for key in criterion_keys])
-            shared = self._with_sites_plot_area(project_json, {**self._stored_shared_settings(project_folder, name), **browser_values})
+            merged = self._without_location_set_to_none({**self._stored_shared_settings(project_folder, name), **browser_values})
+            shared = self._with_sites_plot_area(project_json, merged)
             checked = active_criteria(project_json.criteria) or project_json.criteria
             if not checked:
                 raise ProjectError("The project has no criterion to check the shared settings with: add a criterion first.", status_code=422)
@@ -565,6 +574,10 @@ class ProjectStore:
                     shared[key] = getattr(readers[0], key)
                 elif key in shared_values:
                     shared[key] = _validated_field(key, shared_values[key])
+            if TIME_ZONE_ESTIMATED in values:
+                project_json.time_zone_estimated = bool(values[TIME_ZONE_ESTIMATED])
+            if not has_typed_location(shared):
+                project_json.time_zone_estimated = False
             self._write_chain(name, project_folder, project_json, shared)
             return ConfigReply(settings=shared, grid_plan=grid_plan)
 
@@ -997,7 +1010,8 @@ class ProjectStore:
             if "criteria" in stored_config:
                 shared_and_paths = with_lifted_settings(lifted_from_config(stored_config), project_json.criteria)
                 entry = None if not project_json.criteria else find_criterion(project_json, criterion_id)
-                stored_config = flat_settings(shared_and_paths, entry, for_engine, project_json.view_features)
+                stored_config = flat_settings(shared_and_paths, entry, for_engine, project_json.view_features,
+                                              has_weather_file=self.weather_file_path(name) is not None)
             return {key: value for key, value in stored_config.items() if key not in SETTINGS_LEFT_TO_THE_ENGINE}
 
     def read_settings(self, name: str, criterion_id: str | None = None) -> dict:
@@ -1045,8 +1059,9 @@ class ProjectStore:
         mode's starting region, which is not stored: a run refuses it (config_from_settings). ConfigError when the settings are not
         valid.
         """
-        browser_values = {key: value for key, value in values.items()
-                          if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE}
+        browser_values = self._without_location_set_to_none(
+            {key: value for key, value in values.items()
+             if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key != TIME_ZONE_ESTIMATED})
         # A shared mode setting the criterion's mode does not read is left out, as the chain loader does (no warning about it)
         spec = MODES.get(canonical_mode_name(values.get("mode"))) if values.get("mode") else None
         if spec is not None:
@@ -1194,7 +1209,8 @@ class ProjectStore:
                 **kept_volume_service_path(project_folder)}
 
     def _update_optional_paths(self, project_folder: Path, name: str) -> None:
-        """Rewrite config.yaml so it carries each optional path exactly when the role's joined file exists.
+        """Rewrite config.yaml so it carries each optional path exactly when the role's joined file exists, and the weather file's
+        path as criteria.chain_config_document names it (a Sun hours criterion with a typed location names it only with a file).
 
         The rest of the stored config stays as it is; nothing is written when nothing changes. A config.yaml that does
         not hold a settings mapping (a hand edit with a YAML error, an empty file) is left as it is: the next settings
@@ -1246,6 +1262,11 @@ class ProjectStore:
     def _without_service_owned(stored_config: dict) -> dict:
         return {key: value for key, value in stored_config.items() if key not in SERVICE_OWNED_SETTINGS}
 
+    @staticmethod
+    def _without_location_set_to_none(values: dict) -> dict:
+        """*values* without latitude, longitude or time_zone set to None: a location that is not typed is not written to config.yaml."""
+        return {key: value for key, value in values.items() if not (key in LOCATION_KEYS and value is None)}
+
     def add_input(self, name: str, role: str, file_name: str, data: bytes) -> InputFilesReply:
         """Store an uploaded file for a role and rebuild the joined file of a mesh role.
 
@@ -1271,6 +1292,7 @@ class ProjectStore:
                 self._store_weather_file(project_folder, clean_name, data)
                 project_json.input_files[role] = {WEATHER_FILE_NAME: 0}
                 stored_files.record_stored_file(project_json, role, WEATHER_FILE_NAME, self._stored_file_path(project_folder, role, WEATHER_FILE_NAME))
+                self._update_optional_paths(project_folder, name)     # a Sun hours criterion with a typed location names the file now
             else:
                 if (refusal := mesh_extension_refusal(clean_name)) is not None:
                     raise ProjectError(refusal, status_code=422)
@@ -1290,7 +1312,8 @@ class ProjectStore:
 
         Nothing is removed unless the joined file of the remaining files could be built. The stored file is not deleted: it moves to
         inputs/removed/<role>/ (keep_removed_file). A test surface file is a surface set (delete_surface_set): refused while a
-        criterion or study uses it.
+        criterion or study uses it. The weather file, when the site's location comes from it, leaves its location typed in the
+        settings first (_keep_weather_files_location): the site has not moved because the file left.
         """
         self._check_role(role)
         if role == test_surfaces.ROLE:
@@ -1302,6 +1325,8 @@ class ProjectStore:
             if file_name not in project_json.input_files.get(role, {}):
                 raise ProjectError(f"There is no {role} file named '{file_name}'.", status_code=404)
             site_input.refuse_mesh_files_while_sites(project_json, role)
+            if role == WEATHER_ROLE:
+                self._keep_weather_files_location(name, project_folder, project_json)
             remaining_names = [other for other in project_json.input_files[role] if other != file_name]
             joined_temporary_path = None
             try:
@@ -1320,11 +1345,27 @@ class ProjectStore:
                 site_input.update_kept_volume(project_folder, project_json)
             if role == "context":
                 self.rebuild_picked_sets(project_folder, project_json)
-            if role in OPTIONAL_MESH_ROLES or role == site_input.MAX_VOLUME_ROLE:
+            if role in OPTIONAL_MESH_ROLES or role in (site_input.MAX_VOLUME_ROLE, WEATHER_ROLE):
                 self._update_optional_paths(project_folder, name)
             project_json.inputs_revision += 1
             self.write_project_json(name, project_json)
             return self._reply(name, role, project_json).model_copy(update={"kept_as": None if kept is None else kept.name})
+
+    def _keep_weather_files_location(self, name: str, project_folder: Path, project_json: ProjectJson) -> None:
+        """Before the weather file is removed: when the site's location comes from it (config.yaml holds none typed), write the file's
+        latitude, longitude and time zone as the typed location, with *project_json*. Nothing changes when a location is typed or
+        the file has no usable LOCATION line.
+
+        A typed time zone is a whole number of quarter hours (the engine refuses others), so the file's is rounded to the nearest
+        quarter hour: a LOCATION line with 5.8 is kept as 5.75, which moves the sun by at most about 7 minutes."""
+        shared = self._stored_shared_settings(project_folder, name)
+        location = self.weather_file_location(name)
+        if has_typed_location(shared) or location is None:
+            return
+        project_json.time_zone_estimated = False
+        time_zone_in_quarter_hours = round(location.time_zone * 4) / 4
+        typed = {"latitude": location.latitude, "longitude": location.longitude, "time_zone": time_zone_in_quarter_hours}
+        self._write_chain(name, project_folder, project_json, {**shared, **typed})
 
     def restore_removed_input(self, name: str, role: str, kept_as: str, file_name: str) -> InputFilesReply:
         """Add a removed input back from inputs/removed/<role>/<kept_as> as *file_name* (add_input), then drop the kept copy; a
@@ -1438,6 +1479,57 @@ class ProjectStore:
         except ValueError:
             return None
         return latitude if -90.0 <= latitude <= 90.0 else None
+
+    def weather_file_location(self, name: str) -> SiteLocation | None:
+        """The latitude, longitude and time zone of the weather file's LOCATION line (fields 6 to 8, as Ladybug reads them); None without
+        a file, or when one of them is not a number in its range (the ranges of the typed settings)."""
+        location_fields = self._weather_location_fields(name)
+        if location_fields is None or len(location_fields) < 9:
+            return None
+        try:
+            latitude, longitude, time_zone = (float(location_fields[index]) for index in (6, 7, 8))
+        except ValueError:
+            return None
+        if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0 and -12.0 <= time_zone <= 14.0):
+            return None
+        return SiteLocation(latitude, longitude, time_zone)
+
+    def typed_site_location(self, name: str) -> SiteLocation | None:
+        """The location typed in the settings: latitude, longitude and time_zone at the top of config.yaml; None when they are not set.
+
+        Also None when one of them is not a number (a config.yaml edited by hand): the project still opens, and the engine's own
+        check of the settings reports the value."""
+        shared = self._stored_shared_settings(self.open(name), name)
+        if not has_typed_location(shared):
+            return None
+        try:
+            return SiteLocation(float(shared["latitude"]), float(shared["longitude"]), float(shared["time_zone"]))
+        except (TypeError, ValueError):
+            return None
+
+    def site_location(self, name: str) -> SiteLocation | None:
+        """The site's location that sets the sun: the typed one when config.yaml has it, else the weather file's, else None."""
+        typed = self.typed_site_location(name)
+        return typed if typed is not None else self.weather_file_location(name)
+
+    def site_location_fields(self, name: str, project_json: ProjectJson) -> dict:
+        """The site_location, weather_distance_km and weather_time_zone of the input-files and project replies.
+
+        The source is derived, not stored: "typed" when config.yaml holds the three values, else "weather_file" when the project has a
+        weather file with a usable LOCATION line. The distance is from the typed location to the file's, so it needs both."""
+        typed = self.typed_site_location(name)
+        from_file = self.weather_file_location(name)
+        if typed is not None:
+            site_location = SiteLocationReply(**asdict(typed), source="typed", time_zone_estimated=project_json.time_zone_estimated)
+        elif from_file is not None:
+            site_location = SiteLocationReply(**asdict(from_file), source="weather_file", time_zone_estimated=False)
+        else:
+            site_location = None
+        distance = None
+        if typed is not None and from_file is not None:
+            distance = distance_km(typed.latitude, typed.longitude, from_file.latitude, from_file.longitude)
+        return {"site_location": site_location, "weather_distance_km": distance,
+                "weather_time_zone": from_file.time_zone if from_file is not None else None}
 
     @staticmethod
     def _check_role(role: str) -> None:
@@ -1610,6 +1702,7 @@ class ProjectStore:
             joined_bounds=self.joined_bounds(name),
             weather_location=self.weather_location(name),
             weather_latitude=self.weather_latitude(name),
+            **self.site_location_fields(name, project_json),
         )
 
     @staticmethod

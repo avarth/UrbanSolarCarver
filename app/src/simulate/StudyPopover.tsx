@@ -312,7 +312,7 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
         <select id={metricId} value={entry.metric} disabled={disabled} onChange={(event) => change({ metric: event.target.value })}>
           {metrics.map((info) => (
             <option key={info.name} value={info.name} disabled={!info.available}>
-              {info.available ? messages.metricOption(info.label, info.unit) : messages.metricUnavailableOption(info.label)}
+              {info.available ? messages.metricOption(info.label, info.unit) : messages.metricUnavailableOption(info.label, info.sun_position_only)}
             </option>
           ))}
         </select>

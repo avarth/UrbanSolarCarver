@@ -3,9 +3,10 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
-  FakeService, NOTHING_RUN, addWeatherFileInSettings, buttonIn, container, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project,
-  settle, startWorkspaceTest, stepIsOpen, waitForTheSave,
+  FakeService, NO_LOCATION, NOTHING_RUN, addWeatherFileInSettings, buttonIn, closeProjectSettings, container, endWorkspaceTest, openPanelSection, openProjectSettings,
+  openStep, openWorkspace, pressRunAnalysis, project, projectSettings, settle, startWorkspaceTest, stepIsOpen, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
+import { click } from "../viewer_overlays/render_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
@@ -62,7 +63,7 @@ test("a weather file in the other hemisphere: the notice offers the period six m
 test("a first weather file counts as after a northern one; the heating season preset follows the hemisphere of the file, northern in the tropics", async () => {
   service = new FakeService(NOTHING_RUN, null);
   service.uploadedWeather = BRISBANE;
-  await openWorkspace(service, { ...project(NOTHING_RUN), inputs: { ...project(NOTHING_RUN).inputs, weather: [] }, weather_location: null, weather_latitude: null });
+  await openWorkspace(service, { ...project(NOTHING_RUN), inputs: { ...project(NOTHING_RUN).inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION });
   openStep("Criteria");
   openPanelSection("Settings");
   expect(buttonIn(container(), "Heating season, October to April")).toBeDefined();
@@ -73,6 +74,46 @@ test("a first weather file counts as after a northern one; the heating season pr
   service.uploadedWeather = { location: "Darwin, AUS", latitude: -12.46 };       // the preset follows this file, not the one before
   await addWeatherFile();
   expect(buttonIn(container(), "Heating season, October to April")).toBeDefined();
+});
+
+const fieldInput = (name: string) => projectSettings()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!;
+
+/** Types the site's latitude and longitude in the Location group (its switch turned off first, as the weather file's values are locked), and saves. */
+async function typeLocation(latitude: string, longitude: string) {
+  openProjectSettings();
+  const useFile = projectSettings()!.querySelector<HTMLInputElement>("[role='switch'][aria-label=\"Use the weather file's location\"]");
+  if (useFile?.checked) {
+    click(useFile);
+    await waitForTheSave();
+    await settle();
+  }
+  typeAndLeave(fieldInput("latitude"), latitude);
+  typeAndLeave(fieldInput("longitude"), longitude);
+  await waitForTheSave();
+  await settle();
+  closeProjectSettings();
+  if (!stepIsOpen("Criteria")) openStep("Criteria");
+  openPanelSection("Settings");
+}
+
+test("a typed latitude in the other hemisphere brings the notice, naming the site, and the heating season follows it", async () => {
+  service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  await typeLocation("-27.38", "153.03");
+  expect(noticeText()).toBe("The site is in the southern hemisphere: winter there is June to August. " +
+    "Shift the analysis period by six months, to 21 Jun, 10 to 14\u00a0h?");
+  expect(buttonIn(container(), "Heating season, April to October")).toBeDefined();
+  act(() => buttonIn(weatherNotice()!, "Shift by six months").click());
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)).toEqual({ mode: "time-based", start_month: 6, end_month: 6 });
+});
+
+test("a typed latitude in the same hemisphere brings no notice", async () => {
+  service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  await typeLocation("40.60", "22.95");
+  expect(weatherNotice()).toBeNull();
 });
 
 test("Keep dismisses the notice and saves nothing; a later weather file brings a notice again", async () => {

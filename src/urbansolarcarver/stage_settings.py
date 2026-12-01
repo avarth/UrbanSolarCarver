@@ -123,6 +123,9 @@ class PreprocessingSettings(_StageSettings):
     sun_steps_per_hour: int
     time_basis: str
     north_deg: float
+    latitude: Optional[float]
+    longitude: Optional[float]
+    time_zone: Optional[float]
     dew_point_celsius: float
     bliss_k: float
     min_sky_elevation_deg: float

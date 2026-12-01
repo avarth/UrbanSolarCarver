@@ -15,7 +15,7 @@ import numpy as np
 import trimesh
 
 from .errors import InputError
-from .mode_registry import ALL_MODE_NAMES, MODES_NEEDING_EPW
+from .mode_registry import ALL_MODE_NAMES, MODES, MODES_NEEDING_EPW
 from .run_context import report_issue
 from .stage_settings import PreprocessingSettings
 
@@ -231,8 +231,8 @@ def validate_inputs(settings: PreprocessingSettings):
     for filepath, key in [(settings.context_path, 'context_path'), (settings.terrain_path, 'terrain_path')]:
         if filepath is not None and not os.path.isfile(filepath):
             raise InputError(f"{key}: file missing: {filepath!r}")
-    # EPW is required for modes that use weather data
-    if settings.mode in MODES_NEEDING_EPW:
+    # EPW is required for modes that use weather data, unless the mode reads only the sun positions and has no file to read.
+    if settings.mode in MODES_NEEDING_EPW and (settings.epw_path or not MODES[settings.mode].sun_position_only):
         if not settings.epw_path or not os.path.isfile(settings.epw_path):
             raise InputError(f"EPW file missing: {settings.epw_path!r}")
     if settings.mode not in ALL_MODE_NAMES:

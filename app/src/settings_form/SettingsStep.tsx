@@ -37,9 +37,18 @@ export interface RunAnalysisConditions {
   /** Every criterion is bypassed: the run refuses to start. */
   noCriterionOn?: boolean;
   modeNeedsWeatherFile: boolean;
-  /** The name of another criterion that is on whose mode needs a weather file (the run refuses without one); absent or null: none. */
+  /** The mode reads only the sun's position from the weather file (Sun hours): a typed location serves in its place; absent: false. */
+  modeSunPositionOnly?: boolean;
+  /**
+   * The name of another criterion that is on whose mode needs a weather file, or the location when it reads only the sun's position
+   * (the run refuses without it); absent or null: none.
+   */
   otherCriterionNeedingWeatherFile?: string | null;
+  /** That other criterion reads only the sun's position (otherCriterionNeedingWeatherFile then needs the location); absent: false. */
+  otherCriterionSunPositionOnly?: boolean;
   hasWeatherFile: boolean;
+  /** The project has a location, typed or from its weather file; absent: it has one when it has a weather file. */
+  hasLocation?: boolean;
   form: Pick<FormState, "mode" | "fieldErrors">;
   /** The messages that name no setting, by the place that shows them (the shared form's in the project settings, the criterion's in Criteria). */
   stepErrorsByPlace: Partial<Record<SettingPlace, readonly string[]>>;
@@ -112,11 +121,18 @@ export function runAnalysisBlockOf(conditions: RunAnalysisConditions): RunAnalys
   }
   // The weather file is in the project settings: the reason leads there (Open settings)
   const inSettings = (reason: string): RunAnalysisBlock => ({ reason, settingsElsewhere: "project_settings" });
-  if (conditions.modeNeedsWeatherFile && !conditions.hasWeatherFile) {
+  const hasLocation = conditions.hasLocation ?? conditions.hasWeatherFile;
+  if (conditions.modeNeedsWeatherFile && conditions.modeSunPositionOnly === true && !hasLocation) {
+    return inSettings(criterionName === null ? messages.locationNeeded : messages.locationNeededFor(criterionName));
+  }
+  if (conditions.modeNeedsWeatherFile && conditions.modeSunPositionOnly !== true && !conditions.hasWeatherFile) {
     return inSettings(criterionName === null ? messages.weatherFileNeeded : messages.weatherFileNeededFor(criterionName));
   }
   const otherNeedingWeatherFile = conditions.otherCriterionNeedingWeatherFile;
-  if (otherNeedingWeatherFile != null && !conditions.hasWeatherFile) return inSettings(messages.weatherFileNeededFor(otherNeedingWeatherFile));
+  if (otherNeedingWeatherFile != null) {
+    if (conditions.otherCriterionSunPositionOnly === true && !hasLocation) return inSettings(messages.locationNeededFor(otherNeedingWeatherFile));
+    if (conditions.otherCriterionSunPositionOnly !== true && !conditions.hasWeatherFile) return inSettings(messages.weatherFileNeededFor(otherNeedingWeatherFile));
+  }
   const firstFieldWithError = Object.keys(form.fieldErrors)[0];
   if (firstFieldWithError !== undefined) {
     // A setting of another place is named with its place, so the user knows where to find it.
@@ -256,8 +272,10 @@ function voxelSizeExtras(form: FormState): SettingFieldExtras {
 /** The words of the notice of a new weather file: what the file means for the period, and the button that applies the offer. */
 function weatherChangeTextOf(suggestion: WeatherChangeSuggestion): { text: string; useLabel: string } {
   if (suggestion.kind === "six_months") {
-    return { text: messages.weatherChangeOtherHemisphere(suggestion.location, suggestion.hemisphere, periodInWords(suggestion.suggested)),
-             useLabel: messages.shiftBySixMonthsButton };
+    const periodText = periodInWords(suggestion.suggested);
+    const text = suggestion.cause === "location" ? messages.siteOtherHemisphere(suggestion.hemisphere, periodText)
+      : messages.weatherChangeOtherHemisphere(suggestion.location, suggestion.hemisphere, periodText);
+    return { text, useLabel: messages.shiftBySixMonthsButton };
   }
   const { coldDates, current } = suggestion;
   const coldDatesText = messages.periodDates(coldDates.startMonth, coldDates.startDay, coldDates.endMonth, coldDates.endDay);
@@ -321,12 +339,16 @@ interface SettingsStepProps {
   withoutInputs?: "hidden" | "disabled";
   /** Which settings to draw: the shared ones (the project settings) or a criterion's (its panel); absent, all. */
   settingShown?: (name: string) => boolean;
+  /** The groups' titles in the order to draw them, in place of the presentation file's; a group not named follows. */
+  groupOrder?: readonly string[];
   /** The messages that name no setting to show here (those of the form these settings are saved by); absent, the form's. */
   stepErrors?: readonly string[];
   /** Whether the reason things are disabled is written here; false where another part says it (a criterion's Run analysis). */
   showsDisabledReason?: boolean;
   /** What a group shows first, by group title: the weather file in Location, in the project settings. */
   groupLeads?: Readonly<Record<string, ReactNode>>;
+  /** What a step's caller adds under or in some fields, by setting name (the Location fields, LocationLead). */
+  fieldExtras?: Readonly<Record<string, SettingFieldExtras>>;
 }
 
 const NO_INPUT_ROLES: readonly string[] = [];
@@ -349,14 +371,17 @@ function edgeStripOutsideItsField(form: FormState): number | null {
 }
 
 export function SettingsStep({ form, onChange, disabledReason, coldPeriod = null, hemisphere = "northern",
-                               weatherChangeNotice, inputRoles = NO_INPUT_ROLES, withoutInputs = "hidden", settingShown, stepErrors = form.stepErrors,
-                               showsDisabledReason = true, groupLeads = {} }: SettingsStepProps) {
-  const groups = settingsForStep("settings", form.mode, withoutInputs === "hidden" ? inputRoles : null, settingShown);
+                               weatherChangeNotice, inputRoles = NO_INPUT_ROLES, withoutInputs = "hidden", settingShown, groupOrder = [], stepErrors = form.stepErrors,
+                               showsDisabledReason = true, groupLeads = {}, fieldExtras: extrasGiven = {} }: SettingsStepProps) {
+  const positionOf = (title: string) => groupOrder.includes(title) ? groupOrder.indexOf(title) : groupOrder.length;
+  const groups = settingsForStep("settings", form.mode, withoutInputs === "hidden" ? inputRoles : null, settingShown)
+    .sort((first, second) => positionOf(first.title) - positionOf(second.title));
   const fieldExtras: Record<string, SettingFieldExtras> = { voxel_size: voxelSizeExtras(form), [ANALYSIS_PERIOD_FIELDS[0]]: { coldPeriod, hemisphere } };
   // Drawn without its inputs ("disabled"): greyed out, with the reason under it.
   for (const view of groups.flatMap((group) => [...group.essential, ...group.folded])) {
     if (!settingHasInputs(view.name, inputRoles)) fieldExtras[view.name] = { ...fieldExtras[view.name], disabled: true, notes: [messages.needsSurroundingsOrTerrain] };
   }
+  for (const [name, extras] of Object.entries(extrasGiven)) fieldExtras[name] = { ...fieldExtras[name], ...extras };
   const edgeStripCarriedOver = edgeStripOutsideItsField(form);
   return (
     <div className="settings-step">

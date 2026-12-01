@@ -33,8 +33,9 @@ SIMULATE_STAGE = "simulate"     # the one stage of a simulation, not one of PIPE
 REFUSAL_FILE = "refusal.json"   # in simulate/<id>: the engine refused the study with these inputs
 OPEN_COLUMN = "open"            # the column without any geometry; the others are geometries
 HEADER_ALIGNMENT_BYTES = 4      # the values header is padded so the float32 arrays after it start aligned
-# The check settings that come from the project's shared settings; the spacing comes from voxel_size and grid_step.
-SHARED_SETTING_KEYS = ("north_deg", "ray_length")
+# The check settings that come from the project's shared settings; the spacing comes from voxel_size and grid_step. The site's
+# location is there only when it is typed (with the weather file's location the check reads the file's, as it always did).
+SHARED_SETTING_KEYS = ("north_deg", "ray_length", "latitude", "longitude", "time_zone")
 # The rays per sky patch when the project has no criterion to take them from.
 DEFAULT_RAYS_PER_PATCH = CheckSettings.model_fields["rays_per_patch"].default
 # The input files a result records by key (fingerprints in the summary), besides the geometries of the run.
@@ -44,6 +45,8 @@ ADD_MAX_VOLUME = "Add a maximum volume"
 # A study that samples the surroundings or the terrain (its settings' surfaces_from) waits for the project's file of that role.
 ADD_SOURCE_FILE = {"context": "Add context", "terrain": "Add a terrain"}
 ADD_WEATHER_FILE = "Add a weather file"
+# A metric that reads only the sun positions asks for the location, which a typed one or the file gives.
+SET_LOCATION = "Set the location in Settings"
 # A study on the envelope or the massing waits until Carve has built it.
 BUILD_ENVELOPE = "Build the envelope in Carve"
 BUILD_MASSING = "Build the massing in Develop"
@@ -67,8 +70,8 @@ def _rays_criterion(store: ProjectStore, name: str) -> str | None:
 
 
 def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSettings:
-    """The check settings of a study: north, ray length and the rays per sky patch from the shared settings (4 without one), the
-    test point spacing of the carving, the study's metric and
+    """The check settings of a study: north, ray length, the typed location and the rays per sky patch from the shared settings (4
+    without one), the test point spacing of the carving, the study's metric and
     settings (the period, its time basis, the mode settings), and the weather file when the metric reads one and the project has
     it. The lowest sun altitude is CheckSettings' default.
 
@@ -149,7 +152,8 @@ def tracing_voxel_size(store: ProjectStore, name: str) -> float:
 def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
     """Why the study cannot run, as the label the app shows; None when it can. A study samples its files, the sources of its
     surfaces_from, the faces of its geometry (sample_geometry, not for none), or several: it needs one of them, the project's file
-    of each source it names, and its geometry built when that is the envelope or the massing."""
+    of each source it names, and its geometry built when that is the envelope or the massing. A metric that needs the weather file
+    waits for it, unless it reads only the sun positions and the site has a typed location."""
     project_folder = store.open(name)
     sources = study.settings.get(SURFACES_FROM) or []
     geometry = study.settings.get(GEOMETRY, "max_volume")
@@ -168,7 +172,10 @@ def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
         return SET_BASE_HEIGHT
     spec = CHECK_METRICS.get(study.metric)
     if spec is not None and spec.needs_epw and store.weather_file_path(name) is None:
-        return ADD_WEATHER_FILE
+        if not spec.sun_position_only:
+            return ADD_WEATHER_FILE
+        if store.site_location(name) is None:
+            return SET_LOCATION
     try:
         study_settings(store, name, study)
     except ConfigError as error:

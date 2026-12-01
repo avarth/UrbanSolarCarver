@@ -5,6 +5,7 @@
 import { inSentence, messages } from "../messages";
 import { plainModeName } from "../modes";
 import { ANALYSIS_PERIOD_FIELDS, presentedSettingOf, SETTING_PRESENTATIONS, settingView } from "./presentation";
+import { LOCATION_SETTINGS } from "./site_location";
 
 /** An engine error as the form shows it: under each of *settings*, or for the step when it names none. */
 export interface ShownConfigError {
@@ -19,6 +20,10 @@ const QUOTED_MODE = /\bmode '([a-z_-]+)'/g;
 const DAY_NOT_IN_MONTH = /\b(start|end)_day=(\d+) is invalid for month (\d+) \(max (\d+) days\)/;
 const PERIOD_MISSING = /\bmode '([a-z_-]+)' requires analysis period fields/;
 const WEATHER_FILE_MISSING = /\brequires epw_path\b/;
+// A mode that reads only the sun's position (Sun hours) has the location in place of the file
+const LOCATION_MISSING = /\brequires epw_path or latitude, longitude and time_zone\b/;
+// One or two of the three location settings typed (site_location.check_location_settings)
+const LOCATION_PARTLY_TYPED = /\blatitude, longitude and time_zone go together\b/;
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -52,6 +57,9 @@ function knownConfigError(message: string, mode: string): ShownConfigError | nul
   }
   const period = PERIOD_MISSING.exec(message);
   if (period !== null) return { settings: [ANALYSIS_PERIOD_FIELDS[0]], message: messages.periodIncomplete(plainModeName(period[1])) };
+  if (LOCATION_MISSING.test(message)) return { settings: [], message: messages.locationNeeded };
+  // Kept under the three fields, so it counts as settings to fix; they draw no error for it, the Location group's note says it.
+  if (LOCATION_PARTLY_TYPED.test(message)) return { settings: [...LOCATION_SETTINGS], message: messages.locationPartlyTyped };
   if (WEATHER_FILE_MISSING.test(message)) return { settings: [], message: messages.weatherFileNeeded };
   return null;
 }

@@ -1,5 +1,6 @@
 // The one-line summary and the state mark of each step row (UX 4.1), and the summary of the project settings that the Settings
 // button's tooltip gives, from what the app knows of the open project.
+import type { SiteLocationReply } from "../api_client/client";
 import { messages } from "../messages";
 import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { plainModeName } from "../modes";
@@ -50,10 +51,29 @@ function inputsSummary(state: ProjectViewState): string {
 /** The settings to fix in a step, or in the project settings window. */
 export const settingsToFixIn = (place: SettingPlace, state: Pick<ProjectViewState, "settingsToFix">) => state.settingsToFix[place] ?? 0;
 
-/** The project settings in a line, for the Settings button's tooltip: "THESSALONIKI, GRC. North 10°, 0.5 m voxels" (*location*: the
- * weather file's, null without one). */
-export function projectSettingsSummary(state: Pick<ProjectViewState, "northDegrees" | "voxelSize">, location: string | null = null): string {
-  return messages.projectSettingsSummary(location, formattedNumber(state.northDegrees), messages.voxelsOfSize(withUnit(formattedNumber(state.voxelSize), "m")));
+/** What the project knows of its site's location: the service's account of it (typed or from the weather file), and the weather file's place. */
+export interface SiteSummary {
+  location: SiteLocationReply | null;
+  /** "Thessaloniki, GRC"; null without a weather file or when its LOCATION line has no place. */
+  place: string | null;
+}
+
+/** "40.60° N, 22.95° E": two decimals, N and E for zero and above, S and W below. */
+function coordinatesText({ latitude, longitude }: SiteLocationReply): string {
+  return messages.locationSummaryCoordinates(Math.abs(latitude).toFixed(2), latitude >= 0, Math.abs(longitude).toFixed(2), longitude >= 0);
+}
+
+/** The location in the settings line: typed coordinates, the weather file's place, or "Location not set". */
+function locationSummary({ location, place }: SiteSummary): string {
+  if (location === null) return messages.locationNotSet;
+  if (location.source === "typed") return coordinatesText(location);
+  return messages.locationSummaryFromWeatherFile(place ?? coordinatesText(location));
+}
+
+/** The project settings in a line, for the Settings button's tooltip: "40.60° N, 22.95° E. North 10°, 0.5 m voxels", or with the
+ * location from the weather file "Thessaloniki, GRC (weather file). North ...", or "Location not set. North ...". */
+export function projectSettingsSummary(state: Pick<ProjectViewState, "northDegrees" | "voxelSize">, site: SiteSummary = { location: null, place: null }): string {
+  return messages.projectSettingsSummary(locationSummary(site), formattedNumber(state.northDegrees), messages.voxelsOfSize(withUnit(formattedNumber(state.voxelSize), "m")));
 }
 
 function carvingSummary(state: ProjectViewState): string {

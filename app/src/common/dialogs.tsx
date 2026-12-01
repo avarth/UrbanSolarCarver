@@ -27,6 +27,8 @@ export interface DialogFrameProps {
   describedBy?: string;
   /** A window for a larger piece of work (the typical building): wider, and as tall as the browser window lets it be. */
   wide?: boolean;
+  /** A class added to the window, for a width of its own (the project settings). */
+  className?: string;
   /** The name of an × button in the title row that calls *onClose*; without it the dialog has no ×. */
   closeLabel?: string;
   /** The title (not the first control) takes the focus when the dialog opens, so a long window is read from its top. */
@@ -38,7 +40,7 @@ export interface DialogFrameProps {
  * A modal dialog: the element marked data-autofocus (else the first control) takes the focus, which Tab keeps inside. Escape inside a
  * dialog open within another closes only the inner one.
  */
-export function DialogFrame({ title, busy, onClose, describedBy, wide = false, closeLabel, titleTakesFocus = false, children }: DialogFrameProps) {
+export function DialogFrame({ title, busy, onClose, describedBy, wide = false, className, closeLabel, titleTakesFocus = false, children }: DialogFrameProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -79,7 +81,7 @@ export function DialogFrame({ title, busy, onClose, describedBy, wide = false, c
   const titleElement = <h2 id={titleId} ref={heading} tabIndex={titleTakesFocus ? -1 : undefined}>{title}</h2>;
   return (
     <div className="project-dialog-backdrop">
-      <div ref={dialog} className={wide ? "project-dialog project-dialog-wide" : "project-dialog"} role="dialog" aria-modal="true"
+      <div ref={dialog} className={["project-dialog", wide && "project-dialog-wide", className].filter(Boolean).join(" ")} role="dialog" aria-modal="true"
            aria-labelledby={titleId} aria-describedby={describedBy} onKeyDown={keepFocusInside}>
         {closeLabel === undefined ? titleElement : (
           <div className="project-dialog-title-row">

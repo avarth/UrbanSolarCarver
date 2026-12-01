@@ -11,7 +11,7 @@ import type { OpenProjectSettingsSaver } from "./ProjectWorkspace";
 import type { PipelineStage, StageState } from "../stages";
 import { FACADES, ROOFS, WINDOWS, card, openChain, select } from "./chain_service_for_test";
 import {
-  CARVED, CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInSettings, buildPart, buttonIn, container,
+  CARVED, CARVING, ENVELOPE, FakeService, MASSING, NO_LOCATION, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInSettings, buildPart, buttonIn, container,
   dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, closeProjectSettings, openProjectSettings, projectSettings, settingsButton, settingsWeatherBox, openWorkspace, panelSectionOpen, pinnedBar, pressRunAnalysis, project, reasonOf, reportedServiceProblems, settle,
   startWorkspaceTest, stepIsOpen, stepRow, switchMode, thresholdField, thresholdOf, togglePanelSection, type, typeAndLeave, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
@@ -169,16 +169,16 @@ test("a project whose mode is chosen goes straight to its criterion", async () =
 
 test("a shared change refused for the criterion's mode is saved again once the first mode makes it storable, and Run analysis starts", async () => {
   service = new FakeService(NOTHING_RUN, null);
-  // The service checks the shared settings with the criterion: Sun hours needs the weather file the project lacks.
+  // The service checks the shared settings with the criterion: Sun hours needs the location the project lacks.
   service.configErrorsOf = (values) => ("voxel_size" in values && service.criterionSettings.mode === "time-based"
-    ? [{ field: null, message: "Value error, mode 'time-based' requires epw_path" }] : null);
-  await openWorkspace(service, { ...project(NOTHING_RUN), inputs: { ...project(NOTHING_RUN).inputs, weather: [] }, weather_location: null, weather_latitude: null, mode_to_choose: true });
+    ? [{ field: null, message: "Value error, mode 'time-based' requires epw_path or latitude, longitude and time_zone" }] : null);
+  await openWorkspace(service, { ...project(NOTHING_RUN), inputs: { ...project(NOTHING_RUN).inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION, mode_to_choose: true });
   openProjectSettings();
   type(voxelSizeField(), "2");
   await waitForTheSave();
   await settle();
   expect(settingsSaves()).toEqual(["PUT /shared-settings"]);
-  expect(projectSettings()!.querySelector(".step-error")!.textContent).toBe("Add a weather file in Settings to run this mode");
+  expect(projectSettings()!.querySelector(".step-error")!.textContent).toBe("Set the location in Settings to run this mode");
 
   closeProjectSettings();
   openStep("Criteria");
@@ -325,24 +325,23 @@ test("a stored grid over the budget marks the Settings button, and Run analysis 
   expect(projectSettings()!.querySelector('[data-setting="voxel_size"] .setting-error')).not.toBeNull();
 });
 
-test("without a weather file Run analysis names Settings, with a button that opens it on the weather file's Import", async () => {
+test("without a location Run analysis names Settings, with a button that opens it on the Latitude field; a weather file gives the location", async () => {
   service = new FakeService(NOTHING_RUN, null);
   const opened = project(NOTHING_RUN);
-  await openWorkspace(service, { ...opened, inputs: { ...opened.inputs, weather: [] }, weather_location: null, weather_latitude: null });
-  expect(settingsButton().title.startsWith("No weather file. North 0")).toBe(true);
+  await openWorkspace(service, { ...opened, inputs: { ...opened.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION });
+  expect(settingsButton().title.startsWith("Location not set. North 0")).toBe(true);
   openStep("Criteria");
   const run = buttonIn(pinnedBar(), "Run analysis");
   expect(run.disabled).toBe(true);
-  expect(reasonOf(run)).toBe("Add a weather file in Settings to run this mode");
+  expect(reasonOf(run)).toBe("Set the location in Settings to run this mode");
   act(() => buttonIn(pinnedBar(), "Open settings").click());
   expect(projectSettings()).not.toBeNull();
-  const addFiles = settingsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!;
-  expect(addFiles.textContent).toBe("Import");
-  expect(document.activeElement).toBe(addFiles);
+  expect(document.activeElement).toBe(projectSettings()!.querySelector('[data-setting="latitude"] input'));
+  expect(settingsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.textContent).toBe("Import");
   closeProjectSettings();
   await addWeatherFileInSettings();
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);
-  expect(pinnedBar().textContent).not.toContain("Add a weather file");
+  expect(pinnedBar().textContent).not.toContain("Set the location");
 });
 
 test("the pinned bar folds the warnings of the last run behind one line", async () => {

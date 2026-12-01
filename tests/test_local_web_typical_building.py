@@ -46,13 +46,15 @@ class FakeGenerator:
 
     def __init__(self, error: Exception | None = None):
         self.archetypes = []
+        self.sites = []
         self.error = error
         self.during = None      # a function called halfway, after reporting a share of 0.5
 
-    def __call__(self, epw_path, archetype, out_path, internal_gains_w_m2=None, eps=1.0, progress=None):
+    def __call__(self, epw_path, archetype, out_path, internal_gains_w_m2=None, eps=1.0, progress=None, site=None):
         if self.error is not None:
             raise self.error
         self.archetypes.append(archetype)
+        self.sites.append(site)
         if progress is not None:
             progress(0.5)
         if self.during is not None:
@@ -449,6 +451,7 @@ def test_calculate_writes_the_weights_and_answers_the_numbers(client, fake_gener
                                                "hours_above": 2083,
                                                "counted_hours": 500}       # the hours with the sun up only
     assert json.dumps(fake_generator.archetypes) == json.dumps([typical_building.archetype_of(DEFAULT, BUNDLED_EPW)])
+    assert fake_generator.sites == [None]       # no site is passed until the service has one (the weather file's own location)
     weights = client.get("/api/projects/p/typical-building/weights").json()
     assert len(weights["benefit"]) == len(weights["harm"]) == len(weights["sun_up"]) == 8760
     assert weights["benefit"][0] == 0.5 and weights["harm"][-1] == 0.234      # 3 decimals
@@ -694,4 +697,33 @@ def test_a_building_stored_before_the_window_opening_calculates_with_its_default
     assert (typical_building.reply(store, name).values["vent_above"], typical_building.reply(store, name).values["vent_ach"]) == (25.0, 4.0)
     typical_building.calculate(store, name)
     assert fake_generator.archetypes[-1]["vent_above"] == 25.0
+    assert typical_building.reply(store, name).state == "current"
+
+
+KEY_BEFORE_THE_SITE = "4e26011b9ddf9cf0846127ceb894eedbfcc7b7dd34a8735678af31519d69d3cd"    # weights_key(DEFAULT, BUNDLED_EPW) before it took a site
+
+
+def test_the_key_is_unchanged_without_a_site():
+    assert typical_building.weights_key(DEFAULT, BUNDLED_EPW) == KEY_BEFORE_THE_SITE
+
+
+def test_the_key_changes_with_the_site():
+    from urbansolarcarver.site_location import SiteLocation
+    thessaloniki = SiteLocation(40.6, 22.95, 2.0)
+    key = typical_building.weights_key(DEFAULT, BUNDLED_EPW, thessaloniki)
+    assert key != typical_building.weights_key(DEFAULT, BUNDLED_EPW)
+    assert key == typical_building.weights_key(DEFAULT, BUNDLED_EPW, SiteLocation(40.6, 22.95, 2.0))
+    assert key != typical_building.weights_key(DEFAULT, BUNDLED_EPW, SiteLocation(40.6, 22.95, 3.0))
+
+
+
+def test_a_typed_location_places_the_sun_of_the_calculation_and_dates_the_weights(tmp_path, fake_generator):
+    from urbansolarcarver.site_location import SiteLocation
+    store, name = with_building(*benefit_project(tmp_path))
+    typical_building.calculate(store, name)
+    assert typical_building.reply(store, name).state == "current"
+    store.write_shared_settings(name, {"latitude": 40.6, "longitude": 22.95, "time_zone": 2.0})
+    assert typical_building.reply(store, name).state == "out_of_date"
+    typical_building.calculate(store, name)
+    assert fake_generator.sites == [None, SiteLocation(40.6, 22.95, 2.0)]
     assert typical_building.reply(store, name).state == "current"

@@ -38,6 +38,8 @@ export interface SettingPresentation {
   help: string;
   step: StepName;
   group: string;
+  /** Settings of one group that name the same row are drawn side by side (the three of the location). */
+  row?: string;
   essential: "all" | string[] | false;
   modes?: string[];
   shown_with_inputs?: string[];
@@ -66,6 +68,8 @@ export interface SettingView {
   help: string;
   /** The on/off setting without which this one does nothing, so it is not drawn while that is off. */
   shownWhenOn?: string;
+  /** Drawn side by side with the neighbouring settings that name the same row (SettingGroup). */
+  row?: string;
   widget?: WidgetName;
   display?: DisplayConversion;
   slider?: SliderRange;
@@ -123,6 +127,7 @@ export function settingView(name: string, mode: string): SettingView {
     label: presentation.label_for_modes?.[mode] ?? presentation.label,
     unit: presentation.unit_for_modes?.[mode] ?? presentation.unit,
     shownWhenOn: presentation.shown_when_on,
+    row: presentation.row,
     unitOne: presentation.unit_one,
     help: presentation.help_for_modes?.[mode] ?? presentation.help,
     widget: presentation.widget,

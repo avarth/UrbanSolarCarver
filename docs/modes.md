@@ -6,13 +6,37 @@ USC supports seven carving modes, each using a different strategy to determine w
 
 | Mode | Type | Weight Source | Requirements |
 |------|------|---|---|
-| `time-based` | Violation count | Sun vectors from EPW | EPW + analysis period |
+| `time-based` | Violation count | Sun vectors at the site | Location (typed or from the EPW) + analysis period |
 | `irradiance` | Weighted | Perez all-weather sky | EPW + analysis period |
 | `benefit` | Weighted | Heating-benefit sky | EPW + analysis period (+ balance temperature or a simulated-weights file) |
 | `daylight` | Weighted | CIE overcast luminance | None (no EPW, no analysis period) |
 | `tilted_plane` | Binary | Geometric fixed angle | Angle specification only |
 | `radiative_cooling` | Weighted | Martin-Berdahl + Bliss | Dew point temperature (no EPW) |
 | `view` | Weighted | Solid angle of the view regions | `view_regions` (no EPW, no analysis period) |
+
+## The site's location (`latitude`, `longitude`, `time_zone`)
+
+Three optional settings place the site: `latitude` (degrees, -90 to 90, north positive), `longitude` (degrees, -180 to 180,
+east positive) and `time_zone` (hours from UTC, standard time, -12 to 14 in steps of 0.25: India is 5.5, Nepal 5.75). Give all
+three or none; one or two of them are refused. The default is none.
+
+With the three, the sun and the sky are computed at that place; the weather file gives only the weather (radiation and
+temperatures). This holds for `time-based`, `irradiance`, `benefit`, Simulate, the Sun tool and the sunrise and sunset in the
+run summary. With none, the location is the weather file's, as before: a project that sets no location gives the results it
+gave. The typed location takes the weather file's elevation when the project has a file, else 0. `time_basis` applies to the
+site's time zone: standard time is the site's, daylight saving is one hour later and solar time is true solar time.
+
+| Mode | Needs |
+|---|---|
+| `time-based` (Simulate: sun hours) | the three settings or a weather file |
+| `irradiance`, `benefit` (Simulate: solar energy, useful solar energy) | a weather file; the three settings are optional |
+| `daylight`, `radiative_cooling`, `view`, `tilted_plane` | neither |
+
+`time-based` reads only the sun's position from the weather file, so with a typed location it runs without one. The sky of
+`irradiance` and `benefit` takes the file's direct and diffuse radiation and builds the sky matrix at the site; the typical
+building's weights are computed at the site too. A typed location far from the file's is the user's choice: the app shows the
+distance and warns above 50 km, and warns when the typed time zone differs from the file's, because the file's hours are in
+its own standard time.
 
 ## Sky patches and rays per patch (`rays_per_patch`)
 

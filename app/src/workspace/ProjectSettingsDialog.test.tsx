@@ -36,6 +36,20 @@ test("the window shows only the shared settings, with the grid line under Voxel 
   expect(dialog()!.textContent).not.toContain("These settings apply to every criterion");
 });
 
+test("the groups are in two columns, the location on the left, and the latitude, longitude and time zone share one row", () => {
+  renderDialog({ carving: <div data-setting="carving_updates_itself" />, heights: <div data-setting="heights" /> });
+  const column = (name: string) => dialog()!.querySelector<HTMLElement>(`.project-settings-column[data-column="${name}"]`)!;
+  const titlesIn = (name: string) => [...column(name).querySelectorAll(".setting-group-title")].map((title) => title.textContent);
+  expect(titlesIn("location")).toEqual(["Location"]);
+  expect(titlesIn("rest")).toEqual(["Detail", "Context"]);
+  expect(column("rest").querySelector('[data-setting="carving_updates_itself"]')).not.toBeNull();
+  expect(column("rest").querySelector('[data-setting="heights"]')).not.toBeNull();
+  const row = column("location").querySelector(".setting-row")!;
+  expect([...row.children].map((child) => (child as HTMLElement).dataset.setting)).toEqual(["latitude", "longitude", "time_zone"]);
+  expect(row.querySelector('[data-setting="north_deg"]')).toBeNull();
+  expect(column("location").querySelector('[data-setting="north_deg"]')).not.toBeNull();
+});
+
 test("the context switch is greyed out with the reason until the project has context or terrain", () => {
   renderDialog();
   expect(field("context_blocks_rays")!.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);

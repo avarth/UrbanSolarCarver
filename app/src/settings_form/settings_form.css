@@ -439,3 +439,26 @@
 }
 .period-counts { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
+/* The Location group: the weather file, its distance from the site, and the switch to take the location from it. */
+.location-lead { display: flex; flex-direction: column; gap: var(--space-unit); }
+.location-lead p { margin: 0; }
+/* Settings that share a row (the latitude, longitude and time zone): their labels and fields side by side, and each one's error,
+   warnings and notes under the row, across its width. The fields give up their own box (display: contents) to lay out in the row. */
+.setting-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: calc(var(--space-unit) * 2);
+  row-gap: var(--space-unit);
+}
+.setting-row > .setting-field { display: contents; }
+.setting-row > .setting-field > :nth-child(1) { grid-row: 1; }
+.setting-row > .setting-field > :nth-child(2) { grid-row: 2; }
+.setting-row > .setting-field:nth-child(1) > :nth-child(-n + 2) { grid-column: 1; }
+.setting-row > .setting-field:nth-child(2) > :nth-child(-n + 2) { grid-column: 2; }
+.setting-row > .setting-field:nth-child(3) > :nth-child(-n + 2) { grid-column: 3; }
+.setting-row > .setting-field > :nth-child(n + 3) { grid-column: 1 / -1; }
+/* A number field holds nine characters ("-105.1834") and its padding and border, so each unit stays beside it in its third of the row. */
+.setting-row .setting-number { width: calc(9ch + var(--space-unit) * 4 + 2px); min-width: 0; }
+.setting-row .setting-control { flex-wrap: nowrap; gap: var(--space-unit); }
+
+.location-switch { display: flex; align-items: center; gap: var(--space-unit); }

@@ -1,0 +1,62 @@
+// The site's location in Settings, as plain functions: the time zone a longitude suggests, a pair of coordinates pasted from a
+// web map, and the words about the weather file's distance from the site (LocationLead draws them).
+
+/** The three settings that make the site's location: all three or none. */
+export const LOCATION_SETTINGS = ["latitude", "longitude", "time_zone"] as const;
+
+export function isLocationSetting(name: string): boolean {
+  return (LOCATION_SETTINGS as readonly string[]).includes(name);
+}
+
+/** A weather file farther than this from the site (km) is warned about: its weather is another place's. */
+export const FAR_WEATHER_FILE_KM = 50;
+
+/** The standard time zone of a longitude, in whole hours: the 15 degree band it lies in. */
+export function estimatedTimeZone(longitude: number): number {
+  const hours = Math.round(longitude / 15);
+  return hours === 0 ? 0 : hours;       // Math.round(-0.25) is -0
+}
+
+/** A time zone farther than this from the longitude's own (longitude / 15, hours) is warned about. */
+export const FAR_TIME_ZONE_HOURS = 3;
+
+/** Whether *timeZone* is more than FAR_TIME_ZONE_HOURS from the time the sun keeps at *longitude*: likely a mistake (a time zone
+ * left from another place, a sign dropped). Real time zones stray from it by up to about 3 hours (Spain by 1). */
+export function isTimeZoneFarFromLongitude(timeZone: number, longitude: number): boolean {
+  return Math.abs(timeZone - longitude / 15) > FAR_TIME_ZONE_HOURS;
+}
+
+// A decimal number with an optional sign, as a web map copies one.
+const DECIMAL = "[+-]?\\d+(?:\\.\\d+)?";
+const PAIR = new RegExp(`^(${DECIMAL})(?:\\s*,\\s*|\\s+)(${DECIMAL})$`);
+
+/**
+ * The latitude and longitude of a pasted text such as "40.5965, 22.9519": two decimal numbers separated by a comma, a space or
+ * both. Degrees, minutes and seconds, one number, or a number out of range give null.
+ */
+export function parsedLatitudeLongitude(text: string): { latitude: number; longitude: number } | null {
+  const match = PAIR.exec(text.trim());
+  if (match === null) return null;
+  const latitude = Number(match[1]), longitude = Number(match[2]);
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+}
+
+/** Whether the weather file is far enough from the site to be warned about; false when the distance is not known. */
+export function isFarWeatherFile(distanceKm: number | null): boolean {
+  return distanceKm !== null && distanceKm > FAR_WEATHER_FILE_KM;
+}
+
+/** "Thessaloniki, GRC, 14 km from the site"; just the place when the distance is not known. */
+export function weatherFileLine(place: string, distanceKm: number | null): string {
+  if (distanceKm === null) return place;
+  return `${place}, ${Math.round(distanceKm).toLocaleString("en-US")} km from the site`;
+}
+
+/** A time zone as the offset from UTC: "UTC+2", "UTC−7", "UTC+5:45". */
+export function utcOffsetText(timeZone: number): string {
+  const sign = timeZone < 0 ? "−" : "+";
+  const minutes = Math.round(Math.abs(timeZone) * 60);
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  return `UTC${sign}${hours}${rest === 0 ? "" : `:${String(rest).padStart(2, "0")}`}`;
+}

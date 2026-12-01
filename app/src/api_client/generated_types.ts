@@ -1472,7 +1472,8 @@ export interface paths {
         /**
          * Inspect Facing Into Mass
          * @description The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
-         *     only when Inspect asks, on the user's press; allowed while a run is active.
+         *     only when Inspect asks, on the user's press; allowed while a run is active. A context replaced in the
+         *     project folder is built into the joined context first.
          */
         get: operations["inspect_facing_into_mass"];
         put?: never;
@@ -2211,6 +2212,11 @@ export interface components {
             weather_location: string | null;
             /** Weather Latitude */
             weather_latitude: number | null;
+            site_location: components["schemas"]["SiteLocationReply"] | null;
+            /** Weather Distance Km */
+            weather_distance_km: number | null;
+            /** Weather Time Zone */
+            weather_time_zone: number | null;
             /** Kept As */
             kept_as?: string | null;
         };
@@ -2316,6 +2322,8 @@ export interface components {
             unit: string;
             /** Needs Epw */
             needs_epw: boolean;
+            /** Sun Position Only */
+            sun_position_only: boolean;
             /** Available */
             available: boolean;
             /** Default Settings */
@@ -2346,6 +2354,8 @@ export interface components {
             needs_epw: boolean;
             /** Needs Period */
             needs_period: boolean;
+            /** Sun Position Only */
+            sun_position_only: boolean;
             /** Experimental */
             experimental: boolean;
             /**
@@ -2432,6 +2442,11 @@ export interface components {
             weather_location: string | null;
             /** Weather Latitude */
             weather_latitude: number | null;
+            site_location: components["schemas"]["SiteLocationReply"] | null;
+            /** Weather Distance Km */
+            weather_distance_km: number | null;
+            /** Weather Time Zone */
+            weather_time_zone: number | null;
             stage_status: components["schemas"]["StageStatusReply"];
             grid_plan: components["schemas"]["GridPlanReply"] | null;
             /** Carving Chain */
@@ -2579,6 +2594,26 @@ export interface components {
             original?: components["schemas"]["SiteOriginal"] | null;
             /** Holes */
             holes?: number[][][];
+        };
+        /**
+         * SiteLocationReply
+         * @description The site's location that sets the sun, and where it comes from: typed in Settings (config.yaml holds the three values) or the
+         *     weather file's LOCATION line (config.yaml holds none and the project has a file).
+         */
+        SiteLocationReply: {
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Time Zone */
+            time_zone: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "typed" | "weather_file";
+            /** Time Zone Estimated */
+            time_zone_estimated: boolean;
         };
         /**
          * SiteOriginal
@@ -3898,7 +3933,7 @@ export interface operations {
                     "application/json": components["schemas"]["SunChart"];
                 };
             };
-            /** @description The project has no weather file: add one in Design (Inputs) to see the sun. */
+            /** @description The project has no location: set it in Settings or add a weather file to see the sun. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3951,7 +3986,7 @@ export interface operations {
                     "application/json": components["schemas"]["SunPositions"];
                 };
             };
-            /** @description The project has no weather file: add one in Design (Inputs) to see the sun. */
+            /** @description The project has no location: set it in Settings or add a weather file to see the sun. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6865,6 +6900,15 @@ export interface operations {
             };
             /** @description The request cannot be served as sent. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The check could not run on the GPU just now. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

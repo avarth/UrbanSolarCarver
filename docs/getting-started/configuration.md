@@ -160,7 +160,8 @@ terrain_path: "path/to/terrain.ply"        # optional
 
 | Parameter | Modes | Description |
 |-----------|-------|-------------|
-| `epw_path` | `time-based`, `irradiance`, `benefit` | Path to EPW weather file |
+| `epw_path` | `time-based`, `irradiance`, `benefit` | Path to EPW weather file (`time-based` can do without it when the location is given) |
+| `latitude`, `longitude`, `time_zone` | `time-based`, `irradiance`, `benefit` | The site's location, all three or none (default none: the weather file's location). See [the site's location](../modes.md#the-sites-location-latitude-longitude-time_zone) |
 | `start_month` .. `end_hour` | `time-based`, `irradiance`, `benefit` | Analysis period (or one `analysis_period:` mapping with Ladybug `AnalysisPeriod.to_dict()` keys) |
 | `sun_steps_per_hour` | `time-based` | Sun positions per hour (default 12 = every 5 min; Ladybug timesteps 1-60) |
 | `min_altitude` | `time-based` | Ignore sun positions below this altitude in degrees (default 5.0) |
