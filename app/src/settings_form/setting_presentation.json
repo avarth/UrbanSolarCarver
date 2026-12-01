@@ -1,6 +1,6 @@
 {
   "steps": {
-    "settings": ["Location", "When", "Mode specific", "Context", "Detail"],
+    "settings": ["Location", "When", "Mode specific", "Detail", "Context"],
     "carving": ["How much to carve"],
     "envelope_and_massing": ["Envelope"],
     "develop": ["Plot", "Form", "Floors"],
@@ -40,17 +40,17 @@
     "latitude": {
       "label": "Latitude", "unit": "°",
       "help": "The site's latitude in degrees, north positive. With the longitude and time zone it sets the sun in place of the weather file's location. You can paste a pair such as 40.5965, 22.9519 here.",
-      "step": "settings", "group": "Location", "essential": "all"
+      "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
     "longitude": {
       "label": "Longitude", "unit": "°",
       "help": "The site's longitude in degrees, east positive.",
-      "step": "settings", "group": "Location", "essential": "all"
+      "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
     "time_zone": {
       "label": "Time zone", "unit": "h from UTC",
       "help": "The site's standard time, in hours from UTC and without daylight saving: 2 for Greece, 1 for Spain, 9 for Japan. Steps of 0.25 are allowed.",
-      "step": "settings", "group": "Location", "essential": "all"
+      "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
     "north_deg": {
       "label": "North direction", "unit": "°",

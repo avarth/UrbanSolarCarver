@@ -4,7 +4,8 @@
 // hidden, and so does a fold holding the setting a link asks to focus (SettingToFocusContext), so the focus lands on its field. A step
 // may draw a control of its own first in the fold (*foldLead*: a view criterion's height) and open the fold (*unfoldRequest*). Every
 // field takes a row of its own, so a slider has the panel's width to be dragged along (the three massing sliders side
-// by side were too narrow to set a value with).
+// by side were too narrow to set a value with), except the settings that name one row (the three of the location: short number
+// fields), which share a row, with their messages under it.
 import { useContext, useId, useState, type ReactNode } from "react";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { shownValue, type FormState } from "./form_state";
@@ -38,6 +39,17 @@ interface SettingGroupProps {
   unfoldRequest?: number;
 }
 
+/** The settings in the order drawn, with the neighbours that name the same row together; a setting without a row is alone. */
+function inRows(views: SettingView[]): SettingView[][] {
+  const rows: SettingView[][] = [];
+  for (const view of views) {
+    const previous = rows[rows.length - 1];
+    if (view.row !== undefined && previous?.[0].row === view.row) previous.push(view);
+    else rows.push([view]);
+  }
+  return rows;
+}
+
 export function SettingGroup({ group, form, onChange, disabled = false, fieldExtras = {}, fieldsWithErrorEditable = false, lead = null, untitled = false, foldless = false,
                                foldLead = null, unfoldRequest = 0 }: SettingGroupProps) {
   const disabledField = (view: SettingGroupView["essential"][number]) => disabled && !(fieldsWithErrorEditable && fieldErrorOf(form, view) !== undefined);
@@ -55,6 +67,7 @@ export function SettingGroup({ group, form, onChange, disabled = false, fieldExt
     if (settingToFocus !== null && (folded.some((view) => view.name === settingToFocus.name) || foldLead?.setting === settingToFocus.name)) setUnfoldedByUser(true);
   }, { before: null });
   const unfolded = unfoldedByUser || foldHoldsAnError || foldless;
+  const fieldOf = (view: SettingView) => <SettingField key={view.name} view={view} form={form} onChange={onChange} disabled={disabledField(view)} extras={fieldExtras[view.name]} />;
   return (
     <div className="setting-group">
       {group.essential.length > 0 && (
@@ -62,7 +75,8 @@ export function SettingGroup({ group, form, onChange, disabled = false, fieldExt
           {!untitled && <Subheading className="setting-group-title">{group.title}</Subheading>}
           <div className="setting-group-essential">
             {lead}
-            {group.essential.filter(isShown).map((view) => <SettingField key={view.name} view={view} form={form} onChange={onChange} disabled={disabledField(view)} extras={fieldExtras[view.name]} />)}
+            {inRows(group.essential.filter(isShown)).map((views) => views[0].row === undefined ? fieldOf(views[0])
+              : <div key={views[0].name} className="setting-row">{views.map(fieldOf)}</div>)}
           </div>
         </>
       )}
@@ -74,7 +88,7 @@ export function SettingGroup({ group, form, onChange, disabled = false, fieldExt
           {unfolded && (
             <div id={foldId} className="setting-group-folded">
               {foldLead?.content}
-              {folded.map((view) => <SettingField key={view.name} view={view} form={form} onChange={onChange} disabled={disabledField(view)} extras={fieldExtras[view.name]} />)}
+              {folded.map(fieldOf)}
             </div>
           )}
         </>
