@@ -128,9 +128,10 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   fitPictureToPanels(): void {
     this.picturesFitted += 1;
   }
-  /** How many times the pane asked to frame everything, and to look from the top. */
+  /** How many times the pane asked to frame everything, to look from the top, and to look from the top at the current zoom. */
   framedAll = 0;
   viewsFromTheTop = 0;
+  viewsFromTheTopAtCurrentZoom = 0;
   frameAll(): void {
     this.framedAll += 1;
   }
@@ -166,6 +167,9 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   }
   viewTop(): void {
     this.viewsFromTheTop += 1;
+  }
+  viewTopAtCurrentZoom(): void {
+    this.viewsFromTheTopAtCurrentZoom += 1;
   }
 
   // A plain top view for the site tools: 10 pixels a metre, the local origin at pixel (400, 300), y up the screen

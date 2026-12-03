@@ -1,8 +1,8 @@
 // The tools that align the base image in the view (design/base-image.md, 4.2 and 4.3): two-point match, Scale, Turn and Move. An
 // overlay over the view, as the site editor's: the clicks are SVG, projected from the scene on every camera change; the bar with the
-// line of what to do, the number to type, Apply and Cancel is HTML. The tool starts from the top view. A click on the view is a point
-// on the image's level (local z = 0): on the image it becomes a pixel of the image as it lies now, on the model it snaps to the
-// corners and edges of the model within 10 pixels. The order of the clicks and what they give are in align_tool.ts. A two-point match
+// line of what to do, the number to type, Apply and Cancel is HTML. The tool starts by turning the view to look from above, at the
+// current zoom. A click on the view is a point on the image's level (local z = 0): on the image it becomes a pixel of the image as it
+// lies now, on the model it snaps to the corners and edges of the model within 10 pixels of where they are drawn. The order of the clicks and what they give are in align_tool.ts. A two-point match
 // shows its fit on the image before Apply (onPreview); Cancel and Esc put the stored alignment back. Backspace takes back the last
 // click, Enter applies. Plan points are in the model's own coordinates; the scene works in local ones (*origin* subtracted).
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
@@ -24,7 +24,7 @@ export const ALIGN_TOOL_NAMES: Record<AlignToolKind, string> = {
 };
 
 export interface BaseImageAlignerProps {
-  scene: Pick<ViewerScene, "onCameraChange" | "onViewClick" | "onPointerRay" | "toScreen" | "pointOnLevel" | "viewTop">;
+  scene: Pick<ViewerScene, "onCameraChange" | "onViewClick" | "onPointerRay" | "toScreen" | "pointOnLevel" | "viewTopAtCurrentZoom">;
   origin: Point3;
   kind: AlignToolKind;
   /** The stored alignment: image clicks are read on the image where it lies with it. */
@@ -87,10 +87,10 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
   const [, setCameraTick] = useState(0);
   useEffect(() => scene.onCameraChange(() => setCameraTick((tick) => tick + 1)), [scene]);
 
-  // Each tool starts from the top view, north up
+  // The view turns to look from above, north up, at the zoom it has, once: a switch to another tool leaves it as the user set it
   useEffect(() => {
-    scene.viewTop();
-  }, [scene, kind]);
+    scene.viewTopAtCurrentZoom();
+  }, [scene]);
 
   const [state, setState] = useState<AlignToolState>(() => startTool(kind));
   const [typedText, setTypedText] = useState("");
@@ -110,6 +110,8 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
   useEffect(() => previewChanged(preview), [preview]);
 
   const planToScreen = (point: PlanPoint): ScreenPoint | null => scene.toScreen([point[0] - origin[0], point[1] - origin[1], 0]);
+  // A corner or edge of the model is drawn at its own height
+  const modelToScreen = (point: Point3): ScreenPoint | null => scene.toScreen([point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]]);
   const groundAt = (x: number, y: number): PlanPoint | null => {
     const local = scene.pointOnLevel(x, y, 0);
     return local === null ? null : [local[0] + origin[0], local[1] + origin[1]];
@@ -120,7 +122,7 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
     const ground = groundAt(x, y);
     if (ground === null) return;
     if (due === "model") {
-      dispatch({ type: "model_click", point: snappedPoint(ground, [x, y], candidates, planToScreen).point });
+      dispatch({ type: "model_click", point: snappedPoint(ground, [x, y], candidates, modelToScreen).point });
       return;
     }
     const pixel = modelToPixel(alignment, size, ground);
@@ -134,7 +136,7 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
     const ground: PlanPoint | null = local === null ? null : [local[0] + origin[0], local[1] + origin[1]];
     const pointer = ground === null ? null : planToScreen(ground);
     if (ground === null || pointer === null) setHover(null);
-    else if (due === "model") setHover(snappedPoint(ground, pointer, candidates, planToScreen));
+    else if (due === "model") setHover(snappedPoint(ground, pointer, candidates, modelToScreen));
     else setHover({ point: ground, snap: null });
   });
   useEffect(() => scene.onPointerRay((ray) => pointerMoved(ray)), [scene]);

@@ -486,10 +486,20 @@ export class ViewerScene {
   /** Looks straight down on everything visible, with north up the screen. */
   viewTop(): void {
     const { centre, radius } = this.contentSphere();
+    this.moveCamera(centre, this.topViewOffset(this.fittingDistance(radius)));
+  }
+
+  /** Looks straight down, with north up the screen, about the point it turns about now and from as far as now: the zoom is kept. */
+  viewTopAtCurrentZoom(): void {
+    const distance = this.camera.position.distanceTo(this.controls.target);
+    this.moveCamera(this.controls.target.clone(), this.topViewOffset(distance));
+  }
+
+  /** The camera's place from the point it turns about, *distance* away, for a view straight down with north up the screen. */
+  private topViewOffset(distance: number): THREE.Vector3 {
     const [northX, northY] = northDirection(this.northDegrees);
-    const offset = new THREE.Vector3(-northX * Math.sin(TOP_VIEW_TILT_RADIANS), -northY * Math.sin(TOP_VIEW_TILT_RADIANS), Math.cos(TOP_VIEW_TILT_RADIANS));
-    offset.multiplyScalar(this.fittingDistance(radius));
-    this.moveCamera(centre, offset);
+    const tilt = Math.sin(TOP_VIEW_TILT_RADIANS);
+    return new THREE.Vector3(-northX * tilt, -northY * tilt, Math.cos(TOP_VIEW_TILT_RADIANS)).multiplyScalar(distance);
   }
 
   /**

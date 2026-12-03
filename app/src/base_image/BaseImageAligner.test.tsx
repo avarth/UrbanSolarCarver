@@ -25,11 +25,15 @@ afterEach(() => {
 function open(kind: AlignToolKind, candidates: SnapCandidates = NO_CANDIDATES) {
   const scene = new FakeViewerScene(document.createElement("div"));
   const calls = { onPreview: vi.fn(), onApply: vi.fn(), onClose: vi.fn() };
-  rendered = renderForTest(
-    <BaseImageAligner scene={scene} origin={ORIGIN} kind={kind} alignment={ALIGNMENT} size={SIZE} northDeg={0} candidates={candidates}
-                      onPreview={calls.onPreview} onApply={calls.onApply} onClose={calls.onClose} />,
+  const element = (shown: AlignToolKind) => (
+    <BaseImageAligner scene={scene} origin={ORIGIN} kind={shown} alignment={ALIGNMENT} size={SIZE} northDeg={0} candidates={candidates}
+                      onPreview={calls.onPreview} onApply={calls.onApply} onClose={calls.onClose} />
   );
-  return { scene, ...calls, bar: () => rendered!.container.querySelector<HTMLElement>("[role='toolbar']")! };
+  rendered = renderForTest(element(kind));
+  return {
+    scene, ...calls, bar: () => rendered!.container.querySelector<HTMLElement>("[role='toolbar']")!,
+    switchTo: (other: AlignToolKind) => rendered!.rerender(element(other)),
+  };
 }
 
 /** Clicks the fake top view at the model point (x, y). */
@@ -44,9 +48,13 @@ function expectPlanPoint(actual: [number, number], expected: [number, number]) {
   expect(actual[1]).toBeCloseTo(expected[1], 9);
 }
 
-test("starting a tool turns the view to the top view", () => {
-  const { scene } = open("move");
-  expect(scene.viewsFromTheTop).toBe(1);
+test("starting a tool turns the view to the top view at the current zoom, once: switching tools leaves the view as it is", () => {
+  const { scene, switchTo, bar } = open("move");
+  expect(scene.viewsFromTheTopAtCurrentZoom).toBe(1);
+  expect(scene.viewsFromTheTop).toBe(0);      // no refit
+  switchTo("scale");
+  expect(bar().textContent).toContain("Scale");
+  expect(scene.viewsFromTheTopAtCurrentZoom).toBe(1);
 });
 
 test("Move: an image click then a model click applies movedTo", () => {
@@ -60,10 +68,12 @@ test("Move: an image click then a model click applies movedTo", () => {
   expectPlanPoint(pixelToModel(onApply.mock.calls[0][0], SIZE, [130, 30]), [1005, 2005]);
 });
 
-test("a model click snaps to a corner within 10 pixels", () => {
-  const { scene, bar, onApply } = open("move", { corners: [[1005.5, 2005]], edges: [] });
+test("a model click snaps to a corner within 10 pixels of where it is drawn, at its own height", () => {
+  const { scene, bar, onApply } = open("move", { corners: [[1005.5, 2005, 8]], edges: [] });   // 3 m above the image's level
+  const toScreen = vi.spyOn(scene, "toScreen");
   clickAt(scene, 1003, 2002);
   clickAt(scene, 1005, 2005);                 // 0.5 m, 5 pixels, from the corner
+  expect(toScreen).toHaveBeenCalledWith([5.5, 5, 3]);
   click(byRole(bar(), "button", "Apply"));
   expectPlanPoint(pixelToModel(onApply.mock.calls[0][0], SIZE, [130, 30]), [1005.5, 2005]);
 });

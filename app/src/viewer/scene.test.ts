@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { addStyleSheetForTest } from "../viewer_overlays/render_for_test";
-import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, shiftPicture, ViewerScene } from "./scene";
+import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, shiftPicture, ViewerScene, type CameraState } from "./scene";
 
 // What the renderer and the skyline's render targets were asked to free, in order
 const freed = vi.hoisted(() => [] as string[]);
@@ -322,6 +322,23 @@ test("with a scene hemisphere the orbit turns about the centre of the compass ri
   scene.setSceneHemisphere(null);
   scene.frameAll(true);
   expect(controls.target.toArray()).toEqual([5, 5, 10]);
+});
+
+test("the top view at the current zoom looks straight down, north up the screen, about the same point from the same distance", () => {
+  const { scene } = viewerWithACube();
+  scene.frameAll(true);
+  const { camera, controls } = scene as unknown as { camera: THREE.PerspectiveCamera; controls: { target: THREE.Vector3; update(): void } };
+  camera.position.copy(controls.target).add(new THREE.Vector3(3, -4, 2));      // zoomed in to 5.39 m, looking from the south-east
+  controls.update();
+  const [target, distance] = [controls.target.clone(), camera.position.distanceTo(controls.target)];
+  scene.setNorth(30);
+  scene.viewTopAtCurrentZoom();
+  expect(controls.target.distanceTo(target)).toBeLessThan(1e-9);
+  expect(camera.position.distanceTo(controls.target)).toBeCloseTo(distance, 9);
+  const states: CameraState[] = [];
+  scene.onCameraChange((state) => states.push(state));
+  expect(states[0].elevationDegrees).toBeCloseTo(90, 0);     // 0.06 degrees off, as the top view
+  expect(states[0].yawDegrees).toBeCloseTo(30, 6);       // north, 30 degrees clockwise from +Y, is up the screen
 });
 
 test("a compass ring that moves after the first framing (the test surfaces load later) takes the orbit point with it, the view not turned", () => {

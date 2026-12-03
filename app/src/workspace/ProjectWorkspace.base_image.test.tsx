@@ -150,7 +150,7 @@ test("Move in the view saves the moved alignment as one step of Undo and closes 
   await act(async () => { button("Move").click(); });
   await settle();
   expect(button("Move").getAttribute("aria-pressed")).toBe("true");
-  expect(FakeViewerScene.latest!.viewsFromTheTop).toBeGreaterThan(0);
+  expect(FakeViewerScene.latest!.viewsFromTheTopAtCurrentZoom).toBe(2);   // once for each start
   await clickAt(40, 25);                      // the image's centre
   await clickAt(10, 10);
   await act(async () => { buttonIn(aligner()!, "Apply").click(); });
