@@ -211,6 +211,31 @@ A square, a courtyard or a street has no face of the context to pick, so it is d
 
 The surface is flat and faces up. It starts at the drawing level the site editor uses; typing a vertex's elevation moves the whole surface to that level, for a raised plaza or a podium. **Edit outline** in a drawn set's menu reopens it (`GET /projects/{name}/surface-sets/{file}/outline`): drag a vertex, double click an edge to add one, Delete removes one, and **Draw hole** leaves out a fountain or a tree pit. Each change is saved over the set, and the criteria and studies that use it read the new surface; **Undo** and **Redo** step back and forth through the changes until the editor closes. The outline is checked as a site's is (at least 3 vertices, not crossing itself, holes strictly inside and apart, at least 1 m²); a refused change keeps the set as it was and the bar says why. A drawn set does not depend on the context, so a change of the context leaves it as it is. Drawing on the faces of the context or on the terrain is not offered: pick a whole face, or draw the part in your modeller and import it.
 
+### A base image under the model
+
+A map or plan of your own, such as a cadastre extract, a scanned plan or a screenshot of a map service, can lie flat under the model, so that a site or a block is drawn over what is on the paper. The **Base image** box of the Site step takes one PNG or JPEG file (**Add**, or drag it onto the box), at most 8,192 pixels a side and 100 MB; another type or a larger file is refused with a message that gives its type or size. Adding a second image replaces the first. The box shows the file name, its size in pixels, **Replace** and **Remove**.
+
+The image is a drawing aid. It shows in the 3D view at the ground level of the grid, under everything else, and the terrain hides it where the terrain rises above it. It is not read by a run, the command line or Grasshopper, and adding, moving or removing it puts no result out of date. Transparent parts of a PNG stay transparent. The **Layers** menu has a "Base image" row with visibility and an **Opacity** slider that starts at 70%; the opacity is kept per project.
+
+**The placement.** A new image is placed at once: centred on the maximum volume, 3 times its longest plan side wide, its top to north (300 m wide at (0, 0) when there is no maximum volume). That placement is saved, so from then on the image stays where it is when the north setting changes or the maximum volume is replaced. Four numbers in the box give it, each editable by typing:
+
+- **Centre X** and **Centre Y**: the image centre, in the model's metres.
+- **Scale**: metres per pixel; **Width** shows the image's width in metres and can be typed instead.
+- **Turn**: degrees clockwise. 0 means the image's top points to north as the project's north setting gives it. The image is stored against the model's axes and Turn is shown against north, so changing north changes only this number. A north-up map aligned to the model shows in Turn how far the north setting is off.
+
+**Use the image's north** sets the north setting so that Turn reads 0. It asks first ("North becomes n° (now m°). Results that use north go out of date.") and **Change north** goes ahead, since north is a setting the results depend on.
+
+**Two ways to align.** Starting a tool turns the view to look from above at the current zoom; panning and zooming still work while clicking. A bar at the top of the view says what to click or type next, and **Apply** and **Cancel** (or Esc) end it. Each Apply is one step; Cancel leaves everything as it was.
+
+- **Match two points** does everything in one step. Click a point on the image, click the same point on the model, then a second point on the image and the same second point on the model. Scale, turn and position fit at once and are shown before Apply. Two points too close to tell apart are refused ("The two points are too close; click a point further away.").
+- **Scale**, **Turn** and **Move** are three tools, used in any order and redone on their own; each changes only its own numbers. **Scale**: click two points on the image, then type the real length of the line in m; the first point stays where it is on the ground. **Turn**: click two points on the image along a known direction, then either type the line's bearing from north in degrees or switch to **Click a model line** and click the two ends of the matching line on the model; the image turns about the first point. **Move**: click a point on the image, then the same point on the model; only the position changes.
+
+A point on the model snaps within 10 pixels to the corners and edges of the maximum volume, the context (with its drawn blocks) and the drawn sites, where they are drawn. A point on the image does not snap, and a click outside the image is refused ("Click on the image.").
+
+**Reset** puts the image back at the starting placement, computed at that moment from the maximum volume. **Undo** and **Redo** in the box step back and forth through each Apply, each typed number and each Reset. A typed number that is not a number, or a scale or width of zero or less, is refused with a sentence and changes nothing.
+
+**Replacing and removing.** **Replace** with a file of the same pixel size (a new export of the same area) keeps the alignment and the opacity; a file of another size starts again from the starting placement. A file saved over the stored one in the project folder by hand follows the same rule: the same pixel size keeps the alignment, another size starts again. **Remove** moves the file to `inputs/removed/base_image/` and the box says "Removed *name*." with **Undo**, which brings the image back with its alignment.
+
 ## Several criteria
 
 A project can carve with several criteria in turn, for example the daylight of the neighbours' windows first and then the winter sun on a yard. Each criterion has its own test surfaces, mode, mode settings and carving rule, and decides among the voxels the criterion before it kept ([Criteria: chained carvings](criteria.md) explains the method). The Criteria step is built for this from the start: it shows the list or one criterion's editor, and **Add criterion** under the list starts a chain.

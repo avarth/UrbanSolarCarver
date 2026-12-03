@@ -7,6 +7,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Base image**: a map or plan of your own (PNG or JPEG, at most 8,192 px a side and 100 MB) can lie flat under the model in the 3D view, in a
+  **Base image** box of the Site step. It starts centred on the maximum volume, 3 times its longest side wide, top to north, and stays where it is when
+  north or the maximum volume changes. Align it with **Match two points**, or with **Scale**, **Turn** and **Move** one at a time (model points
+  snap to corners and edges), or type Centre X and Y, Scale or Width, and Turn; **Use the image's north** sets north from it; **Reset**, **Undo** and **Redo** step
+  through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. It changes no result.
+
 ### Fixed
 
 - **`usc preprocessing --dry-run` with a DXF maximum volume**: the grid estimate reads the maximum volume as a run does (a DXF's
