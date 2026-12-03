@@ -467,6 +467,18 @@ export const messages = {
   baseImageScaleNotPositive: "The scale must be a number above zero.",
   baseImageWidthNotPositive: "The width must be a number above zero.",
   baseImageTurnNotNumber: "The turn must be a number.",
+  // The bar of an alignment tool: what to click or type next, and why a click was not kept
+  baseImagePrompts: {
+    clickOnImage: "Click a point on the image",
+    clickOnModel: "Click the same point on the model",
+    clickSecondOnImage: "Click a second point on the image",
+    clickSecondOnModel: "Click the same second point on the model",
+    clickLineOnModel: "Click the two ends of the line on the model",
+    typeLength: "Type the real length of the line, in m",
+    typeBearing: "Type the line's bearing from north, in °",
+    tooClose: "The two points are too close; click a point further away.",
+    ready: "Done",
+  },
   // A site as the input (design/site-input.md): the choice between a maximum volume and a site, the Site card, drawing and editing
   inputChoiceTitle: "Start from",
   inputChoiceMaxVolume: "Maximum volume",
