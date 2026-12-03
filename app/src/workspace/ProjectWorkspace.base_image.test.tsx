@@ -1,12 +1,14 @@
 // The base image in the open project (design/base-image.md): the Base image box of the Site step against the fake service, the
-// plane in the view's base_image slot, and Reset. jsdom cannot decode an image, so loadImageBitmap answers a bitmap of 1201 x 833.
+// plane in the view's base_image slot, the starting placement saved once, and Reset. jsdom cannot decode an image, so loadImageBitmap answers a bitmap of 1201 x 833.
 import * as THREE from "three";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { BaseImageInfo } from "../api_client/client";
+import { startingAlignment } from "../base_image/alignment";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  container, endWorkspaceTest, FakeService, NOTHING_RUN, openWorkspace, project, reportedServiceProblems, settle, startWorkspaceTest,
+  closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project, projectSettings,
+  reportedServiceProblems, settle, startWorkspaceTest, typeAndLeave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -37,36 +39,63 @@ const baseImageBox = () => container().querySelector<HTMLElement>(".base-image-b
 const field = (label: string) => baseImageBox().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
 const button = (text: string) => [...baseImageBox().querySelectorAll("button")].find((candidate) => candidate.textContent === text)!;
 
-test("adding a PNG shows its box with the numbers and puts the plane in the view's base_image slot", async () => {
-  const service = new FakeService(NOTHING_RUN, null);
-  await openWorkspace(service, project(NOTHING_RUN));
-  expect(field("Centre X")).toBeNull();
+/** Chooses plan.png in the box's file picker. */
+async function addPlan() {
   const picker = baseImageBox().querySelector<HTMLInputElement>("input[type='file']")!;
   Object.defineProperty(picker, "files", { value: [new File(["png"], "plan.png", { type: "image/png" })], configurable: true });
   act(() => { picker.dispatchEvent(new Event("change", { bubbles: true })); });
   await settle();
+}
+
+// The starting placement in project(): centred on the maximum volume's bounds (0..1 m), 3 times their longest side wide, top to north 0
+const STARTING = startingAlignment({ width: 1201, height: 833 }, [[0, 0], [1, 1]], 0);
+
+test("adding a PNG shows its box with the numbers, saves its starting placement once and puts the plane in the view's base_image slot", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  expect(field("Centre X")).toBeNull();
+  await addPlan();
   expect(service.requests).toContain("POST /base-image");
   expect(baseImageBox().textContent).toContain("plan.png");
-  // The starting placement: centred on the maximum volume's bounds (0..1 m), 3 times their longest side wide
+  expect(service.savedBaseImageAlignments).toEqual([STARTING]);
   expect(field("Centre X")!.value).toBe("0.5");
   expect(field("Centre Y")!.value).toBe("0.5");
   expect(field("Width")!.value).toBe("3");
   expect(field("Turn")!.value).toBe("0");
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBeInstanceOf(THREE.Mesh);
+  expect(button("Undo").disabled).toBe(true);           // the starting placement is not a step of Undo
 });
 
-test("Reset saves alignment null, and Undo saves the alignment before it again", async () => {
+test("changing north afterwards leaves the image where it is: only its Turn reads differently", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  await addPlan();
+  const plane = FakeViewerScene.latest!.layers.get("base_image")!;
+  const [position, rotation] = [plane.position.clone(), plane.rotation.z];
+  openProjectSettings();
+  typeAndLeave(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "30");
+  await settle();
+  closeProjectSettings();
+  expect(FakeViewerScene.latest!.layers.get("base_image")).toBe(plane);
+  expect(plane.position.toArray()).toEqual(position.toArray());
+  expect(plane.rotation.z).toBe(rotation);
+  expect(field("Turn")!.value).toBe("-30");
+  expect(service.savedBaseImageAlignments).toEqual([STARTING]);
+});
+
+test("Reset saves the starting placement, and Undo saves the alignment before it again", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
   await openWorkspace(service, project(NOTHING_RUN));
   expect(field("Centre X")!.value).toBe("40");
+  expect(service.savedBaseImageAlignments).toEqual([]);   // a stored alignment is kept as it is
   await act(async () => { button("Reset").click(); });
   await settle();
-  expect(service.savedBaseImageAlignments).toEqual([null]);
+  expect(service.savedBaseImageAlignments).toEqual([STARTING]);
   expect(field("Centre X")!.value).toBe("0.5");
   await act(async () => { button("Undo").click(); });
   await settle();
-  expect(service.savedBaseImageAlignments).toEqual([null, STORED.alignment]);
+  expect(service.savedBaseImageAlignments).toEqual([STARTING, STORED.alignment]);
   expect(field("Centre X")!.value).toBe("40");
 });
 

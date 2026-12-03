@@ -3,7 +3,10 @@
 // version); a new alignment, local origin or opacity moves or fades the same plane. The alignment's changes have their own Undo and
 // Redo (up to 50 steps, as the sites'); a removed image can be added back, with the alignment and opacity it had, until the next
 // add or removal. A change the service refuses puts back what was shown before and resolves with the reason.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// An image without a stored alignment (just added, or a file replaced by hand at another size) gets the starting placement once,
+// saved at once and not as a step of Undo; Reset saves the starting placement of that moment. So the alignment shown is always one
+// the service stores: a later change of north or of the maximum volume leaves the image where it is (design/base-image.md, 5).
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type * as THREE from "three";
 import {
   addBaseImage, baseImageFileUrl, failureTextOf, getBaseImage, removeBaseImage, reportServiceProblem, restoreBaseImage, saveBaseImageAlignment,
@@ -26,7 +29,7 @@ export interface BaseImageState {
   info: BaseImageInfo | null;
   /** From the decoded bitmap (which follows the file's EXIF orientation); null until it is decoded. */
   size: ImageSize | null;
-  /** The stored alignment, or the starting placement when the service has none (once the size is known). */
+  /** The stored alignment; null without an image, or until a new image is decoded and given its starting placement. */
   alignment: Alignment | null;
   /** The plane for the base_image slot of the view; null without an image or until it is decoded. */
   layer: THREE.Mesh | null;
@@ -38,7 +41,7 @@ export interface BaseImageState {
   removal: { name: string; undo: () => Promise<string | null> } | null;
   /** Stores a new alignment, one step of Undo. */
   apply: (next: Alignment) => Promise<string | null>;
-  /** Stores null, the starting placement, one step of Undo. */
+  /** Stores the starting placement as it is now, one step of Undo. */
   reset: () => Promise<string | null>;
   /** Shown at once, saved once the slider has rested 300 ms. */
   setOpacity: (opacity: number) => void;
@@ -52,7 +55,7 @@ interface BaseImageOptions {
   project: string;
   /** The plan of the joined maximum volume's bounds (model coordinates), which the starting placement is centred on; null: none. */
   planBounds: [PlanPoint, PlanPoint] | null;
-  /** The north shown, for the starting placement's top. */
+  /** The north shown, for the starting placement's top (read only when the starting placement is made). */
   northDeg: number;
   /** The local origin the view draws around. */
   origin: Point3;
@@ -85,14 +88,16 @@ type AlignmentSave = { saved: true } | { saved: false; refusal: string | null };
 export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImageOptions): BaseImageState {
   const { token, onServiceProblem } = useProjectSession();
   const [info, setInfo] = useState<BaseImageInfo | null>(null);
-  // The alignment as stored (null: the starting placement); shown at once when changed, put back when a save is refused
+  // The alignment as stored (null: no image, or not placed yet); shown at once when changed, put back when a save is refused
   const [stored, setStored] = useState<Alignment | null>(null);
   const [opacity, setOpacityState] = useState(STARTING_OPACITY);
   const [decoded, setDecoded] = useState<Decoded | null>(null);
-  const [undoStack, setUndoStack] = useState<(Alignment | null)[]>([]);
-  const [redoStack, setRedoStack] = useState<(Alignment | null)[]>([]);
+  const [undoStack, setUndoStack] = useState<Alignment[]>([]);
+  const [redoStack, setRedoStack] = useState<Alignment[]>([]);
   const [removal, setRemoval] = useState<Removal | null>(null);
   // The opacity waiting for the slider to rest, and its timer
+  // The version whose starting placement was saved, or is being saved: it is saved once
+  const placedVersion = useRef<string | null>(null);
   const pendingOpacity = useRef<{ opacity: number; timer: ReturnType<typeof setTimeout> } | null>(null);
 
   useEffect(() => {
@@ -110,6 +115,19 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
     };
   }, [token, project, onServiceProblem]);
 
+  // A decoded image without a stored alignment: the starting placement, made from the bounds and north of this moment, shown and
+  // saved (not a step of Undo). A save that fails leaves it shown; the next change stores a whole alignment again.
+  const placeAtStartIfUnplaced = useEffectEvent((placed: string, imageSize: ImageSize) => {
+    if (stored !== null || placedVersion.current === placed) return;
+    placedVersion.current = placed;
+    const start = startingAlignment(imageSize, planBounds, northDeg);
+    setStored(start);
+    saveBaseImageAlignment(token, project, start).then((reply) => {
+      setInfo(reply.image);
+      setStored(reply.image?.alignment ?? start);
+    }).catch((error) => reportServiceProblem(error, onServiceProblem));
+  });
+
   // The plane is made again only for another stored file
   const version = info?.version ?? null;
   useEffect(() => {
@@ -120,7 +138,9 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
         bitmap.close();
         return;
       }
-      setDecoded({ version, bitmap, mesh: baseImageLayer(bitmap), size: planeSizeFromBitmap(bitmap) });
+      const decodedSize = planeSizeFromBitmap(bitmap);
+      setDecoded({ version, bitmap, mesh: baseImageLayer(bitmap), size: decodedSize });
+      placeAtStartIfUnplaced(version, decodedSize);
     }).catch((error) => {
       // A file the browser cannot decode (a DOMException) leaves the box without the numbers and the view without the plane
       if (!stale && !(error instanceof DOMException)) reportServiceProblem(error, onServiceProblem);
@@ -141,8 +161,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   const shown = decoded !== null && decoded.version === version ? decoded : null;
   const size = shown?.size ?? null;
   const layer = shown?.mesh ?? null;
-  const alignment = useMemo(() => stored ?? (size === null ? null : startingAlignment(size, planBounds, northDeg)),
-                            [stored, size, planBounds, northDeg]);
+  const alignment = stored;
   // Placed before the view draws its next frame (the view draws again when the alignment, origin or opacity changes)
   const [originX, originY, originZ] = origin;
   useLayoutEffect(() => {
@@ -185,12 +204,12 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
     setRedoStack([]);
   };
 
-  const storeAlignment = async (next: Alignment | null, previous: Alignment | null): Promise<AlignmentSave> => {
+  const storeAlignment = async (next: Alignment, previous: Alignment): Promise<AlignmentSave> => {
     setStored(next);
     try {
       const reply = await saveBaseImageAlignment(token, project, next);
       setInfo(reply.image);
-      setStored(reply.image?.alignment ?? null);
+      setStored(reply.image?.alignment ?? next);
       return { saved: true };
     } catch (error) {
       setStored(previous);
@@ -198,8 +217,10 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
       return { saved: false, refusal: failureTextOf(error) };
     }
   };
-  const saveUndoable = async (next: Alignment | null): Promise<string | null> => {
+  // Undo and Redo hold whole alignments: there is one to go back to once the image is placed
+  const saveUndoable = async (next: Alignment): Promise<string | null> => {
     const previous = stored;
+    if (previous === null) return null;
     const outcome = await storeAlignment(next, previous);
     if (!outcome.saved) return outcome.refusal;
     setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), previous]);
@@ -207,14 +228,14 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
     return null;
   };
   const undo = () => {
-    if (!undoStack.length) return;
+    if (!undoStack.length || stored === null) return;
     const previous = undoStack[undoStack.length - 1];
     setUndoStack((stack) => stack.slice(0, -1));
     setRedoStack((stack) => [...stack, stored]);
     void storeAlignment(previous, stored);
   };
   const redo = () => {
-    if (!redoStack.length) return;
+    if (!redoStack.length || stored === null) return;
     const next = redoStack[redoStack.length - 1];
     setRedoStack((stack) => stack.slice(0, -1));
     setUndoStack((stack) => [...stack, stored]);
@@ -264,7 +285,9 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   return {
     info, size, alignment, layer, opacity, add, remove,
     removal: removal === null ? null : { name: removal.name, undo: () => undoRemoval(removal) },
-    apply: (next) => saveUndoable(next), reset: () => saveUndoable(null), setOpacity,
+    apply: (next) => saveUndoable(next),
+    reset: () => (size === null ? Promise.resolve(null) : saveUndoable(startingAlignment(size, planBounds, northDeg))),
+    setOpacity,
     undo, redo, canUndo: undoStack.length > 0, canRedo: redoStack.length > 0,
   };
 }
