@@ -213,7 +213,7 @@ The surface is flat and faces up. It starts at the drawing level the site editor
 
 ### A base image under the model
 
-A map or plan of your own, such as a cadastre extract, a scanned plan or a screenshot of a map service, can lie flat under the model, so that a site or a block is drawn over what is on the paper. The **Base image** box of the Site step takes one PNG or JPEG file (**Add**, or drag it onto the box), at most 8,192 pixels a side and 100 MB; another type or a larger file is refused with a message that gives its type or size. Adding a second image replaces the first. The box shows the file name, its size in pixels, **Replace** and **Remove**.
+A map or plan of your own, such as a cadastre extract, a scanned plan or a screenshot of a map service, can lie flat under the model, so that a site or a block is drawn over what is on the paper. The **Base image** box of the Site step takes one PNG or JPEG file (**Add**), at most 8,192 pixels a side and 100 MB; another type or a larger file is refused with a message that gives its type or size. Adding a second image replaces the first. The box shows the file name, its size in pixels, **Replace** and **Remove**.
 
 The image is a drawing aid. It shows in the 3D view at the ground level of the grid, under everything else, and the terrain hides it where the terrain rises above it. It is not read by a run, the command line or Grasshopper, and adding, moving or removing it puts no result out of date. Transparent parts of a PNG stay transparent. The **Layers** menu has a "Base image" row with visibility and an **Opacity** slider that starts at 70%; the opacity is kept per project.
 
