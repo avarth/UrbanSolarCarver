@@ -479,6 +479,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/base-image/alignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Base Image Alignment
+         * @description Save where the base image lies (None: the starting placement); 404 without a base image.
+         */
+        put: operations["save_base_image_alignment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/base-image/opacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Base Image Opacity
+         * @description Save the base image's opacity, 0 to 1; 404 without a base image.
+         */
+        put: operations["save_base_image_opacity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/base-image/restore": {
         parameters: {
             query?: never;
@@ -1801,6 +1841,10 @@ export interface components {
             /** Turn Deg */
             turn_deg: number;
         };
+        /** BaseImageAlignmentRequest */
+        BaseImageAlignmentRequest: {
+            alignment: components["schemas"]["BaseImageAlignment"] | null;
+        };
         /**
          * BaseImageInfo
          * @description The base image as the app reads it; version changes when the stored file does (the app's cache key).
@@ -1820,6 +1864,11 @@ export interface components {
             opacity: number;
             /** Version */
             version: string;
+        };
+        /** BaseImageOpacityRequest */
+        BaseImageOpacityRequest: {
+            /** Opacity */
+            opacity: number;
         };
         /** BaseImageReply */
         BaseImageReply: {
@@ -4556,6 +4605,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    save_base_image_alignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaseImageAlignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseImageReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    save_base_image_opacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaseImageOpacityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseImageReply"];
                 };
             };
             /** @description A run of this project is active. */

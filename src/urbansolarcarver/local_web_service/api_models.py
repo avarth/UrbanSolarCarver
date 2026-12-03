@@ -275,6 +275,14 @@ class BaseImageReply(BaseModel):
     kept_as: str | None = None      # after a removal or a replacement: the name the old file was kept under (inputs/removed/base_image/)
 
 
+class BaseImageAlignmentRequest(BaseModel):
+    alignment: BaseImageAlignment | None    # None: back to the starting placement
+
+
+class BaseImageOpacityRequest(BaseModel):
+    opacity: float = Field(ge=0, le=1, allow_inf_nan=False)
+
+
 class RestoreBaseImageRequest(BaseModel):
     kept_as: str
     file_name: str

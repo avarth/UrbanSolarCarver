@@ -41,7 +41,7 @@ from .api_models import (
 )
 from .api_models import (
     NEW_PROJECT_MODE,
-    BaseImageReply, RestoreBaseImageRequest,
+    BaseImageAlignmentRequest, BaseImageOpacityRequest, BaseImageReply, RestoreBaseImageRequest,
     ContextBlocksReply, ContextBlocksRequest,
     CancelRunReply, ColdPeriodReply, ConfigErrorReply, ConfigReply, ConfigValuesRequest, CreateCriterionRequest, CreateProjectRequest,
     CriterionEntry, CriterionOrderRequest, CriterionSettingsReply, ErrorDetailReply, ExampleInfo, ExampleProject, FieldErrorReply, HealthReply, InputFileInfo, InputFilesReply, InspectedFile, InspectReply, MissingInputsReply, ModeInfo, ProjectDetail, RemovedInputsReply, RestoreOriginalRequest, RestoreRemovedInputRequest,
@@ -590,6 +590,20 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         with store.project_lock(name):
             path = base_image.base_image_path(store, name)
         return FileResponse(path, headers=NO_CACHE)
+
+    @router.put("/projects/{name}/base-image/alignment", responses=_ERROR_RESPONSES)
+    def save_base_image_alignment(name: str, request: BaseImageAlignmentRequest) -> BaseImageReply:
+        """Save where the base image lies (None: the starting placement); 404 without a base image."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            return base_image.save_alignment(store, name, request.alignment)
+
+    @router.put("/projects/{name}/base-image/opacity", responses=_ERROR_RESPONSES)
+    def save_base_image_opacity(name: str, request: BaseImageOpacityRequest) -> BaseImageReply:
+        """Save the base image's opacity, 0 to 1; 404 without a base image."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            return base_image.save_opacity(store, name, request.opacity)
 
     @router.delete("/projects/{name}/base-image", responses=_ERROR_RESPONSES)
     def remove_base_image(name: str) -> BaseImageReply:

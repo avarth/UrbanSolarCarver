@@ -16,13 +16,16 @@ import tempfile
 from pathlib import Path
 from typing import Literal
 
-from .api_models import BaseImageInfo, BaseImageJson, BaseImageReply, RestoreBaseImageRequest
+from .api_models import BaseImageAlignment, BaseImageInfo, BaseImageJson, BaseImageReply, RestoreBaseImageRequest
 from .project_names import ProjectError
 from .projects import INPUTS_FOLDER, REMOVED_INPUTS_FOLDER, ProjectStore, keep_removed_file, sanitize_file_name
 
 ROLE = "base_image"
 MAX_SIDE_PX = 8192
 MAX_FILE_BYTES = 100 * 1024 * 1024
+# How much of a stored file is read to compare its size with the record: enough for a PNG header and for a JPEG's segments (EXIF,
+# an embedded profile) before its frame header.
+_HEADER_READ_BYTES = 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # The JPEG markers that start a frame and carry its size: C0 to CF except the Huffman table (C4), the reserved JPG (C8) and the
 # arithmetic coding conditioning (CC).
@@ -92,12 +95,64 @@ def _info(project_folder: Path, record: BaseImageJson) -> BaseImageInfo | None:
     return BaseImageInfo(**record.model_dump(), version=f"{stat.st_mtime_ns}-{stat.st_size}")
 
 
+def _stored_size(path: Path) -> tuple[int, int] | None:
+    """The width and height in the stored file's header, or None when the file cannot be read as an image."""
+    try:
+        with path.open("rb") as stored:
+            header = stored.read(_HEADER_READ_BYTES)
+        _format, width, height = image_size(header)
+    except (OSError, ProjectError):
+        return None
+    return width, height
+
+
 def base_image_reply(store: ProjectStore, name: str, kept_as: str | None = None) -> BaseImageReply:
-    """The project's base image, or an empty reply when it has none."""
-    project_json = store.read_project_json(name)
-    record = project_json.base_image
-    info = None if record is None else _info(store.open(name), record)
-    return BaseImageReply(image=info, kept_as=kept_as)
+    """The project's base image, or an empty reply when it has none.
+
+    The stored file is compared with the record, because the user may have saved a file over it or deleted it. A file of another
+    size in pixels makes the record that size with no alignment (the placement no longer fits it); a missing file clears the record.
+    Either is written to project.json.
+    """
+    with store.project_lock(name):
+        project_json = store.read_project_json(name)
+        record = project_json.base_image
+        if record is None:
+            return BaseImageReply(image=None, kept_as=kept_as)
+        project_folder = store.open(name)
+        path = _stored_path(project_folder, record.file_name)
+        if not path.is_file():
+            project_json.base_image = None
+            store.write_project_json(name, project_json)
+            return BaseImageReply(image=None, kept_as=kept_as)
+        size = _stored_size(path)
+        if size is not None and size != (record.width_px, record.height_px):
+            record.width_px, record.height_px = size
+            record.alignment = None
+            store.write_project_json(name, project_json)
+        return BaseImageReply(image=_info(project_folder, record), kept_as=kept_as)
+
+
+def _change_record(store: ProjectStore, name: str, **changes: BaseImageAlignment | float | None) -> BaseImageReply:
+    """Set fields of the base image's record; 404 ProjectError without one."""
+    with store.project_lock(name):
+        project_json = store.read_project_json(name)
+        record = project_json.base_image
+        if record is None:
+            raise ProjectError("The project has no base image.", status_code=404)
+        for field, value in changes.items():
+            setattr(record, field, value)
+        store.write_project_json(name, project_json)
+        return base_image_reply(store, name)
+
+
+def save_alignment(store: ProjectStore, name: str, alignment: BaseImageAlignment | None) -> BaseImageReply:
+    """Save where the base image lies; None goes back to the starting placement. 404 without a base image."""
+    return _change_record(store, name, alignment=alignment)
+
+
+def save_opacity(store: ProjectStore, name: str, opacity: float) -> BaseImageReply:
+    """Save the base image's opacity (0 to 1). 404 without a base image."""
+    return _change_record(store, name, opacity=opacity)
 
 
 def base_image_path(store: ProjectStore, name: str) -> Path:
@@ -150,8 +205,11 @@ def _store_image(store: ProjectStore, name: str, file_name: str, data: bytes) ->
                 temporary.unlink(missing_ok=True)
             raise
         same_size = old is not None and (old.width_px, old.height_px) == (width, height)
-        project_json.base_image = BaseImageJson(file_name=clean_name, width_px=width, height_px=height,
-                                                alignment=old.alignment if same_size else None)
+        new_record = BaseImageJson(file_name=clean_name, width_px=width, height_px=height,
+                                   alignment=old.alignment if same_size else None)
+        if old is not None:
+            new_record.opacity = old.opacity        # the opacity is the project's, not the file's
+        project_json.base_image = new_record
         store.write_project_json(name, project_json)
         return kept_as
 

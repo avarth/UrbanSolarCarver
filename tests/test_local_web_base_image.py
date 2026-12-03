@@ -158,6 +158,18 @@ def test_removing_keeps_the_file_and_restore_brings_back_file_and_alignment(clie
     assert not (project_folder(projects_folder, project) / "inputs" / "removed" / "base_image" / "a.png").exists()
 
 
+def test_removing_and_restoring_change_no_revision_and_no_stage_record(client, project, projects_folder):
+    post_image(client, project, "a.png", png_bytes(40, 20))
+    before = read_project_json(projects_folder, project)
+    client.delete(f"/api/projects/{project}/base-image")
+    removed = read_project_json(projects_folder, project)
+    assert removed.inputs_revision == before.inputs_revision and removed.stage_records == before.stage_records
+    client.post(f"/api/projects/{project}/base-image/restore",
+                json={"kept_as": "a.png", "file_name": "a.png", "alignment": None, "opacity": 0.7})
+    restored = read_project_json(projects_folder, project)
+    assert restored.inputs_revision == before.inputs_revision and restored.stage_records == before.stage_records
+
+
 @pytest.mark.parametrize("kept_as", ["missing.png", "../a.png"])
 def test_a_kept_file_that_is_not_there_is_not_restored(client, project, kept_as):
     post_image(client, project, "a.png", png_bytes(40, 20))
@@ -171,3 +183,62 @@ def test_an_alignment_must_be_finite_with_a_positive_pixel_size():
         BaseImageAlignment(centre_x=0, centre_y=0, metres_per_pixel=0, turn_deg=0)
     with pytest.raises(ValueError):
         BaseImageAlignment(centre_x=float("inf"), centre_y=0, metres_per_pixel=1, turn_deg=0)
+
+
+def test_alignment_and_opacity_are_saved_and_change_no_result(client, project, projects_folder):
+    post_image(client, project, "a.png", png_bytes(40, 20))
+    before = read_project_json(projects_folder, project)
+    alignment = {"centre_x": 10.5, "centre_y": -3, "metres_per_pixel": 0.2, "turn_deg": 12.5}
+    assert client.put(f"/api/projects/{project}/base-image/alignment", json={"alignment": alignment}).json()["image"]["alignment"] == alignment
+    assert client.put(f"/api/projects/{project}/base-image/opacity", json={"opacity": 0.35}).json()["image"]["opacity"] == 0.35
+    stored = read_project_json(projects_folder, project).base_image
+    assert stored.alignment.centre_x == 10.5 and stored.opacity == 0.35
+    assert client.put(f"/api/projects/{project}/base-image/alignment", json={"alignment": None}).json()["image"]["alignment"] is None
+    after = read_project_json(projects_folder, project)
+    assert after.inputs_revision == before.inputs_revision and after.stage_records == before.stage_records
+
+
+def test_a_zero_scale_or_an_opacity_over_one_is_refused(client, project):
+    post_image(client, project, "a.png", png_bytes(40, 20))
+    bad = {"centre_x": 0, "centre_y": 0, "metres_per_pixel": 0, "turn_deg": 0}
+    assert client.put(f"/api/projects/{project}/base-image/alignment", json={"alignment": bad}).status_code == 422
+    assert client.put(f"/api/projects/{project}/base-image/opacity", json={"opacity": 1.5}).status_code == 422
+    assert client.put(f"/api/projects/{project}/base-image/opacity", json={"opacity": -0.1}).status_code == 422
+
+
+def test_replacing_keeps_the_opacity(client, project):
+    post_image(client, project, "a.png", png_bytes(40, 20))
+    client.put(f"/api/projects/{project}/base-image/opacity", json={"opacity": 0.35})
+    replaced = post_image(client, project, "b.png", png_bytes(50, 20))
+    assert replaced["image"]["opacity"] == 0.35
+
+
+def test_a_file_saved_over_by_hand_at_another_size_starts_again(client, project, projects_folder):
+    post_image(client, project, "a.png", png_bytes(40, 20))
+    client.put(f"/api/projects/{project}/base-image/alignment",
+               json={"alignment": {"centre_x": 1, "centre_y": 1, "metres_per_pixel": 1, "turn_deg": 0}})
+    (project_folder(projects_folder, project) / "inputs" / "base_image" / "a.png").write_bytes(png_bytes(80, 20))
+    image = client.get(f"/api/projects/{project}/base-image").json()["image"]
+    assert image["width_px"] == 80 and image["alignment"] is None
+    stored = read_project_json(projects_folder, project).base_image
+    assert stored.width_px == 80 and stored.alignment is None
+
+
+def test_a_file_saved_over_by_hand_at_the_same_size_keeps_the_alignment(client, project, projects_folder):
+    post_image(client, project, "a.png", png_bytes(40, 20))
+    alignment = {"centre_x": 1, "centre_y": 1, "metres_per_pixel": 1, "turn_deg": 0}
+    client.put(f"/api/projects/{project}/base-image/alignment", json={"alignment": alignment})
+    (project_folder(projects_folder, project) / "inputs" / "base_image" / "a.png").write_bytes(png_bytes(40, 20) + b"\x00")
+    assert client.get(f"/api/projects/{project}/base-image").json()["image"]["alignment"] == alignment
+
+
+def test_a_file_deleted_by_hand_clears_the_record(client, project, projects_folder):
+    post_image(client, project, "a.png", png_bytes(40, 20))
+    (project_folder(projects_folder, project) / "inputs" / "base_image" / "a.png").unlink()
+    assert client.get(f"/api/projects/{project}/base-image").json() == {"image": None, "kept_as": None}
+    assert read_project_json(projects_folder, project).base_image is None
+
+
+def test_without_an_image_the_alignment_and_opacity_routes_answer_404(client, project):
+    assert client.put(f"/api/projects/{project}/base-image/opacity", json={"opacity": 0.5}).status_code == 404
+    assert client.put(f"/api/projects/{project}/base-image/alignment", json={"alignment": None}).status_code == 404
