@@ -8,9 +8,9 @@ import { act, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { vi } from "vitest";
 import type {
-  ColdPeriodReply, ConfigErrorReply, ConfigReply, CriterionEntry, InputFileChange, InputFileInfo, InputFilesReply, InspectedFile, InspectReply, ModeInfo,
+  BaseImageAlignment, BaseImageInfo, BaseImageReply, ColdPeriodReply, ConfigErrorReply, ConfigReply, CriterionEntry, InputFileChange, InputFileInfo, InputFilesReply, InspectedFile, InspectReply, ModeInfo,
   Heights, OutlinesReply, SiteJson, SitesReply, ViewFeatureJson,
-  ProjectDetail, RunSummary, StageStatusReply, StartRunReply, SunChart, SunPath, SunPositions,
+  ProjectDetail, RestoreBaseImageRequest, RunSummary, StageStatusReply, StartRunReply, SunChart, SunPath, SunPositions,
 } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { SERVICE_CRITERION_KEYS, SERVICE_MODES, SERVICE_SCHEMA } from "../api_client/service_data_for_test";
@@ -220,6 +220,15 @@ export class FakeService {
   drawRefusal: string | null = null;
   /** Replies held back (holdReply) until their promise resolves: GET surface-sets/{file}/outline by file, and POST surface-sets/drawn ("drawn"). */
   readonly heldReplies: Record<string, Promise<void>> = {};
+  // The base image (design/base-image.md)
+  /** The image as stored, which every base-image route answers with; null: none. An upload stores one of 1201 x 833 px. */
+  baseImage: BaseImageInfo | null = null;
+  /** The alignment of every PUT base-image/alignment (null: the starting placement). */
+  readonly savedBaseImageAlignments: (BaseImageAlignment | null)[] = [];
+  /** The opacity of every PUT base-image/opacity. */
+  readonly savedBaseImageOpacities: number[] = [];
+  /** The body of every POST base-image/restore (the undo of a removal). */
+  readonly baseImageRestores: RestoreBaseImageRequest[] = [];
 
   constructor(stages: Record<PipelineStage, StageState>, carving: typeof CARVING | null) {
     this.stages = stages;
@@ -243,6 +252,42 @@ export class FakeService {
     }
     if (!hasFile) return none;
     return { site_location: { ...file, source: "weather_file" as const, time_zone_origin: "weather_file" as const }, weather_distance_km: null, weather_time_zone: file.time_zone };
+  }
+
+  /** The base image's routes: GET, POST (an upload) and DELETE of the image, POST restore, PUT alignment and PUT opacity. */
+  private answerBaseImage(method: string, path: string, init?: RequestInit): Response {
+    const reply = (keptAs: string | null = null) => json<BaseImageReply>({ image: this.baseImage, kept_as: keptAs });
+    if (method === "GET" && path === "/base-image") return reply();
+    if (method === "POST" && path === "/base-image") {
+      const file = (init!.body as FormData).get("file") as File;
+      const version = String(Number(this.baseImage?.version ?? 0) + 1);
+      this.baseImage = { file_name: file.name, width_px: 1201, height_px: 833, alignment: null, opacity: this.baseImage?.opacity ?? 0.7, version };
+      return reply();
+    }
+    if (method === "DELETE" && path === "/base-image" && this.baseImage !== null) {
+      const keptAs = this.baseImage.file_name;
+      this.baseImage = null;
+      return reply(keptAs);
+    }
+    if (method === "POST" && path === "/base-image/restore") {
+      const restore = JSON.parse(String(init!.body)) as RestoreBaseImageRequest;
+      this.baseImageRestores.push(restore);
+      this.baseImage = { file_name: restore.file_name, width_px: 1201, height_px: 833, alignment: restore.alignment, opacity: restore.opacity, version: "restored" };
+      return reply();
+    }
+    if (method === "PUT" && path === "/base-image/alignment" && this.baseImage !== null) {
+      const { alignment } = JSON.parse(String(init!.body)) as { alignment: BaseImageAlignment | null };
+      this.savedBaseImageAlignments.push(alignment);
+      this.baseImage = { ...this.baseImage, alignment };
+      return reply();
+    }
+    if (method === "PUT" && path === "/base-image/opacity" && this.baseImage !== null) {
+      const { opacity } = JSON.parse(String(init!.body)) as { opacity: number };
+      this.savedBaseImageOpacities.push(opacity);
+      this.baseImage = { ...this.baseImage, opacity };
+      return reply();
+    }
+    return json<ErrorDetailReply>({ detail: "No base image." }, 404);
   }
 
   answer = async (address: string, init?: RequestInit): Promise<Response> => {
@@ -437,6 +482,7 @@ export class FakeService {
                     ...this.siteFields(), kept_as: "weather.epw" });
     }
     if (path.startsWith("/cold-period")) return json<ColdPeriodReply>(this.coldPeriodReply);
+    if (path.startsWith("/base-image")) return this.answerBaseImage(method, path, init);
     if (method === "GET" && path === "/inspect") {
       await holdReply(this.inspectionAnswersWhen);
       return json<InspectReply>({ files: this.inspection });

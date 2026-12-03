@@ -1,6 +1,6 @@
 // The Site step (UX 5.2, spec 7.1; named Inputs until design/new-project-setup.md): one box per input, in this order: the context
 // (optional), the project's test surfaces as surface sets (SurfaceSetsBox), which the criteria and studies choose among, the terrain
-// (optional), and the sites or the maximum volume. Each has "Import" (picker, or drop the files onto the box) and a remove button
+// (optional), the base image (optional, base_image/BaseImageBox.tsx), and the sites or the maximum volume. Each has "Import" (picker, or drop the files onto the box) and a remove button
 // per file; under the boxes the size of all inputs together and the warning when it does not look like metres. The boxes are
 // common/InputBox.tsx; the weather file is in the project settings (ProjectSettingsDialog).
 // While a run of the project is active the service refuses uploads and removals, so both are disabled with the reason. Under the boxes,
@@ -49,8 +49,10 @@ interface InputsStepProps {
   maxVolumeBox?: ReactNode;
   /** At the end of the maximum volume's box: the link to a site instead. */
   maxVolumeFooter?: ReactNode;
-  /** After the terrain: the project's test surfaces as surface sets (SurfaceSetsBox). */
+  /** After the context: the project's test surfaces as surface sets (SurfaceSetsBox). */
   testSurfacesBox?: ReactNode;
+  /** After the terrain: the user's own map or plan under the model (BaseImageBox). */
+  baseImageBox?: ReactNode;
   /** In the Context box: beside Import (Draw), and under the files (the drawn blocks), design/context-blocks.md. */
   contextExtraAction?: ReactNode;
   contextFooter?: ReactNode;
@@ -59,7 +61,7 @@ interface InputsStepProps {
 }
 
 export function InputsStep({ files, inputsBounds, onAddFiles, onRemoveFile, disabledReason, drawingProblems = {},
-                             maxVolumeNote = null, maxVolumeBox, maxVolumeFooter = null, testSurfacesBox = null, removedFiles,
+                             maxVolumeNote = null, maxVolumeBox, maxVolumeFooter = null, testSurfacesBox = null, baseImageBox = null, removedFiles,
                              contextExtraAction = null, contextFooter = null }: InputsStepProps) {
   const warning = inputsBounds === null ? null : sizeWarning(inputsBounds);
   const [showProblem, setShowProblem] = useState<string | null>(null);
@@ -70,13 +72,14 @@ export function InputsStep({ files, inputsBounds, onAddFiles, onRemoveFile, disa
               footer={role === "max_volume" ? maxVolumeFooter : role === "context" ? contextFooter : null}
               extraAction={role === "context" ? contextExtraAction : null} />
   ));
-  // Context first, then the test surfaces picked on it, the terrain, and last the sites or the maximum volume: what is around
-  // the site is added before the site is drawn (user, 2026-11-10).
+  // Context first, then the test surfaces picked on it, the terrain, the base image, and last the sites or the maximum volume: what
+  // is around the site is added before the site is drawn (user, 2026-11-10).
   return (
     <div className="inputs-step">
       {roleBox("context")}
       {testSurfacesBox}
       {roleBox("terrain")}
+      {baseImageBox}
       {roleBox("max_volume")}
       {removedFiles !== undefined && removedFiles.count > 0 && (
         <p className="inputs-removed">

@@ -1,0 +1,210 @@
+// The Base image box of the Site step (design/base-image.md, 3 and 4.1): the user's own map or plan under the model. Without an
+// image it offers Add; with one it shows the file's name and size in pixels, Replace and Remove, the four numbers that place it
+// (Centre X and Y in metres, Scale in metres per pixel with the image's width in metres beside it, Turn in degrees against north),
+// each committed on Enter or on leaving the field, the tools that align it in the view, Reset, Undo and Redo. A number that cannot
+// place the image, or a change the service refuses, is said under them.
+import { useId, useRef, useState } from "react";
+import { messages } from "../messages";
+import { formattedNumber, groupedDigits } from "../format_numbers";
+import { ProblemLine } from "../common/dialogs";
+import { Subheading } from "../settings_form/Subheading";
+import type { BaseImageState } from "../workspace/use_base_image";
+import { normalisedTurn, shownTurn, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
+import type { AlignToolKind } from "./align_tool";
+import "../theme/panels.css";
+import "./base_image.css";
+
+const IMAGE_FILE_TYPES = "image/png,image/jpeg";
+const SCALE_SIGNIFICANT_DIGITS = 4;     // a scale of a few millimetres a pixel still shows its digits
+
+interface BaseImageBoxProps {
+  state: BaseImageState;
+  /** The north shown: Turn is shown against it. */
+  northDeg: number;
+  /** Why the image cannot be changed now (a run in progress); null when it can. */
+  disabledReason: string | null;
+  onStartTool: (tool: AlignToolKind) => void;
+  /** Sets north so that the image's top points north (design/base-image.md, 5). */
+  onUseImageNorth: () => void;
+}
+
+const TOOLS: { kind: AlignToolKind; label: string }[] = [
+  { kind: "match", label: messages.baseImageMatchTool },
+  { kind: "scale", label: messages.baseImageScaleTool },
+  { kind: "turn", label: messages.baseImageTurnTool },
+  { kind: "move", label: messages.baseImageMoveTool },
+];
+
+/** The scale in metres per pixel to 4 significant digits ("0.05", "0.002468"). */
+function scaleText(metresPerPixel: number): string {
+  return String(Number(metresPerPixel.toPrecision(SCALE_SIGNIFICANT_DIGITS)));
+}
+
+export function BaseImageBox({ state, northDeg, disabledReason, onStartTool }: BaseImageBoxProps) {
+  const titleId = useId();
+  const picker = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const disabled = disabledReason !== null || busy;
+  const { info, size, alignment, removal } = state;
+
+  /** Runs a change of the file or of where it lies, showing the reason it was refused; the buttons wait for it. */
+  const change = async (action: () => Promise<string | null>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      setProblem(await action());
+    } finally {
+      setBusy(false);
+    }
+  };
+  // A typed number: the fields stay enabled (a field disabled under the caret would lose it and commit again)
+  const apply = (next: Alignment) => {
+    setProblem(null);
+    void state.apply(next).then(setProblem);
+  };
+  const stepThrough = (step: () => void) => {
+    setProblem(null);
+    step();
+  };
+  const chosen = (files: FileList | null) => {
+    const file = files?.[0];
+    if (file !== undefined) void change(() => state.add(file));
+  };
+
+  const addButton = (
+    <button type="button" className="input-add" disabled={disabled} onClick={() => picker.current?.click()}>
+      {info === null ? messages.baseImageAdd : messages.baseImageReplace}
+    </button>
+  );
+  return (
+    <section className={`input-box base-image-box ${info === null ? "input-box-empty" : "input-box-filled"}`} aria-labelledby={titleId}>
+      <input ref={picker} type="file" hidden accept={IMAGE_FILE_TYPES}
+             onChange={(event) => { chosen(event.target.files); event.target.value = ""; }} />
+      <div className="input-box-title-row">
+        <Subheading id={titleId} className="input-box-title">{messages.baseImageTitle}</Subheading>
+        {info === null && addButton}
+      </div>
+      {info === null && <p className="input-box-subtitle">{messages.optionalInput}</p>}
+      {info === null && <p className="input-box-hint">{messages.baseImageHint}</p>}
+      {info !== null && (
+        <div className="base-image-file">
+          <div>
+            <div className="input-file-name">{info.file_name}</div>
+            <div className="input-file-detail">{messages.baseImagePixelSize(groupedDigits(info.width_px), groupedDigits(info.height_px))}</div>
+          </div>
+          <span className="site-box-actions">
+            {addButton}
+            <button type="button" className="input-add" disabled={disabled} onClick={() => void change(state.remove)}>{messages.baseImageRemove}</button>
+          </span>
+        </div>
+      )}
+      {info !== null && alignment !== null && size !== null && (
+        <AlignmentFields alignment={alignment} size={size} northDeg={northDeg} disabled={disabled} onApply={apply} onRefuse={setProblem} />
+      )}
+      {info !== null && (
+        <div className="base-image-actions">
+          {TOOLS.map(({ kind, label }) => (
+            <button key={kind} type="button" className="secondary-button" disabled={disabled || alignment === null} onClick={() => onStartTool(kind)}>{label}</button>
+          ))}
+          <button type="button" className="secondary-button" title={messages.baseImageResetTitle} disabled={disabled || alignment === null}
+                  onClick={() => void change(state.reset)}>
+            {messages.baseImageReset}
+          </button>
+          <button type="button" className="secondary-button" disabled={disabled || !state.canUndo} onClick={() => stepThrough(state.undo)}>{messages.baseImageUndo}</button>
+          <button type="button" className="secondary-button" disabled={disabled || !state.canRedo} onClick={() => stepThrough(state.redo)}>{messages.baseImageRedo}</button>
+        </div>
+      )}
+      {removal !== null && (
+        <p className="input-box-removed" role="status">
+          {messages.baseImageRemoved(removal.name)}{" "}
+          <button type="button" className="link-button" disabled={disabled} onClick={() => void change(removal.undo)}>{messages.undoRemoval}</button>
+        </p>
+      )}
+      <ProblemLine problem={problem} />
+      {disabledReason !== null && <p className="input-box-reason">{disabledReason}</p>}
+    </section>
+  );
+}
+
+interface AlignmentFieldsProps {
+  alignment: Alignment;
+  size: ImageSize;
+  northDeg: number;
+  disabled: boolean;
+  onApply: (next: Alignment) => void;
+  /** A typed number that cannot place the image: the sentence that says why. */
+  onRefuse: (reason: string) => void;
+}
+
+/** The four numbers, Width beside Scale. Each typed value is checked here; a value that can place the image is applied whole. */
+function AlignmentFields({ alignment, size, northDeg, disabled, onApply, onRefuse }: AlignmentFieldsProps) {
+  const positive = (refusal: string, place: (value: number) => Alignment) => (value: number) => {
+    if (value > 0) onApply(place(value));
+    else onRefuse(refusal);
+  };
+  return (
+    <div className="base-image-numbers">
+      <NumberField label={messages.baseImageCentreX} unit="m" shown={formattedNumber(alignment.centre_x)} disabled={disabled}
+                   notNumber={messages.baseImageCentreNotNumber} onRefuse={onRefuse} onCommit={(centre_x) => onApply({ ...alignment, centre_x })} />
+      <NumberField label={messages.baseImageCentreY} unit="m" shown={formattedNumber(alignment.centre_y)} disabled={disabled}
+                   notNumber={messages.baseImageCentreNotNumber} onRefuse={onRefuse} onCommit={(centre_y) => onApply({ ...alignment, centre_y })} />
+      <NumberField label={messages.baseImageScale} unit="m/px" shown={scaleText(alignment.metres_per_pixel)} disabled={disabled}
+                   notNumber={messages.baseImageScaleNotPositive} onRefuse={onRefuse}
+                   onCommit={positive(messages.baseImageScaleNotPositive, (metres_per_pixel) => ({ ...alignment, metres_per_pixel }))} />
+      <NumberField label={messages.baseImageWidth} unit="m" shown={formattedNumber(widthMetres(alignment, size))} disabled={disabled}
+                   notNumber={messages.baseImageWidthNotPositive} onRefuse={onRefuse}
+                   onCommit={positive(messages.baseImageWidthNotPositive, (width) => withWidthMetres(alignment, size, width))} />
+      <NumberField label={messages.baseImageTurn} unit="°" shown={formattedNumber(shownTurn(alignment, northDeg))} disabled={disabled}
+                   notNumber={messages.baseImageTurnNotNumber} onRefuse={onRefuse}
+                   onCommit={(turn) => onApply(withShownTurn(alignment, normalisedTurn(turn), northDeg))} />
+    </div>
+  );
+}
+
+interface NumberFieldProps {
+  label: string;
+  unit: string;
+  /** The value as shown; the field shows it again whenever it changes. */
+  shown: string;
+  disabled: boolean;
+  /** Said when the text typed is not a number. */
+  notNumber: string;
+  onRefuse: (reason: string) => void;
+  onCommit: (value: number) => void;
+}
+
+/**
+ * A number typed and committed on Enter or on leaving the field. Text left as shown commits nothing, nor does the same text committed
+ again without an edit (Enter, then leaving the field before the service has answered).
+ */
+function NumberField({ label, unit, shown, disabled, notNumber, onRefuse, onCommit }: NumberFieldProps) {
+  const [text, setText] = useState(shown);
+  const [lastShown, setLastShown] = useState(shown);
+  const [committed, setCommitted] = useState<string | null>(null);
+  if (lastShown !== shown) {
+    setLastShown(shown);
+    setText(shown);
+    setCommitted(null);
+  }
+  const commit = () => {
+    const trimmed = text.trim();
+    if (trimmed === shown || trimmed === committed) return;
+    const value = trimmed === "" ? Number.NaN : Number(trimmed.replace(",", "."));
+    if (!Number.isFinite(value)) {
+      onRefuse(notNumber);
+      return;
+    }
+    setCommitted(trimmed);
+    onCommit(value);
+  };
+  return (
+    <label className="base-image-number">
+      <span className="base-image-number-label">{label}</span>
+      <input type="text" inputMode="decimal" value={text} aria-label={label} disabled={disabled}
+             onChange={(event) => { setText(event.target.value); setCommitted(null); }} onBlur={commit}
+             onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
+      <span className="base-image-number-unit">{unit}</span>
+    </label>
+  );
+}

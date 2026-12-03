@@ -1,0 +1,8 @@
+/* The Base image box of the Site step (BaseImageBox.tsx): the file row, the four numbers in two columns, and the tools under them */
+.base-image-file { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); }
+.base-image-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-unit) calc(var(--space-unit) * 3); }
+.base-image-number { display: flex; align-items: center; gap: var(--space-unit); }
+.base-image-number-label { min-width: 4.5em; }
+.base-image-number input { width: 5.5em; min-width: 0; font: inherit; text-align: right; }
+.base-image-number-unit { color: var(--colour-muted); font-size: var(--text-secondary); white-space: nowrap; }
+.base-image-actions { display: flex; flex-wrap: wrap; gap: var(--space-unit); }

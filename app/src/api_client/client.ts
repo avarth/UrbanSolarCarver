@@ -60,6 +60,10 @@ export type TypicalBuildingReply = Schemas["TypicalBuildingReply"];
 export type TypicalBuildingWeightsReply = Schemas["TypicalBuildingWeightsReply"];
 export type TypicalBuildingProgressReply = Schemas["TypicalBuildingProgressReply"];
 export type TypicalBuildingLibraryEntry = Schemas["TypicalBuildingLibraryEntry"];
+export type BaseImageInfo = Schemas["BaseImageInfo"];
+export type BaseImageReply = Schemas["BaseImageReply"];
+export type BaseImageAlignment = Schemas["BaseImageAlignment"];
+export type RestoreBaseImageRequest = Schemas["RestoreBaseImageRequest"];
 
 /** What a new study starts from: a metric (its defaults, no files), or a criterion (its metric, period, mode settings and files). */
 export type StudySource = { metric: string } | { from_criterion: string };
@@ -285,6 +289,38 @@ export const getRemovedInputs = (token: string, project: string) =>
 
 export async function openRemovedInputsFolder(token: string, project: string): Promise<void> {
   await send(token, `${projectPath(project)}/removed-inputs/open-folder`, "POST");
+}
+
+// The base image (design/base-image.md): one PNG or JPEG per project, kept apart from the input roles; every route answers with
+// the image as stored (null without one).
+export const getBaseImage = (token: string, project: string) => requestJson<BaseImageReply>(token, `${projectPath(project)}/base-image`);
+
+/** Adds the image, or replaces the one there (which keeps its opacity). */
+export async function addBaseImage(token: string, project: string, file: File): Promise<BaseImageReply> {
+  const form = new FormData();
+  form.append("file", file);
+  const reply = await send(token, `${projectPath(project)}/base-image`, "POST", form);     // the browser sets the multipart boundary
+  return reply.json();
+}
+
+/** Removes the image; it is kept under inputs/removed/base_image/ as the reply's kept_as, for the undo. */
+export const removeBaseImage = (token: string, project: string) =>
+  requestJson<BaseImageReply>(token, `${projectPath(project)}/base-image`, "DELETE");
+
+/** The undo of a removal: the kept file back, with the alignment and opacity it had. */
+export const restoreBaseImage = (token: string, project: string, body: RestoreBaseImageRequest) =>
+  requestJson<BaseImageReply>(token, `${projectPath(project)}/base-image/restore`, "POST", body);
+
+/** Stores where the image lies; null: the starting placement, which the app works out. */
+export const saveBaseImageAlignment = (token: string, project: string, alignment: BaseImageAlignment | null) =>
+  requestJson<BaseImageReply>(token, `${projectPath(project)}/base-image/alignment`, "PUT", { alignment });
+
+export const saveBaseImageOpacity = (token: string, project: string, opacity: number) =>
+  requestJson<BaseImageReply>(token, `${projectPath(project)}/base-image/opacity`, "PUT", { opacity });
+
+/** The address of the stored image; *version* changes with the file, so a replaced image is not taken from the cache. Needs the token header. */
+export function baseImageFileUrl(project: string, version: string): string {
+  return `${projectPath(project)}/base-image/file?v=${encodeURIComponent(version)}`;
 }
 
 /** The address of the joined maximum volume the engine carves (from the mesh files or the sites). Needs the token header. */

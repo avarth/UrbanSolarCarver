@@ -15,6 +15,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import type * as THREE from "three";
 import type { RunSummary, SkippedSurfaces, SkyDome } from "../api_client/client";
+import type { Alignment } from "../base_image/alignment";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import { carvedVoxelsByCriterion, type CarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
@@ -225,6 +226,10 @@ export interface ViewerPaneProps {
   analysisCurrent?: boolean;
   /** The sky dome legend's title for a dome that is not Design's (Simulate's study dome); Design's names the mode it was made in. */
   skyDomeTitle?: string;
+  /** The base image's plane (workspace/use_base_image.ts makes, places and fades it); null: none. */
+  baseImage?: THREE.Object3D | null;
+  /** Where the base image lies: its plane is moved in place, so a new alignment draws the view again. */
+  baseImageAlignment?: Alignment | null;
   /** The base image's opacity, 0 to 1, and the Layers menu's slider changing it; absent: 1 and nothing to change. */
   baseImageOpacity?: number;
   onBaseImageOpacityChange?: (opacity: number) => void;
@@ -295,7 +300,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, viewFeaturesTool = null,
                              viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
-                             baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE }: ViewerPaneProps) {
+                             baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -477,6 +482,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     layer("skipped_surfaces", skippedSurfaces !== null, skippedSurfacesObject),
     layer("context", context !== null, contextObject),
     layer("terrain", terrain !== null, terrainObject),
+    layer("base_image", baseImage !== null, baseImage),
     layer("kept_voxels", voxels !== null, keptVoxelsObject),
     layer("carved_voxels", voxels !== null, carvedVoxelsObject),
     layer("carved_by_criterion", carvedByCriterion !== null, carvedByCriterionObject),
@@ -554,6 +560,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   }, [scene, inspecting]);
   useEffect(() => scene?.setSunStudy(sunVector, sunShadows), [scene, sunVector, sunShadows]);
   useEffect(() => scene?.setEnvelopeSeeThrough(envelopeSeeThrough), [scene, envelopeSeeThrough]);
+  useEffect(() => scene?.redraw(), [scene, baseImage, baseImageAlignment, baseImageOpacity, origin]);
   useEffect(() => {
     if (framingRequest > 0) scene?.frameAll();
   }, [scene, framingRequest]);

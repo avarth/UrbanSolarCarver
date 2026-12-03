@@ -12,10 +12,10 @@
 // before Inspect is left. The project's typical building (use_typical_building.ts) is read once the shown criterion counts its hours
 // by it (Energy-weighted, in Solar heating).
 // The parts of the Site step have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
-// picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts), and the prompt to check face
-// directions in Inspect (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting
-// to focus (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and the layers shown by default
-// (workspace_layers.ts).
+// picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts), the base image under the model
+// (use_base_image.ts), and the prompt to check face directions in Inspect (use_inspect_prompt.tsx). So do the view features and their
+// band (use_workspace_view_features.ts), the setting to focus (use_setting_to_focus.ts), the carving's reruns switch
+// (use_carving_updates.tsx) and the layers shown by default (workspace_layers.ts).
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { failureTextOf, markModeChosen, reportServiceProblem, type HealthReply, type ModeInfo, type ProjectDetail } from "../api_client/client";
@@ -63,6 +63,8 @@ import { plainModeName } from "../modes";
 import { STEP_NAMES, type SettingPlace, type StepName } from "../stages";
 import { analysisPeriodOf, useSunPathOfStoredPeriod } from "../steps/sun_path_request";
 import { useInputFiles } from "./use_input_files";
+import { planBoundsOf, useBaseImage } from "./use_base_image";
+import { BaseImageBox } from "../base_image/BaseImageBox";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
 import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
@@ -203,7 +205,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const inspectPrompt = useInspectPrompt(project, props.onGoToInspect);
   const [framingRequest, setFramingRequest] = useState(0);
   const frameAllInputs = () => setFramingRequest((count) => count + 1);
-  const { files, origin, weather, meshes, baseVolume, addFiles, removeFile, lastRemoval, removedFiles, storeTestSurfaceFiles, reloadRoles, followedInputChange, waitForInputChanges,
+  const { files, joinedBounds, origin, weather, meshes, baseVolume, addFiles, removeFile, lastRemoval, removedFiles, storeTestSurfaceFiles, reloadRoles, followedInputChange, waitForInputChanges,
           sites: siteInput, contextBlocks, contextBlocksMesh } = useInputFiles({
     project, modes, currentForm, sharedForm, refreshStageStatus, onInputsLoaded: frameAllInputs,
     onFileAdded: (role, fileName) => { if (role === "test_surfaces") inspectPrompt.offerFor(fileName); },
@@ -272,6 +274,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const { testSurfaceGroups, setTestSurfacesShown } = useTestSurfaceDrawing(criteria.criteria, criterion, testSurfacesMesh, testSurfaces);
   const sceneSphere = useMemo(() => (inputsBounds === null ? null : sceneHemisphere(inputsBounds)), [inputsBounds]);
   const northDegrees = Number(shownValue(form, "north_deg") ?? 0);
+  // The user's own map or plan under the model (design/base-image.md), first placed on the plan of the maximum volume's bounds
+  const planBounds = useMemo(() => planBoundsOf(joinedBounds), [joinedBounds]);
+  const baseImage = useBaseImage({ project: project.name, planBounds, northDeg: northDegrees, origin });
   // The test point spacing of the carving (the grid step, else half the voxel size), which a study follows until it has its own.
   const gridStep = shownValue(form, "grid_step");
   const carvingSpacing = typeof gridStep === "number" && gridStep > 0 ? gridStep : Number(shownValue(form, "voxel_size") ?? 1) / 2;
@@ -523,11 +528,15 @@ function OpenProject(props: ProjectWorkspaceProps) {
     {inspectPrompt.prompt(files.test_surfaces)}
     </>
   );
+  // The tools that align the image in the view are not wired yet, nor the image's north
+  const baseImageBox = (
+    <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} onStartTool={() => {}} onUseImageNorth={() => {}} />
+  );
   const stepContent: Record<StepName, ReactNode> = {
     inputs: (
       <InputsStep files={files} inputsBounds={inputsBounds} onAddFiles={addFiles} testSurfacesBox={testSurfacesBox}
                   onRemoveFile={removeFile} disabledReason={inputsDisabledReason} maxVolumeNote={carvedByNote(project.carving_chain ?? [])}
-                  maxVolumeBox={maxVolumeBox} maxVolumeFooter={maxVolumeFooter} removedFiles={removedFiles}
+                  maxVolumeBox={maxVolumeBox} maxVolumeFooter={maxVolumeFooter} removedFiles={removedFiles} baseImageBox={baseImageBox}
                   contextExtraAction={drawBlockButton} contextFooter={contextBlocksList}
                   drawingProblems={{ max_volume: maxVolumeMesh.drawingProblems, context: contextMesh.drawingProblems, terrain: terrainMesh.drawingProblems }} />
     ),
@@ -719,6 +728,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
                     sunStudy={sunStudy.view} sunTool={sunTool} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
+                    baseImage={baseImage.layer} baseImageAlignment={baseImage.alignment} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
                     maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}

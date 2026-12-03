@@ -1,0 +1,270 @@
+// The base image of the open project (design/base-image.md): the user's own map or plan, which the service keeps with its alignment
+// and opacity, decoded here into the plane the view draws in its base_image slot. The plane is built once per stored file (its
+// version); a new alignment, local origin or opacity moves or fades the same plane. The alignment's changes have their own Undo and
+// Redo (up to 50 steps, as the sites'); a removed image can be added back, with the alignment and opacity it had, until the next
+// add or removal. A change the service refuses puts back what was shown before and resolves with the reason.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type * as THREE from "three";
+import {
+  addBaseImage, baseImageFileUrl, failureTextOf, getBaseImage, removeBaseImage, reportServiceProblem, restoreBaseImage, saveBaseImageAlignment,
+  saveBaseImageOpacity, type BaseImageInfo,
+} from "../api_client/client";
+import { useProjectSession } from "../api_client/project_session";
+import { startingAlignment, type Alignment, type ImageSize, type PlanPoint } from "../base_image/alignment";
+import { inputProblemText } from "../common/InputBox";
+import { baseImageLayer, placeBaseImage, planeSizeFromBitmap, setBaseImageOpacity } from "../viewer/base_image_layer";
+import { disposeLayer } from "../viewer/layers";
+import { loadImageBitmap } from "../viewer/loaders";
+import type { Bounds3, Point3 } from "../viewer/local_origin";
+
+const UNDO_DEPTH = 50;
+const OPACITY_SAVE_DELAY_MILLISECONDS = 300;
+const STARTING_OPACITY = 0.7;       // the service's, for an image added without one
+
+export interface BaseImageState {
+  /** The service's record; null without an image. */
+  info: BaseImageInfo | null;
+  /** From the decoded bitmap (which follows the file's EXIF orientation); null until it is decoded. */
+  size: ImageSize | null;
+  /** The stored alignment, or the starting placement when the service has none (once the size is known). */
+  alignment: Alignment | null;
+  /** The plane for the base_image slot of the view; null without an image or until it is decoded. */
+  layer: THREE.Mesh | null;
+  opacity: number;
+  /** Adds the image, or replaces the one there; resolves with the reason it was refused, or null. */
+  add: (file: File) => Promise<string | null>;
+  remove: () => Promise<string | null>;
+  /** The last removal and its undo, until the next add or removal. */
+  removal: { name: string; undo: () => Promise<string | null> } | null;
+  /** Stores a new alignment, one step of Undo. */
+  apply: (next: Alignment) => Promise<string | null>;
+  /** Stores null, the starting placement, one step of Undo. */
+  reset: () => Promise<string | null>;
+  /** Shown at once, saved once the slider has rested 300 ms. */
+  setOpacity: (opacity: number) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+interface BaseImageOptions {
+  project: string;
+  /** The plan of the joined maximum volume's bounds (model coordinates), which the starting placement is centred on; null: none. */
+  planBounds: [PlanPoint, PlanPoint] | null;
+  /** The north shown, for the starting placement's top. */
+  northDeg: number;
+  /** The local origin the view draws around. */
+  origin: Point3;
+}
+
+/** The plan of a box in model coordinates: its lowest and highest x and y; null for none. */
+export function planBoundsOf(bounds: Bounds3 | null): [PlanPoint, PlanPoint] | null {
+  return bounds === null ? null : [[bounds[0][0], bounds[0][1]], [bounds[1][0], bounds[1][1]]];
+}
+
+/** The stored file decoded, and the plane made from it. */
+interface Decoded {
+  version: string;
+  bitmap: ImageBitmap;
+  mesh: THREE.Mesh;
+  size: ImageSize;
+}
+
+/** A removed image as its undo adds it back. */
+interface Removal {
+  name: string;
+  keptAs: string;
+  alignment: Alignment | null;
+  opacity: number;
+}
+
+/** What a save of the alignment came to: stored, or not (with the reason to show; null when the app shows the service's problem). */
+type AlignmentSave = { saved: true } | { saved: false; refusal: string | null };
+
+export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImageOptions): BaseImageState {
+  const { token, onServiceProblem } = useProjectSession();
+  const [info, setInfo] = useState<BaseImageInfo | null>(null);
+  // The alignment as stored (null: the starting placement); shown at once when changed, put back when a save is refused
+  const [stored, setStored] = useState<Alignment | null>(null);
+  const [opacity, setOpacityState] = useState(STARTING_OPACITY);
+  const [decoded, setDecoded] = useState<Decoded | null>(null);
+  const [undoStack, setUndoStack] = useState<(Alignment | null)[]>([]);
+  const [redoStack, setRedoStack] = useState<(Alignment | null)[]>([]);
+  const [removal, setRemoval] = useState<Removal | null>(null);
+  // The opacity waiting for the slider to rest, and its timer
+  const pendingOpacity = useRef<{ opacity: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    getBaseImage(token, project).then((reply) => {
+      if (stale) return;
+      setInfo(reply.image);
+      setStored(reply.image?.alignment ?? null);
+      setOpacityState(reply.image?.opacity ?? STARTING_OPACITY);
+    }).catch((error) => {
+      if (!stale) reportServiceProblem(error, onServiceProblem);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [token, project, onServiceProblem]);
+
+  // The plane is made again only for another stored file
+  const version = info?.version ?? null;
+  useEffect(() => {
+    if (version === null) return;
+    let stale = false;
+    loadImageBitmap(baseImageFileUrl(project, version), token).then((bitmap) => {
+      if (stale) {
+        bitmap.close();
+        return;
+      }
+      setDecoded({ version, bitmap, mesh: baseImageLayer(bitmap), size: planeSizeFromBitmap(bitmap) });
+    }).catch((error) => {
+      // A file the browser cannot decode (a DOMException) leaves the box without the numbers and the view without the plane
+      if (!stale && !(error instanceof DOMException)) reportServiceProblem(error, onServiceProblem);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [token, project, version, onServiceProblem]);
+  // The texture and the bitmap are freed when another plane replaces this one, and when the project closes
+  useEffect(() => {
+    if (decoded === null) return;
+    return () => {
+      disposeLayer(decoded.mesh);
+      decoded.bitmap.close();
+    };
+  }, [decoded]);
+
+  const shown = decoded !== null && decoded.version === version ? decoded : null;
+  const size = shown?.size ?? null;
+  const layer = shown?.mesh ?? null;
+  const alignment = useMemo(() => stored ?? (size === null ? null : startingAlignment(size, planBounds, northDeg)),
+                            [stored, size, planBounds, northDeg]);
+  // Placed before the view draws its next frame (the view draws again when the alignment, origin or opacity changes)
+  const [originX, originY, originZ] = origin;
+  useLayoutEffect(() => {
+    if (layer !== null && alignment !== null && size !== null) placeBaseImage(layer, alignment, size, [originX, originY, originZ]);
+  }, [layer, alignment, size, originX, originY, originZ]);
+  useLayoutEffect(() => {
+    if (layer !== null) setBaseImageOpacity(layer, opacity);
+  }, [layer, opacity]);
+
+  // An opacity still waiting to be saved is saved when the project closes
+  useEffect(() => {
+    const waiting = pendingOpacity;
+    return () => {
+      if (waiting.current === null) return;
+      clearTimeout(waiting.current.timer);
+      saveBaseImageOpacity(token, project, waiting.current.opacity).catch(() => {});      // the page is leaving the project
+      waiting.current = null;
+    };
+  }, [token, project]);
+  const cancelPendingOpacity = () => {
+    if (pendingOpacity.current !== null) clearTimeout(pendingOpacity.current.timer);
+    pendingOpacity.current = null;
+  };
+  const setOpacity = (next: number) => {
+    setOpacityState(next);
+    cancelPendingOpacity();
+    const timer = setTimeout(() => {
+      pendingOpacity.current = null;
+      saveBaseImageOpacity(token, project, next).catch((error) => reportServiceProblem(error, onServiceProblem));
+    }, OPACITY_SAVE_DELAY_MILLISECONDS);
+    pendingOpacity.current = { opacity: next, timer };
+  };
+
+  /** A new image (added, replaced or added back): its record and alignment, and no Undo of an alignment that was another image's. */
+  const takeNewImage = (image: BaseImageInfo | null, keptOpacity: number | null) => {
+    setInfo(image);
+    setStored(image?.alignment ?? null);
+    if (keptOpacity === null) setOpacityState(image?.opacity ?? STARTING_OPACITY);
+    setUndoStack([]);
+    setRedoStack([]);
+  };
+
+  const storeAlignment = async (next: Alignment | null, previous: Alignment | null): Promise<AlignmentSave> => {
+    setStored(next);
+    try {
+      const reply = await saveBaseImageAlignment(token, project, next);
+      setInfo(reply.image);
+      setStored(reply.image?.alignment ?? null);
+      return { saved: true };
+    } catch (error) {
+      setStored(previous);
+      if (reportServiceProblem(error, onServiceProblem)) return { saved: false, refusal: null };
+      return { saved: false, refusal: failureTextOf(error) };
+    }
+  };
+  const saveUndoable = async (next: Alignment | null): Promise<string | null> => {
+    const previous = stored;
+    const outcome = await storeAlignment(next, previous);
+    if (!outcome.saved) return outcome.refusal;
+    setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), previous]);
+    setRedoStack([]);
+    return null;
+  };
+  const undo = () => {
+    if (!undoStack.length) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack((stack) => stack.slice(0, -1));
+    setRedoStack((stack) => [...stack, stored]);
+    void storeAlignment(previous, stored);
+  };
+  const redo = () => {
+    if (!redoStack.length) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack((stack) => stack.slice(0, -1));
+    setUndoStack((stack) => [...stack, stored]);
+    void storeAlignment(next, stored);
+  };
+
+  const add = async (file: File): Promise<string | null> => {
+    setRemoval(null);
+    try {
+      const reply = await addBaseImage(token, project, file);
+      takeNewImage(reply.image, info === null ? null : opacity);       // a replaced image keeps its opacity
+      return null;
+    } catch (error) {
+      if (reportServiceProblem(error, onServiceProblem)) return null;
+      return inputProblemText(error, file.name);
+    }
+  };
+  const remove = async (): Promise<string | null> => {
+    if (info === null) return null;
+    const removed = { name: info.file_name, alignment: stored, opacity };
+    try {
+      const reply = await removeBaseImage(token, project);
+      cancelPendingOpacity();                 // the removal keeps the opacity shown, which its undo gives back
+      takeNewImage(reply.image, null);
+      setDecoded(null);
+      setRemoval(reply.kept_as ? { ...removed, keptAs: reply.kept_as } : null);
+      return null;
+    } catch (error) {
+      if (reportServiceProblem(error, onServiceProblem)) return null;
+      return inputProblemText(error, removed.name);
+    }
+  };
+  const undoRemoval = async (undone: Removal): Promise<string | null> => {
+    try {
+      const reply = await restoreBaseImage(token, project, {
+        kept_as: undone.keptAs, file_name: undone.name, alignment: undone.alignment, opacity: undone.opacity,
+      });
+      takeNewImage(reply.image, null);
+      setRemoval(null);
+      return null;
+    } catch (error) {
+      if (reportServiceProblem(error, onServiceProblem)) return null;
+      return inputProblemText(error, undone.name);
+    }
+  };
+
+  return {
+    info, size, alignment, layer, opacity, add, remove,
+    removal: removal === null ? null : { name: removal.name, undo: () => undoRemoval(removal) },
+    apply: (next) => saveUndoable(next), reset: () => saveUndoable(null), setOpacity,
+    undo, redo, canUndo: undoStack.length > 0, canRedo: redoStack.length > 0,
+  };
+}
