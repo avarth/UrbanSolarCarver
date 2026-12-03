@@ -32,6 +32,12 @@ export function northFromImage(alignment: Alignment): number {
   return ((alignment.turn_deg % 360) + 360) % 360;
 }
 
+/** northFromImage as the north setting stores it: 2 decimals, and 0 where the rounding reaches 360 (north stays in [0, 360)). */
+export function northSettingFromImage(alignment: Alignment): number {
+  const rounded = Math.round(northFromImage(alignment) * 100) / 100;
+  return rounded >= 360 ? 0 : rounded;
+}
+
 /** The turn the user sees: the stored turn less north, in (-180, 180]. */
 export function shownTurn(alignment: Alignment, northDeg: number): number {
   return normalisedTurn(alignment.turn_deg - northDeg);

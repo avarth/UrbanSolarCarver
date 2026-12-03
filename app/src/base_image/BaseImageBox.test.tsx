@@ -30,8 +30,8 @@ afterEach(() => {
   rendered = null;
 });
 
-function show(state: BaseImageState) {
-  const element = <BaseImageBox state={state} northDeg={NORTH} disabledReason={null} onStartTool={() => {}} onUseImageNorth={() => {}} />;
+function show(state: BaseImageState, onUseImageNorth: () => void = () => {}, northDeg = NORTH) {
+  const element = <BaseImageBox state={state} northDeg={northDeg} disabledReason={null} onStartTool={() => {}} onUseImageNorth={onUseImageNorth} />;
   if (rendered === null) rendered = renderForTest(element);
   else rendered.rerender(element);
   return rendered.container;
@@ -126,4 +126,37 @@ test("Remove then Undo calls removal.undo", async () => {
   click(button(box, "Undo")!);
   await settle();
   expect(undo).toHaveBeenCalledOnce();
+});
+
+const northButton = (root: Element) => button(root, "Use the image's north");
+
+test("the north line shows only for an aligned image whose turn is not 0", () => {
+  expect(northButton(show(fakeState()))).not.toBeNull();                                  // turn 30 against north 10: shown 20
+  expect(northButton(show(fakeState(), () => {}, 30))).toBeNull();                        // shown turn 0
+  expect(northButton(show(fakeState(), () => {}, 30.04))).toBeNull();                     // under 0.05 degrees
+  expect(northButton(show(fakeState(), () => {}, 29.9))).not.toBeNull();                  // shown 0.1
+  expect(northButton(show(fakeState({ alignment: null })))).toBeNull();
+  expect(northButton(show(fakeState({ info: null, size: null, alignment: null })))).toBeNull();
+});
+
+test("Use the image's north asks first and Change north calls onUseImageNorth", () => {
+  const onUseImageNorth = vi.fn();
+  const box = show(fakeState(), onUseImageNorth);
+  click(northButton(box)!);
+  expect(box.textContent).toContain("North becomes 30° (now 10°). Results that use north go out of date.");
+  expect(onUseImageNorth).not.toHaveBeenCalled();
+  click(button(box, "Cancel")!);
+  expect(box.textContent).not.toContain("North becomes");
+  expect(onUseImageNorth).not.toHaveBeenCalled();
+  click(northButton(box)!);
+  click(button(box, "Change north")!);
+  expect(onUseImageNorth).toHaveBeenCalledTimes(1);
+  expect(box.textContent).not.toContain("North becomes");
+});
+
+test("the question names north from the image rounded to 2 decimals, and 0 where rounding reaches 360", () => {
+  const near360: Alignment = { ...ALIGNMENT, turn_deg: -0.001 };
+  const box = show(fakeState({ alignment: near360 }), () => {}, 5);
+  click(northButton(box)!);
+  expect(box.textContent).toContain("North becomes 0° (now 5°).");
 });

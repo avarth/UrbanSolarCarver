@@ -5,6 +5,8 @@
 .base-image-number-label { min-width: 4.5em; }
 .base-image-number input { width: 5.5em; min-width: 0; font: inherit; text-align: right; }
 .base-image-number-unit { color: var(--colour-muted); font-size: var(--text-secondary); white-space: nowrap; }
+.base-image-north { display: flex; flex-direction: column; gap: var(--space-unit); align-items: flex-start; }
+.base-image-north-question { margin: 0; }
 .base-image-actions { display: flex; flex-wrap: wrap; gap: var(--space-unit); }
 .base-image-actions .secondary-button[aria-pressed="true"] { background: var(--colour-accent-soft); }   /* the tool open in the view */
 

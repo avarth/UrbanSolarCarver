@@ -8,7 +8,7 @@ import { startingAlignment } from "../base_image/alignment";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   buttonIn, closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project,
-  projectSettings, reportedServiceProblems, settle, startWorkspaceTest, typeAndLeave,
+  projectSettings, reportedServiceProblems, settle, startWorkspaceTest, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -208,4 +208,34 @@ test("starting the site tool ends the base image tool", async () => {
   await settle();
   expect(aligner()).toBeNull();
   expect(container().querySelector(".site-editor")).not.toBeNull();
+});
+
+test("Change north saves north_deg from the image and the image keeps its place", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = { ...STORED, alignment: { ...STORED.alignment!, turn_deg: -12 } };
+  await openWorkspace(service, project(NOTHING_RUN));
+  const plane = FakeViewerScene.latest!.layers.get("base_image")!;
+  const rotation = plane.rotation.z;
+  expect(field("Turn")!.value).toBe("-12");
+  await act(async () => { button("Use the image's north").click(); });
+  await act(async () => { button("Change north").click(); });
+  await settle();
+  await waitForTheSave();
+  expect(service.sharedSettings.north_deg).toBe(348);
+  expect(field("Turn")!.value).toBe("0");
+  expect(baseImageBox().textContent).not.toContain("Use the image's north");
+  expect(FakeViewerScene.latest!.layers.get("base_image")).toBe(plane);
+  expect(plane.rotation.z).toBe(rotation);
+  expect(service.savedBaseImageAlignments).toEqual([]);
+});
+
+test("Change north keeps north below 360: a stored turn of -0.001 gives north 0", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = { ...STORED, alignment: { ...STORED.alignment!, turn_deg: -0.001 } };
+  await openWorkspace(service, project(NOTHING_RUN, { north_deg: 5 }));
+  await act(async () => { button("Use the image's north").click(); });
+  await act(async () => { button("Change north").click(); });
+  await settle();
+  await waitForTheSave();
+  expect(service.sharedSettings.north_deg).toBe(0);
 });

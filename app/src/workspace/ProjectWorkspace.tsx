@@ -65,6 +65,7 @@ import { analysisPeriodOf, useSunPathOfStoredPeriod } from "../steps/sun_path_re
 import { useInputFiles } from "./use_input_files";
 import { planBoundsOf, useBaseImage } from "./use_base_image";
 import { useBaseImageTool } from "./use_base_image_tool";
+import { northSettingFromImage } from "../base_image/alignment";
 import { BaseImageBox } from "../base_image/BaseImageBox";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
 import { HeightsSettings } from "../sites/HeightsSettings";
@@ -542,10 +543,14 @@ function OpenProject(props: ProjectWorkspaceProps) {
     {inspectPrompt.prompt(files.test_surfaces)}
     </>
   );
-  // The image's north is not wired yet
+  // North set from the image: the stored turn stays as it is, so the image does not move and only its shown Turn becomes 0
+  const useImageNorth = () => {
+    if (baseImage.alignment === null) return;
+    sharedForm.dispatch({ type: "values_changed", values: { north_deg: northSettingFromImage(baseImage.alignment) } });
+  };
   const baseImageBox = (
     <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
-                  onStartTool={baseImageTool.start} onUseImageNorth={() => {}} />
+                  onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} />
   );
   const stepContent: Record<StepName, ReactNode> = {
     inputs: (

@@ -466,6 +466,10 @@ export const messages = {
   baseImageCentreNotNumber: "The centre must be a number.",
   baseImageScaleNotPositive: "The scale must be a number above zero.",
   baseImageWidthNotPositive: "The width must be a number above zero.",
+  baseImageUseNorth: "Use the image's north",
+  baseImageNorthQuestion: (newNorth: string, currentNorth: string) =>
+    `North becomes ${newNorth}° (now ${currentNorth}°). Results that use north go out of date.`,
+  baseImageChangeNorth: "Change north",
   baseImageTurnNotNumber: "The turn must be a number.",
   // The bar of an alignment tool: what to click or type next, and why a click was not kept
   baseImagePrompts: {

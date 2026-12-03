@@ -9,13 +9,14 @@ import { formattedNumber, groupedDigits } from "../format_numbers";
 import { ProblemLine } from "../common/dialogs";
 import { Subheading } from "../settings_form/Subheading";
 import type { BaseImageState } from "../workspace/use_base_image";
-import { normalisedTurn, shownTurn, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
+import { normalisedTurn, northSettingFromImage, shownTurn, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
 import type { AlignToolKind } from "./align_tool";
 import { ALIGN_TOOL_NAMES } from "./BaseImageAligner";
 import "../theme/panels.css";
 import "./base_image.css";
 
 const IMAGE_FILE_TYPES = "image/png,image/jpeg";
+const MIN_SHOWN_TURN_FOR_NORTH = 0.05;   // a turn this small or smaller is already north-up
 const SCALE_SIGNIFICANT_DIGITS = 4;     // a scale of a few millimetres a pixel still shows its digits
 
 interface BaseImageBoxProps {
@@ -38,11 +39,12 @@ function scaleText(metresPerPixel: number): string {
   return String(Number(metresPerPixel.toPrecision(SCALE_SIGNIFICANT_DIGITS)));
 }
 
-export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool }: BaseImageBoxProps) {
+export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool, onUseImageNorth }: BaseImageBoxProps) {
   const titleId = useId();
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [askingNorth, setAskingNorth] = useState(false);
   const disabled = disabledReason !== null || busy;
   const { info, size, alignment, removal } = state;
 
@@ -99,6 +101,25 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
       )}
       {info !== null && alignment !== null && size !== null && (
         <AlignmentFields alignment={alignment} size={size} northDeg={northDeg} disabled={disabled} onApply={apply} onRefuse={setProblem} />
+      )}
+      {info !== null && alignment !== null && Math.abs(shownTurn(alignment, northDeg)) >= MIN_SHOWN_TURN_FOR_NORTH && (
+        <div className="base-image-north">
+          {!askingNorth && (
+            <button type="button" className="link-button" disabled={disabled} onClick={() => setAskingNorth(true)}>{messages.baseImageUseNorth}</button>
+          )}
+          {askingNorth && (
+            <>
+              <p className="base-image-north-question">
+                {messages.baseImageNorthQuestion(formattedNumber(northSettingFromImage(alignment)), formattedNumber(northDeg))}
+              </p>
+              <span className="site-box-actions">
+                <button type="button" className="secondary-button" disabled={disabled}
+                        onClick={() => { setAskingNorth(false); onUseImageNorth(); }}>{messages.baseImageChangeNorth}</button>
+                <button type="button" className="secondary-button" onClick={() => setAskingNorth(false)}>{messages.baseImageCancel}</button>
+              </span>
+            </>
+          )}
+        </div>
       )}
       {info !== null && (
         <div className="base-image-actions">
