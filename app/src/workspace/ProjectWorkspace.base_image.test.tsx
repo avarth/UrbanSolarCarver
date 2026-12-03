@@ -58,9 +58,9 @@ test("adding a PNG shows its box with the numbers, saves its starting placement 
   expect(service.requests).toContain("POST /base-image");
   expect(baseImageBox().textContent).toContain("plan.png");
   expect(service.savedBaseImageAlignments).toEqual([STARTING]);
-  expect(field("Centre X")!.value).toBe("0.5");
-  expect(field("Centre Y")!.value).toBe("0.5");
-  expect(field("Width")!.value).toBe("3");
+  expect(field("Centre X")!.value).toBe("0.50");
+  expect(field("Centre Y")!.value).toBe("0.50");
+  expect(field("Width")!.value).toBe("3.00");
   expect(field("Turn")!.value).toBe("0");
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBeInstanceOf(THREE.Mesh);
   expect(button("Undo").disabled).toBe(true);           // the starting placement is not a step of Undo
@@ -87,16 +87,16 @@ test("Reset saves the starting placement, and Undo saves the alignment before it
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(field("Centre X")!.value).toBe("40");
+  expect(field("Centre X")!.value).toBe("40.00");
   expect(service.savedBaseImageAlignments).toEqual([]);   // a stored alignment is kept as it is
   await act(async () => { button("Reset").click(); });
   await settle();
   expect(service.savedBaseImageAlignments).toEqual([STARTING]);
-  expect(field("Centre X")!.value).toBe("0.5");
+  expect(field("Centre X")!.value).toBe("0.50");
   await act(async () => { button("Undo").click(); });
   await settle();
   expect(service.savedBaseImageAlignments).toEqual([STARTING, STORED.alignment]);
-  expect(field("Centre X")!.value).toBe("40");
+  expect(field("Centre X")!.value).toBe("40.00");
 });
 
 test("Remove then Undo adds the image back with the alignment and opacity it had", async () => {
@@ -111,7 +111,7 @@ test("Remove then Undo adds the image back with the alignment and opacity it had
   await act(async () => { button("Undo").click(); });
   await settle();
   expect(service.baseImageRestores).toEqual([{ kept_as: "plan.png", file_name: "plan.png", alignment: STORED.alignment, opacity: 0.45 }]);
-  expect(field("Centre X")!.value).toBe("40");
+  expect(field("Centre X")!.value).toBe("40.00");
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBeInstanceOf(THREE.Mesh);
 });
 
@@ -121,6 +121,7 @@ test("an image the browser cannot decode shows its name without the numbers or t
   service.baseImage = STORED;
   await openWorkspace(service, project(NOTHING_RUN));
   expect(baseImageBox().textContent).toContain("plan.png");
+  expect(baseImageBox().textContent).toContain("The browser could not read this image. Save it again as PNG or JPEG and replace it.");
   expect(field("Centre X")).toBeNull();
   expect(FakeViewerScene.latest!.layers.get("base_image") ?? null).toBeNull();
   expect(reportedServiceProblems).toEqual([]);
@@ -172,7 +173,7 @@ test("an Apply the service refuses keeps the tool open with the reason, and the 
   await act(async () => { buttonIn(aligner()!, "Apply").click(); });
   await settle();
   expect(aligner()!.querySelector("[role='alert']")!.textContent).toContain("No base image.");
-  expect(field("Centre X")!.value).toBe("40");
+  expect(field("Centre X")!.value).toBe("40.00");
 });
 
 test("the plane shows the two-point match before Apply, and Esc puts it back where it was without a save", async () => {

@@ -3,10 +3,9 @@
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { click, press, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
-import { formattedNumber } from "../format_numbers";
 import type { BaseImageInfo } from "../api_client/client";
 import type { BaseImageState } from "../workspace/use_base_image";
-import { widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
+import { withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
 import { BaseImageBox } from "./BaseImageBox";
 
 const SIZE: ImageSize = { width: 1201, height: 833 };
@@ -16,7 +15,7 @@ const NORTH = 10;
 
 function fakeState(changes: Partial<BaseImageState> = {}): BaseImageState {
   return {
-    info: INFO, size: SIZE, alignment: ALIGNMENT, preview: null, showPreview: vi.fn(), layer: null, opacity: 0.7,
+    info: INFO, size: SIZE, decodeProblem: null, alignment: ALIGNMENT, preview: null, showPreview: vi.fn(), layer: null, opacity: 0.7,
     add: vi.fn(async () => null), remove: vi.fn(async () => null), removal: null,
     apply: vi.fn(async () => null), reset: vi.fn(async () => null), setOpacity: vi.fn(),
     undo: vi.fn(), redo: vi.fn(), canUndo: false, canRedo: false,
@@ -54,12 +53,43 @@ test("shows file name, size and the four numbers, the turn against north", () =>
   expect(box.textContent).toContain("1 201 × 833 px");
   expect(button(box, "Replace")).not.toBeNull();
   expect(button(box, "Remove")).not.toBeNull();
-  expect(field(box, "Centre X")!.value).toBe("12.5");
-  expect(field(box, "Centre Y")!.value).toBe("-4");
+  expect(field(box, "Centre X")!.value).toBe("12.50");
+  expect(field(box, "Centre Y")!.value).toBe("-4.00");
   expect(field(box, "Scale")!.value).toBe("0.05");
-  expect(field(box, "Width")!.value).toBe(formattedNumber(widthMetres(ALIGNMENT, SIZE)));
+  expect(field(box, "Width")!.value).toBe("60.05");
   expect(field(box, "Turn")!.value).toBe("20");
   for (const tool of ["Match two points", "Scale", "Turn", "Move", "Reset", "Undo", "Redo"]) expect(button(box, tool)).not.toBeNull();
+});
+
+test("a value shown with grouped digits can be edited and committed", async () => {
+  const state = fakeState();
+  const box = show(state);
+  const centre = field(box, "Centre X")!;
+  type(centre, "1 200");                 // as other programs and the pasted text group a number
+  press(centre, "Enter");
+  await settle();
+  expect(state.apply).toHaveBeenLastCalledWith({ ...ALIGNMENT, centre_x: 1200 });
+  type(centre, "1 300,5");
+  press(centre, "Enter");
+  await settle();
+  expect(state.apply).toHaveBeenLastCalledWith({ ...ALIGNMENT, centre_x: 1300.5 });
+  expect(box.querySelector("[role='alert']")).toBeNull();
+});
+
+test("coordinates of a projected system show to the centimetre without digit groups", () => {
+  const box = show(fakeState({ alignment: { ...ALIGNMENT, centre_x: 412345.6, centre_y: 4198765.432 } }));
+  expect(field(box, "Centre X")!.value).toBe("412345.60");
+  expect(field(box, "Centre Y")!.value).toBe("4198765.43");
+});
+
+test("the size shown is the decoded one, and the stored one before it is known", () => {
+  expect(show(fakeState({ size: { width: 833, height: 1201 } })).textContent).toContain("833 × 1 201 px");
+  expect(show(fakeState({ size: null, alignment: null })).textContent).toContain("1 201 × 833 px");
+});
+
+test("an image the browser cannot decode says so", () => {
+  const box = show(fakeState({ size: null, alignment: null, decodeProblem: "The browser could not read this image. Save it again as PNG or JPEG and replace it." }));
+  expect(box.querySelector("[role='alert']")!.textContent).toBe("The browser could not read this image. Save it again as PNG or JPEG and replace it.");
 });
 
 test("typing a width keeps the centre and turn and calls apply", async () => {

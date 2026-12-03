@@ -14,6 +14,7 @@ import {
   addBaseImage, baseImageFileUrl, failureTextOf, getBaseImage, removeBaseImage, reportServiceProblem, restoreBaseImage, saveBaseImageAlignment,
   saveBaseImageOpacity, type BaseImageInfo,
 } from "../api_client/client";
+import { messages } from "../messages";
 import { useProjectSession } from "../api_client/project_session";
 import { startingAlignment, type Alignment, type ImageSize, type PlanPoint } from "../base_image/alignment";
 import { inputProblemText } from "../common/InputBox";
@@ -31,6 +32,8 @@ export interface BaseImageState {
   info: BaseImageInfo | null;
   /** From the decoded bitmap (which follows the file's EXIF orientation); null until it is decoded. */
   size: ImageSize | null;
+  /** Set when the browser cannot decode the stored file (a kind it does not read, a truncated file, one too large for memory); null otherwise. */
+  decodeProblem: string | null;
   /** The stored alignment; null without an image, or until a new image is decoded and given its starting placement. */
   alignment: Alignment | null;
   /** The alignment the plane shows instead of the stored one, not saved; null: the plane shows the stored alignment. */
@@ -98,6 +101,8 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   const [preview, setPreview] = useState<Alignment | null>(null);
   const [opacity, setOpacityState] = useState(STARTING_OPACITY);
   const [decoded, setDecoded] = useState<Decoded | null>(null);
+  // The stored file (by version) the browser could not decode; another file, or none, is no longer a problem
+  const [undecodableVersion, setUndecodableVersion] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<Alignment[]>([]);
   const [redoStack, setRedoStack] = useState<Alignment[]>([]);
   const [removal, setRemoval] = useState<Removal | null>(null);
@@ -148,8 +153,10 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
       setDecoded({ version, bitmap, mesh: baseImageLayer(bitmap), size: decodedSize });
       placeAtStartIfUnplaced(version, decodedSize);
     }).catch((error) => {
-      // A file the browser cannot decode (a DOMException) leaves the box without the numbers and the view without the plane
-      if (!stale && !(error instanceof DOMException)) reportServiceProblem(error, onServiceProblem);
+      if (stale) return;
+      // A file the browser cannot decode (a DOMException) leaves the view without the plane; the box says so
+      if (error instanceof DOMException) setUndecodableVersion(version);
+      else reportServiceProblem(error, onServiceProblem);
     });
     return () => {
       stale = true;
@@ -168,6 +175,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   const size = shown?.size ?? null;
   const layer = shown?.mesh ?? null;
   const alignment = stored;
+  const decodeProblem = version !== null && undecodableVersion === version ? messages.baseImageCannotDecode : null;
   const placed = preview ?? alignment;
   // Placed before the view draws its next frame (the view draws again when the alignment, origin or opacity changes)
   const [originX, originY, originZ] = origin;
@@ -291,7 +299,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   };
 
   return {
-    info, size, alignment, preview, showPreview: setPreview, layer, opacity, add, remove,
+    info, size, decodeProblem, alignment, preview, showPreview: setPreview, layer, opacity, add, remove,
     removal: removal === null ? null : { name: removal.name, undo: () => undoRemoval(removal) },
     apply: (next) => saveUndoable(next),
     reset: () => (size === null ? Promise.resolve(null) : saveUndoable(startingAlignment(size, planBounds, northDeg))),

@@ -471,6 +471,7 @@ export const messages = {
     `North becomes ${newNorth}° (now ${currentNorth}°). Results that use north go out of date.`,
   baseImageChangeNorth: "Change north",
   baseImageTurnNotNumber: "The turn must be a number.",
+  baseImageCannotDecode: "The browser could not read this image. Save it again as PNG or JPEG and replace it.",
   // The bar of an alignment tool: what to click or type next, and why a click was not kept
   baseImagePrompts: {
     clickOnImage: "Click a point on the image",
@@ -482,7 +483,7 @@ export const messages = {
     typeBearing: "Type the line's bearing from north, in °",
     tooClose: "The two points are too close; click a point further away.",
     outsideImage: "Click on the image.",
-    ready: "Done",
+    ready: "Press Apply",
   },
   // The bar of an alignment tool in the view (BaseImageAligner.tsx)
   baseImageApply: "Apply",

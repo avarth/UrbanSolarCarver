@@ -40,6 +40,7 @@ export interface BaseImageTool {
 export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, origin, northDeg, snapTo }: BaseImageToolOptions): BaseImageTool {
   const [kind, setKind] = useState<AlignToolKind | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
   // Counts the tools started and closed, so the answer to an Apply comes to nothing once its tool is closed or another one started
   const toolRun = useRef(0);
   const { alignment, size, showPreview } = baseImage;
@@ -47,6 +48,7 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
   if (kind !== null && (!open || otherToolOn || alignment === null || size === null)) {
     setKind(null);
     setRefusal(null);
+    setApplying(false);
     showPreview(null);
   }
 
@@ -54,6 +56,7 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
     toolRun.current += 1;
     setKind(null);
     setRefusal(null);
+    setApplying(false);
     showPreview(null);
   };
   const start = (next: AlignToolKind) => {
@@ -65,11 +68,14 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
     endOtherTools();
     setKind(next);
     setRefusal(null);
+    setApplying(false);
     showPreview(null);
   };
   const apply = (next: Alignment) => {
     const run = toolRun.current;
+    setApplying(true);
     void baseImage.apply(next).then((refused) => {
+      if (toolRun.current === run) setApplying(false);
       if (toolRun.current !== run) return;
       if (refused === null) close();
       else setRefusal(refused);
@@ -86,7 +92,7 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
 
   const aligner = kind === null || alignment === null || size === null || candidates === null ? null : (scene: ViewerScene) => (
     <BaseImageAligner scene={scene} origin={origin} kind={kind} alignment={alignment} size={size} northDeg={northDeg} candidates={candidates}
-                      onPreview={showPreview} onApply={apply} onClose={close} refusal={refusal} />
+                      onPreview={showPreview} onApply={apply} onClose={close} refusal={refusal} applying={applying} />
   );
   return { kind, start, aligner };
 }

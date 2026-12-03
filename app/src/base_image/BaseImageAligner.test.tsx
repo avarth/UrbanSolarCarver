@@ -63,9 +63,26 @@ test("Move: an image click then a model click applies movedTo", () => {
   clickAt(scene, 1003, 2002);                 // the pixel (130, 30)
   expect(bar().textContent).toContain("Click the same point on the model");
   clickAt(scene, 1005, 2005);
+  expect(bar().textContent).toContain("Press Apply");
   click(byRole(bar(), "button", "Apply"));
   expect(onApply).toHaveBeenCalledOnce();
   expectPlanPoint(pixelToModel(onApply.mock.calls[0][0], SIZE, [130, 30]), [1005, 2005]);
+});
+
+test("while an Apply is being saved, Apply and Enter do nothing, so a double click stores one step", () => {
+  const scene = new FakeViewerScene(document.createElement("div"));
+  const onApply = vi.fn();
+  rendered = renderForTest(
+    <BaseImageAligner scene={scene} origin={ORIGIN} kind="move" alignment={ALIGNMENT} size={SIZE} northDeg={0} candidates={NO_CANDIDATES}
+                      onPreview={() => {}} onApply={onApply} onClose={() => {}} applying />,
+  );
+  clickAt(scene, 1003, 2002);
+  clickAt(scene, 1005, 2005);
+  const apply = byRole<HTMLButtonElement>(rendered.container, "button", "Apply");
+  expect(apply.disabled).toBe(true);
+  click(apply);
+  keyDown("Enter");
+  expect(onApply).not.toHaveBeenCalled();
 });
 
 test("a model click snaps to a corner within 10 pixels of where it is drawn, at its own height", () => {

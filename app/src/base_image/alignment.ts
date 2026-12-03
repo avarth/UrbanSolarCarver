@@ -150,3 +150,9 @@ export function startingAlignment(size: ImageSize, planBounds: [PlanPoint, PlanP
     turn_deg: northDeg,
   };
 }
+
+/** The number in typed text, ignoring spaces of any kind (digit groups, no-break spaces) and taking a comma as the decimal point; NaN for text that is not one. */
+export function typedNumber(text: string): number {
+  const compact = text.replace(/\s/g, "").replace(",", ".");
+  return compact === "" ? Number.NaN : Number(compact);
+}

@@ -1,9 +1,9 @@
-/* The Base image box of the Site step (BaseImageBox.tsx): the file row, the four numbers in two columns, and the tools under them */
+/* The Base image box of the Site step (BaseImageBox.tsx): the file row, the numbers one a row, and the tools under them */
 .base-image-file { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); }
-.base-image-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-unit) calc(var(--space-unit) * 3); }
+.base-image-numbers { display: flex; flex-direction: column; gap: var(--space-unit); }     /* one a row: the side panel is about 340 px wide */
 .base-image-number { display: flex; align-items: center; gap: var(--space-unit); }
 .base-image-number-label { min-width: 4.5em; }
-.base-image-number input { width: 5.5em; min-width: 0; font: inherit; text-align: right; }
+.base-image-number input { box-sizing: content-box; max-width: 100%; min-width: 0; font: inherit; text-align: right; }     /* the width is in characters, set by the field */
 .base-image-number-unit { color: var(--colour-muted); font-size: var(--text-secondary); white-space: nowrap; }
 .base-image-north { display: flex; flex-direction: column; gap: var(--space-unit); align-items: flex-start; }
 .base-image-north-question { margin: 0; }
@@ -13,10 +13,15 @@
 /* The alignment tools in the view (BaseImageAligner.tsx): the bar over the view and the clicks drawn on it; the view still orbits */
 .base-image-aligner { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .base-image-aligner-bar {
-  position: absolute; top: calc(var(--space-unit) * 2); left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px);
+  position: absolute; top: 64px; left: 12px; width: max-content; max-width: calc(100% - 24px);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-unit) calc(var(--space-unit) * 2);
   padding: var(--space-unit) calc(var(--space-unit) * 3); border-radius: var(--radius-large); pointer-events: auto;
   background: var(--colour-panel); color: var(--colour-ink); border: 1px solid var(--colour-line); box-shadow: 0 2px 8px var(--colour-shadow);
+}
+/* Below the view's toolbar (a row of 40 px buttons 12 px from the top), from the left edge of the view; under 1100 px the side panel
+   lies over the left 340 px of the view, so the bar starts after it and wraps its contents rather than run under the panel or the toolbar */
+@media (max-width: 1099px) {
+  .base-image-aligner-bar { left: 352px; max-width: calc(100% - 364px); }
 }
 .base-image-aligner-prompt { color: var(--colour-muted); font-size: var(--text-secondary); }
 .base-image-aligner-buttons { display: flex; gap: var(--space-unit); margin-left: auto; }

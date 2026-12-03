@@ -9,7 +9,7 @@ import { formattedNumber, groupedDigits } from "../format_numbers";
 import { ProblemLine } from "../common/dialogs";
 import { Subheading } from "../settings_form/Subheading";
 import type { BaseImageState } from "../workspace/use_base_image";
-import { normalisedTurn, northSettingFromImage, shownTurn, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
+import { normalisedTurn, northSettingFromImage, shownTurn, typedNumber, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
 import type { AlignToolKind } from "./align_tool";
 import { ALIGN_TOOL_NAMES } from "./BaseImageAligner";
 import "../theme/panels.css";
@@ -18,6 +18,9 @@ import "./base_image.css";
 const IMAGE_FILE_TYPES = "image/png,image/jpeg";
 const MIN_SHOWN_TURN_FOR_NORTH = 0.05;   // a turn this small or smaller is already north-up
 const SCALE_SIGNIFICANT_DIGITS = 4;     // a scale of a few millimetres a pixel still shows its digits
+const COORDINATE_FIELD_CHARACTERS = 10;   // "-4198765.43" and a little more
+const SHORT_FIELD_CHARACTERS = 7;         // "-180.55", "0.002468", "1234.56"
+const PLAN_DECIMALS = 2;                // a coordinate or a width in metres, to the centimetre
 
 interface BaseImageBoxProps {
   state: BaseImageState;
@@ -39,6 +42,12 @@ function scaleText(metresPerPixel: number): string {
   return String(Number(metresPerPixel.toPrecision(SCALE_SIGNIFICANT_DIGITS)));
 }
 
+/** A length in metres to the centimetre, digits not grouped, so that the text can be edited and read back: 412345.6 is "412345.60". */
+function metresText(metres: number): string {
+  const text = metres.toFixed(PLAN_DECIMALS);
+  return Number(text) === 0 ? (0).toFixed(PLAN_DECIMALS) : text;     // -0.001 is "0.00", not "-0.00"
+}
+
 export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool, onUseImageNorth }: BaseImageBoxProps) {
   const titleId = useId();
   const picker = useRef<HTMLInputElement>(null);
@@ -47,6 +56,8 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
   const [askingNorth, setAskingNorth] = useState(false);
   const disabled = disabledReason !== null || busy;
   const { info, size, alignment, removal } = state;
+  // The size the plane and the numbers use is the decoded one (it follows the file's EXIF orientation); the stored one before it is known
+  const shownSize = size ?? (info === null ? null : { width: info.width_px, height: info.height_px });
 
   /** Runs a change of the file or of where it lies, showing the reason it was refused; the buttons wait for it. */
   const change = async (action: () => Promise<string | null>) => {
@@ -91,7 +102,7 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
         <div className="base-image-file">
           <div>
             <div className="input-file-name">{info.file_name}</div>
-            <div className="input-file-detail">{messages.baseImagePixelSize(groupedDigits(info.width_px), groupedDigits(info.height_px))}</div>
+            <div className="input-file-detail">{shownSize !== null && messages.baseImagePixelSize(groupedDigits(shownSize.width), groupedDigits(shownSize.height))}</div>
           </div>
           <span className="site-box-actions">
             {addButton}
@@ -143,6 +154,7 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
           <button type="button" className="link-button" disabled={disabled} onClick={() => void change(removal.undo)}>{messages.undoRemoval}</button>
         </p>
       )}
+      <ProblemLine problem={state.decodeProblem} />
       <ProblemLine problem={problem} />
       {disabledReason !== null && <p className="input-box-reason">{disabledReason}</p>}
     </section>
@@ -159,7 +171,7 @@ interface AlignmentFieldsProps {
   onRefuse: (reason: string) => void;
 }
 
-/** The four numbers, Width beside Scale. Each typed value is checked here; a value that can place the image is applied whole. */
+/** The numbers (Width after Scale). Each typed value is checked here; a value that can place the image is applied whole. */
 function AlignmentFields({ alignment, size, northDeg, disabled, onApply, onRefuse }: AlignmentFieldsProps) {
   const positive = (refusal: string, place: (value: number) => Alignment) => (value: number) => {
     if (value > 0) onApply(place(value));
@@ -167,17 +179,17 @@ function AlignmentFields({ alignment, size, northDeg, disabled, onApply, onRefus
   };
   return (
     <div className="base-image-numbers">
-      <NumberField label={messages.baseImageCentreX} unit="m" shown={formattedNumber(alignment.centre_x)} disabled={disabled}
+      <NumberField label={messages.baseImageCentreX} unit="m" characters={COORDINATE_FIELD_CHARACTERS} shown={metresText(alignment.centre_x)} disabled={disabled}
                    notNumber={messages.baseImageCentreNotNumber} onRefuse={onRefuse} onCommit={(centre_x) => onApply({ ...alignment, centre_x })} />
-      <NumberField label={messages.baseImageCentreY} unit="m" shown={formattedNumber(alignment.centre_y)} disabled={disabled}
+      <NumberField label={messages.baseImageCentreY} unit="m" characters={COORDINATE_FIELD_CHARACTERS} shown={metresText(alignment.centre_y)} disabled={disabled}
                    notNumber={messages.baseImageCentreNotNumber} onRefuse={onRefuse} onCommit={(centre_y) => onApply({ ...alignment, centre_y })} />
-      <NumberField label={messages.baseImageScale} unit="m/px" shown={scaleText(alignment.metres_per_pixel)} disabled={disabled}
+      <NumberField label={messages.baseImageScale} unit="m/px" characters={SHORT_FIELD_CHARACTERS} shown={scaleText(alignment.metres_per_pixel)} disabled={disabled}
                    notNumber={messages.baseImageScaleNotPositive} onRefuse={onRefuse}
                    onCommit={positive(messages.baseImageScaleNotPositive, (metres_per_pixel) => ({ ...alignment, metres_per_pixel }))} />
-      <NumberField label={messages.baseImageWidth} unit="m" shown={formattedNumber(widthMetres(alignment, size))} disabled={disabled}
+      <NumberField label={messages.baseImageWidth} unit="m" characters={SHORT_FIELD_CHARACTERS} shown={metresText(widthMetres(alignment, size))} disabled={disabled}
                    notNumber={messages.baseImageWidthNotPositive} onRefuse={onRefuse}
                    onCommit={positive(messages.baseImageWidthNotPositive, (width) => withWidthMetres(alignment, size, width))} />
-      <NumberField label={messages.baseImageTurn} unit="°" shown={formattedNumber(shownTurn(alignment, northDeg))} disabled={disabled}
+      <NumberField label={messages.baseImageTurn} unit="°" characters={SHORT_FIELD_CHARACTERS} shown={formattedNumber(shownTurn(alignment, northDeg))} disabled={disabled}
                    notNumber={messages.baseImageTurnNotNumber} onRefuse={onRefuse}
                    onCommit={(turn) => onApply(withShownTurn(alignment, normalisedTurn(turn), northDeg))} />
     </div>
@@ -187,6 +199,8 @@ function AlignmentFields({ alignment, size, northDeg, disabled, onApply, onRefus
 interface NumberFieldProps {
   label: string;
   unit: string;
+  /** How many characters the field shows at once, so that its whole value is visible. */
+  characters: number;
   /** The value as shown; the field shows it again whenever it changes. */
   shown: string;
   disabled: boolean;
@@ -200,7 +214,7 @@ interface NumberFieldProps {
  * A number typed and committed on Enter or on leaving the field. Text left as shown commits nothing, nor does the same text committed
  again without an edit (Enter, then leaving the field before the service has answered).
  */
-function NumberField({ label, unit, shown, disabled, notNumber, onRefuse, onCommit }: NumberFieldProps) {
+function NumberField({ label, unit, characters, shown, disabled, notNumber, onRefuse, onCommit }: NumberFieldProps) {
   const [text, setText] = useState(shown);
   const [lastShown, setLastShown] = useState(shown);
   const [committed, setCommitted] = useState<string | null>(null);
@@ -212,7 +226,7 @@ function NumberField({ label, unit, shown, disabled, notNumber, onRefuse, onComm
   const commit = () => {
     const trimmed = text.trim();
     if (trimmed === shown || trimmed === committed) return;
-    const value = trimmed === "" ? Number.NaN : Number(trimmed.replace(",", "."));
+    const value = typedNumber(trimmed);
     if (!Number.isFinite(value)) {
       onRefuse(notNumber);
       return;
@@ -223,7 +237,7 @@ function NumberField({ label, unit, shown, disabled, notNumber, onRefuse, onComm
   return (
     <label className="base-image-number">
       <span className="base-image-number-label">{label}</span>
-      <input type="text" inputMode="decimal" value={text} aria-label={label} disabled={disabled}
+      <input type="text" inputMode="decimal" value={text} aria-label={label} disabled={disabled} style={{ width: `${characters}ch` }}
              onChange={(event) => { setText(event.target.value); setCommitted(null); }} onBlur={commit}
              onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
       <span className="base-image-number-unit">{unit}</span>

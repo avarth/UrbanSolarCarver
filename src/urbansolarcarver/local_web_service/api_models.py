@@ -253,7 +253,7 @@ class BaseImageAlignment(BaseModel):
     centre_x: float = Field(allow_inf_nan=False)    # metres
     centre_y: float = Field(allow_inf_nan=False)    # metres
     metres_per_pixel: float = Field(gt=0, allow_inf_nan=False)
-    turn_deg: float = Field(allow_inf_nan=False)    # counter-clockwise seen from above
+    turn_deg: float = Field(allow_inf_nan=False)    # clockwise from the model's +Y axis, seen from above
 
 
 class BaseImageJson(BaseModel):

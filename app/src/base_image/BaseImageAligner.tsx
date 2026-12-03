@@ -10,7 +10,7 @@ import { messages } from "../messages";
 import type { ScreenPoint } from "../sites/site_drawing";
 import type { Point3 } from "../viewer/local_origin";
 import type { PointerRay, ViewerScene } from "../viewer/scene";
-import { modelToPixel, pixelToModel, type Alignment, type ImageSize, type PixelPoint, type PlanPoint } from "./alignment";
+import { modelToPixel, pixelToModel, typedNumber, type Alignment, type ImageSize, type PixelPoint, type PlanPoint } from "./alignment";
 import { alignToolReducer, nextClick, promptOf, resultOf, startTool, type AlignToolEvent, type AlignToolKind, type AlignToolState } from "./align_tool";
 import { snappedPoint, type SnapCandidates } from "./snap_candidates";
 import "../theme/panels.css";
@@ -38,6 +38,8 @@ export interface BaseImageAlignerProps {
   onClose: () => void;
   /** Why the service refused the last Apply; absent or null: it did not. */
   refusal?: string | null;
+  /** An Apply is being saved: Apply waits, so a double click does not store the same alignment twice. */
+  applying?: boolean;
 }
 
 /** The point under the pointer: where it lies in the plan, and what it snapped to (a model click only). */
@@ -146,7 +148,7 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
     onClose();
   };
   const apply = () => {
-    if (fitted !== null) onApply(fitted);
+    if (fitted !== null && !props.applying) onApply(fitted);
   };
   const stepBack = () => {
     if (state.typed !== null) setTypedText("");
@@ -154,8 +156,8 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
   };
   const typeNumber = (text: string) => {
     setTypedText(text);
-    const value = Number(text.trim().replace(",", "."));
-    dispatch({ type: "typed", value: text.trim() !== "" && Number.isFinite(value) ? value : null });
+    const value = typedNumber(text);
+    dispatch({ type: "typed", value: Number.isFinite(value) ? value : null });
   };
   // The field is shown once both points of the line are on the image; a field taken away forgets its text
   const numberShown = waitsForNumber(state) && state.pixels.length === 2;
@@ -200,7 +202,7 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
         <span className="base-image-aligner-prompt" aria-live="polite">{line}</span>
         {numberShown && (
           <label className="base-image-number">
-            <input type="text" inputMode="decimal" value={typedText} autoFocus
+            <input type="text" inputMode="decimal" value={typedText} autoFocus style={{ width: "8ch" }}
                    aria-label={state.kind === "scale" ? messages.baseImageLength : messages.baseImageBearing}
                    onChange={(event) => typeNumber(event.target.value)}
                    onKeyDown={(event) => {
@@ -214,7 +216,7 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
         )}
         <span className="base-image-aligner-buttons">
           <button type="button" className="secondary-button" onClick={cancel}>{messages.baseImageCancel}</button>
-          <button type="button" className="primary-button" disabled={fitted === null} onClick={apply}>{messages.baseImageApply}</button>
+          <button type="button" className="primary-button" disabled={fitted === null || props.applying} onClick={apply}>{messages.baseImageApply}</button>
         </span>
         {props.refusal && <span className="base-image-aligner-problem" role="alert">{props.refusal}</span>}
       </div>
