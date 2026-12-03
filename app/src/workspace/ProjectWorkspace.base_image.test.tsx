@@ -7,8 +7,8 @@ import type { BaseImageInfo } from "../api_client/client";
 import { startingAlignment } from "../base_image/alignment";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project, projectSettings,
-  reportedServiceProblems, settle, startWorkspaceTest, typeAndLeave,
+  buttonIn, closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project,
+  projectSettings, reportedServiceProblems, settle, startWorkspaceTest, typeAndLeave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -124,4 +124,88 @@ test("an image the browser cannot decode shows its name without the numbers or t
   expect(field("Centre X")).toBeNull();
   expect(FakeViewerScene.latest!.layers.get("base_image") ?? null).toBeNull();
   expect(reportedServiceProblems).toEqual([]);
+});
+
+const aligner = () => container().querySelector<HTMLElement>(".base-image-aligner");
+/** Clicks the fake top view at the plan point (x, y) in metres (10 pixels a metre about pixel (400, 300); the local origin is 0, 0). */
+const clickAt = async (x: number, y: number) => {
+  act(() => { FakeViewerScene.latest!.clickView(400 + x * 10, 300 - y * 10); });
+  await settle();
+};
+const escape = async () => {
+  act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  await settle();
+};
+
+test("Move in the view saves the moved alignment as one step of Undo and closes the tool", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWorkspace(service, project(NOTHING_RUN));
+  await act(async () => { button("Move").click(); });
+  await settle();
+  expect(aligner()).not.toBeNull();
+  await act(async () => { button("Move").click(); });       // the open tool's button closes it
+  await settle();
+  expect(aligner()).toBeNull();
+  await act(async () => { button("Move").click(); });
+  await settle();
+  expect(button("Move").getAttribute("aria-pressed")).toBe("true");
+  expect(FakeViewerScene.latest!.viewsFromTheTop).toBeGreaterThan(0);
+  await clickAt(40, 25);                      // the image's centre
+  await clickAt(10, 10);
+  await act(async () => { buttonIn(aligner()!, "Apply").click(); });
+  await settle();
+  expect(service.savedBaseImageAlignments).toEqual([{ centre_x: 10, centre_y: 10, metres_per_pixel: 0.1, turn_deg: 0 }]);
+  expect(aligner()).toBeNull();
+  expect(button("Undo").disabled).toBe(false);
+});
+
+test("an Apply the service refuses keeps the tool open with the reason, and the image where it was", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWorkspace(service, project(NOTHING_RUN));
+  await act(async () => { button("Move").click(); });
+  await settle();
+  await clickAt(40, 25);
+  await clickAt(10, 10);
+  service.baseImage = null;                   // removed meanwhile: the service answers 404 "No base image."
+  await act(async () => { buttonIn(aligner()!, "Apply").click(); });
+  await settle();
+  expect(aligner()!.querySelector("[role='alert']")!.textContent).toContain("No base image.");
+  expect(field("Centre X")!.value).toBe("40");
+});
+
+test("the plane shows the two-point match before Apply, and Esc puts it back where it was without a save", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWorkspace(service, project(NOTHING_RUN));
+  const plane = FakeViewerScene.latest!.layers.get("base_image")!;
+  await act(async () => { button("Match two points").click(); });
+  await settle();
+  await clickAt(40, 25);
+  await clickAt(10, 10);
+  await clickAt(50, 25);                      // 100 pixels east of the first on the image
+  await clickAt(20, 10);                      // 10 m east of the first in the model: the same scale and turn
+  expect(plane.position.toArray()).toEqual([10, 10, 0]);
+  await escape();
+  expect(aligner()).toBeNull();
+  expect(plane.position.toArray()).toEqual([40, 25, 0]);
+  expect(service.savedBaseImageAlignments).toEqual([]);
+});
+
+test("starting the site tool ends the base image tool", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  service.siteSource = "sites";
+  const detail = project(NOTHING_RUN);
+  await openWorkspace(service, { ...detail, inputs: { ...detail.inputs, max_volume: [] }, joined_bounds: null });
+  await act(async () => { button("Scale").click(); });
+  await settle();
+  expect(aligner()).not.toBeNull();
+  const sitesBox = [...container().querySelectorAll<HTMLElement>(".input-box")]
+    .find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Sites")!;
+  await act(async () => { buttonIn(sitesBox, "Draw").click(); });
+  await settle();
+  expect(aligner()).toBeNull();
+  expect(container().querySelector(".site-editor")).not.toBeNull();
 });

@@ -13,9 +13,9 @@
 // by it (Energy-weighted, in Solar heating).
 // The parts of the Site step have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
 // picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts), the base image under the model
-// (use_base_image.ts), and the prompt to check face directions in Inspect (use_inspect_prompt.tsx). So do the view features and their
-// band (use_workspace_view_features.ts), the setting to focus (use_setting_to_focus.ts), the carving's reruns switch
-// (use_carving_updates.tsx) and the layers shown by default (workspace_layers.ts).
+// (use_base_image.ts) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
+// (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting to focus
+// (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and the layers shown by default (workspace_layers.ts).
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { failureTextOf, markModeChosen, reportServiceProblem, type HealthReply, type ModeInfo, type ProjectDetail } from "../api_client/client";
@@ -64,6 +64,7 @@ import { STEP_NAMES, type SettingPlace, type StepName } from "../stages";
 import { analysisPeriodOf, useSunPathOfStoredPeriod } from "../steps/sun_path_request";
 import { useInputFiles } from "./use_input_files";
 import { planBoundsOf, useBaseImage } from "./use_base_image";
+import { useBaseImageTool } from "./use_base_image_tool";
 import { BaseImageBox } from "../base_image/BaseImageBox";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
 import { HeightsSettings } from "../sites/HeightsSettings";
@@ -508,8 +509,21 @@ function OpenProject(props: ProjectWorkspaceProps) {
     surfacePicking.cancelPicking();
     ground.start(tool);
   };
-  // The tool of the view while Inputs is open: the block editor, the editor of the test surfaces drawn on the ground, the site editor,
-  // or the picker of a site or block to edit, the first that applies. Picking on the surroundings comes before them all.
+  // The tools that align the base image in the view: one tool of the view at a time with the ones above
+  const baseImageTool = useBaseImageTool({
+    baseImage, open: inputsToolsOpen, origin, northDeg: northDegrees,
+    otherToolOn: siteTool !== null || blockTool !== null || ground.tool !== null || surfacePicking.pickerTool !== null,
+    endOtherTools: () => {
+      setSiteTool(null);
+      setBlockTool(null);
+      surfacePicking.cancelPicking();
+      ground.end();
+    },
+    snapTo: { maxVolume, context: contextGeometry, sites: siteInput.sites, blocks: contextBlocks.blocks },
+  });
+  // The tool of the view while Inputs is open: the aligner of the base image, the block editor, the editor of the test surfaces drawn on
+  // the ground, the site editor, or the picker of a site or block to edit, the first that applies. Picking on the surroundings comes
+  // before them all.
   const groundTool = ground.editorTool;
   const groundEditor = groundTool === null ? null : (scene: ViewerScene) => (
     <SiteEditor scene={scene} origin={origin} sites={ground.site ? [ground.site] : []} snapSites={[...siteInput.sites, ...contextBlocks.blocks]}
@@ -517,7 +531,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                 onChangeSite={(_, site) => ground.change(site)} onClose={ground.close} onDrawHole={ground.startHole}
                 onUndo={ground.undo} onRedo={ground.redo} canUndo={ground.canUndo} canRedo={ground.canRedo} refusal={ground.refusal} flatElevation />
   );
-  const sceneTool = blockEditor ?? (inputsToolsOpen ? groundEditor ?? siteEditor ?? sitePicker : null);
+  const sceneTool = baseImageTool.aligner ?? blockEditor ?? (inputsToolsOpen ? groundEditor ?? siteEditor ?? sitePicker : null);
   const testSurfacesBox = (
     <>
     <SurfaceSetsBox files={files.test_surfaces} onAddFiles={addFiles} onRemoveFile={removeFile} disabledReason={inputsDisabledReason}
@@ -528,9 +542,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
     {inspectPrompt.prompt(files.test_surfaces)}
     </>
   );
-  // The tools that align the image in the view are not wired yet, nor the image's north
+  // The image's north is not wired yet
   const baseImageBox = (
-    <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} onStartTool={() => {}} onUseImageNorth={() => {}} />
+    <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
+                  onStartTool={baseImageTool.start} onUseImageNorth={() => {}} />
   );
   const stepContent: Record<StepName, ReactNode> = {
     inputs: (
@@ -728,7 +743,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
                     sunStudy={sunStudy.view} sunTool={sunTool} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
-                    baseImage={baseImage.layer} baseImageAlignment={baseImage.alignment} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
+                    baseImage={baseImage.layer} baseImageAlignment={baseImage.preview ?? baseImage.alignment} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
                     maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}

@@ -1,8 +1,8 @@
 // The Base image box of the Site step (design/base-image.md, 3 and 4.1): the user's own map or plan under the model. Without an
 // image it offers Add; with one it shows the file's name and size in pixels, Replace and Remove, the four numbers that place it
 // (Centre X and Y in metres, Scale in metres per pixel with the image's width in metres beside it, Turn in degrees against north),
-// each committed on Enter or on leaving the field, the tools that align it in the view, Reset, Undo and Redo. A number that cannot
-// place the image, or a change the service refuses, is said under them.
+// each committed on Enter or on leaving the field, the tools that align it in the view (the open one shown pressed), Reset, Undo and
+// Redo. A number that cannot place the image, or a change the service refuses, is said under them.
 import { useId, useRef, useState } from "react";
 import { messages } from "../messages";
 import { formattedNumber, groupedDigits } from "../format_numbers";
@@ -11,6 +11,7 @@ import { Subheading } from "../settings_form/Subheading";
 import type { BaseImageState } from "../workspace/use_base_image";
 import { normalisedTurn, shownTurn, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
 import type { AlignToolKind } from "./align_tool";
+import { ALIGN_TOOL_NAMES } from "./BaseImageAligner";
 import "../theme/panels.css";
 import "./base_image.css";
 
@@ -23,24 +24,21 @@ interface BaseImageBoxProps {
   northDeg: number;
   /** Why the image cannot be changed now (a run in progress); null when it can. */
   disabledReason: string | null;
+  /** The alignment tool open in the view; null or absent: none. */
+  activeTool?: AlignToolKind | null;
   onStartTool: (tool: AlignToolKind) => void;
   /** Sets north so that the image's top points north (design/base-image.md, 5). */
   onUseImageNorth: () => void;
 }
 
-const TOOLS: { kind: AlignToolKind; label: string }[] = [
-  { kind: "match", label: messages.baseImageMatchTool },
-  { kind: "scale", label: messages.baseImageScaleTool },
-  { kind: "turn", label: messages.baseImageTurnTool },
-  { kind: "move", label: messages.baseImageMoveTool },
-];
+const TOOLS: AlignToolKind[] = ["match", "scale", "turn", "move"];
 
 /** The scale in metres per pixel to 4 significant digits ("0.05", "0.002468"). */
 function scaleText(metresPerPixel: number): string {
   return String(Number(metresPerPixel.toPrecision(SCALE_SIGNIFICANT_DIGITS)));
 }
 
-export function BaseImageBox({ state, northDeg, disabledReason, onStartTool }: BaseImageBoxProps) {
+export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool }: BaseImageBoxProps) {
   const titleId = useId();
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -104,8 +102,11 @@ export function BaseImageBox({ state, northDeg, disabledReason, onStartTool }: B
       )}
       {info !== null && (
         <div className="base-image-actions">
-          {TOOLS.map(({ kind, label }) => (
-            <button key={kind} type="button" className="secondary-button" disabled={disabled || alignment === null} onClick={() => onStartTool(kind)}>{label}</button>
+          {TOOLS.map((kind) => (
+            <button key={kind} type="button" className="secondary-button" aria-pressed={activeTool === kind} disabled={disabled || alignment === null}
+                    onClick={() => onStartTool(kind)}>
+              {ALIGN_TOOL_NAMES[kind]}
+            </button>
           ))}
           <button type="button" className="secondary-button" title={messages.baseImageResetTitle} disabled={disabled || alignment === null}
                   onClick={() => void change(state.reset)}>

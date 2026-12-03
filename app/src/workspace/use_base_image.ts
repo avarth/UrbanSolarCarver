@@ -6,6 +6,8 @@
 // An image without a stored alignment (just added, or a file replaced by hand at another size) gets the starting placement once,
 // saved at once and not as a step of Undo; Reset saves the starting placement of that moment. So the alignment shown is always one
 // the service stores: a later change of north or of the maximum volume leaves the image where it is (design/base-image.md, 5).
+// While a two-point match in the view has its four clicks, the plane shows the alignment it fits (the preview) instead of the stored
+// one; the preview is not saved and is not a step of Undo.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type * as THREE from "three";
 import {
@@ -31,6 +33,9 @@ export interface BaseImageState {
   size: ImageSize | null;
   /** The stored alignment; null without an image, or until a new image is decoded and given its starting placement. */
   alignment: Alignment | null;
+  /** The alignment the plane shows instead of the stored one, not saved; null: the plane shows the stored alignment. */
+  preview: Alignment | null;
+  showPreview: (alignment: Alignment | null) => void;
   /** The plane for the base_image slot of the view; null without an image or until it is decoded. */
   layer: THREE.Mesh | null;
   opacity: number;
@@ -90,6 +95,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   const [info, setInfo] = useState<BaseImageInfo | null>(null);
   // The alignment as stored (null: no image, or not placed yet); shown at once when changed, put back when a save is refused
   const [stored, setStored] = useState<Alignment | null>(null);
+  const [preview, setPreview] = useState<Alignment | null>(null);
   const [opacity, setOpacityState] = useState(STARTING_OPACITY);
   const [decoded, setDecoded] = useState<Decoded | null>(null);
   const [undoStack, setUndoStack] = useState<Alignment[]>([]);
@@ -162,11 +168,12 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   const size = shown?.size ?? null;
   const layer = shown?.mesh ?? null;
   const alignment = stored;
+  const placed = preview ?? alignment;
   // Placed before the view draws its next frame (the view draws again when the alignment, origin or opacity changes)
   const [originX, originY, originZ] = origin;
   useLayoutEffect(() => {
-    if (layer !== null && alignment !== null && size !== null) placeBaseImage(layer, alignment, size, [originX, originY, originZ]);
-  }, [layer, alignment, size, originX, originY, originZ]);
+    if (layer !== null && placed !== null && size !== null) placeBaseImage(layer, placed, size, [originX, originY, originZ]);
+  }, [layer, placed, size, originX, originY, originZ]);
   useLayoutEffect(() => {
     if (layer !== null) setBaseImageOpacity(layer, opacity);
   }, [layer, opacity]);
@@ -199,6 +206,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   const takeNewImage = (image: BaseImageInfo | null, keptOpacity: number | null) => {
     setInfo(image);
     setStored(image?.alignment ?? null);
+    setPreview(null);
     if (keptOpacity === null) setOpacityState(image?.opacity ?? STARTING_OPACITY);
     setUndoStack([]);
     setRedoStack([]);
@@ -283,7 +291,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   };
 
   return {
-    info, size, alignment, layer, opacity, add, remove,
+    info, size, alignment, preview, showPreview: setPreview, layer, opacity, add, remove,
     removal: removal === null ? null : { name: removal.name, undo: () => undoRemoval(removal) },
     apply: (next) => saveUndoable(next),
     reset: () => (size === null ? Promise.resolve(null) : saveUndoable(startingAlignment(size, planBounds, northDeg))),

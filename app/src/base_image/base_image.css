@@ -6,3 +6,21 @@
 .base-image-number input { width: 5.5em; min-width: 0; font: inherit; text-align: right; }
 .base-image-number-unit { color: var(--colour-muted); font-size: var(--text-secondary); white-space: nowrap; }
 .base-image-actions { display: flex; flex-wrap: wrap; gap: var(--space-unit); }
+.base-image-actions .secondary-button[aria-pressed="true"] { background: var(--colour-accent-soft); }   /* the tool open in the view */
+
+/* The alignment tools in the view (BaseImageAligner.tsx): the bar over the view and the clicks drawn on it; the view still orbits */
+.base-image-aligner { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.base-image-aligner-bar {
+  position: absolute; top: calc(var(--space-unit) * 2); left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-unit) calc(var(--space-unit) * 2);
+  padding: var(--space-unit) calc(var(--space-unit) * 3); border-radius: var(--radius-large); pointer-events: auto;
+  background: var(--colour-panel); color: var(--colour-ink); border: 1px solid var(--colour-line); box-shadow: 0 2px 8px var(--colour-shadow);
+}
+.base-image-aligner-prompt { color: var(--colour-muted); font-size: var(--text-secondary); }
+.base-image-aligner-buttons { display: flex; gap: var(--space-unit); margin-left: auto; }
+.base-image-aligner-problem { flex-basis: 100%; color: var(--colour-error); font-size: var(--text-secondary); }
+.base-image-aligner-drawing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.base-image-aligner-line { stroke: var(--colour-accent); stroke-width: 2; stroke-dasharray: 6 4; }
+.base-image-aligner-image-click { fill: none; stroke: var(--colour-accent); stroke-width: 2.5; }
+.base-image-aligner-model-click, .base-image-aligner-pointer { fill: var(--colour-accent); }
+.base-image-aligner-snap { fill: none; stroke: var(--colour-accent); stroke-width: 2; }

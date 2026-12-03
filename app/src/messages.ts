@@ -477,8 +477,17 @@ export const messages = {
     typeLength: "Type the real length of the line, in m",
     typeBearing: "Type the line's bearing from north, in °",
     tooClose: "The two points are too close; click a point further away.",
+    outsideImage: "Click on the image.",
     ready: "Done",
   },
+  // The bar of an alignment tool in the view (BaseImageAligner.tsx)
+  baseImageApply: "Apply",
+  baseImageCancel: "Cancel",
+  baseImageTurnBy: "Turn by",
+  baseImageTurnByBearing: "Type a bearing",
+  baseImageTurnByModelLine: "Click a model line",
+  baseImageLength: "Length",
+  baseImageBearing: "Bearing",
   // A site as the input (design/site-input.md): the choice between a maximum volume and a site, the Site card, drawing and editing
   inputChoiceTitle: "Start from",
   inputChoiceMaxVolume: "Maximum volume",

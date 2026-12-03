@@ -16,7 +16,7 @@ const NORTH = 10;
 
 function fakeState(changes: Partial<BaseImageState> = {}): BaseImageState {
   return {
-    info: INFO, size: SIZE, alignment: ALIGNMENT, layer: null, opacity: 0.7,
+    info: INFO, size: SIZE, alignment: ALIGNMENT, preview: null, showPreview: vi.fn(), layer: null, opacity: 0.7,
     add: vi.fn(async () => null), remove: vi.fn(async () => null), removal: null,
     apply: vi.fn(async () => null), reset: vi.fn(async () => null), setOpacity: vi.fn(),
     undo: vi.fn(), redo: vi.fn(), canUndo: false, canRedo: false,
