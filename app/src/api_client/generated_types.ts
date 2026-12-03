@@ -430,6 +430,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/base-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Base Image Info
+         * @description The project's base image (a map or plan under the model in the 3D view), or an empty reply.
+         */
+        get: operations["base_image_info"];
+        put?: never;
+        /**
+         * Add Base Image
+         * @description Store a PNG or JPEG (at most 8,192 pixels a side and 100 MB) as the base image; a file it replaces is kept under
+         *     inputs/removed/base_image/. It is not an input: no result goes out of date.
+         */
+        post: operations["add_base_image"];
+        /**
+         * Remove Base Image
+         * @description Take the base image out of the project; its file is kept under inputs/removed/base_image/ (``kept_as``).
+         */
+        delete: operations["remove_base_image"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/base-image/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Base Image File
+         * @description The stored image file; 404 without a base image.
+         */
+        get: operations["base_image_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/base-image/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Base Image
+         * @description Bring a kept base image file back with the alignment and opacity given (the undo of a removal); 404 when the kept file
+         *     is not there.
+         */
+        post: operations["restore_base_image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/removed-inputs": {
         parameters: {
             query?: never;
@@ -1717,6 +1787,51 @@ export interface components {
             /** From Criterion */
             from_criterion?: string | null;
         };
+        /**
+         * BaseImageAlignment
+         * @description Where the base image lies: its centre on the ground plane, the size of a pixel and the turn about its centre.
+         */
+        BaseImageAlignment: {
+            /** Centre X */
+            centre_x: number;
+            /** Centre Y */
+            centre_y: number;
+            /** Metres Per Pixel */
+            metres_per_pixel: number;
+            /** Turn Deg */
+            turn_deg: number;
+        };
+        /**
+         * BaseImageInfo
+         * @description The base image as the app reads it; version changes when the stored file does (the app's cache key).
+         */
+        BaseImageInfo: {
+            /** File Name */
+            file_name: string;
+            /** Width Px */
+            width_px: number;
+            /** Height Px */
+            height_px: number;
+            alignment?: components["schemas"]["BaseImageAlignment"] | null;
+            /**
+             * Opacity
+             * @default 0.7
+             */
+            opacity: number;
+            /** Version */
+            version: string;
+        };
+        /** BaseImageReply */
+        BaseImageReply: {
+            image: components["schemas"]["BaseImageInfo"] | null;
+            /** Kept As */
+            kept_as?: string | null;
+        };
+        /** Body_add_base_image */
+        Body_add_base_image: {
+            /** File */
+            file: string;
+        };
         /** Body_add_criterion_test_surface */
         Body_add_criterion_test_surface: {
             /** File */
@@ -2544,6 +2659,16 @@ export interface components {
         ReorderStudiesRequest: {
             /** Ids */
             ids: string[];
+        };
+        /** RestoreBaseImageRequest */
+        RestoreBaseImageRequest: {
+            /** Kept As */
+            kept_as: string;
+            /** File Name */
+            file_name: string;
+            alignment: components["schemas"]["BaseImageAlignment"] | null;
+            /** Opacity */
+            opacity: number;
         };
         /**
          * RestoreOriginalRequest
@@ -4267,6 +4392,214 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InputFilesReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    base_image_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseImageReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    add_base_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_base_image"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseImageReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    remove_base_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseImageReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    base_image_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    restore_base_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreBaseImageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseImageReply"];
                 };
             };
             /** @description A run of this project is active. */

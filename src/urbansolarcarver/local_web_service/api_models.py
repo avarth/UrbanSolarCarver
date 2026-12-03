@@ -248,6 +248,40 @@ class SurfaceSetJson(BaseModel):
 TimeZoneOrigin = Literal["typed", "estimated", "weather_file", "weather_file_unchecked"]
 
 
+class BaseImageAlignment(BaseModel):
+    """Where the base image lies: its centre on the ground plane, the size of a pixel and the turn about its centre."""
+    centre_x: float = Field(allow_inf_nan=False)    # metres
+    centre_y: float = Field(allow_inf_nan=False)    # metres
+    metres_per_pixel: float = Field(gt=0, allow_inf_nan=False)
+    turn_deg: float = Field(allow_inf_nan=False)    # counter-clockwise seen from above
+
+
+class BaseImageJson(BaseModel):
+    """The project's base image (base_image.py): the file is inputs/base_image/<file_name>; it is not an input and dates no result."""
+    file_name: str
+    width_px: int
+    height_px: int
+    alignment: BaseImageAlignment | None = None     # None: the starting placement, which the app works out
+    opacity: float = Field(0.7, ge=0, le=1)
+
+
+class BaseImageInfo(BaseImageJson):
+    """The base image as the app reads it; version changes when the stored file does (the app's cache key)."""
+    version: str
+
+
+class BaseImageReply(BaseModel):
+    image: BaseImageInfo | None     # None: the project has no base image
+    kept_as: str | None = None      # after a removal or a replacement: the name the old file was kept under (inputs/removed/base_image/)
+
+
+class RestoreBaseImageRequest(BaseModel):
+    kept_as: str
+    file_name: str
+    alignment: BaseImageAlignment | None
+    opacity: float = Field(ge=0, le=1)
+
+
 class ProjectJson(BaseModel):
     """The content of a project's project.json."""
     name: str
@@ -289,6 +323,7 @@ class ProjectJson(BaseModel):
     # Where the typed time zone came from (a shared-settings save that carries time_zone_origin sets it; it is not an engine
     # setting); "typed" while no location is typed
     time_zone_origin: TimeZoneOrigin = "typed"
+    base_image: BaseImageJson | None = None    # the user's map or plan under the model in the 3D view (base_image.py)
 
     @model_validator(mode="before")
     @classmethod

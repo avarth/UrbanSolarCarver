@@ -34,13 +34,14 @@ from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
-from . import context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
+from . import base_image, context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
 from .api_models import (
     CarvingUpdatesRequest, DrawnSurfaceRequest, FacingIntoMassReply, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
     TerrainHeightsRequest,
 )
 from .api_models import (
     NEW_PROJECT_MODE,
+    BaseImageReply, RestoreBaseImageRequest,
     ContextBlocksReply, ContextBlocksRequest,
     CancelRunReply, ColdPeriodReply, ConfigErrorReply, ConfigReply, ConfigValuesRequest, CreateCriterionRequest, CreateProjectRequest,
     CriterionEntry, CriterionOrderRequest, CriterionSettingsReply, ErrorDetailReply, ExampleInfo, ExampleProject, FieldErrorReply, HealthReply, InputFileInfo, InputFilesReply, InspectedFile, InspectReply, MissingInputsReply, ModeInfo, ProjectDetail, RemovedInputsReply, RestoreOriginalRequest, RestoreRemovedInputRequest,
@@ -565,6 +566,45 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         with store.project_lock(name):
             refuse_while_running(name)
             return store.restore_removed_input(name, role, request.kept_as, request.file_name)
+
+    @router.get("/projects/{name}/base-image", responses=_ERROR_RESPONSES)
+    def base_image_info(name: str) -> BaseImageReply:
+        """The project's base image (a map or plan under the model in the 3D view), or an empty reply."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            return base_image.base_image_reply(store, name)
+
+    @router.post("/projects/{name}/base-image", responses=_ERROR_RESPONSES)
+    def add_base_image(name: str, file: UploadFile = File(...)) -> BaseImageReply:
+        """Store a PNG or JPEG (at most 8,192 pixels a side and 100 MB) as the base image; a file it replaces is kept under
+        inputs/removed/base_image/. It is not an input: no result goes out of date."""
+        store = folder_in_use.store
+        data = file.file.read()
+        with store.project_lock(name):
+            return base_image.add_base_image(store, name, file.filename or "", data)
+
+    @router.get("/projects/{name}/base-image/file", responses=_ERROR_RESPONSES)
+    def base_image_file(name: str) -> FileResponse:
+        """The stored image file; 404 without a base image."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            path = base_image.base_image_path(store, name)
+        return FileResponse(path, headers=NO_CACHE)
+
+    @router.delete("/projects/{name}/base-image", responses=_ERROR_RESPONSES)
+    def remove_base_image(name: str) -> BaseImageReply:
+        """Take the base image out of the project; its file is kept under inputs/removed/base_image/ (``kept_as``)."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            return base_image.remove_base_image(store, name)
+
+    @router.post("/projects/{name}/base-image/restore", responses=_ERROR_RESPONSES)
+    def restore_base_image(name: str, request: RestoreBaseImageRequest) -> BaseImageReply:
+        """Bring a kept base image file back with the alignment and opacity given (the undo of a removal); 404 when the kept file
+        is not there."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            return base_image.restore_base_image(store, name, request)
 
     @router.get("/projects/{name}/removed-inputs", responses={404: _CRITERION_RESPONSES[404]})
     def removed_inputs(name: str) -> RemovedInputsReply:
