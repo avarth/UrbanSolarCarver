@@ -225,6 +225,9 @@ export interface ViewerPaneProps {
   analysisCurrent?: boolean;
   /** The sky dome legend's title for a dome that is not Design's (Simulate's study dome); Design's names the mode it was made in. */
   skyDomeTitle?: string;
+  /** The base image's opacity, 0 to 1, and the Layers menu's slider changing it; absent: 1 and nothing to change. */
+  baseImageOpacity?: number;
+  onBaseImageOpacityChange?: (opacity: number) => void;
   /** The study Simulate shows, drawn as the study_values layer (dimmed when out of date); null for none. */
   study?: StudyView | null;
   /** The study selected in Simulate is out of date: the stamp shows, whether or not its values are drawn. */
@@ -266,6 +269,7 @@ const NO_LAYERS: readonly LayerName[] = [];
 const EMPTY_OUTLINE: VolumeOutline = { segments: new Float32Array(0), outwardNormals: new Float32Array(0) };
 const NO_CRITERIA: readonly CriterionSwatch[] = [];
 const NO_BAND_FEATURES: BandFeature[] = [];
+const NO_OPACITY_CHANGE = (): void => {};
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
   "massing_room", "massing_received", "massing_outside"];
 const WEBGL_CONTEXT = "webgl2";     // what three.js's WebGLRenderer asks the canvas for
@@ -290,7 +294,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, viewFeaturesTool = null,
-                             viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null }: ViewerPaneProps) {
+                             viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
+                             baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -637,7 +642,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                    viewFeaturesTool={viewFeaturesTool} />
       {sunTool !== null && sunTool.open && <div className="viewer-sun-tool">{sunTool.panel}</div>}
       {entries.length > 0 && (
-        <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
+        <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} baseImageOpacity={baseImageOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
+                    onBaseImageOpacityChange={onBaseImageOpacityChange}
                     onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={chooseStillSeen} />
       )}
       <AxisGizmo yawDegrees={camera.yawDegrees} elevationDegrees={camera.elevationDegrees} theme={theme} />

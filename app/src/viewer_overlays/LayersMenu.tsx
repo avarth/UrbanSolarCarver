@@ -30,15 +30,18 @@ export interface LayersMenuPart {
 interface LayersMenuProps {
   entries: LayersMenuEntry[];
   skyDomeOpacity: number;
+  /** The base image's opacity, 0 to 1. */
+  baseImageOpacity: number;
   theme: ViewportTheme;
   onVisibleChange: (name: LayerName, visible: boolean) => void;
   onPartVisibleChange?: (name: LayerName, partId: string, visible: boolean) => void;
   onSkyDomeOpacityChange: (opacity: number) => void;
+  onBaseImageOpacityChange: (opacity: number) => void;
   /** The switch Features | Still seen on the band's row was pressed. */
   onStillSeenChange?: (stillSeen: boolean) => void;
 }
 
-export function LayersMenu({ entries, skyDomeOpacity, theme, onVisibleChange, onPartVisibleChange, onSkyDomeOpacityChange, onStillSeenChange }: LayersMenuProps) {
+export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, onVisibleChange, onPartVisibleChange, onSkyDomeOpacityChange, onBaseImageOpacityChange, onStillSeenChange }: LayersMenuProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -93,6 +96,13 @@ export function LayersMenu({ entries, skyDomeOpacity, theme, onVisibleChange, on
                   {messages.skyDomeTransparency}
                   <input type="range" min="0" max="100" step="5" value={Math.round((1 - skyDomeOpacity) * 100)}
                          onChange={(event) => onSkyDomeOpacityChange(1 - Number(event.target.value) / 100)} />
+                </label>
+              )}
+              {entry.available && entry.name === "base_image" && (
+                <label className="viewer-sky-dome-slider">
+                  {messages.baseImageOpacity}
+                  <input type="range" min="0" max="100" step="5" value={Math.round(baseImageOpacity * 100)}
+                         onChange={(event) => onBaseImageOpacityChange(Number(event.target.value) / 100)} />
                 </label>
               )}
             </li>

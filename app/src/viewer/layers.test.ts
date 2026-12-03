@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import {
-  applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, maxVolumeLayer,
+  applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, SURROUNDING_LAYERS, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
   storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
   skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, type BandFeature,
@@ -825,4 +825,9 @@ test("a band that starts at the horizon draws its grid and its grey picture from
   const heights = Array.from({ length: positions.count }, (_, index) => positions.getZ(index));
   expect(Math.min(...heights)).toBeCloseTo(50, 3);
   expect(Math.max(...heights)).toBeCloseTo(50 + 100 * tanDeg(46), 3);
+});
+
+test("the base image is a surrounding layer: a wide image does not set the framing", () => {
+  expect(SURROUNDING_LAYERS).toContain("base_image");
+  expect(LAYER_NAMES.indexOf("base_image")).toBe(LAYER_NAMES.indexOf("terrain") + 1);
 });

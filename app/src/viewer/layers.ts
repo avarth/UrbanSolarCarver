@@ -22,16 +22,16 @@ import { lookupDirection } from "./skyline";
 import { landingOf, squareQuad, type ViewBand } from "./view_band";
 import { GRID, squareRanges, type Square } from "./view_squares";
 
-export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
+export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "base_image" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
   "sky_dome" | "view_features" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
-export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "kept_voxels", "carved_voxels", "carved_by_criterion",
+export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "base_image", "kept_voxels", "carved_voxels", "carved_by_criterion",
   "sun_path", "sky_dome", "view_features", "view_stroke", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
-export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain"];
+export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain", "base_image"];
 
 export type MaxVolumeAppearance = "solid" | "ghost";
 

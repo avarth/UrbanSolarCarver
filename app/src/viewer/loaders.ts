@@ -38,6 +38,12 @@ async function fetchWithToken(url: string, token: string): Promise<ArrayBuffer> 
   return reply.arrayBuffer();
 }
 
+/** A PNG or JPEG fetched with the token header and decoded with its EXIF orientation applied (the bitmap has the size it shows). */
+export async function loadImageBitmap(url: string, token: string): Promise<ImageBitmap> {
+  const blob = new Blob([await fetchWithToken(url, token)]);
+  return createImageBitmap(blob, { imageOrientation: "from-image" });
+}
+
 function shifted(value: string, by: number): string {
   return String(Number(value) - by);
 }

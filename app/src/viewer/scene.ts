@@ -56,7 +56,7 @@ const FRAME_MARGIN = 1.1;
 const CLICK_MAX_PIXELS = 5;                 // a press that moved further is an orbit drag
 const CLICK_MAX_MILLISECONDS = 400;
 // The layers drawn opaque that a click does not pass through to the layer listened to (the maximum volume is see-through in Inspect).
-const CLICK_OCCLUDING_LAYERS: readonly LayerName[] = SURROUNDING_LAYERS;
+const CLICK_OCCLUDING_LAYERS: readonly LayerName[] = SURROUNDING_LAYERS.filter((name) => name !== "base_image");
 // How much farther than the nearest occluding hit a layer's hit may be and still take the click: test surfaces lie on context faces.
 const CLICK_OCCLUSION_TOLERANCE_METRES = 0.05;
 const TOP_VIEW_TILT_RADIANS = 1e-3;         // a hair off straight down, so "up" on the screen is defined and points north
@@ -72,7 +72,7 @@ const EMPTY_SCENE_HEMISPHERE: Hemisphere = { centre: [0, 0, 0], radius: EMPTY_SC
 const SHADOW_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "context", "terrain", "envelope", "building_massing", "inspect_surfaces"];
 const SITE_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "envelope", "building_massing", "inspect_surfaces"];
 // What the grey skyline of the window of the view features shows: the surroundings, and the maximum volume as an outline.
-const SKYLINE_LAYERS: readonly LayerName[] = [...SURROUNDING_LAYERS, "max_volume"];
+const SKYLINE_LAYERS: readonly LayerName[] = [...CLICK_OCCLUDING_LAYERS, "max_volume"];
 
 const toDegrees = (radians: number) => (radians / Math.PI) * 180;
 const normalisedDegrees = (angle: number) => ((angle % 360) + 360) % 360;

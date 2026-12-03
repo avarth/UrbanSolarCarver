@@ -10,7 +10,7 @@ import { ScaleBar } from "./ScaleBar";
 import { ViewerPane, type ViewerPaneProps } from "./ViewerPane";
 import { AppThemeProvider } from "../theme/app_theme";
 import { ViewToolbar, rememberedGroundAid } from "./ViewToolbar";
-import { addStyleSheetForTest, click, renderForTest, type RenderedOverlay } from "./render_for_test";
+import { addStyleSheetForTest, click, renderForTest, type, type RenderedOverlay } from "./render_for_test";
 
 let rendered: RenderedOverlay | null = null;
 
@@ -160,7 +160,7 @@ test("the remembered ground aid is the ground grid when this browser blocks its 
 test("the layers menu lists the layers that exist, with the missing-result note and the sky dome slider", () => {
   const onVisibleChange = vi.fn();
   rendered = renderForTest(
-    <LayersMenu theme="light" skyDomeOpacity={0.6} onVisibleChange={onVisibleChange} onSkyDomeOpacityChange={() => {}}
+    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onSkyDomeOpacityChange={() => {}}
                 entries={[{ name: "kept_voxels", available: true, visible: true }, { name: "sky_dome", available: true, visible: true },
                           { name: "envelope", available: false, visible: false }]} />);
   click(rendered.container.querySelector("button")!);
@@ -173,10 +173,24 @@ test("the layers menu lists the layers that exist, with the missing-result note 
   expect(onVisibleChange).toHaveBeenCalledWith("kept_voxels", false);
 });
 
+test("the base image row has an opacity slider from 0 to 100 that reports a fraction", () => {
+  const onBaseImageOpacityChange = vi.fn();
+  rendered = renderForTest(
+    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={onBaseImageOpacityChange}
+                onVisibleChange={() => {}} onSkyDomeOpacityChange={() => {}}
+                entries={[{ name: "base_image", available: true, visible: true }]} />);
+  click(rendered.container.querySelector("button")!);
+  expect(rendered.container.textContent).toContain("Base image");
+  const slider = rendered.container.querySelector<HTMLInputElement>("input[type='range']")!;
+  expect([slider.min, slider.max, slider.step, slider.value]).toEqual(["0", "100", "5", "80"]);
+  type(slider, "45");
+  expect(onBaseImageOpacityChange).toHaveBeenCalledWith(0.45);
+});
+
 test("a layers menu entry with parts lists a check box and a swatch for each, and reports a part's change with its id", () => {
   const onVisibleChange = vi.fn(), onPartVisibleChange = vi.fn();
   rendered = renderForTest(
-    <LayersMenu theme="light" skyDomeOpacity={0.6} onVisibleChange={onVisibleChange} onPartVisibleChange={onPartVisibleChange} onSkyDomeOpacityChange={() => {}}
+    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onPartVisibleChange={onPartVisibleChange} onSkyDomeOpacityChange={() => {}}
                 entries={[{ name: "test_surfaces", available: true, visible: true,
                             parts: [{ id: "a", label: "Winter sun", colour: "#4477aa", visible: true }, { id: "b", label: "Spring sun (off)", colour: "#ee6677", visible: false }] }]} />);
   click(rendered.container.querySelector("button")!);
