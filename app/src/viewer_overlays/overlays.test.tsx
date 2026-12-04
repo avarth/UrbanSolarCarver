@@ -173,6 +173,26 @@ test("the layers menu lists the layers that exist, with the missing-result note 
   expect(onVisibleChange).toHaveBeenCalledWith("kept_voxels", false);
 });
 
+test("a locked row shows its state, cannot be changed, says why and offers no Still seen switch or slider", () => {
+  const onVisibleChange = vi.fn();
+  rendered = renderForTest(
+    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onSkyDomeOpacityChange={() => {}}
+                entries={[{ name: "sky_dome", available: true, visible: false, locked: "Hidden while painting view features" },
+                          { name: "view_features", available: true, visible: true, stillSeen: false, note: "Features are directions", locked: "Drawn while painting" }]} />);
+  click(rendered.container.querySelector("button")!);
+  const [skyDome, band] = [...rendered.container.querySelectorAll<HTMLInputElement>("input[type='checkbox']")];
+  expect(skyDome.checked).toBe(false);
+  expect(skyDome.disabled).toBe(true);
+  expect(band.checked).toBe(true);
+  expect(band.disabled).toBe(true);
+  const text = rendered.container.textContent;
+  expect(text).toContain("Hidden while painting view features");
+  expect(text).toContain("Drawn while painting");
+  expect(text).not.toContain("Features are directions");
+  expect(rendered.container.querySelector("input[type='range']")).toBeNull();
+  expect(rendered.container.querySelector(".viewer-band-shading")).toBeNull();
+});
+
 test("the base image row has an opacity slider from 0 to 100 that reports a fraction", () => {
   const onBaseImageOpacityChange = vi.fn();
   rendered = renderForTest(
