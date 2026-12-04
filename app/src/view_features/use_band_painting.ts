@@ -1,7 +1,7 @@
 // The band of the view features as it is painted, in a given scene (the main view's: ViewerPane calls this while the pane View features is
 // open). It makes the band: the wall with every feature's squares, the active one stronger, and near the pointer its grid, its horizon
 // line and a grey picture of what the eye in the middle of the site sees (viewer/skyline.ts). The caller puts that object in the scene's
-// "view_features" slot, which it owns; this hook sets the slots "view_stroke" (the stroke in progress: what it will really do) and
+// "view_features" slot, which it owns (BandPainter, the element ViewerPane draws while painting, tells it the band); this hook sets the slots "view_stroke" (the stroke in progress: what it will really do) and
 // "view_pointer" (the square under the pointer with its sight line), and the scene's text at the pointer (pointerLine). It works the
 // chosen tool (usePainting) and tells the caller what the pointer is over. The grey picture is drawn again only for another eye or other
 // geometry (*skylineSources*), and is not shown while the eye is inside a building (*painting.skyline* false). With *painting.fade* the band
@@ -117,11 +117,20 @@ export function useBandPainting(scene: ViewerScene | null, painting: BandPaintin
     scene.setLayer("view_stroke", strokeObject);
   }, [scene, draft, band, north, features, activeId, fade]);
 
-  const { hovered, problem } = usePainting(scene, {
+  // The tools listen to the scene only while painting; painting ended gives the left button back to the camera
+  const { hovered, problem } = usePainting(isPainting ? scene : null, {
     tool: painting?.tool ?? "look", band, north, eye,
     onDraft: (stroke: Stroke | null) => last.current?.onDraft(stroke),
     onStroke: (stroke: Stroke) => last.current?.onStroke(stroke),
   });
+  useEffect(() => {
+    if (scene === null || !isPainting) return;
+    return () => {
+      scene.setToolHoldsLeftButton(false);
+      scene.setLayer("view_stroke", null);
+      scene.setLayer("view_pointer", null);
+    };
+  }, [scene, isPainting]);
   const pointed = isPainting ? hovered : null;
   useEffect(() => {
     scene?.setLayer("view_pointer", pointed === null || band === null ? null : viewPointerLayer(band, north, pointed));
@@ -139,6 +148,16 @@ export function useBandPainting(scene: ViewerScene | null, painting: BandPaintin
   useEffect(() => tell(), [pointed, problem, inView]);
 
   return bandObject;
+}
+
+/** Draws and works *painting* in *scene* (useBandPainting) and tells *onBand* the band to put in the slot "view_features", null once gone. */
+export function BandPainter({ scene, painting, skylineSources, onBand }: {
+  scene: ViewerScene; painting: BandPainting; skylineSources: readonly unknown[]; onBand: (band: THREE.Object3D | null) => void;
+}): null {
+  const band = useBandPainting(scene, painting, skylineSources);
+  useEffect(() => onBand(band), [band, onBand]);
+  useEffect(() => () => onBand(null), [onBand]);
+  return null;
 }
 
 /**

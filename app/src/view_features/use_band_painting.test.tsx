@@ -9,7 +9,7 @@ import type { ViewerScene } from "../viewer/scene";
 import { renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
 import { pointerLine, type BandPainting } from "./painting";
-import { useBandPainting } from "./use_band_painting";
+import { BandPainter, useBandPainting } from "./use_band_painting";
 
 let rendered: RenderedOverlay | null = null;
 afterEach(() => {
@@ -137,5 +137,20 @@ test("ending the painting mid-stroke gives the draft up, empties the stroke and 
   expect(scene.layers.get("view_stroke") ?? null).toBeNull();
   expect(scene.layers.get("view_pointer") ?? null).toBeNull();
   expect(scene.pointerText).toBeNull();
+  expect(scene.toolHoldsLeftButton).toBe(false);
+});
+
+test("the painter tells the band to the slot's owner, and gone it empties the stroke and pointer layers and tells null", () => {
+  const scene = newScene();
+  const onBand = vi.fn();
+  rendered = renderForTest(<BandPainter scene={real(scene)} painting={painting({ tool: "paint", draft: { squares: [[50, 10]], clears: false } })} skylineSources={NO_SOURCES} onBand={onBand} />);
+  act(() => scene.sendPointerRay(BELOW_HORIZON_RAY));
+  expect(onBand.mock.calls.at(-1)![0]).not.toBeNull();
+  expect(scene.layers.get("view_stroke")).not.toBeNull();
+  rendered.unmount();
+  rendered = null;
+  expect(onBand).toHaveBeenLastCalledWith(null);
+  expect(scene.layers.get("view_stroke")).toBeNull();
+  expect(scene.layers.get("view_pointer")).toBeNull();
   expect(scene.toolHoldsLeftButton).toBe(false);
 });

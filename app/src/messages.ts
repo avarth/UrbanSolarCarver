@@ -1446,6 +1446,8 @@ export const messages = {
   viewFeaturesTitle: "View features",
   // The band of the picked features in the main 3D view (the layer "View features")
   viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
+  // The sky dome and the sun path stand on the band's circle: hidden while the pane View features is open
+  hiddenWhilePainting: "Hidden while painting view features",
   viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
   // A square of a feature of the project that the shown criterion does not tick, drawn fainter

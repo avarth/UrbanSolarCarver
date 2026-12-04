@@ -50,20 +50,30 @@ import "./overlays.css";
 
 const PANELS_COVERING_VIEW = "[data-covers-view-left], .workspace-panel";
 
-/**
- * How many pixels of *view*'s left side a panel lies over: a floating panel marked data-covers-view-left (Simulate's studies, Inspect's
- * files), or the step panel when a narrow window lays it over the view. A panel beside the view, or in its right half, covers nothing.
- */
-export function leftInsetOf(view: HTMLElement): number {
+/** How many pixels of *view*'s left side the panels found by *selector* lie over; a panel beside the view, or in its right half, covers nothing. */
+function insetOf(view: HTMLElement, selector: string): number {
   const viewRect = view.getBoundingClientRect();
   let inset = 0;
-  for (const panel of document.querySelectorAll<HTMLElement>(PANELS_COVERING_VIEW)) {
+  for (const panel of document.querySelectorAll<HTMLElement>(selector)) {
     if (panel.hidden) continue;
     const rect = panel.getBoundingClientRect();
     if (rect.width === 0 || rect.bottom <= viewRect.top || rect.top >= viewRect.bottom || rect.left > viewRect.left + viewRect.width / 2) continue;
     inset = Math.max(inset, rect.right - viewRect.left);
   }
   return inset;
+}
+
+/**
+ * How many pixels of *view*'s left side a panel lies over: a floating panel marked data-covers-view-left (Simulate's studies, Inspect's
+ * files, the pane View features), or the step panel when a narrow window lays it over the view.
+ */
+export function leftInsetOf(view: HTMLElement): number {
+  return insetOf(view, PANELS_COVERING_VIEW);
+}
+
+/** How many pixels of *view*'s left side the step panel lies over (a narrow window lays it over the view): the left pane is placed after it. */
+export function stepPanelInset(view: HTMLElement): number {
+  return insetOf(view, ".workspace-panel");
 }
 
 /**
@@ -172,6 +182,16 @@ export interface InspectView {
   frame: { min: Point3; max: Point3; request: number } | null;
 }
 
+/**
+ * The view features being painted (the pane View features is open). *painter* gives the element that draws and works the band in the
+ * scene (view_features/use_band_painting.ts) and tells the band to put in the slot "view_features"; *skylineSources* are the layers the
+ * band's grey picture shows (the maximum volume, the context, the terrain).
+ */
+export interface ViewPainting {
+  fade: boolean;
+  painter: (scene: ViewerScene, skylineSources: readonly unknown[], onBand: (band: THREE.Object3D | null) => void) => ReactNode;
+}
+
 export interface ViewerPaneProps {
   maxVolume: THREE.BufferGeometry | null;
   /** The part of the maximum volume below the base heights: drawn solid, the rest dotted (design/base-height.md). */
@@ -270,6 +290,15 @@ export interface ViewerPaneProps {
    * criterion that counts its test points from a height; null: none cut.
    */
   testSurfacesCut?: { groupId: string; z: number } | null;
+  /**
+   * The view features being painted (the pane View features is open): the band is drawn with its grid and grey picture whatever the mode
+   * (by the painter), its Layers row shown and locked, without Still seen; the sky dome and the sun path, which stand on the band's
+   * circle, hidden and locked; the context and the terrain dimmed while *fade*. The choices of the Layers menu are kept, and come back
+   * when the painting ends. Null or absent: not painting.
+   */
+  painting?: ViewPainting | null;
+  /** The pane at the left of the view, under the compass (the pane View features); placed beside the step panel when that lies over the view. */
+  leftPane?: ReactNode;
 }
 
 const NO_CAMERA: CameraState = { yawDegrees: 0, elevationDegrees: 90, metresPerPixel: 0 };
@@ -282,7 +311,9 @@ const NO_OPACITY_CHANGE = (): void => {};
 const NO_SHOWN_CHANGE = (): void => {};
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
   "massing_room", "massing_received", "massing_outside"];
-const WEBGL_CONTEXT = "webgl2";     // what three.js's WebGLRenderer asks the canvas for
+const WEBGL_CONTEXT = "webgl2";
+// What painting the view features shows, whatever the Layers menu chose: the band, and not the sky dome and the sun path on its circle
+const PAINTING_SHOWS: Partial<Record<LayerName, boolean>> = { view_features: true, sky_dome: false, sun_path: false };     // what three.js's WebGLRenderer asks the canvas for
 
 /**
  * The mode the sky dome on screen was analysed in, for its legend: the one its score points name; without them, the form's mode
@@ -306,7 +337,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, baseImageTool = null, viewFeaturesTool = null,
                              viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
-                             onBaseImageShownChange = NO_SHOWN_CHANGE }: ViewerPaneProps) {
+                             onBaseImageShownChange = NO_SHOWN_CHANGE, painting = null, leftPane = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -341,7 +372,13 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     }
     const stopListening = viewer.onCameraChange(setCamera);
     viewer.setLeftInsetSource(() => leftInsetOf(container.current!));
-    const stopWatchingPanels = watchPanelsCoveringView(container.current!, () => viewer.fitPictureToPanels());
+    // The left pane stands after the step panel when that lies over the view (a narrow window)
+    const placeLeftPane = () => container.current!.parentElement?.style.setProperty("--left-pane-offset", `${stepPanelInset(container.current!)}px`);
+    placeLeftPane();
+    const stopWatchingPanels = watchPanelsCoveringView(container.current!, () => {
+      viewer.fitPictureToPanels();
+      placeLeftPane();
+    });
     setScene(viewer);
     return () => {
       stopWatchingPanels();
@@ -378,6 +415,9 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   }, [scene, testSurfacesObject, cutGroup, cutZ]);
   const contextObject = useMemo(() => scene && context && contextLayer(context.clone()), [scene, context]);
   const terrainObject = useMemo(() => scene && terrain && terrainLayer(terrain.clone()), [scene, terrain]);
+  // The band as it is painted, with its grid and the grey picture of what the eye sees of these layers; null while not painting
+  const isPainting = painting !== null;
+  const [paintingBand, setPaintingBand] = useState<THREE.Object3D | null>(null);
   const sunPathObject = useMemo(() => {
     const northTurnDegrees = sunPath === null ? 0 : northDegrees - sunPath.northDegrees;
     return scene && sunPath && hemisphere && sunPathLayer(sunPathObjects(sunPath.path, hemisphere, northTurnDegrees), hemisphere);
@@ -412,8 +452,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     if (name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid") return false;
     return shownByDefault.includes(name);
   };
-  const isVisible = (name: LayerName) => visibleByChoice[name]
-    ?? (name === "inspect_surfaces" || (shownAtFirst(name) && !(name === "sky_dome" && skyDomeChoiceRemembered && skyDomeHidden)));
+  const isVisible = (name: LayerName) => (isPainting && PAINTING_SHOWS[name] !== undefined ? PAINTING_SHOWS[name] : visibleByChoice[name]
+    ?? (name === "inspect_surfaces" || (shownAtFirst(name) && !(name === "sky_dome" && skyDomeChoiceRemembered && skyDomeHidden))));
   const showsCarvedByCriterion = carvedByCriterion !== null && isVisible("carved_by_criterion");
   const carvedVoxelsOfCriteria = useMemo(() => (carvedByCriterion !== null && showsCarvedByCriterion ? carvedVoxelsByCriterion(carvedByCriterion, origin) : null),
                                          [carvedByCriterion, showsCarvedByCriterion, origin]);
@@ -428,7 +468,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // shaded by its share still seen, not the features as they are now.
   const stillSeenOffered = viewBand?.runFeatures !== undefined && viewBand.shades !== undefined;
   const bandCriterion = viewBand?.criterionId ?? "";
-  const stillSeenShown = stillSeenOffered && stillSeenOfCriterion[bandCriterion] === true;
+  const stillSeenShown = !isPainting && stillSeenOffered && stillSeenOfCriterion[bandCriterion] === true;
   const chooseStillSeen = (stillSeen: boolean) => setStillSeenOfCriterion((choices) => ({ ...choices, [bandCriterion]: stillSeen }));
   const bandFeatures = useMemo(() => (viewBand === null ? NO_BAND_FEATURES : stillSeenShown ? viewBand.runFeatures!
     : [...viewBand.features, ...(viewBand.unpicked ?? NO_BAND_FEATURES)]), [viewBand, stillSeenShown]);
@@ -437,11 +477,11 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // The layer is listed while a feature of the project or the run has squares, so the switch stays reachable when the set shown has none
   // (the features emptied after a run, or a run without squares); it then draws nothing.
   const hasSquares = (features: readonly BandFeature[] | undefined) => features?.some(({ squares }) => squares.length > 0) ?? false;
-  const bandDrawn = mode === "view" && viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.unpicked) || hasSquares(viewBand.runFeatures));
+  const bandDrawn = isPainting || (mode === "view" && viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.unpicked) || hasSquares(viewBand.runFeatures)));
   const shownHasSquares = hasSquares(bandFeatures);
-  const viewBandObject = useMemo(() => (scene && bandDrawn && shownHasSquares && viewBand
+  const viewBandObject = useMemo(() => (scene && !isPainting && bandDrawn && shownHasSquares && viewBand
     ? viewBandLayer(bandFeatures, viewBand.band, northDegrees, { spotlight: false, activeId: viewBand.activeId, shades: bandShades, fainterIds }) : null),
-  [scene, bandDrawn, shownHasSquares, viewBand, bandFeatures, bandShades, fainterIds, northDegrees]);
+  [scene, isPainting, bandDrawn, shownHasSquares, viewBand, bandFeatures, bandShades, fainterIds, northDegrees]);
   const featureOfSquare = useMemo(() => new Map((bandDrawn ? bandFeatures : NO_BAND_FEATURES).flatMap(({ id, name, squares }) => squares.map(([column, row]) =>
     [`${column},${row}`, { name, kept: !(fainterIds?.includes(id) ?? false) }] as const))), [bandDrawn, bandFeatures, fainterIds]);
   const skippedSurfacesObject = useMemo(() => scene && skippedSurfaces && skippedSurfacesLayer(skippedSurfaces.surfaces, origin), [scene, skippedSurfaces, origin]);
@@ -476,7 +516,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // so they can be shown again; in Inspect the orientation layer takes the test surfaces' place, which are hidden). A slot keeps its
   // dimmed state when its layer is replaced, so new data of a layer still out of date stays dimmed. The band is a result only while it
   // shows what is still seen.
-  const isDimmed = (name: LayerName) => dimmedLayers.includes(name) && (RESULT_LAYERS.includes(name) || (name === "view_features" && stillSeenShown));
+  const isDimmed = (name: LayerName) => (dimmedLayers.includes(name) && (RESULT_LAYERS.includes(name) || (name === "view_features" && stillSeenShown)))
+    || (painting?.fade === true && (name === "context" || name === "terrain"));
   const layer = (name: LayerName, listed: boolean, object: THREE.Object3D | null, visible: boolean | null = listed ? isVisible(name) : null) => ({
     name, listed, object, visible, dimmed: name === "study_values" ? (drawnStudy?.dimmed ?? false) : isDimmed(name),
   });
@@ -494,7 +535,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     layer("carved_by_criterion", carvedByCriterion !== null, carvedByCriterionObject),
     layer("sun_path", sunPath !== null && hemisphere !== null, sunPathObject),
     layer("sky_dome", skyDome !== null && hemisphere !== null, skyDomeObject),
-    layer("view_features", bandDrawn, viewBandObject),
+    layer("view_features", bandDrawn, isPainting ? paintingBand : viewBandObject),
     layer("envelope", envelope !== null, envelopeObject),
     layer("building_massing", massing !== null, massingObject),
     layer("massing_room", massingRoom !== null, massingRoomObject),
@@ -532,7 +573,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   });
   // A change of the features, of North, of what the band shows or of the layer's visibility clears the text, which would else stay until
   // the pointer moves.
-  const bandShown = bandDrawn && isVisible("view_features");
+  const bandShown = !isPainting && bandDrawn && isVisible("view_features");
   useEffect(() => {
     if (!scene || !bandShown) return;
     const stop = scene.onPointerRay((ray) => bandPointedAt(ray));
@@ -580,6 +621,9 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // which criteria are shown is kept apart (*testSurfaces*), so hiding the layer does not change it.
   const testSurfaceParts = testSurfaces.length < 2 ? undefined : testSurfaces.map(({ id, name, colour, off, shown }) =>
     ({ id, label: messages.testSurfacesOfCriterion(name, off), colour, visible: isVisible("test_surfaces") && shown }));
+  // While painting, the rows whose layers the painting decides cannot be changed, and say why
+  const lockedNote = (name: LayerName) => (!isPainting || PAINTING_SHOWS[name] === undefined ? undefined
+    : name === "view_features" ? messages.viewFeaturesLayerNote : messages.hiddenWhilePainting);
   const entries: LayersMenuEntry[] = [
     ...present.map((name) => (name === "test_surfaces" && testSurfaceParts
       ? { name, available: true, visible: testSurfaceParts.some((part) => part.visible), partlyVisible: testSurfaceParts.some((part) => part.visible)
@@ -587,10 +631,11 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       : { name, available: true, visible: isVisible(name), note: name === "skipped_surfaces" && skippedSurfaces !== null ? skippedSurfacesLine(skippedSurfaces)
           : name === "test_surfaces" && testSurfacesCutShown ? messages.testSurfacesNotCounted
           : name === "view_features" ? messages.viewFeaturesLayerNote : undefined,
-          stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : undefined })),
+          stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : undefined, locked: lockedNote(name) })),
     ...missingLayers.filter((name) => !present.includes(name)).map((name) => ({ name, available: false, visible: false, note: missingLayerNotes?.[name] })),
   ];
   const changeVisible = (name: LayerName, visible: boolean) => {
+    if (lockedNote(name) !== undefined) return;
     setVisibleByChoice((choices) => ({ ...choices, [name]: visible }));
     if (name === "sky_dome" && skyDomeChoiceRemembered) {
       rememberSkyDomeHidden(!visible);
@@ -654,6 +699,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       <div ref={container} className="viewer-canvas" />
       {progressBar}
       <Compass yawDegrees={camera.yawDegrees} northDegrees={northDegrees} theme={theme} onViewTop={() => scene?.viewTop()} />
+      {leftPane}
       <ViewToolbar theme={theme} groundAid={groundAid} onFrameAll={() => scene?.frameAll()} onTopView={() => scene?.viewTop()}
                    onGroundAidChange={setGroundAid} sunTool={sunTool === null ? null : { open: sunTool.open, onToggle: sunTool.onToggle }}
                    viewFeaturesTool={viewFeaturesTool}
@@ -682,6 +728,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       {centreContent && <div className="viewer-centre" data-viewport-theme={theme}>{centreContent}</div>}
       {overlay}
       {scene !== null && sceneTool !== null && sceneTool(scene)}
+      {scene !== null && painting !== null && painting.painter(scene, [maxVolumeObject, contextObject, terrainObject], setPaintingBand)}
     </div>
   );
 }

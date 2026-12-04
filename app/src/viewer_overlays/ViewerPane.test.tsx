@@ -10,7 +10,9 @@ import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene
 import { click, renderForTest, type RenderedOverlay } from "./render_for_test";
 import type { InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
-import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, ViewerPane, type InspectView, type TestSurfaceGroup, type ViewerPaneProps } from "./ViewerPane";
+import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, stepPanelInset, ViewerPane, type InspectView, type TestSurfaceGroup, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
+import type { BandPainting } from "../view_features/painting";
+import { BandPainter } from "../view_features/use_band_painting";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
@@ -835,4 +837,117 @@ test("the choice of Still seen is kept per criterion: another criterion starts o
   expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
   rendered.rerender(ofCriterion("1"));
   expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+});
+
+// Painting the view features (design/view-features-in-main-view.md): the pane's painting, as the editor gives it
+const SUN_PATH = { path: { days: [{ date: "12-21", day_path: [[1, 0, 0.1], [0, -1, 0.4], [-1, 0, 0.1]], period_path: [[0.3, -1, 0.4], [-0.3, -1, 0.4]],
+                                    markers: [{ hour: 12, vector: [0, -1, 0.45] }] }] }, northDegrees: 0 } as unknown as NonNullable<ViewerPaneProps["sunPath"]>;
+function painting(changes: Partial<BandPainting> = {}): ViewPainting {
+  const band: BandPainting = { band: BAND, north: 0, eye: BAND.eye, features: [SEA], activeId: 1, tool: "look", draft: null, onDraft: () => {}, onStroke: () => {},
+                               skyline: true, fade: false, eyeAboveGroundM: 50, onPointer: () => {}, ...changes };
+  return { fade: band.fade, painter: (scene, sources, onBand) => <BandPainter scene={scene} painting={band} skylineSources={sources} onBand={onBand} /> };
+}
+/** The 2D canvas the sun path's discs and labels draw on (jsdom has none). */
+function drawableCanvas() {
+  const drawing = { font: "", fillStyle: "", textBaseline: "", measureText: () => ({ width: 40 }), fillText() {}, beginPath() {}, arc() {}, fill() {} };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) => (kind === "2d" ? drawing : kind === "webgl2" ? {} : null)) as never);
+}
+const WITH_SKY_DOME = { ...NO_VIEWER_RESULTS, skyDome: SKY_DOME };
+function viewWhilePainting(mode: string, changes: Partial<ViewerPaneProps> = {}): ViewerPaneProps {
+  return { ...viewWithSkyDome(mode), sunPath: SUN_PATH, shownByDefault: ["sky_dome", "sun_path", "context"], context: new THREE.BoxGeometry(1, 1, 1),
+           terrain: new THREE.BoxGeometry(10, 10, 1), ...changes };
+}
+const layerRow = (name: string) => [...rendered!.container.querySelectorAll(".viewer-layers-panel > li")].find((row) => row.querySelector("label")!.textContent === name)!;
+
+test("while painting, the band is drawn in any mode, its row locked, and the sky dome and sun path hidden with a note", () => {
+  drawableCanvas();
+  rendered = renderForTest(<ViewerPane {...viewWhilePainting("time-based")} painting={painting()} />);
+  const scene = FakeViewerScene.latest!;
+  const band = scene.layers.get("view_features")!;
+  expect(band.children.some((child) => child.name === "band_grid")).toBe(true);         // the painting band, with its grid
+  expect(scene.visibleLayers.has("view_features")).toBe(true);
+  expect(scene.visibleLayers.has("sky_dome")).toBe(false);
+  expect(scene.visibleLayers.has("sun_path")).toBe(false);
+  openLayersMenu();
+  for (const name of ["Sky dome", "Sun path"]) {
+    const row = layerRow(name);
+    expect(row.querySelector("input")!.disabled).toBe(true);
+    expect(row.querySelector("input")!.checked).toBe(false);
+    expect(row.textContent).toContain("Hidden while painting view features");
+  }
+  const bandRow = layerRow("View features");
+  expect(bandRow.querySelector("input")!.disabled).toBe(true);
+  expect(bandRow.querySelector("input")!.checked).toBe(true);
+});
+
+test("closing the painting brings back every row as it was: a band hidden before stays hidden, the sky dome's remembered choice untouched", () => {
+  drawableCanvas();
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} sunPath={SUN_PATH} shownByDefault={["sky_dome", "sun_path"]} results={WITH_SKY_DOME} />);
+  const scene = FakeViewerScene.latest!;
+  openLayersMenu();
+  click(layerRow("View features").querySelector("input")!);
+  expect(scene.visibleLayers.has("view_features")).toBe(false);
+  rendered.rerender(<ViewerPane {...viewWithBand("view")} sunPath={SUN_PATH} shownByDefault={["sky_dome", "sun_path"]} results={WITH_SKY_DOME} painting={painting()} />);
+  expect(scene.visibleLayers.has("view_features")).toBe(true);
+  expect(scene.visibleLayers.has("sky_dome")).toBe(false);
+  rendered.rerender(<ViewerPane {...viewWithBand("view")} sunPath={SUN_PATH} shownByDefault={["sky_dome", "sun_path"]} results={WITH_SKY_DOME} painting={null} />);
+  expect(scene.visibleLayers.has("view_features")).toBe(false);
+  expect(scene.layers.get("view_features")!.children.some((child) => child.name === "band_grid")).toBe(false);   // the band of results again
+  expect(scene.visibleLayers.has("sky_dome")).toBe(true);
+  expect(scene.visibleLayers.has("sun_path")).toBe(true);
+  expect(window.localStorage.getItem("usc.skyDomeHidden")).toBeNull();
+});
+
+test("Fade surroundings dims the context and the terrain, not the base image", () => {
+  drawableCanvas();
+  const plane = new THREE.Mesh();
+  rendered = renderForTest(<ViewerPane {...viewWhilePainting("view")} baseImage={plane} painting={painting()} />);
+  const scene = FakeViewerScene.latest!;
+  expect([...scene.dimmed]).toEqual([]);
+  rendered.rerender(<ViewerPane {...viewWhilePainting("view")} baseImage={plane} painting={painting({ fade: true })} />);
+  expect([...scene.dimmed].sort()).toEqual(["context", "terrain"]);
+  rendered.rerender(<ViewerPane {...viewWhilePainting("view")} baseImage={plane} painting={null} />);
+  expect([...scene.dimmed]).toEqual([]);
+});
+
+test("a carved criterion shows the features, not Still seen, while painting, and Still seen again after", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(legendText()).toContain("View still seen");
+  rendered.rerender(<ViewerPane {...viewWithStillSeen()} painting={painting()} />);
+  expect(legendText()).not.toContain("View still seen");
+  expect(shadingButtons()).toHaveLength(0);
+  rendered.rerender(<ViewerPane {...viewWithStillSeen()} painting={null} />);
+  expect(legendText()).toContain("View still seen");
+});
+
+test("while painting, the text at the pointer is the painting's, not the band of results' label", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} painting={painting()} />);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toMatch(/^Bearing 200 to 202, altitude -4 to -2: Sea\./);
+});
+
+test("the left pane is drawn in the view", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} leftPane={<aside className="test-left-pane">pane</aside>} />);
+  expect(rendered.container.querySelector(".viewer-pane .test-left-pane")).not.toBeNull();
+});
+
+test("stepPanelInset is how far the step panel lies over the view, 0 when it is beside it", () => {
+  const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 800, width: right - left, height: 800, x: left, y: 0, toJSON() {} }) as DOMRect;
+  const view = document.createElement("div"), stepPanel = document.createElement("div"), floating = document.createElement("div");
+  stepPanel.className = "workspace-panel";
+  floating.setAttribute("data-covers-view-left", "");
+  document.body.append(view, stepPanel, floating);
+  try {
+    view.getBoundingClientRect = () => rect(340, 1440);
+    stepPanel.getBoundingClientRect = () => rect(0, 340);
+    floating.getBoundingClientRect = () => rect(352, 672);              // the pane itself is not counted
+    expect(stepPanelInset(view)).toBe(0);
+    view.getBoundingClientRect = () => rect(0, 1000);
+    expect(stepPanelInset(view)).toBe(340);
+  } finally {
+    view.remove(); stepPanel.remove(); floating.remove();
+  }
 });
