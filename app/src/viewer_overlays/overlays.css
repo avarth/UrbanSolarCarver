@@ -70,9 +70,29 @@
 .viewer-toolbar button + button { border-left: 1px solid var(--colour-line); }
 .viewer-toolbar[data-viewport-theme="dark"] button + button { border-left-color: var(--colour-line-on-dark); }
 
+/* The right-hand column of the view: the layers menu at its top, the legend at its foot. The menu takes the room the legend leaves and its
+   list scrolls inside, so it never runs past the view or under the legend. Clicks pass through the column between them. */
+.viewer-right-column {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.viewer-right-column > * { pointer-events: auto; }
+.viewer-right-column > .viewer-overlay { position: relative; top: auto; right: auto; bottom: auto; }
+
 .viewer-layers-menu {
   top: var(--overlay-gap);
   right: var(--overlay-gap);
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
 .viewer-layers-menu > button {
@@ -84,6 +104,8 @@
 
 .viewer-layers-panel {
   width: 260px;
+  min-height: 0;
+  overflow-y: auto;
   margin: 0;
   padding: 4px 12px 12px;
   list-style: none;
@@ -92,13 +114,39 @@
 
 .viewer-layers-menu[data-viewport-theme="dark"] .viewer-layers-panel { border-top-color: var(--colour-line-on-dark); }
 
-.viewer-layers-panel li { padding-top: 8px; }
-.viewer-layers-panel label { display: flex; gap: 8px; align-items: center; font-size: var(--text-body); }
+.viewer-layers-panel li { padding-top: 4px; }
+.viewer-layer-row { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.viewer-layers-panel label { display: flex; flex: 1; gap: 8px; align-items: center; min-width: 0; font-size: var(--text-body); }
+.viewer-layer-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.viewer-layers-panel .viewer-layer-info, .viewer-layers-panel .viewer-layer-fold {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--colour-muted);
+  font-size: var(--text-secondary);
+  line-height: 1;
+}
+.viewer-layers-panel .viewer-layer-info { border: 1px solid currentColor; width: 16px; height: 16px; font-size: 11px; font-weight: 600; }
+.viewer-layers-panel .viewer-layer-info[aria-expanded="true"] { color: var(--colour-accent); }
+.viewer-layers-panel .viewer-layer-info:hover, .viewer-layers-panel .viewer-layer-fold:hover { color: var(--colour-ink); }
+.viewer-layers-menu[data-viewport-theme="dark"] .viewer-layer-info,
+.viewer-layers-menu[data-viewport-theme="dark"] .viewer-layer-fold { color: var(--colour-muted-on-dark); }
 .viewer-layers-panel .viewer-layer-note { margin: 2px 0 0 24px; }
 .viewer-layers-panel .viewer-layer-parts { margin: 0; padding: 0 0 0 24px; list-style: none; }
-.viewer-layers-panel .viewer-layer-parts li { padding-top: 6px; }
-.viewer-layers-panel .viewer-sky-dome-slider { display: flex; gap: 8px; align-items: center; margin: 4px 0 0 24px; font-size: var(--text-secondary); }
-.viewer-layers-panel input[type="range"] { flex: 1; accent-color: var(--colour-accent); }
+.viewer-layers-panel .viewer-layer-parts li { padding-top: 2px; }
+.viewer-layers-panel .viewer-layer-parts label { font-size: var(--text-secondary); }
+.viewer-layers-panel input[type="range"] { flex: 0 0 72px; width: 72px; margin: 0; accent-color: var(--colour-accent); }
 .viewer-layers-panel .viewer-band-shading { margin: 4px 0 0 24px; }
 .viewer-layers-panel .viewer-band-shading button:not([aria-pressed="true"]) { background: transparent; color: inherit; }
 .viewer-layers-menu[data-viewport-theme="dark"] .viewer-band-shading,
@@ -148,6 +196,8 @@
 .viewer-legend {
   bottom: var(--overlay-gap);
   right: var(--overlay-gap);
+  flex: none;
+  margin-top: auto;           /* at the foot of the right-hand column */
   width: 240px;
   padding: 8px 12px;
 }

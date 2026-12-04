@@ -1244,6 +1244,8 @@ export const messages = {
   layers: "Layers",
   skyDomeTransparency: "Transparency",
   baseImageOpacity: "Opacity",
+  layerPartsFold: (layer: string) => `Criteria of ${layer}`,     // the button that folds the criteria under a layer
+  layerAbout: (layer: string) => `About ${layer}`,               // the (i) that shows a layer's note
   voxelCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "voxel" : "voxels"}`,
   storeyCount: (count: number) => `${count} ${count === 1 ? "storey" : "storeys"}`,
   skyPatchCount: (count: number) => `${count} patches`,

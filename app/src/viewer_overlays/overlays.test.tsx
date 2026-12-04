@@ -225,6 +225,80 @@ test("a layers menu entry with parts lists a check box and a swatch for each, an
   expect(onVisibleChange).toHaveBeenCalledWith("test_surfaces", false);
 });
 
+const NO_CHANGE = () => {};
+const menuWith = (entries: Parameters<typeof LayersMenu>[0]["entries"], changes: Partial<Parameters<typeof LayersMenu>[0]> = {}) =>
+  <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={NO_CHANGE} onVisibleChange={NO_CHANGE}
+              onSkyDomeOpacityChange={NO_CHANGE} entries={entries} {...changes} />;
+const TWO_CRITERIA = [{ id: "a", label: "Daylight on alatini_testSrfs_daylight", colour: "#4477aa", visible: true },
+                      { id: "b", label: "Solar energy on alatini_testSrfs_pv", colour: "#ee6677", visible: false }];
+
+test("every name in the layers menu keeps to one line, the whole name on hover", () => {
+  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_CRITERIA }, { name: "context", available: true, visible: true }]));
+  click(rendered.container.querySelector("button")!);
+  const names = [...rendered.container.querySelectorAll<HTMLElement>(".viewer-layer-name")];
+  expect(names.map((name) => [name.textContent, name.title])).toEqual([
+    ["Test surfaces", "Test surfaces"], ["Daylight on alatini_testSrfs_daylight", "Daylight on alatini_testSrfs_daylight"],
+    ["Solar energy on alatini_testSrfs_pv", "Solar energy on alatini_testSrfs_pv"], ["Context", "Context"]]);
+  const css = readFileSync("src/viewer_overlays/overlays.css", "utf8");
+  expect(css).toMatch(/\.viewer-layer-name {[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/);
+});
+
+test("the criteria under Test surfaces fold under a button beside the row, open at first", () => {
+  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_CRITERIA }]));
+  click(rendered.container.querySelector("button")!);
+  const fold = rendered.container.querySelector<HTMLButtonElement>(".viewer-layer-fold")!;
+  expect(fold.getAttribute("aria-label")).toBe("Criteria of Test surfaces");
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
+  expect(rendered.container.querySelectorAll(".viewer-layer-parts li")).toHaveLength(2);
+  click(fold);
+  expect(fold.getAttribute("aria-expanded")).toBe("false");
+  expect(rendered.container.querySelector(".viewer-layer-parts")).toBeNull();
+  click(fold);
+  expect(rendered.container.querySelectorAll(".viewer-layer-parts li")).toHaveLength(2);
+});
+
+test("a layer's note sits behind an (i) beside its name: in its title on hover, under the row while pressed", () => {
+  rendered = renderForTest(menuWith([{ name: "view_features", available: true, visible: true, stillSeen: false, note: "Features are directions" }]));
+  click(rendered.container.querySelector("button")!);
+  const info = rendered.container.querySelector<HTMLButtonElement>(".viewer-layer-info")!;
+  expect(info.getAttribute("aria-label")).toBe("About View features");
+  expect(info.title).toBe("Features are directions");
+  expect(info.getAttribute("aria-expanded")).toBe("false");
+  expect(rendered.container.querySelector(".viewer-layer-note")).toBeNull();
+  click(info);
+  expect(info.getAttribute("aria-expanded")).toBe("true");
+  expect(rendered.container.querySelector(".viewer-layer-note")!.textContent).toBe("Features are directions");
+  expect(rendered.container.querySelector(".viewer-band-shading")).not.toBeNull();     // the switch stays on show
+});
+
+test("the (i) keeps its ring and the muted colour over the overlay's plain button style", () => {
+  const removeStyles = addStyleSheetForTest("src/viewer_overlays/overlays.css");
+  try {
+    rendered = renderForTest(menuWith([{ name: "view_features", available: true, visible: true, note: "Features are directions" }]));
+    click(rendered.container.querySelector("button")!);
+    const style = getComputedStyle(rendered.container.querySelector(".viewer-layer-info")!);
+    expect([style.borderTopStyle, style.borderTopWidth, style.color]).toEqual(["solid", "1px", "var(--colour-muted)"]);
+  } finally {
+    removeStyles();
+  }
+});
+
+test("the sky dome and base image sliders sit on their row, named by their label", () => {
+  rendered = renderForTest(menuWith([{ name: "sky_dome", available: true, visible: true }, { name: "base_image", available: true, visible: true }]));
+  click(rendered.container.querySelector("button")!);
+  const sliders = [...rendered.container.querySelectorAll<HTMLInputElement>("input[type='range']")];
+  expect(sliders.map((slider) => [slider.getAttribute("aria-label"), slider.title])).toEqual([["Opacity", "Opacity"], ["Transparency", "Transparency"]]);   // in the layers' order
+  for (const slider of sliders) expect(slider.closest(".viewer-layer-row")!.querySelector("input[type='checkbox']")).not.toBeNull();
+});
+
+test("the layers panel scrolls inside the room the column of the view leaves it", () => {
+  const css = readFileSync("src/viewer_overlays/overlays.css", "utf8");
+  expect(css).toMatch(/\.viewer-right-column {[^}]*display: flex[^}]*pointer-events: none/);
+  expect(css).toMatch(/\.viewer-right-column > \* {[^}]*pointer-events: auto/);
+  expect(css).toMatch(/\.viewer-layers-menu {[^}]*min-height: 0/);
+  expect(css).toMatch(/\.viewer-layers-panel {[^}]*overflow-y: auto/);
+});
+
 test("the overlay styles take every colour from the tokens and keep the toolbar focus outline visible", () => {
   const overlaysCss = readFileSync("src/viewer_overlays/overlays.css", "utf8");
   expect(overlaysCss).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i);

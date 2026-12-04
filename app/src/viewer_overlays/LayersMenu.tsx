@@ -1,6 +1,8 @@
 // The layers menu of UX 8.2, top right of the 3D view: the layers of the current mode and results, each with a check box; a
-// layer whose stage has no result says so; the sky dome entry has a transparency slider. A row can be locked with a note (while view
-// features are painted): its check box shows the state and cannot be changed.
+// layer whose stage has no result says so; the sky dome and the base image have a slider on their row. A row can be locked with a note
+// (while view features are painted): its check box shows the state and cannot be changed. Kept small (design/layers-panel-compact.md):
+// every name on one line, cut with "..." and whole on hover; the criteria under Test surfaces fold under a button; a layer's note sits
+// behind an (i); the list scrolls inside the room the right-hand column of the view leaves it over the legend.
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { messages } from "../messages";
 import { LAYER_NAMES } from "../viewer/layers";
@@ -47,8 +49,18 @@ interface LayersMenuProps {
   onStillSeenChange?: (stillSeen: boolean) => void;
 }
 
+const NO_LAYERS: ReadonlySet<LayerName> = new Set();
+const toggled = (layers: ReadonlySet<LayerName>, name: LayerName): ReadonlySet<LayerName> => {
+  const next = new Set(layers);
+  if (!next.delete(name)) next.add(name);
+  return next;
+};
+
 export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, onVisibleChange, onPartVisibleChange, onSkyDomeOpacityChange, onBaseImageOpacityChange, onStillSeenChange }: LayersMenuProps) {
   const [open, setOpen] = useState(false);
+  // The layers whose criteria are folded away, and those whose note is shown: neither is remembered once the view goes
+  const [folded, setFolded] = useState<ReadonlySet<LayerName>>(NO_LAYERS);
+  const [notesShown, setNotesShown] = useState<ReadonlySet<LayerName>>(NO_LAYERS);
   const panelId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const closeOnEscape = (event: KeyboardEvent) => {
@@ -61,59 +73,71 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
       <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>{messages.layers}</button>
       {open && (
         <ul id={panelId} className="viewer-layers-panel">
-          {[...entries].sort((first, second) => LAYER_NAMES.indexOf(first.name) - LAYER_NAMES.indexOf(second.name)).map((entry) => (
-            <li key={entry.name}>
-              <label>
-                <input type="checkbox" checked={entry.available && entry.visible} disabled={!entry.available || entry.locked !== undefined}
-                       ref={(input) => { if (input) input.indeterminate = entry.partlyVisible === true; }}
-                       onChange={(event) => onVisibleChange(entry.name, event.target.checked)} />
-                {messages.layerNames[entry.name]}
-              </label>
-              {entry.parts && entry.parts.length > 0 && (
-                <ul className="viewer-layer-parts" aria-label={messages.layerNames[entry.name]}>
-                  {entry.parts.map((part) => (
-                    <li key={part.id}>
-                      <label>
-                        <input type="checkbox" checked={part.visible} onChange={(event) => onPartVisibleChange?.(entry.name, part.id, event.target.checked)} />
-                        {part.colour !== null && <span className="viewer-criterion-swatch" style={{ background: part.colour }} aria-hidden="true" />}
-                        {part.label}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {!entry.available && (
-                <p className="viewer-layer-note viewer-muted">
-                  {entry.note ?? (entry.name === "carved_by_criterion" ? messages.carvedByCriterionMissing : messages.noResultForStage)}
-                </p>
-              )}
-              {entry.available && entry.locked !== undefined && <p className="viewer-layer-note viewer-muted">{entry.locked}</p>}
-              {entry.available && entry.locked === undefined && entry.note !== undefined && <p className="viewer-layer-note viewer-muted">{entry.note}</p>}
-              {entry.available && entry.locked === undefined && entry.stillSeen !== undefined && (
-                <div className="segmented-switch viewer-band-shading" role="group" aria-label={messages.viewBandShadingLabel}>
-                  {([false, true] as const).map((stillSeen) => (
-                    <button key={String(stillSeen)} type="button" aria-pressed={entry.stillSeen === stillSeen} onClick={() => onStillSeenChange?.(stillSeen)}>
-                      {messages.viewBandShadings[stillSeen ? "still_seen" : "features"]}
-                    </button>
-                  ))}
+          {[...entries].sort((first, second) => LAYER_NAMES.indexOf(first.name) - LAYER_NAMES.indexOf(second.name)).map((entry) => {
+            const name = messages.layerNames[entry.name];
+            const usable = entry.available && entry.locked === undefined;
+            const hasParts = entry.parts !== undefined && entry.parts.length > 0;
+            const partsShown = hasParts && !folded.has(entry.name);
+            const about = usable && entry.note !== undefined ? entry.note : null;
+            const slider = !usable ? null : entry.name === "sky_dome"
+              ? { label: messages.skyDomeTransparency, value: Math.round((1 - skyDomeOpacity) * 100), change: (value: number) => onSkyDomeOpacityChange(1 - value / 100) }
+              : entry.name === "base_image"
+                ? { label: messages.baseImageOpacity, value: Math.round(baseImageOpacity * 100), change: (value: number) => onBaseImageOpacityChange(value / 100) }
+                : null;
+            return (
+              <li key={entry.name}>
+                <div className="viewer-layer-row">
+                  <label>
+                    <input type="checkbox" checked={entry.available && entry.visible} disabled={!entry.available || entry.locked !== undefined}
+                           ref={(input) => { if (input) input.indeterminate = entry.partlyVisible === true; }}
+                           onChange={(event) => onVisibleChange(entry.name, event.target.checked)} />
+                    <span className="viewer-layer-name" title={name}>{name}</span>
+                  </label>
+                  {about !== null && (
+                    <button type="button" className="viewer-layer-info" aria-label={messages.layerAbout(name)} title={about} aria-expanded={notesShown.has(entry.name)}
+                            onClick={() => setNotesShown(toggled(notesShown, entry.name))}>i</button>
+                  )}
+                  {hasParts && (
+                    <button type="button" className="viewer-layer-fold" aria-label={messages.layerPartsFold(name)} aria-expanded={partsShown}
+                            onClick={() => setFolded(toggled(folded, entry.name))}>{partsShown ? "\u25be" : "\u25b8"}</button>
+                  )}
+                  {slider !== null && (
+                    <input type="range" min="0" max="100" step="5" value={slider.value} aria-label={slider.label} title={slider.label}
+                           onChange={(event) => slider.change(Number(event.target.value))} />
+                  )}
                 </div>
-              )}
-              {entry.available && entry.locked === undefined && entry.name === "sky_dome" && (
-                <label className="viewer-sky-dome-slider">
-                  {messages.skyDomeTransparency}
-                  <input type="range" min="0" max="100" step="5" value={Math.round((1 - skyDomeOpacity) * 100)}
-                         onChange={(event) => onSkyDomeOpacityChange(1 - Number(event.target.value) / 100)} />
-                </label>
-              )}
-              {entry.available && entry.locked === undefined && entry.name === "base_image" && (
-                <label className="viewer-sky-dome-slider">
-                  {messages.baseImageOpacity}
-                  <input type="range" min="0" max="100" step="5" value={Math.round(baseImageOpacity * 100)}
-                         onChange={(event) => onBaseImageOpacityChange(Number(event.target.value) / 100)} />
-                </label>
-              )}
-            </li>
-          ))}
+                {partsShown && (
+                  <ul className="viewer-layer-parts" aria-label={name}>
+                    {entry.parts!.map((part) => (
+                      <li key={part.id}>
+                        <label>
+                          <input type="checkbox" checked={part.visible} onChange={(event) => onPartVisibleChange?.(entry.name, part.id, event.target.checked)} />
+                          {part.colour !== null && <span className="viewer-criterion-swatch" style={{ background: part.colour }} aria-hidden="true" />}
+                          <span className="viewer-layer-name" title={part.label}>{part.label}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {!entry.available && (
+                  <p className="viewer-layer-note viewer-muted">
+                    {entry.note ?? (entry.name === "carved_by_criterion" ? messages.carvedByCriterionMissing : messages.noResultForStage)}
+                  </p>
+                )}
+                {entry.available && entry.locked !== undefined && <p className="viewer-layer-note viewer-muted">{entry.locked}</p>}
+                {about !== null && notesShown.has(entry.name) && <p className="viewer-layer-note viewer-muted">{about}</p>}
+                {usable && entry.stillSeen !== undefined && (
+                  <div className="segmented-switch viewer-band-shading" role="group" aria-label={messages.viewBandShadingLabel}>
+                    {([false, true] as const).map((stillSeen) => (
+                      <button key={String(stillSeen)} type="button" aria-pressed={entry.stillSeen === stillSeen} onClick={() => onStillSeenChange?.(stillSeen)}>
+                        {messages.viewBandShadings[stillSeen ? "still_seen" : "features"]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

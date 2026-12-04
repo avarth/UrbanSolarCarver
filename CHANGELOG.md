@@ -24,9 +24,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
   seen); every row is as before once the pane closes. **Fade surroundings** draws the context and the terrain faint, off by default.
   The painting tools share the view with the site, block, ground and base image tools, one at a time; Ctrl+Z goes to the pane while
   a painting tool is on and the pointer is in the view. In Simulate and Inspect the pane takes the place of their left panel.
+- **The Layers menu is smaller and stays inside the view.** Rows are tighter and every name keeps to one line (whole on hover); the
+  criteria under Test surfaces fold under an arrow; a layer's note sits behind an (i); the Transparency and Opacity sliders sit on
+  their row. The menu and the legend share the right-hand side of the view, and the menu's list scrolls in the room the legend leaves.
 
 ### Fixed
 
+- **A grey band under the app in Carve**: opening a criterion's sections (Carving rule, Details) could make the page taller than the
+  window and scroll it, with a grey band below. Hidden content in the step list and in Inspect's files panel now stays inside them.
 - **`usc preprocessing --dry-run` with a DXF maximum volume**: the grid estimate reads the maximum volume as a run does (a DXF's
   faces in metres from its units, a GLB turned to Z-up), instead of with trimesh alone, which read a DXF as curves and failed
   with a traceback. A file without triangles now gives the same `Error:` line as a run. OBJ, PLY and STL estimates are unchanged.

@@ -705,14 +705,17 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
           {baseImageTool?.open === true && baseImageTool.panel}
         </div>
       )}
-      {entries.length > 0 && (
-        <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} baseImageOpacity={baseImageOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
-                    onBaseImageOpacityChange={onBaseImageOpacityChange}
-                    onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={chooseStillSeen} />
-      )}
+      {/* The layers menu over the legend in one column, so the menu's list scrolls in the room the legend leaves it */}
+      <div className="viewer-right-column">
+        {entries.length > 0 && (
+          <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} baseImageOpacity={baseImageOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
+                      onBaseImageOpacityChange={onBaseImageOpacityChange}
+                      onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={chooseStillSeen} />
+        )}
+        <Legend content={legend} theme={theme} />
+      </div>
       <AxisGizmo yawDegrees={camera.yawDegrees} elevationDegrees={camera.elevationDegrees} theme={theme} />
       <ScaleBar metresPerPixel={camera.metresPerPixel} theme={theme} />
-      <Legend content={legend} theme={theme} />
       {dimmedResultShown && (
         <div className="viewer-overlay viewer-out-of-date" data-viewport-theme={theme} role="status">
           <strong>{runProgress === null ? messages.viewerStampOutOfDate : messages.viewerStampUpdating}</strong>

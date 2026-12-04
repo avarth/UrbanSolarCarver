@@ -303,7 +303,7 @@ test("a cut test surface is drawn in its colour above the elevation and grey bel
   expect([kept(coloured, 16), kept(coloured, 14), kept(grey, 16), kept(grey, 14)]).toEqual([true, false, false, true]);
   expect(otherColoured.material.clippingPlanes ?? []).toEqual([]);                       // the other criterion is whole
   openLayersMenu();
-  expect(rendered.container.querySelector(".viewer-layer-note")!.textContent).toBe("Grey parts are not counted");
+  expect(rendered.container.querySelector<HTMLButtonElement>(".viewer-layer-info")!.title).toBe("Grey parts are not counted");   // behind the (i)
   rendered.rerender(view({ groupId: "1", z: 20 }));
   expect(FakeViewerScene.latest!.layers.get("test_surfaces")).toBe(layer);                // moved in place, not made again
   expect([kept(coloured, 21), kept(coloured, 19), kept(grey, 19)]).toEqual([true, false, true]);
@@ -651,7 +651,8 @@ test("the band layer is set for a Views criterion with picks, listed in the laye
   expect(layerHooks(band).setPointer).toBeUndefined();
   click(rendered.container.querySelector(".viewer-layers-menu button")!);
   expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
-  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Features are directions, drawn on a band around the model. They are not places in the model.");
+  expect(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-panel .viewer-layer-info")!.title)
+    .toBe("Features are directions, drawn on a band around the model. They are not places in the model.");
   rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
   expect(rendered.container.querySelector(".viewer-layers-panel")).toBeNull();
@@ -949,6 +950,14 @@ test("while painting in Inspect, a click on a surface is not taken as a click on
   rendered.rerender(<ViewerPane {...inspectingView(inspectView({ onSurfaceClick }))} painting={null} />);
   scene.clickLayer("inspect_surfaces", hitOn(0, 0));
   expect(onSurfaceClick).toHaveBeenCalledTimes(1);
+});
+
+test("the layers menu and the legend share the right-hand column of the view, the menu over the legend", () => {
+  drawableCanvas();
+  rendered = renderForTest(<ViewerPane {...viewWhilePainting("view")} />);
+  const column = rendered.container.querySelector(".viewer-pane > .viewer-right-column")!;
+  expect([...column.children].map((child) => child.classList.contains("viewer-layers-menu") ? "menu" : child.classList.contains("viewer-legend") ? "legend" : "other"))
+    .toEqual(["menu", "legend"]);
 });
 
 test("the left pane is drawn in the view", () => {
