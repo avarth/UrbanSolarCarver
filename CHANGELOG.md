@@ -13,8 +13,17 @@ versioning follows [Semantic Versioning](https://semver.org/).
   opened from the **Base image** button in the view toolbar (in every workspace, as a panel under the Sun panel). It starts centred on the maximum volume, 3 times its longest side wide, top to north, and stays where it is when
   north or the maximum volume changes. Align it with **Match two points**, or with **Scale**, **Rotate** and **Move** one at a time (model points
   snap to corners and edges; each tool shows its result before Apply, and starting the next tool keeps it, so the tools refine one another), or type Centre X and Y, Scale or Width, and Rotate; **Use the image's north** sets north from it; **Reset**, **Undo** and **Redo** step
-  through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. The window **View features** shows it too,
-  under the band. It changes no result.
+  through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. It changes no result.
+
+### Changed
+
+- **View features are painted in the main view.** The window **View features** with its own 3D view is replaced by a pane at the
+  left of the main view (under the compass, 320 px): the list, the panel of the active feature, the tools with one status line,
+  and folded the eye height and By numbers. The main view draws the band in any step or mode while the pane is open, frames it
+  once, and hides the sky dome and the sun path (their Layers rows locked, with a note; the View features row too, without Still
+  seen); every row is as before once the pane closes. **Fade surroundings** draws the context and the terrain faint, off by default.
+  The painting tools share the view with the site, block, ground and base image tools, one at a time; Ctrl+Z goes to the pane while
+  a painting tool is on and the pointer is in the view. In Simulate and Inspect the pane takes the place of their left panel.
 
 ### Fixed
 
