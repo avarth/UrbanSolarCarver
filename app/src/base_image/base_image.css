@@ -24,15 +24,17 @@
 /* The alignment tools in the view (BaseImageAligner.tsx): the bar over the view and the clicks drawn on it; the view still orbits */
 .base-image-aligner { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .base-image-aligner-bar {
-  position: absolute; top: 64px; left: 12px; width: max-content; max-width: calc(100% - 24px);
+  position: absolute; top: 64px; left: 12px; box-sizing: border-box; width: max-content; max-width: calc(100% - 336px);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-unit) calc(var(--space-unit) * 2);
   padding: var(--space-unit) calc(var(--space-unit) * 3); border-radius: var(--radius-large); pointer-events: auto;
   background: var(--colour-panel); color: var(--colour-ink); border: 1px solid var(--colour-line); box-shadow: 0 2px 8px var(--colour-shadow);
 }
-/* Below the view's toolbar (a row of 40 px buttons 12 px from the top), from the left edge of the view; under 1100 px the side panel
-   lies over the left 340 px of the view, so the bar starts after it and wraps its contents rather than run under the panel or the toolbar */
+/* Below the view's toolbar (a row of 40 px buttons 12 px from the top), from the left edge of the view. A tool runs only while the Base
+   image panel is open, so the bar always leaves the right 336 px to the column of tool panels (300 px wide, 12 px from the edge, and a
+   gap). Under 1100 px the side panel lies over the left 340 px of the view, so the bar starts after it too; it wraps its contents rather
+   than run under the side panel, the column or the toolbar. */
 @media (max-width: 1099px) {
-  .base-image-aligner-bar { left: 352px; max-width: calc(100% - 364px); }
+  .base-image-aligner-bar { left: 352px; max-width: calc(100% - 352px - 336px); }
 }
 .base-image-aligner-prompt { color: var(--colour-muted); font-size: var(--text-secondary); }
 .base-image-aligner-buttons { display: flex; gap: var(--space-unit); margin-left: auto; }
