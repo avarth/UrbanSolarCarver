@@ -388,8 +388,8 @@ test("a pan's movement as pixels: right of the screen for a move left, down for 
 test("the scene frees a skyline when it makes the next, and on dispose frees the last before the renderer, then lets go of the WebGL context", () => {
   const { scene } = viewerWithACube();
   freed.length = 0;
-  scene.renderSkyline([0, 0, 1]);
-  scene.renderSkyline([0, 0, 2]);
+  scene.renderSkyline([0, 0, 1], []);
+  scene.renderSkyline([0, 0, 2], []);
   expect(freed).toEqual(["skyline at 1"]);
   scene.dispose();
   viewer = null;

@@ -929,6 +929,28 @@ test("while painting, the text at the pointer is the painting's, not the band of
   expect(scene.pointerText).toMatch(/^Bearing 200 to 202, altitude -4 to -2: Sea\./);
 });
 
+test("while painting, the grey picture is drawn from the maximum volume, the context and the terrain the view has now, and again for a new context", () => {
+  drawableCanvas();
+  rendered = renderForTest(<ViewerPane {...viewWhilePainting("view")} painting={painting()} />);
+  const scene = FakeViewerScene.latest!;
+  const drawnFrom = () => scene.skylines.at(-1)!.objects;
+  expect(drawnFrom()).toEqual([scene.layers.get("max_volume"), scene.layers.get("context"), scene.layers.get("terrain")].filter(Boolean));
+  expect(drawnFrom()).toContain(scene.layers.get("context"));
+  rendered.rerender(<ViewerPane {...viewWhilePainting("view", { context: new THREE.BoxGeometry(2, 2, 2) })} painting={painting()} />);
+  expect(drawnFrom()).toContain(scene.layers.get("context"));
+});
+
+test("while painting in Inspect, a click on a surface is not taken as a click on it; it is again once painting ends", () => {
+  const onSurfaceClick = vi.fn();
+  rendered = renderForTest(<ViewerPane {...inspectingView(inspectView({ onSurfaceClick }))} painting={painting()} />);
+  const scene = FakeViewerScene.latest!;
+  scene.clickLayer("inspect_surfaces", hitOn(0, 0));
+  expect(onSurfaceClick).not.toHaveBeenCalled();
+  rendered.rerender(<ViewerPane {...inspectingView(inspectView({ onSurfaceClick }))} painting={null} />);
+  scene.clickLayer("inspect_surfaces", hitOn(0, 0));
+  expect(onSurfaceClick).toHaveBeenCalledTimes(1);
+});
+
 test("the left pane is drawn in the view", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} leftPane={<aside className="test-left-pane">pane</aside>} />);
   expect(rendered.container.querySelector(".viewer-pane .test-left-pane")).not.toBeNull();

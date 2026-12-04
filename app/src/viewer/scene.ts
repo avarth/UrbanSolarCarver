@@ -71,9 +71,6 @@ const EMPTY_SCENE_HEMISPHERE: Hemisphere = { centre: [0, 0, 0], radius: EMPTY_SC
 // The layers whose meshes cast and catch the sun's shadows, and those that make up the site the shadow camera covers.
 const SHADOW_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "context", "terrain", "envelope", "building_massing", "inspect_surfaces"];
 const SITE_LAYERS: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "envelope", "building_massing", "inspect_surfaces"];
-// What the grey skyline of the window of the view features shows: the surroundings, and the maximum volume as an outline.
-const SKYLINE_LAYERS: readonly LayerName[] = [...CLICK_OCCLUDING_LAYERS, "max_volume"];
-
 const toDegrees = (radians: number) => (radians / Math.PI) * 180;
 const normalisedDegrees = (angle: number) => ((angle % 360) + 360) % 360;
 
@@ -605,12 +602,12 @@ export class ViewerScene {
   }
 
   /**
-   * What *eye* (local coordinates) sees of the context, the terrain and the maximum volume's edges, as a cube map of *faceSize* pixels a
-   * face (skyline.ts), whether those layers are shown or not. The scene owns it: the next call frees it, and so does dispose, before the
-   * renderer goes. A layer that reads it is to be replaced before the next frame.
+   * What *eye* (local coordinates) sees of *objects* (the context, the terrain and the maximum volume's edges), as a cube map of *faceSize*
+   * pixels a face (skyline.ts), whether their layers are shown or not. The caller gives the objects, not the slots: a caller drawn inside
+   * the component that fills the slots runs its effects before the slots get their new objects. The scene owns the cube map: the next call
+   * frees it, and so does dispose, before the renderer goes. A layer that reads it is to be replaced before the next frame.
    */
-  renderSkyline(eye: Point3, faceSize?: number): THREE.CubeTexture {
-    const objects = SKYLINE_LAYERS.flatMap((name) => this.slots.get(name)!.object ?? []);
+  renderSkyline(eye: Point3, objects: readonly THREE.Object3D[], faceSize?: number): THREE.CubeTexture {
     this.skyline?.dispose();
     this.skyline = skylineCubeMap(this.renderer, objects, eye, faceSize);
     return this.skyline.texture;

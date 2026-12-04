@@ -189,7 +189,7 @@ export interface InspectView {
  */
 export interface ViewPainting {
   fade: boolean;
-  painter: (scene: ViewerScene, skylineSources: readonly unknown[], onBand: (band: THREE.Object3D | null) => void) => ReactNode;
+  painter: (scene: ViewerScene, skylineSources: readonly (THREE.Object3D | null)[], onBand: (band: THREE.Object3D | null) => void) => ReactNode;
 }
 
 export interface ViewerPaneProps {
@@ -584,10 +584,11 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     const hit = inspectObject && layerHooks(inspectObject).fileAndSurfaceOf?.(intersection);
     if (hit) inspect?.onSurfaceClick(hit.fileName, hit.surface);
   });
+  // While painting, a click is the painting tool's (or the camera's), not a click on a surface: none is picked and none is flipped
   useEffect(() => {
-    if (!scene || !inspecting) return;
+    if (!scene || !inspecting || isPainting) return;
     return scene.onLayerClick("inspect_surfaces", (intersection) => surfaceClicked(intersection));
-  }, [scene, inspecting]);
+  }, [scene, inspecting, isPainting]);
   const inspectFrame = inspect?.frame ?? null;
   const orbitsAboutInspectedFile = useRef(false);
   const inspectFrameRequest = inspectFrame?.request;
@@ -683,6 +684,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
           <p className="viewer-unavailable" role="status">{messages.viewerNeedsWebGl}</p>
           {centreContent}
         </div>
+        {leftPane}
         {overlay}
       </div>
     );

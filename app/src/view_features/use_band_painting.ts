@@ -38,9 +38,10 @@ const bandKey = (band: ViewBand | null) => (band === null ? "" : `${band.eye.joi
 
 /**
  * Draws and works *painting* in *scene*; returns the band to put in the "view_features" slot, null while not painting. *skylineSources*:
- * the layer objects the grey picture is drawn from (the maximum volume, the context, the terrain).
+ * the layer objects the grey picture is drawn from (the maximum volume, the context, the terrain; null for one the project lacks).
  */
-export function useBandPainting(scene: ViewerScene | null, painting: BandPainting | null, skylineSources: readonly unknown[]): THREE.Object3D | null {
+export function useBandPainting(scene: ViewerScene | null, painting: BandPainting | null,
+  skylineSources: readonly (THREE.Object3D | null)[]): THREE.Object3D | null {
   const band = useKeyedValue(painting?.band ?? null, bandKey(painting?.band ?? null));
   const eye = useKeyedValue(painting?.eye ?? NO_EYE, (painting?.eye ?? NO_EYE).join(","));
   const sources = useSameItems(skylineSources);
@@ -69,7 +70,7 @@ export function useBandPainting(scene: ViewerScene | null, painting: BandPaintin
   const picture = useRef<THREE.CubeTexture | null>(null);
   useEffect(() => {
     if (scene === null || !isPainting) return;
-    const skyline = scene.renderSkyline(eye);
+    const skyline = scene.renderSkyline(eye, sources.filter((source) => source !== null));
     picture.current = skylineShown ? skyline : null;
   }, [scene, isPainting, eye, skylineShown, sources]);
   // The pointer's last ray: a band made again (another eye, another square) works out from it where the pointer points on that band
@@ -152,7 +153,7 @@ export function useBandPainting(scene: ViewerScene | null, painting: BandPaintin
 
 /** Draws and works *painting* in *scene* (useBandPainting) and tells *onBand* the band to put in the slot "view_features", null once gone. */
 export function BandPainter({ scene, painting, skylineSources, onBand }: {
-  scene: ViewerScene; painting: BandPainting; skylineSources: readonly unknown[]; onBand: (band: THREE.Object3D | null) => void;
+  scene: ViewerScene; painting: BandPainting; skylineSources: readonly (THREE.Object3D | null)[]; onBand: (band: THREE.Object3D | null) => void;
 }): null {
   const band = useBandPainting(scene, painting, skylineSources);
   useEffect(() => onBand(band), [band, onBand]);

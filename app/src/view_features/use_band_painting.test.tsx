@@ -22,7 +22,8 @@ afterEach(() => {
 const HEMISPHERE: Hemisphere = { centre: [20, 10, 5], radius: 50 };
 const SEA: BandFeature = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] };
 const HILLS: BandFeature = { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] };
-const NO_SOURCES: readonly unknown[] = [];
+const NO_SOURCES: readonly (THREE.Object3D | null)[] = [];
+const [SOURCE_A, SOURCE_B] = [new THREE.Group(), new THREE.Group()];
 
 function painting(changes: Partial<BandPainting> & { eyeZ?: number; radius?: number } = {}): BandPainting {
   const { eyeZ = 20, radius = HEMISPHERE.radius, ...rest } = changes;
@@ -33,7 +34,7 @@ function painting(changes: Partial<BandPainting> & { eyeZ?: number; radius?: num
 }
 
 // The caller owns the slot "view_features" and puts the band there, as ViewerPane does
-function Host({ scene, shown, sources = NO_SOURCES }: { scene: ViewerScene; shown: BandPainting | null; sources?: readonly unknown[] }) {
+function Host({ scene, shown, sources = NO_SOURCES }: { scene: ViewerScene; shown: BandPainting | null; sources?: readonly (THREE.Object3D | null)[] }) {
   const band = useBandPainting(scene, shown, sources);
   useSceneLayers(scene, [{ name: "view_features", object: band, visible: true, dimmed: false }]);
   return null;
@@ -62,13 +63,14 @@ test("the band is drawn with its spotlight and the eye's skyline, and none while
 
 test("the skyline is drawn again when the eye or the geometry changes, not when a square changes", () => {
   const scene = newScene();
-  rendered = renderForTest(<Host scene={real(scene)} shown={painting()} sources={["a"]} />);
-  rendered.rerender(<Host scene={real(scene)} shown={painting({ features: [{ ...SEA, squares: [[100, 13], [101, 13]] }, HILLS] })} sources={["a"]} />);
+  rendered = renderForTest(<Host scene={real(scene)} shown={painting()} sources={[SOURCE_A]} />);
+  rendered.rerender(<Host scene={real(scene)} shown={painting({ features: [{ ...SEA, squares: [[100, 13], [101, 13]] }, HILLS] })} sources={[SOURCE_A]} />);
   expect(scene.skylines).toHaveLength(1);
-  rendered.rerender(<Host scene={real(scene)} shown={painting({ eyeZ: 8 })} sources={["a"]} />);
+  rendered.rerender(<Host scene={real(scene)} shown={painting({ eyeZ: 8 })} sources={[SOURCE_A]} />);
   expect(scene.skylines.map(({ eye }) => eye)).toEqual([[20, 10, 20], [20, 10, 8]]);
-  rendered.rerender(<Host scene={real(scene)} shown={painting({ eyeZ: 8 })} sources={["b"]} />);
+  rendered.rerender(<Host scene={real(scene)} shown={painting({ eyeZ: 8 })} sources={[SOURCE_B]} />);
   expect(scene.skylines).toHaveLength(3);
+  expect(scene.skylines[2].objects).toEqual([SOURCE_B]);
 });
 
 test("the scene frames the band when painting starts and when the band's size changes, not when the eye only rises", () => {

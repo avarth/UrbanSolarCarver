@@ -249,6 +249,13 @@ test("without WebGL (jsdom has none, like a remote desktop) the view says so, an
   expect(unavailable.textContent).toContain("for example over a remote desktop, or when the graphics card is blocked");
 });
 
+test("without WebGL the left pane (View features) still shows, beside the message", () => {
+  pretendTheBrowserHasNoWebGl();
+  rendered = renderForTest(<ViewerPane {...EMPTY_VIEW} leftPane={<aside className="test-left-pane">pane</aside>} />);
+  expect(rendered.container.querySelector(".viewer-unavailable")).not.toBeNull();
+  expect(rendered.container.querySelector(".viewer-pane .test-left-pane")).not.toBeNull();
+});
+
 test("the view is light or dark with the app's theme: the overlay content (Simulate's legend) is given the theme", () => {
   pretendTheBrowserHasNoWebGl();
   const overlayContent = (theme: string) => <div className="run-report-panel">{theme}</div>;

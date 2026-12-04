@@ -242,18 +242,19 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   }
 
   /**
-   * Each skyline asked for, in order: the eye and the cube map given (an empty one, which a test can watch being disposed). As the scene
+   * Each skyline asked for, in order: the eye, the objects it is drawn from and the cube map given (an empty one, which a test can watch
+   * being disposed). As the scene
    * does, the next one frees the one before and dispose frees the last; a cube map freed after the scene is disposed throws, as three.js
    * does once the renderer is gone.
    */
-  readonly skylines: { eye: Point3; texture: THREE.CubeTexture }[] = [];
-  renderSkyline(eye: Point3, _faceSize?: number): THREE.CubeTexture {
+  readonly skylines: { eye: Point3; objects: readonly THREE.Object3D[]; texture: THREE.CubeTexture }[] = [];
+  renderSkyline(eye: Point3, objects: readonly THREE.Object3D[], _faceSize?: number): THREE.CubeTexture {
     this.skylines.at(-1)?.texture.dispose();
     const texture = new CubeTexture();
     texture.addEventListener("dispose", () => {
       if (this.disposed) throw new TypeError("a skyline freed after its renderer");
     });
-    this.skylines.push({ eye, texture });
+    this.skylines.push({ eye, objects, texture });
     return texture;
   }
 
