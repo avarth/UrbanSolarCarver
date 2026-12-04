@@ -1,13 +1,13 @@
-// The Base image box of the Site step (design/base-image.md, 3 and 4.1): the user's own map or plan under the model. Without an
-// image it offers Add; with one it shows the file's name and size in pixels, Replace and Remove, the four numbers that place it
-// (Centre X and Y in metres, Scale in metres per pixel with the image's width in metres beside it, Turn in degrees against north),
+// The Base image panel (design/base-image.md, 3 and 4.1), opened by the view toolbar's Base image button in every workspace and
+// lying under the sun's panel: the user's own map or plan under the model. Without an
+// image it offers Add; with one it shows the file's name and size in pixels, Replace and Remove, the numbers that place it
+// (Centre X and Y in metres, Scale in metres per pixel with the image's width in metres beside it, Rotate in degrees against north),
 // each committed on Enter or on leaving the field, the tools that align it in the view (the open one shown pressed), Reset, Undo and
 // Redo. A number that cannot place the image, or a change the service refuses, is said under them.
 import { useId, useRef, useState } from "react";
 import { messages } from "../messages";
 import { formattedNumber, groupedDigits } from "../format_numbers";
 import { ProblemLine } from "../common/dialogs";
-import { Subheading } from "../settings_form/Subheading";
 import type { BaseImageState } from "../workspace/use_base_image";
 import { normalisedTurn, northSettingFromImage, shownTurn, typedNumber, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
 import type { AlignToolKind } from "./align_tool";
@@ -16,7 +16,7 @@ import "../theme/panels.css";
 import "./base_image.css";
 
 const IMAGE_FILE_TYPES = "image/png,image/jpeg";
-const MIN_SHOWN_TURN_FOR_NORTH = 0.05;   // a turn this small or smaller is already north-up
+const MIN_SHOWN_TURN_FOR_NORTH = 0.05;   // a rotation this small or smaller is already north-up
 const SCALE_SIGNIFICANT_DIGITS = 4;     // a scale of a few millimetres a pixel still shows its digits
 const COORDINATE_FIELD_CHARACTERS = 10;   // "-4198765.43" and a little more
 const SHORT_FIELD_CHARACTERS = 7;         // "-180.55", "0.002468", "1234.56"
@@ -24,7 +24,7 @@ const PLAN_DECIMALS = 2;                // a coordinate or a width in metres, to
 
 interface BaseImageBoxProps {
   state: BaseImageState;
-  /** The north shown: Turn is shown against it. */
+  /** The north shown: Rotate is shown against it. */
   northDeg: number;
   /** Why the image cannot be changed now (a run in progress); null when it can. */
   disabledReason: string | null;
@@ -33,6 +33,8 @@ interface BaseImageBoxProps {
   onStartTool: (tool: AlignToolKind) => void;
   /** Sets north so that the image's top points north (design/base-image.md, 5). */
   onUseImageNorth: () => void;
+  /** Closes the panel (the × of its header). */
+  onClose: () => void;
 }
 
 const TOOLS: AlignToolKind[] = ["match", "scale", "turn", "move"];
@@ -48,7 +50,7 @@ function metresText(metres: number): string {
   return Number(text) === 0 ? (0).toFixed(PLAN_DECIMALS) : text;     // -0.001 is "0.00", not "-0.00"
 }
 
-export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool, onUseImageNorth }: BaseImageBoxProps) {
+export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool, onUseImageNorth, onClose }: BaseImageBoxProps) {
   const titleId = useId();
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -89,15 +91,17 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
     </button>
   );
   return (
-    <section className={`input-box base-image-box ${info === null ? "input-box-empty" : "input-box-filled"}`} aria-labelledby={titleId}>
+    <section className="base-image-box" aria-labelledby={titleId}>
       <input ref={picker} type="file" hidden accept={IMAGE_FILE_TYPES}
              onChange={(event) => { chosen(event.target.files); event.target.value = ""; }} />
-      <div className="input-box-title-row">
-        <Subheading id={titleId} className="input-box-title">{messages.baseImageTitle}</Subheading>
-        {info === null && addButton}
+      <div className="base-image-header">
+        <h2 id={titleId} className="base-image-title">{messages.baseImageTitle}</h2>
+        <button type="button" className="base-image-close" aria-label={messages.baseImageClose} title={messages.baseImageClose} onClick={onClose}>
+          <span aria-hidden="true">×</span>
+        </button>
       </div>
-      {info === null && <p className="input-box-subtitle">{messages.optionalInput}</p>}
       {info === null && <p className="input-box-hint">{messages.baseImageHint}</p>}
+      {info === null && <div className="base-image-add">{addButton}</div>}
       {info !== null && (
         <div className="base-image-file">
           <div>
@@ -189,8 +193,8 @@ function AlignmentFields({ alignment, size, northDeg, disabled, onApply, onRefus
       <NumberField label={messages.baseImageWidth} unit="m" characters={SHORT_FIELD_CHARACTERS} shown={metresText(widthMetres(alignment, size))} disabled={disabled}
                    notNumber={messages.baseImageWidthNotPositive} onRefuse={onRefuse}
                    onCommit={positive(messages.baseImageWidthNotPositive, (width) => withWidthMetres(alignment, size, width))} />
-      <NumberField label={messages.baseImageTurn} unit="°" characters={SHORT_FIELD_CHARACTERS} shown={formattedNumber(shownTurn(alignment, northDeg))} disabled={disabled}
-                   notNumber={messages.baseImageTurnNotNumber} onRefuse={onRefuse}
+      <NumberField label={messages.baseImageRotate} unit="°" characters={SHORT_FIELD_CHARACTERS} shown={formattedNumber(shownTurn(alignment, northDeg))} disabled={disabled}
+                   notNumber={messages.baseImageRotateNotNumber} onRefuse={onRefuse}
                    onCommit={(turn) => onApply(withShownTurn(alignment, normalisedTurn(turn), northDeg))} />
     </div>
   );

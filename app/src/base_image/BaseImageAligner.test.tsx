@@ -148,7 +148,7 @@ test("Backspace takes back the last click", () => {
   expect(bar().textContent).toContain("Click a point on the image");
 });
 
-test("Turn switches to a model line: the two image clicks are kept and two model clicks follow", () => {
+test("Rotate switches to a model line: the two image clicks are kept and two model clicks follow", () => {
   const { scene, bar, onApply } = open("turn");
   clickAt(scene, 1000, 2000);
   clickAt(scene, 1005, 2000);                 // the image's line runs east

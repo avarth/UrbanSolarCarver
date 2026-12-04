@@ -36,6 +36,8 @@ interface ViewToolbarProps {
   sunTool?: { open: boolean; onToggle: () => void } | null;
   /** The button of the view features' window, in every workspace: open marks it pressed; null: no button. */
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
+  /** The button of the base image's panel, in every workspace: open marks it pressed; null: no button. */
+  baseImageTool?: { open: boolean; onToggle: () => void } | null;
 }
 
 const ICON_PROPS = { width: 20, height: 20, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.6,
@@ -90,7 +92,18 @@ function ViewFeaturesIcon() {
   );
 }
 
-export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundAidChange, sunTool = null, viewFeaturesTool = null }: ViewToolbarProps) {
+/** A framed picture: a mountain line and a small sun in a rectangle. */
+function BaseImageIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <rect x="2.5" y="3.5" width="15" height="13" />
+      <path d="M2.5 14l4.5-4.5 3.5 3.5 2.5-2.5 5 5" />
+      <circle cx="13.5" cy="7" r="1.3" />
+    </svg>
+  );
+}
+
+export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundAidChange, sunTool = null, viewFeaturesTool = null, baseImageTool = null }: ViewToolbarProps) {
   const followingGroundAid = nextGroundAid(groundAid);
   const FollowingGroundAidIcon = GROUND_AID_ICONS[followingGroundAid];
   const switchGroundAid = () => {
@@ -115,6 +128,12 @@ export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundA
         <button type="button" className="viewer-view-features-button" aria-label={messages.viewFeaturesTitle} title={messages.viewFeaturesButtonHint}
                 aria-pressed={viewFeaturesTool.open} onClick={viewFeaturesTool.onToggle}>
           <ViewFeaturesIcon />
+        </button>
+      )}
+      {baseImageTool !== null && (
+        <button type="button" className="viewer-base-image-button" aria-label={messages.baseImageTitle} title={messages.baseImageButtonHint}
+                aria-pressed={baseImageTool.open} onClick={baseImageTool.onToggle}>
+          <BaseImageIcon />
         </button>
       )}
     </div>

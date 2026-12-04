@@ -1,4 +1,4 @@
-// The Base image box of the Site step: the file, its size, the four numbers (Turn shown against north, Width beside Scale), the
+// The Base image panel: the file, its size, the numbers (Rotate shown against north, Width beside Scale), the
 // refusals of numbers that cannot place the image, and the removal's Undo. The state is a fake BaseImageState built here.
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -29,8 +29,8 @@ afterEach(() => {
   rendered = null;
 });
 
-function show(state: BaseImageState, onUseImageNorth: () => void = () => {}, northDeg = NORTH) {
-  const element = <BaseImageBox state={state} northDeg={northDeg} disabledReason={null} onStartTool={() => {}} onUseImageNorth={onUseImageNorth} />;
+function show(state: BaseImageState, onUseImageNorth: () => void = () => {}, northDeg = NORTH, onClose: () => void = () => {}) {
+  const element = <BaseImageBox state={state} northDeg={northDeg} disabledReason={null} onStartTool={() => {}} onUseImageNorth={onUseImageNorth} onClose={onClose} />;
   if (rendered === null) rendered = renderForTest(element);
   else rendered.rerender(element);
   return rendered.container;
@@ -47,7 +47,7 @@ test("without an image only Add is offered", () => {
   expect(box.querySelector<HTMLInputElement>("input[type='file']")!.accept).toBe("image/png,image/jpeg");
 });
 
-test("shows file name, size and the four numbers, the turn against north", () => {
+test("shows file name, size and the numbers, the rotation against north", () => {
   const box = show(fakeState());
   expect(box.textContent).toContain("plan.png");
   expect(box.textContent).toContain("1 201 × 833 px");
@@ -57,8 +57,16 @@ test("shows file name, size and the four numbers, the turn against north", () =>
   expect(field(box, "Centre Y")!.value).toBe("-4.00");
   expect(field(box, "Scale")!.value).toBe("0.05");
   expect(field(box, "Width")!.value).toBe("60.05");
-  expect(field(box, "Turn")!.value).toBe("20");
-  for (const tool of ["Match two points", "Scale", "Turn", "Move", "Reset", "Undo", "Redo"]) expect(button(box, tool)).not.toBeNull();
+  expect(field(box, "Rotate")!.value).toBe("20");
+  for (const tool of ["Match two points", "Scale", "Rotate", "Move", "Reset", "Undo", "Redo"]) expect(button(box, tool)).not.toBeNull();
+});
+
+test("the header names the panel and its close button closes it", () => {
+  const onClose = vi.fn();
+  const box = show(fakeState(), () => {}, NORTH, onClose);
+  expect(box.querySelector("h2")!.textContent).toBe("Base image");
+  click(box.querySelector("button[aria-label='Close the base image panel']")!);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 test("a value shown with grouped digits can be edited and committed", async () => {
@@ -128,8 +136,8 @@ test("BaseImageBox refuses a zero width", async () => {
 test("a typed turn of 540 applies 180 shown", async () => {
   const state = fakeState();
   const box = show(state);
-  type(field(box, "Turn")!, "540");
-  press(field(box, "Turn")!, "Enter");
+  type(field(box, "Rotate")!, "540");
+  press(field(box, "Rotate")!, "Enter");
   await settle();
   expect(state.apply).toHaveBeenCalledWith(withShownTurn(ALIGNMENT, 180, NORTH));
 });

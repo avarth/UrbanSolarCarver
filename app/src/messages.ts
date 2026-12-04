@@ -442,8 +442,10 @@ export const messages = {
   // A file the service accepted (the engine reads it) that the 3D view cannot draw, said in its box as fileProblem(name, reason)
   meshCannotBeDrawn: "The 3D view cannot read this file, so it is not drawn. Runs still use it.",
   meshTypeCannotBeShown: (extension: string) => `Meshes of type '${extension}' cannot be shown.`,
-  // The Base image box of the Site step (design/base-image.md): the user's own map or plan under the model, and its four numbers
+  // The Base image panel opened from the view's toolbar (design/base-image.md): the user's own map or plan under the model, and its numbers
   baseImageTitle: "Base image",
+  baseImageButtonHint: "A map or plan of the site under the model",
+  baseImageClose: "Close the base image panel",
   baseImageHint: "A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.",
   baseImageAdd: "Add",
   baseImageReplace: "Replace",
@@ -453,10 +455,10 @@ export const messages = {
   baseImageCentreY: "Centre Y",
   baseImageScale: "Scale",
   baseImageWidth: "Width",
-  baseImageTurn: "Turn",
+  baseImageRotate: "Rotate",
   baseImageMatchTool: "Match two points",
   baseImageScaleTool: "Scale",
-  baseImageTurnTool: "Turn",
+  baseImageRotateTool: "Rotate",
   baseImageMoveTool: "Move",
   baseImageReset: "Reset",
   baseImageResetTitle: "Put the image back where it started: centred on the model, top to north",
@@ -470,7 +472,7 @@ export const messages = {
   baseImageNorthQuestion: (newNorth: string, currentNorth: string) =>
     `North becomes ${newNorth}° (now ${currentNorth}°). Results that use north go out of date.`,
   baseImageChangeNorth: "Change north",
-  baseImageTurnNotNumber: "The turn must be a number.",
+  baseImageRotateNotNumber: "The rotation must be a number.",
   baseImageCannotDecode: "The browser could not read this image. Save it again as PNG or JPEG and replace it.",
   // The bar of an alignment tool: what to click or type next, and why a click was not kept
   baseImagePrompts: {
@@ -488,9 +490,9 @@ export const messages = {
   // The bar of an alignment tool in the view (BaseImageAligner.tsx)
   baseImageApply: "Apply",
   baseImageCancel: "Cancel",
-  baseImageTurnBy: "Turn by",
-  baseImageTurnByBearing: "Type a bearing",
-  baseImageTurnByModelLine: "Click a model line",
+  baseImageRotateBy: "Rotate by",
+  baseImageRotateByBearing: "Type a bearing",
+  baseImageRotateByModelLine: "Click a model line",
   baseImageLength: "Length",
   baseImageBearing: "Bearing",
   // A site as the input (design/site-input.md): the choice between a maximum volume and a site, the Site card, drawing and editing

@@ -1,6 +1,6 @@
 // The alignment tool of the base image open in the view (design/base-image.md, 4.2): which one, starting it (the open tool's button
 // closes it again), Apply, and the aligner the view shows. One tool of the view at a time: starting an alignment tool ends the site, block and ground tools and
-// picking on the surroundings, and any of those ends it, as do leaving the Site step and a run. Apply saves the alignment as one
+// picking on the surroundings, and any of those ends it, as do closing the Base image panel and a run. Apply saves the alignment as one
 // step of Undo and closes the tool; a refused save keeps it open with the reason. What a model click snaps to is gathered once per
 // change of the maximum volume, the context, the sites and the blocks, and only while a tool is open.
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -16,7 +16,7 @@ import type { BaseImageState } from "./use_base_image";
 
 interface BaseImageToolOptions {
   baseImage: BaseImageState;
-  /** Whether the tools of the view work now: the Site step open in Carve, no run in progress. */
+  /** Whether the tools of the view work now: the Base image panel open (in any workspace), no run in progress. */
   open: boolean;
   /** A site, block or ground tool, or picking on the surroundings, is on: it ends the alignment tool. */
   otherToolOn: boolean;

@@ -179,8 +179,11 @@
 .sun-panel-moment { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-unit); }
 .sun-panel-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
-/* The sun tool's panel under the view's toolbar, top right, in every workspace. */
-.viewer-sun-tool { position: absolute; top: 60px; right: 12px; z-index: 5; width: 300px; max-height: calc(100% - 140px); overflow: auto; }
-.viewer-sun-tool .sun-panel { position: static; width: auto; }
+/* The panels of the view's tools (the sun's, then the base image's) in one column under the view's toolbar, top right, in every workspace;
+   the column scrolls as a whole. */
+.viewer-tool-panels { position: absolute; top: 60px; right: 12px; z-index: 5; width: 300px; max-height: calc(100% - 140px); overflow: auto;
+  display: flex; flex-direction: column; gap: var(--space-unit); }
+.viewer-tool-panels > * { flex: none; }
+.viewer-tool-panels .sun-panel { position: static; width: auto; }
 .sun-panel-header { display: flex; align-items: center; justify-content: space-between; }
 .sun-panel-close { width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--colour-ink); cursor: pointer; font-size: 18px; }

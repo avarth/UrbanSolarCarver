@@ -1,6 +1,17 @@
-/* The Base image box of the Site step (BaseImageBox.tsx): the file row, the numbers one a row, and the tools under them */
+/* The Base image panel (BaseImageBox.tsx), in the column of tool panels under the view's toolbar, with the card look of the Sun panel:
+   a header with a close button, the file row, the numbers one a row, and the tools under them */
+.base-image-box {
+  display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); box-sizing: border-box; padding: calc(var(--space-unit) * 2);
+  background: var(--colour-panel); color: var(--colour-ink); border: 1px solid var(--colour-line); border-radius: var(--radius-large);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 12%, transparent);
+  font-family: var(--font-family); font-size: var(--text-secondary); line-height: var(--line-height);
+}
+.base-image-header { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); }
+.base-image-title { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.base-image-close { width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--colour-ink); cursor: pointer; font-size: 18px; }
+.base-image-add { display: flex; }
 .base-image-file { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); }
-.base-image-numbers { display: flex; flex-direction: column; gap: var(--space-unit); }     /* one a row: the side panel is about 340 px wide */
+.base-image-numbers { display: flex; flex-direction: column; gap: var(--space-unit); }     /* one a row: the panel is 300 px wide */
 .base-image-number { display: flex; align-items: center; gap: var(--space-unit); }
 .base-image-number-label { min-width: 4.5em; }
 .base-image-number input { box-sizing: content-box; max-width: 100%; min-width: 0; font: inherit; text-align: right; }     /* the width is in characters, set by the field */

@@ -12,8 +12,8 @@
 // before Inspect is left. The project's typical building (use_typical_building.ts) is read once the shown criterion counts its hours
 // by it (Energy-weighted, in Solar heating).
 // The parts of the Site step have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
-// picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts), the base image under the model
-// (use_base_image.ts) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
+// picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts). So have the base image under the model
+// (use_base_image.ts, a panel of the view toolbar) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
 // (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting to focus
 // (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and the layers shown by default (workspace_layers.ts).
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -510,9 +510,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
     surfacePicking.cancelPicking();
     ground.start(tool);
   };
-  // The tools that align the base image in the view: one tool of the view at a time with the ones above
+  // The tools that align the base image in the view, which work while its panel is open (in every workspace) and no run is active: one
+  // tool of the view at a time with the ones above
+  const [baseImagePanelOpen, setBaseImagePanelOpen] = useState(false);
   const baseImageTool = useBaseImageTool({
-    baseImage, open: inputsToolsOpen, origin, northDeg: northDegrees,
+    baseImage, open: baseImagePanelOpen && inputsDisabledReason === null, origin, northDeg: northDegrees,
     otherToolOn: siteTool !== null || blockTool !== null || ground.tool !== null || surfacePicking.pickerTool !== null,
     endOtherTools: () => {
       setSiteTool(null);
@@ -543,20 +545,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
     {inspectPrompt.prompt(files.test_surfaces)}
     </>
   );
-  // North set from the image: the stored turn stays as it is, so the image does not move and only its shown Turn becomes 0
+  // North set from the image: the stored turn stays as it is, so the image does not move and only its shown Rotate becomes 0
   const useImageNorth = () => {
     if (baseImage.alignment === null) return;
     sharedForm.dispatch({ type: "values_changed", values: { north_deg: northSettingFromImage(baseImage.alignment) } });
   };
-  const baseImageBox = (
-    <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
-                  onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} />
-  );
   const stepContent: Record<StepName, ReactNode> = {
     inputs: (
       <InputsStep files={files} inputsBounds={inputsBounds} onAddFiles={addFiles} testSurfacesBox={testSurfacesBox}
                   onRemoveFile={removeFile} disabledReason={inputsDisabledReason} maxVolumeNote={carvedByNote(project.carving_chain ?? [])}
-                  maxVolumeBox={maxVolumeBox} maxVolumeFooter={maxVolumeFooter} removedFiles={removedFiles} baseImageBox={baseImageBox}
+                  maxVolumeBox={maxVolumeBox} maxVolumeFooter={maxVolumeFooter} removedFiles={removedFiles}
                   contextExtraAction={drawBlockButton} contextFooter={contextBlocksList}
                   drawingProblems={{ max_volume: maxVolumeMesh.drawingProblems, context: contextMesh.drawingProblems, terrain: terrainMesh.drawingProblems }} />
     ),
@@ -638,6 +636,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
   });
   const sunStudy = useSunStudy({ active: true, location: siteLocation });
   const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
+  const baseImageToolPanel = {
+    open: baseImagePanelOpen, onToggle: () => setBaseImagePanelOpen((open) => !open),
+    panel: (
+      <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
+                    onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} onClose={() => setBaseImagePanelOpen(false)} />
+    ),
+  };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
@@ -746,7 +751,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </aside>
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
-                    sunStudy={sunStudy.view} sunTool={sunTool} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
+                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImage.preview ?? baseImage.alignment} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}

@@ -247,6 +247,8 @@ export interface ViewerPaneProps {
   sunStudy?: SunStudyView | null;
   /** The sun tool's button in the toolbar and, while open, its panel under it; null: no sun tool (no project open). */
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
+  /** The base image's button and panel, in every workspace; the panel lies under the sun's in the same column. */
+  baseImageTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
   /** The toolbar's button that opens and closes the window of the view features (ProjectWorkspace shows the window); null: no button. */
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /**
@@ -298,7 +300,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              maxVolumeAppearance, shownByDefault,
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
-                             analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, viewFeaturesTool = null,
+                             analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, baseImageTool = null, viewFeaturesTool = null,
                              viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -646,8 +648,14 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       <Compass yawDegrees={camera.yawDegrees} northDegrees={northDegrees} theme={theme} onViewTop={() => scene?.viewTop()} />
       <ViewToolbar theme={theme} groundAid={groundAid} onFrameAll={() => scene?.frameAll()} onTopView={() => scene?.viewTop()}
                    onGroundAidChange={setGroundAid} sunTool={sunTool === null ? null : { open: sunTool.open, onToggle: sunTool.onToggle }}
-                   viewFeaturesTool={viewFeaturesTool} />
-      {sunTool !== null && sunTool.open && <div className="viewer-sun-tool">{sunTool.panel}</div>}
+                   viewFeaturesTool={viewFeaturesTool}
+                   baseImageTool={baseImageTool === null ? null : { open: baseImageTool.open, onToggle: baseImageTool.onToggle }} />
+      {(sunTool?.open === true || baseImageTool?.open === true) && (
+        <div className="viewer-tool-panels">
+          {sunTool?.open === true && sunTool.panel}
+          {baseImageTool?.open === true && baseImageTool.panel}
+        </div>
+      )}
       {entries.length > 0 && (
         <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} baseImageOpacity={baseImageOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
                     onBaseImageOpacityChange={onBaseImageOpacityChange}

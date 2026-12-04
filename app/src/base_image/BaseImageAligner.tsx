@@ -19,7 +19,7 @@ import "./base_image.css";
 export const ALIGN_TOOL_NAMES: Record<AlignToolKind, string> = {
   match: messages.baseImageMatchTool,
   scale: messages.baseImageScaleTool,
-  turn: messages.baseImageTurnTool,
+  turn: messages.baseImageRotateTool,
   move: messages.baseImageMoveTool,
 };
 
@@ -190,12 +190,12 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
       <div className="base-image-aligner-bar" role="toolbar" aria-label={name}>
         <strong>{name}</strong>
         {state.kind === "turn" && (
-          <span className="segmented-switch" role="group" aria-label={messages.baseImageTurnBy}>
+          <span className="segmented-switch" role="group" aria-label={messages.baseImageRotateBy}>
             <button type="button" aria-pressed={state.turnBy === "bearing"} onClick={() => dispatch({ type: "turn_by", turnBy: "bearing" })}>
-              {messages.baseImageTurnByBearing}
+              {messages.baseImageRotateByBearing}
             </button>
             <button type="button" aria-pressed={state.turnBy === "model_line"} onClick={() => dispatch({ type: "turn_by", turnBy: "model_line" })}>
-              {messages.baseImageTurnByModelLine}
+              {messages.baseImageRotateByModelLine}
             </button>
           </span>
         )}

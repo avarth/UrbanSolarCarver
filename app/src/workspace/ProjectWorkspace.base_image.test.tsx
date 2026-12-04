@@ -1,4 +1,4 @@
-// The base image in the open project (design/base-image.md): the Base image box of the Site step against the fake service, the
+// The base image in the open project (design/base-image.md): the Base image panel of the view toolbar against the fake service, the
 // plane in the view's base_image slot, the starting placement saved once, and Reset. jsdom cannot decode an image, so loadImageBitmap answers a bitmap of 1201 x 833.
 import * as THREE from "three";
 import { act } from "react";
@@ -35,6 +35,15 @@ const STORED: BaseImageInfo = {
   alignment: { centre_x: 40, centre_y: 25, metres_per_pixel: 0.1, turn_deg: 0 },
 };
 
+const baseImageButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']");
+
+/** Opens the workspace and the Base image panel from the view toolbar's button. */
+async function openWithPanel(...args: Parameters<typeof openWorkspace>) {
+  await openWorkspace(...args);
+  await act(async () => { baseImageButton()!.click(); });
+  await settle();
+}
+
 const baseImageBox = () => container().querySelector<HTMLElement>(".base-image-box")!;
 const field = (label: string) => baseImageBox().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
 const button = (text: string) => [...baseImageBox().querySelectorAll("button")].find((candidate) => candidate.textContent === text)!;
@@ -52,7 +61,7 @@ const STARTING = startingAlignment({ width: 1201, height: 833 }, [[0, 0], [1, 1]
 
 test("adding a PNG shows its box with the numbers, saves its starting placement once and puts the plane in the view's base_image slot", async () => {
   const service = new FakeService(NOTHING_RUN, null);
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   expect(field("Centre X")).toBeNull();
   await addPlan();
   expect(service.requests).toContain("POST /base-image");
@@ -61,14 +70,14 @@ test("adding a PNG shows its box with the numbers, saves its starting placement 
   expect(field("Centre X")!.value).toBe("0.50");
   expect(field("Centre Y")!.value).toBe("0.50");
   expect(field("Width")!.value).toBe("3.00");
-  expect(field("Turn")!.value).toBe("0");
+  expect(field("Rotate")!.value).toBe("0");
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBeInstanceOf(THREE.Mesh);
   expect(button("Undo").disabled).toBe(true);           // the starting placement is not a step of Undo
 });
 
-test("changing north afterwards leaves the image where it is: only its Turn reads differently", async () => {
+test("changing north afterwards leaves the image where it is: only its Rotate reads differently", async () => {
   const service = new FakeService(NOTHING_RUN, null);
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   await addPlan();
   const plane = FakeViewerScene.latest!.layers.get("base_image")!;
   const [position, rotation] = [plane.position.clone(), plane.rotation.z];
@@ -79,14 +88,14 @@ test("changing north afterwards leaves the image where it is: only its Turn read
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBe(plane);
   expect(plane.position.toArray()).toEqual(position.toArray());
   expect(plane.rotation.z).toBe(rotation);
-  expect(field("Turn")!.value).toBe("-30");
+  expect(field("Rotate")!.value).toBe("-30");
   expect(service.savedBaseImageAlignments).toEqual([STARTING]);
 });
 
 test("Reset saves the starting placement, and Undo saves the alignment before it again", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   expect(field("Centre X")!.value).toBe("40.00");
   expect(service.savedBaseImageAlignments).toEqual([]);   // a stored alignment is kept as it is
   await act(async () => { button("Reset").click(); });
@@ -102,7 +111,7 @@ test("Reset saves the starting placement, and Undo saves the alignment before it
 test("Remove then Undo adds the image back with the alignment and opacity it had", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = { ...STORED, opacity: 0.45 };
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   await act(async () => { button("Remove").click(); });
   await settle();
   expect(baseImageBox().textContent).toContain("Removed plan.png.");
@@ -119,7 +128,7 @@ test("an image the browser cannot decode shows its name without the numbers or t
   decoding.error = new DOMException("The source image could not be decoded.", "InvalidStateError");
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   expect(baseImageBox().textContent).toContain("plan.png");
   expect(baseImageBox().textContent).toContain("The browser could not read this image. Save it again as PNG or JPEG and replace it.");
   expect(field("Centre X")).toBeNull();
@@ -141,7 +150,7 @@ const escape = async () => {
 test("Move in the view saves the moved alignment as one step of Undo and closes the tool", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   await act(async () => { button("Move").click(); });
   await settle();
   expect(aligner()).not.toBeNull();
@@ -164,7 +173,7 @@ test("Move in the view saves the moved alignment as one step of Undo and closes 
 test("an Apply the service refuses keeps the tool open with the reason, and the image where it was", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   await act(async () => { button("Move").click(); });
   await settle();
   await clickAt(40, 25);
@@ -179,7 +188,7 @@ test("an Apply the service refuses keeps the tool open with the reason, and the 
 test("the plane shows the two-point match before Apply, and Esc puts it back where it was without a save", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   const plane = FakeViewerScene.latest!.layers.get("base_image")!;
   await act(async () => { button("Match two points").click(); });
   await settle();
@@ -199,7 +208,7 @@ test("starting the site tool ends the base image tool", async () => {
   service.baseImage = STORED;
   service.siteSource = "sites";
   const detail = project(NOTHING_RUN);
-  await openWorkspace(service, { ...detail, inputs: { ...detail.inputs, max_volume: [] }, joined_bounds: null });
+  await openWithPanel(service, { ...detail, inputs: { ...detail.inputs, max_volume: [] }, joined_bounds: null });
   await act(async () => { button("Scale").click(); });
   await settle();
   expect(aligner()).not.toBeNull();
@@ -214,16 +223,16 @@ test("starting the site tool ends the base image tool", async () => {
 test("Change north saves north_deg from the image and the image keeps its place", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = { ...STORED, alignment: { ...STORED.alignment!, turn_deg: -12 } };
-  await openWorkspace(service, project(NOTHING_RUN));
+  await openWithPanel(service, project(NOTHING_RUN));
   const plane = FakeViewerScene.latest!.layers.get("base_image")!;
   const rotation = plane.rotation.z;
-  expect(field("Turn")!.value).toBe("-12");
+  expect(field("Rotate")!.value).toBe("-12");
   await act(async () => { button("Use the image's north").click(); });
   await act(async () => { button("Change north").click(); });
   await settle();
   await waitForTheSave();
   expect(service.sharedSettings.north_deg).toBe(348);
-  expect(field("Turn")!.value).toBe("0");
+  expect(field("Rotate")!.value).toBe("0");
   expect(baseImageBox().textContent).not.toContain("Use the image's north");
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBe(plane);
   expect(plane.rotation.z).toBe(rotation);
@@ -233,10 +242,39 @@ test("Change north saves north_deg from the image and the image keeps its place"
 test("Change north keeps north below 360: a stored turn of -0.001 gives north 0", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = { ...STORED, alignment: { ...STORED.alignment!, turn_deg: -0.001 } };
-  await openWorkspace(service, project(NOTHING_RUN, { north_deg: 5 }));
+  await openWithPanel(service, project(NOTHING_RUN, { north_deg: 5 }));
   await act(async () => { button("Use the image's north").click(); });
   await act(async () => { button("Change north").click(); });
   await settle();
   await waitForTheSave();
   expect(service.sharedSettings.north_deg).toBe(0);
+});
+
+test("the Site step has no Base image box; the toolbar's Base image button opens and closes the panel", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  expect([...container().querySelectorAll(".input-box-title")].map((title) => title.textContent)).not.toContain("Base image");
+  expect(container().querySelector(".workspace-panel")!.textContent).not.toContain("Base image");
+  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
+  expect(container().querySelector(".base-image-box")).toBeNull();
+  await act(async () => { baseImageButton()!.click(); });
+  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("true");
+  expect(baseImageBox()).not.toBeNull();
+  expect(container().querySelector(".viewer-tool-panels .base-image-box")).not.toBeNull();
+  expect(aligner()).toBeNull();                                  // opening the panel starts no tool
+  await act(async () => { baseImageBox().querySelector<HTMLButtonElement>("button[aria-label='Close the base image panel']")!.click(); });
+  expect(container().querySelector(".base-image-box")).toBeNull();
+  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
+});
+
+test("the panel and its tools work in another step, and closing the panel ends the tool", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWithPanel(service, project(NOTHING_RUN), { startSteps: { open: "criteria", view: "criteria" } });
+  await act(async () => { button("Scale").click(); });
+  await settle();
+  expect(aligner()).not.toBeNull();
+  await act(async () => { baseImageBox().querySelector<HTMLButtonElement>("button[aria-label='Close the base image panel']")!.click(); });
+  await settle();
+  expect(aligner()).toBeNull();
 });
