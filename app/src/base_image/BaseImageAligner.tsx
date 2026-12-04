@@ -2,8 +2,8 @@
 // overlay over the view, as the site editor's: the clicks are SVG, projected from the scene on every camera change; the bar with the
 // line of what to do, the number to type, Apply and Cancel is HTML. The tool starts by turning the view to look from above, at the
 // current zoom. A click on the view is a point on the image's level (local z = 0): on the image it becomes a pixel of the image as it
-// lies now, on the model it snaps to the corners and edges of the model within 10 pixels of where they are drawn. The order of the clicks and what they give are in align_tool.ts. A two-point match
-// shows its fit on the image before Apply (onPreview); Cancel and Esc put the stored alignment back. Backspace takes back the last
+// lies now, on the model it snaps to the corners and edges of the model within 10 pixels of where they are drawn. The order of the clicks and what they give are in align_tool.ts. A finished tool
+// shows its result on the image before Apply (onPreview); Cancel and Esc put the stored alignment back. Backspace takes back the last
 // click, Enter applies. Plan points are in the model's own coordinates; the scene works in local ones (*origin* subtracted).
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { messages } from "../messages";
@@ -32,7 +32,7 @@ export interface BaseImageAlignerProps {
   size: ImageSize;
   northDeg: number;
   candidates: SnapCandidates;
-  /** The two-point match's fit, to show on the image before Apply; null: show the stored alignment. */
+  /** The finished tool's result, to show on the image before Apply; null: show the stored alignment. */
   onPreview: (alignment: Alignment | null) => void;
   onApply: (alignment: Alignment) => void;
   onClose: () => void;
@@ -107,7 +107,7 @@ export function BaseImageAligner(props: BaseImageAlignerProps) {
 
   const result = useMemo(() => resultOf(state, alignment, size, northDeg), [state, alignment, size, northDeg]);
   const fitted = result !== null && !("refused" in result) ? result : null;
-  const preview = state.kind === "match" ? fitted : null;
+  const preview = fitted;
   const previewChanged = useEffectEvent((shown: Alignment | null) => props.onPreview(shown));
   useEffect(() => previewChanged(preview), [preview]);
 

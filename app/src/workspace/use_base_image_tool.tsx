@@ -1,7 +1,8 @@
 // The alignment tool of the base image open in the view (design/base-image.md, 4.2): which one, starting it (the open tool's button
 // closes it again), Apply, and the aligner the view shows. One tool of the view at a time: starting an alignment tool ends the site, block and ground tools and
 // picking on the surroundings, and any of those ends it, as do closing the Base image panel and a run. Apply saves the alignment as one
-// step of Undo and closes the tool; a refused save keeps it open with the reason. What a model click snaps to is gathered once per
+// step of Undo and closes the tool; a refused save keeps it open with the reason. A finished tool (its result shown on the image) is
+// kept, as by Apply, when another tool starts or its own button closes it, so the tools refine one another; only Cancel and Esc drop it. What a model click snaps to is gathered once per
 // change of the maximum volume, the context, the sites and the blocks, and only while a tool is open.
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type * as THREE from "three";
@@ -43,7 +44,7 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
   const [applying, setApplying] = useState(false);
   // Counts the tools started and closed, so the answer to an Apply comes to nothing once its tool is closed or another one started
   const toolRun = useRef(0);
-  const { alignment, size, showPreview } = baseImage;
+  const { alignment, size, preview, showPreview } = baseImage;
 
   if (kind !== null && (!open || otherToolOn || alignment === null || size === null)) {
     setKind(null);
@@ -60,8 +61,11 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
     showPreview(null);
   };
   const start = (next: AlignToolKind) => {
+    // The open tool's finished result, shown on the image; one already being applied is saved by that Apply
+    const finished = kind !== null && !applying ? preview : null;
     if (next === kind) {
-      close();
+      if (finished !== null) apply(finished);
+      else close();
       return;
     }
     toolRun.current += 1;
@@ -69,6 +73,13 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
     setKind(next);
     setRefusal(null);
     setApplying(false);
+    if (finished !== null) {
+      // Stored at once, so the next tool works from it; a refusal puts the image back and shows in the next tool's bar
+      const run = toolRun.current;
+      void baseImage.apply(finished).then((refused) => {
+        if (refused !== null && toolRun.current === run) setRefusal(refused);
+      });
+    }
     showPreview(null);
   };
   const apply = (next: Alignment) => {

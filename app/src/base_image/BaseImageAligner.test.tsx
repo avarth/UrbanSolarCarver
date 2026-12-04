@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import type { Point3 } from "../viewer/local_origin";
 import { byRole, click, press, renderForTest, type, type RenderedOverlay } from "../viewer_overlays/render_for_test";
-import { pixelToModel, scaledAbout, twoPointMatch, type Alignment, type ImageSize } from "./alignment";
+import { movedTo, pixelToModel, scaledAbout, twoPointMatch, type Alignment, type ImageSize } from "./alignment";
 import type { AlignToolKind } from "./align_tool";
 import { BaseImageAligner } from "./BaseImageAligner";
 import type { SnapCandidates } from "./snap_candidates";
@@ -131,10 +131,11 @@ test("Scale waits for the length and applies on Enter", () => {
   expect(onApply).toHaveBeenCalledWith(scaledAbout(ALIGNMENT, SIZE, [[100, 50], [150, 50]], 25));
 });
 
-test("Esc closes without applying", () => {
+test("Move shows its result on the image before Apply, as every tool does; Esc closes without applying", () => {
   const { scene, onApply, onClose, onPreview } = open("move");
-  clickAt(scene, 1003, 2002);
+  clickAt(scene, 1003, 2002);                 // the pixel (130, 30)
   clickAt(scene, 1005, 2005);
+  expect(onPreview).toHaveBeenLastCalledWith(movedTo(ALIGNMENT, SIZE, [130, 30], [1005, 2005]));
   keyDown("Escape");
   expect(onClose).toHaveBeenCalledOnce();
   expect(onPreview).toHaveBeenLastCalledWith(null);

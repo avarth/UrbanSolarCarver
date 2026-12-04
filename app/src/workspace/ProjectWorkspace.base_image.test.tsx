@@ -203,6 +203,73 @@ test("the plane shows the two-point match before Apply, and Esc puts it back whe
   expect(service.savedBaseImageAlignments).toEqual([]);
 });
 
+test("a finished two-point match is kept when another tool starts: saved as one step of Undo, and the next tool works from it", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWithPanel(service, project(NOTHING_RUN));
+  const plane = FakeViewerScene.latest!.layers.get("base_image")!;
+  await act(async () => { button("Move").click(); });
+  await settle();
+  await clickAt(40, 25);                      // one click of two: nothing to keep
+  await act(async () => { button("Match two points").click(); });
+  await settle();
+  expect(service.savedBaseImageAlignments).toEqual([]);
+  await clickAt(40, 25);
+  await clickAt(10, 10);
+  await clickAt(50, 25);                      // 100 pixels east of the first on the image
+  await clickAt(20, 10);                      // 10 m east of the first in the model: the same scale and turn
+  await act(async () => { button("Rotate").click(); });
+  await settle();
+  expect(service.savedBaseImageAlignments).toHaveLength(1);
+  expect(service.savedBaseImageAlignments[0]!.centre_x).toBeCloseTo(10, 9);
+  expect(service.savedBaseImageAlignments[0]!.centre_y).toBeCloseTo(10, 9);
+  expect(button("Rotate").getAttribute("aria-pressed")).toBe("true");
+  expect(plane.position.x).toBeCloseTo(10, 9);
+  expect(field("Centre X")!.value).toBe("10.00");
+  expect(button("Undo").disabled).toBe(false);
+  await escape();                             // Cancel of the new tool keeps what the match saved
+  expect(aligner()).toBeNull();
+  expect(plane.position.x).toBeCloseTo(10, 9);
+  await act(async () => { button("Undo").click(); });
+  await settle();
+  expect(field("Centre X")!.value).toBe("40.00");
+});
+
+test("a finished Move shows on the plane before Apply, and the open tool's button keeps it", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWithPanel(service, project(NOTHING_RUN));
+  const plane = FakeViewerScene.latest!.layers.get("base_image")!;
+  await act(async () => { button("Move").click(); });
+  await settle();
+  await clickAt(40, 25);
+  await clickAt(10, 10);
+  expect(plane.position.toArray()).toEqual([10, 10, 0]);
+  expect(service.savedBaseImageAlignments).toEqual([]);
+  await act(async () => { button("Move").click(); });
+  await settle();
+  expect(aligner()).toBeNull();
+  expect(service.savedBaseImageAlignments).toEqual([{ centre_x: 10, centre_y: 10, metres_per_pixel: 0.1, turn_deg: 0 }]);
+  expect(plane.position.toArray()).toEqual([10, 10, 0]);
+});
+
+test("a kept result the service refuses puts the image back and says why in the next tool's bar", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWithPanel(service, project(NOTHING_RUN));
+  await act(async () => { button("Move").click(); });
+  await settle();
+  await clickAt(40, 25);
+  await clickAt(10, 10);
+  service.baseImage = null;                   // removed meanwhile: the service answers 404 "No base image."
+  await act(async () => { button("Scale").click(); });
+  await settle();
+  expect(button("Scale").getAttribute("aria-pressed")).toBe("true");
+  expect(aligner()!.querySelector("[role='alert']")!.textContent).toContain("No base image.");
+  expect(field("Centre X")!.value).toBe("40.00");
+  expect(button("Undo").disabled).toBe(true);
+});
+
 test("starting the site tool ends the base image tool", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
