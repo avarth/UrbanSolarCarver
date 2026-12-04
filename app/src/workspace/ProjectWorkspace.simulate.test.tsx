@@ -79,6 +79,20 @@ test("Simulate puts its own content over the 3D view, and Design takes it away",
   expect(container().querySelector(".simulate-view")).toBeNull();
 });
 
+test("in Simulate the studies panel hides while the View features pane is open and comes back when it closes", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  await switchMode("simulate");
+  const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="View features"]')!;
+  await act(async () => { viewFeaturesButton().click(); });
+  await settle();
+  expect(container().querySelector(".workspace-view .view-features-pane")).not.toBeNull();
+  expect(container().querySelector(".simulate-view")).toBeNull();
+  await act(async () => { viewFeaturesButton().click(); });
+  await settle();
+  expect(container().querySelector(".view-features-pane")).toBeNull();
+  expect(container().querySelector(".workspace-view .simulate-view")).not.toBeNull();
+});
+
 test("in Simulate the empty view does not offer to add files, which the Site step in the hidden steps would take", async () => {
   const opened = project(NOTHING_RUN);
   await openWorkspace(new FakeService(NOTHING_RUN, null), { ...opened, inputs: { max_volume: [], test_surfaces: [], weather: [] }, ...NO_LOCATION });

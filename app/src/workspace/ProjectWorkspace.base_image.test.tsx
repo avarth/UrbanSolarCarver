@@ -347,29 +347,30 @@ test("the panel and its tools work in another step, and closing the panel ends t
 });
 
 const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='View features']")!;
-/** Turns the Base image entry of the Layers menu off or on. */
-function clickBaseImageInLayers() {
-  act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
-  const entry = [...container().querySelectorAll<HTMLElement>(".viewer-layers-panel li")].find((item) => item.querySelector("label")!.textContent === "Base image")!;
-  act(() => entry.querySelector<HTMLInputElement>("input")!.click());
-  act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
-}
+const paneButton = (label: string) => [...container().querySelectorAll<HTMLButtonElement>(".view-features-pane button")].find((candidate) => candidate.textContent === label)!;
+const contextBox = () => [...container().querySelectorAll<HTMLElement>(".workspace-panel .input-box")]
+  .find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Context")!;
 
-test("the View features window draws the base image where the view does, while the view's Base image layer is on", async () => {
+test("Paint in the View features pane ends the base image tool and the block tool; starting the block tool sets the pane back to Look around", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  await openWorkspace(service, project(NOTHING_RUN));
+  service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] }];
+  await openWithPanel(service, project(NOTHING_RUN));
+  await act(async () => { button("Scale").click(); });
+  await settle();
+  expect(aligner()).not.toBeNull();
   await act(async () => { viewFeaturesButton().click(); });
   await settle();
-  const ofView = FakeViewerScene.latest!.layers.get("base_image") as THREE.Mesh;
-  const ofWindow = () => (FakeViewerScene.ofFeaturesWindow!.layers.get("base_image") ?? null) as THREE.Mesh | null;
-  expect(ofWindow()).toBeInstanceOf(THREE.Mesh);
-  expect(ofWindow()).not.toBe(ofView);                           // a plane of the window's own scene
-  expect(ofWindow()!.position.toArray()).toEqual(ofView.position.toArray());
-  expect(ofWindow()!.scale.toArray()).toEqual(ofView.scale.toArray());
-  expect((ofWindow()!.material as THREE.MeshBasicMaterial).opacity).toBe(0.7);
-  clickBaseImageInLayers();
-  expect(ofWindow()).toBeNull();
-  clickBaseImageInLayers();
-  expect(ofWindow()).toBeInstanceOf(THREE.Mesh);
+  await act(async () => { paneButton("Paint").click(); });
+  await settle();
+  expect(aligner()).toBeNull();
+  expect(FakeViewerScene.latest!.toolHoldsLeftButton).toBe(true);
+  await act(async () => { buttonIn(contextBox(), "Draw").click(); });
+  await settle();
+  expect(container().querySelector(".site-editor")!.textContent).toContain("Drawing Block 1");
+  expect(paneButton("Look around").getAttribute("aria-pressed")).toBe("true");
+  await act(async () => { paneButton("Paint").click(); });
+  await settle();
+  expect(container().querySelector(".site-editor")).toBeNull();
+  expect(paneButton("Paint").getAttribute("aria-pressed")).toBe("true");
 });

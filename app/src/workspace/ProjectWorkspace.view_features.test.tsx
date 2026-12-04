@@ -1,4 +1,4 @@
-// The window of the view features in the workspace: opened and closed by the toolbar's button, its features read once from the service
+// The pane of the view features in the workspace: opened and closed by the toolbar's button, its features read once from the service
 // and saved whole when they change, the criteria that keep a feature in view named in its panel.
 import { act } from "react";
 import type * as THREE from "three";
@@ -21,44 +21,75 @@ afterEach(endWorkspaceTest);
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][] };
 const toolbarButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="View features"]')!;
-const featuresWindow = () => container().querySelector<HTMLElement>('.floating-window[role="dialog"]');
+const featuresPane = () => container().querySelector<HTMLElement>(".view-features-pane");
 
-test("the toolbar's View features button opens the window and Close shuts it; the features are read once", async () => {
+test("the toolbar's View features button opens the pane and Close shuts it; the features are read once", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(featuresWindow()).toBeNull();
+  expect(featuresPane()).toBeNull();
   expect(toolbarButton().getAttribute("aria-pressed")).toBe("false");
   click(toolbarButton());
   await settle();
   expect(toolbarButton().getAttribute("aria-pressed")).toBe("true");
-  expect(featuresWindow()!.querySelector("h2")!.textContent).toBe("View features");
-  expect([...featuresWindow()!.querySelectorAll(".feature-row-name")].map((row) => row.textContent)).toEqual(["Sea"]);
+  expect(featuresPane()!.querySelector("h2")!.textContent).toBe("View features");
+  expect([...featuresPane()!.querySelectorAll(".feature-row-name")].map((row) => row.textContent)).toEqual(["Sea"]);
   expect(service.count("GET /view-features")).toBe(1);
-  click(featuresWindow()!.querySelector("button[aria-label=Close]")!);
-  expect(featuresWindow()).toBeNull();
+  click(featuresPane()!.querySelector("button[aria-label=Close]")!);
+  expect(featuresPane()).toBeNull();
   click(toolbarButton());
   await settle();
-  expect(featuresWindow()).not.toBeNull();
+  expect(featuresPane()).not.toBeNull();
   expect(service.count("GET /view-features")).toBe(1);
 });
 
-test("a feature added in the window is saved to the project, and the first one is the active one when the window opens", async () => {
+test("the toolbar's View features button opens the pane at the left of the main view and the main view paints; its Γ— closes it", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA];
+  await openWorkspace(service, project(NOTHING_RUN));
+  const scene = FakeViewerScene.latest!;
+  expect(scene.layers.get("view_features") ?? null).toBeNull();
+  click(toolbarButton());
+  await settle();
+  expect(featuresPane()!.closest(".viewer-pane")).not.toBeNull();
+  expect(featuresPane()!.hasAttribute("data-covers-view-left")).toBe(true);
+  expect(scene.layers.get("view_features")!.getObjectByName("band_grid")).toBeDefined();     // the band with its spotlight
+  expect(scene.framedBands).toHaveLength(1);
+  click(featuresPane()!.querySelector("button[aria-label=Close]")!);
+  await settle();
+  expect(featuresPane()).toBeNull();
+  expect(scene.layers.get("view_features") ?? null).toBeNull();
+});
+
+test("the pane is closed when a project opens", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
   click(toolbarButton());
   await settle();
-  expect(featuresWindow()!.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Sea");
-  typeAndLeave(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
+  expect(featuresPane()).not.toBeNull();
+  unmountWorkspace();
+  await openWorkspace(service, project(NOTHING_RUN));
+  expect(featuresPane()).toBeNull();
+  expect(toolbarButton().getAttribute("aria-pressed")).toBe("false");
+});
+
+test("a feature added in the pane is saved to the project, and the first one is the active one when the pane opens", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA];
+  await openWorkspace(service, project(NOTHING_RUN));
+  click(toolbarButton());
+  await settle();
+  expect(featuresPane()!.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Sea");
+  typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
   await settle();
   expect(service.savedViewFeatures.map((body) => body.features.map((feature) => feature.name))).toEqual([["Ocean"]]);
-  await act(async () => { [...featuresWindow()!.querySelectorAll("button")].find((button) => button.textContent === "Add feature")!.click(); });
+  await act(async () => { [...featuresPane()!.querySelectorAll("button")].find((button) => button.textContent === "Add feature")!.click(); });
   await settle();
   expect(service.viewFeatures.map((feature) => feature.name)).toEqual(["Ocean", "Feature 1"]);
 });
 
-// The tick list of a Views criterion's panel (criteria/ViewFeaturePicks.tsx) and what the window's saves do to it.
+// The tick list of a Views criterion's panel (criteria/ViewFeaturePicks.tsx) and what the pane's saves do to it.
 const HILLS = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 20]] as [number, number][] };
 const viewProject = (picks: number[]) => {
   const opened = project(NOTHING_RUN, { mode: "view" });
@@ -88,17 +119,17 @@ test("a Views criterion's panel ticks the features it picks; ticking another sav
   expect(service.viewFeaturePicks).toEqual([[1, 2], [2]]);
 });
 
-test("the button Draw features opens the window of the features", async () => {
+test("the button Draw features opens the pane of the features", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openPicks(service, [1]);
-  expect(featuresWindow()).toBeNull();
+  expect(featuresPane()).toBeNull();
   click([...picksList().querySelectorAll("button")].find((button) => button.textContent === "Draw features")!);
   await settle();
-  expect(featuresWindow()).not.toBeNull();
+  expect(featuresPane()).not.toBeNull();
 });
 
-test("a feature deleted in the window leaves the tick list, and the workspace reads the criteria and the stage status again", async () => {
+test("a feature deleted in the pane leaves the tick list, and the workspace reads the criteria and the stage status again", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1, 2]);
@@ -106,8 +137,8 @@ test("a feature deleted in the window leaves the tick list, and the workspace re
   await settle();
   const projectReads = service.count("GET ");
   const statusRequests = service.count("GET /stage-status");
-  click([...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.getAttribute("aria-label")?.startsWith("Sea,"))!);
-  click([...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Delete feature")!);
+  click([...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.getAttribute("aria-label")?.startsWith("Sea,"))!);
+  click([...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Delete feature")!);
   click([...container().querySelectorAll<HTMLButtonElement>(".project-dialog button")].find((button) => button.textContent === "Delete feature")!);
   await settle();
   expect(service.viewFeatures.map((feature) => feature.name)).toEqual(["Hills"]);
@@ -128,11 +159,11 @@ test("a criterion that picks no feature with painted squares says so under its l
   expect(picksList().querySelector(".view-feature-picks-needs")).toBeNull();
 });
 
-// A run's refusal, failure or warning about the features links to the window.
+// A run's refusal, failure or warning about the features links to the pane.
 const linkButton = (text: string) => [...container().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === text)!;
-const activeRow = () => featuresWindow()!.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent;
+const activeRow = () => featuresPane()!.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent;
 
-test("a run refused for want of a feature with painted squares links to the window of the features", async () => {
+test("a run refused for want of a feature with painted squares links to the pane of the features", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1]);
@@ -141,13 +172,13 @@ test("a run refused for want of a feature with painted squares links to the wind
   FakeWebSocket.opened[0].send({ type: "run_failed", error_type: "ConfigError", message: sentence, field_errors: [{ field: "view_features", message: sentence }] });
   await settle();
   expect(container().textContent).toContain(sentence);
-  expect(featuresWindow()).toBeNull();
+  expect(featuresPane()).toBeNull();
   await act(async () => linkButton("Go to features to keep in view").click());
   await settle();
-  expect(featuresWindow()).not.toBeNull();
+  expect(featuresPane()).not.toBeNull();
 });
 
-test("a run stopped for a feature too small to hold a direction cell says so and opens the window on that feature", async () => {
+test("a run stopped for a feature too small to hold a direction cell says so and opens the pane on that feature", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1, 2]);
@@ -160,7 +191,7 @@ test("a run stopped for a feature too small to hold a direction cell says so and
   expect(activeRow()).toBe("Hills");
 });
 
-test("a warning about the ground of one feature opens the window with that feature active", async () => {
+test("a warning about the ground of one feature opens the pane with that feature active", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1, 2]);
@@ -210,11 +241,11 @@ test("a pick the service refuses is said under the list and the tick goes back",
   expect(tick("Hills").checked).toBe(true);
 });
 
-const addFeatureInWindow = async () => {
-  await act(async () => { [...featuresWindow()!.querySelectorAll("button")].find((button) => button.textContent === "Add feature")!.click(); });
+const addFeatureInPane = async () => {
+  await act(async () => { [...featuresPane()!.querySelectorAll("button")].find((button) => button.textContent === "Add feature")!.click(); });
   await settle();
 };
-const openWindowFromPanel = async () => {
+const openPaneFromPanel = async () => {
   click(picksList().querySelector<HTMLButtonElement>(".view-feature-picks-draw")!);
   await settle();
 };
@@ -223,9 +254,9 @@ test("the picks the service holds after the features were saved are the ones the
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1]);
-  await openWindowFromPanel();
+  await openPaneFromPanel();
   service.picksAfterFeatureSave = [1, 2];                  // what the service holds may differ from what the page knows
-  await addFeatureInWindow();
+  await addFeatureInPane();
   expect([tick("Sea").checked, tick("Hills").checked]).toEqual([true, true]);
 });
 
@@ -235,8 +266,8 @@ test("a read of the project that was asked for before a pick was saved does not 
   let answerRead = () => {};
   service.projectReadsHeld.push(new Promise<void>((resolve) => { answerRead = resolve; }));
   await openPicks(service, [1, 2]);
-  await openWindowFromPanel();
-  await addFeatureInWindow();                              // the read, which has picks 1 and 2, is held
+  await openPaneFromPanel();
+  await addFeatureInPane();                              // the read, which has picks 1 and 2, is held
   await act(async () => click(tick("Hills")));
   await settle();
   expect(tick("Hills").checked).toBe(false);
@@ -255,8 +286,8 @@ test("a read of the project after a features save takes the picks only: a surfac
   openStep("Criteria");
   openPanelSection("Test surfaces");
   openPanelSection("Settings");
-  await openWindowFromPanel();
-  await addFeatureInWindow();                              // the read, made before the set was switched on, is held
+  await openPaneFromPanel();
+  await addFeatureInPane();                              // the read, made before the set was switched on, is held
   const roofs = () => container().querySelector<HTMLInputElement>('[aria-label="Use roofs.ply"]')!;
   await act(async () => click(roofs()));
   await settle();
@@ -275,13 +306,13 @@ test("a feature whose squares change puts out of date the criterion that picks i
   click(toolbarButton());
   await settle();
   expect(dimmedCarvingLayers()).toEqual([]);
-  await act(async () => { [...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
+  await act(async () => { [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
   await settle();
   expect(service.stages.preprocessing).toBe("out_of_date");
   expect(dimmedCarvingLayers().length).toBeGreaterThan(0);
 });
 
-// Links to the window when it is already open, and to a feature that does not exist.
+// Links to the pane when it is already open, and to a feature that does not exist.
 async function warnAbout(featureName: string) {
   await pressRunAnalysis();
   const run = FakeWebSocket.opened[0];
@@ -294,25 +325,25 @@ async function warnAbout(featureName: string) {
   await settle();
 }
 
-test("a link pressed while the window is open makes the named feature the active one", async () => {
+test("a link pressed while the pane is open makes the named feature the active one", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1, 2]);
-  await openWindowFromPanel();
+  await openPaneFromPanel();
   expect(activeRow()).toBe("Sea");
   await warnAbout("Hills");
-  expect(featuresWindow()).not.toBeNull();
+  expect(featuresPane()).not.toBeNull();
   expect(activeRow()).toBe("Hills");
 });
 
-test("a link that names no feature of the project opens the window and leaves the active feature as it was", async () => {
+test("a link that names no feature of the project opens the pane and leaves the active feature as it was", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1, 2]);
-  expect(featuresWindow()).toBeNull();
+  expect(featuresPane()).toBeNull();
   await warnAbout("Ghost");
-  expect(featuresWindow()).not.toBeNull();
-  expect(activeRow()).toBe("Sea");                         // the first, as when the window opens
+  expect(featuresPane()).not.toBeNull();
+  expect(activeRow()).toBe("Sea");                         // the first, as when the pane opens
 });
 
 // The band of the picked features in the main 3D view.
@@ -320,7 +351,7 @@ const bandLayer = () => FakeViewerScene.latest!.layers.get("view_features") ?? n
 const bandMeshes = () => bandLayer()!.children.filter((child) => (child as THREE.Mesh).isMesh);
 const bandOpacities = () => bandMeshes().map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
 
-test("the main view draws the features the shown Views criterion picks on a band, the active feature of the open window stronger, and none for other modes", async () => {
+test("the main view draws the features the shown Views criterion picks on a band, the active feature of the open pane stronger, and none for other modes", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [SEA, HILLS];
   const opened = project(CARVED, { mode: "view" });
@@ -333,7 +364,7 @@ test("the main view draws the features the shown Views criterion picks on a band
   await settle();
   const [activeSea, otherHills] = bandOpacities();
   expect(activeSea).toBeGreaterThan(otherHills);
-  click(featuresWindow()!.querySelector("button[aria-label=Close]")!);
+  click(featuresPane()!.querySelector("button[aria-label=Close]")!);
   await settle();
   expect(bandOpacities()[0]).toBe(bandOpacities()[1]);
 });
@@ -343,10 +374,10 @@ const horizonZOfBand = () => {
   const positions = (bandMeshes()[0] as THREE.Mesh).geometry.getAttribute("position");
   return Math.min(...Array.from({ length: positions.count }, (_, index) => positions.getZ(index)));
 };
-const eyeOfWindow = () => FakeViewerScene.ofFeaturesWindow!.skylines.at(-1)!.eye;
-const eyeField = () => featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Height the band is drawn for (m)"]')!;
+const eyeOfPane = () => FakeViewerScene.latest!.skylines.at(-1)!.eye;
+const eyeField = () => featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Height the band is drawn for (m)"]')!;
 // A maximum volume 20 m high on z = 0, and a test surface from 4 to 8 m: the default eye height is 6 m
-async function openViewProjectWithWindow(service: FakeService, context: string | null = null) {
+async function openViewProjectWithPane(service: FakeService, context: string | null = null) {
   service.viewFeatures = [SEA];
   service.inputFileContents["/inputs/max_volume/volume.obj"] = "v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 20\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n";
   service.inputFileContents["/inputs/test_surfaces/surfaces.obj"] = "v 0 0 4\nv 5 0 4\nv 0 0 8\nf 1 2 3\n";
@@ -358,10 +389,10 @@ async function openViewProjectWithWindow(service: FakeService, context: string |
   await settle();
 }
 
-test("the main view's band and the window's view stand on the same eye, at the default while no height is saved", async () => {
-  await openViewProjectWithWindow(new FakeService(CARVED, CARVING));
+test("the main view's band and the pane's painting stand on the same eye, at the default while no height is saved", async () => {
+  await openViewProjectWithPane(new FakeService(CARVED, CARVING));
   expect(eyeField().value).toBe("6");
-  expect(eyeOfWindow()[2]).toBeCloseTo(6, 6);
+  expect(eyeOfPane()[2]).toBeCloseTo(6, 6);
   expect(horizonZOfBand()).toBeCloseTo(6, 4);
 });
 
@@ -369,9 +400,9 @@ test("while the middle of the site is inside a building of the context, the defa
   // A closed building round the eye (5, 5), 10.5 m high, its faces turned outward: 6 m and 9 m are inside it, 12 m is above its roof
   const building = ["v -5 -5 0", "v 15 -5 0", "v 15 15 0", "v -5 15 0", "v -5 -5 10.5", "v 15 -5 10.5", "v 15 15 10.5", "v -5 15 10.5",
     "f 1 3 2", "f 1 4 3", "f 5 6 7", "f 5 7 8", "f 1 2 6", "f 1 6 5", "f 2 3 7", "f 2 7 6", "f 3 4 8", "f 3 8 7", "f 4 1 5", "f 4 5 8", ""].join("\n");
-  await openViewProjectWithWindow(new FakeService(CARVED, CARVING), building);
+  await openViewProjectWithPane(new FakeService(CARVED, CARVING), building);
   expect(eyeField().value).toBe("12");
-  expect(eyeOfWindow()[2]).toBeCloseTo(12, 6);
+  expect(eyeOfPane()[2]).toBeCloseTo(12, 6);
   expect(horizonZOfBand()).toBeCloseTo(12, 4);
 });
 
@@ -395,12 +426,12 @@ test("with the test surfaces to one side of the maximum volume, the main view's 
   expect(ring.radius).toBeCloseTo(22.5, 4);
 });
 
-test("a saved eye height wins over the default, in the window and in the main view", async () => {
+test("a saved eye height wins over the default, in the pane and in the main view", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewEyeHeightM = 3;
-  await openViewProjectWithWindow(service);
+  await openViewProjectWithPane(service);
   expect(eyeField().value).toBe("3");
-  expect(eyeOfWindow()[2]).toBeCloseTo(3, 6);
+  expect(eyeOfPane()[2]).toBeCloseTo(3, 6);
   expect(horizonZOfBand()).toBeCloseTo(3, 4);
 });
 
@@ -478,7 +509,7 @@ const summaryNaming = (name: string) => ({
 const viewSquaresRequests = (service: FakeService) => service.requests.filter((made) => made.startsWith("GET /run/view-squares")).length;
 const regionsTable = () => container().querySelector<HTMLElement>(".view-kept-regions");
 
-test("a rename in the window reaches the results at once: the table and the tick list name the feature anew; a fill fetches nothing more", async () => {
+test("a rename in the pane reaches the results at once: the table and the tick list name the feature anew; a fill fetches nothing more", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [SEA, HILLS];
   service.viewSquares = RUN_SQUARES;
@@ -495,7 +526,7 @@ test("a rename in the window reaches the results at once: the table and the tick
   const summaries = service.count("GET /run/summary"), squares = viewSquaresRequests(service);
   service.summary = summaryNaming("Ocean");
   service.viewSquares = { features: [{ ...RUN_SQUARES.features[0], name: "Ocean" }] };
-  typeAndLeave(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
+  typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
   await settle();
   expect(service.count("GET /run/summary")).toBe(summaries + 1);
   expect(viewSquaresRequests(service)).toBe(squares + 1);
@@ -503,14 +534,14 @@ test("a rename in the window reaches the results at once: the table and the tick
   expect(regionsTable()!.querySelector(".view-kept-swatch-none")).toBeNull();          // the feature's colour, found by its name
   expect(tick("Ocean").closest("label")!.textContent).toContain("Ocean");
   // A change of squares names nothing anew: no fetch of the results
-  await act(async () => { [...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
+  await act(async () => { [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
   await settle();
   expect(service.savedViewFeatures).toHaveLength(2);
   expect(service.count("GET /run/summary")).toBe(summaries + 1);
   expect(viewSquaresRequests(service)).toBe(squares + 1);
 });
 
-test("while a run is in progress the window's controls that save are off and say why", async () => {
+test("while a run is in progress the pane's controls that save are off and say why", async () => {
   const analysisOutOfDate: Record<PipelineStage, StageState> = { ...CARVED, preprocessing: "out_of_date" };
   const service = new FakeService(analysisOutOfDate, CARVING);
   service.viewFeatures = [SEA];
@@ -518,7 +549,7 @@ test("while a run is in progress the window's controls that save are off and say
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
   click(toolbarButton());
   await settle();
-  const button = (label: string) => [...featuresWindow()!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent === label)!;
+  const button = (label: string) => [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent === label)!;
   expect(button("Paint").disabled).toBe(false);
   await pressRunAnalysis();
   expect(service.runsStarted).toHaveLength(1);
@@ -526,5 +557,5 @@ test("while a run is in progress the window's controls that save are off and say
     expect(button(label).disabled, label).toBe(true);
     expect(button(label).title, label).toBe("A run is in progress");
   }
-  expect(featuresWindow()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!.disabled).toBe(true);
+  expect(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!.disabled).toBe(true);
 });

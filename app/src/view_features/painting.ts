@@ -1,4 +1,4 @@
-// What the tools of the window "View features" do to the squares, as pure functions (PaintTools.tsx works them from the pointer): the
+// What the tools of the pane "View features" do to the squares, as pure functions (PaintTools.tsx works them from the pointer): the
 // rectangle of a box, the squares a fast drag passes over, the square in which the eye sees a place, where a sight line meets the ground,
 // a stroke given to the selected feature, the squares it leaves to other features, and the steps of undo, each holding the squares of
 // every feature before and after. Also what the main view needs to paint (BandPainting) and the text it shows at the pointer.

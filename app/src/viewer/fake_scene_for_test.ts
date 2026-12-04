@@ -29,8 +29,6 @@ export function pretendTheBrowserHasNoWebGl(): void {
 export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   /** The scene of the ViewerPane on screen; null once it is disposed (the pane unmounted), so a later test cannot read it. */
   static latest: FakeViewerScene | null = null;
-  /** The scene of the window of the view features (made in its viewport); null once it is disposed (the window closed). */
-  static ofFeaturesWindow: FakeViewerScene | null = null;
   /** When set, the next scene throws it from its constructor (a fault of the scene, not a missing WebGL). */
   static constructorError: Error | null = null;
   readonly layers = new Map<LayerName, THREE.Object3D | null>();
@@ -43,16 +41,12 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   disposed = false;
   /** Whether dispose let go of the WebGL context, as the scene does. */
   contextReleased = false;
-  /** Made in the viewport of the window of the view features. */
-  readonly inFeaturesWindow: boolean;
 
-  constructor(container: HTMLElement) {
+  constructor(_container: HTMLElement) {
     const error = FakeViewerScene.constructorError;
     FakeViewerScene.constructorError = null;
     if (error !== null) throw error;
-    this.inFeaturesWindow = container.closest(".view-features-viewport") !== null;
-    if (this.inFeaturesWindow) FakeViewerScene.ofFeaturesWindow = this;
-    else FakeViewerScene.latest = this;
+    FakeViewerScene.latest = this;
   }
 
   setLayer(name: LayerName, object: THREE.Object3D | null): void {
@@ -277,6 +271,5 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     this.disposed = true;
     this.contextReleased = true;
     if (FakeViewerScene.latest === this) FakeViewerScene.latest = null;
-    if (FakeViewerScene.ofFeaturesWindow === this) FakeViewerScene.ofFeaturesWindow = null;
   }
 }

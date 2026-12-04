@@ -253,8 +253,6 @@ export interface ViewerPaneProps {
   /** The base image's opacity, 0 to 1, and the Layers menu's slider changing it; absent: 1 and nothing to change. */
   baseImageOpacity?: number;
   onBaseImageOpacityChange?: (opacity: number) => void;
-  /** Told whether the layers menu's Base image entry is on, when the pane starts and at every change (for the window of the view features). */
-  onBaseImageShownChange?: (shown: boolean) => void;
   /** The study Simulate shows, drawn as the study_values layer (dimmed when out of date); null for none. */
   study?: StudyView | null;
   /** The study selected in Simulate is out of date: the stamp shows, whether or not its values are drawn. */
@@ -271,11 +269,11 @@ export interface ViewerPaneProps {
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
   /** The base image's button and panel, in every workspace; the panel lies under the sun's in the same column. */
   baseImageTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
-  /** The toolbar's button that opens and closes the window of the view features (ProjectWorkspace shows the window); null: no button. */
+  /** The toolbar's button that opens and closes the pane of the view features (ProjectWorkspace gives it as leftPane); null: no button. */
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /**
    * The features the shown Views criterion picks, drawn on the band round the model (the layer "View features"; only while *mode* is
-   * "view"), with the one active in the window of the features, if it is open, drawn stronger, and the project's other features
+   * "view"), with the one active in the pane of the features, if it is open, drawn stronger, and the project's other features
    * (*unpicked*) at about a third of the strength; null: none. With the criterion's carving,
    * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
    * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.
@@ -308,7 +306,6 @@ const EMPTY_OUTLINE: VolumeOutline = { segments: new Float32Array(0), outwardNor
 const NO_CRITERIA: readonly CriterionSwatch[] = [];
 const NO_BAND_FEATURES: BandFeature[] = [];
 const NO_OPACITY_CHANGE = (): void => {};
-const NO_SHOWN_CHANGE = (): void => {};
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
   "massing_room", "massing_received", "massing_outside"];
 const WEBGL_CONTEXT = "webgl2";
@@ -337,7 +334,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, baseImageTool = null, viewFeaturesTool = null,
                              viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
-                             onBaseImageShownChange = NO_SHOWN_CHANGE, painting = null, leftPane = null }: ViewerPaneProps) {
+                             painting = null, leftPane = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -608,10 +605,6 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   useEffect(() => scene?.setSunStudy(sunVector, sunShadows), [scene, sunVector, sunShadows]);
   useEffect(() => scene?.setEnvelopeSeeThrough(envelopeSeeThrough), [scene, envelopeSeeThrough]);
   useEffect(() => scene?.redraw(), [scene, baseImage, baseImageAlignment, baseImageOpacity, origin]);
-  // Whether the Base image entry of the layers menu is on: the window of the view features draws the image only while it is
-  const baseImageShown = isVisible("base_image");
-  const reportBaseImageShown = useEffectEvent((shown: boolean) => onBaseImageShownChange(shown));
-  useEffect(() => reportBaseImageShown(baseImageShown), [baseImageShown]);
   useEffect(() => {
     if (framingRequest > 0) scene?.frameAll();
   }, [scene, framingRequest]);

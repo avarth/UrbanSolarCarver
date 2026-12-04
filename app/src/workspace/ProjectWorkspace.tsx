@@ -67,11 +67,11 @@ import { planBoundsOf, useBaseImage } from "./use_base_image";
 import { useBaseImageTool } from "./use_base_image_tool";
 import { northSettingFromImage } from "../base_image/alignment";
 import { BaseImageBox } from "../base_image/BaseImageBox";
-import type { BaseImagePicture } from "../viewer/base_image_layer";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
 import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
-import { ViewFeaturesWindow } from "../view_features/ViewFeaturesWindow";
+import { useViewFeaturesEditor } from "../view_features/use_view_features_editor";
+import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
 import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
@@ -281,12 +281,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const planBounds = useMemo(() => planBoundsOf(joinedBounds), [joinedBounds]);
   const baseImage = useBaseImage({ project: project.name, planBounds, northDeg: northDegrees, origin });
   const baseImagePlaced = baseImage.preview ?? baseImage.alignment;
-  // The window of the view features draws the image too, where and as faint as the view does, while the view's Base image layer is on
-  // (ViewerPane tells which)
-  const [baseImageLayerOn, setBaseImageLayerOn] = useState(true);
-  const baseImageForWindow: BaseImagePicture | null = baseImageLayerOn && baseImage.bitmap !== null && baseImage.size !== null && baseImagePlaced !== null
-    ? { bitmap: baseImage.bitmap, size: baseImage.size, alignment: baseImagePlaced, opacity: baseImage.opacity, origin }
-    : null;
   // The test point spacing of the carving (the grid step, else half the voxel size), which a study follows until it has its own.
   const gridStep = shownValue(form, "grid_step");
   const carvingSpacing = typeof gridStep === "number" && gridStep > 0 ? gridStep : Number(shownValue(form, "voxel_size") ?? 1) / 2;
@@ -358,8 +352,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
     focusSettingInPanel(fieldSettingOf(ANALYSIS_PERIOD_FIELDS[0]));
   };
 
-  // The project's view features, read once here: the window shows them, and the criteria's panels tick them. Whether the window is open
-  // and which feature is active are kept here for the same reason.
+  // The project's view features, read once here: the pane shows them, and the criteria's panels tick them. Whether the pane is open and
+  // which feature is active are kept here for the same reason.
   const {
     viewFeaturePicks, viewFeatures, viewFeaturesOpen, setViewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
     pickedFeatures, bandActiveId, reloadFeatureNamesRef,
@@ -419,7 +413,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   useLayoutEffect(() => {
     reloadFeatureNamesRef.current = resultSteps.reloadFeatureNames;
   });
-  // The band of the shown Views criterion in the main view, and its eye's default height, which the window uses too.
+  // The band of the shown Views criterion in the main view, and its eye's default height, which the pane uses too.
   const { defaultEyeHeight, viewBand } = useViewBand({
     mode: form.mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
     viewSquares: resultSteps.results.viewSquares, criterionId,
@@ -518,17 +512,31 @@ function OpenProject(props: ProjectWorkspaceProps) {
     surfacePicking.cancelPicking();
     ground.start(tool);
   };
+  // The editing of the view features while their pane is open: the main view paints them. Its painting tools are tools of the view too:
+  // choosing one ends the site, block, ground and base image tools and picking on the surroundings (the base image tool ends as another
+  // tool is on), and starting any of those sets it back to Look around.
+  const otherToolOn = siteTool !== null || blockTool !== null || ground.tool !== null || surfacePicking.pickerTool !== null;
+  const endOtherTools = () => {
+    setSiteTool(null);
+    setBlockTool(null);
+    surfacePicking.cancelPicking();
+    ground.end();
+  };
+  const [baseImagePanelOpen, setBaseImagePanelOpen] = useState(false);
+  const viewFeaturesEditor = useViewFeaturesEditor({
+    features: viewFeatures, activeId: activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null, onActivate: setActiveViewFeatureId,
+    geometry: { maxVolume, context: contextGeometry, terrain: terrainMesh.geometry }, north: northDegrees, hemisphere: sceneSphere,
+    defaultEyeHeightM: defaultEyeHeight, disabledReason: inputsDisabledReason, open: viewFeaturesOpen,
+    otherToolOn, endOtherTools,
+  });
   // The tools that align the base image in the view, which work while its panel is open (in every workspace) and no run is active: one
   // tool of the view at a time with the ones above
-  const [baseImagePanelOpen, setBaseImagePanelOpen] = useState(false);
   const baseImageTool = useBaseImageTool({
     baseImage, open: baseImagePanelOpen && inputsDisabledReason === null, origin, northDeg: northDegrees,
-    otherToolOn: siteTool !== null || blockTool !== null || ground.tool !== null || surfacePicking.pickerTool !== null,
+    otherToolOn: otherToolOn || viewFeaturesEditor.toolOn,
     endOtherTools: () => {
-      setSiteTool(null);
-      setBlockTool(null);
-      surfacePicking.cancelPicking();
-      ground.end();
+      endOtherTools();
+      viewFeaturesEditor.toLook();
     },
     snapTo: { maxVolume, context: contextGeometry, sites: siteInput.sites, blocks: contextBlocks.blocks },
   });
@@ -744,12 +752,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {settingsButtonElement}
       {settingsDialog}
       {setupDialog}
-      {viewFeaturesOpen && (
-        <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
-                            criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
-                            north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight} baseImage={baseImageForWindow}
-                            disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
-      )}
       {importDialog}
       {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       <aside ref={panel} className="workspace-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
@@ -762,7 +764,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
-                    onBaseImageShownChange={setBaseImageLayerOn}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
                     maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}
@@ -770,7 +771,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
                     {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})}
-                    sceneTool={surfacePicking.pickerTool ?? sceneTool} />
+                    {...(viewFeaturesOpen && (simulating || inspecting) ? { overlayContent: null } : {})}
+                    sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting}
+                    leftPane={viewFeaturesOpen && (
+                      <ViewFeaturesPane {...viewFeaturesEditor.pane} criteria={criteria.criteria} onClose={() => setViewFeaturesOpen(false)} />
+                    )} />
       </section>
     </div>
     </SettingToFocusContext.Provider>

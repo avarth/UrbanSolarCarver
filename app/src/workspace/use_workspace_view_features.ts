@@ -1,5 +1,5 @@
-// The project's view features as the open project holds them (design: view protection): read once here, as the View features window
-// shows them and the criteria's panels tick them; whether the window is open and which feature is active in it; and the band the main
+// The project's view features as the open project holds them (design: view protection): read once here, as the View features pane
+// shows them and the criteria's panels tick them; whether the pane is open and which feature is active in it; and the band the main
 // view draws them on (useViewBand). After each save the criteria are read again (a deleted feature has left their picks) and so is
 // the stage status (a criterion whose picked feature changed is out of date). A save that renamed, recoloured or deleted a feature
 // also fetches again the shown run summary and view squares, which name a run's regions by the features' current names
@@ -35,11 +35,11 @@ export interface WorkspaceViewFeatures {
   setViewFeaturesOpen: (open: boolean | ((open: boolean) => boolean)) => void;
   activeViewFeatureId: number | null;
   setActiveViewFeatureId: (id: number | null) => void;
-  /** Opens the window, on the feature called *featureName* when the project has one (a link from a run's warning names it). */
+  /** Opens the pane, on the feature called *featureName* when the project has one (a link from a run's warning names it). */
   openViewFeatures: (featureName?: string) => void;
   /** The features the shown criterion picks, the same array while the ids are the same. */
   pickedFeatures: readonly number[];
-  /** The feature drawn stronger on the band: the one active in the open window; absent while the window is closed. */
+  /** The feature drawn stronger on the band: the one active in the open pane; absent while the pane is closed. */
   bandActiveId: number | undefined;
   /** The result steps' fetch of the names of a run's regions, called after a save that renamed, recoloured or deleted a feature. */
   reloadFeatureNamesRef: RefObject<() => void>;
@@ -61,7 +61,7 @@ export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatu
     setViewFeaturesOpen(true);
   };
   // The main view draws the features of the project on a band standing on the compass ring (the eye above its centre): those the shown
-  // Views criterion picks, the one active in the open window stronger, and the others fainter.
+  // Views criterion picks, the one active in the open pane stronger, and the others fainter.
   const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, storedPicks);
   const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
   const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
@@ -91,7 +91,7 @@ interface ViewBandOptions {
 /**
  * The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
  * share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place. Without a maximum volume, or without
- * painted squares, there is no band. The eye of the band, the same in the main view and in the window: the stored height, else the
+ * painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
 export function useViewBand({ mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,

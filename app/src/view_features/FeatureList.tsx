@@ -1,4 +1,4 @@
-// The list of the project's view features in the window: each row a colour, the name and the number of squares, the active one
+// The list of the project's view features in the pane: each row a colour, the name and the number of squares, the active one
 // marked; and the button that adds the next one.
 import type { ViewFeatureJson } from "../api_client/client";
 import { messages } from "../messages";

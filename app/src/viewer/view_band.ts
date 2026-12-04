@@ -3,7 +3,7 @@
 // "After the user's try (2026-11-29): the band as a screen of sight lines" and what the author asked after his second look). A direction
 // (bearing clockwise from true north, the model's azimuth being the bearing plus North; altitude) is drawn where a sight line from the eye
 // in that direction meets the wall: at the eye's height plus the radius times tan(altitude). The horizon is at the eye's height; the wall
-// runs from -30 degrees up to 46, so its lower rows may be below the ground, and are drawn there. The window of the features can start
+// runs from -30 degrees up to 46, so its lower rows may be below the ground, and are drawn there. The painting of the features can start
 // the wall at the horizon instead (its toggle "Include below the horizon" off). No floor: features are distant things.
 // Pure functions: the layer and the pointer read them.
 import { GRID, squareAt, squareRanges, type Square } from "./view_squares";

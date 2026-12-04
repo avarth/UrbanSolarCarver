@@ -1,45 +1,38 @@
-/* The window "View features" (view_features/): the list and the panel of a feature on the left, the viewport's place and the form
-   "By numbers" on the right. Colours and sizes from tokens.css, so the light and the dark theme both work. */
+/* The pane "View features" (view_features/): the list, the panel of a feature, the tools and the folds of the eye height and the form
+   "By numbers", in one column at the left of the main view, under the compass and after a step panel lying over the view
+   (--left-pane-offset, set by ViewerPane). Colours and sizes from tokens.css, so the light and the dark theme both work. */
 
-.view-features { flex: 1; min-width: 0; display: flex; gap: calc(var(--space-unit) * 3); padding: calc(var(--space-unit) * 3); overflow: hidden; }
-
-.view-features-side {
-  flex: none;
+.view-features-pane {
+  position: absolute;
+  top: 84px;
+  left: calc(12px + var(--left-pane-offset, 0px));
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: calc(var(--space-unit) * 3);
   box-sizing: border-box;
-  width: 240px;
-  overflow-y: auto;
-  padding-right: var(--space-unit);
-}
-
-/* In a window too short for the tools, the view at its smallest and the form, the column scrolls as a whole rather than draw them
-   over each other */
-.view-features-main {
-  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3);
-  overflow-y: auto; padding-right: var(--space-unit);
-}
-
-/* The 3D view of the band (ViewFeaturesViewport): the canvas takes the room the form leaves, the eye height and the note under it.
-   It shrinks no lower than what it holds (the canvas at its 160 px, the field and the notes), so the notes never run into the form. */
-.view-features-view { flex: 1 0 auto; display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
-.view-features-viewport {
-  position: relative;
-  flex: 1;
-  min-height: 160px;
-  overflow: hidden;
+  width: 320px;
+  max-height: calc(100% - 96px);
+  overflow: auto;
+  padding: calc(var(--space-unit) * 3);
   border: 1px solid var(--colour-line);
   border-radius: var(--radius-large);
-  background: var(--colour-chrome);
+  background: var(--colour-panel);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 12%, transparent);
 }
+.view-features-pane-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); }
+.view-features-pane-head h2 { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.view-features-pane-close { width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--colour-ink); cursor: pointer; font-size: 18px; }
+.view-features-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-features-warning { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); font-weight: 600; }
+.view-features-fold { border-top: 1px solid var(--colour-line); padding-top: calc(var(--space-unit) * 2); }
+.view-features-fold > summary { cursor: pointer; font-weight: 600; }
+.view-features-fold[open] > summary { margin-bottom: calc(var(--space-unit) * 2); }
+
 .view-features-eye { display: flex; flex-direction: column; gap: var(--space-unit); }
 .view-features-eye .feature-field-label { justify-content: flex-start; }
 .view-features-eye .setting-number { width: 90px; box-sizing: border-box; }
 .view-features-eye-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.view-features-view-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.view-features-view-warning { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); font-weight: 600; }
-.view-features-view-line { flex: 1; margin: 0; padding: calc(var(--space-unit) * 3); border: 1px solid var(--colour-line); border-radius: var(--radius-large); color: var(--colour-muted); }
 
 .feature-list { display: flex; flex-direction: column; gap: var(--space-unit); }
 .feature-list ul { margin: 0; padding: 0; list-style: none; max-height: 168px; overflow-y: auto; border: 1px solid var(--colour-line); border-radius: var(--radius-small); }
@@ -84,12 +77,10 @@
 .by-numbers-field .setting-number { width: 100%; box-sizing: border-box; color: var(--colour-ink); font-size: var(--text-body); }
 .by-numbers-buttons { display: flex; gap: calc(var(--space-unit) * 2); }
 
-/* The tools above the 3D view (PaintTools): the toggle buttons, undo and redo, and the line that asks for a feature; the line under the
-   view that names the square under the pointer. */
+/* The tools (PaintTools): the toggle buttons, the check boxes, undo and redo, and the status line under them. */
 .paint-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
 .paint-tools .segmented-switch button { padding: var(--space-unit) calc(var(--space-unit) * 2); }
 .paint-tools .segmented-switch button:disabled { color: var(--colour-muted); cursor: default; }
 .paint-tools-toggle { display: flex; align-items: center; gap: var(--space-unit); font-size: var(--text-secondary); }
 .paint-tools-history { display: flex; gap: var(--space-unit); margin-left: auto; }
 .paint-tools-note { flex-basis: 100%; margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.view-features-view-pointer { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); }

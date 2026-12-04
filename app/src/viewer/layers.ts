@@ -55,7 +55,7 @@ const SKY_PATCH_ROWS = 2;
 const SKY_PATCH_DEGREES_PER_COLUMN = 4;
 const VERTICAL_TOLERANCE_METRES = 1e-4;
 const BAND_OPACITY = 0.35;                 // the squares of a feature: the model behind the near side and the context beyond the wall stay readable
-const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the window of the features
+const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the pane of the features
 const BAND_SHADED_OPACITY = 0.7;           // the squares shaded by what is still seen: strong enough for the ramp to read on either viewport
 const BAND_UNSEEN_OPACITY = 0.15;          // a square no test point sees on an empty site: faint, so it reads as no value, not as one of the ramp
 const BAND_FAINTER_OPACITY = BAND_OPACITY / 3;      // a feature of the project the shown criterion does not keep in view
@@ -960,7 +960,7 @@ export interface BandFeature {
 
 export interface ViewBandOptions {
   /**
-   * The window of the features: besides the squares, the thin grid lines, the horizon line a little stronger and the grey picture of
+   * The painting of the features: besides the squares, the thin grid lines, the horizon line a little stronger and the grey picture of
    * *skyline*, on the whole wall but shown only near the direction the layer's setPointer hook gives, and light. Off: the painted squares
    * alone (the main view).
    */
@@ -977,7 +977,7 @@ export interface ViewBandOptions {
   shades?: Map<string, number | null>;
   /**
    * With *spotlight*, what the eye sees, as a cube map (skyline.ts), read by the direction each place of the wall stands for: the context
-   * and the terrain in grey and the maximum volume's edges in ink, under the squares; null or absent: no grey picture (the window gives
+   * and the terrain in grey and the maximum volume's edges in ink, under the squares; null or absent: no grey picture (the painting gives
    * none while the eye is inside a building, where the picture is one grey patch). The layer reads it and does not dispose it.
    */
   skyline?: THREE.CubeTexture | null;
@@ -1012,7 +1012,7 @@ function bandMutedColour(theme: ViewportTheme): string {
  * The squares of *features* where their sight lines meet the wall of *band*, each feature one mesh, see-through and seen from both
  * sides, the whole cylinder round, the lowest rows below the ground level. With shades, the squares no test point sees on an empty site (a null
  * shade) leave their feature's mesh for one faint mesh of their own, "view_unseen_squares". Nothing else of the cylinder is drawn always.
- * With spotlight (the window of the features) the grid, the horizon line and the grey picture are there too, hidden until setPointer
+ * With spotlight (the painting of the features) the grid, the horizon line and the grey picture are there too, hidden until setPointer
  * gives a direction and then drawn only near it (spotlightOf).
  */
 export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, northDeg: number, options: ViewBandOptions): THREE.Object3D {

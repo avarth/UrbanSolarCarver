@@ -1462,7 +1462,6 @@ export const messages = {
     `${name}: ${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen`,
   viewStillSeenNone: "No test point sees this direction, even on an empty site",
   viewFeaturesButtonHint: "View features: the directions the criteria keep in view",
-  closeFloatingWindow: "Close",
   viewFeatureListLabel: "Features",
   addViewFeature: "Add feature",
   viewFeatureRowLabel: (name: string, squares: number) => `${name}, ${squares} ${squares === 1 ? "square" : "squares"}`,
@@ -1505,8 +1504,8 @@ export const messages = {
   viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
   viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
   viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
-  viewFeaturesNeedWebGl: "The 3D view cannot start because this browser cannot use WebGL here. The list and By numbers still work.",
   viewFeaturesEyeHeight: "Height the band is drawn for (m)",
+  viewFeaturesEyeHeightFolded: (metres: string) => `Eye height: ${metres} m`,
   viewFeaturesEyeHeightNote: "Only for this drawing: it sets where the horizon sits on the band and what the grey picture shows. The analysis uses every test point at its own height.",
   viewFeaturesEyeHeightHelp: "How high above the base of the maximum volume the band and its grey picture are seen from, in metres, from 0 to the top of " +
     "the maximum volume. It changes no analysis. By default the middle height of the test surfaces, or just above the building when the middle of " +
@@ -1551,6 +1550,8 @@ export const messages = {
     belowHorizonHelp: "On: the band reaches 30° below the horizon, for a feature seen looking down, such as the sea from a hill. " +
       "Off: the band starts at the horizon and no tool reaches below it. Turning it off takes the squares below the horizon from every feature; Undo brings them back.",
     needFeature: "Add a feature to paint",
+    fade: "Fade surroundings",
+    fadeHelp: "Draws the context and the terrain faint, so the band behind them shows",
   },
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
   viewFeaturePicks: {

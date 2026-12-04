@@ -91,6 +91,23 @@ test("Edit outline opens a drawn set; a vertex moved is saved over it; Undo send
   expect(editor()).toBeNull();
 });
 
+test("with the ground editor open and Look around in the View features pane, Ctrl+Z goes to the ground editor and not to the pane", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.groundOutlines["ground_1.ply"] = SQUARE;
+  service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] }];
+  await openWith(service, [GROUND_SET]);
+  await press(container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='View features']")!);
+  await press([...container().querySelectorAll<HTMLButtonElement>(".view-features-pane button")].find((candidate) => candidate.textContent === "Fill")!);
+  const featureSaves = service.savedViewFeatures.length;
+  expect(featureSaves).toBeGreaterThan(0);                       // a step the pane could undo
+  await chooseFromSetMenu("Square", "Edit outline");
+  await dragHandle("Vertex 2", 30, 0);
+  act(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); });
+  await settle();
+  expect(service.drawnSetRequests.at(-1)).toEqual({ outline: SQUARE, replace: "ground_1.ply" });
+  expect(service.savedViewFeatures).toHaveLength(featureSaves);
+});
+
 test("Draw hole in the editor saves the outline with its hole", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.groundOutlines["ground_1.ply"] = SQUARE;

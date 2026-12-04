@@ -1,10 +1,10 @@
-// The tools of the window "View features": the row of toggle buttons (Look around, Paint, Erase, Box, Point), the toggle "Include below
-// the horizon" (the window keeps its state), undo and redo, and
-// usePainting, which works the chosen tool from the window's scene. While a tool is on, the left button works it and the right button
+// The tools of the pane "View features": the row of toggle buttons (Look around, Paint, Erase, Box, Point), the check boxes "Fade
+// surroundings" and "Include below the horizon" (the pane keeps their state), undo and redo, the status line under them, and
+// usePainting, which works the chosen tool from the main view's scene. While a tool is on, the left button works it and the right button
 // orbits (ViewerScene.setToolHoldsLeftButton). Paint, Erase and Box find the square by their own ray test: where the ray leaves the band,
 // on the far wall (squareUnderRay), so the near wall and the faint surroundings in front never block a stroke; Point asks the scene where the ray meets the context or the terrain and
 // takes the square in which the eye sees that place. A stroke is a draft while the button is down and is handed over once, on release;
-// Escape, a change of tool, the window closing or the browser taking the pointer away gives it up.
+// Escape, a change of tool, the pane closing or the browser taking the pointer away gives it up.
 import { useEffect, useEffectEvent, useState } from "react";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
@@ -26,14 +26,14 @@ const TOOLS: readonly { tool: Tool; label: string; help: string }[] = [
 // What Point may hit: the things around the site, as the grey skyline shows them
 const POINT_LAYERS: readonly LayerName[] = ["context", "terrain"];
 
-interface PaintToolsProps {
+export interface PaintToolsProps {
   tool: Tool;
   onTool: (tool: Tool) => void;
   /** The tools that change squares are off (no active feature, or the features have not loaded). */
   paintingOff: boolean;
-  /** There is no feature to paint: one line says to add one. */
-  noFeature: boolean;
-  /** Why nothing can be saved now (a run is in progress): one line says it, and the tools that change squares give it as their title. */
+  /** The status line under the tools (why they wait, why a click painted nothing, what a stroke left to other features); null: none. */
+  note: string | null;
+  /** Why nothing can be saved now (a run is in progress): the tools that change squares give it as their title. */
   disabledReason?: string | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -42,10 +42,13 @@ interface PaintToolsProps {
   /** The toggle "Include below the horizon": whether it is on, and its change. */
   belowHorizon: boolean;
   onBelowHorizon: (on: boolean) => void;
+  /** The check box "Fade surroundings": whether it is on, and its change. */
+  fade: boolean;
+  onFade: (on: boolean) => void;
 }
 
-export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReason = null, canUndo, canRedo, onUndo, onRedo, belowHorizon,
-  onBelowHorizon }: PaintToolsProps) {
+export function PaintTools({ tool, onTool, paintingOff, note, disabledReason = null, canUndo, canRedo, onUndo, onRedo, belowHorizon,
+  onBelowHorizon, fade, onFade }: PaintToolsProps) {
   return (
     <div className="paint-tools">
       <div className="segmented-switch" role="group" aria-label={text.label}>
@@ -54,6 +57,10 @@ export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReaso
                   title={entry.tool === "look" ? entry.help : disabledReason ?? entry.help} onClick={() => onTool(entry.tool)}>{entry.label}</button>
         ))}
       </div>
+      <label className="paint-tools-toggle" title={text.fadeHelp}>
+        <input type="checkbox" aria-label={text.fade} checked={fade} onChange={(event) => onFade(event.target.checked)} />
+        <span>{text.fade}</span>
+      </label>
       <label className="paint-tools-toggle" title={disabledReason ?? text.belowHorizonHelp}>
         <input type="checkbox" aria-label={text.belowHorizon} checked={belowHorizon} disabled={disabledReason !== null} onChange={(event) => onBelowHorizon(event.target.checked)} />
         <span>{text.belowHorizon}</span>
@@ -62,8 +69,7 @@ export function PaintTools({ tool, onTool, paintingOff, noFeature, disabledReaso
         <button type="button" className="secondary-button" disabled={!canUndo} title={text.undoHelp} onClick={onUndo}>{text.undo}</button>
         <button type="button" className="secondary-button" disabled={!canRedo} title={text.redoHelp} onClick={onRedo}>{text.redo}</button>
       </div>
-      {disabledReason !== null ? <p className="paint-tools-note">{disabledReason}</p>
-        : noFeature && <p className="paint-tools-note">{text.needFeature}</p>}
+      {note !== null && <p className="paint-tools-note" role="status">{note}</p>}
     </div>
   );
 }

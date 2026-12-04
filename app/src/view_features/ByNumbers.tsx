@@ -14,6 +14,8 @@ interface ByNumbersProps {
   disabled: boolean;
   /** Why they cannot be saved now (a run is in progress), given as the buttons' title; null otherwise. */
   disabledReason?: string | null;
+  /** Whether it shows its own title; off where a fold's summary names it. Absent: on. */
+  heading?: boolean;
 }
 
 const FIELDS = [
@@ -25,14 +27,14 @@ const FIELDS = [
 
 type Key = (typeof FIELDS)[number]["key"];
 
-export function ByNumbers({ featureName, onFill, onClear, disabled, disabledReason = null }: ByNumbersProps) {
+export function ByNumbers({ featureName, onFill, onClear, disabled, disabledReason = null, heading = true }: ByNumbersProps) {
   const [texts, setTexts] = useState<Record<Key, string>>({ from: "0", to: "10", bottom: "0", top: "10" });
   const numbers = FIELDS.map(({ key }) => (texts[key].trim() === "" ? NaN : Number(texts[key].replace(",", "."))));
   const valid = numbers.every(Number.isFinite);
   const squares = () => squaresOfRectangle(numbers[0], numbers[1], numbers[2], numbers[3]);
   return (
     <section className="by-numbers" aria-label={messages.viewFeaturesByNumbers}>
-      <h3 className="by-numbers-title" title={messages.viewFeaturesByNumbersHelp}>{messages.viewFeaturesByNumbers}</h3>
+      {heading && <h3 className="by-numbers-title" title={messages.viewFeaturesByNumbersHelp}>{messages.viewFeaturesByNumbers}</h3>}
       <div className="by-numbers-fields">
         {FIELDS.map(({ key, label }) => (
           <label key={key} className="by-numbers-field">
