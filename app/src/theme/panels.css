@@ -262,7 +262,10 @@
   min-height: 0;
 }
 
+/* Positioned, so what is placed absolutely inside it (a table for screen readers, the hidden radio of a choice drawn as buttons) is
+   clipped by it and does not make the page taller. */
 .step-list {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;

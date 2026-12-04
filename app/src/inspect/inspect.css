@@ -40,6 +40,7 @@
 .files-panel-toggle:hover { background: var(--colour-accent-soft); }
 
 .files-panel-body {
+  position: relative;            /* what is placed absolutely inside stays inside, as in .step-list */
   display: flex;
   flex-direction: column;
   gap: calc(var(--space-unit) * 2);
