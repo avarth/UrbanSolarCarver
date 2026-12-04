@@ -41,6 +41,8 @@ export interface BaseImageState {
   showPreview: (alignment: Alignment | null) => void;
   /** The plane for the base_image slot of the view; null without an image or until it is decoded. */
   layer: THREE.Mesh | null;
+  /** The decoded image the plane shows, from which another view makes a plane of its own; null with the plane. Closed when another image replaces it. */
+  bitmap: ImageBitmap | null;
   opacity: number;
   /** Adds the image, or replaces the one there; resolves with the reason it was refused, or null. */
   add: (file: File) => Promise<string | null>;
@@ -174,6 +176,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   const shown = decoded !== null && decoded.version === version ? decoded : null;
   const size = shown?.size ?? null;
   const layer = shown?.mesh ?? null;
+  const bitmap = shown?.bitmap ?? null;
   const alignment = stored;
   const decodeProblem = version !== null && undecodableVersion === version ? messages.baseImageCannotDecode : null;
   const placed = preview ?? alignment;
@@ -299,7 +302,7 @@ export function useBaseImage({ project, planBounds, northDeg, origin }: BaseImag
   };
 
   return {
-    info, size, decodeProblem, alignment, preview, showPreview: setPreview, layer, opacity, add, remove,
+    info, size, decodeProblem, alignment, preview, showPreview: setPreview, layer, bitmap, opacity, add, remove,
     removal: removal === null ? null : { name: removal.name, undo: () => undoRemoval(removal) },
     apply: (next) => saveUndoable(next),
     reset: () => (size === null ? Promise.resolve(null) : saveUndoable(startingAlignment(size, planBounds, northDeg))),

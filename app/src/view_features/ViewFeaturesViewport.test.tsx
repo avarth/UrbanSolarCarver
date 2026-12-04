@@ -1,6 +1,7 @@
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
+import type { BaseImagePicture } from "../viewer/base_image_layer";
 import { FakeViewerScene, pretendTheBrowserHasNoWebGl, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import type { BandFeature } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
@@ -42,12 +43,22 @@ interface Shown {
   onEyeHeight?: (metres: number | null) => void;
   hemisphere?: Hemisphere;
   defaultEyeHeightM?: number;
+  baseImage?: BaseImagePicture | null;
 }
 
-function viewport({ geometry = GEOMETRY, features = [SEA, HILLS], eyeHeightM = null, onEyeHeight = () => {}, hemisphere = HEMISPHERE, defaultEyeHeightM = 15 }: Shown = {}) {
+function viewport({ geometry = GEOMETRY, features = [SEA, HILLS], eyeHeightM = null, onEyeHeight = () => {}, hemisphere = HEMISPHERE, defaultEyeHeightM = 15,
+                    baseImage = null }: Shown = {}) {
   return <ViewFeaturesViewport geometry={geometry} north={0} hemisphere={hemisphere} features={features} activeId={1} eyeHeightM={eyeHeightM}
-                               defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={onEyeHeight} />;
+                               defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={onEyeHeight} baseImage={baseImage} />;
 }
+
+// jsdom cannot decode an image: a bitmap of 200 x 100 pixels, 0.5 m a pixel, turned a quarter clockwise, its centre 10 m east and 20 m
+// north of the local origin
+const BITMAP = { width: 200, height: 100, close() {} } as unknown as ImageBitmap;
+const PLAN: BaseImagePicture = {
+  bitmap: BITMAP, size: { width: 200, height: 100 }, alignment: { centre_x: 110, centre_y: 220, metres_per_pixel: 0.5, turn_deg: 90 }, opacity: 0.4,
+  origin: [100, 200, 5],
+};
 
 const scene = () => FakeViewerScene.ofFeaturesWindow!;
 const eyeField = (container: HTMLElement) => container.querySelector<HTMLInputElement>('input[aria-label="Height the band is drawn for (m)"]')!;
@@ -67,6 +78,31 @@ test("the window's view shows the maximum volume, the test surfaces, the surroun
   band.traverse((object) => expect(object.renderOrder).toBeLessThan(0));          // before the faint surroundings, which show over it
   expect(rendered.container.querySelector(".viewer-compass")).not.toBeNull();
   expect(rendered.container.textContent).toContain("The grey picture is what the middle of the site sees. The analysis checks every test point.");
+});
+
+test("the window draws the base image it is given as the main view places and fades it, a plane of its own, not dimmed", () => {
+  rendered = renderForTest(viewport({ baseImage: PLAN }));
+  const plane = scene().layers.get("base_image") as THREE.Mesh;
+  expect(plane).toBeInstanceOf(THREE.Mesh);
+  expect([plane.scale.x, plane.scale.y]).toEqual([100, 50]);
+  expect([plane.position.x, plane.position.y, plane.position.z]).toEqual([10, 20, 0]);
+  expect(plane.rotation.z).toBeCloseTo(-Math.PI / 2, 9);
+  expect((plane.material as THREE.MeshBasicMaterial).opacity).toBe(0.4);
+  expect((plane.material as THREE.MeshBasicMaterial).map!.image).toBe(BITMAP);
+  expect(scene().dimmed.has("base_image")).toBe(false);
+});
+
+test("a new alignment or opacity moves and fades the same plane and draws a frame; none takes the plane away", () => {
+  rendered = renderForTest(viewport({ baseImage: PLAN }));
+  const plane = scene().layers.get("base_image") as THREE.Mesh;
+  const redraws = scene().redraws;
+  rendered.rerender(viewport({ baseImage: { ...PLAN, alignment: { ...PLAN.alignment, centre_x: 130 }, opacity: 0.9 } }));
+  expect(scene().layers.get("base_image")).toBe(plane);
+  expect(plane.position.x).toBe(30);
+  expect((plane.material as THREE.MeshBasicMaterial).opacity).toBe(0.9);
+  expect(scene().redraws).toBeGreaterThan(redraws);
+  rendered.rerender(viewport({ baseImage: null }));
+  expect(scene().layers.get("base_image") ?? null).toBeNull();
 });
 
 test("the skyline is drawn from the eye in the middle of the maximum volume and the band shows it", () => {

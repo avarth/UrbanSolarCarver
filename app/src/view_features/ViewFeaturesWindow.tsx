@@ -14,6 +14,7 @@ import type { ViewFeatureJson } from "../api_client/client";
 import { FloatingWindow } from "../common/FloatingWindow";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
+import type { BaseImagePicture } from "../viewer/base_image_layer";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { isBelowHorizon, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
 import { ByNumbers } from "./ByNumbers";
@@ -63,6 +64,8 @@ interface ViewFeaturesWindowProps {
   geometry: ViewportGeometry;
   north: number;
   hemisphere: Hemisphere | null;
+  /** The base image as the main view shows it, drawn under the band too; null or absent: none. */
+  baseImage?: BaseImagePicture | null;
   /** The eye's height (m above the base of the maximum volume) while none is saved, as the main view's band has it. */
   defaultEyeHeightM: number;
   /** Why nothing can be saved now (a run is in progress); null when it can. */
@@ -71,7 +74,7 @@ interface ViewFeaturesWindowProps {
 }
 
 export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, geometry, north, hemisphere, defaultEyeHeightM, disabledReason = null,
-  onClose }: ViewFeaturesWindowProps) {
+  baseImage = null, onClose }: ViewFeaturesWindowProps) {
   const body = useRef<HTMLDivElement>(null);
   // Where the focus goes once a delete has taken its row: the feature that follows, or the button that adds one.
   const focusAfterDelete = useRef<number | "add" | null>(null);
@@ -212,7 +215,8 @@ export function ViewFeaturesWindow({ features, activeId, onActivate, criteria, g
           <ViewFeaturesViewport geometry={geometry} north={north} hemisphere={hemisphere} features={bandFeatures} activeId={active?.id ?? null}
                                 eyeHeightM={features.eyeHeightM} defaultEyeHeightM={defaultEyeHeightM} onEyeHeight={(eyeHeightM) => features.change({ eyeHeightM })}
                                 eyeHeightDisabled={!features.loaded || frozen} tool={tool} draft={draft} onDraft={setDraft} onStroke={finishStroke}
-                                groundLevelZ={lowestGroundZ} note={leftNote} onPointerOverWall={() => setLeftNote(null)} belowHorizon={belowHorizon} />
+                                groundLevelZ={lowestGroundZ} note={leftNote} onPointerOverWall={() => setLeftNote(null)} belowHorizon={belowHorizon}
+                                baseImage={baseImage} />
           <ByNumbers featureName={active?.name ?? null} disabled={!features.loaded || frozen} disabledReason={disabledReason}
                      onFill={(asked) => {
                        if (stored === null) return;

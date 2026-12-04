@@ -7,6 +7,20 @@ import type { Point3 } from "./local_origin";
 
 const DEGREES = Math.PI / 180;
 
+/**
+ * The base image as a second view draws it (the window of the view features): the decoded bitmap, from which that view makes a plane
+ * of its own, and what places and fades the plane as the main view's.
+ */
+export interface BaseImagePicture {
+  bitmap: ImageBitmap;
+  size: ImageSize;
+  /** The alignment the main view's plane shows: the stored one, or the two-point match's preview. */
+  alignment: Alignment;
+  opacity: number;
+  /** The local origin both views draw around. */
+  origin: Point3;
+}
+
 /** The size the image is placed by: the decoded bitmap's, which already follows the EXIF orientation. */
 export function planeSizeFromBitmap(bitmap: { width: number; height: number }): ImageSize {
   return { width: bitmap.width, height: bitmap.height };

@@ -67,6 +67,7 @@ import { planBoundsOf, useBaseImage } from "./use_base_image";
 import { useBaseImageTool } from "./use_base_image_tool";
 import { northSettingFromImage } from "../base_image/alignment";
 import { BaseImageBox } from "../base_image/BaseImageBox";
+import type { BaseImagePicture } from "../viewer/base_image_layer";
 import { ProjectSetupDialog } from "./ProjectSetupDialog";
 import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
@@ -279,6 +280,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The user's own map or plan under the model (design/base-image.md), first placed on the plan of the maximum volume's bounds
   const planBounds = useMemo(() => planBoundsOf(joinedBounds), [joinedBounds]);
   const baseImage = useBaseImage({ project: project.name, planBounds, northDeg: northDegrees, origin });
+  const baseImagePlaced = baseImage.preview ?? baseImage.alignment;
+  // The window of the view features draws the image too, where and as faint as the view does, while the view's Base image layer is on
+  // (ViewerPane tells which)
+  const [baseImageLayerOn, setBaseImageLayerOn] = useState(true);
+  const baseImageForWindow: BaseImagePicture | null = baseImageLayerOn && baseImage.bitmap !== null && baseImage.size !== null && baseImagePlaced !== null
+    ? { bitmap: baseImage.bitmap, size: baseImage.size, alignment: baseImagePlaced, opacity: baseImage.opacity, origin }
+    : null;
   // The test point spacing of the carving (the grid step, else half the voxel size), which a study follows until it has its own.
   const gridStep = shownValue(form, "grid_step");
   const carvingSpacing = typeof gridStep === "number" && gridStep > 0 ? gridStep : Number(shownValue(form, "voxel_size") ?? 1) / 2;
@@ -739,7 +747,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {viewFeaturesOpen && (
         <ViewFeaturesWindow features={viewFeatures} activeId={activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null} onActivate={setActiveViewFeatureId}
                             criteria={criteria.criteria} geometry={{ maxVolume, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry }}
-                            north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight}
+                            north={northDegrees} hemisphere={sceneSphere} defaultEyeHeightM={defaultEyeHeight} baseImage={baseImageForWindow}
                             disabledReason={inputsDisabledReason} onClose={() => setViewFeaturesOpen(false)} />
       )}
       {importDialog}
@@ -753,7 +761,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
                     sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
-                    baseImage={baseImage.layer} baseImageAlignment={baseImage.preview ?? baseImage.alignment} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
+                    baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
+                    onBaseImageShownChange={setBaseImageLayerOn}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
                     maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}

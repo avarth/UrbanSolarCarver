@@ -278,3 +278,31 @@ test("the panel and its tools work in another step, and closing the panel ends t
   await settle();
   expect(aligner()).toBeNull();
 });
+
+const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='View features']")!;
+/** Turns the Base image entry of the Layers menu off or on. */
+function clickBaseImageInLayers() {
+  act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
+  const entry = [...container().querySelectorAll<HTMLElement>(".viewer-layers-panel li")].find((item) => item.querySelector("label")!.textContent === "Base image")!;
+  act(() => entry.querySelector<HTMLInputElement>("input")!.click());
+  act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
+}
+
+test("the View features window draws the base image where the view does, while the view's Base image layer is on", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWorkspace(service, project(NOTHING_RUN));
+  await act(async () => { viewFeaturesButton().click(); });
+  await settle();
+  const ofView = FakeViewerScene.latest!.layers.get("base_image") as THREE.Mesh;
+  const ofWindow = () => (FakeViewerScene.ofFeaturesWindow!.layers.get("base_image") ?? null) as THREE.Mesh | null;
+  expect(ofWindow()).toBeInstanceOf(THREE.Mesh);
+  expect(ofWindow()).not.toBe(ofView);                           // a plane of the window's own scene
+  expect(ofWindow()!.position.toArray()).toEqual(ofView.position.toArray());
+  expect(ofWindow()!.scale.toArray()).toEqual(ofView.scale.toArray());
+  expect((ofWindow()!.material as THREE.MeshBasicMaterial).opacity).toBe(0.7);
+  clickBaseImageInLayers();
+  expect(ofWindow()).toBeNull();
+  clickBaseImageInLayers();
+  expect(ofWindow()).toBeInstanceOf(THREE.Mesh);
+});

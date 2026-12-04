@@ -13,7 +13,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
   opened from the **Base image** button in the view toolbar (in every workspace, as a panel under the Sun panel). It starts centred on the maximum volume, 3 times its longest side wide, top to north, and stays where it is when
   north or the maximum volume changes. Align it with **Match two points**, or with **Scale**, **Rotate** and **Move** one at a time (model points
   snap to corners and edges), or type Centre X and Y, Scale or Width, and Rotate; **Use the image's north** sets north from it; **Reset**, **Undo** and **Redo** step
-  through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. It changes no result.
+  through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. The window **View features** shows it too,
+  under the band. It changes no result.
 
 ### Fixed
 

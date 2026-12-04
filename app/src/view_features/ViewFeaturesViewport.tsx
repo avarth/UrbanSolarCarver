@@ -1,7 +1,8 @@
 // The 3D view of the window "View features": a second ViewerScene, made when the window opens and disposed when it closes.
 //
 // What it shows: the maximum volume, the test surfaces of every criterion (the features belong to the project), the context and the
-// terrain drawn faint, and the band round the eye. The band is a wall with the features' squares where their sight lines meet it,
+// terrain drawn faint, the base image where and as faint as the main view shows it (while its layer is on there), and the band round
+// the eye. The band is a wall with the features' squares where their sight lines meet it,
 // standing on the compass ring of the scene hemisphere the workspace gives, as in the main view. A compass as in the main view sits in a
 // corner. Without a maximum volume, or without WebGL, a plain line instead.
 //
@@ -17,13 +18,14 @@
 // line that says it is only for this drawing.
 //
 // The camera frames the band when the view opens and when the band's place or size changes (not when *belowHorizon* changes).
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { formatNumber } from "../format_numbers";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { useKeyedValue } from "../hooks/use_keyed_value";
 import { messages } from "../messages";
 import { useAppTheme } from "../theme/app_theme";
+import { baseImageLayer, placeBaseImage, setBaseImageOpacity, type BaseImagePicture } from "../viewer/base_image_layer";
 import { contextLayer, maxVolumeLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, type BandFeature } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Bounds3, Point3 } from "../viewer/local_origin";
@@ -80,6 +82,8 @@ interface ViewFeaturesViewportProps {
   onPointerOverWall?: () => void;
   /** Whether the wall reaches below the horizon; off, it starts at the horizon and no tool reaches a square under it. Absent: on. */
   belowHorizon?: boolean;
+  /** The base image as the main view shows it; null or absent: none (no image, or its layer hidden in the main view). */
+  baseImage?: BaseImagePicture | null;
 }
 
 const ALL_TEST_SURFACES = "all";
@@ -102,7 +106,7 @@ export function ViewFeaturesViewport(props: ViewFeaturesViewportProps) {
 const NO_STROKES = () => {};
 
 function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM, defaultEyeHeightM, onEyeHeight, eyeHeightDisabled = false, bounds, tool = "look", draft = null, onDraft = NO_STROKES,
-                    onStroke = NO_STROKES, groundLevelZ = null, note = null, onPointerOverWall = NO_STROKES, belowHorizon = true }: ViewFeaturesViewportProps & { bounds: Bounds3; hemisphere: Hemisphere }) {
+                    onStroke = NO_STROKES, groundLevelZ = null, note = null, onPointerOverWall = NO_STROKES, belowHorizon = true, baseImage = null }: ViewFeaturesViewportProps & { bounds: Bounds3; hemisphere: Hemisphere }) {
   const container = useRef<HTMLDivElement>(null);
   const [hasWebGl] = useState(browserHasWebGl);
   const [scene, setScene] = useState<ViewerScene | null>(null);
@@ -141,11 +145,27 @@ function BandView({ geometry, north, hemisphere, features, activeId, eyeHeightM,
                                      [scene, testSurfaces]);
   const contextObject = useMemo(() => scene && context && contextLayer(context.clone()), [scene, context]);
   const terrainObject = useMemo(() => scene && terrain && terrainLayer(terrain.clone()), [scene, terrain]);
+  // The base image: a plane of this scene's own, since each WebGL renderer holds its own copy of a texture, made again only for another
+  // bitmap. It is placed and faded before the next frame as the main view's plane, and a frame is asked for, since nothing else in this
+  // view changes when only the image moves.
+  const baseImageBitmap = baseImage?.bitmap ?? null;
+  const baseImageObject = useMemo(() => scene && baseImageBitmap && baseImageLayer(baseImageBitmap), [scene, baseImageBitmap]);
+  const baseImageAlignment = baseImage?.alignment ?? null;
+  const baseImageSize = baseImage?.size ?? null;
+  const baseImageOpacity = baseImage?.opacity ?? 1;
+  const [originX, originY, originZ] = baseImage?.origin ?? [0, 0, 0];
+  useLayoutEffect(() => {
+    if (baseImageObject === null || baseImageAlignment === null || baseImageSize === null) return;
+    placeBaseImage(baseImageObject, baseImageAlignment, baseImageSize, [originX, originY, originZ]);
+    setBaseImageOpacity(baseImageObject, baseImageOpacity);
+    scene?.redraw();
+  }, [scene, baseImageObject, baseImageAlignment, baseImageSize, baseImageOpacity, originX, originY, originZ]);
   useSceneLayers(scene, [
     { name: "max_volume", object: maxVolumeObject, visible: true, dimmed: false },
     { name: "test_surfaces", object: testSurfacesObject, visible: true, dimmed: false },
     { name: "context", object: contextObject, visible: true, dimmed: true },          // faint: the band behind them stays readable
     { name: "terrain", object: terrainObject, visible: true, dimmed: true },
+    { name: "base_image", object: baseImageObject, visible: true, dimmed: false },   // as faint as its opacity in the main view
   ]);
 
   const eyePoint = eyeOf(hemisphere, bounds, eyeHeightM ?? defaultEyeHeightM);
