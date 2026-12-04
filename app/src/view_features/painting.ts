@@ -1,9 +1,13 @@
 // What the tools of the window "View features" do to the squares, as pure functions (PaintTools.tsx works them from the pointer): the
 // rectangle of a box, the squares a fast drag passes over, the square in which the eye sees a place, where a sight line meets the ground,
 // a stroke given to the selected feature, the squares it leaves to other features, and the steps of undo, each holding the squares of
-// every feature before and after.
+// every feature before and after. Also what the main view needs to paint (BandPainting) and the text it shows at the pointer.
+import { formatNumber } from "../format_numbers";
+import { messages } from "../messages";
+import type { BandFeature } from "../viewer/layers";
 import type { Point3 } from "../viewer/local_origin";
-import { GRID, squareAt, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
+import type { ViewBand } from "../viewer/view_band";
+import { GRID, squareAt, squareRanges, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
 
 /** Look around: the usual orbit. Paint and Erase: the squares under the pointer. Box: a rectangle of squares. Point: a click on the model. */
 export type Tool = "look" | "paint" | "erase" | "box" | "point";
@@ -12,6 +16,44 @@ export type Tool = "look" | "paint" | "erase" | "box" | "point";
 export interface Stroke {
   squares: Square[];
   clears: boolean;
+}
+
+/** What the pointer is over while painting: the square (null off the wall), why the last click painted nothing, whether it is in the view. */
+export interface PointerState {
+  hovered: Square | null;
+  problem: string | null;
+  inView: boolean;
+}
+
+/** What the main view needs to paint the view features (use_band_painting.ts draws and works it). */
+export interface BandPainting {
+  /** The band for the eye, starting at the horizon (bottomDeg 0) while squares below it are left out. */
+  band: ViewBand;
+  north: number;
+  eye: Point3;
+  /** Every feature of the project as saved; the stroke in progress is drawn over them by itself. */
+  features: readonly BandFeature[];
+  activeId: number | null;
+  tool: Tool;
+  draft: Stroke | null;
+  onDraft: (stroke: Stroke | null) => void;
+  onStroke: (stroke: Stroke) => void;
+  /** False while the eye is inside a building: the band shows no grey picture. */
+  skyline: boolean;
+  /** Fade surroundings: the band and the stroke are drawn first, so the faint context and terrain show over them and do not hide them. */
+  fade: boolean;
+  /** The eye's height above the lowest ground of the model, which a sight line below the horizon is measured to. */
+  eyeAboveGroundM: number;
+  onPointer: (state: PointerState) => void;
+}
+
+/** The square under the pointer, its feature, and below the horizon where a sight line in its middle meets the ground *eyeAboveGroundM* under the eye. */
+export function pointerLine(square: Square, features: readonly BandFeature[], eyeAboveGroundM: number): string {
+  const { bearing, altitude } = squareRanges(square);
+  const owner = features.find((feature) => feature.squares.some(([column, row]) => column === square[0] && row === square[1]));
+  const named = messages.viewFeaturesUnderPointer(bearing[0], bearing[1], altitude[0], altitude[1], owner?.name ?? null);
+  const distance = groundDistanceM(eyeAboveGroundM, (altitude[0] + altitude[1]) / 2);
+  return distance === null ? named : `${named} ${messages.viewFeaturesMeetsGround(formatNumber(distance, messages.units.metres))}`;
 }
 
 const DEGREES = 180 / Math.PI;
