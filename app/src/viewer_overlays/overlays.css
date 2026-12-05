@@ -49,7 +49,8 @@
   border-radius: 50%;
 }
 
-.viewer-compass svg { display: block; }
+/* The drawing fills the inside of the 1 px border (box-sizing: border-box), so the ring and the needle sit on the button's centre */
+.viewer-compass svg { display: block; width: 100%; height: 100%; }
 
 .viewer-toolbar {
   top: var(--overlay-gap);

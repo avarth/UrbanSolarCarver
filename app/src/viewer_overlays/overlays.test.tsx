@@ -84,6 +84,30 @@ test("the compass shows the top view when clicked", () => {
   expect(rendered.container.querySelector("button")!.getAttribute("aria-label")).toBe("Compass. Show the top view with north up");
 });
 
+test("the compass drawing fills the inside of its round border, so the ring and the needle sit on the button's centre", () => {
+  const removeStyles = addStyleSheetForTest("src/viewer_overlays/overlays.css");
+  try {
+    rendered = renderForTest(<Compass theme="light" yawDegrees={0} northDegrees={0} onViewTop={() => {}} />);
+    const button = rendered.container.querySelector<HTMLElement>(".viewer-compass")!;
+    const drawing = getComputedStyle(button.querySelector("svg")!);
+    expect(getComputedStyle(button).boxSizing).toBe("border-box");        // 100% is the inside of the 1 px border
+    expect(drawing.width).toBe("100%");
+    expect(drawing.height).toBe("100%");
+  } finally {
+    removeStyles();
+  }
+});
+
+test("the compass needle has two halves of the same length about the centre: north solid, south light", () => {
+  rendered = renderForTest(<Compass theme="light" yawDegrees={0} northDegrees={0} onViewTop={() => {}} />);
+  const [north, south] = Array.from(rendered.container.querySelectorAll<SVGPathElement>(".viewer-compass-needle path"));
+  const ends = (path: SVGPathElement) => (path.getAttribute("d")!.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).filter((_, index) => index % 2 === 1);
+  expect(Math.min(...ends(north)) + Math.max(...ends(south))).toBe(0);    // the north tip as far up as the south tip is down
+  expect(Math.max(...ends(north)) + Math.min(...ends(south))).toBe(0);    // and the two halves meet at the centre
+  expect(north.getAttribute("fill-opacity") ?? "1").toBe("1");
+  expect(Number(south.getAttribute("fill-opacity"))).toBeLessThan(1);
+});
+
 test("the axis gizmo letters its axes in the ink of the overlay, not in the axis colours", () => {
   rendered = renderForTest(<AxisGizmo theme="light" yawDegrees={0} elevationDegrees={60} />);
   const letters = Array.from(rendered.container.querySelectorAll("text"));
