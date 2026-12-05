@@ -30,6 +30,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The compass sat off centre**: its ring and needle were 1 px right and 1 px down of the round button's centre, and the needle,
+  a dark head with a faint tail, read as off centre whichever way it pointed. Both now sit on the centre, and the south half of the
+  needle is the same shape as the north half, lighter.
 - **A grey band under the app in Carve**: opening a criterion's sections (Carving rule, Details) could make the page taller than the
   window and scroll it, with a grey band below. Hidden content in the step list and in Inspect's files panel now stays inside them.
 - **`usc preprocessing --dry-run` with a DXF maximum volume**: the grid estimate reads the maximum volume as a run does (a DXF's
