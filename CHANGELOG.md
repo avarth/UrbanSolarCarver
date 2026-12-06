@@ -14,6 +14,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
   north or the maximum volume changes. Align it with **Match two points**, or with **Scale**, **Rotate** and **Move** one at a time (model points
   snap to corners and edges; each tool shows its result before Apply, and starting the next tool keeps it, so the tools refine one another), or type Centre X and Y, Scale or Width, and Rotate; **Use the image's north** sets north from it; **Reset**, **Undo** and **Redo** step
   through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. It changes no result.
+- **Band obstacles**: a view feature can be ticked **Blocks sun and sky**, for a mountain or a far tower that is too far to model as
+  context. Every sun and sky ray in its directions is then dropped in every criterion except Views and the angle rule, and in every
+  Simulate column, including "open". The app writes the ticked features as `sky_obstacles` in `config.yaml`, a list of `{name, outlines}`
+  with `[bearing, altitude]` corners; a 0.5 degree table is looked up for each ray (each sub-ray at 4, 9 or 16 rays per patch). The report
+  has a line `Band obstacles: N of M rays (P%), Q% of the ray weight` and the run summary a key `sky_obstacles`. The band shows the ticked
+  features in the other modes and in Simulate, with a note under the tick for a feature below the horizon or 6 degrees high at most. Without obstacles every score is unchanged.
 
 ### Changed
 

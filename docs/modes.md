@@ -137,6 +137,39 @@ of the ray weight, and the test points with every ray blocked. Everything after 
 `carve_above`, the slope limit, export, massing) sees the reduced maximum volume; the massing footprint leaves out
 the columns context took.
 
+### Band obstacles
+
+Some things are too far or too large to model as context: a mountain range, a distant tower. A view feature painted on the
+band around the model (see [A Views criterion](ui.md#a-views-criterion)) can be ticked **Blocks sun and sky**. The app
+then writes it into the config as `sky_obstacles`, a list of `{name, outlines}` beside `context_path`. It is a shared
+setting, not a criterion key. Each outline is a list of `[bearing, altitude]` corners in degrees, bearing clockwise from
+true north, altitude -90 to 90, checked like a `view_regions` outline: at least three corners, each within 180 degrees of
+bearing of the one before, no self-crossing. An edge goes the short way round in bearing, so an outline around the whole
+horizon needs corners at most 120 degrees apart.
+
+```yaml
+sky_obstacles:
+  - name: Ridge to the north
+    outlines:
+      - [[340, -2], [340, 14], [20, 18], [20, -2]]
+```
+
+- **Lookup.** The outlines become a table of 0.5 degree cells (720 by 360, north taken from `north_deg`); a cell is
+  blocked when its centre is inside an outline. A ray or sky patch whose direction falls in a blocked cell is dropped, as
+  a context hit is: it adds nothing to any voxel.
+- **Order.** Obstacles are tested before the context; a ray behind both counts as behind the obstacle. They block when
+  `context_blocks_rays` is off too, since they are not meshes.
+- **Modes.** The ray-based modes (`time-based`, `irradiance`, `benefit`, `daylight`, `radiative_cooling`) drop the
+  blocked directions. Views criteria (`view`) and the angle rule (`tilted_plane`) ignore obstacles, and obstacles never
+  block a sight line. In Simulate every column, including "open", loses the blocked directions.
+- **Coarseness at 1 ray per sky patch.** A patch is kept or dropped by its centre direction, so a feature smaller than a
+  sky patch (about 12 degrees) blocks the whole patch or none of it. At 4, 9 or 16 rays per patch each sub-ray is looked up.
+- **Report.** Under Context the line `Band obstacles: N of M rays (P%), Q% of the ray weight`, and the run summary key
+  `sky_obstacles` with `rays_total`, `rays_dropped` and `weight_dropped_share`. The context figures count only the rays
+  the obstacles left, and "Test points with every ray blocked" counts points blocked by either.
+
+Without obstacles every score is unchanged.
+
 ## Thresholding strategies
 
 USC supports three threshold strategies, and in the `view` mode two more, `view_from_height` and `view_kept`. The right choice depends on the mode.
