@@ -278,10 +278,11 @@ export interface ViewerPaneProps {
    * (*unpicked*) at about a third of the strength; null: none. With the criterion's carving,
    * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
    * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.
-   * *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'.
+   * *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'. *startsHidden*: the layer is
+   * listed switched off until the user switches it on (the ticked features in Develop and Inspect).
    */
   viewBand?: { features: BandFeature[]; unpicked?: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[];
-               shades?: Map<string, number | null>; criterionId?: string } | null;
+               shades?: Map<string, number | null>; criterionId?: string; startsHidden?: boolean } | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
@@ -445,7 +446,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // With a base volume (design/base-height.md) it is shown where the maximum volume is, and the maximum volume, then dotted edges, starts
   // hidden where it would be the solid
   const shownAtFirst = (name: LayerName) => {
-    if (name === "view_features") return true;
+    if (name === "view_features") return viewBand?.startsHidden !== true;
     if (name === "base_volume") return shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume");
     if (name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid") return false;
     return shownByDefault.includes(name);

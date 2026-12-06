@@ -103,7 +103,8 @@ interface ViewBandOptions {
  *   sun and sky in its run, with squares, and nothing else; the angle rule has no band;
  * - in Simulate the band holds those ticked features, whatever the shown criterion's mode (a Views one too), since every Simulate
  *   study uses them;
- * - in Develop and Inspect a criterion of another mode has no band, as before obstacles.
+ * - in Develop and Inspect a criterion of any mode but Views has those ticked features too, as in Simulate, with the layer switched off
+ *   until the user switches it on (*startsHidden*): the band is there on request, not in the way of the massing or the surfaces.
  * Without a maximum volume, or without painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
@@ -112,7 +113,9 @@ export function useViewBand({ mode, workspaceMode, viewFeaturesOpen, maxVolume, 
   const showsViews = mode === "view" && workspaceMode !== "simulate";
   const hasObstacles = viewFeatures.features.some(({ blocks_sun_and_sky, squares = [] }) => blocks_sun_and_sky && squares.length > 0);
   // Obstacles count only when a feature is ticked and has squares, so the eye height is not searched for when no band results.
-  const showsObstacles = hasObstacles && (workspaceMode === "simulate" || (workspaceMode === "design" && mode !== "view" && mode !== "tilted_plane"));
+  const obstaclesApply = workspaceMode === "design" ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" || mode !== "view";
+  const showsObstacles = hasObstacles && obstaclesApply;
+  const startsHidden = showsObstacles && (workspaceMode === "develop" || workspaceMode === "inspect");
   const bandWanted = showsViews || showsObstacles || viewFeaturesOpen;
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
@@ -129,7 +132,7 @@ export function useViewBand({ mode, workspaceMode, viewFeaturesOpen, maxVolume, 
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
     if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
     return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
-             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
-  }, [showsViews, showsObstacles, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
+             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }), ...(startsHidden ? { startsHidden } : {}) };
+  }, [showsViews, showsObstacles, startsHidden, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
   return { defaultEyeHeight, viewBand };
 }

@@ -399,7 +399,7 @@ test("with no ticked feature, a Sun hours criterion does not look for the band's
   expect(skyline.defaultEyeHeightM).not.toHaveBeenCalled();
 });
 
-test("in Develop and Inspect a Views criterion still has its band and a Sun hours criterion has none", async () => {
+test("in Develop and Inspect a Views criterion still has its band, shown, and a Sun hours criterion has the ticked feature, switched off", async () => {
   for (const workspace of ["develop", "inspect"] as const) {
     const service = new FakeService(CARVED, CARVING);
     service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
@@ -408,10 +408,19 @@ test("in Develop and Inspect a Views criterion still has its band and a Sun hour
     await switchMode(workspace);
     await settle();
     expect(bandMeshes().map((mesh) => mesh.name), workspace).toEqual(["view_feature_2", "view_feature_1"]);
+    expect(FakeViewerScene.latest!.visibleLayers.has("view_features"), workspace).toBe(true);
     unmountWorkspace();
     const sunService = new FakeService(CARVED, CARVING);
-    sunService.viewFeatures = [TICKED_SEA];
+    sunService.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
     await openWorkspace(sunService, project(CARVED));
+    await switchMode(workspace);
+    await settle();
+    expect(bandMeshes().map((mesh) => mesh.name), workspace).toEqual(["view_feature_1"]);
+    expect(FakeViewerScene.latest!.visibleLayers.has("view_features"), workspace).toBe(false);
+    unmountWorkspace();
+    const untickedService = new FakeService(CARVED, CARVING);
+    untickedService.viewFeatures = [UNTICKED_HILLS];
+    await openWorkspace(untickedService, project(CARVED));
     await switchMode(workspace);
     await settle();
     expect(FakeViewerScene.latest!.layersWithObjects(), workspace).not.toContain("view_features");

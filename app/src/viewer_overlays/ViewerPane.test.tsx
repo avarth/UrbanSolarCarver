@@ -669,6 +669,17 @@ test("the layers menu switches the band off", () => {
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
 });
 
+test("a band that starts hidden is listed switched off, and the layers menu switches it on", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("daylight")} viewBand={{ features: [SEA], band: BAND, startsHidden: true }} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
+  click(rendered.container.querySelector(".viewer-layers-menu button")!);
+  const bandSwitch = rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!;
+  expect(bandSwitch.checked).toBe(false);
+  click(bandSwitch);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
+});
+
 test("the active feature given to the pane is drawn stronger", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view", [SEA, { id: 2, name: "Hills", colour: "#81b29a", squares: [[5, 20]] }])} />);
   const opacities = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child) => (child as THREE.Mesh).isMesh).map((child) => ((child as THREE.Mesh).material as THREE.Material).opacity);
