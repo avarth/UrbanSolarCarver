@@ -706,6 +706,15 @@ test("the project's features the criterion does not keep in view are drawn too, 
   expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
 });
 
+test("on a band of obstacles the fainter features say at the pointer that they do not block sun and sky", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("daylight")} viewBand={{ features: [SEA], unpicked: [MOUNTAIN], band: BAND, ofObstacles: true }} />);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(11, 11)));
+  expect(scene.pointerText).toBe("Mountain: does not block sun and sky");
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
 test("the band is listed when only a feature the criterion does not keep in view has squares", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [{ ...SEA, squares: [] }], unpicked: [MOUNTAIN], band: BAND }} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);

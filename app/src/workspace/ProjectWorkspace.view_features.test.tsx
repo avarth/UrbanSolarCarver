@@ -379,11 +379,13 @@ test("the main view draws the features the shown Views criterion picks on a band
 const TICKED_SEA = { ...SEA, blocks_sun_and_sky: true };
 const UNTICKED_HILLS = { ...HILLS, blocks_sun_and_sky: false };
 
-test("a Sun hours criterion's band draws only the ticked features, and none when none is ticked", async () => {
+test("a Sun hours criterion's band draws the ticked features and, fainter, the others, and none when none is ticked", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
   await openWorkspace(service, project(CARVED));
-  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
+  const [ticked, unticked] = bandOpacities();
+  expect(unticked).toBeLessThan(ticked);
   unmountWorkspace();
   const untickedService = new FakeService(CARVED, CARVING);
   untickedService.viewFeatures = [SEA, UNTICKED_HILLS];
@@ -415,7 +417,7 @@ test("in Develop and Inspect a Views criterion still has its band, shown, and a 
     await openWorkspace(sunService, project(CARVED));
     await switchMode(workspace);
     await settle();
-    expect(bandMeshes().map((mesh) => mesh.name), workspace).toEqual(["view_feature_1"]);
+    expect(bandMeshes().map((mesh) => mesh.name), workspace).toEqual(["view_feature_1", "view_feature_2"]);
     expect(FakeViewerScene.latest!.visibleLayers.has("view_features"), workspace).toBe(false);
     unmountWorkspace();
     const untickedService = new FakeService(CARVED, CARVING);
@@ -443,14 +445,16 @@ test("a Views criterion's band keeps its picked and unpicked features whether or
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
 });
 
-test("in Simulate the ticked feature is drawn, whatever the shown criterion's mode", async () => {
+test("in Simulate the ticked feature is drawn, and the other fainter, whatever the shown criterion's mode", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
   await openWorkspace(service, project(CARVED, { mode: "tilted_plane" }));
   expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
   await switchMode("simulate");
   await settle();
-  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
+  const [ticked, unticked] = bandOpacities();
+  expect(unticked).toBeLessThan(ticked);
 });
 
 test("in Simulate a study made from a Views criterion shows the ticked features on the band, not the picked ones", async () => {
@@ -461,7 +465,7 @@ test("in Simulate a study made from a Views criterion shows the ticked features 
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_2", "view_feature_1"]);      // Design: the picks, then the other, fainter
   await switchMode("simulate");
   await settle();
-  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);                        // Simulate: the ticked one only
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);      // Simulate: the ticked one, then the other, fainter
 });
 
 test("a save of the distant features reads the studies again", async () => {

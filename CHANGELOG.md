@@ -19,7 +19,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   Simulate column, including "open". The app writes the ticked features as `sky_obstacles` in `config.yaml`, a list of `{name, outlines}`
   with `[bearing, altitude]` corners; a 0.5 degree table is looked up for each ray (each sub-ray at 4, 9 or 16 rays per patch). The report
   has a line `Band obstacles: N of M rays (P%), Q% of the ray weight` and the run summary a key `sky_obstacles`. The band shows the ticked
-  features (when they have squares) in Carve for the other modes and in Simulate, and in Develop and Inspect as a layer that starts switched off, with a note under the tick for a feature below the horizon or 6 degrees high at most. Without obstacles every score is unchanged.
+  features (when they have squares), and the others fainter, in Carve for the other modes and in Simulate, and in Develop and Inspect as a layer that starts switched off, with a note under the tick for a feature below the horizon or 6 degrees high at most. Without obstacles every score is unchanged.
 
 ### Changed
 

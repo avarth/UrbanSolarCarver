@@ -1454,6 +1454,7 @@ export const messages = {
     `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
   // A square of a feature of the project that the shown criterion does not tick, drawn fainter
   viewBandNotKeptLabel: (name: string) => `${name}: not kept in view by this criterion`,
+  viewBandNotBlockingLabel: (name: string) => `${name}: does not block sun and sky`,
   // After carving the band can show, per square of the run, how much of it the test points still see (the switch on its row of the
   // layers menu, the legend, the text at the pointer)
   viewBandShadingLabel: "The band shows",

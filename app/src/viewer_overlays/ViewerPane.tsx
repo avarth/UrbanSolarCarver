@@ -279,10 +279,11 @@ export interface ViewerPaneProps {
    * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
    * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.
    * *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'. *startsHidden*: the layer is
-   * listed switched off until the user switches it on (the ticked features in Develop and Inspect).
+   * listed switched off until the user switches it on (the ticked features in Develop and Inspect). *ofObstacles*: the band of the
+   * features that block sun and sky, its fainter features (*unpicked*) those that do not, as the pointer says.
    */
   viewBand?: { features: BandFeature[]; unpicked?: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[];
-               shades?: Map<string, number | null>; criterionId?: string; startsHidden?: boolean } | null;
+               shades?: Map<string, number | null>; criterionId?: string; startsHidden?: boolean; ofObstacles?: boolean } | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
@@ -566,7 +567,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     const { name } = feature;
     const share = bandShades?.get(key);
     if (share !== undefined) return scene?.setPointerText(share === null ? messages.viewStillSeenNone : messages.viewStillSeenSquareLabel(name, share * 100));
-    if (!feature.kept) return scene?.setPointerText(messages.viewBandNotKeptLabel(name));
+    if (!feature.kept) return scene?.setPointerText(viewBand?.ofObstacles === true ? messages.viewBandNotBlockingLabel(name) : messages.viewBandNotKeptLabel(name));
     const { bearing, altitude } = squareRanges(square);
     scene?.setPointerText(messages.viewBandSquareLabel(name, bearing[0], bearing[1], altitude[0], altitude[1]));
   });
