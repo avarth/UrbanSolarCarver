@@ -49,6 +49,7 @@ from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
 from .compute_device import resolve_compute_device, warp_device_name
 from .run_context import active_context, report_issue, report_progress
 from .site_location import site_of
+from .sky_obstacles import obstacle_table
 
 if TYPE_CHECKING:
     import trimesh
@@ -218,6 +219,7 @@ def evaluate_test_points(
     frame=None,
     device=None,
     progress=None,
+    obstacles=None,
 ) -> np.ndarray:
     """The metric at every test point past *mesh* and *blocking* (either may be None).
 
@@ -264,6 +266,10 @@ def evaluate_test_points(
         ``'auto'`` (default), ``'cpu'`` or ``'cuda'``; Warp traces on it.
     progress : callable(int), optional
         Called with the number of launches done, after each launch.
+    obstacles : sky_obstacles.ObstacleTable, optional
+        Band obstacles (far things drawn as directions): a direction, or a
+        sky sub-ray, behind one adds nothing to any point.  None: no
+        obstacles, and the lookup is skipped.
 
     Returns
     -------
@@ -297,6 +303,14 @@ def evaluate_test_points(
     wp_cells = wp.array(cells.astype(np.float32), dtype=wp.vec4, device=wp_device)
     wp_patch_ids = wp.array(np.asarray(patch_ids, dtype=np.int32), dtype=int, device=wp_device)
     out = wp.zeros(num_points, dtype=wp.float64, device=wp_device)
+    if obstacles is not None:
+        use_obstacles = 1
+        obstacle_tensor = obstacles.cells.to(device).contiguous()   # kept alive for the launches
+        wp_obstacle_cells = wp.from_torch(obstacle_tensor, dtype=wp.uint8)
+        north_rad = float(np.radians(obstacles.north_deg))
+    else:
+        use_obstacles, north_rad = 0, 0.0
+        wp_obstacle_cells = wp.zeros(1, dtype=wp.uint8, device=wp_device)
 
     def _bvh(trimesh_mesh):
         if trimesh_mesh is None or not len(trimesh_mesh.faces):
@@ -326,7 +340,7 @@ def evaluate_test_points(
             context.raise_if_cancelled()
         wp.launch(
             mesh_visible_weight_kernel, dim=num_points, device=wp_device,
-            inputs=[*mesh_args, wp_points, wp_normals, wp_dirs, wp_values, int(directions.use_cosine),
+            inputs=[*mesh_args, use_obstacles, wp_obstacle_cells, north_rad, wp_points, wp_normals, wp_dirs, wp_values, int(directions.use_cosine),
                     sub_side, wp_cells, wp_patch_ids,
                     start, min(start + chunk, num_dirs), float(origin_offset), _MIN_HIT, float(ray_length), out],
         )
@@ -650,6 +664,7 @@ def solar_check(
     frame = check_points.points.min(axis=0)
     directions = check_directions(settings)
 
+    obstacles = obstacle_table(settings.sky_obstacles, settings.north_deg, device)
     columns = [(OPEN_VARIANT, None)] + [(geometry.name, geometry) for geometry in geometries]
     per_column = launch_count(len(check_points.points), len(directions.directions))
     total = per_column * len(columns)
@@ -664,6 +679,7 @@ def solar_check(
             clip_mesh=geometry.clip if geometry else None, blocking=blocking_mesh,
             surface_tolerance=geometry.surface_tolerance if geometry else EXACT_SURFACE_TOLERANCE,
             origin_offset=settings.origin_offset, ray_length=settings.ray_length, frame=frame, device=device,
+            obstacles=obstacles,
             progress=lambda launch, done_before=done_before: report_progress(done_before + launch, total),
         )
         timings[name] = time.perf_counter() - started

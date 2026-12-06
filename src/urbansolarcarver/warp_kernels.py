@@ -1464,6 +1464,9 @@ if _warp_available:
         blocking_id: wp.uint64,              # BVH of meshes that block on their own (context, terrain)
         has_blocking: int,                   # 0: none
         blocking_tolerance: float,
+        use_obstacles: int,                  # 1: a direction behind a band obstacle adds nothing
+        obstacle_cells: wp.array(dtype=wp.uint8),  # the band obstacles' direction table (see _behind_obstacle)
+        north_rad: float,                    # the model's +y axis as a compass bearing (rad)
         points: wp.array(dtype=wp.vec3),     # (P,) test points
         normals: wp.array(dtype=wp.vec3),    # (P,) outward unit normals
         directions: wp.array(dtype=wp.vec3),  # (D,) unit vectors toward the sun or sky
@@ -1489,7 +1492,10 @@ if _warp_available:
         mesh's solid and, with a clip solid, inside the clip solid too: the
         mesh then counts only where it overlaps the clip (a carved
         envelope that bulges past the maximum volume blocks nothing outside
-        it).  The blocking meshes block wherever the ray meets them.  Inside
+        it).  The blocking meshes block wherever the ray meets them.  A
+        direction behind a band obstacle (a mountain or far tower drawn as
+        directions) adds nothing, whatever the meshes do; for a sky sub-ray
+        it is the jittered sub-ray that is looked up.  Inside
         and outside follow the faces' orientation (closed meshes with
         outward normals); a start inside is judged by :func:`_check_start`,
         with each mesh's own tolerance.
@@ -1516,6 +1522,9 @@ if _warp_available:
             c = wp.dot(n, d)
             if c <= 0.0:
                 continue
+            if use_obstacles == 1:
+                if _behind_obstacle(obstacle_cells, north_rad, d) == 1:
+                    continue
             visible = int(1)
             if has_mesh != 0:
                 sm = _check_start(mesh_id, o, d, c, max_t, min_hit, mesh_tolerance, near_mesh)

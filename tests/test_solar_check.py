@@ -962,3 +962,55 @@ def test_a_sun_hours_study_from_a_typed_location_runs_without_a_weather_file_and
     assert result.summary["fingerprints"]["weather"] is None
     assert result.summary["inputs"]["weather"] is None
     assert np.max(result.values["open"]) > 0
+
+
+# --- band obstacles --------------------------------------------------------------------------------------------
+
+def _band(name, bearing_from, bearing_to, low, high, step=90.0):
+    """A SkyObstacle of one outline from *bearing_from* to *bearing_to*, with a corner at most *step* degrees apart."""
+    from urbansolarcarver.pydantic_schemas import SkyObstacle
+    count = max(1, math.ceil((bearing_to - bearing_from) / step))
+    marks = [bearing_from + (bearing_to - bearing_from) * k / count for k in range(count + 1)]
+    outline = [(b, low) for b in marks] + [(b, high) for b in reversed(marks)]
+    return SkyObstacle(name=name, outlines=[outline])
+
+
+def _evaluate_behind(settings, points, normals, obstacles, mesh=None):
+    """Like _evaluate, with the obstacles of *settings* put on the CPU."""
+    from urbansolarcarver.sky_obstacles import obstacle_table
+    from urbansolarcarver.solar_check import check_directions, evaluate_test_points
+    table = obstacle_table(settings.sky_obstacles, settings.north_deg, torch.device("cpu"))
+    return evaluate_test_points(np.asarray(points, float), np.asarray(normals, float), check_directions(settings),
+                                mesh, surface_tolerance=0.5, device="cpu", obstacles=table)
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.parametrize("rays", [1, 4])
+def test_an_obstacle_over_the_whole_sky_leaves_no_sky_view(rays):
+    settings = _settings("sky_view", rays_per_patch=rays, sky_obstacles=[_band("all", 0.0, 360.0, 0.0, 90.0)])
+    values = _evaluate_behind(settings, [[0, 0, 0]], [UP], settings.sky_obstacles)
+    assert values[0] == 0.0
+    assert _evaluate("sky_view", [[0, 0, 0]], [UP], rays_per_patch=rays)[0] > 50.0
+
+
+@REQUIRES_WARP_CPU
+def test_an_obstacle_shades_the_open_column_too(example_epw_path):
+    base = dict(epw_path=str(example_epw_path), **SUN_PERIOD, sun_steps_per_hour=4)
+    points, normals = [[0.0, 0.0, 0.0]], [UP]
+    free = _evaluate_behind(_settings("sun_hours", **base), points, normals, None)[0]
+    south = _settings("sun_hours", sky_obstacles=[_band("south", 90.0, 270.0, 0.0, 90.0)], **base)
+    below = _settings("sun_hours", sky_obstacles=[_band("below", 0.0, 360.0, -90.0, -1.0)], **base)
+    assert free > 0.0
+    assert _evaluate_behind(south, points, normals, None)[0] < free
+    assert _evaluate_behind(below, points, normals, None)[0] == free
+
+
+@REQUIRES_WARP_CPU
+def test_simulate_without_obstacles_is_unchanged():
+    from urbansolarcarver.solar_check import check_directions, evaluate_test_points
+    settings = _settings("sky_view", rays_per_patch=4)
+    wall = box_between([10.0, -50.0, 0.0], [12.0, 50.0, 8.0])
+    args = (np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]), np.array([UP, EAST]), check_directions(settings), wall)
+    plain = evaluate_test_points(*args, surface_tolerance=0.5, device="cpu")
+    explicit = evaluate_test_points(*args, surface_tolerance=0.5, device="cpu", obstacles=None)
+    assert np.array_equal(plain, explicit)
