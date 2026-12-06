@@ -29,7 +29,7 @@ ROWS = 360
 
 @dataclass(frozen=True)
 class ObstacleTable:
-    """The cells of the obstacles on the run's device, and the compass bearing of the model's +y axis."""
+    """The cells of the obstacles on the run's device, and the model's north (degrees clockwise from +Y, the north_deg setting)."""
     cells: torch.Tensor      # (COLUMNS * ROWS,) uint8
     north_deg: float
 

@@ -444,6 +444,30 @@ test("in Simulate the ticked feature is drawn, whatever the shown criterion's mo
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);
 });
 
+test("in Simulate a study made from a Views criterion shows the ticked features on the band, not the picked ones", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [2] }] });
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_2", "view_feature_1"]);      // Design: the picks, then the other, fainter
+  await switchMode("simulate");
+  await settle();
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);                        // Simulate: the ticked one only
+});
+
+test("a save of the view features reads the studies again", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA];
+  await openWorkspace(service, project(NOTHING_RUN));
+  click(toolbarButton());
+  await settle();
+  const reads = service.count("GET /studies");
+  typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
+  await settle();
+  expect(service.savedViewFeatures).toHaveLength(1);
+  expect(service.count("GET /studies")).toBe(reads + 1);
+});
+
 // Sea's square, altitudes 0 to 2, has its foot on the horizon, at the eye's height
 const horizonZOfBand = () => {
   const positions = (bandMeshes()[0] as THREE.Mesh).geometry.getAttribute("position");

@@ -278,7 +278,7 @@ def save_view_features(store, name: str, body: ViewFeaturesBody) -> ViewFeatures
     """Store the whole list of the project's view features and the eye height, and write config.yaml again: a criterion that picks
     a changed feature then goes out of date by its settings (a rename or a colour change is not part of them). The picks of a
     feature that is gone are removed from every criterion. ProjectError 422 names every problem (refused_features), or a new feature
-    numbered below next_view_feature_id (a deleted feature's number, which a run record may still name), and then nothing changes. The inputs revision is never raised, so the criteria of the other modes stay as they are."""
+    numbered below next_view_feature_id (a deleted feature's number, which a run record may still name), and then nothing changes. The inputs revision is never raised: a tick of "Blocks sun and sky" puts the criteria and studies that use it out of date through their settings digest, not through the inputs."""
     with store.project_lock(name):
         refused = refused_features(body.features)
         if refused:

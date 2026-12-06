@@ -358,7 +358,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     viewFeaturePicks, viewFeatures, viewFeaturesOpen, setViewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
     pickedFeatures, bandActiveId, reloadFeatureNamesRef,
   } = useWorkspaceViewFeatures({
-    criteria, followed: followedInputChange, refreshStageStatus, criterionId, storedPicks: criterion?.view_feature_ids ?? [],
+    criteria, followed: followedInputChange, refreshStageStatus, onFeaturesSaved: () => void studies.refresh(), criterionId, storedPicks: criterion?.view_feature_ids ?? [],
   });
 
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.

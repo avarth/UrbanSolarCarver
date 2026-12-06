@@ -21,7 +21,7 @@ def _report_text(tmp_path, **over):
     return summary, text
 
 
-def test_a_sun_hours_run_reports_its_band_obstacles(tmp_path):
+def test_a_daylight_run_reports_its_band_obstacles(tmp_path):
     summary, text = _report_text(tmp_path, sky_obstacles=SOUTH_BAND)
     entry = summary["sky_obstacles"]
     assert entry["rays_dropped"] > 0 and entry["rays_dropped"] < entry["rays_total"]

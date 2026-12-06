@@ -1,7 +1,8 @@
 // The project's view features as the open project holds them (design: view protection): read once here, as the View features pane
 // shows them and the criteria's panels tick them; whether the pane is open and which feature is active in it; and the band the main
 // view draws them on (useViewBand). After each save the criteria are read again (a deleted feature has left their picks) and so is
-// the stage status (a criterion whose picked feature changed is out of date). A save that renamed, recoloured or deleted a feature
+// the stage status (a criterion whose picked feature changed is out of date), and so are the studies (a tick of "Blocks sun and sky"
+// changes their settings); the studies are read again after every save, whatever it changed. A save that renamed, recoloured or deleted a feature
 // also fetches again the shown run summary and view squares, which name a run's regions by the features' current names
 // (reloadFeatureNamesRef, set by the workspace once the result steps are made); one that changed only squares, ground or the eye height
 // fetches nothing more.
@@ -24,6 +25,8 @@ interface WorkspaceViewFeaturesOptions {
   criteria: CriteriaHook;
   followed: <Reply>(request: Promise<Reply>) => Promise<Reply>;
   refreshStageStatus: () => void;
+  /** Called after every save of the features: the studies read their state again (a tick changes their settings). */
+  onFeaturesSaved: () => void;
   /** The shown criterion and the features it has stored as picked: the band draws its picks. */
   criterionId: string;
   storedPicks: readonly number[];
@@ -46,12 +49,13 @@ export interface WorkspaceViewFeatures {
   reloadFeatureNamesRef: RefObject<() => void>;
 }
 
-export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatus, criterionId, storedPicks }: WorkspaceViewFeaturesOptions): WorkspaceViewFeatures {
+export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatus, onFeaturesSaved, criterionId, storedPicks }: WorkspaceViewFeaturesOptions): WorkspaceViewFeatures {
   const { token, project } = useProjectSession();
   const viewFeaturePicks = useViewFeaturePicks({ criteria, followed, refreshStageStatus });
   const reloadFeatureNamesRef = useRef<() => void>(() => {});
   const viewFeatures = useViewFeatures(token, project, (before, after) => {
     viewFeaturePicks.refresh();
+    onFeaturesSaved();
     if (namesOrColoursChanged(before, after)) reloadFeatureNamesRef.current();
   });
   const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);

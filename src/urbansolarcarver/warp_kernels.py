@@ -1279,7 +1279,7 @@ if _warp_available:
         ground_level: wp.array(dtype=float),      # per patch: its region's level, local z (placeholder otherwise)
         use_obstacles: int,                       # 1 = the band obstacles block sub-rays
         obstacle_cells: wp.array(dtype=wp.uint8),  # the table of the obstacles (placeholder otherwise)
-        north_rad: float,                         # compass bearing of the model's +y axis, radians
+        north_rad: float,                         # model north, clockwise from +Y (the north_deg setting), radians
         origins: wp.array(dtype=wp.vec3),         # (R,) ray origins (the test points)
         patch_ids: wp.array(dtype=int),           # (R,) sky patch of each ray
         point_ids: wp.array(dtype=int),           # (R,) test point of each ray
@@ -1466,7 +1466,7 @@ if _warp_available:
         blocking_tolerance: float,
         use_obstacles: int,                  # 1: a direction behind a band obstacle adds nothing
         obstacle_cells: wp.array(dtype=wp.uint8),  # the band obstacles' direction table (see _behind_obstacle)
-        north_rad: float,                    # the model's +y axis as a compass bearing (rad)
+        north_rad: float,                    # model north, clockwise from +Y (the north_deg setting), rad
         points: wp.array(dtype=wp.vec3),     # (P,) test points
         normals: wp.array(dtype=wp.vec3),    # (P,) outward unit normals
         directions: wp.array(dtype=wp.vec3),  # (D,) unit vectors toward the sun or sky

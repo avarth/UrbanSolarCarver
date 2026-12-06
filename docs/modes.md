@@ -143,8 +143,7 @@ Some things are too far or too large to model as context: a mountain range, a di
 band around the model (see [A Views criterion](ui.md#a-views-criterion)) can be ticked **Blocks sun and sky**. The app
 then writes it into the config as `sky_obstacles`, a list of `{name, outlines}` beside `context_path`. It is a shared
 setting, not a criterion key. Each outline is a list of `[bearing, altitude]` corners in degrees, bearing clockwise from
-true north, altitude -90 to 90, checked like a `view_regions` outline: at least three corners, each within 180 degrees of
-bearing of the one before, no self-crossing. Each corner is taken within 180 degrees of the one before it, so consecutive
+true north, altitude -90 to 90, checked like a `view_regions` outline: at least three corners, no self-crossing. Each corner is taken within 180 degrees of the one before it, so consecutive
 corners must be less than 180 degrees of bearing apart; the closing edge, from the last corner back to the first, is not
 adjusted. An outline round the whole horizon therefore needs corners in between, for example 0, 120, 240 and 360 on each
 long side.
@@ -166,7 +165,7 @@ sky_obstacles:
   block a sight line. In Simulate every column, including "open", loses the blocked directions.
 - **Coarseness at 1 ray per sky patch.** A patch is kept or dropped by its centre direction, so a feature smaller than a
   sky patch (about 12 degrees) blocks the whole patch or none of it. At 4, 9 or 16 rays per patch each sub-ray is looked up.
-- **Report.** Under Context the line `Band obstacles: N of M rays (P%), Q% of the ray weight`, and the run summary key
+- **Report.** Under Context the line `Band obstacles: N of M rays (P%), Q% of the ray weight` (when the run has no Context section, the report gives the line its own `### Band obstacles` heading), and the run summary key
   `sky_obstacles` with `rays_total`, `rays_dropped` and `weight_dropped_share`. The context figures count only the rays
   the obstacles left, and "Test points with every ray blocked" counts points blocked by either.
 
