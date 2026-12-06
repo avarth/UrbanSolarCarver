@@ -144,8 +144,10 @@ band around the model (see [A Views criterion](ui.md#a-views-criterion)) can be 
 then writes it into the config as `sky_obstacles`, a list of `{name, outlines}` beside `context_path`. It is a shared
 setting, not a criterion key. Each outline is a list of `[bearing, altitude]` corners in degrees, bearing clockwise from
 true north, altitude -90 to 90, checked like a `view_regions` outline: at least three corners, each within 180 degrees of
-bearing of the one before, no self-crossing. An edge goes the short way round in bearing, so an outline around the whole
-horizon needs corners at most 120 degrees apart.
+bearing of the one before, no self-crossing. Each corner is taken within 180 degrees of the one before it, so consecutive
+corners must be less than 180 degrees of bearing apart; the closing edge, from the last corner back to the first, is not
+adjusted. An outline round the whole horizon therefore needs corners in between, for example 0, 120, 240 and 360 on each
+long side.
 
 ```yaml
 sky_obstacles:
