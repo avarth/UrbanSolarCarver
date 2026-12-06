@@ -201,7 +201,7 @@ test("a locked row shows its state, cannot be changed, says why and offers no St
   const onVisibleChange = vi.fn();
   rendered = renderForTest(
     <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onSkyDomeOpacityChange={() => {}}
-                entries={[{ name: "sky_dome", available: true, visible: false, locked: "Hidden while painting view features" },
+                entries={[{ name: "sky_dome", available: true, visible: false, locked: "Hidden while painting distant features" },
                           { name: "view_features", available: true, visible: true, stillSeen: false, note: "Features are directions", locked: "Drawn while painting" }]} />);
   click(rendered.container.querySelector("button")!);
   const [skyDome, band] = [...rendered.container.querySelectorAll<HTMLInputElement>("input[type='checkbox']")];
@@ -210,7 +210,7 @@ test("a locked row shows its state, cannot be changed, says why and offers no St
   expect(band.checked).toBe(true);
   expect(band.disabled).toBe(true);
   const text = rendered.container.textContent;
-  expect(text).toContain("Hidden while painting view features");
+  expect(text).toContain("Hidden while painting distant features");
   expect(text).toContain("Drawn while painting");
   expect(text).not.toContain("Features are directions");
   expect(rendered.container.querySelector("input[type='range']")).toBeNull();
@@ -285,7 +285,7 @@ test("a layer's note sits behind an (i) beside its name: in its title on hover, 
   rendered = renderForTest(menuWith([{ name: "view_features", available: true, visible: true, stillSeen: false, note: "Features are directions" }]));
   click(rendered.container.querySelector("button")!);
   const info = rendered.container.querySelector<HTMLButtonElement>(".viewer-layer-info")!;
-  expect(info.getAttribute("aria-label")).toBe("About View features");
+  expect(info.getAttribute("aria-label")).toBe("About Distant features");
   expect(info.title).toBe("Features are directions");
   expect(info.getAttribute("aria-expanded")).toBe("false");
   expect(rendered.container.querySelector(".viewer-layer-note")).toBeNull();
@@ -347,7 +347,7 @@ test("without WebGL (jsdom has none, like a remote desktop) the view says so, an
   expect(unavailable.textContent).toContain("for example over a remote desktop, or when the graphics card is blocked");
 });
 
-test("without WebGL the left pane (View features) still shows, beside the message", () => {
+test("without WebGL the left pane (Distant features) still shows, beside the message", () => {
   pretendTheBrowserHasNoWebGl();
   rendered = renderForTest(<ViewerPane {...EMPTY_VIEW} leftPane={<aside className="test-left-pane">pane</aside>} />);
   expect(rendered.container.querySelector(".viewer-unavailable")).not.toBeNull();

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PipelineStage, StageState } from "../stages";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  CARVED, CARVING, FakeService, MASSING, buttonIn, container, endWorkspaceTest, openWorkspace, project, settle, startWorkspaceTest, switchMode,
+  CARVED, CARVING, FakeService, MASSING, buttonIn, container, dimmedLayers, endWorkspaceTest, openWorkspace, project, settle, startWorkspaceTest, switchMode,
   typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -85,6 +85,23 @@ test("floor areas read as a share of what FAR permits until FAR or m² is chosen
 test("while the massing shown no longer matches the settings, a line above the button says to build it again", async () => {
   await openDevelop({ ...BUILT, massing: "out_of_date" });
   expect(container().querySelector(".develop-rebuild")!.textContent).toBe("Settings changed since this massing was built: build it again.");
+});
+
+test("an out-of-date massing is drawn dimmed, the room, the received floors and the cut by the envelope with it, under the stamp", async () => {
+  await openDevelop({ ...BUILT, massing: "out_of_date" }, (service) => {
+    service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: 1800, binding: "envelope",
+                                                     envelope_cut: { floor_area_m2: 920, still_short_m2: 0 }, room_floor_area_m2: 320 } };
+    service.outsideOnDisk = true;
+    service.roomOnDisk = true;
+  });
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(expect.arrayContaining(["massing_outside", "massing_room"]));
+  expect(dimmedLayers()).toEqual(expect.arrayContaining(["building_massing", "massing_outside", "massing_room", "massing_received"]));
+  expect(container().querySelector(".viewer-out-of-date")).not.toBeNull();
+});
+
+test("a current massing is drawn at full strength", async () => {
+  await openDevelop(BUILT, (service) => { service.outsideOnDisk = true; });
+  expect(dimmedLayers()).toEqual([]);
 });
 
 test("a current massing has no such line", async () => {

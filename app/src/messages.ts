@@ -1216,7 +1216,7 @@ export const messages = {
     carved_by_criterion: "Carved voxels, by criterion",
     sun_path: "Sun path",
     sky_dome: "Sky dome",
-    view_features: "View features",
+    view_features: "Distant features",
     view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
     envelope: "Carved envelope",
@@ -1445,11 +1445,11 @@ export const messages = {
   countedHoursOfDaytime: (count: number, daytimeCount: number) => `${groupedDigits(count)} of ${groupedDigits(daytimeCount)} daytime hours`,
   countedHoursNote: "Hours with the sun up whose weight is above 0.01.",
   // The window of the view features (view_features/): the project's features, the squares of each, and the form that fills them by numbers.
-  viewFeaturesTitle: "View features",
+  viewFeaturesTitle: "Distant features",
   // The band of the picked features in the main 3D view (the layer "View features")
   viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
   // The sky dome and the sun path stand on the band's circle: hidden while the pane View features is open
-  hiddenWhilePainting: "Hidden while painting view features",
+  hiddenWhilePainting: "Hidden while painting distant features",
   viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
   // A square of a feature of the project that the shown criterion does not tick, drawn fainter
@@ -1463,7 +1463,7 @@ export const messages = {
   viewStillSeenSquareLabel: (name: string, percent: number) =>
     `${name}: ${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen`,
   viewStillSeenNone: "No test point sees this direction, even on an empty site",
-  viewFeaturesButtonHint: "View features: the directions the criteria keep in view",
+  viewFeaturesButtonHint: "Distant features: directions to keep in view, or that block sun and sky",
   viewFeatureListLabel: "Features",
   addViewFeature: "Add feature",
   viewFeatureRowLabel: (name: string, squares: number, blocks = false) =>
@@ -1505,7 +1505,7 @@ export const messages = {
   byNumbersClear: "Clear",
   byNumbersFillTitle: "Give the free squares of this rectangle to the selected feature",
   byNumbersClearTitle: "Take the squares of this rectangle from the selected feature",
-  viewFeaturesNotLoaded: "The view features could not be loaded.",
+  viewFeaturesNotLoaded: "The distant features could not be loaded.",
   viewFeaturesTryAgain: "Try again",
   // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
   viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
@@ -1563,7 +1563,7 @@ export const messages = {
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
   viewFeaturePicks: {
     heading: "Features to keep in view",
-    none: "No view features yet.",
+    none: "No distant features yet.",
     draw: "Draw features",
     nothingPainted: "nothing painted yet",
     needsPainted: "Pick at least one feature with painted squares.",

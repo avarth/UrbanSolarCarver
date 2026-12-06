@@ -14,7 +14,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   north or the maximum volume changes. Align it with **Match two points**, or with **Scale**, **Rotate** and **Move** one at a time (model points
   snap to corners and edges; each tool shows its result before Apply, and starting the next tool keeps it, so the tools refine one another), or type Centre X and Y, Scale or Width, and Rotate; **Use the image's north** sets north from it; **Reset**, **Undo** and **Redo** step
   through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. It changes no result.
-- **Band obstacles**: a view feature can be ticked **Blocks sun and sky**, for a mountain or a far tower that is too far to model as
+- **Band obstacles**: a distant feature can be ticked **Blocks sun and sky**, for a mountain or a far tower that is too far to model as
   context. Every sun and sky ray in its directions is then dropped in every criterion except Views and the angle rule, and in every
   Simulate column, including "open". The app writes the ticked features as `sky_obstacles` in `config.yaml`, a list of `{name, outlines}`
   with `[bearing, altitude]` corners; a 0.5 degree table is looked up for each ray (each sub-ray at 4, 9 or 16 rays per patch). The report
@@ -23,10 +23,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **View features are painted in the main view.** The window **View features** with its own 3D view is replaced by a pane at the
+- **Distant features are painted in the main view.** The window **Distant features** with its own 3D view is replaced by a pane at the
   left of the main view (under the compass, 320 px): the list, the panel of the active feature, the tools with one status line,
   and folded the eye height and By numbers. The main view draws the band in any step or mode while the pane is open, frames it
-  once, and hides the sky dome and the sun path (their Layers rows locked, with a note; the View features row too, without Still
+  once, and hides the sky dome and the sun path (their Layers rows locked, with a note; the Distant features row too, without Still
   seen); every row is as before once the pane closes. **Fade surroundings** draws the context and the terrain faint, off by default.
   The painting tools share the view with the site, block, ground and base image tools, one at a time; Ctrl+Z goes to the pane while
   a painting tool is on and the pointer is in the view. In Simulate and Inspect the pane takes the place of their left panel.
@@ -36,6 +36,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An out-of-date massing was drawn at full strength in Develop**: after a change to the envelope or the massing settings,
+  the massing and its room, received floors and cut by the envelope showed as if current. They are now dimmed under the Out of date
+  stamp, as in Carve.
 - **The compass sat off centre**: its ring and needle were 1 px right and 1 px down of the round button's centre, and the needle,
   a dark head with a faint tail, read as off centre whichever way it pointed. Both now sit on the centre, and the south half of the
   needle is the same shape as the north half, lighter.
@@ -103,7 +106,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   gives the view kept in all, per region and by height, the test points with no view left and, under the height rule, the
   counted points. On the Allatini example the height rule from 12 m keeps 54.4 % of the volume and 89.5 % of the view, and
   the share rule asking 75 % keeps 68.2 % and reaches 75.1 %; the carving step takes 2 to 3 s. The view kept on voxels differed by 0.0003 from the same measure on meshes on the test scene. In the app it is a
-  seventh mode tile. View features belong to the project and are painted in the window View features (from Draw features in
+  seventh mode tile. Distant features belong to the project and are painted in the window Distant features (from Draw features in
   the criterion or the toolbar button): squares 2 degrees on a side, from 30 degrees below to 46 above the horizon, each drawn
   where a sight line from the eye meets a band around the model (the wall of a cylinder, its lower rows below the ground
   with a low eye), with the tools Look around, Paint, Erase, Box, Point and By numbers and the tick box Include below the horizon (off

@@ -79,10 +79,10 @@ test("Simulate puts its own content over the 3D view, and Design takes it away",
   expect(container().querySelector(".simulate-view")).toBeNull();
 });
 
-test("in Simulate the studies panel hides while the View features pane is open and comes back when it closes", async () => {
+test("in Simulate the studies panel hides while the Distant features pane is open and comes back when it closes", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   await switchMode("simulate");
-  const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="View features"]')!;
+  const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="Distant features"]')!;
   await act(async () => { viewFeaturesButton().click(); });
   await settle();
   expect(container().querySelector(".workspace-view .view-features-pane")).not.toBeNull();

@@ -26,10 +26,10 @@ beforeEach(() => { window.localStorage.clear(); startWorkspaceTest(); });
 afterEach(endWorkspaceTest);
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][], blocks_sun_and_sky: false };
-const toolbarButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="View features"]')!;
+const toolbarButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="Distant features"]')!;
 const featuresPane = () => container().querySelector<HTMLElement>(".view-features-pane");
 
-test("the toolbar's View features button opens the pane and Close shuts it; the features are read once", async () => {
+test("the toolbar's Distant features button opens the pane and Close shuts it; the features are read once", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
@@ -38,7 +38,7 @@ test("the toolbar's View features button opens the pane and Close shuts it; the 
   click(toolbarButton());
   await settle();
   expect(toolbarButton().getAttribute("aria-pressed")).toBe("true");
-  expect(featuresPane()!.querySelector("h2")!.textContent).toBe("View features");
+  expect(featuresPane()!.querySelector("h2")!.textContent).toBe("Distant features");
   expect([...featuresPane()!.querySelectorAll(".feature-row-name")].map((row) => row.textContent)).toEqual(["Sea"]);
   expect(service.count("GET /view-features")).toBe(1);
   click(featuresPane()!.querySelector("button[aria-label=Close]")!);
@@ -49,7 +49,7 @@ test("the toolbar's View features button opens the pane and Close shuts it; the 
   expect(service.count("GET /view-features")).toBe(1);
 });
 
-test("the toolbar's View features button opens the pane at the left of the main view and the main view paints; its Γ— closes it", async () => {
+test("the toolbar's Distant features button opens the pane at the left of the main view and the main view paints; its Γ— closes it", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
@@ -234,12 +234,12 @@ test("two ticks before the first reply end with both features picked, on the scr
 test("a pick the service refuses is said under the list and the tick goes back", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, HILLS];
-  service.viewFeaturePickRefusal = "There is no view feature numbered 2.";
+  service.viewFeaturePickRefusal = "There is no distant feature numbered 2.";
   await openPicks(service, [1]);
   await act(async () => click(tick("Hills")));
   await settle();
   expect(tick("Hills").checked).toBe(false);
-  expect(picksList().querySelector('[role="alert"]')!.textContent).toBe("There is no view feature numbered 2.");
+  expect(picksList().querySelector('[role="alert"]')!.textContent).toBe("There is no distant feature numbered 2.");
   service.viewFeaturePickRefusal = null;
   await act(async () => click(tick("Hills")));
   await settle();
@@ -455,7 +455,7 @@ test("in Simulate a study made from a Views criterion shows the ticked features 
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);                        // Simulate: the ticked one only
 });
 
-test("a save of the view features reads the studies again", async () => {
+test("a save of the distant features reads the studies again", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));

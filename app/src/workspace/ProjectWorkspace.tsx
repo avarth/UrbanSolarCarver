@@ -693,8 +693,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
     terrain: files.terrain.length > 0,
   });
-  // The cut of a view criterion's test surfaces belongs to its carving rule in Carve: Simulate and Develop draw them whole.
-  const developViewer = { overlayContent: null, dimmedLayers: [], massingLegend: true, testSurfacesCut: null };
+  // The cut of a view criterion's test surfaces belongs to its carving rule in Carve: Simulate and Develop draw them whole. Develop
+  // keeps Design's dimmed layers, so an out-of-date massing (with its room, received floors and cut by the envelope) is drawn dimmed.
+  const developViewer = { overlayContent: null, massingLegend: true, testSurfacesCut: null };
   const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
 

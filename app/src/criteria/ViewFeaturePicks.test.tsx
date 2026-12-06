@@ -56,7 +56,7 @@ test("the button Draw features opens the window", () => {
 
 test("without features the list is one line and the button", () => {
   show({ features: [] });
-  expect(rendered!.container.querySelector(".view-feature-picks-empty")!.textContent).toBe("No view features yet.");
+  expect(rendered!.container.querySelector(".view-feature-picks-empty")!.textContent).toBe("No distant features yet.");
   expect(ticks()).toEqual([]);
   expect(button()).toBeDefined();
   expect(rendered!.container.textContent).not.toContain("Pick at least one");
@@ -64,7 +64,7 @@ test("without features the list is one line and the button", () => {
 
 test("before the features have been read the list says nothing about there being none", () => {
   show({ features: [], loaded: false });
-  expect(rendered!.container.textContent).not.toContain("No view features yet.");
+  expect(rendered!.container.textContent).not.toContain("No distant features yet.");
 });
 
 test("the list says in one line when no picked feature has squares, and stops saying it when one does", () => {
@@ -99,12 +99,12 @@ test("the list is a group named by its heading", () => {
 });
 
 test("a problem is said in one line under the list, also before the features have been read", () => {
-  show({ problem: "There is no view feature numbered 9." });
-  expect(rendered!.container.querySelector('[role="alert"]')!.textContent).toBe("There is no view feature numbered 9.");
+  show({ problem: "There is no distant feature numbered 9." });
+  expect(rendered!.container.querySelector('[role="alert"]')!.textContent).toBe("There is no distant feature numbered 9.");
   rendered!.unmount();
-  show({ features: [], loaded: false, problem: "The view features could not be loaded." });
-  expect(rendered!.container.querySelector('[role="alert"]')!.textContent).toBe("The view features could not be loaded.");
-  expect(rendered!.container.textContent).not.toContain("No view features yet.");
+  show({ features: [], loaded: false, problem: "The distant features could not be loaded." });
+  expect(rendered!.container.querySelector('[role="alert"]')!.textContent).toBe("The distant features could not be loaded.");
+  expect(rendered!.container.textContent).not.toContain("No distant features yet.");
   rendered!.unmount();
   show();
   expect(rendered!.container.querySelector('[role="alert"]')).toBeNull();

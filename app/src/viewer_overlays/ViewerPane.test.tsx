@@ -650,12 +650,12 @@ test("the band layer is set whenever the band has squares, whatever the mode, li
   expect(band.children.map((child) => child.name)).toEqual(["view_feature_1"]);          // the main view: the features alone, no lines, no grey picture
   expect(layerHooks(band).setPointer).toBeUndefined();
   click(rendered.container.querySelector(".viewer-layers-menu button")!);
-  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Distant features");
   expect(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-panel .viewer-layer-info")!.title)
     .toBe("Features are directions, drawn on a band around the model. They are not places in the model.");
   rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);                        // the band is drawn whenever it has squares: the workspace decides
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
-  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Distant features");
   rendered.rerender(<ViewerPane {...viewWithBand("daylight", [])} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
   rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, squares: [] }])} />);
@@ -759,7 +759,7 @@ test("the switch Features | Still seen is on the band's row of the layers menu o
   expect(shadingButtons()).toHaveLength(0);
   rendered.rerender(<ViewerPane {...viewWithStillSeen()} />);
   expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Features", "true"], ["Still seen", "false"]]);
-  expect(shadingButtons()[0].closest("li")!.textContent).toContain("View features");
+  expect(shadingButtons()[0].closest("li")!.textContent).toContain("Distant features");
   expect(legendText()).not.toContain("View still seen");
 });
 
@@ -876,9 +876,9 @@ test("while painting, the band is drawn in any mode, its row locked, and the sky
     const row = layerRow(name);
     expect(row.querySelector("input")!.disabled).toBe(true);
     expect(row.querySelector("input")!.checked).toBe(false);
-    expect(row.textContent).toContain("Hidden while painting view features");
+    expect(row.textContent).toContain("Hidden while painting distant features");
   }
-  const bandRow = layerRow("View features");
+  const bandRow = layerRow("Distant features");
   expect(bandRow.querySelector("input")!.disabled).toBe(true);
   expect(bandRow.querySelector("input")!.checked).toBe(true);
 });
@@ -888,7 +888,7 @@ test("closing the painting brings back every row as it was: a band hidden before
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} sunPath={SUN_PATH} shownByDefault={["sky_dome", "sun_path"]} results={WITH_SKY_DOME} />);
   const scene = FakeViewerScene.latest!;
   openLayersMenu();
-  click(layerRow("View features").querySelector("input")!);
+  click(layerRow("Distant features").querySelector("input")!);
   expect(scene.visibleLayers.has("view_features")).toBe(false);
   rendered.rerender(<ViewerPane {...viewWithBand("view")} sunPath={SUN_PATH} shownByDefault={["sky_dome", "sun_path"]} results={WITH_SKY_DOME} painting={painting()} />);
   expect(scene.visibleLayers.has("view_features")).toBe(true);

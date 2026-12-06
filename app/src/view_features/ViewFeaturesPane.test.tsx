@@ -170,9 +170,9 @@ test("the pane has a title and a button that closes it, and lies over the view's
   rendered = renderForTest(<Host onClose={onClose} />);
   await settle();
   const pane = rendered.container.querySelector<HTMLElement>(".view-features-pane")!;
-  expect(pane.getAttribute("aria-label")).toBe("View features");
+  expect(pane.getAttribute("aria-label")).toBe("Distant features");
   expect(pane.hasAttribute("data-covers-view-left")).toBe(true);
-  expect(pane.querySelector("h2")!.textContent).toBe("View features");
+  expect(pane.querySelector("h2")!.textContent).toBe("Distant features");
   click(byRole(pane, "button", "Close"));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
@@ -334,10 +334,10 @@ test("Fill and Clear wait for numbers, and for an active feature", async () => {
 
 test("a refused save shows the service's sentences and brings the stored list back", async () => {
   const container = await open([sea, hills], 1);
-  service.refuseWith = "Two view features are called Sea; give each its own name.";
+  service.refuseWith = "Two distant features are called Sea; give each its own name.";
   click(byRole(container, "button", "Add feature"));
   await settle();
-  expect(container.querySelector(".view-features-problem")!.textContent).toBe("Two view features are called Sea; give each its own name.");
+  expect(container.querySelector(".view-features-problem")!.textContent).toBe("Two distant features are called Sea; give each its own name.");
   expect(rowNames(container)).toEqual(["Sea", "Hills"]);
   service.refuseWith = null;
   click(byRole(container, "button", "Add feature"));
@@ -459,7 +459,7 @@ test("while the features are not read, Add feature, Fill and Clear wait and noth
   rendered = renderForTest(<Host />);
   await settle();
   const container = rendered.container;
-  expect(container.querySelector("[role=alert]")!.textContent).toBe("The view features could not be loaded.");
+  expect(container.querySelector("[role=alert]")!.textContent).toBe("The distant features could not be loaded.");
   for (const label of ["Add feature", "Fill", "Clear"]) expect(byRole<HTMLButtonElement>(container, "button", label).disabled).toBe(true);
   click(byRole(container, "button", "Add feature"));
   click(byRole(container, "button", "Fill"));

@@ -139,7 +139,7 @@ the columns context took.
 
 ### Band obstacles
 
-Some things are too far or too large to model as context: a mountain range, a distant tower. A view feature painted on the
+Some things are too far or too large to model as context: a mountain range, a distant tower. A distant feature painted on the
 band around the model (see [A Views criterion](ui.md#a-views-criterion)) can be ticked **Blocks sun and sky**. The app
 then writes it into the config as `sky_obstacles`, a list of `{name, outlines}` beside `context_path`. It is a shared
 setting, not a criterion key. Each outline is a list of `[bearing, altitude]` corners in degrees, bearing clockwise from
@@ -320,7 +320,7 @@ The angle can be a single float (applied uniformly) or a list of 8 floats (one p
 
 ## view
 
-Keeps the view from the test surfaces toward the regions you mark: the sea, a ridge, a landmark. In the app you paint them as view features; a config file gives them as regions. A voxel's score is the share of the view it hides from the test surfaces, in m² of fully hidden view. No weather file and no analysis period are needed.
+Keeps the view from the test surfaces toward the regions you mark: the sea, a ridge, a landmark. In the app you paint them as distant features; a config file gives them as regions. A voxel's score is the share of the view it hides from the test surfaces, in m² of fully hidden view. No weather file and no analysis period are needed.
 
 ```yaml
 mode: view
@@ -386,7 +386,7 @@ view_regions:
 
 **Use case**: sight lines from windows and facades that look toward the sea, a skyline or a landmark. A test surface facing up sees only what lies above the horizon, and from its own plane, not from eye height.
 
-**In the app**, the regions are view features painted as squares on a band around the model in the window View features, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as `view_regions`; see [A Views criterion](ui.md#a-views-criterion).
+**In the app**, the regions are distant features painted as squares on a band around the model in the window Distant features, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as `view_regions`; see [A Views criterion](ui.md#a-views-criterion).
 
 **Key parameters**: `view_regions`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
 

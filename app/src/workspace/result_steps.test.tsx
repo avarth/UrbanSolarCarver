@@ -55,7 +55,8 @@ test("a stage of the run under way is dimmed until the run has done it; other st
   expect(isStageDimmed("exporting", record(state), stages)).toBe(false);       // done in this run, though its status still says missing
   expect(isStageDimmed("massing", record(state), stages)).toBe(true);
   expect(isStageDimmed("thresholding", record(state), stages)).toBe(true);     // not in the run: its status
-  expect(dimmedLayersOf(record(state), stages)).toEqual(["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features", "building_massing"]);
+  expect(dimmedLayersOf(record(state), stages)).toEqual(["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features", "building_massing",
+                                                       "massing_room", "massing_received", "massing_outside"]);
   expect(dimmedLayersOf(null, ALL_CURRENT)).toEqual([]);
   const ended = runReducer(state, { type: "run_finished", stages: ["exporting", "massing"], files: [] });
   expect(isStageDimmed("massing", record(ended), { ...stages, massing: "current" })).toBe(false);

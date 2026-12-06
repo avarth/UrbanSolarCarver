@@ -229,7 +229,7 @@ test("choosing Views in the add menu adds a criterion of the mode view, selected
   expect(cardNames()).toEqual(["Winter sun on facades", "Views"]);
   expect(selectedCardName()).toBe("Views");
   openPanelSection("Settings");
-  expect(container().querySelector(".view-feature-picks-empty")!.textContent).toBe("No view features yet.");
+  expect(container().querySelector(".view-feature-picks-empty")!.textContent).toBe("No distant features yet.");
 });
 
 test("while a card's settings are on their way its panel waits, and a reply for a card pressed before is not used", async () => {

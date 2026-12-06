@@ -156,7 +156,7 @@ test("the Views tile as the first mode saves the mode view and the panel offers 
   expect(service.count("POST /mode-chosen")).toBe(1);
   expect(container().querySelector(".first-mode")).toBeNull();
   openPanelSection("Settings");
-  expect(container().querySelector(".view-feature-picks-empty")!.textContent).toBe("No view features yet.");
+  expect(container().querySelector(".view-feature-picks-empty")!.textContent).toBe("No distant features yet.");
 });
 
 test("a project whose mode is chosen goes straight to its criterion", async () => {

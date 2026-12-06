@@ -346,12 +346,12 @@ test("the panel and its tools work in another step, and closing the panel ends t
   expect(aligner()).toBeNull();
 });
 
-const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='View features']")!;
+const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Distant features']")!;
 const paneButton = (label: string) => [...container().querySelectorAll<HTMLButtonElement>(".view-features-pane button")].find((candidate) => candidate.textContent === label)!;
 const contextBox = () => [...container().querySelectorAll<HTMLElement>(".workspace-panel .input-box")]
   .find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Context")!;
 
-test("Paint in the View features pane ends the base image tool and the block tool; starting the block tool sets the pane back to Look around", async () => {
+test("Paint in the Distant features pane ends the base image tool and the block tool; starting the block tool sets the pane back to Look around", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
   service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false }];

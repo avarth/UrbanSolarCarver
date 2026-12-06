@@ -51,24 +51,24 @@ def refused_features(entries: list[ViewFeatureJson]) -> list[str]:
     owner_of_square: dict[tuple[int, int], str] = {}
     for entry in entries:
         if entry.id < 1:
-            problems.append(f"The view feature {entry.name} has a number below 1.")
+            problems.append(f"The distant feature {entry.name} has a number below 1.")
         elif entry.id in seen_ids:
-            problems.append(f"Two view features have the same number, {entry.id}.")
+            problems.append(f"Two distant features have the same number, {entry.id}.")
         seen_ids.add(entry.id)
         key = entry.name.casefold()
         if key in seen_names:
-            problems.append(f"Two view features are called {entry.name}; give each its own name.")
+            problems.append(f"Two distant features are called {entry.name}; give each its own name.")
         seen_names.add(key)
         if COLOUR_PATTERN.fullmatch(entry.colour) is None:
-            problems.append(f"The colour of the view feature {entry.name} is not written as # and six hexadecimal digits.")
+            problems.append(f"The colour of the distant feature {entry.name} is not written as # and six hexadecimal digits.")
         own: set[tuple[int, int]] = set()
         for square in entry.squares:
             column, row = square
             if not (0 <= column < COLUMNS and 0 <= row < ROWS):
-                problems.append(f"The view feature {entry.name} has a square outside the grid.")
+                problems.append(f"The distant feature {entry.name} has a square outside the grid.")
                 continue
             if square in own:
-                problems.append(f"The view feature {entry.name} lists the same square twice.")
+                problems.append(f"The distant feature {entry.name} lists the same square twice.")
             elif square in owner_of_square:
                 problems.append(f"A square is in both {owner_of_square[square]} and {entry.name}; a square belongs to one feature.")
             own.add(square)
@@ -288,7 +288,7 @@ def save_view_features(store, name: str, body: ViewFeaturesBody) -> ViewFeatures
         taken_before = sorted(feature.id for feature in body.features
                               if feature.id not in stored_ids and feature.id < project_json.next_view_feature_id)
         if taken_before:
-            raise ProjectError(f"The view feature number {', '.join(map(str, taken_before))} belonged to a deleted feature; give a new "
+            raise ProjectError(f"The distant feature number {', '.join(map(str, taken_before))} belonged to a deleted feature; give a new "
                                f"feature the number {project_json.next_view_feature_id} or above.", status_code=422)
         if ([feature.model_dump() for feature in body.features] == [feature.model_dump() for feature in project_json.view_features]
                 and body.eye_height_m == project_json.view_eye_height_m):
@@ -312,13 +312,13 @@ def pick_view_features(store, name: str, criterion_id: str, ids: list[int]) -> C
         project_json = store.read_project_json(name)
         entry = find_criterion(project_json, criterion_id)
         if not is_views_criterion(entry):
-            raise ProjectError(f"{entry.name} is not a Views criterion: only a Views criterion keeps view features in view.", status_code=422)
+            raise ProjectError(f"{entry.name} is not a Views criterion: only a Views criterion keeps distant features in view.", status_code=422)
         known = {feature.id for feature in project_json.view_features}
         unknown = [str(feature_id) for feature_id in ids if feature_id not in known]
         if unknown:
-            raise ProjectError(f"There is no view feature numbered {', '.join(unknown)}.", status_code=422)
+            raise ProjectError(f"There is no distant feature numbered {', '.join(unknown)}.", status_code=422)
         if len(set(ids)) != len(ids):
-            raise ProjectError("A view feature is picked twice.", status_code=422)
+            raise ProjectError("A distant feature is picked twice.", status_code=422)
         if entry.view_feature_ids != ids:
             entry.view_feature_ids = list(ids)
             store._rewrite_chain(name, project_folder, project_json)

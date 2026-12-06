@@ -23,7 +23,7 @@ class Service {
       this.puts.push(body);
       const way = this.putOutcomes.shift() ?? "accept";
       if (way === "network") throw new TypeError("network down");
-      if (way === "refuse") return new Response(JSON.stringify({ detail: "Two view features are called A." }), { status: 422 });
+      if (way === "refuse") return new Response(JSON.stringify({ detail: "Two distant features are called A." }), { status: 422 });
       this.stored = body.features;
     } else if (this.getFails) throw new TypeError("network down");
     const reply: ViewFeaturesReply = { features: this.stored, eye_height_m: null, next_id: 10 };
@@ -98,7 +98,7 @@ test("a refused save with a later change pending: no further save, the confirmed
   await settle();
   expect(service.puts).toHaveLength(1);
   expect(names()).toEqual(["A"]);
-  expect(hook.problem).toBe("Two view features are called A.");
+  expect(hook.problem).toBe("Two distant features are called A.");
   expect(service.stored).toEqual([A]);
   expect(hook.revertCount).toBe(1);             // the pane drops its undo steps
 });

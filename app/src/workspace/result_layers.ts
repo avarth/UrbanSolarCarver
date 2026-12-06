@@ -14,7 +14,7 @@ const LAYERS_OF_STAGE: Record<PipelineStage, LayerName[]> = {
   preprocessing: ["sky_dome"],
   thresholding: ["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features"],
   exporting: ["envelope"],
-  massing: ["building_massing"],
+  massing: ["building_massing", "massing_room", "massing_received", "massing_outside"],
 };
 
 /** Whether the results hold what a layer draws: the voxels need the score points with the carving's mask and its summary. */
