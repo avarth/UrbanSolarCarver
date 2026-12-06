@@ -1466,7 +1466,8 @@ export const messages = {
   viewFeaturesButtonHint: "View features: the directions the criteria keep in view",
   viewFeatureListLabel: "Features",
   addViewFeature: "Add feature",
-  viewFeatureRowLabel: (name: string, squares: number) => `${name}, ${squares} ${squares === 1 ? "square" : "squares"}`,
+  viewFeatureRowLabel: (name: string, squares: number, blocks = false) =>
+    `${name}, ${squares} ${squares === 1 ? "square" : "squares"}${blocks ? ", blocks sun and sky" : ""}`,
   viewFeatureSquareCount: (squares: number) => `${squares} ${squares === 1 ? "square" : "squares"}`,
   noViewFeatures: "No features yet",
   viewFeatureName: "Name",
@@ -1479,6 +1480,10 @@ export const messages = {
   viewFeatureExtent: (squares: number, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${squares} ${squares === 1 ? "square" : "squares"}, bearings ${bearingFrom}° to ${bearingTo}°, altitudes ${altitudeFrom}° to ${altitudeTo}°`,
   viewFeatureUsedBy: "Used by",
+  blocksSunAndSky: "Blocks sun and sky",
+  blocksSunAndSkyHint: "For distant things, such as a mountain or a far tower. Views criteria ignore it.",
+  obstacleBelowHorizon: "Below the horizon, so it blocks nothing.",
+  obstacleOnlyLow: (top: number) => `Only ${top}° high, so it blocks little sun.`,
   viewFeatureUsedByNone: "No criterion yet. Tick it in a Views criterion to keep it in view.",
   deleteViewFeature: "Delete feature",
   deleteViewFeatureTitle: "Delete this feature?",

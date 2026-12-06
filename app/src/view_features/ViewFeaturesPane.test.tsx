@@ -227,7 +227,7 @@ test("a feature with squares below the horizon has no section Below the horizon,
   expect(container.textContent).not.toContain("Below the horizon");
   expect(container.querySelector('input[aria-label^="Begins at"], input[aria-label^="At level"]')).toBeNull();
   expect(container.textContent).not.toContain("No test point counts");
-  expect([...container.querySelectorAll(".feature-panel input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Sea", "Colour of Sea"]);
+  expect([...container.querySelectorAll(".feature-panel input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Sea", "Colour of Sea", "Blocks sun and sky of Sea"]);
   const band = scene().layers.get("view_features")!;
   expect(band.children.filter((child) => child.name.startsWith("view_")).map((child) => child.name)).toEqual(["view_feature_1"]);
   expect(band.children.some((child) => child.name.includes("limit") || child.name.includes("uncounted"))).toBe(false);
@@ -289,10 +289,10 @@ test("the panel gives the square count with its bearings and altitudes, and name
 test("every field's accessible name holds the feature's name", async () => {
   const container = await open([sea, hills], 1);
   const names = [...container.querySelectorAll(".feature-panel input, .by-numbers input")].map((input) => input.getAttribute("aria-label"));
-  expect(names).toEqual(["Name of Sea", "Colour of Sea",
+  expect(names).toEqual(["Name of Sea", "Colour of Sea", "Blocks sun and sky of Sea",
     "From (bearing, °) for Sea", "To (bearing, °) for Sea", "Bottom (altitude, °) for Sea", "Top (altitude, °) for Sea"]);
   click(byRole(container, "button", "Hills, 1 square"));
-  expect([...container.querySelectorAll(".feature-panel input, .by-numbers input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Hills", "Colour of Hills",
+  expect([...container.querySelectorAll(".feature-panel input, .by-numbers input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Hills", "Colour of Hills", "Blocks sun and sky of Hills",
     "From (bearing, °) for Hills", "To (bearing, °) for Hills", "Bottom (altitude, °) for Hills", "Top (altitude, °) for Hills"]);
 });
 
@@ -601,6 +601,53 @@ test("while a run is in progress Include below the horizon cannot be changed and
   const container = await openToPaint([SEA_BELOW], 1, { maxVolume: MAX_VOLUME_30, disabledReason: "A run is in progress" });
   const toggle = belowHorizonToggle(container);
   expect([toggle.disabled, toggle.closest("label")!.title]).toEqual([true, "A run is in progress"]);
+});
+
+// ---- Blocks sun and sky ----
+
+const tick = (container: HTMLElement, name: string) => container.querySelector<HTMLInputElement>(`input[aria-label="Blocks sun and sky of ${name}"]`)!;
+const obstacleNoteText = (container: HTMLElement) => container.querySelector(".feature-obstacle-note")?.textContent ?? null;
+
+test("Blocks sun and sky is off for a feature without the field, and ticking it saves blocks_sun_and_sky true", async () => {
+  const { blocks_sun_and_sky: _left, ...old } = sea;
+  const container = await open([old as ViewFeatureJson, hills], 1);
+  expect(tick(container, "Sea").checked).toBe(false);
+  expect(tick(container, "Sea").closest("label")!.textContent).toBe("Blocks sun and sky");
+  expect(tick(container, "Sea").closest("label")!.title).toBe("For distant things, such as a mountain or a far tower. Views criteria ignore it.");
+  click(tick(container, "Sea"));
+  await settle();
+  expect(lastSaved().features[0]).toEqual({ ...old, blocks_sun_and_sky: true });
+  expect(tick(container, "Sea").checked).toBe(true);
+  click(tick(container, "Sea"));
+  await settle();
+  expect(lastSaved().features[0].blocks_sun_and_sky).toBe(false);
+});
+
+test("the tick is off while a run is in progress and says why", async () => {
+  const container = await openToPaint([sea, hills], 1, { disabledReason: "A run is in progress" });
+  expect([tick(container, "Sea").disabled, tick(container, "Sea").closest("label")!.title]).toEqual([true, "A run is in progress"]);
+});
+
+test("the note under the tick shows only while it is on", async () => {
+  const container = await open([{ ...sea, blocks_sun_and_sky: true }, hills], 1);
+  expect(obstacleNoteText(container)).toBe("Only 2° high, so it blocks little sun.");
+  click(tick(container, "Sea"));
+  await settle();
+  expect(obstacleNoteText(container)).toBeNull();
+  click(byRole(container, "button", "Hills, 1 square"));
+  expect(obstacleNoteText(container)).toBeNull();
+  click(tick(container, "Hills"));
+  await settle();
+  expect(obstacleNoteText(container)).toBe("Only 4° high, so it blocks little sun.");
+});
+
+test("a ticked feature's row says so in its name and shows a mark; an unticked one has neither", async () => {
+  const container = await open([{ ...sea, blocks_sun_and_sky: true }, hills], 2);
+  const rows = [...container.querySelectorAll<HTMLElement>(".feature-row")];
+  expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["Sea, 2 squares, blocks sun and sky", "Hills, 1 square"]);
+  const mark = rows[0].querySelector<HTMLElement>(".feature-row-obstacle")!;
+  expect([mark.getAttribute("aria-hidden"), mark.title]).toEqual(["true", "Blocks sun and sky"]);
+  expect(rows[1].querySelector(".feature-row-obstacle")).toBeNull();
 });
 
 // ---- The tools, worked in the main view (as in the window's 3D view) ----

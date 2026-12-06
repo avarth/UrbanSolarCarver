@@ -1,5 +1,5 @@
 // The panel of the active view feature: its name and colour (saved when a field is left), how many squares it has and where, the
-// criteria that keep it in view, and Delete. A feature that criteria pick or that has squares is deleted only after a
+// criteria that keep it in view, the tick "Blocks sun and sky" with its note, and Delete. A feature that criteria pick or that has squares is deleted only after a
 // confirmation that names those criteria and the squares lost; one without either goes at once. Each field's accessible name holds
 // the feature's name, so a screen reader says which feature a field belongs to. While a run is in progress the fields and Delete are off.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -9,6 +9,7 @@ import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { useLatest } from "../hooks/use_latest";
 import { listedWithAnd, messages } from "../messages";
 import { extentOf, type Square } from "../viewer/view_squares";
+import { obstacleNote } from "./obstacle_note";
 import "./view_features.css";
 
 /** A text field that keeps what is typed until it is left, then gives it to *commit*, which returns the reason it is refused or null. */
@@ -72,6 +73,7 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, 
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const squares = (feature.squares ?? []) as Square[];
   const extent = extentOf(squares);
+  const note = obstacleNote(squares);
   const commitName = (text: string) => {
     const name = text.trim();
     if (name === "") return messages.viewFeatureNameEmpty;
@@ -97,6 +99,12 @@ export function FeaturePanel({ feature, otherNames, usedBy, onChange, onDelete, 
         <span className="feature-used-by-label">{messages.viewFeatureUsedBy}</span>{" "}
         {usedBy.length === 0 ? messages.viewFeatureUsedByNone : listedWithAnd([...usedBy])}
       </p>
+      <label className="feature-obstacle-toggle" title={disabledReason ?? messages.blocksSunAndSkyHint}>
+        <input type="checkbox" aria-label={messages.viewFeatureFieldLabel(messages.blocksSunAndSky, feature.name)} checked={feature.blocks_sun_and_sky ?? false}
+               disabled={disabledReason !== null} onChange={(event) => onChange({ ...feature, blocks_sun_and_sky: event.target.checked })} />
+        <span>{messages.blocksSunAndSky}</span>
+      </label>
+      {feature.blocks_sun_and_sky && note !== null && <p className="feature-obstacle-note">{note}</p>}
       <button type="button" className="secondary-button feature-delete" disabled={disabledReason !== null} title={disabledReason ?? undefined}
               onClick={() => (usedBy.length > 0 || squares.length > 0 ? setConfirmingDelete(true) : onDelete())}>
         {messages.deleteViewFeature}

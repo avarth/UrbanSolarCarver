@@ -1,5 +1,5 @@
 // The list of the project's view features in the pane: each row a colour, the name and the number of squares, the active one
-// marked; and the button that adds the next one.
+// marked, with a small mark after the name of a feature that blocks sun and sky; and the button that adds the next one.
 import type { ViewFeatureJson } from "../api_client/client";
 import { messages } from "../messages";
 import "./view_features.css";
@@ -25,9 +25,10 @@ export function FeatureList({ features, activeId, onSelect, onAdd, disabled, dis
             return (
               <li key={feature.id}>
                 <button type="button" className="feature-row" data-feature-id={feature.id} aria-current={feature.id === activeId ? "true" : undefined}
-                        aria-label={messages.viewFeatureRowLabel(feature.name, squares)} onClick={() => onSelect(feature.id)}>
+                        aria-label={messages.viewFeatureRowLabel(feature.name, squares, feature.blocks_sun_and_sky)} onClick={() => onSelect(feature.id)}>
                   <span className="feature-swatch" style={{ background: feature.colour }} aria-hidden="true" />
                   <span className="feature-row-name">{feature.name}</span>
+                  {feature.blocks_sun_and_sky && <span className="feature-row-obstacle" title={messages.blocksSunAndSky} aria-hidden="true">{"◐"}</span>}
                   <span className="feature-row-count" aria-hidden="true">{squares}</span>
                 </button>
               </li>
