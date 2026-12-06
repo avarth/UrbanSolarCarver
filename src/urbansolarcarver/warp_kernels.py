@@ -510,6 +510,7 @@ if _warp_available:
 
         The table is 720 bearing columns by 360 altitude rows of 0.5 degrees, index column * 360 + row, as in
         sky_obstacles.py. The bearing is the compass bearing of *d*: its model azimuth less north."""
+        # 720, 360 and the degree constants mirror sky_obstacles.COLUMNS, ROWS and CELL_DEG; the random-direction test ties them.
         two_pi = 6.2831853
         bearing = wp.atan2(d[0], d[1]) - north_rad
         bearing = bearing - two_pi * wp.floor(bearing / two_pi)

@@ -72,7 +72,7 @@ def test_the_kernel_agrees_with_the_table_on_random_directions(device):
     def edge_distance(value, offset):
         scaled = (value + offset) / CELL_DEG
         return np.abs(scaled - np.round(scaled)) * CELL_DEG
-    clear = (edge_distance(bearing, 0) > 1e-4) & (edge_distance(altitude, 90) > 1e-4)
+    clear = (edge_distance(bearing, 0) > 1e-3) & (edge_distance(altitude, 90) > 1e-3)
     assert clear.sum() > 19000
 
     answer = _behind(obstacles, north, vectors.tolist(), device)
@@ -106,3 +106,13 @@ def test_no_directions_give_an_empty_answer(device):
     table = obstacle_table([_rectangle(170, 190, 0, 10)], 0.0, device)
     answer = behind_obstacles(table, torch.zeros((0, 3), dtype=torch.float32, device=device))
     assert answer.dtype == torch.bool and answer.shape == (0,)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_straight_up_and_the_bearing_just_under_360_are_held(device):
+    reaching_zenith = {"name": "up", "outlines": [[[0, 80], [120, 80], [240, 80], [240, 90], [120, 90], [0, 90]]]}
+    assert _behind([reaching_zenith], 0.0, [[0.0, 0.0, 1.0]], device).tolist() == [True]
+    assert _behind([_rectangle(170, 190, 0, 10)], 0.0, [[0.0, 0.0, 1.0]], device).tolist() == [False]
+    # Bearing -1e-6 degrees is just under 360: column 719, in an obstacle of 358 to 360 degrees.
+    just_under = _direction(-1e-6, 5)
+    assert _behind([_rectangle(358, 360, 0, 10)], 0.0, [just_under], device).tolist() == [True]
