@@ -272,8 +272,9 @@ export interface ViewerPaneProps {
   /** The toolbar's button that opens and closes the pane of the view features (ProjectWorkspace gives it as leftPane); null: no button. */
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /**
-   * The features the shown Views criterion picks, drawn on the band round the model (the layer "View features"; only while *mode* is
-   * "view"), with the one active in the pane of the features, if it is open, drawn stronger, and the project's other features
+   * The features drawn on the band round the model (the layer "View features"): those the shown Views criterion picks or, for the
+   * other modes and in Simulate, those ticked "Blocks sun and sky"; the pane draws the band whenever it has squares, and the workspace
+   * decides what it holds (useViewBand). The one active in the pane of the features, if it is open, drawn stronger, and the project's other features
    * (*unpicked*) at about a third of the strength; null: none. With the criterion's carving,
    * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
    * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.

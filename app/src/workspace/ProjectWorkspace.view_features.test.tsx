@@ -6,6 +6,7 @@ import { Box3 } from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import type { PipelineStage, StageState } from "../stages";
+import * as skyline from "../viewer/skyline";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
@@ -15,6 +16,11 @@ import {
 vi.mock("../viewer/scene", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
 }));
+
+vi.mock("../viewer/skyline", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../viewer/skyline")>();
+  return { ...original, defaultEyeHeightM: vi.fn(original.defaultEyeHeightM) };
+});
 
 beforeEach(() => { window.localStorage.clear(); startWorkspaceTest(); });
 afterEach(endWorkspaceTest);
@@ -383,6 +389,34 @@ test("a Sun hours criterion's band draws only the ticked features, and none when
   untickedService.viewFeatures = [SEA, UNTICKED_HILLS];
   await openWorkspace(untickedService, project(CARVED));
   expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+});
+
+test("with no ticked feature, a Sun hours criterion does not look for the band's default eye height", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA, UNTICKED_HILLS];
+  vi.mocked(skyline.defaultEyeHeightM).mockClear();
+  await openWorkspace(service, project(CARVED));
+  expect(skyline.defaultEyeHeightM).not.toHaveBeenCalled();
+});
+
+test("in Develop and Inspect a Views criterion still has its band and a Sun hours criterion has none", async () => {
+  for (const workspace of ["develop", "inspect"] as const) {
+    const service = new FakeService(CARVED, CARVING);
+    service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
+    const opened = project(CARVED, { mode: "view" });
+    await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [2] }] });
+    await switchMode(workspace);
+    await settle();
+    expect(bandMeshes().map((mesh) => mesh.name), workspace).toEqual(["view_feature_2", "view_feature_1"]);
+    unmountWorkspace();
+    const sunService = new FakeService(CARVED, CARVING);
+    sunService.viewFeatures = [TICKED_SEA];
+    await openWorkspace(sunService, project(CARVED));
+    await switchMode(workspace);
+    await settle();
+    expect(FakeViewerScene.latest!.layersWithObjects(), workspace).not.toContain("view_features");
+    unmountWorkspace();
+  }
 });
 
 test("an angle rule (tilted_plane) criterion has no obstacle band", async () => {

@@ -92,20 +92,23 @@ interface ViewBandOptions {
 }
 
 /**
- * The band of the main view. In Carve (workspace "design"):
- * - a Views criterion has its picked features as they are now and, once it is carved, the squares of its run with the share of each
- *   still seen (stillSeenBandOf), which the layers menu offers to show in their place;
- * - a criterion of any other mode but the angle rule (tilted_plane) has the features ticked "Blocks sun and sky", which block sun and
- *   sky in its run, with squares, and nothing else; the angle rule has no band.
- * In Simulate the band holds those ticked features, whatever the shown criterion's mode, since every Simulate study uses them. In
- * Develop and Inspect the band is as it was before obstacles: only a Views criterion's, in Carve. Without a maximum volume, or without
- * painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
+ * The band of the main view. A Views criterion's band, in Carve, Develop and Inspect, has its picked features as they are now and, once
+ * it is carved, the squares of its run with the share of each still seen (stillSeenBandOf), which the layers menu offers to show in
+ * their place. Besides that:
+ * - in Carve, a criterion of any other mode but the angle rule (tilted_plane) has the features ticked "Blocks sun and sky", which block
+ *   sun and sky in its run, with squares, and nothing else; the angle rule has no band;
+ * - in Simulate the band holds those ticked features, whatever the shown criterion's mode (a Views one too), since every Simulate
+ *   study uses them;
+ * - in Develop and Inspect a criterion of another mode has no band, as before obstacles.
+ * Without a maximum volume, or without painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
 export function useViewBand({ mode, workspaceMode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
                               bandActiveId, viewSquares, criterionId }: ViewBandOptions) {
-  const showsViews = mode === "view" && workspaceMode === "design";
-  const showsObstacles = workspaceMode === "simulate" || (workspaceMode === "design" && mode !== "view" && mode !== "tilted_plane");
+  const showsViews = mode === "view" && workspaceMode !== "simulate";
+  const hasObstacles = viewFeatures.features.some(({ blocks_sun_and_sky, squares = [] }) => blocks_sun_and_sky && squares.length > 0);
+  // Obstacles count only when a feature is ticked and has squares, so the eye height is not searched for when no band results.
+  const showsObstacles = hasObstacles && (workspaceMode === "simulate" || (workspaceMode === "design" && mode !== "view" && mode !== "tilted_plane"));
   const bandWanted = showsViews || showsObstacles || viewFeaturesOpen;
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
