@@ -656,16 +656,29 @@ def test_cancel_stops_a_simulation(tmp_path):
 
 
 def test_a_study_takes_the_projects_obstacles(service):
+    from urbansolarcarver.check_settings import settings_digest
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
     from urbansolarcarver.local_web_service.view_features import outline_of_rectangle, save_view_features
     _client, worker, _engine = service
     store = worker.store
     store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     study = store.add_study("p", metric="sun_hours")
-    assert simulation.study_settings(store, "p", study).sky_obstacles is None
-    save_view_features(store, "p", ViewFeaturesBody(features=[
-        ViewFeatureJson(id=1, name="Hills", colour="#81b29a", squares=[(20, 16), (21, 16)], blocks_sun_and_sky=True),
-        ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])]))
+    before = simulation.study_settings(store, "p", study)
+    assert before.sky_obstacles is None
+
+    def save_hills(name, ticked):
+        save_view_features(store, "p", ViewFeaturesBody(features=[
+            ViewFeatureJson(id=1, name=name, colour="#81b29a", squares=[(20, 16), (21, 16)], blocks_sun_and_sky=ticked),
+            ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])]))
+
+    save_hills("Hills", ticked=False)
+    assert settings_digest(simulation.study_settings(store, "p", study)) == settings_digest(before)
+    save_hills("Hills", ticked=True)
+    ticked = simulation.study_settings(store, "p", study)
+    assert settings_digest(ticked) != settings_digest(before)
+    save_hills("Ridge", ticked=True)
+    assert settings_digest(simulation.study_settings(store, "p", study)) == settings_digest(ticked)
+    save_hills("Hills", ticked=True)
     obstacles = simulation.study_settings(store, "p", study).sky_obstacles
     assert [(obstacle.name, [[list(corner) for corner in outline] for outline in obstacle.outlines]) for obstacle in obstacles] == [
         ("Hills", [outline_of_rectangle(40.0, 44.0, 2.0, 4.0)])]

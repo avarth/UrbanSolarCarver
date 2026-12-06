@@ -7,9 +7,10 @@ written for it as rectangles, one outline each (``region_of_feature``), and a ty
 
 The features belong to the project (``ProjectJson.view_features``, saved whole by ``save_view_features``); a Views criterion picks
 some (``CriterionEntry.view_feature_ids``, ``pick_view_features``) and config.yaml gives it their regions as ``view_regions``
-(``criteria.engine_settings``). A feature the person ticks as blocking sun and sky is also written once at the top of config.yaml, in
-``sky_obstacles`` (``sky_obstacles_of``), whatever criteria pick it, and a study takes the same list. Projects made on the branch of the Views mode stored typed regions in their criteria;
-``features_from_typed_regions`` turns them into features when the project is read.
+(``criteria.engine_settings``). A feature the person ticks as blocking sun and sky is also written once at the top of config.yaml,
+in ``sky_obstacles`` (``sky_obstacles_of``), whatever criteria pick it, and a study takes the same list. Projects made on the
+branch of the Views mode stored typed regions in their criteria; ``features_from_typed_regions`` turns them into features when the
+project is read.
 """
 from __future__ import annotations
 
@@ -130,6 +131,11 @@ def outline_of_rectangle(from_deg: float, to_deg: float, bottom_deg: float, top_
             + [[bearing, float(top_deg)] for bearing in reversed(bearings)])
 
 
+def outlines_of_feature(feature: ViewFeatureJson) -> list[list[list[float]]]:
+    """One outline for each rectangle of the squares of *feature*; the engine cuts a view region and a sky obstacle from these."""
+    return [outline_of_rectangle(*rectangle) for rectangle in rectangles_of_squares(feature.squares)]
+
+
 def region_of_feature(feature: ViewFeatureJson) -> dict[str, Any] | None:
     """The engine's view region of *feature* (one outline per rectangle, no "starts at" and no level: a feature is taken as far
     away), or None for a feature without squares."""
@@ -137,7 +143,7 @@ def region_of_feature(feature: ViewFeatureJson) -> dict[str, Any] | None:
         return None
     return {
         "name": feature.name,
-        "outlines": [outline_of_rectangle(*rectangle) for rectangle in rectangles_of_squares(feature.squares)],
+        "outlines": outlines_of_feature(feature),
         "colour": feature.colour,
     }
 
@@ -146,7 +152,7 @@ def sky_obstacles_of(features: Sequence[ViewFeatureJson]) -> list[dict[str, Any]
     """The band obstacles the engine reads from *features*: one for each ticked feature that has squares, in the order of the
     features, with its name and one outline per rectangle. Empty when no feature is ticked."""
     return [{"name": feature.name,
-             "outlines": [outline_of_rectangle(*rectangle) for rectangle in rectangles_of_squares(feature.squares)]}
+             "outlines": outlines_of_feature(feature)}
             for feature in features if feature.blocks_sun_and_sky and feature.squares]
 
 

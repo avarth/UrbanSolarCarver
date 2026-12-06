@@ -621,3 +621,18 @@ def test_a_tick_puts_a_sun_based_criterion_out_of_date_and_not_a_views_one(proje
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT}
     save_hills([*hills, (22, 16)])
     assert criterion_status(store, name) == {"1": CURRENT, "2": ANALYSIS_OUT_OF_DATE}
+
+
+def test_an_unticked_feature_no_criterion_picks_dates_nothing_when_painted_renamed_or_recoloured(project_with_inputs):
+    store, name = project_with_inputs
+    save_view_features(store, name, _features([(100, 12)]))
+    store.update_criterion(name, "1", values={"mode": "view"})
+    pick_view_features(store, name, "1", [2])
+    entry = store.add_criterion(name, "daylight")
+    store.add_criterion_test_surface(name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
+    write_fake_chain_run(store, name, ["1", "2"])
+    body = _features([(100, 12)])
+    body.features[0] = ViewFeatureJson(id=1, name="Ridge", colour="#f2cc8f", squares=[(20, 16), (21, 16), (22, 16)])
+    save_view_features(store, name, body)
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT}
+    assert stage_status(store, name) == ALL_CURRENT
