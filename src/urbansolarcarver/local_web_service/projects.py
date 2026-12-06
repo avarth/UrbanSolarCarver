@@ -74,9 +74,10 @@ SET_RECORD_SUFFIX = ".set.json"
 JOINED_FOLDER = "inputs/joined"
 # Settings the service decides, whatever the browser sends: every file location (the service takes no path from the browser;
 # simulated_weights_path is set for an energy-weighted criterion, see criteria.engine_settings), the compute device, and a Views
-# criterion's view_regions, written from the view features it picks (view_features.py).
+# criterion's view_regions, written from the view features it picks (view_features.py), and the project's sky_obstacles,
+# written from the features that block sun and sky.
 SERVICE_OWNED_SETTINGS = ("max_volume_path", "test_surface_path", "context_path", "terrain_path", "epw_path", "out_dir", "device",
-                          "simulated_weights_path", "kept_volume_path", "development_sites", "view_regions")
+                          "simulated_weights_path", "kept_volume_path", "development_sites", "view_regions", "sky_obstacles")
 # Settings the browser does not set, left to the engine's own value: the sample spacing on the test surfaces (half the voxel
 # size). One stored by an earlier version, or sent by an older page, is left out when the settings are read and written.
 SETTINGS_LEFT_TO_THE_ENGINE = ("grid_step",)

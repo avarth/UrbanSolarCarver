@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict
 
 from .mode_registry import MODES
 from .pydantic_schemas import (
-    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, ThresholdSpec, UserConfig, ViewRegion, resolve_grid_step,
+    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, SkyObstacle, ThresholdSpec, UserConfig, ViewRegion, resolve_grid_step,
     resolve_max_slope_deg, resolve_threshold,
 )
 from .view_regions import outlines_of
@@ -136,6 +136,7 @@ class PreprocessingSettings(_StageSettings):
     tilted_plane_angle_deg: Optional[Union[float, List[float]]]
     view_regions: Optional[List[ViewRegion]]
     protect_hidden_views: bool
+    sky_obstacles: Optional[List[SkyObstacle]]
 
     @classmethod
     def from_config(cls, config: UserConfig):
@@ -152,6 +153,12 @@ class PreprocessingSettings(_StageSettings):
         if (self.context_path is None and self.terrain_path is None) or self.mode == "tilted_plane":
             unread.add("context_blocks_rays")
         values = {name: value for name, value in self.model_dump().items() if name not in unread}
+        if self.mode in ("view", "tilted_plane"):
+            # These two never get the table of obstacles, so the setting changes nothing in them.
+            values.pop("sky_obstacles", None)
+        elif values.get("sky_obstacles"):
+            # An obstacle's name is only how the app labels it; its outlines are what block.
+            values["sky_obstacles"] = [{"outlines": obstacle["outlines"]} for obstacle in values["sky_obstacles"]]
         if values.get("view_regions"):
             # A region's colour and name are only how the app draws and labels it; they change no score. A region's
             # shape is the one key ``outlines``, whether it was given as ``outline`` or as ``outlines``.

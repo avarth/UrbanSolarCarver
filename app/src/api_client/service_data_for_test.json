@@ -95,6 +95,43 @@
         "title": "SiteRules",
         "type": "object"
       },
+      "SkyObstacle": {
+        "additionalProperties": false,
+        "description": "Something too far away to model as context, such as a mountain or a far tower, drawn as outlines in compass bearing and\naltitude (degrees). It blocks sun and sky for every test point.",
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "outlines": {
+            "items": {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Outlines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "outlines"
+        ],
+        "title": "SkyObstacle",
+        "type": "object"
+      },
       "ThresholdSpec": {
         "additionalProperties": false,
         "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``carve_fraction``: carve the highest-scoring voxels that together\n    hold ``value`` (0-1) of the total score mass.\n* ``headtail``: head/tail breaks (Jiang 2013); takes no value.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.\n* ``view_kept`` (view mode only): the least carving whose test points\n    keep ``value`` (above 0, at most 1) of the view an empty site leaves;\n    one trace gives the view kept at every candidate cutoff and the\n    cutoff is read from it.\n* ``view_from_height`` (view mode only): every test point at or above\n    ``value`` (metres above the lowest test point, >= 0) keeps every\n    sight line it has to the view regions.",
@@ -923,6 +960,22 @@
         "default": null,
         "description": "view mode: the regions of the view to keep, each with a name and an outline of [bearing, altitude] corners in degrees (bearing clockwise from north, altitude -90 to 90). Optional starts_at_m (things nearer than this do not count as the view), level_m and colour.",
         "title": "View Regions"
+      },
+      "sky_obstacles": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/SkyObstacle"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Directions that block sun and sky for every test point in every mode but view and tilted_plane: things too far away to model as context. Each a name and outlines of [bearing, altitude] corners in degrees.",
+        "title": "Sky Obstacles"
       },
       "protect_hidden_views": {
         "default": false,

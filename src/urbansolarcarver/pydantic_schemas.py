@@ -289,6 +289,19 @@ class DevelopmentSite(BaseModel):
     holes: list[list[list[float]]] = Field(default_factory=list)
 
 
+def _check_outline(label: str, outline: List[Tuple[float, float]]) -> None:
+    """Raise a ValueError naming *label* unless *outline* has at least three finite corners, each altitude within -90 to 90
+    degrees, and does not cross itself."""
+    if len(outline) < 3:
+        raise ValueError(f"{label}: the outline needs at least three corners")
+    if not all(math.isfinite(bearing) and math.isfinite(altitude) for bearing, altitude in outline):
+        raise ValueError(f"{label}: a bearing or an altitude is not a finite number")
+    if any(not -90.0 <= altitude <= 90.0 for _, altitude in outline):
+        raise ValueError(f"{label}: an altitude must lie within -90 to 90 degrees")
+    if outline_crosses_itself(outline):
+        raise ValueError(f"{label}: the outline crosses itself")
+
+
 class ViewRegion(BaseModel):
     """A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees)."""
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -313,14 +326,23 @@ class ViewRegion(BaseModel):
         if self.outlines is not None and not self.outlines:
             raise ValueError(f"view region '{self.name}': outlines needs at least one outline")
         for outline in outlines_of(self):
-            if len(outline) < 3:
-                raise ValueError(f"view region '{self.name}': the outline needs at least three corners")
-            if not all(math.isfinite(bearing) and math.isfinite(altitude) for bearing, altitude in outline):
-                raise ValueError(f"view region '{self.name}': a bearing or an altitude is not a finite number")
-            if any(not -90.0 <= altitude <= 90.0 for _, altitude in outline):
-                raise ValueError(f"view region '{self.name}': an altitude must lie within -90 to 90 degrees")
-            if outline_crosses_itself(outline):
-                raise ValueError(f"view region '{self.name}': the outline crosses itself")
+            _check_outline(f"view region '{self.name}'", outline)
+        return self
+
+
+class SkyObstacle(BaseModel):
+    """Something too far away to model as context, such as a mountain or a far tower, drawn as outlines in compass bearing and
+    altitude (degrees). It blocks sun and sky for every test point."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: str = Field(min_length=1)
+    outlines: List[List[Tuple[float, float]]]               # [[(bearing, altitude), ...], ...]
+
+    @model_validator(mode="after")
+    def _check_outlines(self) -> "SkyObstacle":
+        if not self.outlines:
+            raise ValueError(f"sky obstacle '{self.name}': outlines needs at least one outline")
+        for outline in self.outlines:
+            _check_outline(f"sky obstacle '{self.name}'", outline)
         return self
 
 
@@ -757,6 +779,19 @@ class UserConfig(BaseModel):
             "view), level_m and colour."
         ),
     )
+    sky_obstacles: Optional[List[SkyObstacle]] = Field(
+        None,
+        description=(
+            "Directions that block sun and sky for every test point in every mode but view and tilted_plane: things too far "
+            "away to model as context. Each a name and outlines of [bearing, altitude] corners in degrees."
+        ),
+    )
+
+    @field_validator("sky_obstacles")
+    @classmethod
+    def _no_obstacles_is_none(cls, v: Optional[List[SkyObstacle]]) -> Optional[List[SkyObstacle]]:
+        return v or None
+
     protect_hidden_views: bool = Field(
         False,
         description=(

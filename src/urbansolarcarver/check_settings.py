@@ -12,13 +12,13 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Dict, Literal, Mapping, Optional
+from typing import Dict, List, Literal, Mapping, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .errors import ConfigError, ConfigFieldError
 from .mode_registry import MODES
-from .pydantic_schemas import resolve_grid_step
+from .pydantic_schemas import SkyObstacle, resolve_grid_step
 from .site_location import check_location_settings, site_of
 
 
@@ -156,6 +156,8 @@ class CheckSettings(BaseModel):
     sample_geometry: bool = Field(False, description="Also sample the faces of the geometry that stands (not for none)")
     quick: bool = Field(False, description="sun_hours: sample the sun on every n-th day, at most about 240 positions "
                                            "(solar_check.QUICK_SUN_POSITIONS), each day counting for the days it stands for")
+    sky_obstacles: Optional[List[SkyObstacle]] = Field(
+        None, description="Directions that block sun and sky for every test point (the config key of the same name)")
 
     @field_validator("sun_steps_per_hour")
     @classmethod
@@ -228,13 +230,15 @@ class CheckSettings(BaseModel):
 
 def settings_digest(settings: CheckSettings) -> str:
     """The sha256 of the settings' JSON (sorted keys) without the weather file's path, which a result records apart (with its
-    size and time), so moving the project's folder leaves the digest as it was. An empty ``surfaces_from`` and an unset location
-    are left out too, so the results written before those settings existed keep their digest."""
+    size and time), so moving the project's folder leaves the digest as it was. An empty ``surfaces_from``, an unset location
+    and no obstacles are left out too, so the results written before those settings existed keep their digest."""
     left_out = {"epw_path"}
     if not settings.surfaces_from:
         left_out.add("surfaces_from")
     if site_of(settings) is None:
         left_out.update({"latitude", "longitude", "time_zone"})
+    if not settings.sky_obstacles:
+        left_out.add("sky_obstacles")
     values = settings.model_dump(exclude=left_out)
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()
 

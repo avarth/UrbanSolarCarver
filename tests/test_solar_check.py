@@ -512,8 +512,8 @@ def test_simulate_study_records_the_fingerprints_and_the_settings_digest(tmp_pat
     assert saved["max_volume"] == file_fingerprint(max_volume)
     assert saved["context"] == file_fingerprint(context) and saved["context"]["size"] > 0
     assert saved["terrain"] is None and saved["weather"] is None and saved["geometries"] == {}
-    # An empty surfaces_from and an unset location are left out, so the results written before them keep their digest.
-    left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone"}
+    # An empty surfaces_from, an unset location and no obstacles are left out, so the results written before them keep their digest.
+    left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone", "sky_obstacles"}
     assert saved["settings_digest"] == hashlib.sha256(
         json.dumps(settings.model_dump(exclude=left_out), sort_keys=True).encode("utf-8")).hexdigest()
     assert result.summary["inputs"]["blocking"] == [saved["context"]]
