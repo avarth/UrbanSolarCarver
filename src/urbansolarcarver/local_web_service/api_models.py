@@ -17,6 +17,9 @@ class StageRecord(BaseModel):
     """What one completed pipeline stage of a project was run with."""
     config: dict                # the config.yaml content the stage ran with
     inputs_revision: int        # ProjectJson.inputs_revision at the time of the run
+    # stage_records.inputs_fingerprint at the time of the run: what the inputs held; None in a record written before it existed,
+    # which the inputs revision dates instead
+    inputs_fingerprint: str | None = None
     manifest_run_id: str        # run_id of the manifest the stage wrote
     test_surfaces_fingerprint: str | None = None     # of the criterion's joined test surface file at the time of the run
     weights_key: str | None = None      # preprocessing of an energy-weighted criterion: the typical building's key at the start of the run

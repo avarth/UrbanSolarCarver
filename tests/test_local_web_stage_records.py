@@ -15,11 +15,13 @@ from local_web_test_support import (
 )
 from urbansolarcarver.stage_settings import PIPELINE_STAGES
 from urbansolarcarver.local_web_service import test_surfaces
-from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+from urbansolarcarver.local_web_service.api_models import ContextBlockJson, ViewFeatureJson, ViewFeaturesBody
+from urbansolarcarver.local_web_service.context_blocks import save_context_blocks
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
 from urbansolarcarver.local_web_service.stage_records import (
-    choose_stages, criterion_status, envelope_voxel_size, forget_stages, missing_inputs, record_stages, run_settings, stage_status,
+    choose_stages, criterion_status, envelope_voxel_size, forget_stages, inputs_fingerprint, missing_inputs, record_stages, run_settings,
+    stage_status,
 )
 
 @pytest.fixture
@@ -173,6 +175,38 @@ def test_upload_after_a_run_starts_again_at_preprocessing(built_project):
         "preprocessing": "current", "thresholding": "current", "exporting": "out_of_date", "massing": "out_of_date"}
 
 
+def test_a_drawn_block_undone_brings_every_stage_back(built_project):
+    # Undo saves the list as it was: the joined context is the one the run read, though the inputs revision rose twice
+    store, name, _worker = built_project
+    save_context_blocks(store, name, [ContextBlockJson(name="Block 1", points=[[100, 100, 0], [110, 100, 0], [110, 110, 0], [100, 110, 0]],
+                                                       height=12.0)])
+    assert stage_status(store, name) == {stage: "out_of_date" for stage in PIPELINE_STAGES}
+    save_context_blocks(store, name, [])
+    assert stage_status(store, name) == ALL_CURRENT
+
+
+def test_a_file_added_and_removed_again_brings_every_stage_back(built_project):
+    store, name, _worker = built_project
+    store.add_input(name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
+    assert stage_status(store, name) == {stage: "out_of_date" for stage in PIPELINE_STAGES}
+    store.remove_input(name, "max_volume", "second.ply")
+    assert stage_status(store, name) == ALL_CURRENT
+
+
+def test_a_record_without_an_inputs_digest_is_dated_by_the_inputs_revision(built_project):
+    # A record written before the digest existed: the revision decides, as it did then
+    store, name, _worker = built_project
+    project_json = store.read_project_json(name)
+    for records in [project_json.stage_records, *project_json.criterion_records.values()]:
+        for record in records.values():
+            record.inputs_fingerprint = None
+    store.write_project_json(name, project_json)
+    assert stage_status(store, name) == ALL_CURRENT
+    project_json.inputs_revision += 1
+    store.write_project_json(name, project_json)
+    assert stage_status(store, name) == {stage: "out_of_date" for stage in PIPELINE_STAGES}
+
+
 def test_a_voxel_size_change_makes_every_stage_out_of_date(built_project):
     store, name, _worker = built_project
     change_settings(store, name, voxel_size=2.0)
@@ -278,6 +312,7 @@ def test_recording_stages_stores_settings_revision_test_surfaces_and_the_manifes
     record_stages(store, name, choice, settings)
     record = store.read_project_json(name).criterion_records["1"]["preprocessing"]
     assert record.config == store.read_stored_config(name, "1") and record.inputs_revision == 7
+    assert record.inputs_fingerprint == inputs_fingerprint(store.open(name)) is not None
     assert record.test_surfaces_fingerprint == test_surfaces.fingerprint(store.open(name), "1") is not None
     assert record.manifest_run_id == run_id_in(run_folder / "criteria" / "1" / "preprocessing")
     assert store.read_project_json(name).stage_records == {}

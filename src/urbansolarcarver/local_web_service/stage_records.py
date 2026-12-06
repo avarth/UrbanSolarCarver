@@ -10,7 +10,9 @@ wrote is gone from the project folder). The engine compares settings only and do
 ever ran, so this module is where the service decides that.
 
 What goes out of date: the maximum volume, context, terrain, weather file or a shared setting change every criterion's
-settings or the inputs revision, so everything; a criterion's own settings or test surfaces (its fingerprint) date its
+settings or the inputs, so everything. The inputs are compared by content (inputs_fingerprint): an edit undone, or a file added
+and removed again, leaves the joined files as the run read them, and the stages current, though inputs_revision rose with each
+change. A record written before the fingerprint existed is compared by the revision; a criterion's own settings or test surfaces (its fingerprint) date its
 preprocessing, and through it the thresholding of every criterion after it; a change of order, a bypass or a deletion
 gives a criterion another previous one than its thresholding was decided after, which dates it and every one after it. The
 preprocessing record of an energy-weighted criterion keeps the typical building's key it ran with (typical_building.py): a change
@@ -18,6 +20,7 @@ of the building dates the preprocessing of those criteria only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from dataclasses import dataclass, field
@@ -29,7 +32,9 @@ from ..stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, s
 from . import stored_files, test_surfaces, typical_building, view_features
 from .api_models import ProjectJson, StageRecord, StageState, StageStatusReply
 from .criteria import active_criteria, criterion_run_folder, names_weather_file, uses_typical_building
-from .projects import INPUTS_FOLDER, JOINED_FOLDER, REQUIRED_MESH_ROLES, RUN_FOLDER, WEATHER_FILE_NAME, WEATHER_ROLE, ProjectStore
+from .projects import (
+    INPUTS_FOLDER, JOINED_FOLDER, OPTIONAL_MESH_ROLES, REQUIRED_MESH_ROLES, RUN_FOLDER, WEATHER_FILE_NAME, WEATHER_ROLE, ProjectStore,
+)
 from .score_points import resolve_stored_path
 
 MANIFEST_FILE_NAME = "manifest.json"
@@ -44,6 +49,36 @@ OUTPUT_FIELDS = {
     "exporting": ("mesh_path",),
     "massing": ("plates_path", "mesh_path", "export_mesh_path"),
 }
+# The content digest of each input file as last read, with the size and time it was read at: a status look reads a file again only
+# when it changed (a context can be a city model of a million faces). Path -> (size, modified_ns, digest).
+_digests_read: dict[Path, tuple[int, int, str]] = {}
+
+
+def _file_digest(path: Path) -> str | None:
+    """The content digest of the file at *path* (test_surfaces.content_digest), read again only when its size or time changed; None
+    when there is no file."""
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    known = _digests_read.get(path)
+    if known is not None and known[:2] == (stat.st_size, stat.st_mtime_ns):
+        return known[2]
+    digest = test_surfaces.content_digest(path)
+    _digests_read[path] = (stat.st_size, stat.st_mtime_ns, digest)
+    return digest
+
+
+def inputs_fingerprint(project_folder: Path) -> str:
+    """One digest of what every run of the project reads besides its settings and test surfaces: the joined maximum volume, context
+    and terrain, and the weather file, each by its content (none for a file that is not there). Each raise of inputs_revision
+    changes one of them, so two equal fingerprints mean the same inputs, whatever happened in between."""
+    paths = [Path(project_folder) / JOINED_FOLDER / f"{role}.ply" for role in (*REQUIRED_MESH_ROLES, *OPTIONAL_MESH_ROLES)]
+    paths.append(Path(project_folder) / INPUTS_FOLDER / WEATHER_FILE_NAME)
+    whole = hashlib.sha256()
+    for path in paths:
+        whole.update(f"{path.name}={_file_digest(path) or 'none'};".encode("utf-8"))
+    return whole.hexdigest()
 
 
 @dataclass(frozen=True)
@@ -65,6 +100,7 @@ class StageChoice:
 class RunSettings:
     """What a run starts with, which the records of the stages it completes keep."""
     inputs_revision: int
+    inputs_fingerprint: str                         # of the inputs at the start (inputs_fingerprint)
     criteria: dict[str, dict]                       # criterion id -> its settings as one flat mapping (read_stored_config)
     test_surfaces_fingerprints: dict[str, str | None]   # criterion id -> fingerprint of its joined test surface file
     leaf_settings: dict                             # the settings of the last criterion that is on: exporting and massing run with them
@@ -118,7 +154,7 @@ def criterion_status(store: ProjectStore, name: str) -> dict[str, dict[str, Stag
     not listed, and with no criterion on the mapping is empty.
 
     A criterion's preprocessing is current when its record, its manifest and the files the manifest names exist, the inputs
-    revision and the fingerprint of its test surfaces are the recorded ones and its settings would not run it again. Its
+    (by their fingerprint) and the fingerprint of its test surfaces are the recorded ones and its settings would not run it again. Its
     thresholding is current when its preprocessing is current and is the run the thresholding read, its settings would not run
     it again, and it was decided after
     the thresholding run of the previous criterion that is on (none for the first), which is current.
@@ -148,6 +184,7 @@ def _project_status(store: ProjectStore, name: str) -> _ProjectStatus:
     project_json = store.read_project_json(name)
     project_folder = store.open(name)
     run_folder = project_folder / RUN_FOLDER
+    inputs_now = inputs_fingerprint(project_folder)
     criteria: dict[str, dict[str, StageState]] = {}
     last_config = None
     previous_thresholding: tuple[StageState, StageRecord | None] | None = None   # of the previous criterion that is on
@@ -159,16 +196,16 @@ def _project_status(store: ProjectStore, name: str) -> _ProjectStatus:
         last_config = _criterion_config(store, name, criterion_id)
         records = project_json.criterion_records.get(criterion_id, {})
         preprocessing = _preprocessing_state(
-            store, name, project_json, records.get("preprocessing"), _output_of_criterion_stage(run_folder, criterion_id, "preprocessing"),
+            store, name, project_json, inputs_now, records.get("preprocessing"), _output_of_criterion_stage(run_folder, criterion_id, "preprocessing"),
             last_config, test_surfaces.fingerprint(project_folder, criterion_id), building_key if uses_typical_building(criterion) else None)
         thresholding = _thresholding_state(
-            store, name, project_json, records.get("thresholding"), _output_of_criterion_stage(run_folder, criterion_id, "thresholding"),
+            store, name, project_json, inputs_now, records.get("thresholding"), _output_of_criterion_stage(run_folder, criterion_id, "thresholding"),
             last_config, (preprocessing, records.get("preprocessing")), previous_thresholding)
         criteria[criterion_id] = {"preprocessing": preprocessing, "thresholding": thresholding}
         previous_thresholding = (thresholding, records.get("thresholding"))
     stages: dict[str, StageState] = {stage: _sum_of([states[stage] for states in criteria.values()]) for stage in ANALYSIS_STAGES}
     for stage in LEAF_STAGES:
-        stages[stage] = _leaf_state(store, name, project_json, stage, _with_its_files(_read_manifest(run_folder, stage), stage_folder(run_folder, stage), stage), last_config,
+        stages[stage] = _leaf_state(store, name, project_json, inputs_now, stage, _with_its_files(_read_manifest(run_folder, stage), stage_folder(run_folder, stage), stage), last_config,
                                     previous_thresholding or ("missing", None))
     return _ProjectStatus(criteria=criteria, stages=stages)
 
@@ -188,24 +225,33 @@ def _sum_of(states: list[StageState]) -> StageState:
     return "out_of_date" if "out_of_date" in states else "current"
 
 
-def _state_from_record(store: ProjectStore, name: str, project_json: ProjectJson, stage: str, record: StageRecord | None,
+def _state_from_record(store: ProjectStore, name: str, project_json: ProjectJson, inputs_now: str, stage: str, record: StageRecord | None,
                        manifest: dict | None, current_config: UserConfig | None) -> StageState | None:
     """The checks every stage starts with: missing without its record or manifest; out_of_date when the current settings do not
-    validate, the inputs revision changed or the settings would run the stage again. None when the stage passes them."""
+    validate, the inputs changed (*inputs_now*, the fingerprint of the inputs now) or the settings would run the stage again. None
+    when the stage passes them."""
     if record is None or manifest is None:
         return "missing"
-    if current_config is None or record.inputs_revision != project_json.inputs_revision:
+    if current_config is None or _inputs_changed(project_json, inputs_now, record):
         return "out_of_date"
     if _settings_changed(store, name, stage, record, current_config):
         return "out_of_date"
     return None
 
 
-def _preprocessing_state(store: ProjectStore, name: str, project_json: ProjectJson, record: StageRecord | None, manifest: dict | None,
+def _inputs_changed(project_json: ProjectJson, inputs_now: str, record: StageRecord) -> bool:
+    """Whether the inputs differ from those *record*'s stage ran with: by their fingerprint, or by the inputs revision for a record
+    written before the fingerprint existed."""
+    if record.inputs_fingerprint is None:
+        return record.inputs_revision != project_json.inputs_revision
+    return record.inputs_fingerprint != inputs_now
+
+
+def _preprocessing_state(store: ProjectStore, name: str, project_json: ProjectJson, inputs_now: str, record: StageRecord | None, manifest: dict | None,
                          current_config: UserConfig | None, fingerprint: str | None, weights_key: str | None = None) -> StageState:
     """The state of a criterion's preprocessing; *fingerprint* is the one of its joined test surface file now, *weights_key* the
     typical building's key now for a criterion that uses it (None for another)."""
-    state = _state_from_record(store, name, project_json, "preprocessing", record, manifest, current_config)
+    state = _state_from_record(store, name, project_json, inputs_now, "preprocessing", record, manifest, current_config)
     if state is not None:
         return state
     if record.test_surfaces_fingerprint != fingerprint:
@@ -215,12 +261,12 @@ def _preprocessing_state(store: ProjectStore, name: str, project_json: ProjectJs
     return "current"
 
 
-def _thresholding_state(store: ProjectStore, name: str, project_json: ProjectJson, record: StageRecord | None, manifest: dict | None,
+def _thresholding_state(store: ProjectStore, name: str, project_json: ProjectJson, inputs_now: str, record: StageRecord | None, manifest: dict | None,
                         current_config: UserConfig | None, preprocessing: tuple[StageState, StageRecord | None],
                         previous_thresholding: tuple[StageState, StageRecord | None] | None) -> StageState:
     """The state of a criterion's thresholding; *preprocessing* is the state and record of its preprocessing, *previous_thresholding*
     those of the previous criterion's thresholding (None for the first criterion)."""
-    state = _state_from_record(store, name, project_json, "thresholding", record, manifest, current_config)
+    state = _state_from_record(store, name, project_json, inputs_now, "thresholding", record, manifest, current_config)
     if state is not None:
         return state
     if not _reads_current_run(*preprocessing, manifest.get("upstream_run_id")):
@@ -230,10 +276,10 @@ def _thresholding_state(store: ProjectStore, name: str, project_json: ProjectJso
     return "current" if _reads_current_run(*previous_thresholding, manifest.get("after_run_id")) else "out_of_date"
 
 
-def _leaf_state(store: ProjectStore, name: str, project_json: ProjectJson, stage: str, manifest: dict | None,
+def _leaf_state(store: ProjectStore, name: str, project_json: ProjectJson, inputs_now: str, stage: str, manifest: dict | None,
                 current_config: UserConfig | None, last_thresholding: tuple[StageState, StageRecord | None]) -> StageState:
     """The state of exporting or massing; *current_config* and *last_thresholding* are of the last criterion that is on."""
-    state = _state_from_record(store, name, project_json, stage, project_json.stage_records.get(stage), manifest, current_config)
+    state = _state_from_record(store, name, project_json, inputs_now, stage, project_json.stage_records.get(stage), manifest, current_config)
     if state is not None:
         return state
     return "current" if _reads_current_run(*last_thresholding, manifest.get("upstream_run_id")) else "out_of_date"
@@ -363,7 +409,8 @@ def forget_stages(store: ProjectStore, name: str, stages, criterion_stages: dict
 
 
 def run_settings(store: ProjectStore, name: str) -> RunSettings:
-    """The settings, inputs revision, test surface fingerprints and typical building a run starting now runs with, for record_stages."""
+    """The settings, inputs revision and fingerprint, test surface fingerprints and typical building a run starting now runs with, for
+    record_stages."""
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         project_folder = store.open(name)
@@ -374,7 +421,7 @@ def run_settings(store: ProjectStore, name: str) -> RunSettings:
         building_key = typical_building.current_key(store, name, project_json) if building_users else None
         building = typical_building.building_of(project_json) if building_users else None
         return RunSettings(
-            inputs_revision=project_json.inputs_revision, criteria=criteria,
+            inputs_revision=project_json.inputs_revision, inputs_fingerprint=inputs_fingerprint(project_folder), criteria=criteria,
             test_surfaces_fingerprints={criterion_id: test_surfaces.fingerprint(project_folder, criterion_id) for criterion_id in active_ids},
             leaf_settings=criteria[active_ids[-1]] if active_ids else store.read_stored_config(name),
             weights_keys={criterion_id: building_key for criterion_id in building_users},
@@ -423,10 +470,12 @@ def _record(store: ProjectStore, name: str, settings: RunSettings, run_ids: dict
         for (criterion_id, stage), run_id in run_ids.items():
             if criterion_id is None:
                 project_json.stage_records[stage] = StageRecord(
-                    config=settings.leaf_settings, inputs_revision=settings.inputs_revision, manifest_run_id=run_id)
+                    config=settings.leaf_settings, inputs_revision=settings.inputs_revision, inputs_fingerprint=settings.inputs_fingerprint,
+                    manifest_run_id=run_id)
             else:
                 project_json.criterion_records.setdefault(criterion_id, {})[stage] = StageRecord(
-                    config=settings.criteria[criterion_id], inputs_revision=settings.inputs_revision, manifest_run_id=run_id,
+                    config=settings.criteria[criterion_id], inputs_revision=settings.inputs_revision,
+                    inputs_fingerprint=settings.inputs_fingerprint, manifest_run_id=run_id,
                     test_surfaces_fingerprint=settings.test_surfaces_fingerprints[criterion_id],
                     weights_key=settings.weights_keys.get(criterion_id) if stage == "preprocessing" else None,
                     view_feature_ids=settings.view_feature_ids.get(criterion_id) if stage == "preprocessing" else None)

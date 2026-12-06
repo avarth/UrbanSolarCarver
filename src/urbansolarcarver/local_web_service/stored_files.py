@@ -201,9 +201,10 @@ def join_test_surfaces_again(project_folder: Path, project_json: ProjectJson, fi
 def _join_mesh_role_again(store, name: str, project_folder: Path, project_json: ProjectJson, role: str, file_names: list[str]) -> list[str]:
     """Build again the joined file of a maximum volume, context or terrain role; *file_names* when it came out different, else none.
 
-    A different one replaces the old one only once project.json holds the raised inputs_revision: the stages are dated by the
-    revision, not by the joined file, so a failure after the replacement must not leave them current on the new file. The
-    records are written later; until then the next look builds the file again and finds it in place.
+    A different one replaces the old one only once project.json holds the raised inputs_revision: a stage recorded before the
+    inputs fingerprint existed is dated by the revision, not by the joined file, so a failure after the replacement must not leave
+    it current on the new file (a newer record compares the joined files themselves). The records are written later; until then the
+    next look builds the file again and finds it in place.
     """
     from .projects import JOINED_FOLDER
     meshes = store._load_stored_meshes(project_folder, role, list(project_json.input_files.get(role, {})))

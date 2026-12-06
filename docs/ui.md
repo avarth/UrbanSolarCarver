@@ -291,7 +291,7 @@ The bar pinned under the steps while the Criteria step is open, in the list and 
 
 ### What the criteria share
 
-The maximum volume, the surroundings and the terrain are set once in the Site step, and the [project settings](#project-settings) (the weather file, north, the surroundings switch, voxel size and, folded, the rays per sky patch and the rays per batch) apply to every criterion, as do the settings of Envelope and massing and Export. A change to any of them puts every criterion out of date. A setting belongs to a criterion when the service lists it in `GET /api/criterion-keys` (the mode's settings and the carving rule); the app takes the split from there. The weather file reaches only the criteria whose mode reads one.
+The maximum volume, the surroundings and the terrain are set once in the Site step, and the [project settings](#project-settings) (the weather file, north, the surroundings switch, voxel size and, folded, the rays per sky patch and the rays per batch) apply to every criterion, as do the settings of Envelope and massing and Export. A change to any of them puts every criterion out of date. The maximum volume, the surroundings, the terrain and the weather file are compared by what they hold: a change undone (a drawn block, then Undo) or a file added and removed again brings the criteria back to current. A setting belongs to a criterion when the service lists it in `GET /api/criterion-keys` (the mode's settings and the carving rule); the app takes the split from there. The weather file reaches only the criteria whose mode reads one.
 
 ### Runs
 

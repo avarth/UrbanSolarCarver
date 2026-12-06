@@ -36,6 +36,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An undone change kept the criteria out of date**: drawing a context block and undoing it, or adding a file and removing it
+  again, left every criterion Out of date though the inputs were back as the run read them. The service now records what the
+  maximum volume, surroundings, terrain and weather file held at each run and compares that, not a count of changes.
 - **An out-of-date massing was drawn at full strength in Develop**: after a change to the envelope or the massing settings,
   the massing and its room, received floors and cut by the envelope showed as if current. They are now dimmed under the Out of date
   stamp, as in Carve.
