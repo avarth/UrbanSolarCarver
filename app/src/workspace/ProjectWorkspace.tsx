@@ -413,9 +413,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
   useLayoutEffect(() => {
     reloadFeatureNamesRef.current = resultSteps.reloadFeatureNames;
   });
-  // The band of the shown Views criterion in the main view, and its eye's default height, which the pane uses too.
+  // The band of the shown criterion's view features in the main view (the ticked ones too, for the other modes and Simulate), and its
+  // eye's default height, which the pane uses too.
   const { defaultEyeHeight, viewBand } = useViewBand({
-    mode: form.mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
+    mode: form.mode, workspaceMode: props.mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
     viewSquares: resultSteps.results.viewSquares, criterionId,
   });
   const viewState = projectViewStateOf({

@@ -474,7 +474,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // The layer is listed while a feature of the project or the run has squares, so the switch stays reachable when the set shown has none
   // (the features emptied after a run, or a run without squares); it then draws nothing.
   const hasSquares = (features: readonly BandFeature[] | undefined) => features?.some(({ squares }) => squares.length > 0) ?? false;
-  const bandDrawn = isPainting || (mode === "view" && viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.unpicked) || hasSquares(viewBand.runFeatures)));
+  const bandDrawn = isPainting || (viewBand !== null && (hasSquares(viewBand.features) || hasSquares(viewBand.unpicked) || hasSquares(viewBand.runFeatures)));
   const shownHasSquares = hasSquares(bandFeatures);
   const viewBandObject = useMemo(() => (scene && !isPainting && bandDrawn && shownHasSquares && viewBand
     ? viewBandLayer(bandFeatures, viewBand.band, northDegrees, { spotlight: false, activeId: viewBand.activeId, shades: bandShades, fainterIds }) : null),

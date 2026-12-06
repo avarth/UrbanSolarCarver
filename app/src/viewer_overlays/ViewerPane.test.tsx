@@ -642,7 +642,7 @@ test("the sun's and the base image's panels share one column, the sun's first, a
   expect([...column.children].map((child) => child.className)).toEqual(["test-sun-panel", "test-image-panel"]);
 });
 
-test("the band layer is set for a Views criterion with picks, listed in the layers menu with its note, and not set for another mode or without picks", () => {
+test("the band layer is set whenever the band has squares, whatever the mode, listed in the layers menu with its note, and not set without squares", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
@@ -653,9 +653,11 @@ test("the band layer is set for a Views criterion with picks, listed in the laye
   expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
   expect(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-panel .viewer-layer-info")!.title)
     .toBe("Features are directions, drawn on a band around the model. They are not places in the model.");
-  rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);
+  rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);                        // the band is drawn whenever it has squares: the workspace decides
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View features");
+  rendered.rerender(<ViewerPane {...viewWithBand("daylight", [])} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
-  expect(rendered.container.querySelector(".viewer-layers-panel")).toBeNull();
   rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, squares: [] }])} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
 });

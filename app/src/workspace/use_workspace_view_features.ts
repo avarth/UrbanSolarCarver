@@ -12,6 +12,7 @@ import { useProjectSession } from "../api_client/project_session";
 import type { CriteriaHook } from "../criteria/use_criteria";
 import { useViewFeaturePicks, type ViewFeaturePicksHook } from "../criteria/use_view_feature_picks";
 import { useKeyedValue } from "../hooks/use_keyed_value";
+import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 import { boundsOf } from "../steps/input_meshes";
 import { namesOrColoursChanged, useViewFeatures, type ViewFeaturesHook } from "../view_features/use_view_features";
 import type { Hemisphere } from "../viewer/sky_dome";
@@ -72,8 +73,10 @@ export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatu
 }
 
 interface ViewBandOptions {
-  /** The shown criterion's mode: the main view draws a band for a Views criterion only. */
+  /** The shown criterion's mode. */
   mode: string;
+  /** The workspace the main view is in. */
+  workspaceMode: WorkspaceMode;
   viewFeaturesOpen: boolean;
   maxVolume: BufferGeometry | null;
   testSurfaces: BufferGeometry | null;
@@ -89,29 +92,37 @@ interface ViewBandOptions {
 }
 
 /**
- * The band of the shown Views criterion: its picked features as they are now and, once it is carved, the squares of its run with the
- * share of each still seen (stillSeenBandOf), which the layers menu offers to show in their place. Without a maximum volume, or without
+ * The band of the main view. In Carve (workspace "design"):
+ * - a Views criterion has its picked features as they are now and, once it is carved, the squares of its run with the share of each
+ *   still seen (stillSeenBandOf), which the layers menu offers to show in their place;
+ * - a criterion of any other mode but the angle rule (tilted_plane) has the features ticked "Blocks sun and sky", which block sun and
+ *   sky in its run, with squares, and nothing else; the angle rule has no band.
+ * In Simulate the band holds those ticked features, whatever the shown criterion's mode, since every Simulate study uses them. In
+ * Develop and Inspect the band is as it was before obstacles: only a Views criterion's, in Carve. Without a maximum volume, or without
  * painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
-export function useViewBand({ mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
+export function useViewBand({ mode, workspaceMode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
                               bandActiveId, viewSquares, criterionId }: ViewBandOptions) {
-  const bandWanted = mode === "view" || viewFeaturesOpen;
+  const showsViews = mode === "view" && workspaceMode === "design";
+  const showsObstacles = workspaceMode === "simulate" || (workspaceMode === "design" && mode !== "view" && mode !== "tilted_plane");
+  const bandWanted = showsViews || showsObstacles || viewFeaturesOpen;
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
     if (volume === null || sceneSphere === null) return 0;
     return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(sceneSphere, volume, heightM)));
   }, [bandWanted, maxVolume, testSurfaces, contextGeometry, sceneSphere]);
   const viewBand = useMemo(() => {
-    const bounds = mode === "view" ? boundsOf([maxVolume]) : null;
+    const bounds = showsViews || showsObstacles ? boundsOf([maxVolume]) : null;
     const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
-    const features = viewFeatures.features.filter(({ id }) => pickedFeatures.includes(id)).map(bandFeatureOf);
-    const unpicked = viewFeatures.features.filter(({ id, squares = [] }) => !pickedFeatures.includes(id) && squares.length > 0).map(bandFeatureOf);
-    const run = viewSquares === null ? null : stillSeenBandOf(viewSquares);
+    const features = viewFeatures.features.filter(({ id, blocks_sun_and_sky }) => (showsViews ? pickedFeatures.includes(id) : blocks_sun_and_sky)).map(bandFeatureOf);
+    const unpicked = showsViews
+      ? viewFeatures.features.filter(({ id, squares = [] }) => !pickedFeatures.includes(id) && squares.length > 0).map(bandFeatureOf) : [];
+    const run = !showsViews || viewSquares === null ? null : stillSeenBandOf(viewSquares);
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
     if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
     return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
              ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }) };
-  }, [mode, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
+  }, [showsViews, showsObstacles, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
   return { defaultEyeHeight, viewBand };
 }

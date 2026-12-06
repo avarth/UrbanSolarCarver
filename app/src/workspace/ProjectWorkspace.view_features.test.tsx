@@ -9,7 +9,7 @@ import type { PipelineStage, StageState } from "../stages";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
-  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, typeAndLeave, unmountWorkspace,
+  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, switchMode, typeAndLeave, unmountWorkspace,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -367,6 +367,47 @@ test("the main view draws the features the shown Views criterion picks on a band
   click(featuresPane()!.querySelector("button[aria-label=Close]")!);
   await settle();
   expect(bandOpacities()[0]).toBe(bandOpacities()[1]);
+});
+
+// The ticked features ("Blocks sun and sky") on the band of the other modes and of Simulate.
+const TICKED_SEA = { ...SEA, blocks_sun_and_sky: true };
+const UNTICKED_HILLS = { ...HILLS, blocks_sun_and_sky: false };
+
+test("a Sun hours criterion's band draws only the ticked features, and none when none is ticked", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
+  await openWorkspace(service, project(CARVED));
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);
+  unmountWorkspace();
+  const untickedService = new FakeService(CARVED, CARVING);
+  untickedService.viewFeatures = [SEA, UNTICKED_HILLS];
+  await openWorkspace(untickedService, project(CARVED));
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+});
+
+test("an angle rule (tilted_plane) criterion has no obstacle band", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [TICKED_SEA];
+  await openWorkspace(service, project(CARVED, { mode: "tilted_plane" }));
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+});
+
+test("a Views criterion's band keeps its picked and unpicked features whether or not they are ticked", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [SEA, UNTICKED_HILLS];
+  const opened = project(CARVED, { mode: "view" });
+  await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
+});
+
+test("in Simulate the ticked feature is drawn, whatever the shown criterion's mode", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
+  await openWorkspace(service, project(CARVED, { mode: "tilted_plane" }));
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  await switchMode("simulate");
+  await settle();
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);
 });
 
 // Sea's square, altitudes 0 to 2, has its foot on the horizon, at the eye's height
