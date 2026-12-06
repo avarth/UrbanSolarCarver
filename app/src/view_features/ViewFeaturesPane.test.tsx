@@ -262,11 +262,11 @@ test("the line of what a Fill left goes when another feature is selected, and on
 
 test("the eye field says what it is: the height the band is drawn for, not where the test points are", async () => {
   await openWithMaxVolume([sea]);
-  const eye = box(rendered!.container, "Height the band is drawn for (m)");
+  const eye = box(rendered!.container, "Visually offset drawn geometries");
   expect(eye.title).toMatch(/middle height of the test surfaces/);
   expect(eye.title).toMatch(/view_eye_height_m$/);
   expect(rendered!.container.querySelector(".view-features-eye-note")!.textContent).toBe(
-    "Only for this drawing: it sets where the horizon sits on the band and what the grey picture shows. The analysis uses every test point at its own height.");
+    "Change the elevation of drawn geometries (useful for when geometry is hard to see). Analysis not impacted.");
 });
 
 test("there is no button to look from a test surface", async () => {
@@ -405,12 +405,12 @@ test("while a run is in progress every control that saves is off and says why; l
   await settle();
   const saves = service.saved.length;
   rendered!.rerender(<Host startsOn={1} maxVolume={MAX_VOLUME} disabledReason="A run is in progress" />);
-  for (const label of ["Paint", "Erase", "Box", "Point", "Add feature", "Delete feature", "Fill", "Clear", "Undo", "Redo"]) {
+  for (const label of ["Paint", "Erase", "Box", "Add feature", "Delete feature", "Fill", "Clear", "Undo", "Redo"]) {
     expect(button(label).disabled, label).toBe(true);
   }
   for (const label of ["Paint", "Fill", "Add feature", "Delete feature"]) expect(button(label).title, label).toBe("A run is in progress");
   for (const label of ["Name", "Colour"]) expect(field(container, label, "Sea").disabled, label).toBe(true);
-  expect(box(container, "Height the band is drawn for (m)").disabled).toBe(true);
+  expect(box(container, "Visually offset drawn geometries").disabled).toBe(true);
   expect(container.querySelector(".paint-tools-note")!.textContent).toBe("A run is in progress");
   expect(button("Look around").disabled).toBe(false);
   click(button("Hills, 1 square"));
@@ -499,7 +499,7 @@ test("with a maximum volume, the eye height typed in the pane is saved with the 
   await openToPaint([sea], null);
   const band = scene().layers.get("view_features")!;
   expect(band.children.filter((child) => child.name === "view_feature_1")).toHaveLength(1);
-  const eye = box(rendered!.container, "Height the band is drawn for (m)");
+  const eye = box(rendered!.container, "Visually offset drawn geometries");
   expect(eye.value).toBe("10");
   expect(eye.disabled).toBe(false);
   typeAndLeave(eye, "4");
@@ -519,15 +519,15 @@ test("the eye height cannot be typed before the features have loaded", async () 
     return answer(address, init);
   }));
   rendered = renderForTest(<Host maxVolume={MAX_VOLUME} />);
-  expect(box(rendered.container, "Height the band is drawn for (m)").disabled).toBe(true);
+  expect(box(rendered.container, "Visually offset drawn geometries").disabled).toBe(true);
   release();
   await settle();
-  expect(box(rendered.container, "Height the band is drawn for (m)").disabled).toBe(false);
+  expect(box(rendered.container, "Visually offset drawn geometries").disabled).toBe(false);
 });
 
 test("the eye height field shows the default without saving it; a height out of range is refused in the field; emptied, it goes back to the default", async () => {
   const container = await openWithMaxVolume([sea]);
-  const eye = box(container, "Height the band is drawn for (m)");
+  const eye = box(container, "Visually offset drawn geometries");
   expect(eye.value).toBe("10");
   expect(eye.title).toMatch(/changes no analysis/);
   type(eye, "3");
@@ -730,26 +730,6 @@ test("Box fills the rectangle between press and release, and with Alt held at re
   expect(squaresOf(lastSaved(), 2)).toEqual([[31, 15], [31, 16], [32, 15], [32, 16]]);
 });
 
-test("Point paints the square in which the eye sees the place clicked on the context or the terrain", async () => {
-  const container = await openToPaint([sea, hills], 2);
-  tool(container, "Point");
-  const bearing = (11 * Math.PI) / 180;
-  scene().nextHit = [5 + 100 * Math.sin(bearing), 5 + 100 * Math.cos(bearing), 10];      // 11 degrees east of north, at the eye's height
-  down([60, 20]);
-  up([60, 20]);
-  await settle();
-  expect(scene().hitLayersAsked.at(-1)).toEqual(["context", "terrain"]);
-  expect(squaresOf(lastSaved(), 2)).toEqual([[5, 15], [10, 16]]);
-  expect(squaresOf(lastSaved(), 1)).toEqual([[0, 15], [1, 15]]);
-  const saves = service.saved.length;
-  scene().nextHit = [5, 6, 100];                      // nearly straight up: above the band
-  down([60, 20]);
-  up([60, 20]);
-  await settle();
-  expect(service.saved).toHaveLength(saves);
-  expect(container.textContent).toContain("That place is seen above or below the band, so it paints no square.");
-});
-
 test("with a tool on, the scene's left button works the tool; with Look around it orbits again; the tools are toggle buttons", async () => {
   const container = await openToPaint([sea, hills], 1);
   expect(scene().toolHoldsLeftButton).toBe(false);
@@ -930,20 +910,6 @@ test("Erase marks only the active feature's squares it would take away; Box prev
   expect(strokeDrawn()).toEqual({ added: 2, taken: 0 });
 });
 
-test("Point's reason shows until the pointer moves to another square of the wall", async () => {
-  const container = await openToPaint([sea, hills], 2);
-  tool(container, "Point");
-  move([60, 20]);
-  scene().nextHit = null;
-  down([60, 20]);
-  up([60, 20]);
-  move([60, 20]);
-  expect(container.textContent).toContain("Click the context or the terrain");
-  move([61, 20]);
-  expect(container.textContent).not.toContain("Click the context or the terrain");
-  expect(scene().pointerText).toContain("Bearing 122 to 124");
-});
-
 test("undo after a rename keeps the new name; after a delete it does not bring the feature back", async () => {
   const container = await openToPaint([sea, hills], 2);
   tool(container, "Paint");
@@ -1016,12 +982,12 @@ test("when the pane opens the camera frames the band", async () => {
 
 test("with no active feature the tools are off and a line says to add a feature", async () => {
   const container = await openToPaint([], null);
-  for (const name of ["Paint", "Erase", "Box", "Point"]) expect(byRole<HTMLButtonElement>(container, "button", name).disabled).toBe(true);
+  for (const name of ["Paint", "Erase", "Box"]) expect(byRole<HTMLButtonElement>(container, "button", name).disabled).toBe(true);
   expect(container.textContent).toContain("Add a feature to paint");
   expect(scene().toolHoldsLeftButton).toBe(false);
 });
 
-test("with Include below the horizon off, a drag down stops at the horizon and Point says a place below it paints nothing", async () => {
+test("with Include below the horizon off, a drag down stops at the horizon", async () => {
   const container = await openToPaint([sea, hills], 2);
   expect(belowHorizonToggle(container).checked).toBe(false);
   tool(container, "Paint");
@@ -1031,19 +997,6 @@ test("with Include below the horizon off, a drag down stops at the horizon and P
   up([20, 10]);
   await settle();
   expect(squaresOf(lastSaved(), 2)).toEqual([[10, 16], [20, 15], [20, 16]]);
-  tool(container, "Point");
-  const saves = service.saved.length;
-  scene().nextHit = [5, 5 + 100, 10 - 100 * Math.tan((5 * Math.PI) / 180)];      // north, 5 degrees down from the eye
-  down([60, 20]);
-  up([60, 20]);
-  await settle();
-  expect(service.saved).toHaveLength(saves);
-  expect(container.textContent).toContain("That place is seen below the horizon. Turn on Include below the horizon to paint it.");
-  click(belowHorizonToggle(container));
-  down([60, 20]);
-  up([60, 20]);
-  await settle();
-  expect(squaresOf(lastSaved(), 2)).toContainEqual([0, 12]);
 });
 
 // ---- New with the pane ----
@@ -1092,9 +1045,9 @@ test("a run started while Paint is on sets Look around, which stays after the ru
 test("without a maximum volume there is no painting, the tools wait and say why, and the list and By numbers work", async () => {
   const container = await open([sea, hills], 2);
   expect(lastPainting).toBeNull();
-  for (const name of ["Paint", "Erase", "Box", "Point"]) expect(byRole<HTMLButtonElement>(container, "button", name).disabled).toBe(true);
+  for (const name of ["Paint", "Erase", "Box"]) expect(byRole<HTMLButtonElement>(container, "button", name).disabled).toBe(true);
   expect(container.querySelector(".paint-tools-note")!.textContent).toBe("Add a maximum volume to see the band.");
-  expect(container.querySelector('input[aria-label="Height the band is drawn for (m)"]')).toBeNull();
+  expect(container.querySelector('input[aria-label="Visually offset drawn geometries"]')).toBeNull();
   click(byRole(container, "button", "Sea, 2 squares"));
   expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Sea");
   type(box(container, "From (bearing, °) for Sea"), "20");
@@ -1132,7 +1085,7 @@ test("Eye height and By numbers start folded; the folded Eye height row shows th
   const container = await openToPaint([sea], 1);
   const folds = [...container.querySelectorAll<HTMLDetailsElement>(".view-features-pane details")];
   expect(folds.map((fold) => [fold.querySelector("summary")!.textContent, fold.open])).toEqual([["Eye height: 10 m", false], ["By numbers", false]]);
-  typeAndLeave(box(container, "Height the band is drawn for (m)"), "4.5");
+  typeAndLeave(box(container, "Visually offset drawn geometries"), "4.5");
   await settle();
   expect(folds[0].querySelector("summary")!.textContent).toBe("Eye height: 4.5 m");
 });

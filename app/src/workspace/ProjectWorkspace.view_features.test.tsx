@@ -487,7 +487,7 @@ const horizonZOfBand = () => {
   return Math.min(...Array.from({ length: positions.count }, (_, index) => positions.getZ(index)));
 };
 const eyeOfPane = () => FakeViewerScene.latest!.skylines.at(-1)!.eye;
-const eyeField = () => featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Height the band is drawn for (m)"]')!;
+const eyeField = () => featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Visually offset drawn geometries"]')!;
 // A maximum volume 20 m high on z = 0, and a test surface from 4 to 8 m: the default eye height is 6 m
 async function openViewProjectWithPane(service: FakeService, context: string | null = null) {
   service.viewFeatures = [SEA];

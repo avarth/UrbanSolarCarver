@@ -227,14 +227,6 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     this.toolHoldsLeftButton = on;
   }
 
-  /** What firstHit answers next, whatever the ray; and the layers each call asked about, in order. */
-  nextHit: Point3 | null = null;
-  readonly hitLayersAsked: LayerName[][] = [];
-  firstHit(_ray: PointerRay, names: readonly LayerName[]): Point3 | null {
-    this.hitLayersAsked.push([...names]);
-    return this.nextHit;
-  }
-
   /** The text the pane gave for the pointer last; null for none. */
   pointerText: string | null = null;
   setPointerText(text: string | null): void {

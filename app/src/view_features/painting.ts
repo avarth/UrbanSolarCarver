@@ -1,5 +1,5 @@
 // What the tools of the pane "View features" do to the squares, as pure functions (PaintTools.tsx works them from the pointer): the
-// rectangle of a box, the squares a fast drag passes over, the square in which the eye sees a place, where a sight line meets the ground,
+// rectangle of a box, the squares a fast drag passes over, where a sight line meets the ground,
 // a stroke given to the selected feature, the squares it leaves to other features, and the steps of undo, each holding the squares of
 // every feature before and after. Also what the main view needs to paint (BandPainting) and the text it shows at the pointer.
 import { formatNumber } from "../format_numbers";
@@ -7,10 +7,10 @@ import { messages } from "../messages";
 import type { BandFeature } from "../viewer/layers";
 import type { Point3 } from "../viewer/local_origin";
 import type { ViewBand } from "../viewer/view_band";
-import { GRID, squareAt, squareRanges, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
+import { GRID, squareRanges, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
 
-/** Look around: the usual orbit. Paint and Erase: the squares under the pointer. Box: a rectangle of squares. Point: a click on the model. */
-export type Tool = "look" | "paint" | "erase" | "box" | "point";
+/** Look around: the usual orbit. Paint and Erase: the squares under the pointer. Box: a rectangle of squares. */
+export type Tool = "look" | "paint" | "erase" | "box";
 
 /** What a stroke does: the free squares it gives to the active feature, or the active feature's squares it takes when *clears*. */
 export interface Stroke {
@@ -18,10 +18,9 @@ export interface Stroke {
   clears: boolean;
 }
 
-/** What the pointer is over while painting: the square (null off the wall), why the last click painted nothing, whether it is in the view. */
+/** What the pointer is over while painting: the square (null off the wall), and whether it is in the view. */
 export interface PointerState {
   hovered: Square | null;
-  problem: string | null;
   inView: boolean;
 }
 
@@ -89,14 +88,6 @@ export function squaresBetween(a: Square, b: Square): Square[] {
     squares.push([wrapColumn(a[0] + Math.round(columns * share)), a[1] + Math.round(rows * share)]);
   }
   return squares;
-}
-
-/** The square in which *eye* sees *point* (model coordinates, North in degrees); null above or below the band, or at the eye itself. */
-export function squareSeenFrom(eye: Point3, point: Point3, northDeg: number): Square | null {
-  const [dx, dy, dz] = [point[0] - eye[0], point[1] - eye[1], point[2] - eye[2]];
-  const across = Math.hypot(dx, dy);
-  if (across === 0 && dz === 0) return null;
-  return squareAt(Math.atan2(dx, dy) * DEGREES - northDeg, Math.atan2(dz, across) * DEGREES);
 }
 
 /** How far away a sight line *altitudeDeg* down meets level ground *eyeAboveLevelM* under the eye; null at or above the horizon, or when the eye is not above the level. */

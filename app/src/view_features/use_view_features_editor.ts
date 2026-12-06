@@ -91,7 +91,7 @@ interface Step {
   after: SquaresOfFeatures;
 }
 
-const NO_POINTER: PointerState = { hovered: null, problem: null, inView: false };
+const NO_POINTER: PointerState = { hovered: null, inView: false };
 
 export function useViewFeaturesEditor({ features, activeId, onActivate, geometry, north, hemisphere, defaultEyeHeightM, disabledReason, otherToolOn,
   endOtherTools, open }: ViewFeaturesEditorOptions): ViewFeaturesEditor {
@@ -231,7 +231,6 @@ export function useViewFeaturesEditor({ features, activeId, onActivate, geometry
   const note = disabledReason
     ?? (!canPaint ? messages.viewFeaturesNeedMaxVolume : null)
     ?? (features.loaded && stored === null ? messages.paintTools.needFeature : null)
-    ?? pointer.problem
     ?? leftNote;
 
   const pane: ViewFeaturesPaneProps = {

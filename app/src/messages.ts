@@ -1512,20 +1512,17 @@ export const messages = {
   viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
   viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
   viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
-  viewFeaturesEyeHeight: "Height the band is drawn for (m)",
+  viewFeaturesEyeHeight: "Visually offset drawn geometries",
   viewFeaturesEyeHeightFolded: (metres: string) => `Eye height: ${metres} m`,
-  viewFeaturesEyeHeightNote: "Only for this drawing: it sets where the horizon sits on the band and what the grey picture shows. The analysis uses every test point at its own height.",
+  viewFeaturesEyeHeightNote: "Change the elevation of drawn geometries (useful for when geometry is hard to see). Analysis not impacted.",
   viewFeaturesEyeHeightHelp: "How high above the base of the maximum volume the band and its grey picture are seen from, in metres, from 0 to the top of " +
     "the maximum volume. It changes no analysis. By default the middle height of the test surfaces, or just above the building when the middle of " +
     "the site is inside one. Empty: the default.\nSaved in the project as view_eye_height_m",
   viewFeaturesEyeHeightOutOfRange: (top: string) => `Enter a height from 0 to ${top} m`,
-  // The line under the window's view while the pointer is over the band, and what the tool Point says when it paints nothing
+  // The line under the window's view while the pointer is over the band
   viewFeaturesUnderPointer: (bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number, featureName: string | null) =>
     `Bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}${featureName === null ? "" : `: ${featureName}`}.`,
   viewFeaturesMeetsGround: (distance: string) => `A sight line here meets the ground ${distance} away.`,
-  viewFeaturesPointMissed: "Click the context or the terrain: Point paints the square in which the middle of the site sees the place clicked.",
-  viewFeaturesPointOutsideBand: "That place is seen above or below the band, so it paints no square.",
-  viewFeaturesPointBelowHorizon: "That place is seen below the horizon. Turn on Include below the horizon to paint it.",
   // After the toggle "Include below the horizon" is turned off (*owners*: the names of the features that had squares below it, listed)
   viewFeaturesTookBelowHorizon: (squares: number, owners: string) =>
     `${squares === 1 ? "1 square" : `${squares} squares`} below the horizon taken from ${owners}. Undo brings ${squares === 1 ? "it" : "them"} back.`,
@@ -1548,8 +1545,6 @@ export const messages = {
     eraseHelp: "Click or drag on the band to take the squares from the selected feature. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
     box: "Box",
     boxHelp: "Drag on the band to give the free squares of the rectangle between the two ends to the selected feature. Hold Alt as you let go to clear those squares from the selected feature instead.",
-    point: "Point",
-    pointHelp: "Click the context or the terrain to give the selected feature the square in which the middle of the site sees that place, if no other feature has it.",
     undo: "Undo",
     undoHelp: "Undo the last stroke, Fill or Clear (Ctrl+Z)",
     redo: "Redo",

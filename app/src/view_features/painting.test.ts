@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  boxSquares, groundDistanceM, heldByOthers, history, restoreSquares, squaresBetween, squaresChanged, squaresOfFeatures, squareSeenFrom, strokeApplied,
+  boxSquares, groundDistanceM, heldByOthers, history, restoreSquares, squaresBetween, squaresChanged, squaresOfFeatures, strokeApplied,
 } from "./painting";
 
 const byKey = (squares: readonly (readonly [number, number])[]) => squares.map(([column, row]) => `${column},${row}`).sort();
@@ -22,15 +22,6 @@ test("the squares between two squares join them without a gap, also across north
   expect(across.map(([column]) => column)).toEqual([179, 0, 1]);
   expect(squaresBetween([4, 4], [4, 4])).toEqual([[4, 4]]);
   expect(squaresBetween([4, 10], [4, 6])).toEqual([[4, 10], [4, 9], [4, 8], [4, 7], [4, 6]]);
-});
-
-test("the square in which the eye sees a place", () => {
-  expect(squareSeenFrom([0, 0, 10], [0, 100, 10], 0)).toEqual([0, 15]);
-  expect(squareSeenFrom([0, 0, 10], [0, 100, 0], 0)).toEqual([0, 12]);
-  expect(squareSeenFrom([0, 0, 10], [100, 0, 10], 0)).toEqual([45, 15]);            // east
-  expect(squareSeenFrom([0, 0, 10], [100, 0, 10], 90)).toEqual([0, 15]);            // north turned to +X
-  expect(squareSeenFrom([0, 0, 10], [0, 1, 100], 0)).toBeNull();                    // above the band
-  expect(squareSeenFrom([0, 0, 10], [0, 0, 10], 0)).toBeNull();                     // the eye itself
 });
 
 test("where a sight line meets the ground", () => {

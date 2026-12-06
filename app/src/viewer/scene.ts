@@ -530,20 +530,6 @@ export class ViewerScene {
     this.renderer.domElement.style.cursor = on ? "crosshair" : "";
   }
 
-  /** The nearest place where *ray* meets a mesh of the shown layers among *names*; null when it meets none. */
-  firstHit(ray: PointerRay, names: readonly LayerName[]): Point3 | null {
-    const raycaster = new THREE.Raycaster(new THREE.Vector3(...ray.origin), new THREE.Vector3(...ray.direction).normalize());
-    let nearest: THREE.Intersection | null = null;
-    for (const name of names) {
-      const slot = this.slots.get(name)!;
-      if (!slot.object || !slot.visible) continue;
-      slot.object.updateMatrixWorld(true);
-      const hit = raycaster.intersectObject(slot.object, true).find((intersection) => intersection.object instanceof THREE.Mesh);
-      if (hit && (nearest === null || hit.distance < nearest.distance)) nearest = hit;
-    }
-    return nearest === null ? null : [nearest.point.x, nearest.point.y, nearest.point.z];
-  }
-
   /** The text shown at the pointer where the layer under it has no label of its own (the view features' squares); null for none. */
   setPointerText(text: string | null): void {
     this.pointerText = text;

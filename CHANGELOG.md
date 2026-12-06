@@ -109,7 +109,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   seventh mode tile. Distant features belong to the project and are painted in the window Distant features (from Draw features in
   the criterion or the toolbar button): squares 2 degrees on a side, from 30 degrees below to 46 above the horizon, each drawn
   where a sight line from the eye meets a band around the model (the wall of a cylinder, its lower rows below the ground
-  with a low eye), with the tools Look around, Paint, Erase, Box, Point and By numbers and the tick box Include below the horizon (off
+  with a low eye), with the tools Look around, Paint, Erase, Box and By numbers and the tick box Include below the horizon (off
   unless a feature has squares there; turning it off takes those squares, one step of undo), which act where the pointer's line
   leaves the band and change only the selected feature (features do not overlap), undo and redo, a light grid and grey
   picture of what the middle of the site sees shown near the pointer, the compass ring on the ground, and the height the band

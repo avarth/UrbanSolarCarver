@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { addStyleSheetForTest } from "../viewer_overlays/render_for_test";
-import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, shiftPicture, ViewerScene, type CameraState } from "./scene";
+import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, shiftPicture, ViewerScene, type CameraState, type PointerRay } from "./scene";
 
 // What the renderer and the skyline's render targets were asked to free, in order
 const freed = vi.hoisted(() => [] as string[]);
@@ -401,7 +401,11 @@ test("the scene frees a skyline when it makes the next, and on dispose frees the
 test("a button pressed and released tells the listeners which, with the ray under the pointer and whether Alt was held", () => {
   const { scene, canvas } = viewerWithACube();
   const told: { down: boolean; button: number; alt: boolean; hit: [number, number, number] | null }[] = [];
-  const stop = scene.onPointerButton(({ down, button, ray, alt }) => told.push({ down, button, alt, hit: scene.firstHit(ray!, ["inspect_surfaces"]) }));
+  // Where the ray meets the cube (4 m wide, at the origin)
+  const cubeBox = new THREE.Box3(new THREE.Vector3(-2, -2, -2), new THREE.Vector3(2, 2, 2));
+  const hitOf = (ray: PointerRay) => new THREE.Ray(new THREE.Vector3(...ray.origin), new THREE.Vector3(...ray.direction).normalize())
+    .intersectBox(cubeBox, new THREE.Vector3())?.toArray() ?? null;
+  const stop = scene.onPointerButton(({ down, button, ray, alt }) => told.push({ down, button, alt, hit: hitOf(ray!) }));
   canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 400, clientY: 300, button: 0, bubbles: true }));
   canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: 400, clientY: 300, button: 0, altKey: true, bubbles: true }));
   expect(told.map(({ down, button, alt }) => [down, button, alt])).toEqual([[true, 0, false], [false, 0, true]]);
@@ -410,19 +414,6 @@ test("a button pressed and released tells the listeners which, with the ray unde
   stop();
   pointer(canvas, "pointerdown", 400, 300, 2);
   expect(told).toHaveLength(2);
-});
-
-test("firstHit takes the nearest mesh of the shown layers named, and none of a hidden one", () => {
-  const { scene } = viewerWithACube();
-  const far = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
-  far.position.set(0, 20, 0);
-  scene.setLayer("context", far);
-  const ray = { origin: [0, -50, 0] as [number, number, number], direction: [0, 1, 0] as [number, number, number] };
-  expect(scene.firstHit(ray, ["context", "inspect_surfaces"])).toEqual([0, -2, 0]);
-  expect(scene.firstHit(ray, ["context"])).toEqual([0, 19, 0]);
-  scene.setLayerVisible("context", false);
-  expect(scene.firstHit(ray, ["context"])).toBeNull();
-  expect(scene.firstHit({ ...ray, direction: [1, 0, 0] }, ["context", "inspect_surfaces"])).toBeNull();
 });
 
 test("while a tool holds the left button the right one orbits, the middle one pans and the cursor is a crosshair; then back", () => {

@@ -1,18 +1,16 @@
-// The tools of the pane "View features": the row of toggle buttons (Look around, Paint, Erase, Box, Point), the check boxes "Fade
+// The tools of the pane "View features": the row of toggle buttons (Look around, Paint, Erase, Box), the check boxes "Fade
 // surroundings" and "Include below the horizon" (the pane keeps their state), undo and redo, the status line under them, and
 // usePainting, which works the chosen tool from the main view's scene. While a tool is on, the left button works it and the right button
 // orbits (ViewerScene.setToolHoldsLeftButton). Paint, Erase and Box find the square by their own ray test: where the ray leaves the band,
-// on the far wall (squareUnderRay), so the near wall and the faint surroundings in front never block a stroke; Point asks the scene where the ray meets the context or the terrain and
-// takes the square in which the eye sees that place. A stroke is a draft while the button is down and is handed over once, on release;
+// on the far wall (squareUnderRay), so the near wall and the faint surroundings in front never block a stroke. A stroke is a draft while
+// the button is down and is handed over once, on release;
 // Escape, a change of tool, the pane closing or the browser taking the pointer away gives it up.
 import { useEffect, useEffectEvent, useState } from "react";
-import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
-import type { Point3 } from "../viewer/local_origin";
-import type { LayerName, PointerRay, ViewerScene } from "../viewer/scene";
+import type { PointerRay, ViewerScene } from "../viewer/scene";
 import { squareUnderRay, type ViewBand } from "../viewer/view_band";
-import { squareRanges, type Square } from "../viewer/view_squares";
-import { boxSquares, squaresBetween, squareSeenFrom, type Stroke, type Tool } from "./painting";
+import type { Square } from "../viewer/view_squares";
+import { boxSquares, squaresBetween, type Stroke, type Tool } from "./painting";
 import "./view_features.css";
 
 const text = messages.paintTools;
@@ -21,17 +19,14 @@ const TOOLS: readonly { tool: Tool; label: string; help: string }[] = [
   { tool: "paint", label: text.paint, help: text.paintHelp },
   { tool: "erase", label: text.erase, help: text.eraseHelp },
   { tool: "box", label: text.box, help: text.boxHelp },
-  { tool: "point", label: text.point, help: text.pointHelp },
 ];
-// What Point may hit: the things around the site, as the grey skyline shows them
-const POINT_LAYERS: readonly LayerName[] = ["context", "terrain"];
 
 export interface PaintToolsProps {
   tool: Tool;
   onTool: (tool: Tool) => void;
   /** The tools that change squares are off (no active feature, or the features have not loaded). */
   paintingOff: boolean;
-  /** The status line under the tools (why they wait, why a click painted nothing, what a stroke left to other features); null: none. */
+  /** The status line under the tools (why they wait, what a stroke left to other features); null: none. */
   note: string | null;
   /** Why nothing can be saved now (a run is in progress): the tools that change squares give it as their title. */
   disabledReason?: string | null;
@@ -79,8 +74,6 @@ interface PaintingOptions {
   /** The band on screen; null while there is none. */
   band: ViewBand | null;
   north: number;
-  /** The eye, in the scene's coordinates: Point takes the square in which it sees the place clicked. */
-  eye: Point3;
   /** The squares of the stroke so far, at every change; null when it is given up. */
   onDraft: (stroke: Stroke | null) => void;
   /** The stroke, once the button is released. */
@@ -102,25 +95,12 @@ interface StrokeInProgress {
 const sameSquare = (a: Square | null, b: Square | null) => a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]);
 
 /**
- * Works *tool* from *scene*; gives the square under the pointer (null off the wall) and why the last click painted nothing (null, and null
- * again once the pointer moves to another square of the wall). The draft is told only when the stroke's squares (or Box's Alt) change.
+ * Works *tool* from *scene*; gives the square under the pointer (null off the wall). The draft is told only when the stroke's squares (or
+ * Box's Alt) change.
  */
-export function usePainting(scene: ViewerScene | null, { tool, band, north, eye, onDraft, onStroke }: PaintingOptions): { hovered: Square | null; problem: string | null } {
+export function usePainting(scene: ViewerScene | null, { tool, band, north, onDraft, onStroke }: PaintingOptions): { hovered: Square | null } {
   const [hovered, setHovered] = useState<Square | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  useChangedDuringRender(tool, () => setProblem(null));
   const squareOf = useEffectEvent((ray: PointerRay | null) => (ray === null || band === null ? null : squareUnderRay(band, ray, north)));
-  const pointSquare = useEffectEvent((ray: PointerRay | null): Square | null => {
-    const place = ray === null ? null : scene?.firstHit(ray, POINT_LAYERS) ?? null;
-    const square = place === null ? null : squareSeenFrom(eye, place, north);
-    if (square === null) setProblem(place === null ? messages.viewFeaturesPointMissed : messages.viewFeaturesPointOutsideBand);
-    // A place seen under the wall's bottom, when the wall starts at the horizon: no tool reaches a square there
-    if (square !== null && band !== null && squareRanges(square).altitude[0] < band.bottomDeg) {
-      setProblem(messages.viewFeaturesPointBelowHorizon);
-      return null;
-    }
-    return square;
-  });
   const draft = useEffectEvent((stroke: Stroke | null) => onDraft(stroke));
   const finish = useEffectEvent((stroke: Stroke) => onStroke(stroke));
 
@@ -162,7 +142,6 @@ export function usePainting(scene: ViewerScene | null, { tool, band, north, eye,
       if (!sameSquare(lastHovered, square)) {
         lastHovered = square;
         setHovered(square);
-        if (square !== null) setProblem(null);
       }
       reach(square);
     });
@@ -174,20 +153,12 @@ export function usePainting(scene: ViewerScene | null, { tool, band, north, eye,
     const stopButtons = scene.onPointerButton(({ down, button, ray, alt, cancelled }) => {
       if (button !== 0 || tool === "look") return;
       if (down) {
-        setProblem(null);
         stroke = { squares: [], keys: new Set(), clears: tool === "erase" || (tool === "box" && alt), last: null, anchor: null, corner: null };
-        if (tool !== "point") return reach(squareOf(ray));
-        const square = pointSquare(ray);
-        if (square === null) stroke = null;
-        else {
-          add([square]);
-          tell();
-        }
-        return;
+        return reach(squareOf(ray));
       }
       if (stroke === null) return;
       if (cancelled) return giveUp();              // the browser took the pointer away: nothing is saved
-      if (tool !== "point") reach(squareOf(ray));
+      reach(squareOf(ray));
       const done: Stroke = { squares: stroke.squares, clears: tool === "erase" || (tool === "box" && alt) };
       stroke = null;
       if (done.squares.length === 0) draft(null);
@@ -214,5 +185,5 @@ export function usePainting(scene: ViewerScene | null, { tool, band, north, eye,
     };
   }, [scene, tool]);
 
-  return { hovered, problem };
+  return { hovered };
 }

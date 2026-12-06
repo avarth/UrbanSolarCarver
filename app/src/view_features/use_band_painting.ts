@@ -119,8 +119,8 @@ export function useBandPainting(scene: ViewerScene | null, painting: BandPaintin
   }, [scene, draft, band, north, features, activeId, fade]);
 
   // The tools listen to the scene only while painting; painting ended gives the left button back to the camera
-  const { hovered, problem } = usePainting(isPainting ? scene : null, {
-    tool: painting?.tool ?? "look", band, north, eye,
+  const { hovered } = usePainting(isPainting ? scene : null, {
+    tool: painting?.tool ?? "look", band, north,
     onDraft: (stroke: Stroke | null) => last.current?.onDraft(stroke),
     onStroke: (stroke: Stroke) => last.current?.onStroke(stroke),
   });
@@ -145,8 +145,8 @@ export function useBandPainting(scene: ViewerScene | null, painting: BandPaintin
     if (scene === null || !isPainting) return;
     return () => scene.setPointerText(null);
   }, [scene, isPainting]);
-  const tell = useEffectEvent(() => painting?.onPointer({ hovered: pointed, problem: isPainting ? problem : null, inView: isPainting && inView }));
-  useEffect(() => tell(), [pointed, problem, inView]);
+  const tell = useEffectEvent(() => painting?.onPointer({ hovered: pointed, inView: isPainting && inView }));
+  useEffect(() => tell(), [pointed, inView]);
 
   return bandObject;
 }

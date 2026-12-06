@@ -92,13 +92,12 @@ test("the pointer's square is outlined, named at the pointer with its ground dis
   rendered = renderForTest(<Host scene={real(scene)} shown={painting({ onPointer })} />);
   act(() => scene.sendPointerRay(BELOW_HORIZON_RAY));
   expect(scene.layers.get("view_pointer")).not.toBeNull();
-  const last = onPointer.mock.calls.at(-1)![0] as { hovered: [number, number]; problem: string | null; inView: boolean };
+  const last = onPointer.mock.calls.at(-1)![0] as { hovered: [number, number]; inView: boolean };
   expect(last.inView).toBe(true);
-  expect(last.problem).toBeNull();
   expect(scene.pointerText).toBe(pointerLine(last.hovered, [SEA, HILLS], 15));
   expect(scene.pointerText).toContain("meets the ground");
   act(() => scene.sendPointerRay(null));
-  expect(onPointer.mock.calls.at(-1)![0]).toEqual({ hovered: null, problem: null, inView: false });
+  expect(onPointer.mock.calls.at(-1)![0]).toEqual({ hovered: null, inView: false });
   expect(scene.pointerText).toBeNull();
   expect(scene.layers.get("view_pointer") ?? null).toBeNull();
 });
