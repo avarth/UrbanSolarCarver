@@ -361,8 +361,12 @@ def sub_ray_drop(rays_of_point: torch.Tensor, blocked_of_point: torch.Tensor, we
     if obstacle_of_point is not None:
         rays_behind = int(obstacle_of_point.sum())
         weight_behind = float(obstacle_weight_of_point.sum())
-    return RayDrop(rays_total=int(rays_of_point.sum()), rays_dropped=rays_blocked - rays_behind,
-                   weight_total=float(weight_of_point.sum()), weight_dropped=weight_blocked - weight_behind,
+    rays_dropped = rays_blocked - rays_behind
+    # The kernel adds an obstacle's sub-ray to both sums through separate atomics, in a different order on a GPU,
+    # so the difference can fall a few ulp below zero; the context's weight is then 0.
+    weight_dropped = 0.0 if rays_dropped == 0 else max(0.0, weight_blocked - weight_behind)
+    return RayDrop(rays_total=int(rays_of_point.sum()), rays_dropped=rays_dropped,
+                   weight_total=float(weight_of_point.sum()), weight_dropped=weight_dropped,
                    test_points_fully_blocked=fully_blocked,
                    rays_behind_obstacles=rays_behind, weight_behind_obstacles=weight_behind)
 

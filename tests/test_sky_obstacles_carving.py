@@ -264,3 +264,31 @@ def test_an_obstacle_away_from_the_sun_drops_no_sun_ray(example_epw_path):
     assert drop.rays_total == len(points) * 3
     assert drop.rays_behind_obstacles == 0
     assert drop.weight_behind_obstacles_share == 0.0
+
+
+# ------------------------------------------------------------------ the sums of the sub-ray kernel
+def test_the_context_weight_is_never_below_zero():
+    """On a GPU the blocked sums and the obstacle sums get the same weights through separate atomic adds, in
+    different orders, so their difference can be 1 ulp below zero when the context blocks nothing."""
+    from urbansolarcarver.context_geometry import sub_ray_drop
+    behind = 0.3
+    blocked = float(np.nextafter(behind, 0.0))            # 1 ulp less than the obstacles' share
+    rays = torch.tensor([4], dtype=torch.int32)
+    weight = torch.tensor([1.0], dtype=torch.float64)
+
+    nothing_from_context = sub_ray_drop(rays, torch.tensor([2], dtype=torch.int32), weight,
+                                        torch.tensor([blocked], dtype=torch.float64),
+                                        torch.tensor([2], dtype=torch.int32), torch.tensor([behind], dtype=torch.float64))
+    assert nothing_from_context.rays_dropped == 0
+    assert nothing_from_context.weight_dropped == 0.0
+    assert nothing_from_context.weight_dropped_share == 0.0
+
+    with_context = sub_ray_drop(rays, torch.tensor([3], dtype=torch.int32), weight,
+                                torch.tensor([blocked], dtype=torch.float64),
+                                torch.tensor([2], dtype=torch.int32), torch.tensor([behind], dtype=torch.float64))
+    assert with_context.rays_dropped == 1
+    assert with_context.weight_dropped == 0.0
+
+    real = sub_ray_drop(rays, torch.tensor([3], dtype=torch.int32), weight, torch.tensor([0.5], dtype=torch.float64),
+                        torch.tensor([2], dtype=torch.int32), torch.tensor([behind], dtype=torch.float64))
+    assert real.weight_dropped == pytest.approx(0.2)
