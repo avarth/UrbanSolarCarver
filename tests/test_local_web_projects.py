@@ -1327,6 +1327,6 @@ def test_typed_regions_keep_colour_but_not_their_ground_and_a_taken_name_gets_a_
     _write_typed_regions(store, "p", [[sea], [hills, sea]])
     project_json = store.read_project_json("p")
     assert [(f.id, f.name, f.colour) for f in project_json.view_features] == [(1, "Sea", "#3d85c6"), (2, "Sea 2", "#e07a5f")]
-    assert all(set(f.model_dump()) == {"id", "name", "colour", "squares"} for f in project_json.view_features)
+    assert all(set(f.model_dump()) == {"id", "name", "colour", "squares", "blocks_sun_and_sky"} for f in project_json.view_features)
     # the same region in two criteria is one feature that both pick
     assert [criterion.view_feature_ids for criterion in project_json.criteria] == [[1], [2, 1]]

@@ -28,6 +28,7 @@ from .projects import RUN_FOLDER, ProjectStore
 from .site_input import BASE_VOLUME_PATH
 from .stage_records import envelope_voxel_size
 from .studies import GEOMETRY, SAMPLE_GEOMETRY, SURFACES_FROM, joined_study_surfaces_path, study_folder
+from .view_features import sky_obstacles_of
 
 SIMULATE_STAGE = "simulate"     # the one stage of a simulation, not one of PIPELINE_STAGES
 REFUSAL_FILE = "refusal.json"   # in simulate/<id>: the engine refused the study with these inputs
@@ -87,6 +88,9 @@ def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSe
     weather_path = store.weather_file_path(name)
     if spec is not None and spec.needs_epw and weather_path is not None:
         values["epw_path"] = str(weather_path)
+    obstacles = sky_obstacles_of(store.read_project_json(name).view_features)
+    if obstacles:
+        values["sky_obstacles"] = obstacles
     values.update(study.settings, metric=study.metric)
     return build_check_settings(values)
 

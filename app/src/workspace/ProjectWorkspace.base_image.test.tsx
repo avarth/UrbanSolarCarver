@@ -354,7 +354,7 @@ const contextBox = () => [...container().querySelectorAll<HTMLElement>(".workspa
 test("Paint in the View features pane ends the base image tool and the block tool; starting the block tool sets the pane back to Look around", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] }];
+  service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false }];
   await openWithPanel(service, project(NOTHING_RUN));
   await act(async () => { button("Scale").click(); });
   await settle();

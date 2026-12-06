@@ -191,6 +191,7 @@ class ViewFeatureJson(BaseModel):
     name: str = Field(min_length=1)
     colour: str
     squares: list[tuple[int, int]] = Field(default_factory=list)
+    blocks_sun_and_sky: bool = False     # ticked: the squares block sun and sky for every test point (config.yaml's sky_obstacles)
 
 
 class ViewFeaturesBody(BaseModel):

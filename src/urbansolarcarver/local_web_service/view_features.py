@@ -7,7 +7,8 @@ written for it as rectangles, one outline each (``region_of_feature``), and a ty
 
 The features belong to the project (``ProjectJson.view_features``, saved whole by ``save_view_features``); a Views criterion picks
 some (``CriterionEntry.view_feature_ids``, ``pick_view_features``) and config.yaml gives it their regions as ``view_regions``
-(``criteria.engine_settings``). Projects made on the branch of the Views mode stored typed regions in their criteria;
+(``criteria.engine_settings``). A feature the person ticks as blocking sun and sky is also written once at the top of config.yaml, in
+``sky_obstacles`` (``sky_obstacles_of``), whatever criteria pick it, and a study takes the same list. Projects made on the branch of the Views mode stored typed regions in their criteria;
 ``features_from_typed_regions`` turns them into features when the project is read.
 """
 from __future__ import annotations
@@ -139,6 +140,14 @@ def region_of_feature(feature: ViewFeatureJson) -> dict[str, Any] | None:
         "outlines": [outline_of_rectangle(*rectangle) for rectangle in rectangles_of_squares(feature.squares)],
         "colour": feature.colour,
     }
+
+
+def sky_obstacles_of(features: Sequence[ViewFeatureJson]) -> list[dict[str, Any]]:
+    """The band obstacles the engine reads from *features*: one for each ticked feature that has squares, in the order of the
+    features, with its name and one outline per rectangle. Empty when no feature is ticked."""
+    return [{"name": feature.name,
+             "outlines": [outline_of_rectangle(*rectangle) for rectangle in rectangles_of_squares(feature.squares)]}
+            for feature in features if feature.blocks_sun_and_sky and feature.squares]
 
 
 def regions_of_picks(features: list[ViewFeatureJson], ids: list[int]) -> tuple[list[dict[str, Any]], list[int]]:

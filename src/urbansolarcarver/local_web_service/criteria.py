@@ -16,7 +16,7 @@ from ..mode_registry import MODES, canonical_mode_name
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson
 from .project_names import ProjectError
 from .typical_building import WEIGHTS_PATH
-from .view_features import VIEW_MODE, regions_of_picks
+from .view_features import VIEW_MODE, regions_of_picks, sky_obstacles_of
 
 # Colours of the criteria in the 3D view, given in order to the criteria of a project and cycling after the eighth. None is grey,
 # which the context is (the eighth was #888780 until 2026-11-13; a criterion keeps the colour it was given).
@@ -287,7 +287,8 @@ def chain_config_document(shared: dict, criteria: list[CriterionEntry], project_
     weather file is named at the top when a criterion that is on reads one (not one that reads only the sun positions while
     *shared* holds a typed location and *project_folder* has no weather file: names_weather_file), and an optional mesh path when
     its joined file exists in *project_folder*. A criterion entry is its id, name and settings (engine_settings, with the project's
-    view *features*), and the joined file of its test surfaces.
+    view *features*), and the joined file of its test surfaces. The ticked *features* are the band obstacles at the top
+    (``sky_obstacles``); one *shared* holds from an old config.yaml is dropped, so unticking removes it.
     """
     active = active_criteria(criteria)
     shared = with_lifted_settings(shared, criteria)
@@ -298,7 +299,10 @@ def chain_config_document(shared: dict, criteria: list[CriterionEntry], project_
     paths.update({key: path for key, path in OPTIONAL_SERVICE_PATHS.values() if (project_folder / path).is_file()})
     paths.update(kept_volume_service_path(project_folder))
     path_keys = {*SERVICE_PATHS, *(key for key, _path in OPTIONAL_SERVICE_PATHS.values()), "kept_volume_path"}
-    document = {**paths, **{key: value for key, value in shared.items() if key not in path_keys}}
+    document = {**paths, **{key: value for key, value in shared.items() if key not in path_keys and key != "sky_obstacles"}}
+    obstacles = sky_obstacles_of(features)
+    if obstacles:
+        document["sky_obstacles"] = obstacles
     document["criteria"] = [
         {"id": criterion.id, "name": criterion.name, **engine_settings(criterion, features),
          "test_surface_path": joined_test_surfaces_path(criterion.id)} for criterion in active]

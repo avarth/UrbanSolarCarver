@@ -653,3 +653,19 @@ def test_cancel_stops_a_simulation(tmp_path):
     assert again.status_code == 200 and handler.started.wait(10)
     worker.cancel(again.json()["run_id"])
     wait_until_finished(worker, again.json()["run_id"])
+
+
+def test_a_study_takes_the_projects_obstacles(service):
+    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+    from urbansolarcarver.local_web_service.view_features import outline_of_rectangle, save_view_features
+    _client, worker, _engine = service
+    store = worker.store
+    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    study = store.add_study("p", metric="sun_hours")
+    assert simulation.study_settings(store, "p", study).sky_obstacles is None
+    save_view_features(store, "p", ViewFeaturesBody(features=[
+        ViewFeatureJson(id=1, name="Hills", colour="#81b29a", squares=[(20, 16), (21, 16)], blocks_sun_and_sky=True),
+        ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])]))
+    obstacles = simulation.study_settings(store, "p", study).sky_obstacles
+    assert [(obstacle.name, [[list(corner) for corner in outline] for outline in obstacle.outlines]) for obstacle in obstacles] == [
+        ("Hills", [outline_of_rectangle(40.0, 44.0, 2.0, 4.0)])]

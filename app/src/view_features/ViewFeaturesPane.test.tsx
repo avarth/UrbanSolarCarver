@@ -42,8 +42,8 @@ class FakeFeatures {
   };
 }
 
-const sea: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15], [1, 15]] };
-const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 16]] };
+const sea: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15], [1, 15]], blocks_sun_and_sky: false };
+const hills: ViewFeatureJson = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 16]], blocks_sun_and_sky: false };
 const CRITERIA = [{ id: "1", name: "Views 1", view_feature_ids: [1] }, { id: "2", name: "Views 2", view_feature_ids: [1, 2] }];
 
 // The maximum volume 10 by 10 m and 20 m high on the local origin, the scene hemisphere centred on its middle: the eye at (5, 5, 10), the
@@ -184,7 +184,7 @@ test("Add feature gives the next free name and the first unused colour, saves, a
   expect(lastSaved().features.map((feature) => [feature.id, feature.name, feature.colour])).toEqual([
     [1, "Feature 1", "#e07a5f"], [2, "Hills", "#81b29a"], [3, "Feature 2", "#3d85c6"],
   ]);
-  expect(lastSaved().features[2]).toEqual({ id: 3, name: "Feature 2", colour: "#3d85c6", squares: [] });
+  expect(lastSaved().features[2]).toEqual({ id: 3, name: "Feature 2", colour: "#3d85c6", squares: [], blocks_sun_and_sky: false });
   expect(rowNames(container)).toEqual(["Feature 1", "Hills", "Feature 2"]);
   expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Feature 2");
   click(byRole(container, "button", "Add feature"));
@@ -215,7 +215,7 @@ test("a colour saves when the picker is left", async () => {
 });
 
 // A maximum volume on z = 0, 30 m high; a sea with squares below the horizon
-const SEA_BELOW: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 13], [1, 13], [0, 14], [0, 15]] };
+const SEA_BELOW: ViewFeatureJson = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 13], [1, 13], [0, 14], [0, 15]], blocks_sun_and_sky: false };
 const MAX_VOLUME_30 = new THREE.BoxGeometry(10, 10, 30).translate(5, 5, 15);
 
 async function openWithMaxVolume(stored: ViewFeatureJson[]) {
@@ -347,7 +347,7 @@ test("a refused save shows the service's sentences and brings the stored list ba
 });
 
 test("a feature no criterion keeps in view asks first while it has squares, and is deleted at once without; the focus goes to the next row", async () => {
-  const third: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [] };
+  const third: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [], blocks_sun_and_sky: false };
   service = new FakeFeatures([sea, hills, third]);
   vi.stubGlobal("fetch", vi.fn(service.answer));
   rendered = renderForTest(<Host criteria={[{ id: "1", name: "Views 1", view_feature_ids: [1] }]} startsOn={2} />);
@@ -564,7 +564,7 @@ test("Include below the horizon is off without squares there and on with them; t
   const container = await openWithMaxVolume([sea, hills]);
   expect(belowHorizonToggle(container).checked).toBe(false);
   rendered!.unmount();
-  const ridge: ViewFeatureJson = { id: 3, name: "Ridge", colour: "#f2cc8f", squares: [[40, 14], [40, 15]] };
+  const ridge: ViewFeatureJson = { id: 3, name: "Ridge", colour: "#f2cc8f", squares: [[40, 14], [40, 15]], blocks_sun_and_sky: false };
   const opened = await openWithMaxVolume([SEA_BELOW, hills, ridge]);
   const toggleOf = () => belowHorizonToggle(opened);
   expect(toggleOf().checked).toBe(true);
@@ -637,7 +637,7 @@ test("Paint over another feature's squares leaves them to it, gives the active f
 });
 
 test("a stroke over the squares of several other features names none of them", async () => {
-  const lake: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [[3, 15]] };
+  const lake: ViewFeatureJson = { id: 3, name: "Lake", colour: "#9b72aa", squares: [[3, 15]], blocks_sun_and_sky: false };
   const container = await openToPaint([sea, hills, lake], 2);
   tool(container, "Paint");
   down([0, 15]);

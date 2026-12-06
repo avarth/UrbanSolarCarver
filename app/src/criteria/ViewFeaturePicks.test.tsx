@@ -10,9 +10,9 @@ afterEach(() => {
   rendered = null;
 });
 
-const SEA: ViewFeatureJson = { id: 3, name: "Sea", colour: "#3d85c6", squares: [[100, 12], [101, 12], [100, 13]] };
-const HILLS: ViewFeatureJson = { id: 5, name: "Hills", colour: "#81b29a", squares: [[10, 20]] };
-const EMPTY: ViewFeatureJson = { id: 8, name: "Park", colour: "#f2cc8f", squares: [] };
+const SEA: ViewFeatureJson = { id: 3, name: "Sea", colour: "#3d85c6", squares: [[100, 12], [101, 12], [100, 13]], blocks_sun_and_sky: false };
+const HILLS: ViewFeatureJson = { id: 5, name: "Hills", colour: "#81b29a", squares: [[10, 20]], blocks_sun_and_sky: false };
+const EMPTY: ViewFeatureJson = { id: 8, name: "Park", colour: "#f2cc8f", squares: [], blocks_sun_and_sky: false };
 
 function show(overrides: Partial<ViewFeaturePicksProps> = {}) {
   const props: ViewFeaturePicksProps = { features: [SEA, HILLS, EMPTY], loaded: true, picked: [], onPick: vi.fn(), onDraw: vi.fn(), disabled: false, ...overrides };

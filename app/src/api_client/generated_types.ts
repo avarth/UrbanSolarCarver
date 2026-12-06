@@ -3361,6 +3361,11 @@ export interface components {
                 number,
                 number
             ][];
+            /**
+             * Blocks Sun And Sky
+             * @default false
+             */
+            blocks_sun_and_sky: boolean;
         };
         /**
          * ViewFeaturePicksRequest

@@ -116,13 +116,13 @@ def test_region_of_feature_without_squares_is_none():
     assert region_of_feature(feature(squares=[])) is None
 
 
-def test_a_feature_is_its_number_name_colour_and_squares_and_its_region_has_no_ground():
-    assert set(ViewFeatureJson.model_fields) == {"id", "name", "colour", "squares"}
+def test_a_feature_is_its_number_name_colour_squares_and_tick_and_its_region_has_no_ground():
+    assert set(ViewFeatureJson.model_fields) == {"id", "name", "colour", "squares", "blocks_sun_and_sky"}
     region = region_of_feature(feature(squares=[(5, 15)]))
     assert region == {"name": "Sea", "colour": "#3366aa", "outlines": [outline_of_rectangle(10, 12, 0, 2)]}
     # a key the model does not have is left out, as pydantic leaves out every unknown key of this API's models
     old = ViewFeatureJson.model_validate({"id": 1, "name": "Sea", "colour": "#3366aa", "squares": [[5, 13]], "starts_at_m": 400.0, "level_m": 0.0})
-    assert old.model_dump() == {"id": 1, "name": "Sea", "colour": "#3366aa", "squares": [(5, 13)]}
+    assert old.model_dump() == {"id": 1, "name": "Sea", "colour": "#3366aa", "squares": [(5, 13)], "blocks_sun_and_sky": False}
     assert set(region_of_feature(old)) == {"name", "colour", "outlines"}
 
 
@@ -183,7 +183,7 @@ def test_the_outline_of_the_whole_horizon_has_a_corner_every_90_degrees():
 # ---- The project's features, the criteria's picks and config.yaml (the service) ----
 
 def feature_body(id, name, squares, colour="#3366aa", **ground):
-    return {"id": id, "name": name, "colour": colour, "squares": [list(square) for square in squares], **ground}
+    return {"id": id, "name": name, "colour": colour, "squares": [list(square) for square in squares], "blocks_sun_and_sky": False, **ground}
 
 
 SEA = feature_body(1, "Sea", [(100, 12), (101, 12), (100, 13)])
@@ -416,3 +416,47 @@ def test_the_grid_of_squares_is_the_same_in_the_service_and_the_app():
     assert app_grid == (view_features.SQUARE_DEG, view_features.COLUMNS, view_features.ROWS, view_features.BOTTOM_DEG)
     # The columns go once round the full circle of bearings.
     assert view_features.SQUARE_DEG * view_features.COLUMNS == 360
+
+
+# ---- Ticked features: the project's sky obstacles ----
+
+def top_of_config(projects_folder):
+    return yaml.safe_load((projects_folder / "p" / "config.yaml").read_text(encoding="utf-8"))
+
+
+def test_config_holds_the_ticked_features_as_sky_obstacles(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    criterion_id = add_view_criterion(client)
+    ticked = {**HILLS, "blocks_sun_and_sky": True}
+    assert put_features(client, [SEA, ticked]).status_code == 200
+    assert client.put(f"/api/projects/p/criteria/{criterion_id}/view-features", json={"ids": [1]}).status_code == 200
+    stored = top_of_config(projects_folder)
+    assert stored["sky_obstacles"] == [{"name": "Hills", "outlines": [outline_of_rectangle(40.0, 44.0, 2.0, 4.0)]}]
+    assert all("sky_obstacles" not in entry for entry in stored["criteria"])
+    load_chain(str(projects_folder / "p" / "config.yaml"))     # the engine reads the result
+
+
+def test_unticking_the_last_feature_removes_sky_obstacles(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    put_features(client, [{**SEA, "blocks_sun_and_sky": True}])
+    assert "sky_obstacles" in top_of_config(projects_folder)
+    assert put_features(client, [SEA]).status_code == 200
+    assert "sky_obstacles" not in top_of_config(projects_folder)
+
+
+def test_a_ticked_feature_without_squares_writes_nothing(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    assert put_features(client, [feature_body(1, "Empty", [], blocks_sun_and_sky=True)]).status_code == 200
+    assert "sky_obstacles" not in top_of_config(projects_folder)
+
+
+def test_the_browser_cannot_send_sky_obstacles(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    put_features(client, [{**HILLS, "blocks_sun_and_sky": True}])
+    sent = [{"name": "Typed", "outlines": [[[0.0, 0.0], [90.0, 0.0], [90.0, 10.0], [0.0, 10.0]]]}]
+    saved = client.put("/api/projects/p/shared-settings", json={"values": {"voxel_size": 2.0, "sky_obstacles": sent}})
+    assert saved.status_code == 200, saved.text
+    assert [obstacle["name"] for obstacle in top_of_config(projects_folder)["sky_obstacles"]] == ["Hills"]
+    unticked = put_features(client, [HILLS])
+    assert unticked.status_code == 200
+    assert "sky_obstacles" not in top_of_config(projects_folder)

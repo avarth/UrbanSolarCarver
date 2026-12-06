@@ -19,7 +19,7 @@ vi.mock("../viewer/scene", async (importOriginal) => ({
 beforeEach(() => { window.localStorage.clear(); startWorkspaceTest(); });
 afterEach(endWorkspaceTest);
 
-const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][] };
+const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][], blocks_sun_and_sky: false };
 const toolbarButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="View features"]')!;
 const featuresPane = () => container().querySelector<HTMLElement>(".view-features-pane");
 
@@ -90,7 +90,7 @@ test("a feature added in the pane is saved to the project, and the first one is 
 });
 
 // The tick list of a Views criterion's panel (criteria/ViewFeaturePicks.tsx) and what the pane's saves do to it.
-const HILLS = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 20]] as [number, number][] };
+const HILLS = { id: 2, name: "Hills", colour: "#81b29a", squares: [[10, 20]] as [number, number][], blocks_sun_and_sky: false };
 const viewProject = (picks: number[]) => {
   const opened = project(NOTHING_RUN, { mode: "view" });
   return { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: picks }] };

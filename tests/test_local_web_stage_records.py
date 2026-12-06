@@ -593,3 +593,31 @@ def test_a_run_records_the_features_it_wrote_with_the_preprocessing_of_a_views_c
     record_stages(store, name, choice, settings)
     records = store.read_project_json(name).criterion_records["1"]
     assert records["preprocessing"].view_feature_ids == [2, 1] and records["thresholding"].view_feature_ids is None
+
+
+def test_a_tick_puts_a_sun_based_criterion_out_of_date_and_not_a_views_one(project_with_inputs):
+    """A Views criterion (picking the sea) and a daylight criterion after it, after a recorded run: ticking the painted hills dates
+    the daylight criterion and leaves the Views one current; renaming the ticked hills dates nothing; painting them dates the
+    daylight criterion again and not the Views one."""
+    store, name = project_with_inputs
+    hills = [(20, 16), (21, 16)]
+    save_view_features(store, name, _features([(100, 12)]))
+    store.update_criterion(name, "1", values={"mode": "view"})
+    pick_view_features(store, name, "1", [2])
+    entry = store.add_criterion(name, "daylight")
+    store.add_criterion_test_surface(name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
+    write_fake_chain_run(store, name, ["1", "2"])
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT}
+
+    def save_hills(squares, hills_name="Hills", ticked=True):
+        body = _features([(100, 12)])
+        body.features[0] = ViewFeatureJson(id=1, name=hills_name, colour="#81b29a", squares=squares, blocks_sun_and_sky=ticked)
+        save_view_features(store, name, body)
+
+    save_hills(hills)
+    assert criterion_status(store, name) == {"1": CURRENT, "2": ANALYSIS_OUT_OF_DATE}
+    write_fake_chain_run(store, name, ["1", "2"])
+    save_hills(hills, hills_name="Ridge")
+    assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT}
+    save_hills([*hills, (22, 16)])
+    assert criterion_status(store, name) == {"1": CURRENT, "2": ANALYSIS_OUT_OF_DATE}
