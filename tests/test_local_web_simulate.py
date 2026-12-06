@@ -510,7 +510,9 @@ def test_a_study_is_out_of_date_after_its_settings_its_files_the_weather_the_con
         store.use_study_test_surface("p", study, "roof.ply")
 
     def the_weather():
-        store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())      # the same content written again
+        # another comment line: other bytes, the same location and hours
+        other = BUNDLED_EPW.read_bytes().replace(b"COMMENTS 2, -- Ground temps", b"COMMENTS 2, -- Ground temperatures", 1)
+        store.add_input("p", "weather", "golden.epw", other)
 
     def the_context():
         store.add_input("p", "context", "context.ply", box_bytes([30, 0, 5]))
@@ -534,12 +536,18 @@ def test_a_study_is_out_of_date_after_its_settings_its_files_the_weather_the_con
                    a_rebuilt_envelope, the_voxel_size_the_envelope_was_built_with):
         changes_make_it_out_of_date(change)
     current_after_a_run()
+    store.add_input("p", "weather", "golden.epw", (project_folder / "inputs" / "weather.epw").read_bytes())    # the same bytes again
+    assert state_of(store, "p", study) == ("current", None)
     assert state_of(store, "p", on_massing) == ("current", None)
     shutil.rmtree(project_folder / "run" / "massing")                 # the massing removed: its study waits for it
     assert state_of(store, "p", on_massing) == ("refused", simulation.BUILD_MASSING)
     assert state_of(store, "p", study) == ("current", None)           # the envelope's study does not trace the massing
-    write_fake_stage_output(project_folder / "run", "massing")       # the massing built again
+    write_fake_stage_output(project_folder / "run", "massing")       # the massing built again, the same
     write_massing_as_built(project_folder)
+    assert state_of(store, "p", on_massing) == ("current", None)
+    taller = trimesh.creation.box(extents=(4, 4, 6))                  # and built again, another
+    taller.apply_translation([0, 0, 3])
+    taller.export(project_folder / "run" / "massing" / "plates.obj")
     assert state_of(store, "p", on_massing) == ("out_of_date", None)
 
 
