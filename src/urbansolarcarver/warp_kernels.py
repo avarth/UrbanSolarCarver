@@ -505,6 +505,35 @@ if _warp_available:
         return wp.vec3(cos_alt * wp.sin(az), cos_alt * wp.cos(az), sin_alt)
 
     @wp.func
+    def _behind_obstacle(cells: wp.array(dtype=wp.uint8), north_rad: float, d: wp.vec3) -> int:
+        """1 when direction *d* (model frame, unit) lies in a blocked cell of the sky obstacle table, else 0.
+
+        The table is 720 bearing columns by 360 altitude rows of 0.5 degrees, index column * 360 + row, as in
+        sky_obstacles.py. The bearing is the compass bearing of *d*: its model azimuth less north."""
+        two_pi = 6.2831853
+        bearing = wp.atan2(d[0], d[1]) - north_rad
+        bearing = bearing - two_pi * wp.floor(bearing / two_pi)
+        altitude = wp.asin(wp.clamp(d[2], -1.0, 1.0))
+        column = int(wp.floor(bearing * 57.29578 * 2.0))
+        row = int(wp.floor((altitude * 57.29578 + 90.0) * 2.0))
+        column = wp.clamp(column, 0, 719)
+        row = wp.clamp(row, 0, 359)
+        if cells[column * 360 + row] != wp.uint8(0):
+            return 1
+        return 0
+
+    @wp.kernel
+    def _behind_obstacle_kernel(
+        cells: wp.array(dtype=wp.uint8),
+        north_rad: float,
+        directions: wp.array(dtype=wp.vec3),
+        out: wp.array(dtype=wp.uint8),         # out: 1 where the direction is behind an obstacle
+    ):
+        """_behind_obstacle for a list of directions, one thread each (for callers that want the answers, and for tests)."""
+        tid = wp.tid()
+        out[tid] = wp.uint8(_behind_obstacle(cells, north_rad, directions[tid]))
+
+    @wp.func
     def _traced_direction(ray_dirs: wp.array(dtype=wp.vec3), r: int, sub_side: int,
                           patch_cells: wp.array(dtype=wp.vec4), point_id: int,
                           patch_id: int, k: int) -> wp.vec3:
