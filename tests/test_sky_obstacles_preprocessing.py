@@ -1,5 +1,6 @@
 """Band obstacles in preprocessing: the summary, the run report, the modes that ignore them and the fully-blocked warning."""
 import numpy as np
+import pytest
 
 from _geometry import box_between
 from test_context_preprocessing import _run, _scores, _south_neighbour
@@ -48,6 +49,7 @@ def test_a_run_without_obstacles_has_no_obstacle_report(tmp_path):
     assert "Band obstacles" not in text
 
 
+@pytest.mark.slow
 def test_a_views_criterion_ignores_obstacles(tmp_path):
     plain, plain_summary, _ = _run(tmp_path / "plain", mode="view", view_regions=SOUTH_VIEW)
     with_obstacles, summary, _ = _run(tmp_path / "with", mode="view", view_regions=SOUTH_VIEW, sky_obstacles=SOUTH_BAND)
