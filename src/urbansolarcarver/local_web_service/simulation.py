@@ -26,12 +26,16 @@ from .api_models import SkyDome, StudyEntry, StudyState
 from .criteria import OPTIONAL_SERVICE_PATHS, SERVICE_PATHS, active_criteria
 from .projects import RUN_FOLDER, ProjectStore
 from .site_input import BASE_VOLUME_PATH
+from . import test_surfaces
 from .stage_records import envelope_voxel_size
 from .studies import GEOMETRY, SAMPLE_GEOMETRY, SURFACES_FROM, joined_study_surfaces_path, study_folder
 from .view_features import sky_obstacles_of
 
 SIMULATE_STAGE = "simulate"     # the one stage of a simulation, not one of PIPELINE_STAGES
 REFUSAL_FILE = "refusal.json"   # in simulate/<id>: the engine refused the study with these inputs
+# In simulate/<id>, beside the engine's summary: what the files of the result held (record_inputs_by_content), so a file written
+# again with the same bytes, as an undo does, leaves the result current
+INPUTS_BY_CONTENT_FILE = "inputs_by_content.json"
 OPEN_COLUMN = "open"            # the column without any geometry; the others are geometries
 HEADER_ALIGNMENT_BYTES = 4      # the values header is padded so the float32 arrays after it start aligned
 # The check settings that come from the project's shared settings; the spacing comes from voxel_size and grid_step. The site's
@@ -211,22 +215,43 @@ def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[Stud
     """The state of a study and, when it is refused, why.
 
     ``refused`` when refusal_of says so, or when the engine refused it with the inputs it would be given now (refusal.json);
-    ``not_run`` without a result; ``out_of_date`` when a file the result was computed from changed (its size or time), appeared or
-    went (the envelope or the massing built or removed), when its settings changed, or when the surface tolerance of a geometry
-    did; else ``current``.
+    ``not_run`` without a result; ``out_of_date`` when a file the result was computed from changed, appeared or went (the envelope or
+    the massing built or removed), when its settings changed, or when the surface tolerance of a geometry did; else ``current``. A
+    file is compared by its content when the service recorded what the files held beside this summary (INPUTS_BY_CONTENT_FILE), else
+    by its size and time, as the engine's summary records them.
     """
     reason = refusal_of(store, name, study)
     if reason is not None:
         return "refused", reason
     folder = study_folder(store.open(name), study.id)
-    inputs_now = _inputs_of_request(study_request(store, name, study))
+    request = study_request(store, name, study)
+    inputs_now = _inputs_of_request(request)
     refusal = _read_json(folder / REFUSAL_FILE)
     if refusal is not None and refusal.get("inputs") == inputs_now:
         return "refused", str(refusal.get("message", ""))
     summary = read_summary(folder)
     if summary is None:
         return "not_run", None
+    recorded = _read_json(folder / INPUTS_BY_CONTENT_FILE)
+    if recorded is not None and recorded.get("summary_inputs") == _inputs_of_summary(summary):
+        return ("out_of_date" if recorded.get("inputs") != inputs_by_content(request) else "current"), None
     return ("out_of_date" if _inputs_of_summary(summary) != inputs_now else "current"), None
+
+
+def inputs_by_content(request: CheckRequest) -> dict:
+    """What a result of *request* would be computed from, as _inputs_of_request gives it but with each file by its content digest."""
+    return _inputs_of_request(request, test_surfaces.cached_content_digest)
+
+
+def record_inputs_by_content(request: CheckRequest, by_content: dict) -> None:
+    """Keep, beside the summary the engine has just written for *request*, *by_content* (inputs_by_content, taken before the engine
+    ran) with the inputs that summary records: study_state reads it only with that summary, never with another one."""
+    folder = Path(request.out_dir)
+    summary = read_summary(folder)
+    if summary is None:
+        return
+    record = {"summary_inputs": _inputs_of_summary(summary), "inputs": by_content}
+    (folder / INPUTS_BY_CONTENT_FILE).write_text(json.dumps(record), encoding="utf-8")
 
 
 def record_refusal(request: CheckRequest, message: str) -> None:
@@ -284,23 +309,24 @@ def _recorded_state(fingerprint) -> list[int] | None:
     return [fingerprint.get("size"), fingerprint.get("modified_ns")]
 
 
-def _inputs_of_request(request: CheckRequest) -> dict:
+def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
     """What a result of *request* would be computed from, in the form _inputs_of_summary gives (plain JSON values): the settings
-    digest, the size and time of each input file, and of each geometry the run folder has built with its surface tolerance, found
-    as the engine finds them (check_files.run_geometry_files)."""
+    digest, the state of each input file, and of each geometry the run folder has built with its surface tolerance, found as the
+    engine finds them (check_files.run_geometry_files). The state of a file is *file_state* of its path: its size and time (as the
+    engine records them), or its content digest (inputs_by_content)."""
     settings = CheckSettings(**request.settings)
     paths = {"test_surface": request.test_surface_path, "max_volume": request.max_volume_path,
              "weather": settings.epw_path if settings.spec.needs_epw else None,
              "context": request.context_path, "terrain": request.terrain_path}
     geometries = (run_geometry_files(request.run_folder, request.voxel_size, only=settings.geometry)
                   if settings.geometry in BUILD_GEOMETRY else [])
-    states = {geometry.name: _file_state(geometry.path) for geometry in geometries}
+    states = {geometry.name: file_state(geometry.path) for geometry in geometries}
     tolerances = {geometry.name: float(geometry.surface_tolerance) for geometry in geometries}
     if settings.geometry == "base_volume" and request.base_volume_path is not None:     # recorded as the engine records it
-        states["base_volume"] = _file_state(request.base_volume_path)
+        states["base_volume"] = file_state(request.base_volume_path)
         tolerances["base_volume"] = float(EXACT_SURFACE_TOLERANCE)
     return {"settings_digest": settings_digest(settings),
-            "files": {key: _file_state(paths[key]) for key in RECORDED_FILE_KEYS},
+            "files": {key: file_state(paths[key]) for key in RECORDED_FILE_KEYS},
             "geometries": states,
             "surface_tolerances": tolerances,
             "ground_disc": _rounded_disc(request.ground_disc)}

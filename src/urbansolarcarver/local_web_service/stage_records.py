@@ -49,35 +49,15 @@ OUTPUT_FIELDS = {
     "exporting": ("mesh_path",),
     "massing": ("plates_path", "mesh_path", "export_mesh_path"),
 }
-# The content digest of each input file as last read, with the size and time it was read at: a status look reads a file again only
-# when it changed (a context can be a city model of a million faces). Path -> (size, modified_ns, digest).
-_digests_read: dict[Path, tuple[int, int, str]] = {}
-
-
-def _file_digest(path: Path) -> str | None:
-    """The content digest of the file at *path* (test_surfaces.content_digest), read again only when its size or time changed; None
-    when there is no file."""
-    try:
-        stat = path.stat()
-    except FileNotFoundError:
-        return None
-    known = _digests_read.get(path)
-    if known is not None and known[:2] == (stat.st_size, stat.st_mtime_ns):
-        return known[2]
-    digest = test_surfaces.content_digest(path)
-    _digests_read[path] = (stat.st_size, stat.st_mtime_ns, digest)
-    return digest
-
-
 def inputs_fingerprint(project_folder: Path) -> str:
     """One digest of what every run of the project reads besides its settings and test surfaces: the joined maximum volume, context
-    and terrain, and the weather file, each by its content (none for a file that is not there). Each raise of inputs_revision
+    and terrain, and the weather file, each by its content (test_surfaces.cached_content_digest; none for a file that is not there). Each raise of inputs_revision
     changes one of them, so two equal fingerprints mean the same inputs, whatever happened in between."""
     paths = [Path(project_folder) / JOINED_FOLDER / f"{role}.ply" for role in (*REQUIRED_MESH_ROLES, *OPTIONAL_MESH_ROLES)]
     paths.append(Path(project_folder) / INPUTS_FOLDER / WEATHER_FILE_NAME)
     whole = hashlib.sha256()
     for path in paths:
-        whole.update(f"{path.name}={_file_digest(path) or 'none'};".encode("utf-8"))
+        whole.update(f"{path.name}={test_surfaces.cached_content_digest(path) or 'none'};".encode("utf-8"))
     return whole.hexdigest()
 
 

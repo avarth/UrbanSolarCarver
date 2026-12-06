@@ -40,6 +40,27 @@ def content_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
+# The content digest of each file as last read, with the size and time it was read at: a status look reads a file again only when it
+# changed (a context can be a city model of a million faces). Path -> (size, modified_ns, digest).
+_digests_read: dict[str, tuple[int, int, str]] = {}
+
+
+def cached_content_digest(path: Path | str | None) -> str | None:
+    """content_digest of the file at *path*, read again only when its size or time changed; None without a path or a file."""
+    if path is None:
+        return None
+    try:
+        status = Path(path).stat()
+    except OSError:
+        return None
+    known = _digests_read.get(str(path))
+    if known is not None and known[:2] == (status.st_size, status.st_mtime_ns):
+        return known[2]
+    digest = content_digest(Path(path))
+    _digests_read[str(path)] = (status.st_size, status.st_mtime_ns, digest)
+    return digest
+
+
 STUDY_KEY_PREFIX = "study:"     # a key of build_joined_files that names a study; any other key is a criterion id
 
 

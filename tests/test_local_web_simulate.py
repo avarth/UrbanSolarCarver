@@ -20,6 +20,8 @@ from local_web_test_support import (
 from urbansolarcarver import solar_check
 from urbansolarcarver.engine_requests import handle_engine_request
 from urbansolarcarver.local_web_service import simulation
+from urbansolarcarver.local_web_service.api_models import ContextBlockJson
+from urbansolarcarver.local_web_service.context_blocks import save_context_blocks
 from urbansolarcarver.local_web_service.criteria import split_settings
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import RunConflict
@@ -539,6 +541,62 @@ def test_a_study_is_out_of_date_after_its_settings_its_files_the_weather_the_con
     write_fake_stage_output(project_folder / "run", "massing")       # the massing built again
     write_massing_as_built(project_folder)
     assert state_of(store, "p", on_massing) == ("out_of_date", None)
+
+
+BLOCK = ContextBlockJson(name="Block 1", points=[[100, 100, 0], [110, 100, 0], [110, 110, 0], [100, 110, 0]], height=12.0)
+
+
+def run_a_study_with_surroundings(worker) -> str:
+    """A sky view study of a project with a context file, run: current."""
+    worker.store.add_input("p", "context", "town.ply", box_bytes([20, 0, 5]))
+    study = add_study(worker.store, "p", metric="sky_view")
+    assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
+    assert state_of(worker.store, "p", study) == ("current", None)
+    return study
+
+
+def test_a_drawn_block_undone_leaves_a_study_current(service):
+    # Undo saves the blocks as they were: the joined context is written again with the bytes the study read, at a new time
+    _client, worker, _engine = service
+    study = run_a_study_with_surroundings(worker)
+    save_context_blocks(worker.store, "p", [BLOCK])
+    assert state_of(worker.store, "p", study) == ("out_of_date", None)
+    save_context_blocks(worker.store, "p", [])
+    assert state_of(worker.store, "p", study) == ("current", None)
+
+
+def test_a_context_file_added_and_removed_again_leaves_a_study_current(service):
+    _client, worker, _engine = service
+    study = run_a_study_with_surroundings(worker)
+    worker.store.add_input("p", "context", "second.ply", box_bytes([40, 0, 5]))
+    assert state_of(worker.store, "p", study) == ("out_of_date", None)
+    worker.store.remove_input("p", "context", "second.ply")
+    assert state_of(worker.store, "p", study) == ("current", None)
+
+
+def test_a_result_without_the_record_of_its_inputs_content_is_dated_by_the_files_size_and_time(service):
+    # A result computed before the service kept that record: a file written again is a change, as it was then
+    _client, worker, _engine = service
+    study = run_a_study_with_surroundings(worker)
+    (worker.store.open("p") / "simulate" / study / simulation.INPUTS_BY_CONTENT_FILE).unlink()
+    assert state_of(worker.store, "p", study) == ("current", None)
+    save_context_blocks(worker.store, "p", [BLOCK])
+    save_context_blocks(worker.store, "p", [])
+    assert state_of(worker.store, "p", study) == ("out_of_date", None)
+
+
+def test_the_record_of_an_earlier_result_is_not_read_with_a_later_summary(service):
+    # The record is read only with the summary it was written beside: another summary falls back to the size and time
+    _client, worker, _engine = service
+    study = run_a_study_with_surroundings(worker)
+    record_path = worker.store.open("p") / "simulate" / study / simulation.INPUTS_BY_CONTENT_FILE
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record["summary_inputs"]["settings_digest"] = "another run"
+    record_path.write_text(json.dumps(record), encoding="utf-8")
+    assert state_of(worker.store, "p", study) == ("current", None)
+    save_context_blocks(worker.store, "p", [BLOCK])
+    save_context_blocks(worker.store, "p", [])
+    assert state_of(worker.store, "p", study) == ("out_of_date", None)
 
 
 def test_an_envelope_out_of_date_in_design_is_still_traced(service):

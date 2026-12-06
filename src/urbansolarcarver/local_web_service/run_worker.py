@@ -216,7 +216,8 @@ class RunWorker:
             for study in self._store.studies(name):
                 reason = simulation.refusal_of(self._store, name, study)
                 if reason is None:
-                    requests.append((study.id, simulation.study_request(self._store, name, study, self._device)))
+                    request = simulation.study_request(self._store, name, study, self._device)
+                    requests.append((study.id, request, simulation.inputs_by_content(request)))
                 else:
                     refusals.append((study, reason))
             if not requests:
@@ -292,12 +293,13 @@ class RunWorker:
     def _final_event_of_simulation(self, context: RunContext, requests: list, forwarder: _StudyEventsForwarder) -> dict:
         """Run each study's request and give the event that ends the simulation. A study the engine refuses (too many test points,
         settings it does not accept) becomes an issue of that study and is kept as its refusal (simulation.record_refusal), and the
-        others still run; a study that runs loses an earlier refusal. A cancel or another error ends the simulation."""
+        others still run; a study that runs loses an earlier refusal and keeps what its files held when the simulation started
+        (simulation.record_inputs_by_content). A cancel or another error ends the simulation."""
         try:
             if self._session is None:
                 self._session = self._create_session()
             handler = self._handler()
-            for study_id, request in requests:
+            for study_id, request, by_content in requests:
                 forwarder.start_study(study_id)
                 try:
                     handler(request, self._session, context)
@@ -306,6 +308,7 @@ class RunWorker:
                     simulation.record_refusal(request, str(error))
                 else:
                     simulation.forget_refusal(request)
+                    simulation.record_inputs_by_content(request, by_content)
             return {"type": "run_finished", "stages": [simulation.SIMULATE_STAGE], "files": []}
         except RunCancelled:
             return {"type": "run_cancelled"}
