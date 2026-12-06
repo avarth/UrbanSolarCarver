@@ -1879,6 +1879,14 @@ lost whatever is built, so no voxel is blamed for it.  With a
 <code>skin_occupancy</code> (the max volume plus the cells inside the context and
 below the ground), every carver's skin rule counts context and ground as
 solid mass behind a skin voxel, as the max volume is.</p>
+<p>With <code>obstacles</code> (sky_obstacles.obstacle_table), the two ray carvers also
+drop every ray whose direction lies behind a band obstacle, a far thing such
+as a mountain that blocks the same directions for every test point.  The
+obstacles go first, before the context test, and block whether or not the
+context does: the sun rays and the sky rays without sub-rays behind them
+leave the ray set, and each sky sub-ray behind them is skipped on its own.
+The RayDrop counts the obstacles' share apart, and the context's figures
+count only what the obstacles left.  The view mode never takes obstacles.</p>
 </details>
 
 <details class="coordinate/scale-conventions" open>
@@ -2192,7 +2200,7 @@ patch the surface faces in part, not only those whose centre it faces.</p>
 
 
 <h3 id="urbansolarcarver.carving.carve_with_sun_rays" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sun_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">datetimes</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">return_ray_drop</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sun_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">datetimes</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">return_ray_drop</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">obstacles</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.carving.carve_with_sun_rays" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2436,7 +2444,7 @@ device-to-host transfer that the pipeline never uses.</p>
             <td>
               <div class="doc-md-description">
                 <p>If True, return a last element: the RayDrop (None without
-<em>blocking_mesh</em>); keyword only.</p>
+<em>blocking_mesh</em> and <em>obstacles</em>); keyword only.</p>
               </div>
             </td>
             <td>
@@ -2455,6 +2463,23 @@ device-to-host transfer that the pipeline never uses.</p>
                 <p>The solid mass the skin rule reads (whether a skin voxel has mass
 behind it): the max volume plus the context and the ground; default
 <em>voxel_grid</em>; keyword only.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>obstacles</code>
+            </td>
+            <td>
+                  <code><span title="urbansolarcarver.sky_obstacles.ObstacleTable">ObstacleTable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The band obstacles: rays toward a sun position behind one are
+dropped before the context test and before counting; keyword only.</p>
               </div>
             </td>
             <td>
@@ -2526,7 +2551,7 @@ behind it): the max volume plus the context and the ground; default
 
 
 <h3 id="urbansolarcarver.carving.carve_with_sky_patch_rays" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sky_patch_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">view_cells</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sky_patch_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">view_cells</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">obstacles</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.carving.carve_with_sky_patch_rays" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2819,6 +2844,24 @@ weight settings are then not read; keyword only.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>obstacles</code>
+            </td>
+            <td>
+                  <code><span title="urbansolarcarver.sky_obstacles.ObstacleTable">ObstacleTable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The band obstacles: the rays, or with sub-rays each sub-ray, whose
+direction lies behind one are dropped before the context test and
+before scoring.  The view mode never takes them; keyword only.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -2843,8 +2886,8 @@ weight settings are then not read; keyword only.</p>
 - ray_directions (N, 3): unit ray vectors, or None unless return_rays.
 - raw_voxel_scores (X<em>Y</em>Z,): accumulated weights per voxel (float32).
 - patch_weights (P,): weight per Tregenza sky patch, or per view cell.
-- ray_drop: the RayDrop of <em>blocking_mesh</em> and of the ground rule
-  of the view regions, or None when neither applies.
+- ray_drop: the RayDrop of <em>obstacles</em>, <em>blocking_mesh</em> and the
+  ground rule of the view regions, or None when none applies.
 - view_parts: the cell range of each part, or None without <em>view_cells</em>.
 - view_skip_bits: per part, the packed skip mask of its sub-rays
   (None when nothing was tested), or None without <em>view_cells</em>.
@@ -2876,7 +2919,8 @@ weight settings are then not read; keyword only.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <em>point_weights</em> does not have one entry per sample point.</p>
+                <p>If <em>point_weights</em> does not have one entry per sample point, or if
+both <em>view_cells</em> and <em>obstacles</em> are given.</p>
               </div>
             </td>
           </tr>

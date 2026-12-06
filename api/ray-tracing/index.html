@@ -1966,7 +1966,7 @@ direction (the patch centre).</p>
 
 
 
-        <p>What the context and terrain block of the sky sub-rays (:func:<code>mesh_blocks_sky_sub_rays</code>).</p>
+        <p>What the band obstacles, the context and the terrain block of the sky sub-rays (:func:<code>mesh_blocks_sky_sub_rays</code>).</p>
 
 
 
@@ -3259,7 +3259,7 @@ traced with.  <em>patch_ids</em> is required with <em>sub_rays</em>.</p>
 
 
 <h3 id="urbansolarcarver.ray_tracing.mesh_blocks_sky_sub_rays" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">mesh_blocks_sky_sub_rays</span><span class="p">(</span><span class="n">blocking</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">surface_normals</span><span class="p">,</span> <span class="n">sub_rays</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">max_t</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">origin_offset</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">min_hit</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">ground</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">mesh_blocks_sky_sub_rays</span><span class="p">(</span><span class="n">blocking</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">surface_normals</span><span class="p">,</span> <span class="n">sub_rays</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">max_t</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">origin_offset</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">min_hit</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">ground</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">obstacles</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.ray_tracing.mesh_blocks_sky_sub_rays" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -3276,8 +3276,13 @@ normal with <em>incidence</em>), and how much of that the mesh blocks.</p>
 <p><em>ground</em> is <code>(reach_m, level)</code> per patch, float32, for the view
 regions: a sub-ray that goes down and reaches the level closer than
 the reach (in plan) lands on land; a reach of 0 means the region has
-no start.  Such a sub-ray has status 1 and counts as blocked.
-<em>blocking</em> may be None when <em>ground</em> is given.</p>
+no start.  Such a sub-ray has status 1 and counts as blocked.</p>
+<p><em>obstacles</em> is the table of the band obstacles
+(<code>sky_obstacles.ObstacleTable</code>): a sub-ray whose direction lies behind
+one has status 1 and counts as blocked, before the ground rule and the
+mesh are tried, and its count and weight go to <code>obstacle_of_point</code> and
+<code>obstacle_weight_of_point</code> as well.  <em>blocking</em> may be None when
+<em>ground</em> or <em>obstacles</em> is given.</p>
 
 
     </div>
@@ -3835,7 +3840,7 @@ Warp cannot run and how to repair the installation.</p>
 
 
 <h3 id="urbansolarcarver.warp_kernels.mesh_visible_weight_kernel" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">mesh_visible_weight_kernel</span><span class="p">(</span><span class="n">mesh_id</span><span class="p">,</span> <span class="n">has_mesh</span><span class="p">,</span> <span class="n">mesh_tolerance</span><span class="p">,</span> <span class="n">clip_id</span><span class="p">,</span> <span class="n">has_clip</span><span class="p">,</span> <span class="n">clip_tolerance</span><span class="p">,</span> <span class="n">blocking_id</span><span class="p">,</span> <span class="n">has_blocking</span><span class="p">,</span> <span class="n">blocking_tolerance</span><span class="p">,</span> <span class="n">points</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">directions</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">use_cosine</span><span class="p">,</span> <span class="n">sub_side</span><span class="p">,</span> <span class="n">patch_cells</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">d_start</span><span class="p">,</span> <span class="n">d_end</span><span class="p">,</span> <span class="n">origin_offset</span><span class="p">,</span> <span class="n">min_hit</span><span class="p">,</span> <span class="n">max_t</span><span class="p">,</span> <span class="n">out</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">mesh_visible_weight_kernel</span><span class="p">(</span><span class="n">mesh_id</span><span class="p">,</span> <span class="n">has_mesh</span><span class="p">,</span> <span class="n">mesh_tolerance</span><span class="p">,</span> <span class="n">clip_id</span><span class="p">,</span> <span class="n">has_clip</span><span class="p">,</span> <span class="n">clip_tolerance</span><span class="p">,</span> <span class="n">blocking_id</span><span class="p">,</span> <span class="n">has_blocking</span><span class="p">,</span> <span class="n">blocking_tolerance</span><span class="p">,</span> <span class="n">use_obstacles</span><span class="p">,</span> <span class="n">obstacle_cells</span><span class="p">,</span> <span class="n">north_rad</span><span class="p">,</span> <span class="n">points</span><span class="p">,</span> <span class="n">normals</span><span class="p">,</span> <span class="n">directions</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">use_cosine</span><span class="p">,</span> <span class="n">sub_side</span><span class="p">,</span> <span class="n">patch_cells</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">d_start</span><span class="p">,</span> <span class="n">d_end</span><span class="p">,</span> <span class="n">origin_offset</span><span class="p">,</span> <span class="n">min_hit</span><span class="p">,</span> <span class="n">max_t</span><span class="p">,</span> <span class="n">out</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.warp_kernels.mesh_visible_weight_kernel" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -3851,7 +3856,10 @@ above _lowbias32).  A ray is blocked where it is inside the
 mesh's solid and, with a clip solid, inside the clip solid too: the
 mesh then counts only where it overlaps the clip (a carved
 envelope that bulges past the maximum volume blocks nothing outside
-it).  The blocking meshes block wherever the ray meets them.  Inside
+it).  The blocking meshes block wherever the ray meets them.  A
+direction behind a band obstacle (a mountain or far tower drawn as
+directions) adds nothing, whatever the meshes do; for a sky sub-ray
+it is the jittered sub-ray that is looked up.  Inside
 and outside follow the faces' orientation (closed meshes with
 outward normals); a start inside is judged by :func:<code>_check_start</code>,
 with each mesh's own tolerance.</p>

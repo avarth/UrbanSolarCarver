@@ -1605,6 +1605,11 @@
 <td>Optional mesh of the existing surroundings that stay (buildings, large trees). Rays that hit it are dropped before scoring, and every voxel column of the maximum volume it overlaps is removed. Not for balconies or shading devices</td>
 </tr>
 <tr>
+<td><code>sky_obstacles</code></td>
+<td><code>null</code></td>
+<td>Directions that block sun and sky in every ray-based mode and in Simulate, for things too far to model as context (a ridge, a distant tower): a list of <code>{name, outlines}</code>, each outline a list of <code>[bearing, altitude]</code> corners in degrees, bearing clockwise from north. Views criteria and the angle rule ignore them. The app writes it from ticked distant features (<a href="../../modes/#band-obstacles">details</a>)</td>
+</tr>
+<tr>
 <td><code>terrain_path</code></td>
 <td><code>null</code></td>
 <td>Optional terrain mesh. Rays that hit it are dropped, and only the voxels below the ground are removed, so the site stays buildable above it</td>
