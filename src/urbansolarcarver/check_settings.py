@@ -240,6 +240,9 @@ def settings_digest(settings: CheckSettings) -> str:
     if not settings.sky_obstacles:
         left_out.add("sky_obstacles")
     values = settings.model_dump(exclude=left_out)
+    if settings.sky_obstacles:
+        # An obstacle's name is only a label: its outlines are what block, so a rename leaves the digest as it was.
+        values["sky_obstacles"] = [{"outlines": obstacle["outlines"]} for obstacle in values["sky_obstacles"]]
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()
 
 

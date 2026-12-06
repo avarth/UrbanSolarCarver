@@ -4,21 +4,30 @@ import yaml
 
 from urbansolarcarver.check_settings import CheckSettings, settings_digest
 from urbansolarcarver.chain_config import CRITERION_KEYS, load_chain
-from urbansolarcarver.errors import ConfigError
+from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
 from urbansolarcarver.load_config import build_config
+from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.stage_settings import PreprocessingSettings
 
 RIDGE = {"name": "Ridge", "outlines": [[[170, 0], [190, 0], [190, 10], [170, 10]]]}
 PERIOD = dict(start_month=12, start_day=21, start_hour=10, end_month=12, end_day=21, end_hour=14)
-COMMON = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused", epw_path="w.epw", **PERIOD)
+COMMON = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused")
 
 
 def _config(mode, **more):
-    extra = dict(view_regions=[{"name": "Sea", "outline": [[190, -6], [260, -6], [260, 0], [190, 0]]}]) \
-        if mode == "view" else {}
+    """A valid config of *mode*, given only what the mode reads (a weather file and a period, view regions, a tilt angle)."""
+    extra = {}
+    if MODES[mode].needs_epw:
+        extra = dict(epw_path="w.epw", **PERIOD)
+    if mode == "view":
+        extra = dict(view_regions=[{"name": "Sea", "outline": [[190, -6], [260, -6], [260, 0], [190, 0]]}])
     if mode == "tilted_plane":
         extra = dict(tilted_plane_angle_deg=45.0)
-    return build_config({**COMMON, "mode": mode, **extra, **more})
+    values = {**COMMON, "mode": mode, **extra, **more}
+    if MODES[mode].experimental:
+        with pytest.warns(UrbanSolarCarverWarning, match="experimental"):    # the one warning this mode always gives
+            return build_config(values)
+    return build_config(values)
 
 
 def _values(mode, **more):
@@ -77,6 +86,12 @@ def test_the_study_digest_leaves_out_no_obstacles_and_changes_with_one():
     assert without == settings_digest(CheckSettings(**base, sky_obstacles=None))
     with_one = settings_digest(CheckSettings(**base, sky_obstacles=[RIDGE]))
     assert with_one != without
+
+
+def test_the_study_digest_ignores_an_obstacle_name():
+    renamed = dict(RIDGE, name="Another name")
+    assert (settings_digest(CheckSettings(metric="sky_view", sky_obstacles=[RIDGE]))
+            == settings_digest(CheckSettings(metric="sky_view", sky_obstacles=[renamed])))
 
 
 def test_check_settings_from_a_config_carry_the_obstacles():
