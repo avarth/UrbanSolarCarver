@@ -1277,6 +1277,9 @@ if _warp_available:
         use_ground: int,                          # 1 = the ground rule of the view regions
         ground_reach: wp.array(dtype=float),      # per patch: its region's "starts at" distance, 0 none (placeholder otherwise)
         ground_level: wp.array(dtype=float),      # per patch: its region's level, local z (placeholder otherwise)
+        use_obstacles: int,                       # 1 = the band obstacles block sub-rays
+        obstacle_cells: wp.array(dtype=wp.uint8),  # the table of the obstacles (placeholder otherwise)
+        north_rad: float,                         # compass bearing of the model's +y axis, radians
         origins: wp.array(dtype=wp.vec3),         # (R,) ray origins (the test points)
         patch_ids: wp.array(dtype=int),           # (R,) sky patch of each ray
         point_ids: wp.array(dtype=int),           # (R,) test point of each ray
@@ -1292,13 +1295,18 @@ if _warp_available:
         max_t: float,
         status: wp.array(dtype=wp.uint8),         # out per sub-ray: 0 free, 1 blocked, 2 faces away
         rays_of_point: wp.array(dtype=wp.int32),          # (P,) sub-rays the point faces
-        blocked_of_point: wp.array(dtype=wp.int32),       # (P,) of them blocked
+        blocked_of_point: wp.array(dtype=wp.int32),       # (P,) of them blocked, obstacles included
         weight_of_point: wp.array(dtype=wp.float64),      # (P,) their weight
-        blocked_weight_of_point: wp.array(dtype=wp.float64),  # (P,) weight of the blocked ones
+        blocked_weight_of_point: wp.array(dtype=wp.float64),  # (P,) weight of the blocked ones, obstacles included
+        obstacle_of_point: wp.array(dtype=wp.int32),      # (P,) of them behind an obstacle
+        obstacle_weight_of_point: wp.array(dtype=wp.float64),  # (P,) weight of those behind an obstacle
     ):
         """_mesh_any_hit_kernel for the sky sub-rays, one thread per sub-ray
         (see the note above _lowbias32), adding up per test point what the
-        mesh blocks.
+        obstacles and the mesh block.
+
+        With the obstacles, a sub-ray whose direction lies behind one is
+        blocked before the ground rule and the mesh are tried.
 
         With the ground rule, a sub-ray that goes down and reaches its
         region's level closer than the region's "starts at" distance (in
@@ -1322,7 +1330,12 @@ if _warp_available:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
         o = origins[r] + n * origin_offset
         hit = wp.uint8(0)
-        if use_ground == 1 and ground_reach[pid] > 0.0 and d[2] < 0.0:
+        behind = 0
+        if use_obstacles == 1:
+            behind = _behind_obstacle(obstacle_cells, north_rad, d)
+            if behind == 1:
+                hit = wp.uint8(1)
+        if hit == wp.uint8(0) and use_ground == 1 and ground_reach[pid] > 0.0 and d[2] < 0.0:
             drop = o[2] - ground_level[pid]
             if drop <= 0.0:
                 hit = wp.uint8(1)
@@ -1336,6 +1349,9 @@ if _warp_available:
         if hit == wp.uint8(1):
             wp.atomic_add(blocked_of_point, pt, 1)
             wp.atomic_add(blocked_weight_of_point, pt, wp.float64(w))
+        if behind == 1:
+            wp.atomic_add(obstacle_of_point, pt, 1)
+            wp.atomic_add(obstacle_weight_of_point, pt, wp.float64(w))
 
     @wp.kernel
     def _near_mesh_kernel(

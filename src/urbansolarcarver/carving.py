@@ -40,6 +40,15 @@ lost whatever is built, so no voxel is blamed for it.  With a
 below the ground), every carver's skin rule counts context and ground as
 solid mass behind a skin voxel, as the max volume is.
 
+With ``obstacles`` (sky_obstacles.obstacle_table), the two ray carvers also
+drop every ray whose direction lies behind a band obstacle, a far thing such
+as a mountain that blocks the same directions for every test point.  The
+obstacles go first, before the context test, and block whether or not the
+context does: the sun rays and the sky rays without sub-rays behind them
+leave the ray set, and each sky sub-ray behind them is skipped on its own.
+The RayDrop counts the obstacles' share apart, and the context's figures
+count only what the obstacles left.  The view mode never takes obstacles.
+
 Coordinate/scale conventions
 ----------------------------
 `grid_origin` is the world-space min corner for grid index [0,0,0].
@@ -76,6 +85,7 @@ from .ray_tracing import (
 )
 from .warp_kernels import require_dda_backend
 from .context_geometry import BlockingMesh, RayDrop, drop_blocked_rays, sub_ray_drop
+from .sky_obstacles import ObstacleTable
 from .view_regions import ViewCells, ray_side
 from typing import NamedTuple, Sequence
 
@@ -97,7 +107,7 @@ class SkyPatchCarvingResult(NamedTuple):
     ray_directions: "np.ndarray | None"   # (N, 3) ray unit vectors, or None
     raw_voxel_scores: np.ndarray          # (X*Y*Z,) float32 per-voxel weighted scores
     patch_weights: np.ndarray             # (P,) weight per Tregenza sky patch, or per view cell
-    ray_drop: "RayDrop | None" = None     # rays the context and terrain dropped; None without them
+    ray_drop: "RayDrop | None" = None     # rays the obstacles, context and terrain dropped; None without them
     view_parts: "list[tuple[int, int]] | None" = None          # cell range of each part; None for the sky modes
     view_skip_bits: "list[np.ndarray | None] | None" = None   # per part, np.packbits of its sub-rays' skip mask,
                                                               # None when nothing was tested; None for the sky modes
@@ -540,6 +550,7 @@ def carve_with_sun_rays(
     blocking_mesh: "BlockingMesh | None" = None,
     return_ray_drop: bool = False,
     skin_occupancy=None,
+    obstacles: "ObstacleTable | None" = None,
 ):
     """
     Time-based carving of a voxel grid with sun vectors for explicit datetimes.
@@ -595,11 +606,14 @@ def carve_with_sun_rays(
         Context and terrain: rays that hit it are dropped before counting.
     return_ray_drop : bool, default False
         If True, return a last element: the RayDrop (None without
-        *blocking_mesh*); keyword only.
+        *blocking_mesh* and *obstacles*); keyword only.
     skin_occupancy : torch.Tensor, optional
         The solid mass the skin rule reads (whether a skin voxel has mass
         behind it): the max volume plus the context and the ground; default
         *voxel_grid*; keyword only.
+    obstacles : ObstacleTable, optional
+        The band obstacles: rays toward a sun position behind one are
+        dropped before the context test and before counting; keyword only.
 
     Returns
     -------
@@ -628,13 +642,14 @@ def carve_with_sun_rays(
         if return_counts:
             out += (np.zeros(voxel_grid.numel(), dtype=np.int32),)
         if return_ray_drop:
-            out += (None if blocking_mesh is None else RayDrop(0, 0, 0.0, 0.0, 0),)
+            nothing_drops = blocking_mesh is None and obstacles is None
+            out += (None if nothing_drops else RayDrop(0, 0, 0.0, 0.0, 0),)
         return out
     origins, directions, point_idx, surface_normals = rays
     ray_drop = None
-    if blocking_mesh is not None:
+    if blocking_mesh is not None or obstacles is not None:
         keep, ray_drop = drop_blocked_rays(blocking_mesh, origins, directions, point_idx, surface_normals,
-                                           float(settings.ray_length))
+                                           float(settings.ray_length), obstacles=obstacles)
         origins, directions, point_idx = origins[keep], directions[keep], point_idx[keep]
     ray_origins = origins.cpu().numpy() if return_rays else None
     ray_directions = directions.cpu().numpy() if return_rays else None
@@ -674,6 +689,7 @@ def carve_with_sky_patch_rays(
     blocking_mesh: "BlockingMesh | None" = None,
     skin_occupancy=None,
     view_cells: "ViewCells | None" = None,
+    obstacles: "ObstacleTable | None" = None,
 ):
     """
     Score each voxel by the sky-patch weight of the rays that cross it.
@@ -760,6 +776,10 @@ def carve_with_sky_patch_rays(
     view_cells : ViewCells, optional
         The cells of the view regions, for the view mode; *hoys* and the
         weight settings are then not read; keyword only.
+    obstacles : ObstacleTable, optional
+        The band obstacles: the rays, or with sub-rays each sub-ray, whose
+        direction lies behind one are dropped before the context test and
+        before scoring.  The view mode never takes them; keyword only.
 
     Returns
     -------
@@ -769,8 +789,8 @@ def carve_with_sky_patch_rays(
         - ray_directions (N, 3): unit ray vectors, or None unless return_rays.
         - raw_voxel_scores (X*Y*Z,): accumulated weights per voxel (float32).
         - patch_weights (P,): weight per Tregenza sky patch, or per view cell.
-        - ray_drop: the RayDrop of *blocking_mesh* and of the ground rule
-          of the view regions, or None when neither applies.
+        - ray_drop: the RayDrop of *obstacles*, *blocking_mesh* and the
+          ground rule of the view regions, or None when none applies.
         - view_parts: the cell range of each part, or None without *view_cells*.
         - view_skip_bits: per part, the packed skip mask of its sub-rays
           (None when nothing was tested), or None without *view_cells*.
@@ -784,10 +804,14 @@ def carve_with_sky_patch_rays(
     Raises
     ------
     ValueError
-        If *point_weights* does not have one entry per sample point.
+        If *point_weights* does not have one entry per sample point, or if
+        both *view_cells* and *obstacles* are given.
     """
 
     # --- 0) Setup ----------------------------------------------------------
+    if view_cells is not None and obstacles is not None:
+        raise ValueError("carve_with_sky_patch_rays: the view mode does not take obstacles; obstacles never block "
+                         "a sight line")
     device = voxel_grid.device
     require_dda_backend(device)
     _validate_cubic_resolution(grid_resolution, 'carve_with_sky_patch_rays')
@@ -844,11 +868,12 @@ def carve_with_sky_patch_rays(
         if context is not None:
             context.raise_if_cancelled()
         rays = rays_of(part)
-        rays, skip, drop = _drop_blocked(rays, blocking_mesh, ray_length, ground)
+        rays, skip, drop = _drop_blocked(rays, blocking_mesh, ray_length, ground, obstacles)
         if isinstance(drop, RayDrop):
             ray_drop = drop
         elif drop is not None:
-            sums = (drop.rays_of_point, drop.blocked_of_point, drop.weight_of_point, drop.blocked_weight_of_point)
+            sums = (drop.rays_of_point, drop.blocked_of_point, drop.weight_of_point, drop.blocked_weight_of_point,
+                    drop.obstacle_of_point, drop.obstacle_weight_of_point)
             per_point = sums if per_point is None else tuple(a + b for a, b in zip(per_point, sums))
         if traced_batch_size is None:
             traced_batch_size = _resolve_batch_size(device, ray_batch_size=ray_batch_size)
@@ -925,28 +950,31 @@ def _view_parts(region_of_cell: np.ndarray, num_points: int, max_pairs: int) -> 
             for start in range(begin, end, cells_per_part)]
 
 
-def _drop_blocked(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ray_length: float, ground=None):
-    """The rays the context and terrain let through: ``(rays, skip, drop)``.
+def _drop_blocked(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ray_length: float, ground=None,
+                  obstacles: "ObstacleTable | None" = None):
+    """The rays the obstacles, the context and the terrain let through: ``(rays, skip, drop)``.
 
-    With sub-rays, each sub-ray has its own direction, so the context test
-    runs per sub-ray and leaves *skip*, the uint8 status of each sub-ray
-    (nonzero: not traced), instead of shortening the ray set; *drop* is the
-    test's SkySubRayBlocking, whose sums per test point make the RayDrop.
+    With sub-rays, each sub-ray has its own direction, so the test runs per
+    sub-ray and leaves *skip*, the uint8 status of each sub-ray (nonzero:
+    not traced), instead of shortening the ray set; *drop* is the test's
+    SkySubRayBlocking, whose sums per test point make the RayDrop.  A
+    sub-ray behind one of *obstacles* is skipped before the mesh is tried.
     *ground* (view cells only, which always have sub-rays) adds the rule of
     :func:`ray_tracing.mesh_blocks_sky_sub_rays`: a sub-ray that lands
-    before its region starts is dropped too.  Without sub-rays the blocked
-    rays leave the set and *drop* is the RayDrop.  Without *blocking_mesh*
-    and *ground*: the rays, None and None.
+    before its region starts is dropped too.  Without sub-rays the rays
+    behind an obstacle and then the rays the mesh blocks leave the set, and
+    *drop* is the RayDrop.  Without *blocking_mesh*, *ground* and
+    *obstacles*: the rays, None and None.
     """
-    if blocking_mesh is None and ground is None:
+    if blocking_mesh is None and ground is None and obstacles is None:
         return rays, None, None
     if rays.sub_rays is not None:
         blocking = mesh_blocks_sky_sub_rays(
             blocking_mesh, rays.origins, rays.patch_ids, rays.point_ids, rays.surface_normals, rays.sub_rays,
             rays.patch_weights, ray_length, point_weights=rays.point_weights, incidence=rays.incidence,
-            ground=ground)
+            ground=ground, obstacles=obstacles)
         return rays, blocking.status, blocking
-    if blocking_mesh is None:
+    if blocking_mesh is None and obstacles is None:
         raise ValueError("the ground rule of the view regions needs sub-rays")
     ray_weights = rays.patch_weights.to(torch.float64)[rays.patch_ids.long()]
     if rays.point_weights is not None:
@@ -954,7 +982,7 @@ def _drop_blocked(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ra
     if rays.incidence:
         ray_weights = ray_weights * _incidence_cosines(rays.directions, rays.surface_normals, rays.point_ids)
     keep, ray_drop = drop_blocked_rays(blocking_mesh, rays.origins, rays.directions, rays.point_ids,
-                                       rays.surface_normals, ray_length, ray_weights)
+                                       rays.surface_normals, ray_length, ray_weights, obstacles=obstacles)
     rays = rays._replace(origins=rays.origins[keep], directions=rays.directions[keep],
                          patch_ids=rays.patch_ids[keep], point_ids=rays.point_ids[keep])
     return rays, None, ray_drop

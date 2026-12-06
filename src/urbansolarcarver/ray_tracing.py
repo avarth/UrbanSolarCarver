@@ -721,12 +721,14 @@ _SUB_RAYS_PER_MESH_LAUNCH = 1 << 24
 
 
 class SkySubRayBlocking(NamedTuple):
-    """What the context and terrain block of the sky sub-rays (:func:`mesh_blocks_sky_sub_rays`)."""
+    """What the band obstacles, the context and the terrain block of the sky sub-rays (:func:`mesh_blocks_sky_sub_rays`)."""
     status: torch.Tensor                   # (R * count,) uint8: 0 free, 1 blocked, 2 the surface faces away
     rays_of_point: torch.Tensor            # (P,) int32 sub-rays each point faces
-    blocked_of_point: torch.Tensor         # (P,) int32 of them blocked
+    blocked_of_point: torch.Tensor         # (P,) int32 of them blocked, those behind obstacles included
     weight_of_point: torch.Tensor          # (P,) float64 their weight
-    blocked_weight_of_point: torch.Tensor  # (P,) float64 weight of the blocked ones
+    blocked_weight_of_point: torch.Tensor  # (P,) float64 weight of the blocked ones, obstacles included
+    obstacle_of_point: torch.Tensor        # (P,) int32 of them behind an obstacle
+    obstacle_weight_of_point: torch.Tensor  # (P,) float64 weight of those behind an obstacle
 
 
 def mesh_blocks_sky_sub_rays(
@@ -743,6 +745,7 @@ def mesh_blocks_sky_sub_rays(
     min_hit: float = 1e-3,
     incidence: bool = False,
     ground: "tuple[torch.Tensor, torch.Tensor] | None" = None,
+    obstacles=None,
 ) -> SkySubRayBlocking:
     """:func:`mesh_blocks_rays` for the sky sub-rays of *sub_rays*.
 
@@ -757,17 +760,23 @@ def mesh_blocks_sky_sub_rays(
     regions: a sub-ray that goes down and reaches the level closer than
     the reach (in plan) lands on land; a reach of 0 means the region has
     no start.  Such a sub-ray has status 1 and counts as blocked.
-    *blocking* may be None when *ground* is given.
+
+    *obstacles* is the table of the band obstacles
+    (``sky_obstacles.ObstacleTable``): a sub-ray whose direction lies behind
+    one has status 1 and counts as blocked, before the ground rule and the
+    mesh are tried, and its count and weight go to ``obstacle_of_point`` and
+    ``obstacle_weight_of_point`` as well.  *blocking* may be None when
+    *ground* or *obstacles* is given.
     """
-    if blocking is None and ground is None:
-        raise ValueError("mesh_blocks_sky_sub_rays needs a blocking mesh or a ground")
+    if blocking is None and ground is None and obstacles is None:
+        raise ValueError("mesh_blocks_sky_sub_rays needs a blocking mesh, a ground or obstacles")
     num_rays = origins.shape[0]
     num_points = int(surface_normals.shape[0])
     device = origins.device
     count = sub_rays.count
     status = torch.zeros(num_rays * count, dtype=torch.uint8, device=device)
     per_point = [torch.zeros(num_points, dtype=dtype, device=device)
-                 for dtype in (torch.int32, torch.int32, torch.float64, torch.float64)]
+                 for dtype in (torch.int32, torch.int32, torch.float64, torch.float64, torch.int32, torch.float64)]
     if num_rays == 0:
         return SkySubRayBlocking(status, *per_point)
     device_str = warp_device_name(device)
@@ -786,8 +795,17 @@ def mesh_blocks_sky_sub_rays(
     else:
         use_ground = 0
         ground_reach, ground_level = (wp.zeros(1, dtype=float, device=device_str) for _ in range(2))
+    if obstacles is not None:
+        use_obstacles = 1
+        obstacle_tensor = obstacles.cells.to(device).contiguous()   # kept alive for the launches
+        obstacle_cells = wp.from_torch(obstacle_tensor, dtype=wp.uint8)
+        north_rad = float(np.radians(obstacles.north_deg))
+    else:
+        use_obstacles, north_rad = 0, 0.0
+        obstacle_cells = wp.zeros(1, dtype=wp.uint8, device=device_str)
     outputs = [wp.from_torch(per_point[0], dtype=wp.int32), wp.from_torch(per_point[1], dtype=wp.int32),
-               wp.from_torch(per_point[2], dtype=wp.float64), wp.from_torch(per_point[3], dtype=wp.float64)]
+               wp.from_torch(per_point[2], dtype=wp.float64), wp.from_torch(per_point[3], dtype=wp.float64),
+               wp.from_torch(per_point[4], dtype=wp.int32), wp.from_torch(per_point[5], dtype=wp.float64)]
     step = max(1, _SUB_RAYS_PER_MESH_LAUNCH // count)
     for start in range(0, num_rays, step):
         end = min(start + step, num_rays)
@@ -795,7 +813,7 @@ def mesh_blocks_sky_sub_rays(
             _mesh_any_hit_sky_kernel,
             dim=(end - start) * count,
             inputs=[
-                mesh_id, use_mesh, use_ground, ground_reach, ground_level,
+                mesh_id, use_mesh, use_ground, ground_reach, ground_level, use_obstacles, obstacle_cells, north_rad,
                 wp.from_torch(origins[start:end].contiguous().float(), dtype=wp.vec3),
                 wp.from_torch(patch_ids[start:end].contiguous().int()),
                 wp.from_torch(point_ids[start:end].contiguous().int()),

@@ -10,6 +10,11 @@ stay whatever is built on the site. Preprocessing uses them in two ways:
 - the rays: a ray from a test point that hits context or terrain is dropped
   before scoring (the blocking mesh, below).
 
+Band obstacles (sky_obstacles.py) drop rays by direction alone, before the
+mesh test: :func:`drop_blocked_rays` and the sub-ray test take their table,
+and the RayDrop counts what they took apart from what the context and
+terrain took of the rest.
+
 All coordinates are in the run's local frame (the one the max volume was
 voxelized in).
 
@@ -28,11 +33,11 @@ below_ground_cells(heights, grid_origin, voxel_size, resolution)
 build_blocking_mesh(meshes, device) -> BlockingMesh | None
     One Warp BVH of the context and terrain, for
     :func:`ray_tracing.mesh_blocks_rays`.
-drop_blocked_rays(blocking, origins, directions, point_ids, surface_normals, max_t, ray_weights)
+drop_blocked_rays(blocking, origins, directions, point_ids, surface_normals, max_t, ray_weights, obstacles)
     The rays to keep and what the drop removed (RayDrop).
 drop_blocked_sky_sub_rays(blocking, origins, patch_ids, point_ids, surface_normals, sub_rays, ...)
     The same for the jittered sky sub-rays: a skip mask per sub-ray and the RayDrop.
-sub_ray_drop(rays_of_point, blocked_of_point, weight_of_point, blocked_weight_of_point) -> RayDrop
+sub_ray_drop(rays_of_point, blocked_of_point, weight_of_point, blocked_weight_of_point, ...) -> RayDrop
     The RayDrop of sky sub-rays from their sums per test point, over one or more parts.
 subtract_columns(polygons, removed_columns, grid_origin_world, voxel_size)
     The max volume's footprint without the removed columns, for massing.
@@ -49,6 +54,7 @@ from scipy import ndimage as ndi
 from shapely.geometry import Polygon, box
 
 from .compute_device import warp_device_name
+from .sky_obstacles import ObstacleTable, behind_obstacles
 from .voxelization import voxelize_solid_warp
 from .warp_kernels import _warp_available, require_dda_backend
 
@@ -249,38 +255,70 @@ def build_blocking_mesh(meshes: list[trimesh.Trimesh], device) -> BlockingMesh |
 
 @dataclass(frozen=True)
 class RayDrop:
-    """What dropping the rays that hit context or terrain removed, before scoring."""
+    """What the band obstacles, the context and the terrain removed of the rays, before scoring.
+
+    The totals count every ray the test surfaces face. The obstacles take
+    their rays first; *rays_dropped* and *weight_dropped* count only what the
+    context, the terrain and the ground rule of the view regions blocked of
+    the rays the obstacles left. A test point is fully blocked when it had
+    rays and lost every one of them to either.
+    """
     rays_total: int
     rays_dropped: int
     weight_total: float              # in the mode's weight unit (one per ray for time-based)
     weight_dropped: float
     test_points_fully_blocked: int   # test points that had rays and lost all of them
+    rays_behind_obstacles: int = 0
+    weight_behind_obstacles: float = 0.0
 
     @property
     def weight_dropped_share(self) -> float:
         return self.weight_dropped / self.weight_total if self.weight_total > 0 else 0.0
 
+    @property
+    def weight_behind_obstacles_share(self) -> float:
+        return self.weight_behind_obstacles / self.weight_total if self.weight_total > 0 else 0.0
 
-def drop_blocked_rays(blocking: BlockingMesh, origins: torch.Tensor, directions: torch.Tensor,
+
+def drop_blocked_rays(blocking: "BlockingMesh | None", origins: torch.Tensor, directions: torch.Tensor,
                       point_ids: torch.Tensor, surface_normals: torch.Tensor, max_t: float,
-                      ray_weights: "torch.Tensor | None" = None) -> tuple[torch.Tensor, RayDrop]:
-    """The (R,) bool mask of rays to keep (those that miss the blocking mesh), and the RayDrop.
+                      ray_weights: "torch.Tensor | None" = None,
+                      obstacles: "ObstacleTable | None" = None) -> tuple[torch.Tensor, RayDrop]:
+    """The (R,) bool mask of rays to keep, and the RayDrop.
 
+    A ray whose direction lies behind one of *obstacles* is dropped first;
+    the blocking mesh then tests only the rays the obstacles left, and drops
+    those that hit it. At least one of *blocking* and *obstacles* is given.
     *ray_weights* (R,) is each ray's weight; None counts each ray as 1.
     """
     from .ray_tracing import mesh_blocks_rays
-    blocked = mesh_blocks_rays(blocking, origins, directions, point_ids, surface_normals, max_t)
-    weights = (torch.ones(blocked.shape[0], dtype=torch.float64, device=blocked.device) if ray_weights is None
+    if blocking is None and obstacles is None:
+        raise ValueError("drop_blocked_rays needs a blocking mesh or obstacles")
+    num_rays = int(origins.shape[0])
+    behind = torch.zeros(num_rays, dtype=torch.bool, device=origins.device)
+    if obstacles is not None:
+        behind = behind_obstacles(obstacles, directions).to(origins.device)
+    blocked = torch.zeros(num_rays, dtype=torch.bool, device=origins.device)
+    if blocking is not None:
+        if obstacles is None:
+            blocked = mesh_blocks_rays(blocking, origins, directions, point_ids, surface_normals, max_t)
+        else:
+            left = torch.nonzero(~behind).squeeze(1)
+            blocked[left] = mesh_blocks_rays(blocking, origins[left], directions[left], point_ids[left],
+                                             surface_normals, max_t)
+    lost = behind | blocked
+    weights = (torch.ones(num_rays, dtype=torch.float64, device=origins.device) if ray_weights is None
                else ray_weights.to(torch.float64))
     ids = point_ids.long()
     num_points = int(surface_normals.shape[0])
     rays_of_point = torch.bincount(ids, minlength=num_points)
-    blocked_of_point = torch.bincount(ids[blocked], minlength=num_points)
-    fully_blocked = int(((rays_of_point > 0) & (blocked_of_point == rays_of_point)).sum())
-    drop = RayDrop(rays_total=int(blocked.shape[0]), rays_dropped=int(blocked.sum()),
+    lost_of_point = torch.bincount(ids[lost], minlength=num_points)
+    fully_blocked = int(((rays_of_point > 0) & (lost_of_point == rays_of_point)).sum())
+    drop = RayDrop(rays_total=num_rays, rays_dropped=int(blocked.sum()),
                    weight_total=float(weights.sum()), weight_dropped=float(weights[blocked].sum()),
-                   test_points_fully_blocked=fully_blocked)
-    return ~blocked, drop
+                   test_points_fully_blocked=fully_blocked,
+                   rays_behind_obstacles=int(behind.sum()), weight_behind_obstacles=float(weights[behind].sum()))
+    return ~lost, drop
 
 
 def drop_blocked_sky_sub_rays(blocking: BlockingMesh, origins: torch.Tensor, patch_ids: torch.Tensor,
@@ -300,21 +338,33 @@ def drop_blocked_sky_sub_rays(blocking: BlockingMesh, origins: torch.Tensor, pat
     b = mesh_blocks_sky_sub_rays(blocking, origins, patch_ids, point_ids, surface_normals, sub_rays,
                                  patch_weights, max_t, point_weights=point_weights, incidence=incidence,
                                  ground=ground)
-    return b.status, sub_ray_drop(b.rays_of_point, b.blocked_of_point, b.weight_of_point, b.blocked_weight_of_point)
+    return b.status, sub_ray_drop(b.rays_of_point, b.blocked_of_point, b.weight_of_point, b.blocked_weight_of_point,
+                                  b.obstacle_of_point, b.obstacle_weight_of_point)
 
 
 def sub_ray_drop(rays_of_point: torch.Tensor, blocked_of_point: torch.Tensor, weight_of_point: torch.Tensor,
-                 blocked_weight_of_point: torch.Tensor) -> RayDrop:
+                 blocked_weight_of_point: torch.Tensor, obstacle_of_point: "torch.Tensor | None" = None,
+                 obstacle_weight_of_point: "torch.Tensor | None" = None) -> RayDrop:
     """The RayDrop of sky sub-rays from their counts and weights per test point.
 
-    Sums over several parts of the rays give the RayDrop of them all: a test
-    point is fully blocked when the mesh blocks every sub-ray it faces in
-    every part.
+    *blocked_of_point* and *blocked_weight_of_point* hold every blocked
+    sub-ray, those behind band obstacles included; *obstacle_of_point* and
+    *obstacle_weight_of_point* hold the share of the obstacles, which the
+    RayDrop counts apart (None: no obstacle). Sums over several parts of the
+    rays give the RayDrop of them all: a test point is fully blocked when
+    every sub-ray it faces in every part is blocked.
     """
     fully_blocked = int(((rays_of_point > 0) & (blocked_of_point == rays_of_point)).sum())
-    return RayDrop(rays_total=int(rays_of_point.sum()), rays_dropped=int(blocked_of_point.sum()),
-                   weight_total=float(weight_of_point.sum()), weight_dropped=float(blocked_weight_of_point.sum()),
-                   test_points_fully_blocked=fully_blocked)
+    rays_blocked = int(blocked_of_point.sum())
+    weight_blocked = float(blocked_weight_of_point.sum())
+    rays_behind, weight_behind = 0, 0.0
+    if obstacle_of_point is not None:
+        rays_behind = int(obstacle_of_point.sum())
+        weight_behind = float(obstacle_weight_of_point.sum())
+    return RayDrop(rays_total=int(rays_of_point.sum()), rays_dropped=rays_blocked - rays_behind,
+                   weight_total=float(weight_of_point.sum()), weight_dropped=weight_blocked - weight_behind,
+                   test_points_fully_blocked=fully_blocked,
+                   rays_behind_obstacles=rays_behind, weight_behind_obstacles=weight_behind)
 
 
 def subtract_columns(polygons: list[Polygon], removed_columns: np.ndarray, grid_origin_world: np.ndarray,
