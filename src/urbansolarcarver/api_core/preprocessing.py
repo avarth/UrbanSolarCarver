@@ -25,6 +25,7 @@ from ..errors import InputError
 from ..run_context import Issue, RunContext, report_issue, stage_context
 from ..stage_settings import PreprocessingSettings, RunOptions
 from ..carving import carve_with_sky_patch_rays, carve_with_sun_rays, carve_with_planes
+from ..sky_obstacles import obstacle_table
 from ..context_geometry import (
     below_ground_cells, build_blocking_mesh, context_occupancy, ground_heights, remove_below_ground,
     remove_context_columns, subtract_columns,
@@ -221,10 +222,19 @@ def _ray_drop_report(ray_drop) -> dict:
     }
 
 
+def _obstacles_report(ray_drop) -> dict:
+    """``summary["sky_obstacles"]``: the rays and the ray weight the band obstacles took."""
+    return {
+        "rays_total": int(ray_drop.rays_total),
+        "rays_dropped": int(ray_drop.rays_behind_obstacles),
+        "weight_dropped_share": float(ray_drop.weight_behind_obstacles_share),
+    }
+
+
 def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts, norms,
                                      settings: PreprocessingSettings, options: RunOptions,
                                      point_weights=None, blocking_mesh=None, skin_occupancy=None,
-                                     view_cells=None):
+                                     view_cells=None, obstacles=None):
     """Run the carver for ``settings.mode`` and return the per-voxel scores.
 
     Parameters
@@ -236,6 +246,9 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     blocking_mesh : context_geometry.BlockingMesh | None
         Context and terrain: the ray carvers drop the rays that hit it;
         ``tilted_plane`` does not read it.
+    obstacles : sky_obstacles.ObstacleTable | None
+        The band obstacles: the sun and sky rays behind one are dropped. The
+        view mode and ``tilted_plane`` are never given one.
     skin_occupancy : torch.Tensor | None
         The solid mass every carver's skin rule reads (max volume, context,
         ground); None: the max volume.
@@ -251,10 +264,10 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     patch_weights : np.ndarray | torch.Tensor | None
         Per-sky-patch weights, or per view cell (weighted modes only).
     ray_drop : context_geometry.RayDrop | None
-        What the context and terrain dropped, and in the view mode the
-        ground before a region starts; None when no ray was tested (no
-        *blocking_mesh*, and in the view mode no region with a start) and
-        for ``tilted_plane``.
+        What the obstacles, the context and the terrain dropped, and in the
+        view mode the ground before a region starts; None when no ray was
+        tested (no *obstacles* or *blocking_mesh*, and in the view mode no
+        region with a start) and for ``tilted_plane``.
     view_traces : tuple | None
         The view mode only: the carver's ``view_parts``, ``view_skip_bits``
         and ``view_sub_rays``, which the view measure needs, and its
@@ -275,6 +288,8 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     # Without context or terrain the carvers are called exactly as before.
     solid = {} if skin_occupancy is None else {"skin_occupancy": skin_occupancy}
     with_context = {**solid, **({} if blocking_mesh is None else {"blocking_mesh": blocking_mesh})}
+    if obstacles is not None:
+        with_context["obstacles"] = obstacles
 
     # Route by the registry's score_kind so that a new violation-count mode
     # without a carver raises here instead of falling through to the
@@ -282,7 +297,7 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     if spec.score_kind == "violation_count":
         ray_drop = None
         if mode == "time-based":
-            if blocking_mesh is not None:
+            if blocking_mesh is not None or obstacles is not None:
                 with_context["return_ray_drop"] = True
             _carved, _ro, _rd, counts, *drop = carve_with_sun_rays(
                 voxel_grid, origin, extent, resolution, pts, norms, settings,
@@ -322,7 +337,7 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     sample_area = float(settings.grid_step) ** 2
     raw_scores = np.asarray(carve_out.raw_voxel_scores, dtype=np.float32) * np.float32(sample_area)
     # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh).
-    tested = blocking_mesh is not None or view_cells is not None
+    tested = blocking_mesh is not None or view_cells is not None or obstacles is not None
     view_traces = None if view_cells is None else (
         carve_out.view_parts, carve_out.view_skip_bits, carve_out.view_sub_rays, carve_out.view_heights)
     return (raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None,
@@ -511,6 +526,10 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         if settings.mode != "tilted_plane" and settings.context_blocks_rays:
             blocking_mesh = build_blocking_mesh(
                 [terrain_mesh] if _protects_hidden_views(settings) else [context_mesh, terrain_mesh], resolved_device)
+    # Band obstacles block sun and sky, with or without context. A sight line and the angle rule are never blocked by them.
+    obstacles = None
+    if settings.mode not in ("view", "tilted_plane"):
+        obstacles = obstacle_table(settings.sky_obstacles, settings.north_deg, resolved_device)
     _mark("voxelize")
     skipped_surfaces = SkippedSurfaces()
     pts, norms, analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
@@ -560,6 +579,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     raw_scores, scores_kind, patch_weights, ray_drop, view_traces = _compute_raw_scores_and_ray_drop(
         voxel_grid, origin, extent, resolution, pts, norms, settings, options,
         point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid, view_cells=view_cells,
+        obstacles=obstacles,
     )
     if ray_drop is not None and ray_drop.test_points_fully_blocked:
         blocked = f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
@@ -576,6 +596,10 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         else:
             message = (blocked + "blocked by the context or the terrain: they lie inside a context mass or below the "
                        "terrain, or face into it, so they protect nothing. Check the test surfaces there.")
+            if obstacles is not None:
+                message = (blocked + "blocked by the context, the terrain or band obstacles: they lie inside a context "
+                           "mass or below the terrain, face into it, or every direction they face is behind a band "
+                           "obstacle, so they protect nothing. Check the test surfaces and the band obstacles there.")
         report_issue("test_points_blocked", message)
     warn_score_anomalies(raw_scores, context="preprocessing")
     _mark("ray_tracing")
@@ -707,11 +731,16 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     }
     # In the view mode a region with a start drops the rays that land before it starts, with or without context.
     ground_rule_used = view_cells is not None and bool(np.any(view_cells.starts_at_m > 0.0))
+    # The Context section reports the rays tested against the context, the terrain or the ground rule; a run whose only
+    # tested rays met band obstacles has none.
+    context_ray_drop = ray_drop if blocking_mesh is not None or view_cells is not None else None
     if context_report is not None:
         summary["context"] = {**context_report, "context_blocks_rays": bool(settings.context_blocks_rays),
-                              **_ray_drop_report(ray_drop)}
-    elif ray_drop is not None:
-        summary["context"] = {**_NO_CONTEXT_REPORT, **_ray_drop_report(ray_drop)}
+                              **_ray_drop_report(context_ray_drop)}
+    elif context_ray_drop is not None:
+        summary["context"] = {**_NO_CONTEXT_REPORT, **_ray_drop_report(context_ray_drop)}
+    if obstacles is not None and ray_drop is not None:
+        summary["sky_obstacles"] = _obstacles_report(ray_drop)
     if "context" in summary and mode == "view":
         summary["context"]["ground_rule_used"] = ground_rule_used
     if settings.edge_taper > 0.0:

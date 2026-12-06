@@ -67,6 +67,20 @@ def _context_lines(context: dict) -> list:
     return lines
 
 
+def _obstacle_lines(obstacles: dict, with_heading: bool) -> list:
+    """The band obstacles line of the report, from preprocessing's ``summary["sky_obstacles"]``.
+
+    Without a Context section (*with_heading*) it is a short block of its own.
+    """
+    total = obstacles.get("rays_total", 0)
+    dropped = obstacles.get("rays_dropped", 0)
+    share = 100 * dropped / total if total else 0.0
+    lines = ["### Band obstacles\n"] if with_heading else []
+    lines.append(f"- **Band obstacles:** {dropped:,} of {total:,} rays ({share:.1f}%), "
+                 f"{100 * obstacles.get('weight_dropped_share', 0.0):.1f}% of the ray weight")
+    return lines
+
+
 def _share(value) -> str:
     """A share (0 to 1) as a percentage, or a dash when there is none."""
     return _DASH if value is None else f"{100 * value:.1f}%"
@@ -372,6 +386,12 @@ def generate_run_report(
     context = pre_summary.get("context") if pre_summary else None
     if context:
         lines.extend(_context_lines(context))
+        lines.pop()  # the block's closing blank line: the obstacles line may follow
+    obstacles = pre_summary.get("sky_obstacles") if pre_summary else None
+    if obstacles:
+        lines.extend(_obstacle_lines(obstacles, with_heading=not context))
+    if context or obstacles:
+        lines.append("")
 
     # --- Thresholding ---
     thr_summary, thr_timing = _load_diag(thr_dir)
