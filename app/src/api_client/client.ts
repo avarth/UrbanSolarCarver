@@ -638,6 +638,9 @@ export const getSkyPatches = (token: string, project: string, criterionId?: stri
 /** Per feature of a Views criterion's run, its squares and the share of each still seen; null for a run of another mode. */
 export const getViewSquares = (token: string, project: string, criterionId?: string) =>
   requestJson<ViewSquaresResult | null>(token, forCriterion(`${projectPath(project)}/run/view-squares`, criterionId));
+/** Per target of a Views criterion that looks at targets, its patches and the share of each still seen; null for any other run. */
+export const getViewTargets = (token: string, project: string, criterionId?: string) =>
+  requestJson<ViewTargetsResult | null>(token, forCriterion(`${projectPath(project)}/run/view-targets`, criterionId));
 
 /** The score points of the last run as the service packs them (binary); of the criterion given, else of the last criterion that is on. */
 export async function getScorePoints(token: string, project: string, criterionId?: string): Promise<ArrayBuffer> {

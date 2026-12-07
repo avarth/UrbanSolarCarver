@@ -1004,3 +1004,98 @@ test("stepPanelInset is how far the step panel lies over the view, 0 when it is 
     view.remove(); stepPanel.remove(); floating.remove();
   }
 });
+
+// The targets of a Views criterion (design/view-targets.md, "App") -------------------------------------------------------------------
+
+const targetWall = () => new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2);        // in the plane y = 0, 10 m wide
+const CHURCH = () => ({ name: "Church", colour: "#c0392b", geometry: targetWall() });
+const unitPatch = (x: number) => [[x, 0, 0], [x + 1, 0, 0], [x + 1, 0, 1], [x, 0, 1]];
+const CHURCH_SHADES = [{ name: "Church", quads: [unitPatch(0), unitPatch(1)], shares: [0.8, null] }];
+const towardsTheWall = (x: number) => ({ origin: [x, -5, 0.5] as [number, number, number], direction: [0, 1, 0] as [number, number, number] });
+
+function viewWithTargets(viewTargets: ViewerPaneProps["viewTargets"]): ViewerPaneProps {
+  return { ...viewWithSkyDome("view"), results: NO_VIEWER_RESULTS, shownByDefault: [], viewTargets };
+}
+const targetsLayer = () => FakeViewerScene.latest!.layers.get("view_targets") as THREE.Group;
+
+test("before a run the targets of the criterion are outlines in its colour, listed as Targets in the layers menu, and pointing at one names it", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1" })} />);
+  const scene = FakeViewerScene.latest!;
+  expect(scene.layersWithObjects()).toEqual(["view_targets"]);
+  expect(scene.visibleLayers.has("view_targets")).toBe(true);
+  expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
+  openLayersMenu();
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Targets");
+  expect(shadingButtons()).toHaveLength(0);
+  expect(legendText()).not.toContain("View still seen");
+  act(() => scene.sendPointerRay(towardsTheWall(1)));
+  expect(scene.pointerText).toBe("Target: Church");
+  act(() => scene.sendPointerRay(towardsTheWall(20)));
+  expect(scene.pointerText).toBeNull();
+  act(() => scene.sendPointerRay(null));
+  expect(scene.pointerText).toBeNull();
+});
+
+test("a criterion without targets draws no targets' layer", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithTargets(null)} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+  rendered.rerender(<ViewerPane {...viewWithTargets({ parts: [], criterionId: "1" })} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+});
+
+test("with the run's patches the row of the targets has the switch Targets | Still seen, starting on Targets, the outlines", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1", shades: CHURCH_SHADES })} />);
+  openLayersMenu();
+  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Targets", "true"], ["Still seen", "false"]]);
+  expect(shadingButtons()[0].closest("li")!.textContent).toContain("Targets");
+  expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
+  expect(legendText()).not.toContain("View still seen");
+});
+
+test("under Still seen the targets are patches on the ramp with the legend 0 % to 100 %, and pointing at a patch gives its share", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1", shades: CHURCH_SHADES })} />);
+  const scene = FakeViewerScene.latest!;
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(targetsLayer().children.map((child) => child.name)).toEqual(["view_target_Church", "view_unseen_patches"]);
+  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain(`0${NBSP}%`);
+  expect(legendText()).toContain(`100${NBSP}%`);
+  act(() => scene.sendPointerRay(towardsTheWall(0.5)));
+  expect(scene.pointerText).toBe(`80${NBSP}% of what an empty site leaves is still seen here`);
+  act(() => scene.sendPointerRay(towardsTheWall(1.5)));
+  expect(scene.pointerText).toBe("No test point sees this part on an empty site");
+  click(shadingButtons()[0]);
+  expect(legendText()).not.toContain("View still seen");
+  act(() => scene.sendPointerRay(towardsTheWall(0.5)));
+  expect(scene.pointerText).toBe("Target: Church");
+});
+
+test("the shaded targets are dimmed with the criterion's other results when they are out of date; the outlines are not", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1", shades: CHURCH_SHADES })} dimmedLayers={["view_targets"]} />);
+  const stamp = () => rendered!.container.querySelector(".viewer-out-of-date");
+  expect(FakeViewerScene.latest!.dimmed.has("view_targets")).toBe(false);
+  expect(stamp()).toBeNull();
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(FakeViewerScene.latest!.dimmed.has("view_targets")).toBe(true);
+  expect(stamp()).not.toBeNull();
+});
+
+test("the choice of Still seen for targets is kept per criterion", () => {
+  const ofCriterion = (criterionId: string) => <ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId, shades: CHURCH_SHADES })} />;
+  rendered = renderForTest(ofCriterion("1"));
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  rendered.rerender(ofCriterion("2"));
+  expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
+  rendered.rerender(ofCriterion("1"));
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+});
+
+test("the pointer text of the distant features' band still works beside the targets", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} viewTargets={{ parts: [CHURCH()], criterionId: "1" }} />);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});

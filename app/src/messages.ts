@@ -1164,6 +1164,15 @@ export const messages = {
     countedPointsNoView: (from: string) => `No test point from ${from} up sees a feature`,
     askedAndReached: (asked: string, reached: string) => `Asked ${asked}, reached ${reached}`,
   },
+  // What differs when the criterion looks at targets (criteria/ViewKeptResults.tsx): a target is a region, and the surface of the targets
+  // stands where the view stood.
+  viewKeptResultsOfTargets: {
+    byRegion: "Target",
+    regionColumn: "Target",
+    allPoints: (points: string, kept: string) => `All ${points} test points keep ${kept} of the target surface`,
+    countedPoints: (from: string, points: string, total: string, kept: string) => `Counted points (from ${from} up): ${points} of ${total} keep ${kept} of the target surface`,
+    countedPointsNoView: (from: string) => `No test point from ${from} up sees a target`,
+  },
   // The chart of the view and the volume kept along a view rule's value (ViewCurveChart).
   viewCurve: {
     title: "How the view and the volume change",
@@ -1180,6 +1189,12 @@ export const messages = {
     shareColumn: "Share of the view asked",
     viewColumn: "View kept",
     volumeColumn: "Volume kept",
+  },
+  // The chart's wording under the share rule when the criterion looks at targets (ViewCurveChart)
+  viewCurveOfTargets: {
+    againstShare: "the share of the target surface asked",
+    axisShare: "Share of the target surface asked, %",
+    shareColumn: "Share of the target surface asked",
   },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>
@@ -1217,6 +1232,7 @@ export const messages = {
     sun_path: "Sun path",
     sky_dome: "Sky dome",
     view_features: "Distant features",
+    view_targets: "Targets",
     view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
     envelope: "Carved envelope",
@@ -1458,12 +1474,17 @@ export const messages = {
   // After carving the band can show, per square of the run, how much of it the test points still see (the switch on its row of the
   // layers menu, the legend, the text at the pointer)
   viewBandShadingLabel: "The band shows",
-  viewBandShadings: { features: "Features", still_seen: "Still seen" },
+  viewBandShadings: { plain: "Features", still_seen: "Still seen" },
   viewStillSeenLegend: "View still seen",
   // Below 100 % it never reads "100 %" (99.6 would round up): a square that lost some of its view says 99 % at most.
   viewStillSeenSquareLabel: (name: string, percent: number) =>
     `${name}: ${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen`,
   viewStillSeenNone: "No test point sees this direction, even on an empty site",
+  // The targets of a Views criterion in the main 3D view (the layer "Targets"): outlines before a run, patches shaded by what is still seen after
+  viewTargetLabel: (name: string) => `Target: ${name}`,
+  viewTargetStillSeenLabel: (percent: number) => `${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen here`,
+  viewTargetNotSeen: "No test point sees this part on an empty site",
+  viewTargetShadings: { plain: "Targets", still_seen: "Still seen" },
   viewFeaturesButtonHint: "Distant features: directions to keep in view, or that block sun and sky",
   viewFeatureListLabel: "Features",
   addViewFeature: "Add feature",

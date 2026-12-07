@@ -760,3 +760,41 @@ test("a set that is a test surface of the criterion is still refused with its us
   expect(remove.disabled).toBe(true);
   expect(remove.title).toContain("Used by view: switch it off there to remove it");
 });
+
+// The targets of the shown criterion in the main 3D view (use_view_targets.ts)
+const targetsLayer = () => (FakeViewerScene.latest!.layers.get("view_targets") ?? null) as THREE.Group | null;
+const carvedTargetProject = (lookAt: "features" | "targets") => {
+  const opened = project(CARVED, { mode: "view" });
+  return { ...opened, inputs: { ...opened.inputs, test_surfaces: targetSets },
+           criteria: [{ ...opened.criteria![0], view_look_at: lookAt, view_target_files: ["church.obj"] }] };
+};
+const CHURCH_RUN = { targets: [{ file: "church.obj", name: "church.obj", quads: [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [[1, 0, 0], [2, 0, 0], [2, 0, 1], [1, 0, 1]]],
+                                  still_seen: [0.5, null] }] };
+
+test("a criterion that looks at targets draws them as outlines in the main view and not the band of distant features", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA];
+  await openWorkspace(service, targetProject("targets", ["church.obj"]));
+  expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+});
+
+test("a criterion that looks at distant features draws no targets, whatever picks it keeps", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, targetProject("features", ["church.obj"]));
+  expect(targetsLayer()).toBeNull();
+});
+
+test("a carved criterion that looks at targets offers Targets | Still seen, which draws the patches of its run and the legend", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewTargets = CHURCH_RUN;
+  await openWorkspace(service, carvedTargetProject("targets"));
+  expect(service.requests.some((made) => made.startsWith("GET /run/view-targets"))).toBe(true);
+  expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
+  openLayersMenu();
+  expect(shadingButton("Targets")!.getAttribute("aria-pressed")).toBe("true");
+  click(shadingButton("Still seen")!);
+  await settle();
+  expect(targetsLayer()!.children.map((child) => child.name)).toEqual(["view_target_church.obj", "view_unseen_patches"]);
+  expect(container().querySelector(".viewer-legend")!.textContent).toContain("View still seen");
+});

@@ -26,6 +26,7 @@ import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 
 type ErrorDetailReply = components["schemas"]["ErrorDetailReply"];
 type ViewSquaresResult = components["schemas"]["ViewSquaresResult"];
+type ViewTargetsResult = components["schemas"]["ViewTargetsResult"];
 type StoredFileChangedReply = components["schemas"]["StoredFileChangedReply"];
 type SurfacePick = components["schemas"]["SurfacePick"];
 type PickedSurfacesRequest = components["schemas"]["PickedSurfacesRequest"];
@@ -183,6 +184,8 @@ export class FakeService {
   viewFeatures: ViewFeatureJson[] = [];
   /** What GET run/view-squares answers; null: as for a run of another mode than Views. */
   viewSquares: ViewSquaresResult | null = null;
+  /** What GET run/view-targets answers; null: as for a run of a criterion that looks at features. */
+  viewTargets: ViewTargetsResult | null = null;
   readonly savedViewFeatures: { features: ViewFeatureJson[]; eye_height_m?: number | null }[] = [];
   /** The ids of every PUT criteria/1/view-features. */
   readonly viewFeaturePicks: number[][] = [];
@@ -480,6 +483,7 @@ export class FakeService {
       return this.runSkyPatchesFailWith === null ? json<null>(null) : json<ErrorDetailReply>({ detail: "Failed" }, this.runSkyPatchesFailWith);
     }
     if (path === "/run/view-squares") return json<ViewSquaresResult | null>(this.viewSquares);
+    if (path === "/run/view-targets") return json<ViewTargetsResult | null>(this.viewTargets);
     // An upload, or the undo of a removal (POST inputs/{role}/restore), which adds the file back as an upload does
     if (method === "POST" && path.startsWith("/inputs/")) {
       await holdReply(this.uploadsAnswerWhen);

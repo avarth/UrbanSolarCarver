@@ -9,6 +9,10 @@ import { ViewCurveChart } from "./ViewCurveChart";
 import "../theme/panels.css";
 
 const words = messages.viewKeptResults;
+const targetWords = { ...words, ...messages.viewKeptResultsOfTargets };
+
+/** The words of a run: a run that looks at targets says "the target surface" where one of features says "the view". */
+const wordsOf = (view: ViewKeptSummary) => (view.looks_at === "targets" ? targetWords : words);
 
 interface ViewKeptResultsProps {
   view: ViewKeptSummary;
@@ -32,33 +36,35 @@ const degrees = (value: number) => withUnit(formattedNumber(value), words.degree
  */
 function RuleRow({ view }: { view: ViewKeptSummary }) {
   const { counted, curve } = view;
+  const wording = wordsOf(view);
   if (counted != null) {
-    const from = withUnit(formattedNumber(counted.from_m), words.metres);
+    const from = withUnit(formattedNumber(counted.from_m), wording.metres);
     const kept = counted.view_kept === null ? "" : formatPercent(counted.view_kept * 100);
     return (
       <p className="view-kept-rule-row">
-        {counted.points === 0 || counted.view_kept === null ? words.countedPointsNoView(from)
-          : counted.from_m > 0 ? words.countedPoints(from, groupedDigits(counted.points), groupedDigits(view.points_with_view), kept)
-          : words.allPoints(groupedDigits(view.points_with_view), kept)}
+        {counted.points === 0 || counted.view_kept === null ? wording.countedPointsNoView(from)
+          : counted.from_m > 0 ? wording.countedPoints(from, groupedDigits(counted.points), groupedDigits(view.points_with_view), kept)
+          : wording.allPoints(groupedDigits(view.points_with_view), kept)}
       </p>
     );
   }
   if (curve?.against === "view_kept") {
-    const reached = view.view_kept === null ? words.none : formatNumber(view.view_kept * 100, "%", 1);
-    return <p className="view-kept-rule-row">{words.askedAndReached(formatPercent(curve.chosen * 100), reached)}</p>;
+    const reached = view.view_kept === null ? wording.none : formatNumber(view.view_kept * 100, "%", 1);
+    return <p className="view-kept-rule-row">{wording.askedAndReached(formatPercent(curve.chosen * 100), reached)}</p>;
   }
   return null;
 }
 
 function RegionTable({ view, colourOfRegion }: Pick<ViewKeptResultsProps, "view" | "colourOfRegion">) {
+  const wording = wordsOf(view);
   return (
     <table className="view-kept-table view-kept-regions">
-      <caption>{words.byRegion}</caption>
+      <caption>{wording.byRegion}</caption>
       <thead>
         <tr>
-          <th scope="col">{words.regionColumn}</th>
-          <th scope="col">{words.keptColumn}</th>
-          <th scope="col">{words.beforeColumn}</th>
+          <th scope="col">{wording.regionColumn}</th>
+          <th scope="col">{wording.keptColumn}</th>
+          <th scope="col">{wording.beforeColumn}</th>
         </tr>
       </thead>
       <tbody>
@@ -143,7 +149,7 @@ export function ViewKeptResults({ view, cells, colourOfRegion }: ViewKeptResults
         </span>
       </div>
       <RuleRow view={view} />
-      {view.curve != null && <ViewCurveChart curve={view.curve} />}
+      {view.curve != null && <ViewCurveChart curve={view.curve} ofTargets={view.looks_at === "targets"} />}
       {view.regions.length >= 2 && <RegionTable view={view} colourOfRegion={colourOfRegion} />}
       <HeightBands view={view} />
       {cells !== null && <CellDetails cells={cells} />}

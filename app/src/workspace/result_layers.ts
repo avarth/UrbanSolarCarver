@@ -9,10 +9,10 @@ import type { ResultName, RunResults } from "../steps/run_results";
 import type { LayerName } from "../viewer/scene";
 import { ANALYSIS_OF_CRITERION } from "./result_stages";
 
-/** The layers each stage's results are drawn in (the band of the view features only while it shows what is still seen). */
+/** The layers each stage's results are drawn in (the band of the view features and the targets only while they show what is still seen). */
 const LAYERS_OF_STAGE: Record<PipelineStage, LayerName[]> = {
   preprocessing: ["sky_dome"],
-  thresholding: ["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features"],
+  thresholding: ["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features", "view_targets"],
   exporting: ["envelope"],
   massing: ["building_massing", "massing_room", "massing_received", "massing_outside"],
 };

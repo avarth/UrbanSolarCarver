@@ -5,7 +5,7 @@ import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, SURROUNDING_LAYERS, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
   storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
-  skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, type BandFeature,
+  skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, viewTargetsLayer, type BandFeature, type ViewTargetPart, type ViewTargetShade,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
@@ -830,4 +830,80 @@ test("a band that starts at the horizon draws its grid and its grey picture from
 test("the base image is a surrounding layer: a wide image does not set the framing", () => {
   expect(SURROUNDING_LAYERS).toContain("base_image");
   expect(LAYER_NAMES.indexOf("base_image")).toBe(LAYER_NAMES.indexOf("terrain") + 1);
+});
+
+// The targets of a Views criterion (design/view-targets.md, "App")
+
+const NBSP = " ";
+const CRIMSON = "#c0392b";
+/** A wall 10 m wide and 4 m high in the plane y = 0, two triangles: its outline is its four sides. */
+const wallPart = (name = "Church"): ViewTargetPart => ({ name, colour: CRIMSON, geometry: new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2) });
+const unitQuad = (x: number): number[][] => [[x, 0, 0], [x + 1, 0, 0], [x + 1, 0, 1], [x, 0, 1]];
+const SHADES: ViewTargetShade[] = [{ name: "Church", quads: [unitQuad(0), unitQuad(1), unitQuad(2)], shares: [0.8, null, 0.2] }];
+const ray = (origin: Point3, direction: Point3) => ({ origin, direction });
+const towardsWall = (x: number, z: number) => ray([x, -5, z], [0, 1, 0]);
+
+test("without results the targets are outlines in the criterion's colour: the edges of each target, no filled face", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart(), { ...wallPart("Tower"), colour: CRIMSON }], {});
+  const lines = layer.children.filter((child): child is THREE.LineSegments => child instanceof THREE.LineSegments);
+  expect(lines).toHaveLength(2);
+  expect(lines.map((line) => line.geometry.getAttribute("position").count / 2)).toEqual([4, 4]);       // the four sides, not the diagonal
+  const material = lines[0].material as THREE.LineBasicMaterial;
+  expect(material.color.getHexString()).toBe(new THREE.Color(CRIMSON).getHexString());
+  const fills = layer.children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh && child.material.visible !== false);
+  expect(fills).toHaveLength(0);
+  expect(viewTargetsLayer([], {}).children).toHaveLength(0);
+});
+
+test("pointing at a target before a run says Target and its name; beside it, nothing", () => {
+  const layer = viewTargetsLayer([wallPart()], {});
+  const hover = layerHooks(layer).hoverLabelAt!;
+  expect(hover(towardsWall(1, 0.5))).toBe("Target: Church");
+  expect(hover(towardsWall(20, 0.5))).toBeNull();
+});
+
+test("with results each target is drawn as patches on the cividis ramp, one quad a patch, and no outline", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart()], { shades: SHADES });
+  expect(layer.children.some((child) => child instanceof THREE.LineSegments)).toBe(false);
+  const [seen, unseen] = featureMeshes(layer);
+  expect(seen.name).toBe("view_target_Church");
+  expect(quadsOf(seen)).toBe(2);
+  const hex = (colour: string) => new THREE.Color(colour).getHexString();
+  expect([quadColour(seen, 0), quadColour(seen, 1)]).toEqual([hex(cividis(0.8)), hex(cividis(0.2))]);
+  expect(cornersOf(seen).slice(0, 3).map((corner) => corner.toArray())).toEqual([[0, 0, 0], [1, 0, 0], [1, 0, 1]]);
+  const material = seen.material as THREE.MeshBasicMaterial;
+  expect([material.side, material.transparent, material.depthWrite]).toEqual([THREE.DoubleSide, true, false]);
+  expect(unseen.name).toBe("view_unseen_patches");
+});
+
+test("a patch no test point sees on an empty site is one faint patch in the muted tone of the theme, apart from the ramp", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart()], { shades: SHADES });
+  const [seen, unseen] = featureMeshes(layer);
+  expect(quadsOf(unseen)).toBe(1);
+  const material = unseen.material as THREE.MeshBasicMaterial;
+  expect(material.color.getHexString()).toBe(new THREE.Color(GREY).getHexString());
+  expect(material.opacity).toBeLessThan((seen.material as THREE.Material).opacity);
+  layerHooks(layer).applyTheme!("dark");
+  expect(material.color.getHexString()).toBe(new THREE.Color("#7d878c").getHexString());
+  expect(featureMeshes(viewTargetsLayer([wallPart()], { shades: [{ ...SHADES[0], shares: [0.5, 0.5, 0.5] }] })).map((mesh) => mesh.name)).toEqual(["view_target_Church"]);
+});
+
+test("with results pointing at a patch says how much of what an empty site leaves is still seen there, and a patch nobody sees says so", () => {
+  const hover = layerHooks(viewTargetsLayer([wallPart()], { shades: SHADES })).hoverLabelAt!;
+  expect(hover(towardsWall(0.5, 0.5))).toBe(`80${NBSP}% of what an empty site leaves is still seen here`);
+  expect(hover(towardsWall(1.5, 0.5))).toBe("No test point sees this part on an empty site");
+  expect(hover(towardsWall(2.5, 0.5))).toBe(`20${NBSP}% of what an empty site leaves is still seen here`);
+  expect(hover(towardsWall(5, 0.5))).toBeNull();
+  // A share that rounds up to 100 % never reads 100 % while some of the view is lost
+  const nearlyAll = layerHooks(viewTargetsLayer([wallPart()], { shades: [{ ...SHADES[0], shares: [0.996, 1, 0] }] })).hoverLabelAt!;
+  expect([nearlyAll(towardsWall(0.5, 0.5)), nearlyAll(towardsWall(1.5, 0.5)), nearlyAll(towardsWall(2.5, 0.5))]).toEqual([
+    `99${NBSP}% of what an empty site leaves is still seen here`, `100${NBSP}% of what an empty site leaves is still seen here`,
+    `0${NBSP}% of what an empty site leaves is still seen here`]);
+});
+
+test("the targets' layer is listed in order after the distant features", () => {
+  expect(LAYER_NAMES.indexOf("view_targets")).toBe(LAYER_NAMES.indexOf("view_features") + 1);
 });

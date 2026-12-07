@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type * as THREE from "three";
 import {
-  ApiError, getCarvedByCriterion, getRunFileJson, getRunSummary, getScorePoints, getSkippedSurfaces, getSkyPatches, getViewSquares, reportServiceProblem, runFileUrl,
-  type RunSummary, type SkippedSurfaces, type SkyDome, type ViewSquaresResult,
+  ApiError, getCarvedByCriterion, getRunFileJson, getRunSummary, getScorePoints, getSkippedSurfaces, getSkyPatches, getViewSquares, getViewTargets, reportServiceProblem, runFileUrl,
+  type RunSummary, type SkippedSurfaces, type SkyDome, type ViewSquaresResult, type ViewTargetsResult,
 } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
@@ -29,6 +29,8 @@ export interface RunResults {
   skippedSurfaces: SkippedSurfaces | null;
   /** Per feature of the selected Views criterion's carving, its squares and the share of each still seen; null for another mode. */
   viewSquares: ViewSquaresResult | null;
+  /** Per target of the selected Views criterion's carving, its patches and the share of each still seen; null for a criterion that looks at features, or another mode. */
+  viewTargets: ViewTargetsResult | null;
   /** The results asked for that could not be read; not so for one the stage has not written (a 404), or a run with no sky dome (null). */
   unreadable: readonly ResultName[];
   envelope: THREE.BufferGeometry | null;
@@ -46,7 +48,7 @@ export interface RunResults {
 
 export type ResultName = Exclude<keyof RunResults, "unreadable">;
 
-const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, massingReceived: null, platesFile: null, carvedByCriterion: null };
+const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, viewTargets: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, massingReceived: null, platesFile: null, carvedByCriterion: null };
 
 /**
  * What each stage writes. The score points need the carving's mask, so they follow thresholding, not the analysis; the run
@@ -54,13 +56,13 @@ const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null
  */
 const RESULTS_OF_STAGE: Record<PipelineStage, ResultName[]> = {
   preprocessing: ["skyDome", "skippedSurfaces"],
-  thresholding: ["summary", "scorePoints", "viewSquares"],
+  thresholding: ["summary", "scorePoints", "viewSquares", "viewTargets"],
   exporting: ["summary", "envelope"],
   massing: ["summary", "massing", "massingOutside", "massingRoom", "massingReceived", "platesFile"],
 };
 const MESH_RESULTS: ResultName[] = ["envelope", "massing", "massingOutside", "massingRoom", "massingReceived"];
 /** The results of one criterion (the summary holds every criterion's numbers). */
-const CRITERION_RESULTS: ResultName[] = ["scorePoints", "skyDome", "skippedSurfaces", "viewSquares"];
+const CRITERION_RESULTS: ResultName[] = ["scorePoints", "skyDome", "skippedSurfaces", "viewSquares", "viewTargets"];
 const NOT_FOUND = 404;
 /** The part of the form FAR asks that the envelope does not allow, written by the massing stage when there is one. */
 const MASSING_OUTSIDE_PATH = "massing/outside.obj";
@@ -136,6 +138,8 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
         return getSkippedSurfaces(currentToken, project, currentCriterion);
       case "viewSquares":
         return getViewSquares(currentToken, project, currentCriterion);
+      case "viewTargets":
+        return getViewTargets(currentToken, project, currentCriterion);
       case "envelope":
         // The file exporting wrote, which the run summary names: a format chosen since without a build has no file yet.
         return summary().then((reply) => {
@@ -232,7 +236,7 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
   useEffect(() => {
     if (criterionId === firstCriterion.current) return;
     firstCriterion.current = criterionId;
-    setResults((current) => ({ ...current, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, unreadable: current.unreadable.filter((name) => !CRITERION_RESULTS.includes(name)) }));
+    setResults((current) => ({ ...current, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, viewTargets: null, unreadable: current.unreadable.filter((name) => !CRITERION_RESULTS.includes(name)) }));
     // A request still out for the criterion before is not kept.
     for (const name of CRITERION_RESULTS) latestRequest.current[name] = (latestRequest.current[name] ?? 0) + 1;
     askedOfCriterion.current = new Set();

@@ -130,7 +130,7 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
                   <div className="segmented-switch viewer-band-shading" role="group" aria-label={messages.viewBandShadingLabel}>
                     {([false, true] as const).map((stillSeen) => (
                       <button key={String(stillSeen)} type="button" aria-pressed={entry.stillSeen === stillSeen} onClick={() => onStillSeenChange?.(stillSeen)}>
-                        {messages.viewBandShadings[stillSeen ? "still_seen" : "features"]}
+                        {(entry.name === "view_targets" ? messages.viewTargetShadings : messages.viewBandShadings)[stillSeen ? "still_seen" : "plain"]}
                       </button>
                     ))}
                   </div>

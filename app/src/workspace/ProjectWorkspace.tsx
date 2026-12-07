@@ -89,6 +89,7 @@ import { useInspectPrompt, useSelectPromptedFile } from "./use_inspect_prompt";
 import { useSettingToFocus } from "./use_setting_to_focus";
 import { DEFAULT_SITE_HEIGHT, useSiteEditing } from "./use_site_editing";
 import { useSurfacePicking } from "./use_surface_picking";
+import { useViewTargets } from "./use_view_targets";
 import { useViewBand, useWorkspaceViewFeatures } from "./use_workspace_view_features";
 import {
   LAYERS_SHOWN_IN_DEVELOP, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP, STEPS_WITH_SOLID_MAX_VOLUME,
@@ -413,11 +414,19 @@ function OpenProject(props: ProjectWorkspaceProps) {
   useLayoutEffect(() => {
     reloadFeatureNamesRef.current = resultSteps.reloadFeatureNames;
   });
+  // What the shown Views criterion looks at and its targets; a set removed with its picks dropped leaves them in the criteria read again.
+  const viewTargets = viewFeaturePicks.targetsOf(criterionId, { lookAt: criterion?.view_look_at ?? "features", files: criterion?.view_target_files ?? [] });
   // The band of the shown criterion's view features in the main view (the ticked ones too, for the other modes and Simulate), and its
-  // eye's default height, which the pane uses too.
+  // eye's default height, which the pane uses too. A criterion that looks at targets has no band: its targets are drawn instead (in the
+  // modes that draw the band of a Views criterion).
+  const looksAtTargets = form.mode === "view" && props.mode !== "simulate" && viewTargets.lookAt === "targets";
   const { defaultEyeHeight, viewBand } = useViewBand({
-    mode: form.mode, workspaceMode: props.mode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
+    mode: form.mode, workspaceMode: props.mode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
     viewSquares: resultSteps.results.viewSquares, criterionId,
+  });
+  const targetsDrawn = useViewTargets({
+    lookAt: looksAtTargets ? "targets" : "features", criterionId, colour: criterion?.colour ?? "", files: viewTargets.files, sets: files.test_surfaces,
+    byFile: testSurfacesMesh.byFile, result: resultSteps.results.viewTargets, origin,
   });
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
@@ -552,8 +561,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
                 onUndo={ground.undo} onRedo={ground.redo} canUndo={ground.canUndo} canRedo={ground.canRedo} refusal={ground.refusal} flatElevation />
   );
   const sceneTool = baseImageTool.aligner ?? blockEditor ?? (inputsToolsOpen ? groundEditor ?? siteEditor ?? sitePicker : null);
-  // What the shown Views criterion looks at and its targets; a set removed with its picks dropped leaves them in the criteria read again.
-  const viewTargets = viewFeaturePicks.targetsOf(criterionId, { lookAt: criterion?.view_look_at ?? "features", files: criterion?.view_target_files ?? [] });
   const removeSurfaceSet: RemoveInputFile = async (role, fileName, dropTargetPicks) => {
     const problem = await removeFile(role, fileName, dropTargetPicks);
     if (dropTargetPicks === true && problem === null) viewFeaturePicks.refresh();
@@ -774,7 +781,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </aside>
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
-                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand}
+                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}

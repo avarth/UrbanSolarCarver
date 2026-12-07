@@ -8,7 +8,8 @@ import { Subheading } from "../settings_form/Subheading";
 import type { ViewCurve } from "../api_client/client";
 import "../theme/panels.css";
 
-const words = messages.viewCurve;
+const viewWords = messages.viewCurve;
+const targetWords = { ...viewWords, ...messages.viewCurveOfTargets };
 
 const CHART_WIDTH = 260;
 const CHART_HEIGHT = 130;
@@ -29,7 +30,9 @@ function spreadApart(upper: number, lower: number): [number, number] {
   return missing > 0 ? [upper - missing / 2, lower + missing / 2] : [upper, lower];
 }
 
-export function ViewCurveChart({ curve }: { curve: ViewCurve }) {
+/** *ofTargets*: the criterion looks at targets, so the share under the share rule is of the target surface. */
+export function ViewCurveChart({ curve, ofTargets = false }: { curve: ViewCurve; ofTargets?: boolean }) {
+  const words = ofTargets ? targetWords : viewWords;
   const { points } = curve;
   if (points.length < 2) return null;
   const againstHeight = curve.against === "height_m";

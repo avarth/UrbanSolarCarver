@@ -24,8 +24,8 @@ import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
 import {
   buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer,
-  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, viewBandLayer, volumeOutline,
-  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type VolumeOutline,
+  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline,
+  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type ViewTargetPart, type ViewTargetShade, type VolumeOutline,
 } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Point3 } from "../viewer/local_origin";
@@ -172,6 +172,18 @@ export interface TestSurfaceGroup {
   geometry: THREE.BufferGeometry | null;      // the files drawn in its colour; null when it has none, or is not shown
 }
 
+/**
+ * The targets of the shown Views criterion, drawn in the layer "Targets": its *parts* (the meshes of the sets it picks, in the criterion's
+ * colour) as outlines and, with the criterion's carving, its *shades* (the patches of each target and the share of each still seen), which
+ * the layers menu offers to show in their place, as for the features' squares. *criterionId*: the criterion shown, whose choice between the
+ * two is kept apart from the others'.
+ */
+export interface ViewTargets {
+  parts: ViewTargetPart[];
+  shades?: ViewTargetShade[];
+  criterionId: string;
+}
+
 /** What Inspect shows: the files as the surface orientation layer draws them, and what the view reports back. */
 export interface InspectView {
   files: InspectLayerFile[];
@@ -284,6 +296,8 @@ export interface ViewerPaneProps {
    */
   viewBand?: { features: BandFeature[]; unpicked?: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[];
                shades?: Map<string, number | null>; criterionId?: string; startsHidden?: boolean; ofObstacles?: boolean } | null;
+  /** The targets of the shown Views criterion (the layer "Targets"); null: none. */
+  viewTargets?: ViewTargets | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
@@ -335,7 +349,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, baseImageTool = null, viewFeaturesTool = null,
-                             viewBand = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
+                             viewBand = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
                              painting = null, leftPane = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -448,6 +462,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // hidden where it would be the solid
   const shownAtFirst = (name: LayerName) => {
     if (name === "view_features") return viewBand?.startsHidden !== true;
+    if (name === "view_targets") return true;
     if (name === "base_volume") return shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume");
     if (name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid") return false;
     return shownByDefault.includes(name);
@@ -466,14 +481,22 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // The band of the features: made again when the features, the band, the active feature, North or the choice of what it shows change.
   // Under "Features" it draws the picked features and, fainter, the project's others; under "Still seen" the squares of the run, each
   // shaded by its share still seen, not the features as they are now.
+  // The same choice serves the targets of a Views criterion (their patches shaded, in place of their outlines).
   const stillSeenOffered = viewBand?.runFeatures !== undefined && viewBand.shades !== undefined;
-  const bandCriterion = viewBand?.criterionId ?? "";
-  const stillSeenShown = !isPainting && stillSeenOffered && stillSeenOfCriterion[bandCriterion] === true;
+  const targetsStillSeenOffered = viewTargets?.shades !== undefined;
+  const bandCriterion = viewBand?.criterionId ?? viewTargets?.criterionId ?? "";
+  const stillSeenChosen = !isPainting && stillSeenOfCriterion[bandCriterion] === true;
+  const stillSeenShown = stillSeenChosen && stillSeenOffered;
+  const targetsStillSeenShown = stillSeenChosen && targetsStillSeenOffered;
   const chooseStillSeen = (stillSeen: boolean) => setStillSeenOfCriterion((choices) => ({ ...choices, [bandCriterion]: stillSeen }));
   const bandFeatures = useMemo(() => (viewBand === null ? NO_BAND_FEATURES : stillSeenShown ? viewBand.runFeatures!
     : [...viewBand.features, ...(viewBand.unpicked ?? NO_BAND_FEATURES)]), [viewBand, stillSeenShown]);
   const bandShades = stillSeenShown ? viewBand!.shades : undefined;
   const fainterIds = useMemo(() => (stillSeenShown ? undefined : viewBand?.unpicked?.map(({ id }) => id)), [viewBand, stillSeenShown]);
+  const targetsShades = targetsStillSeenShown ? viewTargets!.shades : undefined;
+  const targetsListed = viewTargets !== null && viewTargets.parts.length > 0;
+  const viewTargetsObject = useMemo(() => (scene && targetsListed && viewTargets ? viewTargetsLayer(viewTargets.parts, { shades: targetsShades }) : null),
+                                    [scene, targetsListed, viewTargets, targetsShades]);
   // The layer is listed while a feature of the project or the run has squares, so the switch stays reachable when the set shown has none
   // (the features emptied after a run, or a run without squares); it then draws nothing.
   const hasSquares = (features: readonly BandFeature[] | undefined) => features?.some(({ squares }) => squares.length > 0) ?? false;
@@ -516,7 +539,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // so they can be shown again; in Inspect the orientation layer takes the test surfaces' place, which are hidden). A slot keeps its
   // dimmed state when its layer is replaced, so new data of a layer still out of date stays dimmed. The band is a result only while it
   // shows what is still seen.
-  const isDimmed = (name: LayerName) => (dimmedLayers.includes(name) && (RESULT_LAYERS.includes(name) || (name === "view_features" && stillSeenShown)))
+  const isDimmed = (name: LayerName) => (dimmedLayers.includes(name) && (RESULT_LAYERS.includes(name) || (name === "view_features" && stillSeenShown) || (name === "view_targets" && targetsStillSeenShown)))
     || (painting?.fade === true && (name === "context" || name === "terrain"));
   const layer = (name: LayerName, listed: boolean, object: THREE.Object3D | null, visible: boolean | null = listed ? isVisible(name) : null) => ({
     name, listed, object, visible, dimmed: name === "study_values" ? (drawnStudy?.dimmed ?? false) : isDimmed(name),
@@ -536,6 +559,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     layer("sun_path", sunPath !== null && hemisphere !== null, sunPathObject),
     layer("sky_dome", skyDome !== null && hemisphere !== null, skyDomeObject),
     layer("view_features", bandDrawn, isPainting ? paintingBand : viewBandObject),
+    layer("view_targets", targetsListed, viewTargetsObject),
     layer("envelope", envelope !== null, envelopeObject),
     layer("building_massing", massing !== null, massingObject),
     layer("massing_room", massingRoom !== null, massingRoomObject),
@@ -557,31 +581,38 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   useEffect(() => paintStudy(), [studyObject, studyColumn, studyColourBy, studyLow, studyHigh, studyPalette]);
 
   // Pointing at a square of the band names its feature and the square's bearings and altitudes (a feature the criterion does not keep in
-  // view says so), or under "Still seen" how much of it is still seen (the scene shows the text at the pointer).
-  const bandPointedAt = useEffectEvent((ray: PointerRay | null) => {
-    const square = ray === null || viewBand === null || !isVisible("view_features") ? null : squareUnderRay(viewBand.band, ray, northDegrees);
-    if (square === null) return scene?.setPointerText(null);
+  // view says so), or under "Still seen" how much of it is still seen (the scene shows the text at the pointer). Pointing at a target
+  // names it, or under "Still seen" says how much of the patch is still seen (the layer's hook hoverLabelAt).
+  const bandTextAt = (ray: PointerRay): string | null => {
+    const square = viewBand === null || !isVisible("view_features") ? null : squareUnderRay(viewBand.band, ray, northDegrees);
+    if (square === null) return null;
     const key = `${square[0]},${square[1]}` as const;
     const feature = featureOfSquare.get(key);
-    if (feature === undefined) return scene?.setPointerText(null);
+    if (feature === undefined) return null;
     const { name } = feature;
     const share = bandShades?.get(key);
-    if (share !== undefined) return scene?.setPointerText(share === null ? messages.viewStillSeenNone : messages.viewStillSeenSquareLabel(name, share * 100));
-    if (!feature.kept) return scene?.setPointerText(viewBand?.ofObstacles === true ? messages.viewBandNotBlockingLabel(name) : messages.viewBandNotKeptLabel(name));
+    if (share !== undefined) return share === null ? messages.viewStillSeenNone : messages.viewStillSeenSquareLabel(name, share * 100);
+    if (!feature.kept) return viewBand?.ofObstacles === true ? messages.viewBandNotBlockingLabel(name) : messages.viewBandNotKeptLabel(name);
     const { bearing, altitude } = squareRanges(square);
-    scene?.setPointerText(messages.viewBandSquareLabel(name, bearing[0], bearing[1], altitude[0], altitude[1]));
+    return messages.viewBandSquareLabel(name, bearing[0], bearing[1], altitude[0], altitude[1]);
+  };
+  const targetsTextAt = (ray: PointerRay): string | null => (viewTargetsObject === null || !isVisible("view_targets") ? null
+    : layerHooks(viewTargetsObject).hoverLabelAt?.(ray) ?? null);
+  const pointedAt = useEffectEvent((ray: PointerRay | null) => {
+    scene?.setPointerText(ray === null ? null : bandTextAt(ray) ?? targetsTextAt(ray));
   });
   // A change of the features, of North, of what the band shows or of the layer's visibility clears the text, which would else stay until
   // the pointer moves.
   const bandShown = !isPainting && bandDrawn && isVisible("view_features");
+  const targetsShown = targetsListed && isVisible("view_targets");
   useEffect(() => {
-    if (!scene || !bandShown) return;
-    const stop = scene.onPointerRay((ray) => bandPointedAt(ray));
+    if (!scene || !(bandShown || targetsShown)) return;
+    const stop = scene.onPointerRay((ray) => pointedAt(ray));
     return () => {
       stop();
       scene.setPointerText(null);
     };
-  }, [scene, bandShown, viewBand, northDegrees, stillSeenShown]);
+  }, [scene, bandShown, targetsShown, viewBand, viewTargetsObject, northDegrees, stillSeenShown]);
 
   const surfaceClicked = useEffectEvent((intersection: THREE.Intersection) => {
     const hit = inspectObject && layerHooks(inspectObject).fileAndSurfaceOf?.(intersection);
@@ -628,7 +659,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       : { name, available: true, visible: isVisible(name), note: name === "skipped_surfaces" && skippedSurfaces !== null ? skippedSurfacesLine(skippedSurfaces)
           : name === "test_surfaces" && testSurfacesCutShown ? messages.testSurfacesNotCounted
           : name === "view_features" ? messages.viewFeaturesLayerNote : undefined,
-          stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : undefined, locked: lockedNote(name) })),
+          stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : name === "view_targets" && targetsStillSeenOffered ? targetsStillSeenShown : undefined,
+          locked: lockedNote(name) })),
     ...missingLayers.filter((name) => !present.includes(name)).map((name) => ({ name, available: false, visible: false, note: missingLayerNotes?.[name] })),
   ];
   const changeVisible = (name: LayerName, visible: boolean) => {
@@ -662,7 +694,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
           lowestWeight: Math.min(...skyDome.weights),
           highestWeight: Math.max(...skyDome.weights) }
       : undefined,
-    viewStillSeen: shown("view_features") && stillSeenShown,
+    viewStillSeen: (shown("view_features") && stillSeenShown) || (shown("view_targets") && targetsStillSeenShown),
     carvedByCriterion: shown("carved_by_criterion") && carvedByCriterion
       ? { criteria: carvedByCriterion.criterionIds.flatMap((id) => criteria.filter((entry) => entry.id === id).map(({ name, colour }) => ({ name, colour }))),
           thinningStep: carvedVoxelsOfCriteria?.thinningStep ?? 1 }
@@ -670,7 +702,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     massing: massingLegend ? { form: shown("building_massing"), room: shown("massing_room"), received: shown("massing_received"),
                                     outside: shown("massing_outside") } : undefined,
   };
-  const dimmedResultShown = dimmedLayers.some((name) => shown(name) && (name !== "view_features" || stillSeenShown)) || studyOutOfDate;
+  const dimmedResultShown = dimmedLayers.some((name) => shown(name) && (name !== "view_features" || stillSeenShown)
+    && (name !== "view_targets" || targetsStillSeenShown)) || studyOutOfDate;
   const overlay = typeof overlayContent === "function" ? overlayContent(theme) : overlayContent;
   const progressPercent = runProgress === null ? 0 : Math.round(runProgress * 100);
   const progressBar = runProgress !== null && (

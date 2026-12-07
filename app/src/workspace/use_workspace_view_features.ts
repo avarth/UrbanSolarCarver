@@ -81,6 +81,8 @@ interface ViewBandOptions {
   mode: string;
   /** The workspace the main view is in. */
   workspaceMode: WorkspaceMode;
+  /** The shown Views criterion looks at targets, which the view draws (use_view_targets.ts) in place of the band. */
+  looksAtTargets: boolean;
   viewFeaturesOpen: boolean;
   maxVolume: BufferGeometry | null;
   testSurfaces: BufferGeometry | null;
@@ -106,12 +108,12 @@ interface ViewBandOptions {
  *   since every Simulate study uses them;
  * - in Develop and Inspect a criterion of any mode but Views has the same band as in Simulate, with the layer switched off
  *   until the user switches it on (*startsHidden*): the band is there on request, not in the way of the massing or the surfaces.
- * Without a maximum volume, or without painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
+ * A Views criterion that looks at targets has no band. Without a maximum volume, or without painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
-export function useViewBand({ mode, workspaceMode, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
+export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
                               bandActiveId, viewSquares, criterionId }: ViewBandOptions) {
-  const showsViews = mode === "view" && workspaceMode !== "simulate";
+  const showsViews = mode === "view" && workspaceMode !== "simulate" && !looksAtTargets;
   const hasObstacles = viewFeatures.features.some(({ blocks_sun_and_sky, squares = [] }) => blocks_sun_and_sky && squares.length > 0);
   // Obstacles count only when a feature is ticked and has squares, so the eye height is not searched for when no band results.
   const obstaclesApply = workspaceMode === "design" ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" || mode !== "view";

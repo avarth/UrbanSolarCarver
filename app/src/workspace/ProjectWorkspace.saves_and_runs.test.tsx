@@ -244,7 +244,7 @@ test("a page opened during a run it does not follow: Run analysis answered with 
   // The carving and the analysis before it, which the page did not hold as current, are asked for; not the envelope or the massing.
   expect(service.requests.slice(requestsBefore).filter((request) => request.startsWith("GET /run/"))
     .map((request) => request.split("?")[0]).sort())
-    .toEqual(["GET /run/score-points", "GET /run/skipped-surfaces", "GET /run/sky-patches", "GET /run/summary", "GET /run/view-squares"]);
+    .toEqual(["GET /run/score-points", "GET /run/skipped-surfaces", "GET /run/sky-patches", "GET /run/summary", "GET /run/view-squares", "GET /run/view-targets"]);
   openStep("Site");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% kept");
   openStep("Criteria");

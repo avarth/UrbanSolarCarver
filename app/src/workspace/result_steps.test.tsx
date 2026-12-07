@@ -15,7 +15,7 @@ import type { PipelineStage, StageState } from "../stages";
 import { inProjectSession } from "../api_client/project_session_for_test";
 
 const ALL_CURRENT: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
-const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, massingReceived: null, platesFile: null, carvedByCriterion: null };
+const NO_RESULTS: RunResults = { summary: null, scorePoints: null, skyDome: null, skippedSurfaces: null, viewSquares: null, viewTargets: null, unreadable: [], envelope: null, massing: null, massingOutside: null, massingRoom: null, massingReceived: null, platesFile: null, carvedByCriterion: null };
 
 /** The form of a Sun hours criterion that cuts at 1.5, with the service's mode and threshold setting. */
 const timeBasedFormCuttingAt1point5 = () => initialFormState({ schema: serviceSchemaWith("mode", "threshold"), modes: serviceModes("time-based"),
@@ -55,7 +55,7 @@ test("a stage of the run under way is dimmed until the run has done it; other st
   expect(isStageDimmed("exporting", record(state), stages)).toBe(false);       // done in this run, though its status still says missing
   expect(isStageDimmed("massing", record(state), stages)).toBe(true);
   expect(isStageDimmed("thresholding", record(state), stages)).toBe(true);     // not in the run: its status
-  expect(dimmedLayersOf(record(state), stages)).toEqual(["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features", "building_massing",
+  expect(dimmedLayersOf(record(state), stages)).toEqual(["kept_voxels", "carved_voxels", "carved_by_criterion", "view_features", "view_targets", "building_massing",
                                                        "massing_room", "massing_received", "massing_outside"]);
   expect(dimmedLayersOf(null, ALL_CURRENT)).toEqual([]);
   const ended = runReducer(state, { type: "run_finished", stages: ["exporting", "massing"], files: [] });
@@ -77,13 +77,13 @@ test("a run that stopped early lists the layers its stages left without data; a 
 
 test("each stage names the results it writes; the score points follow the carving, not the analysis", () => {
   expect(resultsOfStages(["preprocessing"])).toEqual(["skyDome", "skippedSurfaces"]);
-  expect(resultsOfStages(["thresholding", "exporting", "massing"])).toEqual(["summary", "scorePoints", "viewSquares", "envelope", "massing", "massingOutside", "massingRoom", "massingReceived", "platesFile"]);
+  expect(resultsOfStages(["thresholding", "exporting", "massing"])).toEqual(["summary", "scorePoints", "viewSquares", "viewTargets", "envelope", "massing", "massingOutside", "massingRoom", "massingReceived", "platesFile"]);
   expect(resultsOfStages(["exporting"])).toEqual(["summary", "envelope"]);       // the envelope volume is in the run summary (R2 5)
 });
 
 test("at open the score points and sky dome are asked for only when the selected criterion's own stages wrote them", () => {
-  expect(resultsAtOpen(["preprocessing", "thresholding"])).toEqual(["skyDome", "skippedSurfaces", "summary", "scorePoints", "viewSquares"]);
-  expect(resultsAtOpen(["exporting"], ["preprocessing", "thresholding"])).toEqual(["summary", "envelope", "skyDome", "skippedSurfaces", "scorePoints", "viewSquares"]);
+  expect(resultsAtOpen(["preprocessing", "thresholding"])).toEqual(["skyDome", "skippedSurfaces", "summary", "scorePoints", "viewSquares", "viewTargets"]);
+  expect(resultsAtOpen(["exporting"], ["preprocessing", "thresholding"])).toEqual(["summary", "envelope", "skyDome", "skippedSurfaces", "scorePoints", "viewSquares", "viewTargets"]);
   expect(resultsAtOpen(["preprocessing", "thresholding"], [])).toEqual(["summary"]);
 });
 

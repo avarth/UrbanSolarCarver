@@ -23,12 +23,12 @@ import { landingOf, squareQuad, type ViewBand } from "./view_band";
 import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "base_image" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "view_features" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "view_features" | "view_targets" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "base_image", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "view_features", "view_stroke", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "view_features", "view_targets", "view_stroke", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain", "base_image"];
@@ -1054,6 +1054,92 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
     layerHooks(layer).setSquarePixels = spotlight.setSquarePixels;
   }
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
+  return layer;
+}
+
+/** A target before a run: the mesh of its surface set, the set's shown name, and the colour of the criterion looking at it ("#RRGGBB"). */
+export interface ViewTargetPart {
+  name: string;
+  colour: string;
+  geometry: THREE.BufferGeometry;
+}
+
+/**
+ * A target after a run: its patches, each a square of four corners in the frame the layer is built in, and for each the share (0 to 1)
+ * of what an empty site leaves that is still seen; null: no test point sees the patch on an empty site.
+ */
+export interface ViewTargetShade {
+  name: string;
+  quads: number[][][];
+  shares: (number | null)[];
+}
+
+export interface ViewTargetsOptions {
+  /** The patches of the run; absent: no results, and the targets are drawn as outlines. */
+  shades?: readonly ViewTargetShade[];
+}
+
+/** The positions of *quads* (four corners each) as two triangles a quad: the triangle i / 2 of a hit is the quad i. */
+function targetQuadPositions(quads: readonly number[][][]): number[] {
+  return quads.flatMap(([a, b, c, d]) => [...a, ...b, ...c, ...a, ...c, ...d]);
+}
+
+/**
+ * The targets of the shown Views criterion. Without results each target is an outline, the edges of its faces, in the criterion's
+ * colour and drawn over the surface it lies on, with no fill, so a target and a test surface look different. With results (*shades*)
+ * each target is its patches in see-through squares coloured by the share still seen, on the ramp of the band's squares; a patch no test
+ * point sees on an empty site is left out of its target's mesh for one faint mesh of its own, "view_unseen_patches". The hook
+ * hoverLabelAt names what a ray meets first: "Target: <name>" for an outline's surface, the share for a patch.
+ */
+export function viewTargetsLayer(parts: readonly ViewTargetPart[], options: ViewTargetsOptions): THREE.Object3D {
+  const layer = new THREE.Group();
+  const pickable: { mesh: THREE.Mesh; labelOfQuad: (quad: number) => string }[] = [];
+  const themed: ((theme: ViewportTheme) => void)[] = [];
+  if (options.shades === undefined) {
+    for (const { name, colour, geometry } of parts) {
+      const material = layerMaterial(new THREE.LineBasicMaterial({ color: colour, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+      layer.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, FEATURE_EDGE_DEGREES), material));
+      // The surface itself is not drawn: it only answers the pointer
+      const surface = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+      layer.add(surface);
+      pickable.push({ mesh: surface, labelOfQuad: () => messages.viewTargetLabel(name) });
+    }
+  } else {
+    const unseen: number[][][] = [];
+    for (const { name, quads, shares } of options.shades) {
+      const seenQuads = quads.filter((_, index) => shares[index] !== null);
+      if (seenQuads.length === 0) continue;
+      const positions = targetQuadPositions(seenQuads);
+      const mesh = bandMesh(`view_target_${name}`, positions, seeThrough({ vertexColors: true }), BAND_SHADED_OPACITY);
+      const colours = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3);
+      mesh.geometry.setAttribute("color", colours);
+      const shown = new THREE.Color();
+      const labels: string[] = [];
+      shares.forEach((share) => {
+        if (share === null) return;
+        shown.set(cividis(share));
+        const quad = labels.length;
+        for (let vertex = quad * 6; vertex < quad * 6 + 6; vertex++) colours.setXYZ(vertex, shown.r, shown.g, shown.b);
+        labels.push(messages.viewTargetStillSeenLabel(share * 100));
+      });
+      layer.add(mesh);
+      pickable.push({ mesh, labelOfQuad: (quad) => labels[quad] });
+      unseen.push(...quads.filter((_, index) => shares[index] === null));
+    }
+    if (unseen.length > 0) {
+      const mesh = bandMesh("view_unseen_patches", targetQuadPositions(unseen), seeThrough({ color: bandMutedColour("light") }), BAND_UNSEEN_OPACITY);
+      layer.add(mesh);
+      pickable.push({ mesh, labelOfQuad: () => messages.viewTargetNotSeen });
+      themed.push((theme) => (mesh.material as THREE.MeshBasicMaterial).color.set(bandMutedColour(theme)));
+    }
+  }
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => themed.forEach((apply) => apply(theme));
+  layerHooks(layer).hoverLabelAt = ({ origin, direction }) => {
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
+    const hit = raycaster.intersectObjects(pickable.map(({ mesh }) => mesh), false)[0];
+    if (hit === undefined) return null;
+    return pickable.find(({ mesh }) => mesh === hit.object)!.labelOfQuad(Math.floor((hit.faceIndex ?? 0) / 2));
+  };
   return layer;
 }
 
