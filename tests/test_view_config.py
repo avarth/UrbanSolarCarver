@@ -3,7 +3,7 @@ from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
 from urbansolarcarver.load_config import build_config
 from urbansolarcarver.mode_registry import MODES, canonical_mode_name
 from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
-from urbansolarcarver.stage_settings import ThresholdingSettings, stages_to_rerun
+from urbansolarcarver.stage_settings import PreprocessingSettings, ThresholdingSettings, stages_to_rerun
 
 from _plot_scene import plot_scene
 
@@ -169,4 +169,57 @@ def test_name_colour_and_the_spelling_of_one_outline_do_not_ask_for_a_rerun(base
 def test_a_changed_outline_asks_for_preprocessing_again(base):
     recorded = _view_config(base, {"name": "Sea", "outlines": [LEFT]})
     current = _view_config(base, {"name": "Sea", "outlines": [LEFT, RIGHT]})
+    assert stages_to_rerun(recorded, current, {"exporting"})[0] == "preprocessing"
+
+
+# ---- View targets: surfaces given as geometry, in place of the regions ----
+
+def _target(name="Church", path="church.ply"):
+    return {"name": name, "path": path}
+
+
+def test_a_config_with_targets_validates_and_keeps_them(base, tmp_path):
+    config = build_config({**base, "view_targets": [_target(path=str(tmp_path / "church.ply"))]})
+    assert config.view_targets[0].name == "Church" and config.view_regions is None
+    assert str(config.view_targets[0].path) == str(tmp_path / "church.ply")
+
+
+@pytest.mark.parametrize("values", [
+    {"view_regions": [SEA], "view_targets": [_target()]},              # both
+    {},                                                                # neither
+    {"view_targets": []},                                              # an empty list is neither
+    {"view_targets": [_target(), _target(path="other.ply")]},          # two targets of one name
+])
+def test_targets_beside_regions_none_or_a_name_twice_are_refused_naming_view_targets(base, values):
+    with pytest.raises(ConfigError, match="view_targets"):
+        build_config({**base, **values})
+
+
+def test_a_target_without_a_name_is_refused(base):
+    with pytest.raises(ConfigError, match="name"):
+        build_config({**base, "view_targets": [_target(name="")]})
+
+
+def test_a_relative_target_path_is_resolved_against_the_config_folder(base, tmp_path):
+    config = build_config({**base, "view_targets": [_target(path="church.ply")]}, base_folder=tmp_path)
+    assert str(config.view_targets[0].path) == str(tmp_path / "church.ply")
+
+
+def test_the_config_snapshot_of_targets_is_plain_text():
+    """The snapshot of a config is written with json.dump: a target's path is a string there."""
+    from urbansolarcarver.pydantic_schemas import ViewTarget
+    assert ViewTarget(name="Church", path="church.ply").model_dump() == {"name": "Church", "path": "church.ply"}
+
+
+def test_a_target_name_and_rays_per_patch_do_not_ask_for_a_rerun(base):
+    recorded = build_config({**base, "view_targets": [_target("Church")], "rays_per_patch": 4})
+    current = build_config({**base, "view_targets": [_target("Old church")], "rays_per_patch": 16})
+    assert stages_to_rerun(recorded, current, {"exporting", "massing"}) == []
+    assert (PreprocessingSettings.from_config(recorded).effective_values()
+            == PreprocessingSettings.from_config(current).effective_values())
+
+
+def test_another_target_file_asks_for_preprocessing_again(base):
+    recorded = build_config({**base, "view_targets": [_target(path="church.ply")]})
+    current = build_config({**base, "view_targets": [_target(path="tower.ply")]})
     assert stages_to_rerun(recorded, current, {"exporting"})[0] == "preprocessing"

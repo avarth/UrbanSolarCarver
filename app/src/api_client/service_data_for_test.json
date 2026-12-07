@@ -270,6 +270,28 @@
         ],
         "title": "ViewRegion",
         "type": "object"
+      },
+      "ViewTarget": {
+        "additionalProperties": false,
+        "description": "A surface the view mode keeps in sight, given as geometry: a name and a surface file read like a test surface file.\n\nSight lines run from the test points to samples on its faces and end there. The file is loaded, and refused when it\nhas no faces, at the start of preprocessing.",
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "format": "path",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "ViewTarget",
+        "type": "object"
       }
     },
     "additionalProperties": false,
@@ -961,6 +983,22 @@
         "description": "view mode: the regions of the view to keep, each with a name and an outline of [bearing, altitude] corners in degrees (bearing clockwise from north, altitude -90 to 90). Optional starts_at_m (things nearer than this do not count as the view), level_m and colour.",
         "title": "View Regions"
       },
+      "view_targets": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/$defs/ViewTarget"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "view mode: surfaces to keep in sight, given as geometry, in place of view_regions: each a name and the path of a surface file. Sight lines run from the test points to samples on the targets and end there; the view kept is the share of the targets' surface still seen. A face counts from the side its normal points to.",
+        "title": "View Targets"
+      },
       "sky_obstacles": {
         "anyOf": [
           {
@@ -1159,6 +1197,7 @@
     "time_basis",
     "view_from_height_m",
     "view_kept",
-    "view_regions"
+    "view_regions",
+    "view_targets"
   ]
 }

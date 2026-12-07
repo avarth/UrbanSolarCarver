@@ -106,6 +106,20 @@ def _resolve_path_fields(data: Dict[str, Any], base_folder: Path) -> None:
         value = data.get(key)
         if isinstance(value, str) and value and not os.path.isabs(value):
             data[key] = str(base_folder / value)
+    # The view targets' files, one path per entry of a list; the entries are copied, the caller's are left as given.
+    targets = data.get("view_targets")
+    if isinstance(targets, list):
+        data["view_targets"] = [_with_resolved_path(target, base_folder) for target in targets]
+
+
+def _with_resolved_path(target: Any, base_folder: Path) -> Any:
+    """A copy of the view target mapping *target* with a relative ``path`` made absolute against *base_folder*."""
+    if not isinstance(target, dict):
+        return target
+    path = target.get("path")
+    if isinstance(path, str) and path and not os.path.isabs(path):
+        return {**target, "path": str(base_folder / path)}
+    return target
 
 
 def build_config(

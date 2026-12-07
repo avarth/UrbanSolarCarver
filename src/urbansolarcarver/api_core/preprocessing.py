@@ -30,13 +30,14 @@ from ..context_geometry import (
     below_ground_cells, build_blocking_mesh, context_occupancy, ground_heights, remove_below_ground,
     remove_context_columns, subtract_columns,
 )
-from ..io import load_meshes, load_optional_mesh, validate_inputs
+from ..io import load_meshes, load_optional_mesh, load_view_targets, validate_inputs
 from ..sun import sample_period
 from ..voxelization import voxelize
 from ..surface_sampling import SkippedSurfaces, sample_surface
 from ..mode_registry import MODES, MODES_NEEDING_PERIOD
 from ..view_regions import cells_of_run, outlines_of
 from ..view_measure import ViewMeasure
+from ..view_targets import MAX_TARGET_SAMPLES, TARGET_END_OFFSET_M, target_samples
 
 log = logging.getLogger(__name__)
 
@@ -126,6 +127,40 @@ def _warn_regions_below_the_horizon_without_ground(regions) -> None:
                 f"preprocessing: view region '{region.name}' goes below the horizon, but the run has no terrain and "
                 f"the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
             )
+
+
+def _warn_coarsened_targets(names: list, samples) -> None:
+    """Report ``view_targets_coarsened`` when the targets were sampled more coarsely than one voxel apart."""
+    if samples.spacing == samples.spacing_wanted:
+        return
+    report_issue(
+        "view_targets_coarsened",
+        f"preprocessing: the view targets ({', '.join(names)}) would need more than the {MAX_TARGET_SAMPLES} samples a run "
+        f"takes at {samples.spacing_wanted:.3g} m apart (one voxel); they are sampled {samples.spacing:.3g} m apart "
+        f"instead. Sight lines are then farther apart than one voxel next to the targets, so the scores can show bands. "
+        f"A larger voxel_size or smaller targets avoid it.")
+
+
+def _warn_targets_in_max_volume(names: list, samples, voxel_grid, origin, voxel_size: float) -> None:
+    """Report ``view_target_in_max_volume`` for each target with a sample in an occupied voxel of *voxel_grid*.
+
+    Each sample is looked up ``TARGET_END_OFFSET_M`` behind its face (against its normal), so a face lying on a voxel
+    face is read on its back side: a face picked from a context body is read inside the body, where the max volume
+    has no voxel left.
+    """
+    occupied = voxel_grid.cpu().numpy() != 0 if hasattr(voxel_grid, "cpu") else np.asarray(voxel_grid) != 0
+    probes = samples.points - samples.normals * TARGET_END_OFFSET_M
+    index = np.floor((probes - np.asarray(origin, dtype=np.float64)) / float(voxel_size)).astype(np.int64)
+    inside_grid = np.all((index >= 0) & (index < np.asarray(occupied.shape)), axis=1)
+    in_volume = np.zeros(len(probes), dtype=bool)
+    in_volume[inside_grid] = occupied[tuple(index[inside_grid].T)]
+    for target in np.unique(samples.target_of_sample[in_volume]):
+        mine = samples.target_of_sample == target
+        report_issue(
+            "view_target_in_max_volume",
+            f"preprocessing: view target '{names[int(target)]}' lies in the maximum volume ({int(in_volume[mine].sum())} "
+            f"of its {int(mine.sum())} samples stand in its voxels). A target takes no space: the volume around it is not "
+            f"carved for it; a real object on the site belongs in the context.")
 
 
 def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, context_mesh, terrain_mesh,
@@ -234,7 +269,7 @@ def _obstacles_report(ray_drop) -> dict:
 def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts, norms,
                                      settings: PreprocessingSettings, options: RunOptions,
                                      point_weights=None, blocking_mesh=None, skin_occupancy=None,
-                                     view_cells=None, obstacles=None):
+                                     view_cells=None, obstacles=None, view_targets=None, target_blocking_mesh=None):
     """Run the carver for ``settings.mode`` and return the per-voxel scores.
 
     Parameters
@@ -243,6 +278,12 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         Per-sample-point design weights (edge_taper); weighted modes only.
     view_cells : view_regions.ViewCells | None
         The cells of the view regions; the view mode only.
+    view_targets : view_targets.TargetSamples | None
+        The samples on the view targets, in place of *view_cells*; the view
+        mode only.
+    target_blocking_mesh : context_geometry.BlockingMesh | None
+        The view targets, which block their own target rays; only with
+        *view_targets*.
     blocking_mesh : context_geometry.BlockingMesh | None
         Context and terrain: the ray carvers drop the rays that hit it;
         ``tilted_plane`` does not read it.
@@ -271,7 +312,8 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     view_traces : tuple | None
         The view mode only: the carver's ``view_parts``, ``view_skip_bits``
         and ``view_sub_rays``, which the view measure needs, and its
-        ``view_heights``; None otherwise.
+        ``view_heights``; None otherwise.  With *view_targets* the parts are
+        sample ranges and the skip masks have one entry per ray.
     """
     mode = settings.mode
     spec = MODES.get(mode)
@@ -325,6 +367,10 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     # weighted_sum: all sky-patch modes and the view mode share one carver.
     if view_cells is not None:
         with_context["view_cells"] = view_cells
+    if view_targets is not None:
+        with_context["view_targets"] = view_targets
+        if target_blocking_mesh is not None:
+            with_context["target_blocking_mesh"] = target_blocking_mesh
     carve_out = carve_with_sky_patch_rays(
         voxel_grid, origin, extent, resolution, pts, norms, settings, hoys,
         point_weights=point_weights, ray_batch_size=options.ray_batch_size, **with_context,
@@ -336,9 +382,10 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     # which does not change with the sample spacing.
     sample_area = float(settings.grid_step) ** 2
     raw_scores = np.asarray(carve_out.raw_voxel_scores, dtype=np.float32) * np.float32(sample_area)
-    # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh).
-    tested = blocking_mesh is not None or view_cells is not None or obstacles is not None
-    view_traces = None if view_cells is None else (
+    # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh), and
+    # its target rays against the targets themselves.
+    tested = blocking_mesh is not None or view_cells is not None or view_targets is not None or obstacles is not None
+    view_traces = None if view_cells is None and view_targets is None else (
         carve_out.view_parts, carve_out.view_skip_bits, carve_out.view_sub_rays, carve_out.view_heights)
     return (raw_scores, spec.score_kind, carve_out.patch_weights, carve_out.ray_drop if tested else None,
             view_traces)
@@ -512,6 +559,9 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     # The optional context and terrain, in the same local frame.
     context_mesh, terrain_mesh = (_to_local(load_optional_mesh(path, name), frame) for path, name in (
         (settings.context_path, "context"), (settings.terrain_path, "terrain")))
+    # The view targets, in the same local frame; refused by name when a file has no faces.
+    target_names = [target.name for target in settings.view_targets or []] if settings.mode == "view" else []
+    target_meshes = [_to_local(mesh, frame) for mesh in load_view_targets(settings)] if target_names else []
     _mark("load_meshes")
 
     # voxelize checks the grid size against grid_planning.MAX_GRID_VOXELS
@@ -526,6 +576,9 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         if settings.mode != "tilted_plane" and settings.context_blocks_rays:
             blocking_mesh = build_blocking_mesh(
                 [terrain_mesh] if _protects_hidden_views(settings) else [context_mesh, terrain_mesh], resolved_device)
+    # A view criterion's targets hide their own back: they block its target rays always, also with protect_hidden_views
+    # or context_blocks_rays off. They take no space: the voxels and the skin mass above do not read them.
+    target_blocking_mesh = build_blocking_mesh(target_meshes, resolved_device) if target_meshes else None
     # Band obstacles block sun and sky, with or without context. A sight line and the angle rule are never blocked by them.
     obstacles = None
     if settings.mode not in ("view", "tilted_plane"):
@@ -560,8 +613,13 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         else:
             point_weights = sample_weights
 
-    view_cells, run_cells = None, None
-    if mode == "view":
+    view_cells, run_cells, view_targets = None, None, None
+    if mode == "view" and target_meshes:
+        # Samples about one voxel apart on the targets, the ends of the sight lines.
+        view_targets = target_samples(target_meshes, spacing=float(settings.voxel_size), seed=0)
+        _warn_coarsened_targets(target_names, view_targets)
+        _warn_targets_in_max_volume(target_names, view_targets, voxel_grid, origin, float(extent) / int(resolution))
+    elif mode == "view":
         # The view regions' cells, sized from the run's voxels and its farthest grid corner.
         default_level = float(terrain_mesh.bounds[0][2]) if terrain_mesh is not None else 0.0
         run_cells = cells_of_run(settings, pts, origin, extent, frame_z=float(frame[2]), default_level=default_level)
@@ -579,11 +637,18 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     raw_scores, scores_kind, patch_weights, ray_drop, view_traces = _compute_raw_scores_and_ray_drop(
         voxel_grid, origin, extent, resolution, pts, norms, settings, options,
         point_weights=point_weights, blocking_mesh=blocking_mesh, skin_occupancy=solid, view_cells=view_cells,
-        obstacles=obstacles,
+        obstacles=obstacles, view_targets=view_targets, target_blocking_mesh=target_blocking_mesh,
     )
     if ray_drop is not None and ray_drop.test_points_fully_blocked:
         blocked = f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
-        if _protects_hidden_views(settings):
+        if view_targets is not None:
+            blockers = ("the terrain or the targets themselves (existing buildings do not hide sight lines in this "
+                        "criterion)" if _protects_hidden_views(settings)
+                        else "the context, the terrain or the targets themselves")
+            message = (blocked + f"blocked by {blockers}: they lie inside a mass, or every part of a target they "
+                       f"face is hidden from them, so they keep no view of the targets. Check the test surfaces there "
+                       f"and the side the targets' faces face.")
+        elif _protects_hidden_views(settings):
             message = (blocked + "blocked by the terrain or the ground before a region starts: they lie below the "
                        "terrain or at a region's level, or every region they face is hidden by the terrain or lands on "
                        "land before it starts, so they keep no view. Existing buildings do not hide sight lines in this "
@@ -609,7 +674,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
 
     # The view measure stays in the local frame: thresholding traces it on this grid without a mesh.
     view_measure_path, view_heights_path, view_points_top_m, view_points_lowest_z = None, None, None, None
-    if view_cells is not None:
+    if view_traces is not None:
         view_parts, view_skip_bits, view_sub_rays, view_heights = view_traces
         # Per voxel, the height above the lowest test point of the highest one whose sight line crosses it.
         view_heights_path = out_path / "view_heights.npy"
@@ -617,6 +682,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         view_points_top_m = float(pts[:, 2].max() - pts[:, 2].min())
         # The lowest test point in the model's coordinates: the datum of the heights, which the app names where a height is set.
         view_points_lowest_z = float(pts[:, 2].min() + frame[2])
+    if view_cells is not None:
         view_measure_path = out_path / "view_measure.npz"
         # The mass the skin rule read: the max volume plus context and ground when the run has them.
         skin_mass = voxel_grid if solid is None else solid
@@ -770,6 +836,22 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         }
         if run_cells.cell_deg != run_cells.cell_deg_wanted:
             summary["view"]["cell_deg_wanted"] = round(run_cells.cell_deg_wanted, 6)
+    if view_targets is not None:
+        summary["view"] = {
+            "targets": target_names,
+            "samples": int(len(view_targets.points)),
+            "spacing": float(view_targets.spacing),
+            "protect_hidden_views": bool(settings.protect_hidden_views),
+            # The rays to the samples, and of them those the targets themselves blocked (the context's are in "context").
+            "rays_total": int(ray_drop.rays_total) if ray_drop is not None else 0,
+            "rays_blocked_by_targets": int(ray_drop.rays_blocked_by_targets) if ray_drop is not None else 0,
+            "weight_blocked_by_targets_share": float(ray_drop.weight_blocked_by_targets_share) if ray_drop is not None
+            else 0.0,
+            "points_top_m": view_points_top_m,
+            "points_lowest_z": view_points_lowest_z,
+        }
+        if view_targets.spacing != view_targets.spacing_wanted:
+            summary["view"]["spacing_wanted"] = float(view_targets.spacing_wanted)
     if settings.mode == "radiative_cooling" and settings.min_sky_elevation_deg > 0.0:
         summary["min_sky_elevation_deg"] = float(settings.min_sky_elevation_deg)
     if settings.mode == "benefit" and settings.simulated_weights_path:

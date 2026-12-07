@@ -18,8 +18,8 @@ from pydantic import BaseModel, ConfigDict
 
 from .mode_registry import MODES
 from .pydantic_schemas import (
-    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, SkyObstacle, ThresholdSpec, UserConfig, ViewRegion, resolve_grid_step,
-    resolve_max_slope_deg, resolve_threshold,
+    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, SkyObstacle, ThresholdSpec, UserConfig, ViewRegion, ViewTarget,
+    resolve_grid_step, resolve_max_slope_deg, resolve_threshold,
 )
 from .view_regions import outlines_of
 
@@ -135,6 +135,7 @@ class PreprocessingSettings(_StageSettings):
     include_harm: bool
     tilted_plane_angle_deg: Optional[Union[float, List[float]]]
     view_regions: Optional[List[ViewRegion]]
+    view_targets: Optional[List[ViewTarget]]
     protect_hidden_views: bool
     sky_obstacles: Optional[List[SkyObstacle]]
 
@@ -147,11 +148,14 @@ class PreprocessingSettings(_StageSettings):
         return cls(**values)
 
     def effective_values(self) -> dict:
-        """Every field except the mode-specific ones this mode does not read, and ``context_blocks_rays`` where it has no
-        effect (no context or terrain, or tilted_plane, which traces no rays to the sky)."""
+        """Every field except the mode-specific ones this mode does not read, ``context_blocks_rays`` where it has no
+        effect (no context or terrain, or tilted_plane, which traces no rays to the sky), and ``rays_per_patch`` for a
+        view criterion with targets (a target ray has no sub-rays)."""
         unread = set(_MODE_SPECIFIC_FIELDS - MODES[self.mode].extra_params)
         if (self.context_path is None and self.terrain_path is None) or self.mode == "tilted_plane":
             unread.add("context_blocks_rays")
+        if self.mode == "view" and self.view_targets:
+            unread.add("rays_per_patch")
         values = {name: value for name, value in self.model_dump().items() if name not in unread}
         if self.mode in ("view", "tilted_plane"):
             # These two never get the table of obstacles, so the setting changes nothing in them.
@@ -166,6 +170,9 @@ class PreprocessingSettings(_StageSettings):
                 {**{k: v for k, v in region.items() if k not in ("colour", "name", "outline", "outlines")},
                  "outlines": outlines_of(region)}
                 for region in values["view_regions"]]
+        if values.get("view_targets"):
+            # A target's name is only how the app and the report label it; its file is what the sight lines end at.
+            values["view_targets"] = [{"path": target["path"]} for target in values["view_targets"]]
         return values
 
 

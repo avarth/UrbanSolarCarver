@@ -216,8 +216,9 @@ def validate_inputs(settings: PreprocessingSettings):
     ------
     InputError
         If the max-volume or test-surface mesh is missing, a context or
-        terrain path is given and its file is missing, or the EPW file is
-        missing for a mode that needs one.
+        terrain path is given and its file is missing, a view target's file
+        is missing (in the view mode), or the EPW file is missing for a mode
+        that needs one.
     ValueError
         If `settings.mode` is not one of:
         {'time-based','irradiance','benefit','daylight','radiative_cooling','tilted_plane'}.
@@ -231,12 +232,30 @@ def validate_inputs(settings: PreprocessingSettings):
     for filepath, key in [(settings.context_path, 'context_path'), (settings.terrain_path, 'terrain_path')]:
         if filepath is not None and not os.path.isfile(filepath):
             raise InputError(f"{key}: file missing: {filepath!r}")
+    if settings.mode == "view":
+        for target in settings.view_targets or []:
+            if not os.path.isfile(target.path):
+                raise InputError(f"view_targets: the file of target '{target.name}' is missing: {str(target.path)!r}")
     # EPW is required for modes that use weather data, unless the mode reads only the sun positions and has no file to read.
     if settings.mode in MODES_NEEDING_EPW and (settings.epw_path or not MODES[settings.mode].sun_position_only):
         if not settings.epw_path or not os.path.isfile(settings.epw_path):
             raise InputError(f"EPW file missing: {settings.epw_path!r}")
     if settings.mode not in ALL_MODE_NAMES:
         raise ValueError(f"Unsupported mode: {settings.mode!r}")
+
+
+def load_view_targets(settings: PreprocessingSettings) -> list:
+    """The meshes of the view targets, in the order of ``settings.view_targets``, read like a test surface file.
+
+    Raises InputError naming ``view_targets`` and the target when its file is missing, unreadable or has no faces.
+    """
+    meshes = []
+    for target in settings.view_targets or []:
+        try:
+            meshes.append(load_mesh(str(target.path)))
+        except InputError as exc:
+            raise InputError(f"view_targets: target '{target.name}': {exc}") from exc
+    return meshes
 
 
 def load_meshes(settings: PreprocessingSettings):

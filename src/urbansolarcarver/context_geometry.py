@@ -262,6 +262,12 @@ class RayDrop:
     context, the terrain and the ground rule of the view regions blocked of
     the rays the obstacles left. A test point is fully blocked when it had
     rays and lost every one of them to either.
+
+    For the target rays of a view criterion (no obstacles), *rays_dropped*
+    and *weight_dropped* count what the context and terrain blocked, and
+    *rays_blocked_by_targets* and *weight_blocked_by_targets* what the
+    criterion's own targets blocked of the rest (a target hiding its own
+    back); a test point is fully blocked when it lost every ray to either.
     """
     rays_total: int
     rays_dropped: int
@@ -270,6 +276,8 @@ class RayDrop:
     test_points_fully_blocked: int   # test points that had rays and lost all of them
     rays_behind_obstacles: int = 0
     weight_behind_obstacles: float = 0.0
+    rays_blocked_by_targets: int = 0
+    weight_blocked_by_targets: float = 0.0
 
     @property
     def weight_dropped_share(self) -> float:
@@ -278,6 +286,10 @@ class RayDrop:
     @property
     def weight_behind_obstacles_share(self) -> float:
         return self.weight_behind_obstacles / self.weight_total if self.weight_total > 0 else 0.0
+
+    @property
+    def weight_blocked_by_targets_share(self) -> float:
+        return self.weight_blocked_by_targets / self.weight_total if self.weight_total > 0 else 0.0
 
 
 def drop_blocked_rays(blocking: "BlockingMesh | None", origins: torch.Tensor, directions: torch.Tensor,

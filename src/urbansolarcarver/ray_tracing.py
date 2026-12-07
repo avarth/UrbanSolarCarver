@@ -134,6 +134,10 @@ def _ray_length_args(ray_lengths, num_rays: int, sub_rays: Optional[SkySubRays],
     if ray_lengths.numel() != num_rays:
         raise ValueError(f"{who}: ray_lengths must have {num_rays} entries, one per ray, "
                          f"got {ray_lengths.numel()}")
+    if warp_device_name(ray_lengths.device) != device_str:
+        # A kernel would read the lengths through a pointer of another device.
+        raise ValueError(f"{who}: ray_lengths are on {ray_lengths.device}, the rays on {device_str}; "
+                         f"build the lengths on the rays' device")
     return 1, wp.from_torch(ray_lengths.reshape(-1).contiguous().float())
 
 

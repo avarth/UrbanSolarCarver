@@ -49,6 +49,17 @@ leave the ray set, and each sky sub-ray behind them is skipped on its own.
 The RayDrop counts the obstacles' share apart, and the context's figures
 count only what the obstacles left.  The view mode never takes obstacles.
 
+View targets
+------------
+With ``view_targets`` (view_targets.target_samples) the view mode traces
+rays as given from each test point to the samples on the targets, each ray
+with its own length (it ends 1 cm before the target).  Its context test
+keeps every ray and marks the blocked ones in a skip mask, as the sub-rays
+of the view cells are marked, so a part built again finds them; the
+context and terrain (``blocking_mesh``) and the criterion's own targets
+(``target_blocking_mesh``, a target hides its own back) are tested, each
+only up to the ray's end, and the RayDrop counts the two apart.
+
 Coordinate/scale conventions
 ----------------------------
 `grid_origin` is the world-space min corner for grid index [0,0,0].
@@ -81,19 +92,26 @@ from .sun import get_sun_vectors
 from .run_context import active_context, report_issue, report_progress
 from .ray_tracing import (
     SkySubRays, generate_sun_rays, generate_sky_patch_rays, trace_and_count_dda, trace_and_score_dda,
-    follow_mass_behind_skin_dda, auto_batch_size, sky_sub_ray_directions, mesh_blocks_sky_sub_rays,
+    follow_mass_behind_skin_dda, auto_batch_size, sky_sub_ray_directions, mesh_blocks_rays, mesh_blocks_sky_sub_rays,
 )
 from .warp_kernels import require_dda_backend
 from .context_geometry import BlockingMesh, RayDrop, drop_blocked_rays, sub_ray_drop
 from .sky_obstacles import ObstacleTable
 from .view_regions import ViewCells, ray_side
-from typing import NamedTuple, Sequence
+from typing import TYPE_CHECKING, NamedTuple, Sequence
+
+if TYPE_CHECKING:
+    # view_targets builds its rays as SkyPatchRaySet, so carving reads it only inside the functions that need it.
+    from .view_targets import TargetSamples
 
 # The most point and cell pairs one part of the view cells holds: the rays of
 # a part, its sub-rays' skip mask and its context test fit in memory at once.
 VIEW_RAYS_PER_PART = 20_000_000
 # The view height field's value where no sight line crosses the voxel; heights are metres above the lowest test point.
 VIEW_HEIGHT_NONE = -1.0
+# How far the context test of a target ray moves its start off the test surface, along the surface normal, in metres
+# (the default of ray_tracing.mesh_blocks_rays, so a test surface lying on a context face is not blocked by that face).
+_TARGET_TEST_ORIGIN_OFFSET_M = 0.01
 
 
 class SkyPatchCarvingResult(NamedTuple):
@@ -114,6 +132,8 @@ class SkyPatchCarvingResult(NamedTuple):
     view_sub_rays: "list[int] | None" = None   # per part, the number of its sub-rays; None for the sky modes
     view_heights: "np.ndarray | None" = None   # (X*Y*Z,) float32, per voxel the height of the highest test point whose
                                                # sight line crosses it (VIEW_HEIGHT_NONE: none); None for the sky modes
+    # With view targets: view_parts are sample ranges, view_skip_bits pack one entry per ray (not per sub-ray), and
+    # view_sub_rays holds the rays of each part.
 
 
 def _resolve_batch_size(device, *, ray_batch_size: int) -> int:
@@ -692,6 +712,8 @@ def carve_with_sky_patch_rays(
     skin_occupancy=None,
     view_cells: "ViewCells | None" = None,
     obstacles: "ObstacleTable | None" = None,
+    view_targets: "TargetSamples | None" = None,
+    target_blocking_mesh: "BlockingMesh | None" = None,
 ):
     """
     Score each voxel by the sky-patch weight of the rays that cross it.
@@ -716,6 +738,14 @@ def carve_with_sky_patch_rays(
     "starts at" distance lands on land and is dropped like one the context
     blocks; once any region has a start, every part is tested, even
     without *blocking_mesh*.
+
+    With *view_targets* (the view mode looking at targets) the rays go from
+    each test point to each sample on the targets (``view_targets.
+    target_ray_set``), as given, each ending 1 cm before its target.  The
+    samples are traced in parts of at most ``VIEW_RAYS_PER_PART`` rays,
+    none spanning two targets.  The context test keeps every ray and marks
+    in a skip mask those *blocking_mesh* or *target_blocking_mesh* block,
+    each tested up to the ray's end only; the RayDrop adds up over the parts.
 
     Procedure:
       1. Take the 145 Tregenza patch directions.
@@ -782,6 +812,14 @@ def carve_with_sky_patch_rays(
         The band obstacles: the rays, or with sub-rays each sub-ray, whose
         direction lies behind one are dropped before the context test and
         before scoring.  The view mode never takes them; keyword only.
+    view_targets : view_targets.TargetSamples, optional
+        The samples on the targets, for the view mode in place of
+        *view_cells*; *hoys* and the weight settings are then not read, and
+        ``settings.ray_length`` does not cut a target ray; keyword only.
+    target_blocking_mesh : BlockingMesh, optional
+        The criterion's targets, which block its own target rays (a target
+        hides its own back) whatever *blocking_mesh* holds; only with
+        *view_targets*; keyword only.
 
     Returns
     -------
@@ -792,28 +830,43 @@ def carve_with_sky_patch_rays(
         - raw_voxel_scores (X*Y*Z,): accumulated weights per voxel (float32).
         - patch_weights (P,): weight per Tregenza sky patch, or per view cell.
         - ray_drop: the RayDrop of *obstacles*, *blocking_mesh* and the
-          ground rule of the view regions, or None when none applies.
-        - view_parts: the cell range of each part, or None without *view_cells*.
+          ground rule of the view regions, or None when none applies; with
+          *view_targets*, of *blocking_mesh* and *target_blocking_mesh*
+          (``rays_blocked_by_targets`` and ``weight_blocked_by_targets``
+          count what the targets blocked of the rest).
+        - view_parts: the cell range of each part (the sample range with
+          *view_targets*), or None without either.
         - view_skip_bits: per part, the packed skip mask of its sub-rays
-          (None when nothing was tested), or None without *view_cells*.
-        - view_sub_rays: per part, the number of its sub-rays, or None
-          without *view_cells*.
+          (of its rays with *view_targets*), None when nothing was tested;
+          None without either.
+        - view_sub_rays: per part, the number of its sub-rays (of its rays
+          with *view_targets*), or None without either.
         - view_heights (X*Y*Z,): per voxel, the height above the lowest
           sample point of the highest one whose sight line crosses it
           (``VIEW_HEIGHT_NONE`` where none does), traced with the scores
-          under the same rules, or None without *view_cells*.
+          under the same rules, or None without either.
 
     Raises
     ------
     ValueError
-        If *point_weights* does not have one entry per sample point, or if
-        both *view_cells* and *obstacles* are given.
+        If *point_weights* does not have one entry per sample point, if
+        both *view_cells* and *view_targets* are given (or neither in the
+        view mode), if *obstacles* come with either, or if
+        *target_blocking_mesh* comes without *view_targets*.
     """
 
     # --- 0) Setup ----------------------------------------------------------
-    if view_cells is not None and obstacles is not None:
+    if view_cells is not None and view_targets is not None:
+        raise ValueError("carve_with_sky_patch_rays: give view_cells or view_targets, not both: a view criterion looks "
+                         "either at regions or at targets")
+    if settings.mode == "view" and view_cells is None and view_targets is None:
+        raise ValueError("carve_with_sky_patch_rays: the view mode needs view_cells or view_targets")
+    if (view_cells is not None or view_targets is not None) and obstacles is not None:
         raise ValueError("carve_with_sky_patch_rays: the view mode does not take obstacles; obstacles never block "
                          "a sight line")
+    if target_blocking_mesh is not None and view_targets is None:
+        raise ValueError("carve_with_sky_patch_rays: target_blocking_mesh is for the target rays of view_targets")
+    viewing = view_cells is not None or view_targets is not None
     device = voxel_grid.device
     require_dda_backend(device)
     _validate_cubic_resolution(grid_resolution, 'carve_with_sky_patch_rays')
@@ -825,7 +878,7 @@ def carve_with_sky_patch_rays(
     # The view mode's height field, traced with the scores: per voxel, the height above the lowest test point of the
     # highest point whose sight line crosses it.
     heights, point_heights = None, None
-    if view_cells is not None:
+    if viewing:
         point_z = torch.as_tensor(np.asarray(sample_points)[:, 2], dtype=torch.float32, device=device)
         point_heights = point_z - point_z.min()
         heights = torch.full_like(scores, VIEW_HEIGHT_NONE)
@@ -833,15 +886,24 @@ def carve_with_sky_patch_rays(
     # automatic size reads the GPU memory those leave free.
     traced_batch_size = None
 
-    # --- 1) Parts: the sky modes have one, the view cells as many as memory needs
-    if view_cells is None:
+    # --- 1) Parts: the sky modes have one, the view cells and the targets as many as memory needs
+    if view_targets is not None:
+        parts = _target_parts_of(view_targets, int(np.asarray(sample_points).shape[0]))
+    elif view_cells is None:
         parts = [None]
     else:
         parts = _view_parts(view_cells.region_of_cell, int(np.asarray(sample_points).shape[0]), VIEW_RAYS_PER_PART)
 
     def rays_of(part):
+        if view_targets is not None:
+            return _target_rays_of(device, sample_points, sample_normals, view_targets, part, point_weights)
         return sky_patch_ray_set(device, sample_points, sample_normals, settings, hoys, point_weights,
                                  view_cells=view_cells, cell_range=part)
+
+    def drop_blocked(rays):
+        if view_targets is not None:
+            return _drop_blocked_by_length(rays, blocking_mesh, target_blocking_mesh)
+        return _drop_blocked(rays, blocking_mesh, ray_length, ground, obstacles)
 
     # The ground rule of the regions below the horizon: per cell, its region's
     # "starts at" distance (0: none) and level.  Once any cell has a start,
@@ -864,15 +926,20 @@ def carve_with_sky_patch_rays(
     # --- 2) Per part: rays, the context test, then scoring -----------------
     # Only one part's rays and skip mask are alive at a time; the single part
     # keeps them for the skin pass.
-    ray_drop, per_point = None, None   # per_point: sub-ray counts and weights per test point, summed over parts
+    # per_point: sub-ray counts and weights per test point, summed over parts; per_point_of_targets: the same for the
+    # target rays. A RayDrop is made from the sums once every part is traced, so it adds up over the parts.
+    ray_drop, per_point, per_point_of_targets = None, None, None
     skip_bits, sub_ray_counts, traced, kept = [], [], [], None
     for index, part in enumerate(parts):
         if context is not None:
             context.raise_if_cancelled()
         rays = rays_of(part)
-        rays, skip, drop = _drop_blocked(rays, blocking_mesh, ray_length, ground, obstacles)
+        rays, skip, drop = drop_blocked(rays)
         if isinstance(drop, RayDrop):
+            # Rays as given of the sky modes, which trace one part.
             ray_drop = drop
+        elif isinstance(drop, _TargetRayBlocking):
+            per_point_of_targets = drop if per_point_of_targets is None else per_point_of_targets.plus(drop)
         elif drop is not None:
             sums = (drop.rays_of_point, drop.blocked_of_point, drop.weight_of_point, drop.blocked_weight_of_point,
                     drop.obstacle_of_point, drop.obstacle_weight_of_point)
@@ -881,9 +948,9 @@ def carve_with_sky_patch_rays(
             traced_batch_size = _resolve_batch_size(device, ray_batch_size=ray_batch_size)
         _score_rays(rays, skip, scores, grid_origin, grid_extent_m, res, ray_length, occupancy, traced_batch_size,
                     progress=progress_of(index), heights=heights, point_heights=point_heights)
-        if view_cells is not None:
+        if viewing:
             skip_bits.append(None if skip is None else np.packbits((skip != 0).cpu().numpy()))
-            sub_ray_counts.append(int(rays.origins.shape[0]) * int(rays.sub_rays.count))
+            sub_ray_counts.append(int(rays.origins.shape[0]) * _traced_per_ray(rays))
         if return_rays:
             traced.append(_traced_rays(rays, skip))
         patch_weights = rays.patch_weights
@@ -892,6 +959,8 @@ def carve_with_sky_patch_rays(
         del rays, skip, drop
     if per_point is not None:
         ray_drop = sub_ray_drop(*per_point)
+    if per_point_of_targets is not None:
+        ray_drop = per_point_of_targets.ray_drop()
 
     # --- 3) Own skin scores at least as much as the mass behind it ---------
     # So it is never kept once that mass is carved.  The skin pass reads the
@@ -918,7 +987,7 @@ def carve_with_sky_patch_rays(
                 rays = rays_of(part)
                 skip = None
                 if bits is not None:
-                    count = rays.origins.shape[0] * rays.sub_rays.count
+                    count = rays.origins.shape[0] * _traced_per_ray(rays)
                     skip = torch.from_numpy(np.unpackbits(bits, count=count)).to(device)
                 scores = torch.maximum(scores, _follow_mass_behind_skin_of(
                     rays, skip, finished, grid_origin, grid_extent_m, res, occupancy, ray_length))
@@ -935,9 +1004,9 @@ def carve_with_sky_patch_rays(
         raw_voxel_scores=scores.cpu().numpy(),
         patch_weights=patch_weights.cpu().numpy(),
         ray_drop=ray_drop,
-        view_parts=None if view_cells is None else [tuple(part) for part in parts],
-        view_skip_bits=None if view_cells is None else skip_bits,
-        view_sub_rays=None if view_cells is None else sub_ray_counts,
+        view_parts=[tuple(part) for part in parts] if viewing else None,
+        view_skip_bits=skip_bits if viewing else None,
+        view_sub_rays=sub_ray_counts if viewing else None,
         view_heights=None if heights is None else heights.cpu().numpy(),
     )
 
@@ -986,8 +1055,106 @@ def _drop_blocked(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ra
     keep, ray_drop = drop_blocked_rays(blocking_mesh, rays.origins, rays.directions, rays.point_ids,
                                        rays.surface_normals, ray_length, ray_weights, obstacles=obstacles)
     rays = rays._replace(origins=rays.origins[keep], directions=rays.directions[keep],
-                         patch_ids=rays.patch_ids[keep], point_ids=rays.point_ids[keep])
+                         patch_ids=rays.patch_ids[keep], point_ids=rays.point_ids[keep],
+                         lengths=None if rays.lengths is None else rays.lengths[keep])
     return rays, None, ray_drop
+
+
+def _traced_per_ray(rays: SkyPatchRaySet) -> int:
+    """The rays traced (kernel threads) per ray of *rays*: its sub-rays, or 1 for rays as given."""
+    return 1 if rays.sub_rays is None else int(rays.sub_rays.count)
+
+
+def _target_parts_of(view_targets: "TargetSamples", num_points: int) -> "list[tuple[int, int]]":
+    """The sample ranges of the target rays, at most ``VIEW_RAYS_PER_PART`` rays each (view_targets.target_parts)."""
+    from .view_targets import target_parts
+    return target_parts(view_targets.target_of_sample, num_points, VIEW_RAYS_PER_PART)
+
+
+def _target_rays_of(device, sample_points, sample_normals, view_targets: "TargetSamples",
+                    sample_range: "tuple[int, int]", point_weights) -> SkyPatchRaySet:
+    """The target rays of the samples in *sample_range* (view_targets.target_ray_set), on *device*."""
+    from .view_targets import target_ray_set
+    return target_ray_set(device, sample_points, sample_normals, view_targets, sample_range, point_weights)
+
+
+class _TargetRayBlocking(NamedTuple):
+    """What the context test of target rays blocked, summed per test point, so that the sums of several parts give the
+    RayDrop of all their rays.  Weights are float64, each ray's weight being its sample's times its point's."""
+    rays_of_point: torch.Tensor              # (P,) rays built
+    context_of_point: torch.Tensor           # (P,) of them, those the context and terrain blocked
+    targets_of_point: torch.Tensor           # (P,) those the criterion's targets blocked of the ones the context left
+    weight_of_point: torch.Tensor            # (P,) weight of the rays built
+    context_weight_of_point: torch.Tensor
+    targets_weight_of_point: torch.Tensor
+
+    def plus(self, other: "_TargetRayBlocking") -> "_TargetRayBlocking":
+        """The sums of these rays and of *other*'s (another part of the same test points)."""
+        return _TargetRayBlocking(*(mine + theirs for mine, theirs in zip(self, other)))
+
+    def ray_drop(self) -> RayDrop:
+        """The RayDrop: a test point is fully blocked when it had rays and the context or the targets blocked them all."""
+        lost_of_point = self.context_of_point + self.targets_of_point
+        fully_blocked = int(((self.rays_of_point > 0) & (lost_of_point == self.rays_of_point)).sum())
+        return RayDrop(rays_total=int(self.rays_of_point.sum()), rays_dropped=int(self.context_of_point.sum()),
+                       weight_total=float(self.weight_of_point.sum()),
+                       weight_dropped=float(self.context_weight_of_point.sum()),
+                       test_points_fully_blocked=fully_blocked,
+                       rays_blocked_by_targets=int(self.targets_of_point.sum()),
+                       weight_blocked_by_targets=float(self.targets_weight_of_point.sum()))
+
+
+def _drop_blocked_by_length(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None",
+                            target_blocking_mesh: "BlockingMesh | None"):
+    """The context test of rays as given with a length each (the target rays): ``(rays, skip, blocking)``.
+
+    Every ray stays in *rays*; *skip* is the uint8 status of each ray (1: blocked, not traced), so a part built again
+    finds its blocked rays from the packed mask.  *blocking_mesh* (context and terrain) is tested first, then
+    *target_blocking_mesh* (the criterion's targets) on the rays it left; *blocking* is the _TargetRayBlocking of the
+    two.  Each ray starts ``_TARGET_TEST_ORIGIN_OFFSET_M`` off its test surface and is tested up to its length less that
+    offset and ``view_targets.TARGET_END_OFFSET_M``: moving the start off the surface can bring the ray's end that much
+    nearer the target's plane (as much as the whole offset for a test surface that faces the target head on, which
+    would put the end on the face), so a ray never reaches the face it ends at.  Without either mesh: the rays, None
+    and None.
+    """
+    if rays.lengths is None:
+        raise ValueError("_drop_blocked_by_length: the rays have no lengths; target rays end at their target")
+    if blocking_mesh is None and target_blocking_mesh is None:
+        return rays, None, None
+    from .view_targets import TARGET_END_OFFSET_M
+    device = rays.origins.device
+    num_rays = int(rays.origins.shape[0])
+    test_lengths = (rays.lengths - (_TARGET_TEST_ORIGIN_OFFSET_M + TARGET_END_OFFSET_M)).clamp_min(0.0)
+
+    def blocked_by(mesh, which):
+        # max_t is not read: every ray is tested up to its own length.
+        return mesh_blocks_rays(mesh, rays.origins[which], rays.directions[which], rays.point_ids[which],
+                                rays.surface_normals, 0.0, origin_offset=_TARGET_TEST_ORIGIN_OFFSET_M,
+                                ray_lengths=test_lengths[which])
+
+    by_context = torch.zeros(num_rays, dtype=torch.bool, device=device)
+    if blocking_mesh is not None:
+        by_context = blocked_by(blocking_mesh, slice(None))
+    by_targets = torch.zeros(num_rays, dtype=torch.bool, device=device)
+    if target_blocking_mesh is not None:
+        left = torch.nonzero(~by_context).squeeze(1)
+        by_targets[left] = blocked_by(target_blocking_mesh, left)
+
+    weights = rays.patch_weights.to(torch.float64)[rays.patch_ids.long()]
+    if rays.point_weights is not None:
+        weights = weights * rays.point_weights.to(torch.float64)[rays.point_ids.long()]
+    ids = rays.point_ids.long()
+    num_points = int(rays.surface_normals.shape[0])
+
+    def per_point(mask=None, with_weights=False):
+        chosen = slice(None) if mask is None else mask
+        return torch.bincount(ids[chosen], weights=weights[chosen] if with_weights else None, minlength=num_points)
+
+    blocking = _TargetRayBlocking(
+        rays_of_point=per_point(), context_of_point=per_point(by_context), targets_of_point=per_point(by_targets),
+        weight_of_point=per_point(with_weights=True), context_weight_of_point=per_point(by_context, True),
+        targets_weight_of_point=per_point(by_targets, True))
+    return rays, (by_context | by_targets).to(torch.uint8), blocking
 
 
 def _score_rays(rays: SkyPatchRaySet, skip, scores, grid_origin, grid_extent_m: float, res: int,
@@ -1059,6 +1226,9 @@ def _traced_rays(rays: SkyPatchRaySet, skip) -> "tuple[np.ndarray, np.ndarray]":
             traced_mask &= skip == 0
         origins = origins.repeat_interleave(per_ray, dim=0)[traced_mask]
         directions = directions[traced_mask]
+    elif skip is not None:
+        # Rays as given that the context test kept in the set but marked (the target rays).
+        origins, directions = origins[skip == 0], directions[skip == 0]
     return origins.cpu().numpy(), directions.cpu().numpy()
 
 

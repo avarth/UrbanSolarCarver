@@ -16,8 +16,9 @@ from __future__ import annotations
 import calendar
 import math
 import os
+from pathlib import Path
 from typing import Annotated, Optional, Union, List, Tuple, Literal
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_serializer, field_validator, model_validator
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .run_context import report_issue
 from .site_location import check_location_settings, site_of
@@ -328,6 +329,22 @@ class ViewRegion(BaseModel):
         for outline in outlines_of(self):
             _check_outline(f"view region '{self.name}'", outline)
         return self
+
+
+class ViewTarget(BaseModel):
+    """A surface the view mode keeps in sight, given as geometry: a name and a surface file read like a test surface file.
+
+    Sight lines run from the test points to samples on its faces and end there. The file is loaded, and refused when it
+    has no faces, at the start of preprocessing.
+    """
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: str = Field(min_length=1)
+    path: Path
+
+    @field_serializer("path")
+    def _path_as_text(self, path: Path) -> str:
+        # The config snapshot is written with json.dump, which does not take a Path.
+        return str(path)
 
 
 class SkyObstacle(BaseModel):
@@ -779,6 +796,23 @@ class UserConfig(BaseModel):
             "view), level_m and colour."
         ),
     )
+    view_targets: Optional[List[ViewTarget]] = Field(
+        None,
+        description=(
+            "view mode: surfaces to keep in sight, given as geometry, in place of view_regions: each a name and the path "
+            "of a surface file. Sight lines run from the test points to samples on the targets and end there; the view "
+            "kept is the share of the targets' surface still seen. A face counts from the side its normal points to."
+        ),
+    )
+
+    @field_validator("view_targets")
+    @classmethod
+    def _target_names_are_unique(cls, v: Optional[List[ViewTarget]]) -> Optional[List[ViewTarget]]:
+        names = [target.name for target in v or []]
+        twice = sorted({name for name in names if names.count(name) > 1})
+        if twice:
+            raise ValueError(f"view_targets: each target needs a name of its own; given more than once: {', '.join(twice)}")
+        return v
     sky_obstacles: Optional[List[SkyObstacle]] = Field(
         None,
         description=(
@@ -996,8 +1030,15 @@ class UserConfig(BaseModel):
 
     @model_validator(mode='after')
     def _check_view_regions(self) -> 'UserConfig':
-        if self.mode == 'view' and not self.view_regions:
-            raise ValueError("view mode requires view_regions: at least one region with an outline")
+        """A view criterion looks either at regions (distant features) or at targets (surfaces), never both."""
+        if self.mode != 'view':
+            return self
+        if self.view_regions and self.view_targets:
+            raise ValueError("view mode takes view_regions or view_targets, not both: a criterion looks either at distant "
+                             "regions or at target surfaces; put the other kind in a criterion of its own")
+        if not self.view_regions and not self.view_targets:
+            raise ValueError("view mode requires view_regions (at least one region with an outline) or view_targets "
+                             "(at least one target surface)")
         return self
 
     @model_validator(mode='after')
