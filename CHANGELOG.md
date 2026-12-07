@@ -9,6 +9,18 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Views, stage 2: targets given as geometry.** A Views criterion can look at **targets** instead of distant features: surface sets ticked
+  under **Look at** (imported, picked from the surroundings or drawn, the same sets as the test surfaces; a set cannot be both a test
+  surface and a target of one criterion). The view kept is the share of the target's surface still seen, sampled about once per voxel (at most
+  20,000 samples, coarsened with a warning above that); each sight line ends 1 cm in front of its sample, so the target's normals must face the
+  test points. The context and terrain block as for distant features, a criterion's own targets always block its target rays (a target hides
+  its own back), and a target ray is traced to its own end, also past `ray_length`. A target takes no space and is not removed from the maximum
+  volume; a warning says when it crosses it. Both rules work (Whole view, Share of the view). In a config file: `view_targets`, a list of `{name, path}`
+  in place of `view_regions`; see `configs/config_view_targets.yaml`. With `carve_above` on (the default) 81 to 91 % of what a target run
+  removes on the Allatini example is mass above the sight lines; off, it stays. Allatini run times: one facade 3.6 to 4.1 s, a skyline of 19,481 samples 16 to 17 s
+  (the Sea run of distant features takes 13.8 s), peak GPU memory about 1.6 and 2.6 GB. The app outlines the targets before a run, shades their
+  patches by what is still seen after it, and titles the results table **Target**. New issues: `view_targets_coarsened`,
+  `view_target_in_max_volume`, `view_target_unseen`. The sky modes and distant features are unchanged.
 - **Base image**: a map or plan of your own (PNG or JPEG, at most 8,192 px a side and 100 MB) can lie flat under the model in the 3D view,
   opened from the **Base image** button in the view toolbar (in every workspace, as a panel under the Sun panel). It starts centred on the maximum volume, 3 times its longest side wide, top to north, and stays where it is when
   north or the maximum volume changes. Align it with **Match two points**, or with **Scale**, **Rotate** and **Move** one at a time (model points

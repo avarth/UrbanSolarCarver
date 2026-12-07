@@ -320,7 +320,7 @@ The angle can be a single float (applied uniformly) or a list of 8 floats (one p
 
 ## view
 
-Keeps the view from the test surfaces toward the regions you mark: the sea, a ridge, a landmark. In the app you paint them as distant features; a config file gives them as regions. A voxel's score is the share of the view it hides from the test surfaces, in m² of fully hidden view. No weather file and no analysis period are needed.
+Keeps the view from the test surfaces toward the regions you mark: the sea, a ridge, a landmark. In the app you paint them as distant features; a config file gives them as regions. A criterion can instead look at nearby things given as geometry, its [targets](#view-targets-nearby-things-given-as-geometry). A voxel's score is the share of the view it hides from the test surfaces, in m² of fully hidden view. No weather file and no analysis period are needed.
 
 ```yaml
 mode: view
@@ -389,6 +389,61 @@ view_regions:
 **In the app**, the regions are distant features painted as squares on a band around the model in the window Distant features, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as `view_regions`; see [A Views criterion](ui.md#a-views-criterion).
 
 **Key parameters**: `view_regions`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
+
+### View targets: nearby things given as geometry
+
+A distant feature is a direction. A nearby thing (a church, a monument, a park, a lake seen from above) cannot be one, because its direction changes from one test point to the next. A Views criterion can look at **targets** instead: surfaces given as geometry. Its test points keep sight lines to points on those surfaces, and each sight line ends at the target.
+
+```yaml
+mode: view
+threshold: view_from_height
+view_from_height_m: 0
+view_targets:
+  - name: Church
+    path: "path/to/church.ply"   # a surface file, read like a test surface file
+```
+
+**What a target is.** A target is a surface set of the project: an imported surface file, a set picked from the surroundings, or a set drawn on flat ground, the same sets test surfaces come from. In a config file it is an entry `{name, path}` of `view_targets`, with `path` a surface file (a relative path is read from the config's folder). The name is only a label for the results; it does not enter the analysis. Names must be different and each file needs at least one face. A set cannot be a test surface and a target of the same criterion, since its points would look at themselves.
+
+**One kind per criterion.** A Views criterion has `view_regions` or `view_targets`, not both and not neither. The share of a target's surface and the solid angle of a distant feature cannot be added, so things of both kinds go in different criteria of a [chain](criteria.md), as things of different importance already do. The other settings of the view mode (the two rules, `protect_hidden_views`, `context_blocks_rays`, the kept volume) are the same for both kinds.
+
+**The measure.** The view kept of a target is the share of its surface still seen. The faces are sampled at about one sample per voxel (`voxel_size`), each sample standing for an equal part of the surface and with the normal of its triangle. A test point holds a share of 1 when it sees every sample, and every square metre of the target counts the same from every test point: a far point that sees the whole target counts as much as a near one. With several targets in a criterion a larger target counts more in the total; the results also give each target by itself, and a target that must be protected on its own belongs in a criterion of its own. A target too small to receive a sample at that spacing gets one, at the centre of its largest triangle.
+
+**Samples and the limit.** A criterion takes at most 20,000 samples. Above that the spacing grows until they fit, and the run raises `view_targets_coarsened` with the spacing wanted and the one used. Sight lines are then farther apart than one voxel next to the target, so the scores can show bands. A larger `voxel_size` or smaller targets avoid it. The run is not refused for this.
+
+**The sight line ends 1 cm in front of the target.** A ray goes from each test point to each sample, kept when both faces turn toward each other: the test surface faces the sample, and the target face faces the test point. Each ray ends 1 cm in front of its sample, along the face normal, so the target's own face does not block it. The target's normals must therefore face the test points; a target whose faces point away counts nothing, and the run says so (`view_target_unseen`). Faces picked from the surroundings face the click, so outward. Inspect's check for surfaces that face into the context also runs on the sets used as targets. Each ray's end is also moved within its sample's share of the target (computed from the test point and the sample, so a rerun gives the same rays), so that neighbouring test points aim at different spots and fill the gaps between samples.
+
+**What blocks a sight line.**
+
+- The terrain, always.
+- The context, as for distant features: unless `protect_hidden_views` is on, or `context_blocks_rays` is off for the whole run. Each ray is tested only up to its own end, so a building behind the target does not block. The context test stops 2 cm short of the end (1 cm for the end offset, 1 cm for the moved start of the ray), so an obstacle within about 2 cm of the target is not counted.
+- The criterion's own targets, always, also with `protect_hidden_views` on or `context_blocks_rays` off: a target hides its own back, and an imported target that is not in the context does too. A target blocks nothing in the other criteria of a chain.
+- The voxels of the maximum volume score the ray as in every view run, up to the ray's own end: voxels behind the target are not scored and do not block.
+
+The `starts_at_m` rule of the regions does not apply to a target, which is where it is. A target ray is traced to its own end, also when that is farther than `ray_length`, because cutting it short would count the target as seen past blockers the ray never reached. `ray_length` still applies to every other ray.
+
+**A target takes no space.** It is a surface the sight lines end at, not a solid. It is not removed from the maximum volume and the skin rule does not read it as mass. A real object on the plot (a monument, a small building) belongs in the context, where it takes space as every context body does; picking the target from the context does that. When a target crosses the maximum volume the run warns (`view_target_in_max_volume`): the volume around it is not carved for it.
+
+**carve_above and the sight lines.** Sight lines to a target usually run low, from the test points up or down to the target, while a distant horizon is level. With `carve_above` on (the default), a carved voxel takes everything above it in its column, so most of what the run removes is the mass above the sight lines. On the Allatini example it is 81 to 91 % of the removed volume. For the large target below (the south and east skyline, 19,481 samples) under Whole view, the volume kept is 27.7 % with `carve_above` on and 86.5 % with it off, and the view kept is the same 100 %. Turning `carve_above` off keeps that mass, at the cost of passages under it: a building that hangs over a carved sight line. It stays on by default so that the result is a height field; turn it off in the criterion's carving settings when the mass above a sight line should stay.
+
+**Thresholding** is as for distant features. Whole view keeps for every counted test point every sight line it had to every sample on an empty site. Share of the view keeps the least carving whose share of the target surface seen, summed over the test points, reaches the value asked. The height from which test points are counted, the slope limit (off by default), smoothing under the share rule, the kept volume and the chain rule work as before.
+
+**Results and report.** The results are the view kept in all, per target, by height and along the curve of the rule, with "of the target surface" where distant features say "of the view". Preprocessing writes `view_measure.npz` with the samples (positions, normals, triangles, weights, the target of each) in place of the cells, and the skip mask of the rays the context and the targets blocked. Thresholding writes `view_cells_open.npz` with `kind` set to `"targets"`: per sample its position, normal, drawing square (`quads`), target (`target_of_sample`), the weight of its sight lines that an empty site leaves open (`open_empty`) and that the final mask leaves open (`open_now`), in model coordinates; the share still seen of a sample is `open_now / open_empty`. The report names the targets, their samples and spacing, the sight lines, and what the context and the terrain dropped and what the targets themselves dropped.
+
+The issues of a target run are `view_targets_coarsened`, `view_target_in_max_volume`, `view_target_unseen` (no test point sees that target on an empty site) and `view_no_open_rays` (none sees any target).
+
+**Run time and memory.** The Allatini example (19,193 test points, 1 m voxels, an RTX 3060), against the Sea run of distant features, which took 13.8 s in all (261.8 million sub-rays):
+
+| Target | Samples | Rays | Time, Whole view or Share | GPU memory over idle |
+|---|---|---|---|---|
+| One facade, 704 m² | 704 | 8 million | 3.6 s or 4.1 s | about 1.6 GB |
+| A skyline of context faces, 19,478 m² | 19,481 | 158.5 million, in 19 parts | 16.0 s or 17.0 s | about 2.6 GB |
+
+Rays are built and traced in parts of at most 20 million, so memory does not grow with the number of samples. In these runs the context dropped 71 % of the facade's ray weight and 61 % of the skyline's, and the targets blocked themselves in 12 rays of the skyline.
+
+**In the app**, a Views criterion chooses **Look at** distant features or targets and ticks its targets among the project's surface sets; see [A Views criterion](ui.md#a-views-criterion).
+
+**Key parameters**: `view_targets`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
 
 ## radiative_cooling (experimental)
 

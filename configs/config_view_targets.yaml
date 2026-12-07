@@ -1,0 +1,39 @@
+# UrbanSolarCarver: View mode, looking at targets
+# Keeps the view from the test surfaces toward nearby things given as geometry (a church, a monument,
+# a park) instead of distant regions painted as directions. A target is a surface file, read like a
+# test surface file. The view kept is the share of the target's surface still seen from the test points.
+# See config_view.yaml for the distant-feature form; a criterion has view_regions or view_targets, not both.
+
+# --- Required paths ---
+max_volume_path:    "path/to/maxVolume.ply"
+test_surface_path:  "path/to/testSurfaces.ply"
+out_dir:            "path/to/output"
+
+mode: view
+
+# Grid. The target is sampled about once per voxel (at most 20,000 samples; coarser with a warning above that).
+voxel_size: 1.0
+
+# Every test point at or above this height (metres above the lowest test point) keeps every sight line it has
+# to the target. 0 counts every test point. The alternative is threshold: view_kept with view_kept: 0.75.
+threshold: view_from_height
+view_from_height_m: 0
+
+# --- The targets: one entry per surface file ------------------------------------
+view_targets:
+  - name: Church
+    # A relative path is read from the folder of this config file.
+    # The sight lines end 1 cm in front of the faces, so the normals must face the test points.
+    path: "path/to/church.ply"
+
+# A target takes no space: it is not removed from the maximum volume. A real object on the plot
+# belongs in the context. The context hides sight lines to the target unless this is true.
+# protect_hidden_views: false
+
+# Sight lines to a target run low, so with carve_above on (the default) most of what is removed is the mass above
+# them. false keeps that mass, at the cost of passages under it.
+# carve_above: true
+
+# --- Defaults you may want to override --------------------------------------
+# device:          'auto' # 'auto', 'cpu', or 'cuda'
+# See REFERENCE_all_options.yaml for the complete parameter list.

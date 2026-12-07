@@ -223,3 +223,16 @@ def test_another_target_file_asks_for_preprocessing_again(base):
     recorded = build_config({**base, "view_targets": [_target(path="church.ply")]})
     current = build_config({**base, "view_targets": [_target(path="tower.ply")]})
     assert stages_to_rerun(recorded, current, {"exporting"})[0] == "preprocessing"
+
+
+def test_the_example_config_of_view_targets_validates(base, tmp_path):
+    """configs/config_view_targets.yaml, with its three placeholder paths replaced."""
+    import pathlib
+    import yaml
+    text = (pathlib.Path(__file__).resolve().parents[1] / "configs" / "config_view_targets.yaml").read_text(encoding="utf-8")
+    values = yaml.safe_load(text)
+    values.update(max_volume_path=base["max_volume_path"], test_surface_path=base["test_surface_path"], out_dir=base["out_dir"])
+    values["view_targets"] = [dict(values["view_targets"][0], path=str(tmp_path / "church.ply"))]
+    config = build_config(values)
+    assert config.mode == "view" and config.view_regions is None
+    assert [target.name for target in config.view_targets] == ["Church"]
