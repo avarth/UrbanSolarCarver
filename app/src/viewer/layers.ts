@@ -1107,6 +1107,7 @@ export function viewTargetsLayer(parts: readonly ViewTargetPart[], options: View
   } else {
     const unseen: number[][][] = [];
     for (const { name, quads, shares } of options.shades) {
+      unseen.push(...quads.filter((_, index) => shares[index] === null));
       const seenQuads = quads.filter((_, index) => shares[index] !== null);
       if (seenQuads.length === 0) continue;
       const positions = targetQuadPositions(seenQuads);
@@ -1124,7 +1125,6 @@ export function viewTargetsLayer(parts: readonly ViewTargetPart[], options: View
       });
       layer.add(mesh);
       pickable.push({ mesh, labelOfQuad: (quad) => labels[quad] });
-      unseen.push(...quads.filter((_, index) => shares[index] === null));
     }
     if (unseen.length > 0) {
       const mesh = bandMesh("view_unseen_patches", targetQuadPositions(unseen), seeThrough({ color: bandMutedColour("light") }), BAND_UNSEEN_OPACITY);

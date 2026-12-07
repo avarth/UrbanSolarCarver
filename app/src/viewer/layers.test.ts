@@ -907,3 +907,11 @@ test("with results pointing at a patch says how much of what an empty site leave
 test("the targets' layer is listed in order after the distant features", () => {
   expect(LAYER_NAMES.indexOf("view_targets")).toBe(LAYER_NAMES.indexOf("view_features") + 1);
 });
+
+test("a target no test point sees on an empty site is one faint patch mesh and says so when pointed at", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart()], { shades: [{ ...SHADES[0], shares: [null, null, null] }] });
+  expect(featureMeshes(layer).map((mesh) => mesh.name)).toEqual(["view_unseen_patches"]);
+  expect(quadsOf(featureMeshes(layer)[0])).toBe(3);
+  expect(layerHooks(layer).hoverLabelAt!(towardsWall(0.5, 0.5))).toBe("No test point sees this part on an empty site");
+});
