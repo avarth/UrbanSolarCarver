@@ -22,6 +22,7 @@ import numpy as np
 from ..errors import ConfigError, ConfigFieldError
 from ..mode_registry import canonical_mode_name
 from ..view_regions import outline_mask
+from . import picked_surfaces
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply
 from .project_names import ProjectError
 
@@ -202,6 +203,19 @@ def refuse_views_without_regions(settings: Mapping[str, Any], looks_at: str = "f
     if looks_at == "targets":
         raise ConfigError(NO_TARGET_SENTENCE, [ConfigFieldError(VIEW_TARGETS_SETTING, NO_TARGET_SENTENCE)])
     raise ConfigError(NO_REGION_SENTENCE, [ConfigFieldError(VIEW_FEATURES_SETTING, NO_REGION_SENTENCE)])
+
+
+def refuse_target_among_test_surfaces(project_json: ProjectJson, entry: CriterionEntry) -> None:
+    """ConfigError naming the setting view_targets when the Views criterion *entry* looks at targets and one of them is also among
+    its test surfaces: its test points would look at themselves. Saves refuse that pairing, but a criterion of another mode keeps its
+    target picks and may take one as a test surface, so the run start checks again."""
+    if not is_views_criterion(entry) or entry.view_look_at != "targets":
+        return
+    both = [file_name for file_name in entry.view_target_files if file_name in entry.test_surface_files]
+    if both:
+        shown = picked_surfaces.shown_name(both[0], project_json.surface_sets.get(both[0]))
+        sentence = f"{shown} is both a test surface and a target of {entry.name}. Switch one off."
+        raise ConfigError(sentence, [ConfigFieldError(VIEW_TARGETS_SETTING, sentence)])
 
 
 def written_view_feature_ids(project_json: ProjectJson, criterion_id: str) -> list[int] | None:

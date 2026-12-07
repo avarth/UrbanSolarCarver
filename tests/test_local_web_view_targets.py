@@ -145,6 +145,29 @@ def test_a_run_of_a_criterion_looking_at_no_target_is_refused_and_the_shared_set
     assert [(error["field"], error["message"]) for error in body["field_errors"]] == [("view_targets", "Pick at least one target.")]
 
 
+def test_a_target_ticked_as_a_test_surface_while_the_criterion_was_of_another_mode_refuses_the_run(client_with_inputs):
+    """The save-time refusal holds for a Views criterion; a mode switch keeps the target picks, so view -> daylight -> tick the
+    target as a test surface -> view passes every save and the run start refuses it, naming the set and the criterion."""
+    client = client_with_inputs
+    assert client.patch("/api/projects/p/criteria/1", json={"values": {"mode": "view"}}).status_code == 200
+    add_set(client, CHURCH)
+    assert client.put("/api/projects/p/surface-sets/church.ply/name", json={"name": "Church"}).status_code == 200
+    assert set_targets(client, "1", ["church.ply"]).status_code == 200
+    assert client.patch("/api/projects/p/criteria/1", json={"values": {"mode": "daylight"}}).status_code == 200
+    assert client.put("/api/projects/p/criteria/1/test-surfaces/church.ply").status_code == 200
+    assert client.patch("/api/projects/p/criteria/1", json={"values": {"mode": "view"}}).status_code == 200
+    entry = criterion_entry(client, "1")
+    assert (entry["view_look_at"], entry["view_target_files"]) == ("targets", ["church.ply"])
+    assert "church.ply" in entry["test_surface_files"]
+
+    refused = client.post("/api/projects/p/runs", json={"produce": ["exporting"]})
+    assert refused.status_code == 422, refused.text
+    body = refused.json()
+    assert body["criterion"] == "1"
+    sentence = f"Church is both a test surface and a target of {entry['name']}. Switch one off."
+    assert [(error["field"], error["message"]) for error in body["field_errors"]] == [("view_targets", sentence)]
+
+
 def test_a_project_saved_before_targets_loads_looking_at_features(project_with_inputs):
     store, name = project_with_inputs
     path = store.open(name) / "project.json"

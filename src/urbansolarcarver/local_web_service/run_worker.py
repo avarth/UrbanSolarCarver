@@ -21,7 +21,7 @@ from typing import Callable
 from ..errors import ConfigError, InputError, RunCancelled, StageChainError
 from ..run_context import RunContext
 from ..stage_settings import PIPELINE_STAGES
-from . import simulation, stored_files, test_surfaces, typical_building
+from . import simulation, stored_files, test_surfaces, typical_building, view_features
 from .api_models import StartRunReply
 from .projects import RUN_FOLDER, ProjectError, ProjectStore, naming_criterion
 from .stage_records import (
@@ -170,8 +170,8 @@ class RunWorker:
         """Start a run that brings *produce* up to date, or reply that nothing needs to run.
 
         Raises RunConflict when a run is active, MissingInputs when the project lacks input files, CriterionConfigError (a ConfigError
-        naming the criterion) when the stored settings of a criterion that is on are not valid (a bypassed one takes no part),
-        ValueError for an unknown stage name in *produce*.
+        naming the criterion) when the stored settings of a criterion that is on are not valid (a bypassed one takes no part) or a
+        Views criterion looking at targets has one among its test surfaces, ValueError for an unknown stage name in *produce*.
         """
         with self._store.project_lock(name), self._start_lock:
             if self._active is not None:
@@ -179,10 +179,13 @@ class RunWorker:
             self._store.refresh_changed_inputs(name)      # a file changed in the folder is run with, and dates what was built on the old one
             stored_files.refuse_missing_files(self._store, name, "run")
             settings = run_settings(self._store, name)
-            looks_at = {criterion.id: criterion.view_look_at for criterion in self._store.criteria(name)}
+            project_json = self._store.read_project_json(name)
+            entries = {criterion.id: criterion for criterion in project_json.criteria}
             for criterion_id, criterion_settings in settings.criteria.items():
                 with naming_criterion(criterion_id):    # the refusal says whose settings it is
-                    self._store.config_from_settings(name, criterion_settings, looks_at[criterion_id])
+                    entry = entries[criterion_id]
+                    self._store.config_from_settings(name, criterion_settings, entry.view_look_at)
+                    view_features.refuse_target_among_test_surfaces(project_json, entry)
             absent_roles = missing_inputs(self._store, name)
             if absent_roles:
                 raise MissingInputs(absent_roles, {criterion.id: criterion.name for criterion in self._store.criteria(name)})
