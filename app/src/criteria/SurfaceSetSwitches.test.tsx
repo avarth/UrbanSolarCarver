@@ -63,6 +63,20 @@ test("a blocked set has its switch off and its reason under its name, also while
   expect([...root().querySelectorAll(".surface-set-reason")].map((line) => line.textContent)).toEqual(["Used as a target of this criterion"]);
 });
 
+test("a blocked set already on can be switched off, with its reason under its name; it cannot be switched on again", async () => {
+  const onToggle = vi.fn(async (_fileName: string, _on: boolean) => null as string | null);
+  const blockedSets = { "roofs.ply": "Used as a target of this criterion" };
+  rendered = renderForTest(<SurfaceSetSwitches sets={SETS} chosen={["roofs.ply"]} mode="view" onToggle={onToggle} onOpenSite={() => {}}
+                                               disabledReason={null} blockedSets={blockedSets} />);
+  expect(switches().map((input) => [input.checked, input.disabled])).toEqual([[false, false], [true, false]]);
+  expect([...root().querySelectorAll(".surface-set-reason")].map((line) => line.textContent)).toEqual(["Used as a target of this criterion"]);
+  await act(async () => click(byRole(root(), "switch", "Use roofs.ply")));
+  expect(onToggle).toHaveBeenCalledExactlyOnceWith("roofs.ply", false);
+  rendered.rerender(<SurfaceSetSwitches sets={SETS} chosen={[]} mode="view" onToggle={onToggle} onOpenSite={() => {}}
+                                        disabledReason={null} blockedSets={blockedSets} />);
+  expect(byRole<HTMLInputElement>(root(), "switch", "Use roofs.ply").disabled).toBe(true);
+});
+
 test("a hint and a switch label given replace the mode's hint and Use", () => {
   rendered = renderForTest(<SurfaceSetSwitches sets={SETS} chosen={[]} mode="daylight" onToggle={async () => null} onOpenSite={() => {}}
                                                disabledReason={null} hint="A hint" switchLabel={(name) => `Pick ${name}`} />);

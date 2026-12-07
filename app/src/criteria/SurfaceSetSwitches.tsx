@@ -1,7 +1,9 @@
 // What a criterion protects (spec 7.2, design/test-surfaces-on-context.md): one switch per surface set of the project, on for the
 // sets the criterion uses, under the hint of what its mode may protect. The sets are added, picked and named in the Site step
 // (SurfaceSetsBox); without any the section says so, with a link there. A Views criterion's list of targets is the same list under its
-// own hint and switch label (ViewTargetPicks). A set can be blocked: its switch is off and the reason is under its name.
+// own hint and switch label (ViewTargetPicks). A set can be blocked: its switch cannot be turned on and the reason is under its name.
+// A blocked set that is on already (a target ticked as a test surface while the criterion looked at distant features) can still be
+// turned off, so the conflict the run refuses can be undone from either list.
 import { useState } from "react";
 import type { InputFileInfo } from "../api_client/client";
 import { protectsHintOf } from "../common/SurfaceSetsBox";
@@ -28,7 +30,7 @@ interface SurfaceSetSwitchesProps {
   hint?: string;
   /** The name of a set's switch, in place of "Use <set>". */
   switchLabel?: (shownName: string) => string;
-  /** The sets whose switch is off whatever else, by file name, each with its reason. */
+  /** The sets whose switch cannot be turned on, by file name, each with its reason; one already on can be turned off. */
   blockedSets?: Readonly<Record<string, string>>;
 }
 
@@ -51,15 +53,17 @@ export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, d
         <div className="surface-set-list">
           {sets.map((set) => {
             const name = set.shown_name ?? set.name;
+            const on = chosen.includes(set.name);
+            const blocked = blockedSets[set.name] !== undefined;
             return (
               <label key={set.name} className="surface-set-row" title={set.shown_name !== set.name ? set.name : undefined}>
                 <span className="surface-set-label">
                   <span className="input-file-name">{name}</span>
                   <span className="input-file-detail">{messages.triangleCount(set.triangle_count)}</span>
-                  {blockedSets[set.name] !== undefined && <span className="input-file-detail surface-set-reason">{blockedSets[set.name]}</span>}
+                  {blocked && <span className="input-file-detail surface-set-reason">{blockedSets[set.name]}</span>}
                 </span>
-                <input type="checkbox" role="switch" className="setting-switch" aria-label={switchLabel(name)} checked={chosen.includes(set.name)}
-                       disabled={disabledReason !== null || blockedSets[set.name] !== undefined} onChange={(event) => void toggle(set.name, event.target.checked)} />
+                <input type="checkbox" role="switch" className="setting-switch" aria-label={switchLabel(name)} checked={on}
+                       disabled={disabledReason !== null || (blocked && !on)} onChange={(event) => void toggle(set.name, event.target.checked)} />
               </label>
             );
           })}

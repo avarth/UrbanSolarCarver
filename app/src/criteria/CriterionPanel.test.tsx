@@ -393,6 +393,23 @@ test("a set that is a test surface of the criterion cannot be a target, and the 
   expect(testSurfaceSwitches().map((input) => input.disabled)).toEqual([false, false, true]);
 });
 
+test("a set that is both a test surface and a target (a pick kept while it looked at features) can be switched off in either list", async () => {
+  const onToggleTestSurface = vi.fn(async (_fileName: string, _on: boolean) => null as string | null);
+  const onPick = vi.fn();
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, surfaceSets: TARGET_SETS, onToggleTestSurface,
+                                                           testSurfaces: [{ name: "church.ply", triangle_count: 40 }],
+                                                           viewTargets: { ...LOOKS, lookAt: "targets", picked: ["church.ply"], onPick } })} />);
+  const church = (inputs: HTMLInputElement[]) => inputs[2];
+  expect([church(testSurfaceSwitches()).checked, church(testSurfaceSwitches()).disabled]).toEqual([true, false]);
+  expect([church(targetSwitches()).checked, church(targetSwitches()).disabled]).toEqual([true, false]);
+  expect(find('[data-section="test_surfaces"]')!.textContent).toContain("Used as a target of this criterion");
+  expect(find(".view-target-picks")!.textContent).toContain("Used as a test surface of this criterion");
+  await act(async () => click(church(testSurfaceSwitches())));
+  expect(onToggleTestSurface).toHaveBeenCalledExactlyOnceWith("church.ply", false);
+  await act(async () => click(church(targetSwitches())));
+  expect(onPick).toHaveBeenCalledExactlyOnceWith([]);
+});
+
 test("a criterion of another mode has no Look at and no target reason in its test surfaces", () => {
   rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("daylight"), viewFeatures: PICKS, surfaceSets: TARGET_SETS,
                                                            viewTargets: { ...LOOKS, picked: ["church.ply"] } })} />);
