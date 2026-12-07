@@ -44,7 +44,7 @@ test("the choice is off while the panel is", () => {
 
 test("the list has one switch per set, under the hint that says where to add a set, on for the picked ones", () => {
   showTargets({ picked: ["tower.ply"] });
-  expect(root().querySelector(".input-box-hint")!.textContent).toBe("Add a set under Test surfaces with Import or From surroundings.");
+  expect(root().querySelector(".input-box-hint")!.textContent).toBe("Add a set under Test surfaces with Import, Pick or Draw.");
   expect(switches().map((input) => [input.getAttribute("aria-label"), input.checked])).toEqual([
     ["Look at Church", false], ["Look at tower.ply", true], ["Look at windows.ply", false],
   ]);

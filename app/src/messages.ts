@@ -1589,7 +1589,7 @@ export const messages = {
   // What a Views criterion looks at, and the tick list of its nearby landmarks (criteria/ViewTargetPicks.tsx)
   viewLookAt: { heading: "Look at", features: "Distant features", targets: "Nearby landmarks" },
   viewTargetPicks: {
-    hint: "Add a set under Test surfaces with Import or From surroundings.",
+    hint: "Add a set under Test surfaces with Import, Pick or Draw.",
     needsPick: "Pick at least one nearby landmark.",
     tickLabel: (name: string) => `Look at ${name}`,
     usedAsTestSurface: "Used as a test surface of this criterion",
