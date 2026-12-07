@@ -188,7 +188,8 @@ class ViewMeasure:
                 *self._grid(), rays.origins[start:end], rays.directions[start:end], rays.patch_ids[start:end],
                 rays.patch_weights, buf, float(self.ray_length), occ, rays.point_ids[start:end],
                 point_weights=rays.point_weights, surface_normals=rays.surface_normals, skin_occupancy=skin,
-                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip)
+                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip,
+                ray_lengths=None if rays.lengths is None else rays.lengths[start:end])
 
         for part, access in self._trace_parts(_trace, 2 * num_points, device, progress):
             # A part never spans two regions.
@@ -265,7 +266,8 @@ class ViewMeasure:
                 *self._grid(), rays.origins[start:end], rays.directions[start:end], rays.patch_ids[start:end],
                 rays.patch_weights, buf, float(self.ray_length), bins, bin_count, rays.point_ids[start:end],
                 point_weights=rays.point_weights, surface_normals=rays.surface_normals, skin_occupancy=skin,
-                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip, cell_count=cell_count)
+                sub_rays=rays.sub_rays, incidence=rays.incidence, skip=skip, cell_count=cell_count,
+                ray_lengths=None if rays.lengths is None else rays.lengths[start:end])
 
         points_end = bin_count + 1 + num_points
         for part, out in self._trace_parts(_trace, points_end + cell_count, device, progress):

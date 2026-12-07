@@ -162,20 +162,21 @@ def _validate_cubic_resolution(grid_resolution, func_name: str):
 
 def _follow_mass_behind_skin(values, min_corner, scale, res,
                              origins, directions, point_ids, surface_normals,
-                             occupancy, ray_length, patch_ids=None, sub_rays=None, skip=None):
+                             occupancy, ray_length, patch_ids=None, sub_rays=None, skip=None, ray_lengths=None):
     """Raise every own-skin voxel to the value of the voxel behind it.
 
     A voxel the source surface's plane passes through, with occupied max
     volume behind it, is the surface's own skin: the surface's rays do not
     count it, but it must not outlast the mass behind it.  *values* are the
     finished flat counts or scores.  Runs the Warp pass over the rays (the
-    sky sub-rays of *sub_rays*, less those *skip* marks, when given) and
-    returns a new tensor.
+    sky sub-rays of *sub_rays*, less those *skip* marks, when given; each
+    ray to its own length when *ray_lengths* are given) and returns a new
+    tensor.
     """
     return follow_mass_behind_skin_dda(
         min_corner, scale, res, origins, directions, point_ids,
         surface_normals, occupancy, values, ray_length,
-        patch_ids=patch_ids, sub_rays=sub_rays, skip=skip,
+        patch_ids=patch_ids, sub_rays=sub_rays, skip=skip, ray_lengths=ray_lengths,
     )
 
 
@@ -374,6 +375,7 @@ class SkyPatchRaySet(NamedTuple):
     patch_weights: torch.Tensor              # (145,) weight per sky patch for the mode, or (C,) per view cell
     sub_rays: "SkySubRays | None" = None     # jittered sub-rays per ray, or None: trace the patch centres
     incidence: bool = False                  # each ray counts its weight times cos θ to its surface (MODES[mode].incidence)
+    lengths: "torch.Tensor | None" = None    # (N,) float32 length of each ray, or None: every ray ends at ray_length
 
 
 def _without_zero_weight_points(device, sample_points, point_weights, ray_origins, ray_directions, patch_ids,
@@ -1020,6 +1022,7 @@ def _score_rays(rays: SkyPatchRaySet, skip, scores, grid_origin, grid_extent_m: 
             incidence=rays.incidence,
             max_values=heights,
             point_values=point_heights,
+            ray_lengths=None if rays.lengths is None else rays.lengths[start:end],
         )
 
     batch_ranges = [
@@ -1041,7 +1044,7 @@ def _follow_mass_behind_skin_of(rays: SkyPatchRaySet, skip, scores, grid_origin,
     return _follow_mass_behind_skin(
         scores, grid_origin, grid_extent_m, res, rays.origins,
         rays.directions, rays.point_ids, rays.surface_normals, occupancy,
-        ray_length, patch_ids=rays.patch_ids, sub_rays=rays.sub_rays, skip=skip)
+        ray_length, patch_ids=rays.patch_ids, sub_rays=rays.sub_rays, skip=skip, ray_lengths=rays.lengths)
 
 
 def _traced_rays(rays: SkyPatchRaySet, skip) -> "tuple[np.ndarray, np.ndarray]":

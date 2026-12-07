@@ -730,6 +730,8 @@ if _warp_available:
         cell_size: float,
         resolution: int,
         max_t: float,
+        use_ray_lengths: int,                   # 1 = ray r ends at ray_lengths[r] instead of max_t
+        ray_lengths: wp.array(dtype=float),     # length per ray (placeholder if use_ray_lengths == 0)
         # Scoring arrays (modified in place via atomic_add and atomic_max)
         scores: wp.array(dtype=float),          # flat score volume [res^3]
         patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
@@ -747,6 +749,8 @@ if _warp_available:
         point whose sight line crosses each voxel.  The maximum does not
         depend on the order the rays arrive in, but the CPU caveat of
         atomic_add (see the note above _DDAState) holds for atomic_max too.
+        With use_ray_lengths, ray r is walked to ray_lengths[r] instead of
+        max_t (a sight line that ends at its target).
         """
         tid = wp.tid()
         sub = _sub_ray_count(sub_side)
@@ -773,8 +777,11 @@ if _warp_available:
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
         res_sq = resolution * resolution
+        t_end = max_t
+        if use_ray_lengths == 1:
+            t_end = ray_lengths[r]
         s = _dda_init(o, d, grid_origin,
-                      cell_size, resolution, max_t)
+                      cell_size, resolution, t_end)
 
         # --- Walk, score and keep the largest point value ---
         max_steps = 3 * resolution
@@ -789,7 +796,7 @@ if _warp_available:
                 flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
                 wp.atomic_add(scores, flat_idx, w)
                 wp.atomic_max(max_values, flat_idx, value)
-            s = _dda_step(s, resolution, max_t)
+            s = _dda_step(s, resolution, t_end)
 
     @wp.kernel
     def _dda_fused_count_kernel(
@@ -861,6 +868,8 @@ if _warp_available:
         cell_size: float,
         resolution: int,
         max_t: float,
+        use_ray_lengths: int,                   # 1 = ray r ends at ray_lengths[r] instead of max_t
+        ray_lengths: wp.array(dtype=float),     # length per ray (placeholder if use_ray_lengths == 0)
         # Output (modified in place via atomic_add)
         access: wp.array(dtype=wp.float64),     # [num_points] accessible, then [num_points] blocked
         num_points: int,
@@ -881,7 +890,8 @@ if _warp_available:
         sums in varying order would differ by more than small carves change it.
 
         A thread whose skip entry is nonzero (read as in _dda_fused_score_kernel,
-        also without sub-rays) adds to neither sum.
+        also without sub-rays) adds to neither sum.  With use_ray_lengths, ray
+        r is walked to ray_lengths[r] instead of max_t.
         """
         tid = wp.tid()
         sub = _sub_ray_count(sub_side)
@@ -907,7 +917,10 @@ if _warp_available:
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
         res_sq = resolution * resolution
-        s = _dda_init(o, d, grid_origin, cell_size, resolution, max_t)
+        t_end = max_t
+        if use_ray_lengths == 1:
+            t_end = ray_lengths[r]
+        s = _dda_init(o, d, grid_origin, cell_size, resolution, t_end)
         max_steps = 3 * resolution
         for _step in range(max_steps):
             if s.active == 0:
@@ -918,7 +931,7 @@ if _warp_available:
                                                      o, n, skin_rule, skin_occupancy) == 1):
                     wp.atomic_add(access, num_points + pt, wp.float64(w))
                     return
-            s = _dda_step(s, resolution, max_t)
+            s = _dda_step(s, resolution, t_end)
         wp.atomic_add(access, pt, wp.float64(w))
 
     @wp.kernel
@@ -944,6 +957,8 @@ if _warp_available:
         cell_size: float,
         resolution: int,
         max_t: float,
+        use_ray_lengths: int,                   # 1 = ray r ends at ray_lengths[r] instead of max_t
+        ray_lengths: wp.array(dtype=float),     # length per ray (placeholder if use_ray_lengths == 0)
         # Output (modified in place via atomic_add)
         out: wp.array(dtype=wp.float64),        # [bin_count + 1] histogram, [num_points] accessible, [cell_count] per cell
         bin_count: int,
@@ -966,6 +981,8 @@ if _warp_available:
         (*cell_start* is ``bin_count + 1 + num_points``). Thresholding
         at the cutoff whose index is ``j`` keeps the voxels of bins ``<= j``,
         so a ray is open there exactly when its smallest bin is above ``j``.
+        With use_ray_lengths, ray r is walked to ray_lengths[r] instead of
+        max_t.
         """
         tid = wp.tid()
         sub = _sub_ray_count(sub_side)
@@ -990,7 +1007,10 @@ if _warp_available:
             w = w * wp.max(wp.dot(n, d), 0.0)
         res_sq = resolution * resolution
         smallest = int(bin_count)
-        s = _dda_init(o, d, grid_origin, cell_size, resolution, max_t)
+        t_end = max_t
+        if use_ray_lengths == 1:
+            t_end = ray_lengths[r]
+        s = _dda_init(o, d, grid_origin, cell_size, resolution, t_end)
         max_steps = 3 * resolution
         for _step in range(max_steps):
             if s.active == 0 or smallest == 0:
@@ -1001,7 +1021,7 @@ if _warp_available:
                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
                                                      o, n, skin_rule, skin_occupancy) == 1):
                     smallest = b
-            s = _dda_step(s, resolution, max_t)
+            s = _dda_step(s, resolution, t_end)
         wp.atomic_add(out, smallest, wp.float64(w))
         if smallest == bin_count:
             wp.atomic_add(out, bin_count + 1 + pt, wp.float64(w))
@@ -1026,6 +1046,8 @@ if _warp_available:
         cell_size: float,
         resolution: int,
         max_t: float,
+        use_ray_lengths: int,                  # 1 = ray r ends at ray_lengths[r] instead of max_t
+        ray_lengths: wp.array(dtype=float),    # length per ray (placeholder if use_ray_lengths == 0)
         occupancy: wp.array(dtype=wp.uint8),   # max volume occupancy [res^3]
         values_in: wp.array(dtype=Any),        # finished counts or scores [res^3], read only
         values_out: wp.array(dtype=Any),       # starts as a copy of values_in; raised in place
@@ -1045,7 +1067,8 @@ if _warp_available:
         half-extent of it.  Voxel centre distances along a ray are not
         monotone (an oblique ray can step back toward the plane), so the
         walk stops only once the current voxel's exit parameter puts every
-        later voxel beyond that bound.
+        later voxel beyond that bound.  With use_ray_lengths, ray r is
+        walked at most to ray_lengths[r] instead of max_t.
         """
         tid = wp.tid()
         sub = _sub_ray_count(sub_side)
@@ -1068,7 +1091,10 @@ if _warp_available:
         res_sq = resolution * resolution
         half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
         rise_per_t = wp.dot(n, d)
-        s = _dda_init(o, d, grid_origin, cell_size, resolution, max_t)
+        t_end = max_t
+        if use_ray_lengths == 1:
+            t_end = ray_lengths[r]
+        s = _dda_init(o, d, grid_origin, cell_size, resolution, t_end)
         max_steps = 3 * resolution
         for _step in range(max_steps):
             if s.active == 0:
@@ -1091,7 +1117,7 @@ if _warp_available:
                     if b >= 0:
                         if occupancy[b] != wp.uint8(0):
                             wp.atomic_max(values_out, flat, values_in[b])
-            s = _dda_step(s, resolution, max_t)
+            s = _dda_step(s, resolution, t_end)
 
     for _dtype in (wp.int32, wp.float32):
         wp.overload(_skin_follows_mass_behind_kernel,
@@ -1258,6 +1284,8 @@ if _warp_available:
         origin_offset: float,                     # origin moved this far along the normal (m)
         min_hit: float,                           # hits closer than this to the origin are ignored (m)
         max_t: float,                             # ray length (m)
+        use_ray_lengths: int,                     # 1 = ray i ends at ray_lengths[i] instead of max_t
+        ray_lengths: wp.array(dtype=float),       # (R,) length per ray, m (placeholder if use_ray_lengths == 0)
         blocked: wp.array(dtype=wp.uint8),        # out: 1 where the ray hits the mesh
     ):
         """Whether each ray hits the mesh within *max_t*, one thread per ray.
@@ -1265,10 +1293,15 @@ if _warp_available:
         The ray starts *origin_offset* off its test surface along the
         surface normal, and hits closer than *min_hit* are ignored, so a
         test surface lying on a context face is not blocked by that face.
+        With use_ray_lengths, ray i is tested within ray_lengths[i] of its
+        moved start instead of *max_t*.
         """
         i = wp.tid()
         o = origins[i] + normals[point_ids[i]] * origin_offset
-        blocked[i] = _mesh_blocks_ray(mesh_id, o, directions[i], min_hit, max_t)
+        t_end = max_t
+        if use_ray_lengths == 1:
+            t_end = ray_lengths[i]
+        blocked[i] = _mesh_blocks_ray(mesh_id, o, directions[i], min_hit, t_end)
 
     @wp.kernel
     def _mesh_any_hit_sky_kernel(

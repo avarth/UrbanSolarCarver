@@ -119,6 +119,24 @@ def _sub_ray_args(sub_rays: Optional[SkySubRays], skip, num_rays: int, surface_n
     return dim, side, cells, 1, wp.from_torch(skip.contiguous(), dtype=wp.uint8)
 
 
+def _ray_length_args(ray_lengths, num_rays: int, sub_rays: Optional[SkySubRays], device_str, who):
+    """Warp inputs for a length per ray: ``(use_ray_lengths, ray_lengths)``.
+
+    Without *ray_lengths* the flag is 0 and the lengths a 1-element
+    placeholder, so every ray ends at the one length all rays share.  A
+    length belongs to a ray, not to its sub-rays, so lengths are refused
+    with *sub_rays*.
+    """
+    if ray_lengths is None:
+        return 0, wp.zeros(1, dtype=float, device=device_str)
+    if sub_rays is not None:
+        raise ValueError(f"{who}: ray_lengths cannot be given with sub_rays (a length is per ray, not per sub-ray)")
+    if ray_lengths.numel() != num_rays:
+        raise ValueError(f"{who}: ray_lengths must have {num_rays} entries, one per ray, "
+                         f"got {ray_lengths.numel()}")
+    return 1, wp.from_torch(ray_lengths.reshape(-1).contiguous().float())
+
+
 def _require_normals_for_incidence(incidence: bool, surface_normals, caller: str) -> None:
     """Raise when *incidence* is asked for without the surface normals its cosine needs."""
     if incidence and surface_normals is None:
@@ -144,6 +162,7 @@ def trace_and_score_dda(
     incidence: bool = False,
     max_values: "torch.Tensor | None" = None,
     point_values: "torch.Tensor | None" = None,
+    ray_lengths: "torch.Tensor | None" = None,
 ) -> None:
     """Trace rays with the Warp DDA kernel and add each ray's weight to every
     voxel it visits, directly into ``scores``.
@@ -207,6 +226,10 @@ def trace_and_score_dda(
     point_values : torch.Tensor, shape (num_points,), optional
         Value per sample point for ``max_values`` (the view mode: the
         point's height above the lowest test point).
+    ray_lengths : torch.Tensor, shape (R,), optional
+        float32 length of each ray, in meters: ray ``r`` is traced to
+        ``ray_lengths[r]`` instead of *ray_length* (a sight line that ends
+        at its target).  Only with ``max_values`` and without *sub_rays*.
 
     Raises
     ------
@@ -218,8 +241,13 @@ def trace_and_score_dda(
         without ``surface_normals``, or *sub_rays* or *incidence* without
         ``surface_normals``, or *skip* of another length, or if only one
         of ``max_values`` and ``point_values`` is given, either without
-        ``point_ids``, or ``max_values`` is not a contiguous float32 tensor.
+        ``point_ids``, or ``max_values`` is not a contiguous float32 tensor,
+        or *ray_lengths* is given without ``max_values``, with *sub_rays*
+        or with another length than R.
     """
+    if ray_lengths is not None and max_values is None:
+        raise ValueError("trace_and_score_dda: ray_lengths need max_values "
+                         "(only the scoring kernel that keeps maxima reads them)")
     if (max_values is None) != (point_values is None):
         raise ValueError("trace_and_score_dda: max_values and point_values must be provided together")
     if max_values is not None:
@@ -266,6 +294,8 @@ def trace_and_score_dda(
         use_point_weights = 0 if point_weights is None else 1
         wp_point_weights = (wp.zeros(1, dtype=float, device=device_str) if point_weights is None
                             else wp.from_torch(point_weights.contiguous().float()))
+        use_ray_lengths, wp_ray_lengths = _ray_length_args(
+            ray_lengths, num_rays, sub_rays, device_str, "trace_and_score_dda")
         wp.launch(
             _dda_fused_score_max_kernel,
             dim=dim,
@@ -273,6 +303,7 @@ def trace_and_score_dda(
                 wp_origins, wp_dirs, wp_patch_ids, wp_point_ids, wp_normals, front, int(incidence),
                 skin_rule, wp_occ, side, cells, use_skip, wp_skip,
                 grid_origin_wp, float(cell_size), int(resolution), float(ray_length),
+                use_ray_lengths, wp_ray_lengths,
                 wp_scores, wp_weights, use_point_weights, wp_point_weights,
                 wp.from_torch(max_values), wp.from_torch(point_values.contiguous().float()),
             ],
@@ -326,6 +357,7 @@ def trace_point_access_dda(
     sub_rays: "SkySubRays | None" = None,
     incidence: bool = False,
     skip: "torch.Tensor | None" = None,
+    ray_lengths: "torch.Tensor | None" = None,
 ) -> None:
     """Trace rays until the first occupied voxel and add each ray's weight
     to its sample point's accessible or blocked weight in ``access``.
@@ -356,13 +388,17 @@ def trace_point_access_dda(
         uint8, one entry per traced thread (R, or R * sub_rays.count), as in
         :func:`trace_and_score_dda`: a thread whose entry is nonzero is not
         traced and adds to neither the accessible nor the blocked weight.
+    ray_lengths : torch.Tensor, shape (R,), optional
+        As in :func:`trace_and_score_dda`: ray ``r`` is traced to
+        ``ray_lengths[r]``, so an occupied voxel beyond it does not block.
 
     Raises
     ------
     ValueError
         If ``access`` is not a contiguous float64 tensor of even length,
-        *incidence* is given without ``surface_normals``, or *skip* has
-        another length or dtype.
+        *incidence* is given without ``surface_normals``, *skip* has
+        another length or dtype, or *ray_lengths* is given with *sub_rays*
+        or with another length than R.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -384,6 +420,8 @@ def trace_point_access_dda(
         use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
     dim, side, cells, use_skip, wp_skip = _sub_ray_args(
         sub_rays, skip, num_rays, surface_normals, device_str, "trace_point_access_dda")
+    use_ray_lengths, wp_ray_lengths = _ray_length_args(
+        ray_lengths, num_rays, sub_rays, device_str, "trace_point_access_dda")
 
     wp.launch(
         _dda_first_hit_access_kernel,
@@ -397,6 +435,7 @@ def trace_point_access_dda(
             side, cells, use_skip, wp_skip,
             wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
             float(scale / resolution), int(resolution), float(ray_length),
+            use_ray_lengths, wp_ray_lengths,
             wp.from_torch(access, dtype=wp.float64), int(access.numel() // 2),
             wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
         ],
@@ -424,6 +463,7 @@ def trace_min_bin_dda(
     incidence: bool = False,
     skip: "torch.Tensor | None" = None,
     cell_count: int = 0,
+    ray_lengths: "torch.Tensor | None" = None,
 ) -> None:
     """Trace rays to their end and add each ray's weight to the histogram
     entry of the smallest bin it crosses, in ``out``.
@@ -448,14 +488,18 @@ def trace_min_bin_dda(
         below *bin_count*.
     cell_count : int
         The number of per-patch entries at the end of ``out``; 0 for none.
+    ray_lengths : torch.Tensor, shape (R,), optional
+        As in :func:`trace_and_score_dda`: ray ``r`` is traced to
+        ``ray_lengths[r]``, so a voxel beyond it does not count.
 
     Raises
     ------
     ValueError
         If ``out`` is not a contiguous float64 tensor of more than
         ``bin_count + 1 + cell_count`` entries, *bin_of_voxel* is not int32,
-        *incidence* is given without ``surface_normals``, or *skip* has
-        another length or dtype.
+        *incidence* is given without ``surface_normals``, *skip* has
+        another length or dtype, or *ray_lengths* is given with *sub_rays*
+        or with another length than R.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -480,6 +524,8 @@ def trace_min_bin_dda(
         use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
     dim, side, cells, use_skip, wp_skip = _sub_ray_args(
         sub_rays, skip, num_rays, surface_normals, device_str, "trace_min_bin_dda")
+    use_ray_lengths, wp_ray_lengths = _ray_length_args(
+        ray_lengths, num_rays, sub_rays, device_str, "trace_min_bin_dda")
 
     wp.launch(
         _dda_min_bin_kernel,
@@ -492,6 +538,7 @@ def trace_min_bin_dda(
             side, cells, use_skip, wp_skip,
             wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
             float(scale / resolution), int(resolution), float(ray_length),
+            use_ray_lengths, wp_ray_lengths,
             wp.from_torch(out, dtype=wp.float64), int(bin_count),
             wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
             int(out.numel() - cell_count), cell_count,
@@ -582,6 +629,7 @@ def follow_mass_behind_skin_dda(
     patch_ids: "torch.Tensor | None" = None,
     sub_rays: "SkySubRays | None" = None,
     skip: "torch.Tensor | None" = None,
+    ray_lengths: "torch.Tensor | None" = None,
 ) -> torch.Tensor:
     """Return *values* with every own-skin voxel raised to the value of the
     voxel behind it.
@@ -610,7 +658,7 @@ def follow_mass_behind_skin_dda(
         Max volume occupancy, resolution**3 voxels (nonzero = occupied).
     values : torch.Tensor, shape (resolution**3,)
         Finished int32 counts or float32 scores; not modified.
-    patch_ids, sub_rays, skip : optional
+    patch_ids, sub_rays, skip, ray_lengths : optional
         As in :func:`trace_and_score_dda`; pass the ones the scores were
         traced with.  *patch_ids* is required with *sub_rays*.
 
@@ -622,7 +670,8 @@ def follow_mass_behind_skin_dda(
     Raises
     ------
     ValueError
-        If *values* is not int32 or float32.
+        If *values* is not int32 or float32, or *ray_lengths* is given with
+        *sub_rays* or with another length than R.
     """
     if values.dtype not in (torch.int32, torch.float32):
         raise ValueError("follow_mass_behind_skin_dda: values must be int32 or float32")
@@ -639,6 +688,8 @@ def follow_mass_behind_skin_dda(
         sub_rays, skip, num_rays, surface_normals, device_str, "follow_mass_behind_skin_dda")
     wp_patch_ids = (wp.from_torch(patch_ids.contiguous().int()) if sub_rays is not None
                     else wp.zeros(1, dtype=int, device=device_str))
+    use_ray_lengths, wp_ray_lengths = _ray_length_args(
+        ray_lengths, num_rays, sub_rays, device_str, "follow_mass_behind_skin_dda")
     wp.launch(
         _skin_follows_mass_behind_kernel,
         dim=dim,
@@ -650,6 +701,7 @@ def follow_mass_behind_skin_dda(
             wp_patch_ids, side, cells, use_skip, wp_skip,
             wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
             float(scale / resolution), int(resolution), float(ray_length),
+            use_ray_lengths, wp_ray_lengths,
             _occupancy_array(occupancy),
             wp.from_torch(values_in, dtype=wp_dtype),
             wp.from_torch(values_out, dtype=wp_dtype),
@@ -670,6 +722,7 @@ def mesh_blocks_rays(
     max_t: float,
     origin_offset: float = 0.01,
     min_hit: float = 1e-3,
+    ray_lengths: "torch.Tensor | None" = None,
 ) -> torch.Tensor:
     """Which rays hit the context or terrain mesh within *max_t*.
 
@@ -686,16 +739,25 @@ def mesh_blocks_rays(
         *origin_offset* off its test surface along it, and hits closer than
         *min_hit* are ignored, so a test surface lying on a context face
         (a neighbour's facade) is not blocked by that face.
+    ray_lengths : torch.Tensor, shape (R,), optional
+        float32 length of each ray, in meters from its moved start: ray
+        ``r`` is tested to ``ray_lengths[r]`` instead of *max_t*.
 
     Returns
     -------
     torch.Tensor
         (R,) bool on the device of *origins*, True where the ray is blocked.
+
+    Raises
+    ------
+    ValueError
+        If *ray_lengths* has another length than R.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
         return torch.zeros(0, dtype=torch.bool, device=origins.device)
     device_str = warp_device_name(origins.device)
+    use_ray_lengths, wp_ray_lengths = _ray_length_args(ray_lengths, num_rays, None, device_str, "mesh_blocks_rays")
     blocked = torch.zeros(num_rays, dtype=torch.uint8, device=origins.device)
     wp.launch(
         _mesh_any_hit_kernel,
@@ -707,6 +769,7 @@ def mesh_blocks_rays(
             wp.from_torch(point_ids.contiguous().int()),
             wp.from_torch(surface_normals.contiguous().float(), dtype=wp.vec3),
             float(origin_offset), float(min_hit), float(max_t),
+            use_ray_lengths, wp_ray_lengths,
             wp.from_torch(blocked, dtype=wp.uint8),
         ],
         device=device_str,
