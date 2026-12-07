@@ -378,6 +378,32 @@ def test_a_target_ray_does_not_reach_the_face_it_ends_at():
     assert int(skip.sum()) == 0 and blocking.ray_drop().rays_dropped == 0
 
 
+def test_the_target_context_test_in_small_launches_gives_what_one_launch_gives(monkeypatch):
+    """Rays up +y at many lengths, every other one starting past the context wall at y = 5, and a target wall at y = 8:
+    launched 7 rays at a time, the skip mask and the sums per test point are those of one launch."""
+    from urbansolarcarver.carving import _drop_blocked_by_length
+    count = 200
+    starts = np.where(np.arange(count) % 2 == 0, 0.0, 6.0)
+    origins = np.column_stack([np.linspace(-5.0, 5.0, count), starts, np.zeros(count)])
+    rays = _rays_as_given(origins, [[0.0, 1.0, 0.0]] * count, np.linspace(1.0, 12.0, count))
+    _, one_skip, one = _drop_blocked_by_length(rays, _wall_at_y(5.0), _wall_at_y(8.0))
+    import urbansolarcarver.carving as carving
+    launch_sizes, launch = [], carving.mesh_blocks_rays
+
+    def counting_launch(mesh, origins, *args, **kwargs):
+        launch_sizes.append(int(origins.shape[0]))
+        return launch(mesh, origins, *args, **kwargs)
+
+    monkeypatch.setattr(carving, "mesh_blocks_rays", counting_launch)
+    monkeypatch.setattr("urbansolarcarver.ray_tracing._SUB_RAYS_PER_MESH_LAUNCH", 7)
+    _, sliced_skip, sliced = _drop_blocked_by_length(rays, _wall_at_y(5.0), _wall_at_y(8.0))
+    assert max(launch_sizes) == 7 and sum(launch_sizes) > count
+    assert 0 < int(one.context_of_point.sum()) < count and int(one.targets_of_point.sum()) > 0
+    assert torch.equal(sliced_skip, one_skip)
+    for mine, theirs in zip(sliced, one):
+        assert torch.equal(mine, theirs)
+
+
 def test_cells_and_targets_together_are_refused():
     from urbansolarcarver.carving import carve_with_sky_patch_rays
     from urbansolarcarver.load_config import user_config

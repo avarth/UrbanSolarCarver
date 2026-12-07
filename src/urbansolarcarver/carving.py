@@ -1114,27 +1114,35 @@ def _drop_blocked_by_length(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh |
     two.  Each ray starts ``_TARGET_TEST_ORIGIN_OFFSET_M`` off its test surface and is tested up to its length less that
     offset and ``view_targets.TARGET_END_OFFSET_M``: moving the start off the surface can bring the ray's end that much
     nearer the target's plane (as much as the whole offset for a test surface that faces the target head on, which
-    would put the end on the face), so a ray never reaches the face it ends at.  Without either mesh: the rays, None
-    and None.
+    would put the end on the face), so a ray never reaches the face it ends at.  Each mesh test is launched in slices of
+    at most ``ray_tracing._SUB_RAYS_PER_MESH_LAUNCH`` rays, as the sub-rays of the view cells are, to stay under a GPU's
+    display watchdog (a part holds up to ``VIEW_RAYS_PER_PART`` rays).  Without either mesh: the rays, None and None.
     """
     if rays.lengths is None:
         raise ValueError("_drop_blocked_by_length: the rays have no lengths; target rays end at their target")
     if blocking_mesh is None and target_blocking_mesh is None:
         return rays, None, None
     from .view_targets import TARGET_END_OFFSET_M
+    from .ray_tracing import _SUB_RAYS_PER_MESH_LAUNCH   # read at each call, so a test can lower it
     device = rays.origins.device
     num_rays = int(rays.origins.shape[0])
     test_lengths = (rays.lengths - (_TARGET_TEST_ORIGIN_OFFSET_M + TARGET_END_OFFSET_M)).clamp_min(0.0)
 
     def blocked_by(mesh, which):
-        # max_t is not read: every ray is tested up to its own length.
-        return mesh_blocks_rays(mesh, rays.origins[which], rays.directions[which], rays.point_ids[which],
-                                rays.surface_normals, 0.0, origin_offset=_TARGET_TEST_ORIGIN_OFFSET_M,
-                                ray_lengths=test_lengths[which])
+        """Whether *mesh* blocks each ray of the index tensor *which*, one launch per slice of it."""
+        blocked = torch.zeros(int(which.numel()), dtype=torch.bool, device=device)
+        for start in range(0, int(which.numel()), _SUB_RAYS_PER_MESH_LAUNCH):
+            end = min(start + _SUB_RAYS_PER_MESH_LAUNCH, int(which.numel()))
+            chosen = which[start:end]
+            # max_t is not read: every ray is tested up to its own length.
+            blocked[start:end] = mesh_blocks_rays(
+                mesh, rays.origins[chosen], rays.directions[chosen], rays.point_ids[chosen], rays.surface_normals,
+                0.0, origin_offset=_TARGET_TEST_ORIGIN_OFFSET_M, ray_lengths=test_lengths[chosen])
+        return blocked
 
     by_context = torch.zeros(num_rays, dtype=torch.bool, device=device)
     if blocking_mesh is not None:
-        by_context = blocked_by(blocking_mesh, slice(None))
+        by_context = blocked_by(blocking_mesh, torch.arange(num_rays, device=device))
     by_targets = torch.zeros(num_rays, dtype=torch.bool, device=device)
     if target_blocking_mesh is not None:
         left = torch.nonzero(~by_context).squeeze(1)
