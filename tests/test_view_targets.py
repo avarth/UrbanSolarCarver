@@ -48,6 +48,36 @@ def test_samples_coarsen_over_limit():
     assert samples.weights.sum() == pytest.approx(1.0)
 
 
+def _sampler_that_counts(monkeypatch):
+    """Patch the sampling of one target to record the spacing of each call and to fail when asked for more than ten times the
+    limit of samples (about 130 bytes each), as a run whose memory grew with the size of the target would."""
+    real = view_targets._sample_one_target
+    spacings = []
+
+    def sample_within_bounds(mesh, spacing, seed):
+        spacings.append(spacing)
+        asked = mesh.area / spacing ** 2
+        assert asked <= 10 * MAX_TARGET_SAMPLES, f"asked for about {asked:.0f} samples"
+        return real(mesh, spacing, seed)
+
+    monkeypatch.setattr(view_targets, "_sample_one_target", sample_within_bounds)
+    return spacings
+
+
+def test_a_huge_target_is_coarsened_before_its_samples_at_the_wanted_spacing_are_built(monkeypatch):
+    _sampler_that_counts(monkeypatch)
+    samples = target_samples([square(1000.0)], 0.25)          # 1 km2: 16 million samples at the wanted spacing
+    assert len(samples.points) <= MAX_TARGET_SAMPLES
+    assert samples.spacing_wanted == 0.25
+    assert samples.spacing == pytest.approx(0.25 * np.sqrt(16_000_001 / MAX_TARGET_SAMPLES), rel=0.11)
+
+
+def test_targets_under_the_limit_are_sampled_once_at_the_wanted_spacing(monkeypatch):
+    spacings = _sampler_that_counts(monkeypatch)
+    target_samples([square(10.0), square(0.2, origin=(50.0, 0.0, 0.0))], 1.0)
+    assert spacings == [1.0, 1.0]
+
+
 def test_tiny_target_gets_one_sample():
     tiny = square(0.2, origin=(50.0, 0.0, 0.0))
     samples = target_samples([square(10.0), tiny], 1.0)

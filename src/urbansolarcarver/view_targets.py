@@ -14,6 +14,9 @@ with the chance of the rest, uniform in the triangle, from a generator
 seeded with the seed given. A target that gets none gets one at the centroid
 of its largest triangle. When the wanted spacing would give more than
 ``MAX_TARGET_SAMPLES`` samples, the spacing is coarsened until it does not.
+The count is estimated from the area before any sample is built, so a large
+target at a fine spacing is coarsened first and the memory taken stays near
+that of ``MAX_TARGET_SAMPLES`` samples, whatever the size of the targets.
 
 A ray does not end at the sample but at a point near it on the same
 triangle, taken from two hash values of the test point's index and the
@@ -101,6 +104,14 @@ def _all_samples(meshes: Sequence[trimesh.Trimesh], spacing: float, seed: int):
     return [_sample_one_target(mesh, spacing, seed) for mesh in meshes]
 
 
+def _estimated_count(meshes: Sequence[trimesh.Trimesh], spacing: float) -> float:
+    """About how many samples *meshes* get at *spacing*, from their areas: ``area / spacing**2`` for each target, at least 1.
+
+    It does not exceed the mean count of the counting rule, as each target gets at least one sample.
+    """
+    return sum(max(float(mesh.area) / (spacing * spacing), 1.0) for mesh in meshes)
+
+
 def _drawing_quads(points: np.ndarray, normals: np.ndarray, spacing: float) -> np.ndarray:
     """The square patch of side *spacing* in each normal's plane, centred on its point (the rule of ``sample_triangles``)."""
     # An axis in the plane: across the normal from up, or from x for a face that faces up or down.
@@ -116,9 +127,11 @@ def _drawing_quads(points: np.ndarray, normals: np.ndarray, spacing: float) -> n
 def target_samples(meshes: Sequence[trimesh.Trimesh], spacing: float, seed: int = 0) -> TargetSamples:
     """Samples spread over *meshes* (one per target), about one per ``spacing**2`` of area, ordered by target.
 
-    When that gives more than ``MAX_TARGET_SAMPLES``, the spacing is first scaled by ``sqrt(count / MAX_TARGET_SAMPLES)``,
-    then by 1.05 until the count is at or below the limit (the fallback sample of a target that gets none counts).  The
-    spacing used is in ``spacing``, the one asked for in ``spacing_wanted``.
+    When the count estimated from the areas (``_estimated_count``) is over ``MAX_TARGET_SAMPLES``, the spacing is scaled
+    by ``sqrt(estimate / MAX_TARGET_SAMPLES)`` before any sample is built.  When the samples still number more than the
+    limit, the spacing is scaled by ``sqrt(count / MAX_TARGET_SAMPLES)``, then by 1.05 until the count is at or below the
+    limit (the fallback sample of a target that gets none counts).  The spacing used is in ``spacing``, the one asked for
+    in ``spacing_wanted``.
 
     Raises
     ------
@@ -132,6 +145,10 @@ def target_samples(meshes: Sequence[trimesh.Trimesh], spacing: float, seed: int 
         if not len(mesh.faces):
             raise ValueError(f"target {index} has no faces")
     used = float(spacing)
+    estimate = _estimated_count(meshes, used)
+    if estimate > MAX_TARGET_SAMPLES:
+        # Coarsened before sampling: the samples at the wanted spacing could take memory without bound on a large target.
+        used *= math.sqrt(estimate / MAX_TARGET_SAMPLES)
     sampled = _all_samples(meshes, used, seed)
     count = sum(len(points) for points, _ in sampled)
     if count > MAX_TARGET_SAMPLES:
