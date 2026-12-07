@@ -46,6 +46,11 @@ MAX_TARGET_SAMPLES = 20_000
 # How far a ray's end is moved off the target along the sample's normal, in metres.
 TARGET_END_OFFSET_M = 0.01
 
+# The most (sample, point) pairs whose float64 working set is alive at once when rays are built (about 200 bytes a pair).
+_MAX_PAIRS_PER_CHUNK = 2_000_000
+# The most 1.05 steps the coarsening takes before it gives up (a step count past any real case).
+_MAX_COARSEN_STEPS = 500
+
 # The multiplier by which a spacing is coarsened once the first, proportional step still leaves too many samples.
 _COARSEN_STEP = 1.05
 
@@ -120,6 +125,9 @@ def target_samples(meshes: Sequence[trimesh.Trimesh], spacing: float, seed: int 
     ValueError
         When a mesh has no faces.
     """
+    if len(meshes) > MAX_TARGET_SAMPLES:
+        raise ValueError(f"{len(meshes)} targets: more than the {MAX_TARGET_SAMPLES} samples a run takes, "
+                         f"and each target needs at least one")
     for index, mesh in enumerate(meshes):
         if not len(mesh.faces):
             raise ValueError(f"target {index} has no faces")
@@ -129,9 +137,13 @@ def target_samples(meshes: Sequence[trimesh.Trimesh], spacing: float, seed: int 
     if count > MAX_TARGET_SAMPLES:
         used *= math.sqrt(count / MAX_TARGET_SAMPLES)
         sampled = _all_samples(meshes, used, seed)
-        while sum(len(points) for points, _ in sampled) > MAX_TARGET_SAMPLES:
+        for _ in range(_MAX_COARSEN_STEPS):
+            if sum(len(points) for points, _ in sampled) <= MAX_TARGET_SAMPLES:
+                break
             used *= _COARSEN_STEP
             sampled = _all_samples(meshes, used, seed)
+        else:
+            raise ValueError(f"the targets cannot be sampled within {MAX_TARGET_SAMPLES} samples")
 
     points = np.concatenate([points for points, _ in sampled])
     triangles = np.concatenate([np.asarray(mesh.triangles, dtype=np.float64)[owner]
@@ -193,11 +205,40 @@ def target_ray_set(device, points, normals, samples: TargetSamples, sample_range
             raise ValueError(
                 f"target_ray_set: point_weights length {weights_t.numel()} does not match points ({point_count})")
 
+    chunk = max(1, _MAX_PAIRS_PER_CHUNK // max(1, point_count))
+    parts = [_chunk_rays(origins_f64, normals_f64, weights_t, samples, start, min(start + chunk, high))
+             for start in range(low, high, chunk)]
+    if parts:
+        sample_index, point_index, directions, lengths = (torch.cat(field) for field in zip(*parts))
+    else:
+        empty = torch.zeros(0, dtype=torch.int64, device=device)
+        sample_index = point_index = empty
+        directions = torch.zeros((0, 3), dtype=torch.float32, device=device)
+        lengths = torch.zeros(0, dtype=torch.float32, device=device)
+
+    return SkyPatchRaySet(
+        origins=origins_f64[point_index].to(torch.float32),
+        directions=directions,
+        patch_ids=sample_index,
+        point_ids=point_index.to(torch.int32),
+        surface_normals=surface_normals,
+        point_weights=weights_t,
+        patch_weights=torch.as_tensor(samples.weights, dtype=torch.float32, device=device),
+        sub_rays=None,
+        incidence=False,
+        lengths=lengths,
+    )
+
+
+def _chunk_rays(origins_f64, normals_f64, weights_t, samples: TargetSamples, low: int, high: int):
+    """The rays kept from the samples ``low`` to ``high - 1``, in float64 inside and float32 out, sample-major:
+    ``(sample index into the whole list, point index, directions, lengths)``."""
+    device = origins_f64.device
+    point_ids = torch.arange(origins_f64.shape[0], dtype=torch.int64, device=device)
     sample_ids = torch.arange(low, high, dtype=torch.int64, device=device)
     centres = torch.as_tensor(samples.points[low:high], device=device)
     sample_normals = torch.as_tensor(samples.normals[low:high], device=device)
     corners = torch.as_tensor(samples.triangles[low:high], device=device)
-    point_ids = torch.arange(point_count, dtype=torch.int64, device=device)
 
     # Every (sample, point) pair, sample-major: the end of its ray, the direction to it and the distance.
     first, second = _jitter_values(point_ids[None, :], sample_ids[:, None])
@@ -218,19 +259,8 @@ def target_ray_set(device, points, normals, samples: TargetSamples, sample_range
     if weights_t is not None:
         keep &= (weights_t > 0.0)[None, :]
     sample_index, point_index = torch.nonzero(keep, as_tuple=True)
-
-    return SkyPatchRaySet(
-        origins=origins_f64[point_index].to(torch.float32),
-        directions=unit[sample_index, point_index].to(torch.float32),
-        patch_ids=sample_index + low,
-        point_ids=point_index.to(torch.int32),
-        surface_normals=surface_normals,
-        point_weights=weights_t,
-        patch_weights=torch.as_tensor(samples.weights, dtype=torch.float32, device=device),
-        sub_rays=None,
-        incidence=False,
-        lengths=distances[sample_index, point_index].to(torch.float32),
-    )
+    return (sample_index + low, point_index, unit[sample_index, point_index].to(torch.float32),
+            distances[sample_index, point_index].to(torch.float32))
 
 
 def target_parts(target_of_sample: np.ndarray, num_points: int, max_rays: int) -> "list[tuple[int, int]]":

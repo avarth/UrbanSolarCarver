@@ -167,3 +167,21 @@ def test_parts_hold_at_most_rays_per_part():
 def test_module_limits():
     assert view_targets.MAX_TARGET_SAMPLES == 20_000
     assert view_targets.TARGET_END_OFFSET_M == 0.01
+
+
+def test_chunked_build_gives_the_same_rays(monkeypatch):
+    samples = target_samples([square(10.0)], 1.0)
+    points, normals = points_and_normals()
+    weights = np.array([1.0, 0.0, 0.5])
+    whole = target_ray_set(CPU, points, normals, samples, (0, len(samples.points)), weights)
+    monkeypatch.setattr(view_targets, "_MAX_PAIRS_PER_CHUNK", 7)
+    chunked = target_ray_set(CPU, points, normals, samples, (0, len(samples.points)), weights)
+    for one, other in zip(whole[:4], chunked[:4]):
+        assert torch.equal(one, other)
+    assert torch.equal(whole.lengths, chunked.lengths)
+
+
+def test_too_many_targets_is_refused(monkeypatch):
+    monkeypatch.setattr(view_targets, "MAX_TARGET_SAMPLES", 3)
+    with pytest.raises(ValueError, match="3"):
+        target_samples([square(1.0, origin=(i * 2.0, 0.0, 0.0)) for i in range(4)], 1.0)
