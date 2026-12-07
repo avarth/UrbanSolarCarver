@@ -10,7 +10,7 @@ import * as skyline from "../viewer/skyline";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
-  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, startWorkspaceTest, switchMode, typeAndLeave, unmountWorkspace,
+  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, project, settle, surfaceSetsBox, startWorkspaceTest, switchMode, typeAndLeave, unmountWorkspace,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -670,4 +670,93 @@ test("while a run is in progress the pane's controls that save are off and say w
     expect(button(label).title, label).toBe("A run is in progress");
   }
   expect(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!.disabled).toBe(true);
+});
+
+// What a Views criterion looks at, and the surface sets it picks as targets (criteria/ViewTargetPicks.tsx).
+const targetSets = [
+  { name: "surfaces.obj", triangle_count: 1, used_by: ["view"] }, { name: "church.obj", triangle_count: 1, used_by: [] }, { name: "tower.obj", triangle_count: 1, used_by: [] },
+];
+const targetProject = (lookAt: "features" | "targets", files?: string[]) => {
+  const opened = project(NOTHING_RUN, { mode: "view" });
+  return { ...opened, inputs: { ...opened.inputs, test_surfaces: targetSets },
+           criteria: [{ ...opened.criteria![0], view_look_at: lookAt, ...(files === undefined ? {} : { view_target_files: files }) }] };
+};
+const lookAtButton = (text: string) => [...container().querySelectorAll<HTMLButtonElement>(".view-look-at button")].find((button) => button.textContent === text)!;
+const targetPicks = () => container().querySelector<HTMLElement>(".view-target-picks");
+const targetTick = (name: string) => targetPicks()!.querySelector<HTMLInputElement>(`input[aria-label="Look at ${name}"]`)!;
+async function openTargets(lookAt: "features" | "targets", files?: string[]) {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, targetProject(lookAt, files));
+  openStep("Criteria");
+  openPanelSection("Settings");
+  return service;
+}
+
+test("Targets saves what the criterion looks at and shows the sets to tick; Distant features goes back and keeps the picks", async () => {
+  const service = await openTargets("features");
+  expect(lookAtButton("Distant features").getAttribute("aria-pressed")).toBe("true");
+  expect(targetPicks()).toBeNull();
+  await act(async () => click(lookAtButton("Targets")));
+  await settle();
+  expect(service.viewTargetSaves).toEqual([{ look_at: "targets", files: [] }]);
+  expect(lookAtButton("Targets").getAttribute("aria-pressed")).toBe("true");
+  expect(picksList()).toBeNull();
+  expect(targetPicks()!.querySelector(".view-target-picks-needs")!.textContent).toBe("Pick at least one target.");
+  await act(async () => click(targetTick("tower.obj")));
+  await settle();
+  await act(async () => click(targetTick("church.obj")));
+  await settle();
+  expect(service.viewTargetSaves.slice(1)).toEqual([{ look_at: "targets", files: ["tower.obj"] }, { look_at: "targets", files: ["church.obj", "tower.obj"] }]);
+  expect([targetTick("church.obj").checked, targetTick("tower.obj").checked]).toEqual([true, true]);
+  expect(targetPicks()!.querySelector(".view-target-picks-needs")).toBeNull();
+  await act(async () => click(lookAtButton("Distant features")));
+  await settle();
+  expect(service.viewTargetSaves.at(-1)).toEqual({ look_at: "features", files: ["church.obj", "tower.obj"] });
+  expect(targetPicks()).toBeNull();
+  expect(picksList()).not.toBeNull();
+});
+
+test("a criterion that looks at targets opens on the sets it picks", async () => {
+  await openTargets("targets", ["tower.obj"]);
+  expect(picksList()).toBeNull();
+  expect([targetTick("church.obj").checked, targetTick("tower.obj").checked]).toEqual([false, true]);
+  expect(targetTick("surfaces.obj").disabled).toBe(true);
+});
+
+test("a set picked as a target is off in the test surfaces, also while the criterion looks at distant features", async () => {
+  await openTargets("features", ["church.obj"]);
+  openPanelSection("Test surfaces");
+  const useSwitch = (name: string) => container().querySelector<HTMLInputElement>(`[data-section="test_surfaces"] [aria-label="Use ${name}"]`)!;
+  expect([useSwitch("church.obj").disabled, useSwitch("tower.obj").disabled]).toEqual([true, false]);
+  expect(container().querySelector('[data-section="test_surfaces"]')!.textContent).toContain("Used as a target of this criterion");
+});
+
+const siteSetsBox = () => surfaceSetsBox()!;
+const confirmDialog = () => container().querySelector<HTMLElement>('[role="dialog"]');
+
+test("removing a set the criterion picks as a target asks first, then removes it with the picks dropped and reads the criteria again", async () => {
+  const service = await openTargets("targets", ["church.obj", "tower.obj"]);
+  openStep("Site");
+  await act(async () => siteSetsBox().querySelector<HTMLButtonElement>('[aria-label="Remove church.obj"]')!.click());
+  expect(service.requests.some((request) => request.startsWith("DELETE /inputs/"))).toBe(false);
+  expect(confirmDialog()!.querySelector("p")!.textContent).toBe("church.obj is a target of view. Remove it and drop it from the targets?");
+  await act(async () => [...confirmDialog()!.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
+  expect(confirmDialog()).toBeNull();
+  const projectReads = service.count("GET ");
+  await act(async () => siteSetsBox().querySelector<HTMLButtonElement>('[aria-label="Remove church.obj"]')!.click());
+  await act(async () => [...confirmDialog()!.querySelectorAll("button")].find((button) => button.textContent === "Remove")!.click());
+  await settle();
+  expect(service.requests).toContain("DELETE /inputs/test_surfaces/church.obj?drop_target_picks=true");
+  expect(service.requests.filter((request) => request.startsWith("DELETE /inputs/"))).toHaveLength(1);
+  expect(confirmDialog()).toBeNull();
+  expect(service.count("GET ")).toBeGreaterThan(projectReads);
+  expect(service.criterionViewTargetFiles).toEqual(["tower.obj"]);
+});
+
+test("a set that is a test surface of the criterion is still refused with its users named, not asked about", async () => {
+  await openTargets("features", ["tower.obj"]);
+  openStep("Site");
+  const remove = container().querySelector<HTMLButtonElement>('[aria-label="Remove surfaces.obj"]')!;
+  expect(remove.disabled).toBe(true);
+  expect(remove.title).toContain("Used by view: switch it off there to remove it");
 });

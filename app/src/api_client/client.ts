@@ -19,6 +19,12 @@ export type ContextBlocksReply = Schemas["ContextBlocksReply"];
 export type ViewFeatureJson = Schemas["ViewFeatureJson"];
 export type ViewFeaturesReply = Schemas["ViewFeaturesReply"];
 export type ViewFeaturesBody = Schemas["ViewFeaturesBody"];
+export type ViewTargetPicksRequest = Schemas["ViewTargetPicksRequest"];
+export type ViewTargetsResult = Schemas["ViewTargetsResult"];
+export type ViewTargetPatches = Schemas["ViewTargetPatches"];
+export type ViewTargetsSummary = Schemas["ViewTargetsSummary"];
+/** What a Views criterion looks at. */
+export type ViewLookAt = ViewTargetPicksRequest["look_at"];
 export type SitesReply = Schemas["SitesReply"];
 export type OutlinesReply = Schemas["OutlinesReply"];
 export type MaxVolumeSource = SitesReply["source"];
@@ -276,8 +282,9 @@ export async function addInput(token: string, project: string, role: string, fil
   return reply.json();
 }
 
-export const removeInput = (token: string, project: string, role: string, fileName: string) =>
-  requestJson<InputFilesReply>(token, inputFileUrl(project, role, fileName), "DELETE");
+/** *dropTargetPicks*: a surface set that criteria pick as a target is removed too, and leaves their targets (the service asks first, 422). */
+export const removeInput = (token: string, project: string, role: string, fileName: string, dropTargetPicks = false) =>
+  requestJson<InputFilesReply>(token, `${inputFileUrl(project, role, fileName)}${dropTargetPicks ? "?drop_target_picks=true" : ""}`, "DELETE");
 
 /** Adds a removed input back from inputs/removed/<role>/<keptAs> as *fileName* (the undo of a removal). */
 export const restoreRemovedInput = (token: string, project: string, role: string, keptAs: string, fileName: string) =>
@@ -369,6 +376,11 @@ export const saveViewFeatures = (token: string, project: string, body: ViewFeatu
 /** The view features a Views criterion keeps in view, by id, in order. */
 export const setCriterionViewFeatures = (token: string, project: string, criterionId: string, ids: number[]) =>
   requestJson<CriterionEntry>(token, `${projectPath(project)}/criteria/${encodeURIComponent(criterionId)}/view-features`, "PUT", { ids });
+
+/** What a Views criterion looks at and the surface sets (stored file names, in order) it picks as targets; the picks are kept while it looks at distant features. */
+export const setViewTargets = (token: string, project: string, criterionId: string, lookAt: ViewLookAt, files: string[]) =>
+  requestJson<CriterionEntry>(token, `${projectPath(project)}/criteria/${encodeURIComponent(criterionId)}/view-targets`, "PUT",
+                              { look_at: lookAt, files } satisfies ViewTargetPicksRequest);
 
 /** The drawn blocks alone as one mesh, for the Context layer. */
 export function contextBlocksMeshUrl(project: string): string {

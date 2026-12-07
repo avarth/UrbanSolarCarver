@@ -352,3 +352,56 @@ test("Settings names the mode and says when it is experimental; the values a mod
   rendered.rerender(<PanelInStep {...panelProps({ form: formFor("radiative_cooling") })} />);
   expect(rendered.container.textContent).toContain("Night cooling is experimental and assumes horizontal test surfaces.");
 });
+
+// A Views criterion looks at distant features or at targets (criteria/ViewTargetPicks.tsx)
+const TARGET_SETS = [{ name: "roofs.ply", triangle_count: 4, shown_name: "Roofs" }, { name: "windows.ply", triangle_count: 12 }, { name: "church.ply", triangle_count: 40, shown_name: "Church" }];
+const LOOKS = { lookAt: "features" as const, onLookAt: () => {}, picked: [] as string[], onPick: () => {} };
+const targetSwitches = () => [...rendered!.container.querySelectorAll<HTMLInputElement>('.view-target-picks [role="switch"]')];
+const testSurfaceSwitches = () => [...rendered!.container.querySelectorAll<HTMLInputElement>('[data-section="test_surfaces"] [role="switch"]')];
+
+test("a Views criterion has Look at before the rest of its settings, and Distant features shows the tick list of features", () => {
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, viewTargets: LOOKS, surfaceSets: TARGET_SETS })} />);
+  const look = find(".view-look-at")!;
+  expect(look.textContent).toContain("Look at");
+  expect(follows(look, find(".view-feature-picks")!)).toBe(true);
+  expect(find(".view-target-picks")).toBeNull();
+});
+
+test("Targets shows the tick list of the project's surface sets in place of the features", () => {
+  const onLookAt = vi.fn();
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, surfaceSets: TARGET_SETS,
+                                                           viewTargets: { ...LOOKS, lookAt: "targets", onLookAt, picked: ["church.ply"] } })} />);
+  expect(find(".view-feature-picks")).toBeNull();
+  expect(targetSwitches().map((input) => [input.getAttribute("aria-label"), input.checked])).toEqual([
+    ["Look at Roofs", false], ["Look at windows.ply", false], ["Look at Church", true],
+  ]);
+  const features = [...rendered.container.querySelectorAll<HTMLButtonElement>(".view-look-at button")].find((button) => button.textContent === "Distant features")!;
+  click(features);
+  expect(onLookAt).toHaveBeenCalledExactlyOnceWith("features");
+});
+
+test("a set that is a test surface of the criterion cannot be a target, and the reverse, also while it looks at distant features", () => {
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, surfaceSets: TARGET_SETS,
+                                                           viewTargets: { ...LOOKS, lookAt: "targets", picked: ["church.ply"] } })} />);
+  expect(targetSwitches().map((input) => input.disabled)).toEqual([false, true, false]);
+  expect(find(".view-target-picks")!.textContent).toContain("Used as a test surface of this criterion");
+  expect(testSurfaceSwitches().map((input) => input.disabled)).toEqual([false, false, true]);
+  expect(find('[data-section="test_surfaces"]')!.textContent).toContain("Used as a target of this criterion");
+  rendered.unmount();
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, surfaceSets: TARGET_SETS,
+                                                           viewTargets: { ...LOOKS, picked: ["church.ply"] } })} />);
+  expect(testSurfaceSwitches().map((input) => input.disabled)).toEqual([false, false, true]);
+});
+
+test("a criterion of another mode has no Look at and no target reason in its test surfaces", () => {
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("daylight"), viewFeatures: PICKS, surfaceSets: TARGET_SETS,
+                                                           viewTargets: { ...LOOKS, picked: ["church.ply"] } })} />);
+  expect(find(".view-look-at")).toBeNull();
+  expect(testSurfaceSwitches().every((input) => !input.disabled)).toBe(true);
+});
+
+test("looking at targets, the summary of the settings section names the picked sets", () => {
+  rendered = renderForTest(<PanelInStep {...panelProps({ form: formFor("view"), viewFeatures: PICKS, surfaceSets: TARGET_SETS,
+                                                         viewTargets: { ...LOOKS, lookAt: "targets", picked: ["church.ply", "roofs.ply"] } })} />);
+  expect(find('.panel-section[data-section="settings"] .panel-section-summary')!.textContent).toBe("Roofs, Church");
+});

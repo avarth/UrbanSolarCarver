@@ -18,17 +18,19 @@ const renameDialog = () => rendered!.container.querySelector<HTMLElement>('[role
 interface BoxOptions {
   files?: InputFileInfo[];
   onAddFiles?: (role: string, files: File[]) => Promise<string[]>;
-  onRemoveFile?: (role: string, fileName: string) => Promise<string | null>;
+  onRemoveFile?: (role: string, fileName: string, dropTargetPicks?: boolean) => Promise<string | null>;
+  targetedBy?: (fileName: string) => string[];
   disabledReason?: string | null;
   onPickFromSurroundings?: () => void;
   onRenameSet?: (fileName: string, name: string) => Promise<string | null>;
   onEditPicks?: (fileName: string) => void;
 }
 
-function renderBox({ files = [], onAddFiles = async () => [], onRemoveFile = async () => null, disabledReason = null, onPickFromSurroundings,
+function renderBox({ files = [], onAddFiles = async () => [], onRemoveFile = async () => null, targetedBy, disabledReason = null, onPickFromSurroundings,
                      onRenameSet = async () => null, onEditPicks = () => {} }: BoxOptions = {}) {
   rendered = renderForTest(<SurfaceSetsBox files={files} onAddFiles={onAddFiles} onRemoveFile={onRemoveFile} disabledReason={disabledReason}
-                                           onPickFromSurroundings={onPickFromSurroundings} onRenameSet={onRenameSet} onEditPicks={onEditPicks} />);
+                                           onPickFromSurroundings={onPickFromSurroundings} onRenameSet={onRenameSet} onEditPicks={onEditPicks}
+                                           targetedBy={targetedBy} />);
 }
 
 test("an empty box says what test surfaces are, with Import and, given context, Pick", () => {
@@ -168,4 +170,43 @@ test("a refused rename is said in the dialog, which stays open", async () => {
 test("a mode's hint of what it protects ends with the note on flat panels", () => {
   expect(protectsHintOf("daylight")).toBe("Windows or facades that need daylight. Flat surfaces only.");
   expect(protectsHintOf("irradiance")).toBe("Roofs or facades that collect sun and sky energy, for example for solar panels. Flat surfaces only.");
+});
+
+const CHURCH: InputFileInfo = { name: "church.ply", triangle_count: 40, shown_name: "Church", used_by: [] };
+const targetedByViews = (fileName: string) => (fileName === "church.ply" ? ["Views on the sea", "Hills"] : []);
+
+test("removing a set that criteria pick as a target asks first, and Cancel removes nothing", async () => {
+  const onRemoveFile = vi.fn(async (_role: string, _fileName: string, _dropTargetPicks?: boolean) => null as string | null);
+  renderBox({ files: [CHURCH], onRemoveFile, targetedBy: targetedByViews });
+  await act(async () => click(byRole(box(), "button", "Remove Church")));
+  expect(onRemoveFile).not.toHaveBeenCalled();
+  const dialog = renameDialog()!;
+  expect(dialog.querySelector("p")!.textContent).toBe("Church is a target of Views on the sea and Hills. Remove it and drop it from the targets?");
+  await act(async () => click(byRole(dialog, "button", "Cancel")));
+  expect(renameDialog()).toBeNull();
+  expect(onRemoveFile).not.toHaveBeenCalled();
+});
+
+test("confirming removes the set and drops it from the targets", async () => {
+  const onRemoveFile = vi.fn(async (_role: string, _fileName: string, _dropTargetPicks?: boolean) => null as string | null);
+  renderBox({ files: [CHURCH], onRemoveFile, targetedBy: targetedByViews });
+  await act(async () => click(byRole(box(), "button", "Remove Church")));
+  await act(async () => click(byRole(renameDialog()!, "button", "Remove")));
+  expect(onRemoveFile).toHaveBeenCalledExactlyOnceWith("test_surfaces", "church.ply", true);
+  expect(renameDialog()).toBeNull();
+});
+
+test("a removal the service refuses is said in the confirm dialog, which stays open", async () => {
+  renderBox({ files: [CHURCH], onRemoveFile: async () => "A run is in progress", targetedBy: targetedByViews });
+  await act(async () => click(byRole(box(), "button", "Remove Church")));
+  await act(async () => click(byRole(renameDialog()!, "button", "Remove")));
+  expect(renameDialog()!.querySelector('[role="alert"]')!.textContent).toBe("A run is in progress");
+});
+
+test("a set no criterion picks as a target is removed without asking", async () => {
+  const onRemoveFile = vi.fn(async (_role: string, _fileName: string, _dropTargetPicks?: boolean) => null as string | null);
+  renderBox({ files: [{ name: "roofs.ply", triangle_count: 4, used_by: [] }], onRemoveFile, targetedBy: targetedByViews });
+  await act(async () => click(byRole(box(), "button", "Remove roofs.ply")));
+  expect(renameDialog()).toBeNull();
+  expect(onRemoveFile).toHaveBeenCalledExactlyOnceWith("test_surfaces", "roofs.ply");
 });

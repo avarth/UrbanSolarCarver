@@ -8,9 +8,10 @@
 // is under the Settings header, open or closed. In Solar heating, Settings starts with Which hours count: Cold hours (the balance
 // temperature rule) or Energy-weighted, which hides the balance temperature and shows the typical building's box, whose Edit
 // building opens its window (TypicalBuildingSheet). In Views, Settings starts with the tick list of the project's view features
-// (ViewFeaturePicks), whose Draw features button opens the window where they are made.
+// (ViewFeaturePicks), whose Draw features button opens the window where they are made, under Look at (ViewLookAt): Distant features or
+// Targets, whose tick list is the project's surface sets (ViewTargetPicks). A set cannot be a target and a test surface of the same criterion.
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { InputFileInfo } from "../api_client/client";
+import type { InputFileInfo, ViewLookAt as ViewLookAtChoice } from "../api_client/client";
 import { inSentence, listedWithAnd, messages } from "../messages";
 import { plainModeName } from "../modes";
 import type { ColdPeriodState, Hemisphere } from "../settings_form/analysis_period";
@@ -22,6 +23,7 @@ import { SettingsStep, WeatherChangeRegion, type WeatherChangeNoticeContent } fr
 import { PanelSection, type PanelSections } from "./PanelSection";
 import { SurfaceSetSwitches } from "./SurfaceSetSwitches";
 import { ViewFeaturePicks, type ViewFeaturePicksProps } from "./ViewFeaturePicks";
+import { ViewLookAt, ViewTargetPicks } from "./ViewTargetPicks";
 import { TypicalBuildingBox, TypicalBuildingSheet } from "./TypicalBuildingSheet";
 import type { TypicalBuildingHook } from "./use_typical_building";
 import {
@@ -60,10 +62,23 @@ export interface CriterionPanelProps extends PanelSections {
   carvingRule: ReactNode;
   /** The tick list of a Views criterion's features; absent: none is shown. */
   viewFeatures?: ViewFeaturePicksProps;
+  /** What a Views criterion looks at and its targets; absent: no Look at is shown, the features only. */
+  viewTargets?: ViewTargetsProps;
   /** The unit of the mode's scores, for a cutoff in the carving rule's summary; absent: none. */
   scoreUnit?: string;
   /** Which hours count and the typical building, shown in Solar heating; absent: neither is shown. */
   hoursCounted?: HoursCountedProps;
+}
+
+export interface ViewTargetsProps {
+  lookAt: ViewLookAtChoice;
+  onLookAt: (lookAt: ViewLookAtChoice) => void;
+  /** The file names of the surface sets the criterion picks as targets (kept while it looks at distant features). */
+  picked: readonly string[];
+  /** Saves the picks: the files of the ticked sets in the order of the project's sets. */
+  onPick: (files: string[]) => void;
+  /** One line under the list: why the last pick was refused; absent: none. */
+  problem?: string | null;
 }
 
 export interface HoursCountedProps {
@@ -138,7 +153,12 @@ export function CriterionPanel(props: CriterionPanelProps) {
     carving: toFix.carving !== undefined,
   };
   const viewFeatures = form.mode === "view" ? props.viewFeatures : undefined;
-  const pickedFeatureNames = viewFeatures === undefined ? [] : viewFeatures.features.filter((feature) => viewFeatures.picked.includes(feature.id)).map((feature) => feature.name);
+  const viewTargets = form.mode === "view" ? props.viewTargets : undefined;
+  const looksAtTargets = viewTargets?.lookAt === "targets";
+  const pickedFeatureNames = looksAtTargets ? props.surfaceSets.filter((set) => viewTargets.picked.includes(set.name)).map((set) => set.shown_name ?? set.name)
+    : viewFeatures === undefined ? [] : viewFeatures.features.filter((feature) => viewFeatures.picked.includes(feature.id)).map((feature) => feature.name);
+  // A target is not a test surface of the same criterion, also while it looks at distant features: the picks are kept
+  const usedAsTarget = Object.fromEntries((viewTargets?.picked ?? []).map((fileName) => [fileName, messages.viewTargetPicks.usedAsTarget]));
   const valuesReset = (form.valuesResetByModeChange?.settings.length ?? 0) > 0;
   const [sheetOpen, setSheetOpen] = useState(false);
   // Cold hours (or another mode) ends the sheet; Energy-weighted again does not bring it back.
@@ -182,7 +202,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
       {section("test_surfaces", (
         <SurfaceSetSwitches sets={props.surfaceSets} chosen={props.testSurfaces.map((file) => file.name)} mode={form.mode}
                             onToggle={props.onToggleTestSurface} onOpenSite={props.onOpenSite} disabledReason={disabledReason}
-                            drawingProblems={props.testSurfaceDrawingProblems} />
+                            drawingProblems={props.testSurfaceDrawingProblems} blockedSets={usedAsTarget} />
       ))}
       {section("settings", (
         <>
@@ -196,7 +216,12 @@ export function CriterionPanel(props: CriterionPanelProps) {
             <WhichHoursCount hoursCounted={hoursCounted} disabled={disabledReason !== null} sheetOpen={sheetOpen} sheetId={sheetId}
                              onToggleSheet={() => setSheetOpen((open) => !open)} editButton={editButton} />
           )}
-          {viewFeatures !== undefined && <ViewFeaturePicks {...viewFeatures} />}
+          {viewTargets !== undefined && <ViewLookAt lookAt={viewTargets.lookAt} onChange={viewTargets.onLookAt} disabled={disabledReason !== null} />}
+          {viewFeatures !== undefined && !looksAtTargets && <ViewFeaturePicks {...viewFeatures} />}
+          {viewTargets !== undefined && looksAtTargets && (
+            <ViewTargetPicks sets={props.surfaceSets} picked={viewTargets.picked} testSurfaceFiles={props.testSurfaces.map((file) => file.name)}
+                             onPick={viewTargets.onPick} onOpenSite={props.onOpenSite} disabledReason={disabledReason} problem={viewTargets.problem} />
+          )}
           <SettingsStep form={form} stepErrors={props.stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={props.inputRoles}
                         coldPeriod={energyWeighted ? null : props.coldPeriod} hemisphere={props.hemisphere}
                         settingShown={(name) => readKeys.has(name)}

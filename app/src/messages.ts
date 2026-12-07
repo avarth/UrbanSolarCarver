@@ -1565,6 +1565,21 @@ export const messages = {
     needsPainted: "Pick at least one feature with painted squares.",
     tickLabel: (name: string) => `Keep ${name} in view`,
   },
+  // What a Views criterion looks at, and the tick list of its targets (criteria/ViewTargetPicks.tsx)
+  viewLookAt: { heading: "Look at", features: "Distant features", targets: "Targets" },
+  viewTargetPicks: {
+    hint: "Add a set under Test surfaces with Import or From surroundings.",
+    needsPick: "Pick at least one target.",
+    tickLabel: (name: string) => `Look at ${name}`,
+    usedAsTestSurface: "Used as a test surface of this criterion",
+    usedAsTarget: "Used as a target of this criterion",
+  },
+  // Removing a surface set that criteria pick as a target (common/SurfaceSetsBox.tsx)
+  removeTargetSet: {
+    title: "Remove this surface set?",
+    explanation: (setName: string, criteria: string) => `${setName} is a target of ${criteria}. Remove it and drop it from the targets?`,
+    confirm: "Remove",
+  },
   // A run stopped because the squares of a feature hold no direction cell at the size the run cuts the view into.
   viewFeatureTooSmall: (name: string) =>
     `The feature ${name} is too small for this run: its squares hold no direction cell. Paint more squares for it.`,

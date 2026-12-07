@@ -26,8 +26,9 @@ export function inputProblemText(error: unknown, fileName: string): string {
 
 /** Adds the files to the role; resolves with a message per file that could not be added (empty when all were). */
 export type AddInputFiles = (role: InputRole, files: File[]) => Promise<string[]>;
-/** Removes a file of the role; resolves with the reason it could not be removed, or null. */
-export type RemoveInputFile = (role: InputRole, fileName: string) => Promise<string | null>;
+/** Removes a file of the role; resolves with the reason it could not be removed, or null. *dropTargetPicks*: a surface set that criteria pick as a
+ * target is removed too and leaves their targets (the user said so when asked). */
+export type RemoveInputFile = (role: InputRole, fileName: string, dropTargetPicks?: boolean) => Promise<string | null>;
 
 interface InputBoxProps {
   role: InputRole;

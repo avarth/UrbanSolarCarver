@@ -318,12 +318,12 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
     return problems;
   };
 
-  const removeFileAndApply: RemoveInputFile = async (role, fileName) => {
+  const removeFileAndApply: RemoveInputFile = async (role, fileName, dropTargetPicks) => {
     const name = files[role].find((file) => file.name === fileName)?.shown_name ?? fileName;
     // The weather file gives the location now: the service keeps it as typed values, which the undo gives back to the file.
     const locationFromFile = role === "weather" && site.location?.source === "weather_file";
     try {
-      const reply = await removeInput(token, project.name, role, fileName);
+      const reply = await removeInput(token, project.name, role, fileName, dropTargetPicks);
       applyFilesReply(reply);
       const kept = reply.site_location;
       const keptLocation = locationFromFile && kept?.source === "typed"
@@ -369,7 +369,7 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   };
   // The app waits for these before a rename, reset or delete of the project (waitForInputChanges).
   const addFiles: AddInputFiles = (role, chosenFiles) => followedInputChange(addFilesOneByOne(role, chosenFiles));
-  const removeFile: RemoveInputFile = (role, fileName) => followedInputChange(removeFileAndApply(role, fileName));
+  const removeFile: RemoveInputFile = (role, fileName, dropTargetPicks) => followedInputChange(removeFileAndApply(role, fileName, dropTargetPicks));
   const storeTestSurfaceFiles = (stored: InputFileInfo[]) => {
     setFiles((current) => ({ ...current, test_surfaces: stored }));
     setInputRevisions((current) => ({ ...current, test_surfaces: current.test_surfaces + 1 }));

@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import {
   addCriterion, addCriterionTestSurface, deleteCriterion, duplicateCriterion, removeCriterionTestSurface, reorderCriteria, reuseTestSurface,
-  setCriterionViewFeatures, updateCriterion, type CriterionEntry, type ProjectDetail,
+  setCriterionViewFeatures, setViewTargets, updateCriterion, type CriterionEntry, type ProjectDetail, type ViewLookAt,
 } from "../api_client/client";
 import { selectionAfterRemoving } from "./criteria_state";
 
@@ -23,6 +23,8 @@ export interface CriteriaHook {
   setEnergyWeighted: (id: string, on: boolean) => Promise<CriterionEntry>;
   /** Saves the view features the criterion picks, in order (a Views criterion); the reply replaces the entry. */
   setViewFeatures: (id: string, ids: number[]) => Promise<CriterionEntry>;
+  /** Saves what a Views criterion looks at and the surface sets it picks as targets, in order; the reply replaces the entry. */
+  setViewTargets: (id: string, lookAt: ViewLookAt, files: string[]) => Promise<CriterionEntry>;
   /** Adds a copy at the end and selects it. */
   duplicate: (id: string) => Promise<CriterionEntry>;
   /** Removes the criterion; when it was selected, the next card (else the previous one) is selected. The others keep their switches. */
@@ -35,8 +37,8 @@ export interface CriteriaHook {
   removeFile: (id: string, fileName: string) => Promise<CriterionEntry>;
   /** Replaces the entry that has the id of *entry* (a reply some other call of the workspace received). */
   applyReply: (entry: CriterionEntry) => void;
-  /** Takes the picks of view features from *entries* (the project as read again) into the criteria of the same ids, and nothing else. */
-  applyViewFeatureIds: (entries: readonly CriterionEntry[]) => void;
+  /** Takes the picks of view features and of targets from *entries* (the project as read again) into the criteria of the same ids, and nothing else. */
+  applyViewPicks: (entries: readonly CriterionEntry[]) => void;
 }
 
 /** *startSelectedId* is the criterion selected at the start (the workspace made again for a renamed project); absent or not listed: the first. */
@@ -74,6 +76,7 @@ export function useCriteria(token: string, project: ProjectDetail, startSelected
     setBypassed: (id, on) => changeEntry(updateCriterion(token, project.name, id, { bypassed: on })),
     setEnergyWeighted: (id, on) => changeEntry(updateCriterion(token, project.name, id, { energy_weighted: on })),
     setViewFeatures: (id, ids) => changeEntry(setCriterionViewFeatures(token, project.name, id, ids)),
+    setViewTargets: (id, lookAt, files) => changeEntry(setViewTargets(token, project.name, id, lookAt, files)),
     duplicate: async (id) => {
       const entry = await duplicateCriterion(token, project.name, id);
       appendAndSelect(entry);
@@ -93,11 +96,11 @@ export function useCriteria(token: string, project: ProjectDetail, startSelected
     reuseFile: (id, fileName) => changeEntry(reuseTestSurface(token, project.name, id, fileName)),
     removeFile: (id, fileName) => changeEntry(removeCriterionTestSurface(token, project.name, id, fileName)),
     applyReply: replaceEntry,
-    applyViewFeatureIds: (entries) => commit({
+    applyViewPicks: (entries) => commit({
       ...latest.current,
       criteria: latest.current.criteria.map((criterion) => {
         const read = entries.find((entry) => entry.id === criterion.id);
-        return read === undefined ? criterion : { ...criterion, view_feature_ids: read.view_feature_ids };
+        return read === undefined ? criterion : { ...criterion, view_feature_ids: read.view_feature_ids, view_target_files: read.view_target_files };
       }),
     }),
   };

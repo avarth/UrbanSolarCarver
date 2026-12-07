@@ -124,6 +124,11 @@ export class FakeService {
   criterionTestSurfaceFiles: string[] = ["surfaces.obj"];
   /** The view features criterion 1 picks (PUT criteria/1/view-features stores them); undefined: the entry has none listed. */
   criterionViewFeatureIds: number[] | undefined = undefined;
+  /** What criterion 1 looks at and the surface sets it picks as targets (PUT criteria/1/view-targets stores them). */
+  criterionLookAt: "features" | "targets" = "features";
+  criterionViewTargetFiles: string[] | undefined = undefined;
+  /** The body of every PUT criteria/1/view-targets. */
+  readonly viewTargetSaves: { look_at: string; files: string[] }[] = [];
   /** The project as it was opened, which GET of the project answers with criterion 1 as it is now. */
   opened: ProjectDetail | null = null;
   /**
@@ -318,14 +323,14 @@ export class FakeService {
       const mode = String(values.mode);
       const startingValues = this.modes.find((candidate) => candidate.name === mode)?.starting_values ?? {};
       this.criterionSettings = Object.fromEntries(Object.entries({ ...startingValues, ...values }).filter(([name]) => CRITERION_KEYS.has(name)));
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+      return json<CriterionEntry>(this.criterionNow());
     }
     if (method === "POST" && path === "/criteria/1/test-surfaces") {
       if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
       const fileName = ((init!.body as FormData).get("file") as File).name;
       if (!this.criterionTestSurfaceFiles.includes(fileName)) this.criterionTestSurfaceFiles = [...this.criterionTestSurfaceFiles, fileName];
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) this.storedTestSurfaces = [...this.storedTestSurfaces, { name: fileName, triangle_count: 1 }];
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+      return json<CriterionEntry>(this.criterionNow());
     }
     // A surface set switched on (PUT) or off (DELETE) for criterion 1: the set stays in the project either way
     if ((method === "PUT" || method === "DELETE") && path.startsWith("/criteria/1/test-surfaces/")) {
@@ -334,7 +339,7 @@ export class FakeService {
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) return json<ErrorDetailReply>({ detail: "Not found" }, 404);
       this.criterionTestSurfaceFiles = method === "PUT"
         ? [...this.criterionTestSurfaceFiles.filter((name) => name !== fileName), fileName] : this.criterionTestSurfaceFiles.filter((name) => name !== fileName);
-      return json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+      return json<CriterionEntry>(this.criterionNow());
     }
     if (method === "GET" && path === "/inputs/test_surfaces") return json<InputFileInfo[]>(this.storedSetsWithUsers());
     // The Site step's Test surfaces box: a set uploaded to the project (used by nothing yet), or removed unless criterion 1 uses it
@@ -349,6 +354,11 @@ export class FakeService {
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) return json<ErrorDetailReply>({ detail: "Not found" }, 404);
       const users = this.storedSetsWithUsers().find((file) => file.name === fileName)?.used_by ?? [];
       if (users.length > 0) return json<ErrorDetailReply>({ detail: `${fileName} is used by ${users.join(" and ")}. Switch it off there first.` }, 422);
+      // A set that criterion 1 picks as a target asks first: it leaves the targets only when the request says so
+      if ((this.criterionViewTargetFiles ?? []).includes(fileName)) {
+        if (!fullPath.endsWith("?drop_target_picks=true")) return json<ErrorDetailReply>({ detail: `${fileName} is a target of ${criterionEntry(this.criterionSettings).name}.` }, 422);
+        this.criterionViewTargetFiles = this.criterionViewTargetFiles!.filter((file) => file !== fileName);
+      }
       this.storedTestSurfaces = this.storedTestSurfaces.filter((file) => file.name !== fileName);
       return this.testSurfacesReply();
     }
@@ -388,7 +398,7 @@ export class FakeService {
     }
     if (method === "GET" && path === "" && this.opened !== null) {
       // The project as it is when the request is made, held back when a test asks (the reads are held in the order they come).
-      const read = json<ProjectDetail>({ ...this.opened, ...this.siteFields(), criteria: [criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds)] });
+      const read = json<ProjectDetail>({ ...this.opened, ...this.siteFields(), criteria: [this.criterionNow()] });
       await holdReply(this.projectReadsHeld.shift());
       return read;
     }
@@ -397,9 +407,16 @@ export class FakeService {
       this.viewFeaturePicks.push(ids);
       if (this.viewFeaturePickRefusal !== null) return json<ErrorDetailReply>({ detail: this.viewFeaturePickRefusal }, 422);
       this.criterionViewFeatureIds = ids;
-      const stored = json<CriterionEntry>(criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds));
+      const stored = json<CriterionEntry>(this.criterionNow());
       await holdReply(this.pickRepliesHeld.shift());
       return stored;
+    }
+    if (method === "PUT" && path === "/criteria/1/view-targets") {
+      const body = JSON.parse(String(init!.body)) as { look_at: "features" | "targets"; files: string[] };
+      this.viewTargetSaves.push(body);
+      this.criterionLookAt = body.look_at;
+      this.criterionViewTargetFiles = body.files;
+      return json<CriterionEntry>(this.criterionNow());
     }
     if (path === "/view-features") {
       if (method === "PUT") {
@@ -610,6 +627,11 @@ export class FakeService {
                                    ...this.siteFields() });
   }
 
+  /** Criterion 1 as the service holds it now. */
+  private criterionNow(): CriterionEntry {
+    return criterionEntry(this.criterionSettings, this.criterionTestSurfaceFiles, this.criterionViewFeatureIds, { lookAt: this.criterionLookAt, files: this.criterionViewTargetFiles });
+  }
+
   count(request: string): number {
     return this.requests.filter((made) => made === request).length;
   }
@@ -620,9 +642,10 @@ export const FILE_CHANGED_SINCE_TURNED = "The file changed in the project folder
 export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder since Inspect read it, so nothing was restored.";
 
 /** Criterion 1 of the project "p", with *settings* (the mode and its settings), as the service replies with it. */
-export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"], viewFeatureIds?: number[]): CriterionEntry {
-  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, view_look_at: "features", test_surface_files: testSurfaceFiles, settings,
-           ...(viewFeatureIds === undefined ? {} : { view_feature_ids: viewFeatureIds }) };
+export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"], viewFeatureIds?: number[],
+                               viewTargets: { lookAt: "features" | "targets"; files?: string[] } = { lookAt: "features" }): CriterionEntry {
+  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, view_look_at: viewTargets.lookAt, test_surface_files: testSurfaceFiles, settings,
+           ...(viewFeatureIds === undefined ? {} : { view_feature_ids: viewFeatureIds }), ...(viewTargets.files === undefined ? {} : { view_target_files: viewTargets.files }) };
 }
 
 /**
@@ -708,6 +731,8 @@ export async function openWorkspace(
   service.criterionTestSurfaceFiles = opened.criteria?.[0]?.test_surface_files ?? [];
   service.opened = opened;
   service.criterionViewFeatureIds = opened.criteria?.[0]?.view_feature_ids ?? service.criterionViewFeatureIds;
+  service.criterionLookAt = opened.criteria?.[0]?.view_look_at ?? "features";
+  service.criterionViewTargetFiles = opened.criteria?.[0]?.view_target_files;
   service.storedTestSurfaces = opened.inputs.test_surfaces ?? [];
   function Page() {
     const runs = useRunLoop("token", () => {});

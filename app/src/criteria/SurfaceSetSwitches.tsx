@@ -1,6 +1,7 @@
 // What a criterion protects (spec 7.2, design/test-surfaces-on-context.md): one switch per surface set of the project, on for the
 // sets the criterion uses, under the hint of what its mode may protect. The sets are added, picked and named in the Site step
-// (SurfaceSetsBox); without any the section says so, with a link there.
+// (SurfaceSetsBox); without any the section says so, with a link there. A Views criterion's list of targets is the same list under its
+// own hint and switch label (ViewTargetPicks). A set can be blocked: its switch is off and the reason is under its name.
 import { useState } from "react";
 import type { InputFileInfo } from "../api_client/client";
 import { protectsHintOf } from "../common/SurfaceSetsBox";
@@ -23,9 +24,16 @@ interface SurfaceSetSwitchesProps {
   disabledReason: string | null;
   /** The sets the 3D view cannot draw, one text each naming the file. */
   drawingProblems?: string[];
+  /** The hint in place of the mode's. */
+  hint?: string;
+  /** The name of a set's switch, in place of "Use <set>". */
+  switchLabel?: (shownName: string) => string;
+  /** The sets whose switch is off whatever else, by file name, each with its reason. */
+  blockedSets?: Readonly<Record<string, string>>;
 }
 
-export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, disabledReason, drawingProblems = [] }: SurfaceSetSwitchesProps) {
+export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, disabledReason, drawingProblems = [], hint, switchLabel = messages.useSurfaceSet,
+                                    blockedSets = {} }: SurfaceSetSwitchesProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const toggle = async (fileName: string, on: boolean) => {
     setProblem(null);
@@ -33,7 +41,7 @@ export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, d
   };
   return (
     <div className="surface-set-switches">
-      <p className="input-box-hint">{protectsHintOf(mode)}</p>
+      <p className="input-box-hint">{hint ?? protectsHintOf(mode)}</p>
       {sets.length === 0 ? (
         <p className="surface-set-note">
           {messages.noSurfaceSets}{" "}
@@ -48,9 +56,10 @@ export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, d
                 <span className="surface-set-label">
                   <span className="input-file-name">{name}</span>
                   <span className="input-file-detail">{messages.triangleCount(set.triangle_count)}</span>
+                  {blockedSets[set.name] !== undefined && <span className="input-file-detail surface-set-reason">{blockedSets[set.name]}</span>}
                 </span>
-                <input type="checkbox" role="switch" className="setting-switch" aria-label={messages.useSurfaceSet(name)} checked={chosen.includes(set.name)}
-                       disabled={disabledReason !== null} onChange={(event) => void toggle(set.name, event.target.checked)} />
+                <input type="checkbox" role="switch" className="setting-switch" aria-label={switchLabel(name)} checked={chosen.includes(set.name)}
+                       disabled={disabledReason !== null || blockedSets[set.name] !== undefined} onChange={(event) => void toggle(set.name, event.target.checked)} />
               </label>
             );
           })}

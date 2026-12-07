@@ -52,7 +52,7 @@ import { NO_VIEWER_RESULTS, ViewerPane } from "../viewer_overlays/ViewerPane";
 import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
-import { InputBox, type InputRole } from "../common/InputBox";
+import { InputBox, type InputRole, type RemoveInputFile } from "../common/InputBox";
 import { useResultSteps } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
 import { SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
@@ -552,9 +552,17 @@ function OpenProject(props: ProjectWorkspaceProps) {
                 onUndo={ground.undo} onRedo={ground.redo} canUndo={ground.canUndo} canRedo={ground.canRedo} refusal={ground.refusal} flatElevation />
   );
   const sceneTool = baseImageTool.aligner ?? blockEditor ?? (inputsToolsOpen ? groundEditor ?? siteEditor ?? sitePicker : null);
+  // What the shown Views criterion looks at and its targets; a set removed with its picks dropped leaves them in the criteria read again.
+  const viewTargets = viewFeaturePicks.targetsOf(criterionId, { lookAt: criterion?.view_look_at ?? "features", files: criterion?.view_target_files ?? [] });
+  const removeSurfaceSet: RemoveInputFile = async (role, fileName, dropTargetPicks) => {
+    const problem = await removeFile(role, fileName, dropTargetPicks);
+    if (dropTargetPicks === true && problem === null) viewFeaturePicks.refresh();
+    return problem;
+  };
+  const criteriaTargeting = (fileName: string) => criteria.criteria.filter((entry) => (entry.view_target_files ?? []).includes(fileName)).map((entry) => entry.name);
   const testSurfacesBox = (
     <>
-    <SurfaceSetsBox files={files.test_surfaces} onAddFiles={addFiles} onRemoveFile={removeFile} disabledReason={inputsDisabledReason}
+    <SurfaceSetsBox files={files.test_surfaces} onAddFiles={addFiles} onRemoveFile={removeSurfaceSet} targetedBy={criteriaTargeting} disabledReason={inputsDisabledReason}
                     drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasSurroundingsFiles && props.mode === "design" ? surfacePicking.startPicking : undefined}
                     onRenameSet={surfacePicking.renameSet} onEditPicks={(fileName) => { void surfacePicking.editPicks(fileName); }}
                     onDraw={props.mode === "design" ? () => startGround({ kind: "draw" }) : undefined}
@@ -591,6 +599,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []), onPick: (ids) => viewFeaturePicks.pick(criterionId, ids),
                                         onDraw: () => openViewFeatures(), disabled: inputsDisabledReason !== null,
                                         problem: viewFeaturePicks.problem ?? (viewFeatures.loaded ? null : viewFeatures.problem) }}
+                        viewTargets={{ lookAt: viewTargets.lookAt, onLookAt: (lookAt) => viewFeaturePicks.pickTargets(criterionId, { lookAt, files: viewTargets.files }),
+                                       picked: viewTargets.files, onPick: (picked) => viewFeaturePicks.pickTargets(criterionId, { lookAt: viewTargets.lookAt, files: picked }),
+                                       problem: viewFeaturePicks.problem }}
                         hoursCounted={{ energyWeighted, onChange: changeEnergyWeighted, building: typicalBuilding, hasWeatherFile }} />
       } />
     ),

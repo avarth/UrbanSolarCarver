@@ -1269,3 +1269,9 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .view-feature-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .view-feature-pick-detail { color: var(--colour-muted); font-size: var(--text-secondary); }
 .view-feature-picks-draw { align-self: flex-start; }
+
+/* What a Views criterion looks at: Look at, and under Targets the list of surface sets (ViewTargetPicks) */
+.view-look-at .segmented-switch { align-self: flex-start; }
+.surface-set-reason { color: var(--colour-muted); }
+.view-target-picks { display: flex; flex-direction: column; gap: var(--space-unit); }
+.view-target-picks-needs { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }

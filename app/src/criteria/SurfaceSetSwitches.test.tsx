@@ -55,3 +55,17 @@ test("a project without sets says so, with a link that opens the Site step", () 
   click(byRole(root(), "button", "Open the Site step"));
   expect(onOpenSite).toHaveBeenCalledOnce();
 });
+
+test("a blocked set has its switch off and its reason under its name, also while the panel is not disabled", () => {
+  rendered = renderForTest(<SurfaceSetSwitches sets={SETS} chosen={[]} mode="view" onToggle={async () => null} onOpenSite={() => {}} disabledReason={null}
+                                               blockedSets={{ "roofs.ply": "Used as a target of this criterion" }} />);
+  expect(switches().map((input) => input.disabled)).toEqual([false, true]);
+  expect([...root().querySelectorAll(".surface-set-reason")].map((line) => line.textContent)).toEqual(["Used as a target of this criterion"]);
+});
+
+test("a hint and a switch label given replace the mode's hint and Use", () => {
+  rendered = renderForTest(<SurfaceSetSwitches sets={SETS} chosen={[]} mode="daylight" onToggle={async () => null} onOpenSite={() => {}}
+                                               disabledReason={null} hint="A hint" switchLabel={(name) => `Pick ${name}`} />);
+  expect(root().querySelector(".input-box-hint")!.textContent).toBe("A hint");
+  expect(switches().map((input) => input.getAttribute("aria-label"))).toEqual(["Pick South facades", "Pick roofs.ply"]);
+});
