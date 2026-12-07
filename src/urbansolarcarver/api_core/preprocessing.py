@@ -163,6 +163,18 @@ def _warn_targets_in_max_volume(names: list, samples, voxel_grid, origin, voxel_
             f"carved for it; a real object on the site belongs in the context.")
 
 
+def _warn_unseen_targets(names: list, samples, open_empty_of_sample: np.ndarray) -> None:
+    """Report ``view_target_unseen`` for each target none of whose samples a test point sees on an empty site."""
+    for target, name in enumerate(names):
+        mine = samples.target_of_sample == target
+        if not float(np.asarray(open_empty_of_sample)[mine].sum()) > 0.0:
+            report_issue(
+                "view_target_unseen",
+                f"preprocessing: no test point sees view target '{name}' on an empty site: every sight line to it is "
+                f"hidden or no test surface faces its faces. The target adds nothing to the view kept. Check the side its "
+                f"faces face and what stands between it and the test surfaces.")
+
+
 def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, context_mesh, terrain_mesh,
                            device):
     """The max volume's occupancy without the context columns and the voxels below the ground.
@@ -483,7 +495,8 @@ def preprocessing(
     ``patch_weights.npy``
         Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
     ``view_measure.npz``
-        The view mode only: the view cells, the test points and the grid in
+        The view mode only: the view cells (or the target samples and the
+        local frame's world position), the test points and the grid in
         the local frame, and the parts the carver traced with their skip
         masks (``view_measure.ViewMeasure``), so thresholding can measure
         the view kept without a mesh.
@@ -682,24 +695,29 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         view_points_top_m = float(pts[:, 2].max() - pts[:, 2].min())
         # The lowest test point in the model's coordinates: the datum of the heights, which the app names where a height is set.
         view_points_lowest_z = float(pts[:, 2].min() + frame[2])
-    if view_cells is not None:
+    if view_cells is not None or view_targets is not None:
         view_measure_path = out_path / "view_measure.npz"
         # The mass the skin rule read: the max volume plus context and ground when the run has them.
         skin_mass = voxel_grid if solid is None else solid
         skin_mass = skin_mass.cpu().numpy() if hasattr(skin_mass, "cpu") else np.asarray(skin_mass)
         measure = ViewMeasure(
-            cells=view_cells, region_names=[region.name for region in settings.view_regions],
+            cells=view_cells, targets=view_targets,
+            region_names=target_names if view_targets is not None else [region.name for region in settings.view_regions],
             points=pts, normals=norms, point_weights=point_weights, parts=view_parts, skip_bits=view_skip_bits,
             sub_rays_of_part=view_sub_rays,
             ray_length=float(settings.ray_length), rays_per_patch=int(settings.rays_per_patch),
             origin=np.asarray(origin, dtype=np.float64), extent=float(extent), resolution=int(resolution),
             skin_bits=np.packbits(skin_mass.reshape(-1) != 0), north_deg=float(settings.north_deg),
+            # The samples stay in the local frame with the rest; its world position turns them back for drawing.
+            frame=np.asarray(frame, dtype=np.float64) if view_targets is not None else None,
         )
         # The view an empty site leaves depends on preprocessing only: measured once here, per test point and per
-        # view cell, read by every thresholding.
+        # view cell (or target sample), read by every thresholding.
         measure.open_empty, measure.open_empty_of_cell = measure.open_by_cell(
             np.zeros((int(resolution),) * 3, dtype=np.uint8), device=resolved_device)
         measure.save(view_measure_path)
+        if view_targets is not None:
+            _warn_unseen_targets(target_names, view_targets, measure.open_empty_of_cell)
 
     # Back to world coordinates for everything persisted.
     world_origin = np.asarray(origin, dtype=np.float64) + frame
@@ -842,8 +860,11 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "samples": int(len(view_targets.points)),
             "spacing": float(view_targets.spacing),
             "protect_hidden_views": bool(settings.protect_hidden_views),
-            # The rays to the samples, and of them those the targets themselves blocked (the context's are in "context").
+            # The rays to the samples; of them those the context and the terrain blocked (as in "context", which a run
+            # without context and terrain does not have), and of the rest those the targets themselves blocked.
             "rays_total": int(ray_drop.rays_total) if ray_drop is not None else 0,
+            "rays_dropped_by_context": int(ray_drop.rays_dropped) if ray_drop is not None else 0,
+            "weight_dropped_by_context_share": float(ray_drop.weight_dropped_share) if ray_drop is not None else 0.0,
             "rays_blocked_by_targets": int(ray_drop.rays_blocked_by_targets) if ray_drop is not None else 0,
             "weight_blocked_by_targets_share": float(ray_drop.weight_blocked_by_targets_share) if ray_drop is not None
             else 0.0,

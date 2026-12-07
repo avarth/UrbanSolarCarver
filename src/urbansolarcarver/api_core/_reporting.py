@@ -86,18 +86,42 @@ def _share(value) -> str:
     return _DASH if value is None else f"{100 * value:.1f}%"
 
 
+def _looks_at_targets(view: dict) -> bool:
+    """Whether thresholding's ``summary["view"]`` is of a criterion that looks at targets (its regions are targets)."""
+    return view.get("looks_at") == "targets"
+
+
+def _view_kept_line(view: dict) -> str:
+    """The view kept now and at the start; of the target surface for a criterion that looks at targets."""
+    label = "View kept of the target surface" if _looks_at_targets(view) else "View kept"
+    return f"- **{label}:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})"
+
+
+def _region_kept_line(view: dict, region: dict) -> str:
+    """The view kept toward one region, or of one target's surface."""
+    label = f"View kept of {region.get('name')}" if _looks_at_targets(view) else f"View kept toward {region.get('name')}"
+    return f"- **{label}:** {_share(region.get('view_kept'))} (at the start: {_share(region.get('view_kept_start'))})"
+
+
+def _no_view_left_line(view: dict) -> str:
+    """The test points that had a view on an empty site and have none left."""
+    left, having = view.get("points_without_view_left", 0), view.get("points_with_view", 0)
+    if _looks_at_targets(view):
+        return (f"- **Test points that see no target any more:** {left:,} of {having:,} that see one on an empty "
+                f"site")
+    return f"- **Test points with no view left:** {left:,} of {having:,} that have a view on an empty site"
+
+
 def _view_lines(view: dict, method: str) -> list:
     """The view kept in the Thresholding section of a view run, from thresholding's ``summary["view"]``."""
-    lines = [f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})"]
+    lines = [_view_kept_line(view)]
     for region in view.get("regions", []):
-        lines.append(f"- **View kept toward {region.get('name')}:** {_share(region.get('view_kept'))} "
-                     f"(at the start: {_share(region.get('view_kept_start'))})")
+        lines.append(_region_kept_line(view, region))
     bands = view.get("by_height", [])
     if bands:
         lines.append("- **View kept by height above the lowest test point:** " + ", ".join(
             f"{band['from_m']:g} to {band['to_m']:g} m: {_share(band.get('view_kept'))}" for band in bands))
-    lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
-                 f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
+    lines.append(_no_view_left_line(view))
     lines.extend(_rule_lines(view, method))
     return lines
 
@@ -122,10 +146,10 @@ def _threshold_text(diag: dict, unit=None) -> str:
 
 
 def _chain_view_lines(rows: list) -> list:
-    """A short view block for each view criterion of a chain: its regions and cells (from its preprocessing), the view
-    kept now and at the start, the test points with no view left, the line of its rule (the test points counted under
-    view_from_height, the share asked and reached under view_kept) and, with more than one region, the view kept toward
-    each."""
+    """A short view block for each view criterion of a chain: its regions and cells, or its targets, samples and rays (from
+    its preprocessing), the view kept now and at the start, the test points with no view left, the line of its rule (the
+    test points counted under view_from_height, the share asked and reached under view_kept) and, with more than one
+    region or target, the view kept toward each."""
     lines = []
     for position, row in enumerate(rows, start=1):
         view = row["diag"].get("view") if row["diag"] else None
@@ -134,18 +158,14 @@ def _chain_view_lines(rows: list) -> list:
         lines.append(f"### View of criterion {position}: {row['name']}\n")
         pre_view = row.get("pre_view")
         if pre_view:
-            lines.append(_view_cells_line(pre_view))
-            if pre_view.get("protect_hidden_views"):
-                lines.append(_HIDDEN_VIEWS_LINE)
-        lines.append(f"- **View kept:** {_share(view.get('view_kept'))} (at the start: {_share(view.get('view_kept_start'))})")
-        lines.append(f"- **Test points with no view left:** {view.get('points_without_view_left', 0):,} "
-                     f"of {view.get('points_with_view', 0):,} that have a view on an empty site")
+            lines.extend(_view_setup_lines(pre_view))
+        lines.append(_view_kept_line(view))
+        lines.append(_no_view_left_line(view))
         lines.extend(_rule_lines(view, row["diag"].get("threshold_method")))
         regions = view.get("regions", [])
         if len(regions) > 1:
             for region in regions:
-                lines.append(f"- **View kept toward {region.get('name')}:** {_share(region.get('view_kept'))} "
-                             f"(at the start: {_share(region.get('view_kept_start'))})")
+                lines.append(_region_kept_line(view, region))
         lines.append("")
     return lines
 
@@ -153,6 +173,43 @@ def _chain_view_lines(rows: list) -> list:
 # For a view criterion with protect_hidden_views on.
 _HIDDEN_VIEWS_LINE = ("- **Views existing buildings hide:** protected. Existing buildings do not hide sight lines in this "
                       "criterion; the terrain and the ground before a region starts still do")
+# The same for a criterion that looks at targets.
+_HIDDEN_VIEWS_LINE_OF_TARGETS = ("- **Views existing buildings hide:** protected. Existing buildings do not hide sight "
+                                 "lines in this criterion; the terrain and the targets themselves still do")
+
+
+def _view_setup_lines(view: dict) -> list:
+    """What a view criterion looks at, in the Preprocessing section and a chain's view blocks, from preprocessing's
+    ``summary["view"]``: its regions and cells, or its targets, samples and the sight lines to them; and whether views
+    existing buildings hide are protected."""
+    if "targets" in view:
+        lines = _view_targets_lines(view)
+        hidden = _HIDDEN_VIEWS_LINE_OF_TARGETS
+    else:
+        lines = [_view_cells_line(view)]
+        hidden = _HIDDEN_VIEWS_LINE
+    if view.get("protect_hidden_views"):
+        lines.append(hidden)
+    return lines
+
+
+def _view_targets_lines(view: dict) -> list:
+    """The targets of a view criterion, their samples and spacing, the sight lines traced to them, and how many of these
+    the context and the terrain dropped and how many the targets themselves (of the rest), from preprocessing's
+    ``summary["view"]``."""
+    targets = ", ".join(str(name) for name in view.get("targets", []))
+    line = f"- **View targets:** {targets or _DASH}; {view.get('samples', 0):,} samples {view.get('spacing', 0):.3g} m apart"
+    if view.get("spacing_wanted") is not None:
+        line += f" (coarsened from {view['spacing_wanted']:.3g} m, the most samples a run traces)"
+    total = view.get("rays_total", 0)
+    rays = f"- **Sight lines to the targets:** {total:,}"
+    if total:
+        by_context, by_targets = view.get("rays_dropped_by_context", 0), view.get("rays_blocked_by_targets", 0)
+        rays += (f"; dropped by the context and the terrain: {by_context:,} ({100 * by_context / total:.1f}%, "
+                 f"{100 * view.get('weight_dropped_by_context_share', 0.0):.1f}% of the ray weight); "
+                 f"by the targets themselves: {by_targets:,} ({100 * by_targets / total:.1f}%, "
+                 f"{100 * view.get('weight_blocked_by_targets_share', 0.0):.1f}% of the ray weight)")
+    return [line, rays]
 
 
 def _view_cells_line(view: dict) -> str:
@@ -365,9 +422,7 @@ def generate_run_report(
         # In a chain each view criterion's regions are in its own block above; this section describes the last criterion's
         # preprocessing, so its regions would be said twice.
         if pre_summary.get("view") and not chain_rows:
-            lines.append(_view_cells_line(pre_summary["view"]))
-            if pre_summary["view"].get("protect_hidden_views"):
-                lines.append(_HIDDEN_VIEWS_LINE)
+            lines.extend(_view_setup_lines(pre_summary["view"]))
         dev = pre_summary.get("device")
         if dev:
             lines.append(f"- **Compute device:** {dev}")

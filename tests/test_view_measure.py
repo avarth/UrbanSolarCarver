@@ -262,3 +262,80 @@ def test_the_measure_round_trips_the_cell_sums_and_north(tmp_path):
     again = ViewMeasure.load(tmp_path / "new.npz")
     assert np.array_equal(again.open_empty_of_cell, measure.open_empty_of_cell) and again.north_deg == 12.5
     assert np.array_equal(again.open_empty, measure.open_empty)
+
+
+# ---- a measure of view targets ----
+
+def _small_target_measure(points=((2.0, 0.5, 2.0), (2.5, 0.5, 2.5)), sub_rays_of_part=None):
+    """A measure of test points at y = 0.5 facing +y and a target square at y = 3.5 facing back, on a grid of 4 voxels per
+    side, without a run."""
+    import trimesh
+    from urbansolarcarver.view_targets import target_samples
+    square = trimesh.Trimesh([[1.0, 3.5, 1.0], [3.0, 3.5, 1.0], [3.0, 3.5, 3.0], [1.0, 3.5, 3.0]],
+                             [[0, 1, 2], [0, 2, 3]], process=False)
+    assert np.allclose(square.face_normals, [0.0, -1.0, 0.0])
+    samples = target_samples([square], spacing=0.5, seed=0)
+    points = np.asarray(points, dtype=np.float64)
+    return ViewMeasure(
+        cells=None, targets=samples, region_names=["Square"], points=points,
+        normals=np.tile([0.0, 1.0, 0.0], (len(points), 1)), point_weights=None, parts=[(0, len(samples.points))],
+        skip_bits=[None], ray_length=10.0, rays_per_patch=4, origin=np.zeros(3), extent=4.0, resolution=4,
+        skin_bits=np.packbits(np.zeros(64, dtype=bool)), sub_rays_of_part=sub_rays_of_part,
+        frame=np.array([100.0, 200.0, 5.0]))
+
+
+def test_a_measure_holds_cells_or_targets_not_both_nor_neither():
+    targets = _small_target_measure().targets
+    with pytest.raises(ValueError, match="cells or targets"):
+        ViewMeasure(**{**vars(_small_measure()), "targets": targets})
+    with pytest.raises(ValueError, match="cells or targets"):
+        ViewMeasure(**{**vars(_small_measure()), "cells": None})
+    assert ViewMeasure(**{**vars(_small_target_measure()), "targets": targets}).targets is targets
+
+
+def test_a_target_part_rebuilt_with_another_point_count_is_refused():
+    from urbansolarcarver.view_targets import target_ray_set
+    measure = _small_target_measure()
+    traced = int(target_ray_set("cpu", measure.points, measure.normals, measure.targets, measure.parts[0])
+                 .origins.shape[0])
+    assert traced == 2 * len(measure.targets.points)
+    recorded = _small_target_measure(sub_rays_of_part=[traced])
+    assert recorded.open_weight(np.zeros((4, 4, 4)), device="cpu").sum() > 0
+    one_point_less = _small_target_measure(points=((2.0, 0.5, 2.0),), sub_rays_of_part=[traced])
+    with pytest.raises(ValueError, match=f"has {traced // 2} rays, the carver traced {traced}"):
+        one_point_less.open_weight(np.zeros((4, 4, 4)), device="cpu")
+
+
+def test_an_empty_site_opens_every_sample_and_the_sums_per_sample_add_up_to_the_sums_per_point():
+    measure = _small_target_measure()
+    by_point, by_sample = measure.open_by_cell(np.zeros((4, 4, 4), dtype=np.uint8), device="cpu")
+    assert by_point.shape == (1, 2) and by_sample.shape == (len(measure.targets.points),)
+    # Each point sees every sample, each of weight 1 / S: a point holds 1.
+    assert np.allclose(by_point, 1.0, rtol=1e-6)
+    assert np.allclose(by_sample, 2.0 / len(measure.targets.points), rtol=1e-6)
+    assert np.isclose(by_sample.sum(), by_point.sum(), rtol=1e-9)
+    # A full grid blocks every sight line.
+    assert measure.open_weight(np.ones((4, 4, 4), dtype=np.uint8), device="cpu").sum() == 0.0
+
+
+def test_a_target_measure_round_trips(tmp_path):
+    measure = _small_target_measure()
+    measure.open_empty, measure.open_empty_of_cell = measure.open_by_cell(np.zeros((4, 4, 4)), device="cpu")
+    measure.north_deg = 12.5
+    measure.save(tmp_path / "targets.npz")
+    with np.load(tmp_path / "targets.npz") as stored:
+        assert "targets_points" in stored.files and not any(name.startswith("cells_") for name in stored.files)
+    again = ViewMeasure.load(tmp_path / "targets.npz")
+    assert again.cells is None and again.region_names == ["Square"]
+    for name in measure.targets._fields:
+        assert np.array_equal(getattr(again.targets, name), getattr(measure.targets, name)), name
+    assert isinstance(again.targets.spacing, float) and isinstance(again.targets.spacing_wanted, float)
+    assert np.array_equal(again.frame, measure.frame)
+    assert np.array_equal(again.open_empty_of_cell, measure.open_empty_of_cell) and again.north_deg == 12.5
+    assert np.array_equal(again.open_weight(np.zeros((4, 4, 4)), device="cpu"),
+                          measure.open_weight(np.zeros((4, 4, 4)), device="cpu"))
+
+
+def test_a_cell_measure_writes_no_frame(tmp_path):
+    _small_measure().save(tmp_path / "cells.npz")
+    assert ViewMeasure.load(tmp_path / "cells.npz").frame is None

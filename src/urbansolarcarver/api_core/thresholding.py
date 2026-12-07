@@ -189,10 +189,28 @@ def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
 
 def _save_view_cells_open(path: Path, measure: ViewMeasure, open_now: np.ndarray) -> None:
     """Write per view cell its model azimuths and altitudes in degrees, its region, and its open weight on an empty
-    site and through the final mask, with the run's north, to the ``.npz`` file *path*."""
+    site and through the final mask, with the run's north, to the ``.npz`` file *path* (``kind`` "cells").
+
+    For a run that looks at targets the file holds instead, per sample (``kind`` "targets"), its position, normal and
+    drawing square in world coordinates, its target, and its open weight on an empty site and through the final mask.
+    """
+    if measure.targets is not None:
+        samples, frame = measure.targets, np.asarray(measure.frame, dtype=np.float64)
+        np.savez_compressed(
+            path,
+            kind=np.array("targets"),
+            points=np.asarray(samples.points, dtype=np.float64) + frame,
+            normals=np.asarray(samples.normals, dtype=np.float64),
+            quads=np.asarray(samples.quads, dtype=np.float64) + frame,
+            target_of_sample=np.asarray(samples.target_of_sample, dtype=np.int32),
+            open_empty=np.asarray(measure.open_empty_of_cell, dtype=np.float64),
+            open_now=np.asarray(open_now, dtype=np.float64),
+        )
+        return
     sin_alt_low, sin_alt_high, az_low, az_high = (measure.cells.cells[:, i] for i in range(4))
     np.savez_compressed(
         path,
+        kind=np.array("cells"),
         az_low_deg=np.degrees(az_low), az_high_deg=np.degrees(az_high),
         altitude_low_deg=np.degrees(np.arcsin(np.clip(sin_alt_low, -1.0, 1.0))),
         altitude_high_deg=np.degrees(np.arcsin(np.clip(sin_alt_high, -1.0, 1.0))),
@@ -439,7 +457,11 @@ def thresholding(
         included) and altitudes (``altitude_low_deg``,
         ``altitude_high_deg``) in degrees, its region (``region_of_cell``),
         its open weight on an empty site (``open_empty``) and through the
-        final mask (``open_now``), and the run's ``north_deg``.
+        final mask (``open_now``), and the run's ``north_deg``; ``kind`` is
+        "cells". A run that looks at targets writes ``kind`` "targets" and,
+        per target sample, its ``points`` and ``normals`` (S, 3), its drawing
+        square ``quads`` (S, 4, 3), both in world coordinates, its target
+        (``target_of_sample``) and ``open_empty`` and ``open_now``.
     ``manifest.json``
         ``ThresholdingManifest`` recording a random ``run_id`` (new on every
         run), the mask path, the path of ``scores_compared_with_cutoff.npy``,
@@ -698,11 +720,13 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     # Under either view rule, no test point that sees a region on an empty site leaves no view to keep.
     no_open_rays = curve_rule and not no_decision and open_empty_total <= 0.0
     if no_open_rays:
-        report_issue(
-            "view_no_open_rays",
-            "thresholding: no test point sees any view region on an empty site, so there is no view to keep. "
-            "Nothing is carved. A test surface facing up sees no region below the horizon.",
-        )
+        if view_measure.targets is not None:
+            message = ("thresholding: no test point sees any view target on an empty site, so there is no view to "
+                       "keep. Nothing is carved. Check the side the targets' faces face.")
+        else:
+            message = ("thresholding: no test point sees any view region on an empty site, so there is no view to "
+                       "keep. Nothing is carved. A test surface facing up sees no region below the horizon.")
+        report_issue("view_no_open_rays", message)
     chosen_index = None         # the candidate whose cutoff is taken
     if no_decision:
         thr_val = 0.0
@@ -816,6 +840,9 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names,
                             counted_from_m=float(spec.value) if height_rule else None)
         view["curve"] = curve
+        if view_measure.targets is not None:
+            # The "regions" of the summary are the targets, its view the target surface seen.
+            view["looks_at"] = "targets"
         counted_kept = None if view["counted"] is None else view["counted"]["view_kept"]
         if counted_kept is not None and counted_kept < 1.0 - _COUNTED_VIEW_TOLERANCE:
             report_issue(

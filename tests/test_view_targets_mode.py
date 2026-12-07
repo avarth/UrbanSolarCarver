@@ -75,6 +75,8 @@ class TargetRun:
     issues: list
     summary: dict
     frame: np.ndarray        # (3,) the world position of the run's local frame, in which the samples are given
+    settings: dict           # the config values the run was made with
+    out_dir: Path            # the preprocessing folder
 
     @property
     def samples(self):
@@ -129,7 +131,28 @@ def _preprocess(folder, monkeypatch, targets, volume=None, facade=None, **values
                      np.load(result.out_dir / manifest["view_heights_path"]), grid.reshape(-1) != 0, centres,
                      list(result.issues),
                      json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8")),
-                     np.asarray(manifest["origin"], float) - np.asarray(seen["args"][1], float))
+                     np.asarray(manifest["origin"], float) - np.asarray(seen["args"][1], float), settings,
+                     result.out_dir)
+
+
+@dataclass
+class Thresholded:
+    """What one thresholding run gave."""
+    mask: np.ndarray
+    summary: dict
+    issues: list
+    out_dir: Path
+
+
+def _threshold(run, folder, threshold, **values) -> Thresholded:
+    """Threshold the preprocessed *run* with *threshold* (and *values* overriding its settings) into *folder*."""
+    from urbansolarcarver import thresholding
+    from urbansolarcarver.load_config import user_config
+    settings = {**run.settings, "threshold": threshold}
+    settings.update({key: str(value) if isinstance(value, Path) else value for key, value in values.items()})
+    result = thresholding(run.out_dir, user_config(**settings), Path(folder) / "thresholding")
+    summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
+    return Thresholded(np.load(result.mask_path), summary, list(result.issues), result.out_dir)
 
 
 def _between_the_squares(centres):
@@ -259,6 +282,8 @@ def test_ray_drop_adds_over_parts(tmp_path, monkeypatch):
 
 
 @pytest.mark.filterwarnings("ignore:preprocessing. view target 'Statue' lies in the maximum volume")
+# Statue stands in front of Church and hides it from every test point.
+@pytest.mark.filterwarnings("ignore:preprocessing. no test point sees view target 'Church'")
 def test_target_in_max_volume_warns(tmp_path, monkeypatch):
     run = _preprocess(tmp_path, monkeypatch, [("Statue", _square_facing_y(5.0, -1)),
                                                ("Church", _square_facing_y(TARGET_Y, -1))])
@@ -277,6 +302,151 @@ def test_targets_coarsened_warns(tmp_path, monkeypatch):
     view = run.summary["view"]
     assert view["targets"] == ["Church"] and view["samples"] == len(run.samples.points)
     assert view["spacing"] > view["spacing_wanted"] == 1.0
+
+
+# ---- The measure, the two threshold rules and the report ----
+
+def _two_targets():
+    """The target square at y = 10 cut in two at x = 6: West (x 2 to 6) and East (x 6 to 10)."""
+    return [("West", _square_facing_y(TARGET_Y, -1, x=(2.0, 6.0))), ("East", _square_facing_y(TARGET_Y, -1, x=(6.0, 10.0)))]
+
+
+@pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")
+def test_a_target_run_writes_a_measure_of_its_samples_that_reads_back_the_same(tmp_path, monkeypatch):
+    """Two targets, parts of ten samples (81 test points each) and a wall 6 m high in front of the facade, so the parts
+    carry skip masks: the measure holds the run's samples, names and frame, and reads back the same."""
+    from urbansolarcarver.view_measure import ViewMeasure
+    monkeypatch.setattr("urbansolarcarver.carving.VIEW_RAYS_PER_PART", 81 * 10)
+    wall = _write(tmp_path, "wall", _box([0.0, 0.5, 0.0], [12.0, 1.0, 6.0]))
+    run = _preprocess(tmp_path, monkeypatch, _two_targets(), context_path=wall)
+    measure = ViewMeasure.load(run.out_dir / "view_measure.npz")
+    assert measure.cells is None and measure.region_names == ["West", "East"]
+    for name in run.samples._fields:
+        assert np.array_equal(getattr(measure.targets, name), getattr(run.samples, name)), name
+    assert np.allclose(measure.frame, run.frame)
+    assert measure.parts == run.result.view_parts and len(measure.parts) > 2
+    assert all(bits is not None for bits in measure.skip_bits)
+    assert measure.sub_rays_of_part == list(run.result.view_sub_rays)
+    occupancy = np.load(run.out_dir / "voxel_grid.npy")
+    measure.save(tmp_path / "again.npz")
+    again = ViewMeasure.load(tmp_path / "again.npz")
+    assert np.array_equal(again.open_weight(occupancy, device="cpu"), measure.open_weight(occupancy, device="cpu"))
+    # The sums per sample add up to the sums per point, target by target, empty or not.
+    for grid in (np.zeros_like(occupancy), occupancy):
+        by_point, by_sample = measure.open_by_cell(grid, device="cpu")
+        assert by_sample.shape == (len(run.samples.points),)
+        assert np.allclose(by_point, measure.open_weight(grid, device="cpu"), rtol=1e-9, atol=1e-12)
+        for target in range(2):
+            assert np.isclose(by_sample[run.samples.target_of_sample == target].sum(), by_point[target].sum(),
+                              rtol=1e-9)
+    # Preprocessing measured the empty site per point and per sample; the wall leaves some of it closed.
+    by_point, by_sample = measure.open_by_cell(np.zeros_like(occupancy), device="cpu")
+    assert np.allclose(measure.open_empty, by_point, rtol=1e-9, atol=1e-12)
+    assert np.allclose(measure.open_empty_of_cell, by_sample, rtol=1e-9, atol=1e-12)
+    assert 0.0 < measure.open_empty.sum() < len(measure.points)
+    view = run.summary["view"]
+    assert view["rays_dropped_by_context"] == run.result.ray_drop.rays_dropped > 0
+    assert view["weight_dropped_by_context_share"] == pytest.approx(run.result.ray_drop.weight_dropped_share)
+    from urbansolarcarver.api_core._reporting import _view_setup_lines
+    targets_line, rays_line = _view_setup_lines(view)
+    assert "West, East" in targets_line and f"{run.result.ray_drop.rays_total:,}" in rays_line
+
+
+@pytest.mark.filterwarnings("ignore:preprocessing. no test point sees view target 'Back'")
+def test_target_no_point_sees_warns(tmp_path, monkeypatch):
+    """Back stands behind Church and faces away from the facade: no sight line reaches it."""
+    run = _preprocess(tmp_path, monkeypatch, [("Church", _square_facing_y(TARGET_Y, -1)),
+                                               ("Back", _square_facing_y(TARGET_Y + 1.0, +1))])
+    [issue] = [issue for issue in run.issues if issue.code == "view_target_unseen"]
+    assert "Back" in issue.message and "Church" not in issue.message
+
+
+@pytest.fixture(scope="module")
+def target_run(tmp_path_factory):
+    """The scene with the one target, preprocessed."""
+    with pytest.MonkeyPatch.context() as patch:
+        return _preprocess(tmp_path_factory.mktemp("target"), patch, [("Target", _square_facing_y(TARGET_Y, -1))])
+
+
+@pytest.fixture(scope="module")
+def whole_view_from_0(target_run, tmp_path_factory):
+    """The scene thresholded under view_from_height at 0 m: every test point counted."""
+    return _threshold(target_run, tmp_path_factory.mktemp("whole"), {"method": "view_from_height", "value": 0.0})
+
+
+def test_whole_view_from_the_lowest_point_keeps_every_open_sight_line(target_run, whole_view_from_0):
+    view = whole_view_from_0.summary["view"]
+    assert view["counted"]["points"] == 81 and view["counted"]["view_kept"] == pytest.approx(1.0, abs=1e-6)
+    assert view["view_kept"] == pytest.approx(1.0, abs=1e-6) and view["view_kept_start"] == 0.0
+    assert view["looks_at"] == "targets" and [target["name"] for target in view["regions"]] == ["Target"]
+    occupied = int(target_run.occupied.sum())
+    assert 0 < whole_view_from_0.mask.sum() < occupied
+    assert not any(issue.code == "view_counted_points_lose_view" for issue in whole_view_from_0.issues)
+
+
+def test_the_open_weights_file_of_a_target_run_has_one_row_per_sample(target_run, whole_view_from_0):
+    samples = target_run.samples
+    count = len(samples.points)
+    with np.load(whole_view_from_0.out_dir / "view_cells_open.npz") as stored:
+        assert str(stored["kind"]) == "targets"
+        assert stored["points"].shape == (count, 3) and stored["normals"].shape == (count, 3)
+        assert stored["quads"].shape == (count, 4, 3)
+        assert stored["target_of_sample"].shape == stored["open_empty"].shape == stored["open_now"].shape == (count,)
+        # In world coordinates, the frame added back.
+        assert np.allclose(stored["points"], samples.points + target_run.frame)
+        assert np.allclose(stored["quads"], samples.quads + target_run.frame)
+        assert np.array_equal(stored["normals"], samples.normals)
+        assert np.array_equal(stored["target_of_sample"], samples.target_of_sample)
+        # The whole view is kept: every sample is as open as on an empty site.
+        assert np.all(stored["open_empty"] > 0.0)
+        assert np.allclose(stored["open_now"], stored["open_empty"], rtol=1e-6)
+
+
+def test_the_share_rule_reaches_the_share_asked(target_run, tmp_path):
+    thresholded = _threshold(target_run, tmp_path, {"method": "view_kept", "value": 0.75})
+    view = thresholded.summary["view"]
+    assert view["view_kept"] >= 0.75 - 1e-6 and view["curve"] is not None
+    assert 0 < thresholded.mask.sum() < int(target_run.occupied.sum())
+    whole = _threshold(target_run, tmp_path / "whole", {"method": "view_kept", "value": 1.0})
+    assert thresholded.mask.sum() > whole.mask.sum()
+
+
+def test_the_cut_at_a_height_matches_a_run_with_only_the_points_above_it(target_run, tmp_path, monkeypatch):
+    """The facade's rows stand at z 2 to 10; the cut at 3.5 m above the lowest counts the rows at z 6 to 10. A second run
+    whose test surface is the facade from z 6 up alone, carved at a score cutoff of 0 with no smoothing and no slope
+    limit, carves every voxel those points' sight lines cross. The ends of the sight lines are jittered by point number,
+    which differs between the two runs, so the masks agree closely, not voxel for voxel."""
+    from_height = _threshold(target_run, tmp_path / "height", {"method": "view_from_height", "value": 3.5})
+    assert from_height.summary["view"]["counted"]["points"] == 5 * 9
+    upper = _preprocess(tmp_path / "upper", monkeypatch, [("Target", _square_facing_y(TARGET_Y, -1))],
+                        facade=_square_facing_y(0.0, +1, z=(6.0, 10.0)))
+    only_upper = _threshold(upper, tmp_path / "upper", 0.0, score_smoothing=0.0, max_slope_deg=90.0)
+    occupied = int(target_run.occupied.sum())
+    assert 0 < from_height.mask.sum() < occupied
+    assert (from_height.mask != only_upper.mask).sum() <= 0.01 * occupied
+
+
+def test_the_report_gives_the_targets_their_samples_and_what_was_dropped():
+    from urbansolarcarver.api_core._reporting import _view_setup_lines
+    view = {"targets": ["Church", "Fountain"], "samples": 1200, "spacing": 1.5, "spacing_wanted": 1.0,
+            "protect_hidden_views": True, "rays_total": 10000, "rays_dropped_by_context": 2000,
+            "weight_dropped_by_context_share": 0.25, "rays_blocked_by_targets": 500,
+            "weight_blocked_by_targets_share": 0.05, "points_top_m": 8.0, "points_lowest_z": 2.0}
+    text = "\n".join(_view_setup_lines(view))
+    assert "Church, Fountain" in text and "1,200 samples 1.5 m apart" in text and "coarsened from 1 m" in text
+    assert "10,000" in text
+    assert "2,000 (20.0%, 25.0% of the ray weight)" in text and "500 (5.0%, 5.0% of the ray weight)" in text
+    assert "targets themselves" in text and "Views existing buildings hide" in text
+    assert "region" not in text
+
+
+def test_the_report_gives_the_view_kept_of_the_target_surface():
+    from urbansolarcarver.api_core._reporting import _view_lines
+    view = {"looks_at": "targets", "view_kept": 0.5, "view_kept_start": 0.25, "points_with_view": 10,
+            "points_without_view_left": 2, "regions": [{"name": "Church", "view_kept": 0.5, "view_kept_start": 0.25}],
+            "by_height": [], "counted": None, "curve": None}
+    text = "\n".join(_view_lines(view, "view_kept"))
+    assert "of the target surface" in text and "Church" in text and "toward" not in text
 
 
 # ---- The plot scene (tests/_plot_scene.py), a target in place of a region ----
@@ -309,6 +479,10 @@ def test_a_target_behind_the_plot_scores_the_side_toward_the_facade(tmp_path, mo
     wholly_above = height - 0.5 > highest_line
     assert wholly_above.sum() > 500 and np.all(scores[wholly_above] == 0.0)
     assert not any(issue.code == "view_target_in_max_volume" for issue in run.issues)
+    # Kept whole from the lowest point: every voxel on a sight line goes.
+    thresholded = _threshold(run, tmp_path, {"method": "view_from_height", "value": 0.0})
+    assert thresholded.summary["view"]["counted"]["view_kept"] == pytest.approx(1.0, abs=1e-6)
+    assert not thresholded.mask.reshape(-1)[run.occupied][scored].any()
 
 
 def test_a_target_away_from_the_plot_scores_nothing(tmp_path, monkeypatch):

@@ -20,6 +20,13 @@ thresholding changes. :func:`view_summary` turns
 three such arrays (an empty site, the max volume, a carved envelope) into
 the view kept, per region and per height band.
 
+A criterion that looks at targets (``view_targets``) gives a measure of the
+same form with the target samples (:class:`view_targets.TargetSamples`) in
+place of the cells: a target plays the part of a region, a sample that of a
+cell, and a part is a range of samples. Its rays are the rays as given of
+:func:`view_targets.target_ray_set`, one per (point, sample) pair, each with
+its own length and no sub-rays, so its skip masks hold one entry per ray.
+
 Core Functions
 --------------
 1. ViewMeasure.save(path) / ViewMeasure.load(path)
@@ -43,6 +50,7 @@ from .carving import _resolve_batch_size, _run_batches, view_cell_ray_set
 from .compute_device import resolve_compute_device
 from .ray_tracing import trace_min_bin_dda, trace_point_access_dda
 from .view_regions import ViewCells
+from .view_targets import TargetSamples, target_ray_set
 from .warp_kernels import require_dda_backend
 
 # Below this a test point's open weight counts as no view left.
@@ -53,6 +61,11 @@ NO_VIEW_TOLERANCE = 1e-12
 class ViewMeasure:
     """What :meth:`open_weight` needs to measure the view kept, without a mesh or a frame shift.
 
+    Exactly one of ``cells`` (the view cells of a criterion that looks at
+    regions) and ``targets`` (the samples of one that looks at targets) is
+    set; ``region_names`` holds the names of the regions or the targets.
+    Everything said of cells below holds for the samples of a target run, and
+    of sub-rays for its rays (one per point and sample, without sub-rays).
     ``points`` and ``normals`` are the test points and their normals in the
     grid's local frame, as the carver traced them. ``parts`` are the cell
     ranges the carver traced, and ``skip_bits`` holds per part the
@@ -69,9 +82,17 @@ class ViewMeasure:
     measured yet; ``open_empty_of_cell`` the (C,) open weight per cell of an
     empty site (:meth:`open_by_cell`) and ``north_deg`` the run's
     north_deg setting, None in a file written before they were stored.
+    ``frame`` is, for a target run, the world position of the local frame
+    (add it to ``points`` or the samples for world coordinates); None for a
+    cell run.
+
+    Raises
+    ------
+    ValueError
+        If both or neither of ``cells`` and ``targets`` are given.
     """
 
-    cells: ViewCells
+    cells: "ViewCells | None"
     region_names: list
     points: np.ndarray
     normals: np.ndarray
@@ -88,6 +109,12 @@ class ViewMeasure:
     open_empty: "np.ndarray | None" = None
     open_empty_of_cell: "np.ndarray | None" = None
     north_deg: "float | None" = None
+    targets: "TargetSamples | None" = None
+    frame: "np.ndarray | None" = None
+
+    def __post_init__(self):
+        if (self.cells is None) == (self.targets is None):
+            raise ValueError("view measure: give cells or targets, exactly one of them")
 
     def skin_mass(self) -> np.ndarray:
         """The solid mass scoring's skin rule read, as an (X, Y, Z) uint8 array, 1 where solid."""
@@ -95,8 +122,17 @@ class ViewMeasure:
         return np.unpackbits(self.skin_bits, count=count).reshape((int(self.resolution),) * 3)
 
     def save(self, path) -> None:
-        """Write the measure to one ``.npz`` file at *path*, readable without pickle."""
-        arrays = {f"cells_{name}": np.asarray(getattr(self.cells, name)) for name in ViewCells._fields}
+        """Write the measure to one ``.npz`` file at *path*, readable without pickle.
+
+        The cells go in as ``cells_<field>`` arrays, or the samples of a target run as ``targets_<field>`` arrays (the
+        spacings as float64 scalars) with the ``frame``.
+        """
+        if self.cells is not None:
+            arrays = {f"cells_{name}": np.asarray(getattr(self.cells, name)) for name in ViewCells._fields}
+        else:
+            arrays = {f"targets_{name}": np.asarray(getattr(self.targets, name)) for name in TargetSamples._fields}
+        if self.frame is not None:
+            arrays["frame"] = np.asarray(self.frame, dtype=np.float64)
         arrays.update(
             region_names=np.array(list(self.region_names), dtype=str),
             points=np.asarray(self.points),
@@ -128,10 +164,20 @@ class ViewMeasure:
     def load(cls, path) -> "ViewMeasure":
         """Read a measure written by :meth:`save`."""
         with np.load(Path(path), allow_pickle=False) as data:
-            cells = ViewCells(*(data[f"cells_{name}"] for name in ViewCells._fields))
+            cells, targets = None, None
+            if "targets_points" in data.files:
+                targets = TargetSamples(
+                    points=data["targets_points"], normals=data["targets_normals"],
+                    triangles=data["targets_triangles"], quads=data["targets_quads"],
+                    weights=data["targets_weights"], target_of_sample=data["targets_target_of_sample"],
+                    spacing=float(data["targets_spacing"]), spacing_wanted=float(data["targets_spacing_wanted"]))
+            else:
+                cells = ViewCells(*(data[f"cells_{name}"] for name in ViewCells._fields))
             parts = [(int(low), int(high)) for low, high in data["parts"]]
             return cls(
                 cells=cells,
+                targets=targets,
+                frame=data["frame"] if "frame" in data.files else None,
                 region_names=[str(name) for name in data["region_names"]],
                 points=data["points"],
                 normals=data["normals"],
@@ -192,8 +238,7 @@ class ViewMeasure:
                 ray_lengths=None if rays.lengths is None else rays.lengths[start:end])
 
         for part, access in self._trace_parts(_trace, 2 * num_points, device, progress):
-            # A part never spans two regions.
-            open_weight[int(self.cells.region_of_cell[part[0]])] += access[:num_points]
+            open_weight[self._group_of(part)] += access[:num_points]
         return open_weight
 
     def open_curve(self, bin_of_voxel, bin_count: int, skin_occupancy=None, device=None,
@@ -230,7 +275,8 @@ class ViewMeasure:
 
         Returns the (regions, points) open weight :meth:`open_weight` gives
         and the open weight of every cell, shape (C,) in the order of
-        ``cells``: the weight of the cell's sub-rays, over all the test
+        ``cells`` (of every sample, in the order of ``targets``, for a target
+        run): the weight of the cell's sub-rays, over all the test
         points, that the context and the ground leave free and that reach no
         occupied voxel. The cells of a region sum to that region's points.
         One trace with one bin (:meth:`open_curve`'s kernel, the occupied
@@ -255,8 +301,8 @@ class ViewMeasure:
         bins = bins.to(device=device, dtype=torch.int32).reshape(-1).contiguous()
         skin = self._skin(skin_occupancy, device)
         num_points = len(self.points)
-        # The rays' patch ids index the whole cell list, so every part's buffer holds an entry for every cell.
-        cell_count = len(self.cells.weights) if by_cell else 0
+        # The rays' patch ids index the whole cell (or sample) list, so every part's buffer holds an entry for each.
+        cell_count = self._patch_count() if by_cell else 0
         histogram = np.zeros(bin_count + 1, dtype=np.float64)
         open_weight = np.zeros((len(self.region_names), num_points), dtype=np.float64)
         open_of_cell = np.zeros(cell_count, dtype=np.float64)
@@ -272,8 +318,7 @@ class ViewMeasure:
         points_end = bin_count + 1 + num_points
         for part, out in self._trace_parts(_trace, points_end + cell_count, device, progress):
             histogram += out[:bin_count + 1]
-            # A part never spans two regions.
-            open_weight[int(self.cells.region_of_cell[part[0]])] += out[bin_count + 1:points_end]
+            open_weight[self._group_of(part)] += out[bin_count + 1:points_end]
             open_of_cell += out[points_end:]
         return histogram, open_weight, open_of_cell if by_cell else None
 
@@ -290,6 +335,23 @@ class ViewMeasure:
         """The skin mass the trace reads on *device*: *skin_occupancy* when given, else the stored one."""
         return _flat_occupancy(self.skin_mass() if skin_occupancy is None else skin_occupancy, device)
 
+    def _patch_count(self) -> int:
+        """The number of view cells, or of samples in a target run."""
+        return len(self.cells.weights) if self.cells is not None else len(self.targets.weights)
+
+    def _group_of(self, part) -> int:
+        """The region (or target) of *part*: a part never spans two."""
+        if self.cells is not None:
+            return int(self.cells.region_of_cell[part[0]])
+        return int(self.targets.target_of_sample[part[0]])
+
+    def _rays_of_part(self, device, part):
+        """The rays of *part*, built again as the carver built them: the cells' sub-rays or the samples' rays."""
+        if self.cells is not None:
+            return view_cell_ray_set(device, self.points, self.normals, self.cells, part, self.rays_per_patch,
+                                     self.point_weights)
+        return target_ray_set(device, self.points, self.normals, self.targets, part, self.point_weights)
+
     def _grid(self) -> tuple:
         """The grid arguments of the tracers: minimum corner, extent and resolution."""
         return tuple(float(v) for v in self.origin), float(self.extent), int(self.resolution)
@@ -297,27 +359,28 @@ class ViewMeasure:
     def _trace_parts(self, trace, size: int, device, progress):
         """Trace every part's sub-rays into a fresh float64 buffer of *size* entries; yield ``(part, buffer)``.
 
-        Per part the rays are rebuilt, the sub-ray count and the skip bits
-        checked, and ``trace(rays, start, end, buffer, skip)`` called for
+        Per part the rays are rebuilt, the sub-ray count (the ray count of a
+        target run) and the skip bits checked, and ``trace(rays, start, end, buffer, skip)`` called for
         every batch of rays through :func:`carving._run_batches`, so the
         buffer must only receive sums. The buffer is yielded as a NumPy array.
         """
         traced_batch_size = _resolve_batch_size(device, ray_batch_size=0)
         counts = self.sub_rays_of_part or [None] * len(self.parts)
         for index, (part, bits, count) in enumerate(zip(self.parts, self.skip_bits, counts)):
-            rays = view_cell_ray_set(device, self.points, self.normals, self.cells, part, self.rays_per_patch,
-                                     self.point_weights)
-            per_ray = rays.sub_rays.count
+            rays = self._rays_of_part(device, part)
+            # Target rays are traced as given, one thread each; a cell's rays carry their sub-rays.
+            per_ray = 1 if rays.sub_rays is None else rays.sub_rays.count
             threads = rays.origins.shape[0] * per_ray
+            unit = "sub-rays" if rays.sub_rays is not None else "rays"
             if count is not None and threads != count:
                 raise ValueError(
-                    f"view measure: part {part} rebuilt on {device} has {threads} sub-rays, the carver traced "
+                    f"view measure: part {part} rebuilt on {device} has {threads} {unit}, the carver traced "
                     f"{count}; re-run preprocessing on this device.")
             skip = None
             if bits is not None:
                 if len(bits) != math.ceil(threads / 8):
                     raise ValueError(
-                        f"view measure: part {part} has {len(bits)} bytes of skip bits for {threads} sub-rays")
+                        f"view measure: part {part} has {len(bits)} bytes of skip bits for {threads} {unit}")
                 skip = torch.from_numpy(np.unpackbits(bits, count=threads)).to(device)
             buffer = torch.zeros(size, dtype=torch.float64, device=device)
             batch_size = max(1, traced_batch_size // per_ray)

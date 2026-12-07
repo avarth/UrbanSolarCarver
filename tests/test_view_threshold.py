@@ -317,7 +317,7 @@ def thresholding_summary(south_preprocessed, tmp_path):
 # ---- the open view per direction cell, beside the mask ----
 
 CELL_FILE_KEYS = {"az_low_deg", "az_high_deg", "altitude_low_deg", "altitude_high_deg", "region_of_cell", "open_empty",
-                  "open_now", "north_deg"}
+                  "open_now", "north_deg", "kind"}
 
 
 def _threshold_south(south_preprocessed, out_dir, volume=None, threshold=None):
@@ -397,7 +397,7 @@ def _assert_same_figures(now, before, where="view"):
 @pytest.mark.slow
 def test_thresholding_writes_the_cell_file(view_run):
     data = np.load(view_run.thresholding_folder / "view_cells_open.npz")
-    assert set(data.files) == CELL_FILE_KEYS
+    assert set(data.files) == CELL_FILE_KEYS and str(data["kind"]) == "cells"
     assert view_run.manifest["view_cells_open_path"] == "view_cells_open.npz"
     assert np.all(data["open_now"] <= data["open_empty"] * (1 + 1e-9))
     assert data["open_now"].sum() < data["open_empty"].sum()
