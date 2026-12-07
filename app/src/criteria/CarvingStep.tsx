@@ -16,7 +16,7 @@
 // When the analysis is out of date the histogram of the last carving is shown dimmed, its controls disabled, with a
 // line that says so (Run analysis is in the bar pinned under the Criteria step).
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
-import type { RunSummary, ViewCellsSummary } from "../api_client/client";
+import type { RunSummary, ViewCellsSummary, ViewTargetsSummary } from "../api_client/client";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
@@ -146,6 +146,17 @@ export function countedFromHeightOf(form: FormState, heldHeight: number | null):
   const stored = shownValue(form, COUNTED_FROM_SETTING);
   const height = heldHeight ?? (typeof stored === "number" ? stored : 0);
   return height > 0 ? height : null;
+}
+
+/** How high a view criterion's test points reach: the top above the lowest (m) and the elevation of the lowest in the model. */
+export type TestPointHeights = Pick<ViewCellsSummary, "points_top_m" | "points_lowest_z">;
+
+/**
+ * The heights of a view criterion's test points from its last analysis: in its view cells when it looks at distant features, in its
+ * targets summary when it looks at targets (a run reports one of the two); null before an analysis.
+ */
+export function testPointHeightsOf(cells: ViewCellsSummary | null | undefined, targets: ViewTargetsSummary | null | undefined): TestPointHeights | null {
+  return cells ?? targets ?? null;
 }
 
 /** The help of the height, naming the elevation of the lowest test point in the model when the analysis reported it. */
@@ -375,6 +386,8 @@ export interface CarvingStepProps {
   summary: CarvingSummary | null;
   /** How the criterion's regions were cut into cells in the last run (a view criterion); null or absent without one. */
   viewCells?: ViewCellsSummary | null;
+  /** The targets and how they were sampled in the last run (a view criterion that looks at targets); null or absent without one. */
+  viewTargets?: ViewTargetsSummary | null;
   /** The project's view features, whose colours the run's regions (named by them) are drawn in; absent: none. */
   viewFeatures?: readonly { name: string; colour: string }[];
   scorePoints: ScorePoints | null;
@@ -466,8 +479,10 @@ export function CarvingStep(props: CarvingStepProps) {
     foldLabel: messages.moreSettingsOfGroup[group.title as keyof typeof messages.moreSettingsOfGroup] ?? group.foldLabel,
   }));
   const thresholdDisabled = props.thresholdDisabledReason !== null;
-  // A region of the run has the colour of the feature that has its name now; one the project no longer has has none.
-  const regionColours = new Map((props.viewFeatures ?? []).map((feature) => [feature.name, feature.colour]));
+  // A region of the run has the colour of the feature that has its name now; one the project no longer has has none. A run that
+  // looks at targets lists its targets there, which are no features: none takes a colour, even one named like a feature.
+  const looksAtTargets = summary?.view?.looks_at === "targets";
+  const regionColours = new Map(looksAtTargets ? [] : (props.viewFeatures ?? []).map((feature) => [feature.name, feature.colour]));
   const colourOfRegion = (name: string) => regionColours.get(name);
   // While the analysis is out of date the carving settings wait for Run analysis, except one with an error, which stays open to
   // be fixed (SettingGroup fieldsWithErrorEditable); a change there is saved but runs nothing.
@@ -580,14 +595,15 @@ export function CarvingStep(props: CarvingStepProps) {
   });
   useEffect(() => { if (unfoldRequest > 0) focusCountedFrom(); }, [unfoldRequest]);
   // The height of the highest test point above the lowest, the end of the height's slider; null without one above 0 (no slider).
-  const pointsTop = props.viewCells?.points_top_m ?? null;
+  const pointHeights = testPointHeightsOf(props.viewCells, props.viewTargets);
+  const pointsTop = pointHeights?.points_top_m ?? null;
   const topHeight = pointsTop !== null && pointsTop > 0 ? pointsTop : null;
   const countedFromField = countedFromControl === null ? null : {
     setting: COUNTED_FROM_SETTING,
     holdsAnError: fieldErrorOf(form, countedFromControl) !== undefined,
     content: (
       <ThresholdControl key={countedFromControl.name} view={countedFromControl} form={form} storedNumber={thresholdControlNumber(form, countedFromControl, null)}
-                        highestScore={null} topHeight={topHeight} help={countedFromHelp(countedFromControl, props.viewCells?.points_lowest_z)}
+                        highestScore={null} topHeight={topHeight} help={countedFromHelp(countedFromControl, pointHeights?.points_lowest_z)}
                         autoUpdate={autoUpdating} disabled={thresholdDisabled} lockedUnlessError={analysisOutOfDate}
                         onHeldNumberChange={setHeldControlNumber}
                         onChangeValue={(shownNumber) => props.onChange(thresholdControlValues(countedFromControl, shownNumber))}

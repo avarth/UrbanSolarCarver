@@ -18,7 +18,7 @@ import type { StepFormAction } from "../settings_form/two_forms";
 import type { Point3 } from "../viewer/local_origin";
 import type { LayerName } from "../viewer/scene";
 import type { ViewerPaneProps } from "../viewer_overlays/ViewerPane";
-import { CarvingStep, thresholdControlOf } from "../criteria/CarvingStep";
+import { CarvingStep, testPointHeightsOf, thresholdControlOf } from "../criteria/CarvingStep";
 import { CriteriaRunBar } from "../criteria/CriteriaRunBar";
 import { carvingUpdatedText, runActionOf } from "../criteria/criteria_state";
 import type { CriteriaOfResults } from "../criteria/use_workspace_criteria";
@@ -37,7 +37,7 @@ import { useResultsFollowingRun, useRunResults, type RunResults } from "../steps
 import type { PipelineStage, StageState, StepName } from "../stages";
 import { dimmedLayersOf, isStageDimmed, missingLayersOf, unreadableLayerNotes } from "./result_layers";
 import { ANALYSIS_STAGES, BUILD_STAGES, CARVING_STAGES, ENVELOPE_STAGES, FORMAT_STAGES, MASSING_STAGES } from "./result_stages";
-import { carvingOfCriterion, testSurfacesCutOf, viewCellsOfCriterion } from "./results_of_criterion";
+import { carvingOfCriterion, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
 import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
 import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
 import { useThresholdUpdates } from "./use_threshold_updates";
@@ -229,6 +229,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const stagesStillToFinish = running ? runStages(record.state).filter((stage) => stageRunState(record.state, stage) !== "done") : [];
   const criterionCarving = carvingOfCriterion(results.summary, context.criterionId);
   const viewCells = viewCellsOfCriterion(results.summary, context.criterionId);
+  const viewTargets = viewTargetsOfCriterion(results.summary, context.criterionId);
   // A carving change of the selected criterion waits for another criterion's analysis: said over the carving when it updates on
   // its own, at Update carving otherwise.
   const waitsFor = context.analysisWaitsFor ?? null;
@@ -247,7 +248,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   ) : (
     <>
       {carvingWaitReason !== null && carvingUpdatesOnItsOwn && <p className="step-reason">{carvingWaitReason}</p>}
-      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
+      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} viewTargets={viewTargets} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
                    analysisOutOfDate={analysisOutOfDate}
                    carvingDimmed={isStageDimmed("thresholding", record, ownStages, stagesBeingFetched, context.criterionId)}
                    autoUpdate={autoUpdate}
@@ -342,7 +343,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                                   ...(Object.keys(unreadableNotes) as LayerName[]),
                                   ...(context.carvedByCriterionWanted === true && viewerResults.carvedByCriterion === null ? ["carved_by_criterion" as const] : [])])],
       missingLayerNotes: unreadableNotes,
-      testSurfacesCut: testSurfacesCutOf(form, context.criterionId, heldCountedFromHeight, viewCells, context.origin),
+      testSurfacesCut: testSurfacesCutOf(form, context.criterionId, heldCountedFromHeight, testPointHeightsOf(viewCells, viewTargets), context.origin),
       runProgress: running ? runProgressShare(record.state) : carvingUpdatePending ? 0 : null,
       overlayContent: runReportOpen
         ? <RunReportPanel onClose={() => setRunReportOpen(false)} />

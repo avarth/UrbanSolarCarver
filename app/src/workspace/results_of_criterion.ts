@@ -1,7 +1,8 @@
 // What the result steps read for the selected criterion from a run summary of the whole chain: its carving, how its view regions were
-// cut into cells, and from those where the 3D view cuts its test surfaces (a Views criterion that counts its points from a height).
-import type { RunSummary, ViewCellsSummary } from "../api_client/client";
-import { countedFromHeightOf } from "../criteria/CarvingStep";
+// cut into cells or its targets sampled, and from those where the 3D view cuts its test surfaces (a Views criterion that counts its
+// points from a height).
+import type { RunSummary, ViewCellsSummary, ViewTargetsSummary } from "../api_client/client";
+import { countedFromHeightOf, type TestPointHeights } from "../criteria/CarvingStep";
 import type { FormState } from "../settings_form/form_state";
 import type { Point3 } from "../viewer/local_origin";
 
@@ -15,11 +16,23 @@ export function carvingOfCriterion(summary: RunSummary | null, criterionId?: str
   return entries.find((entry) => entry.id === criterionId)?.carving ?? null;
 }
 
-/** How the selected criterion's view regions were cut into cells in the run summary (a view criterion's entry); null for another mode or no run. */
-export function viewCellsOfCriterion(summary: RunSummary | null, criterionId?: string): ViewCellsSummary | null {
+/** The selected criterion's entry in the run summary; without a criterion, the last one listed. */
+function entryOfCriterion(summary: RunSummary | null, criterionId?: string) {
   const entries = summary?.criteria ?? [];
-  const entry = criterionId === undefined ? entries[entries.length - 1] : entries.find((candidate) => candidate.id === criterionId);
-  return entry?.view_cells ?? null;
+  return criterionId === undefined ? entries[entries.length - 1] : entries.find((candidate) => candidate.id === criterionId);
+}
+
+/**
+ * How the selected criterion's view regions were cut into cells in the run summary (a view criterion that looks at distant
+ * features); null for one that looks at targets, another mode or no run.
+ */
+export function viewCellsOfCriterion(summary: RunSummary | null, criterionId?: string): ViewCellsSummary | null {
+  return entryOfCriterion(summary, criterionId)?.view_cells ?? null;
+}
+
+/** The selected criterion's targets and how they were sampled in the run summary (a view criterion that looks at targets); else null. */
+export function viewTargetsOfCriterion(summary: RunSummary | null, criterionId?: string): ViewTargetsSummary | null {
+  return entryOfCriterion(summary, criterionId)?.view_targets ?? null;
 }
 
 /**
@@ -27,10 +40,10 @@ export function viewCellsOfCriterion(summary: RunSummary | null, criterionId?: s
  * height above 0 (the one the fold's control shows, *heldHeight* while it is moved), at the elevation of its lowest test point plus that
  * height, in the local coordinates of the meshes; null in every other case, and before an analysis has reported that elevation.
  */
-export function testSurfacesCutOf(form: FormState, criterionId: string | undefined, heldHeight: number | null, cells: ViewCellsSummary | null,
-                                  origin: Point3): { groupId: string; z: number } | null {
+export function testSurfacesCutOf(form: FormState, criterionId: string | undefined, heldHeight: number | null,
+                                  pointHeights: TestPointHeights | null, origin: Point3): { groupId: string; z: number } | null {
   const height = countedFromHeightOf(form, heldHeight);
-  const lowestZ = cells?.points_lowest_z ?? null;
+  const lowestZ = pointHeights?.points_lowest_z ?? null;
   if (height === null || lowestZ === null || criterionId === undefined) return null;
   return { groupId: criterionId, z: lowestZ + height - origin[2] };
 }

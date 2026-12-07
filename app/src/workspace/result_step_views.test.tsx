@@ -7,7 +7,7 @@ import { settingView } from "../settings_form/presentation";
 import { automaticValueOf, emptyMeaningOf } from "../settings_form/SettingField";
 import { addStyleSheetForTest, click, press, renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
-import { CarvingStep, browserAutoUpdateChoice, forgetBrowserAutoUpdateChoice, type CarvingStepProps } from "../criteria/CarvingStep";
+import { CarvingStep, browserAutoUpdateChoice, forgetBrowserAutoUpdateChoice, testPointHeightsOf, type CarvingStepProps } from "../criteria/CarvingStep";
 import { EnvelopeAndMassingStep, StoreyTable, storeyRows, type EnvelopeAndMassingStepProps, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
 import { DevelopView, type DevelopViewProps } from "../develop/DevelopView";
 import { exportDownloads } from "../steps/ExportStep";
@@ -16,7 +16,7 @@ import { RunReportPanel } from "../steps/RunReportPanel";
 import { initialRunState, runReducer, type RunLoop, type RunRecord } from "../common/run_state";
 import { ScoreHistogram } from "../criteria/ScoreHistogram";
 import { createThresholdUpdateQueue } from "./threshold_queue";
-import { testSurfacesCutOf } from "./results_of_criterion";
+import { testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
 import { SettingToFocusContext } from "../settings_form/setting_to_focus";
 import { messages } from "../messages";
 import { inProjectSession } from "../api_client/project_session_for_test";
@@ -1012,6 +1012,36 @@ test("a view criterion with a view block shows what it kept under its rule, colo
   expect(swatches.map((swatch) => swatch.style.background)).toEqual(["rgb(51, 102, 204)", ""]);       // Park is no feature of the project (deleted since the run): no colour
   expect(swatches[1].classList.contains("view-kept-swatch-none")).toBe(true);
   expect(results.querySelector(".view-kept-details")).not.toBeNull();
+});
+
+const VIEW_TARGETS = { targets: ["Tower"], samples: 812, spacing: 1, spacing_wanted: null, protect_hidden_views: false };
+
+test("a criterion that looks at targets keeps the height's slider, the datum's elevation and the cut of its test surfaces", () => {
+  // A run that looks at targets reports no view cells: the heights of its test points are in its targets summary.
+  const targets = { ...VIEW_TARGETS, points_top_m: 30, points_lowest_z: 43.2 };
+  const summary = { criteria: [{ id: "c1", view_cells: null, view_targets: targets }] } as unknown as RunSummary;
+  const cells = viewCellsOfCriterion(summary, "c1");
+  const viewTargets = viewTargetsOfCriterion(summary, "c1");
+  expect(cells).toBeNull();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, { viewCells: cells, viewTargets })} />);
+  unfoldCarvingSettings(rendered.container);
+  const slider = heightSlider(rendered.container)!;
+  expect([slider.min, slider.max, slider.value]).toEqual(["0", "30", "12"]);
+  click(heightField(rendered.container)!.querySelector<HTMLButtonElement>('button[aria-label^="About "]')!);
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("(elevation 43.2 m in the model)");
+  const origin = [500, -300, 40] as [number, number, number];
+  const cut = testSurfacesCutOf(formFor("view", { view_from_height_m: 12 }), "c1", null, testPointHeightsOf(cells, viewTargets), origin);
+  expect(cut!.z).toBeCloseTo(43.2 + 12 - 40);
+});
+
+test("the target table of a run that looks at targets takes no colour of a feature that has a target's name", () => {
+  const viewFeatures = [{ name: "Tower", colour: "#3366cc" }];
+  const region = (name: string) => ({ ...VIEW_KEPT.regions[0], name });
+  const summary = { ...CARVING, view: { ...VIEW_KEPT, looks_at: "targets" as const, regions: [region("Tower"), region("Dome")] } };
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { summary, viewFeatures })} />);
+  const swatches = [...rendered.container.querySelectorAll<HTMLElement>(".view-kept-regions .view-kept-swatch")];
+  expect(swatches).toHaveLength(2);
+  expect(swatches.map((swatch) => swatch.style.background)).toEqual(["", ""]);
 });
 
 test("no results block for another mode, or for a view criterion whose summary has no view block", () => {
