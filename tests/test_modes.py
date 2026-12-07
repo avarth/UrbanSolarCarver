@@ -305,6 +305,14 @@ def test_mode_order_matches_the_grasshopper_menu():
     assert all(spec.description for spec in MODES.values())
 
 
+def test_the_view_mode_description_covers_distant_features_and_targets():
+    """GET /modes and the command line show it: a Views criterion looks at regions or at targets, one kind per criterion."""
+    from urbansolarcarver.mode_registry import MODES
+    description = MODES["view"].description
+    assert "view_regions" in description and "view_targets" in description
+    assert "Requires view regions." not in description
+
+
 def test_canonical_mode_name_maps_the_alternative_spellings():
     from urbansolarcarver.mode_registry import MODE_ALIASES, canonical_mode_name
     assert canonical_mode_name("  TimeBased ") == "time-based"

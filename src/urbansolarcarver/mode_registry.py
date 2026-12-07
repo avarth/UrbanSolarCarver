@@ -212,10 +212,14 @@ MODES: Dict[str, ModeSpec] = {
         score_unit="m²",
         extra_params=_SKY_PATCH_RAYS | {"view_regions", "view_targets", "protect_hidden_views"},
         description=(
-            "Views toward regions you mark. Each region is a range of bearing "
-            "and altitude, such as the sea or a ridge. A voxel's score is the "
-            "view it hides from the test surfaces, in m² of fully hidden view. "
-            "Geometry-only model: no weather data needed. Requires view regions."
+            "Views from the test surfaces toward distant features or nearby "
+            "targets. A distant feature is a range of bearing and altitude, "
+            "such as the sea or a ridge (view_regions). A target is a surface "
+            "given as geometry, such as a church or a park (view_targets); its "
+            "view is the share of its surface still seen. A voxel's score is "
+            "the view it hides from the test surfaces. Geometry-only model: no "
+            "weather data needed. Requires view_regions or view_targets, one "
+            "kind per criterion."
         ),
         # The south quarter of the horizon, 10 degrees high: the engine needs at least one region.
         starting_values={"view_regions": [
