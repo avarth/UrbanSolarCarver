@@ -48,6 +48,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Pick ignored the drawn context blocks**: a click on a block picked nothing, and a project with blocks and no context file offered no
+  **Pick**. The picker now works on the files and the blocks together, as the view draws them and as the service already looked them up.
+- **Repeated criterion colours**: a criterion's colour came from its id, which is never reused, so criterion 10 of a five-criterion chain
+  had criterion 2's colour. A new criterion or study now takes the first palette colour none of the others has. Existing colours stay.
+- **A target set was listed as unused**: a surface set a Views criterion looks at as a target was drawn under "Test surfaces no criterion
+  uses" in Layers. It counts as used now; the Targets layer draws it.
 - **An undone change kept the criteria and studies out of date**: drawing a context block and undoing it, or adding a file and
   removing it again, left every criterion and every study that reads the file Out of date, though the inputs were back as the run
   read them. The service now records what the input files held at each run and study and compares that, not a count of changes

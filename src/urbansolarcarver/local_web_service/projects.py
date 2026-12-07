@@ -602,8 +602,8 @@ class ProjectStore:
     def add_criterion(self, name: str, mode: str, criterion_name: str | None = None) -> CriterionEntry:
         """Add a criterion of *mode* at the end of the chain: the mode's starting values, no test surfaces.
 
-        It is named after its mode unless *criterion_name* is given (see default_criterion_name), and gets the next colour of
-        the palette. ConfigError, and nothing changes, when the mode is not one the engine knows or the chain becomes invalid.
+        It is named after its mode unless *criterion_name* is given (see default_criterion_name), and gets a palette colour no
+        other criterion has (free_colour). ConfigError, and nothing changes, when the mode is not one the engine knows or the chain becomes invalid.
         """
         with self.project_lock(name):
             project_folder = self.open(name)
@@ -713,7 +713,7 @@ class ProjectStore:
         """Add a study at the end of the list: of *metric* with its default period and settings and no test surface files, or like
         the criterion *from_criterion* (study_from_criterion; no link to it is kept).
 
-        Named by its metric and period, and given the next palette colour. A study with test surface files gets its joined file
+        Named by its metric and period, and given a palette colour no other study has. A study with test surface files gets its joined file
         (inputs/joined/study_surfaces_<id>.ply). Otherwise only project.json changes: not the criteria, config.yaml, inputs_revision
         or a stage record. ProjectError: 422 for an unknown metric or for neither or both arguments, 404 for an unknown criterion.
         """
@@ -760,7 +760,7 @@ class ProjectStore:
 
     def duplicate_study(self, name: str, study_id: str) -> StudyEntry:
         """Add a copy of a study at the end of the list: its metric, settings, test surface files and target, named by copy_name
-        (a name of the user's, so it stays when the copy's settings change), with the next number and colour; not its results."""
+        (a name of the user's, so it stays when the copy's settings change), with the next number and a free colour; not its results."""
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)

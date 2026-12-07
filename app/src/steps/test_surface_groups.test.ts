@@ -71,3 +71,14 @@ test("one criterion draws its own files in its colour, the sets it does not use 
   expect(groups.map(({ colour }) => colour)).toEqual(["#228833", null]);
   expect(groups.map(verticesOf)).toEqual([12, 9]);
 });
+
+test("a set a Views criterion looks at as a target is not one no criterion uses; kept picks of the other kind are", () => {
+  const looking = { ...entry("2", "#ee6677", ["windows.obj"]), settings: { mode: "view" }, view_look_at: "targets" as const, view_target_files: ["roofs.obj"] };
+  expect(testSurfaceGroupsOf([FACADES, looking], "1", NONE_HIDDEN, BY_FILE, null).map(({ id }) => id)).toEqual(["1", "2"]);
+  // the same picks kept while it looks at view features, or in a criterion of another mode: roofs.obj is unused
+  const features = { ...looking, view_look_at: "features" as const };
+  const daylight = { ...looking, settings: { mode: "daylight" } };
+  for (const criterion of [features, daylight]) {
+    expect(testSurfaceGroupsOf([FACADES, criterion], "1", NONE_HIDDEN, BY_FILE, null).map(({ id }) => id)).toEqual(["1", "2", UNUSED_SETS]);
+  }
+});

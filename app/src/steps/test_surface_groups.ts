@@ -25,6 +25,13 @@ export function testSurfaceOwners(criteria: readonly CriterionEntry[], selectedI
   return owners;
 }
 
+/** The surface sets *criterion* looks at as view targets: none unless it is a Views criterion looking at targets (the picks of
+ * the other kind are kept in the entry, to restore when it switches back, but nothing uses them). */
+function targetFilesOf(criterion: CriterionEntry): string[] {
+  const looksAtTargets = criterion.settings?.mode === "view" && criterion.view_look_at === "targets";
+  return looksAtTargets ? criterion.view_target_files ?? [] : [];
+}
+
 /**
  * One group per criterion, in chain order, holding the files it owns (see testSurfaceOwners). The groups of a project that lists no
  * criteria are one group of *allFiles*, without a colour.
@@ -38,8 +45,9 @@ export function testSurfaceGroupsOf(criteria: readonly CriterionEntry[], selecte
     return { id: criterion.id, name: criterion.name, colour: criterion.colour, off: criterion.bypassed, shown: !hidden.has(criterion.id),
              geometry: joinedGeometryOf(byFile, files) };
   });
-  // The sets no criterion uses (a set stays in the project until it is removed): drawn without a colour, under their own toggle
-  const listed = new Set(criteria.flatMap((criterion) => criterion.test_surface_files ?? []));
+  // The sets no criterion uses (a set stays in the project until it is removed): drawn without a colour, under their own toggle. A
+  // set a Views criterion looks at as a target is used too, though not as a test surface: the Targets layer draws it.
+  const listed = new Set(criteria.flatMap((criterion) => [...(criterion.test_surface_files ?? []), ...targetFilesOf(criterion)]));
   const unused = Object.keys(byFile).filter((file) => !listed.has(file));
   if (unused.length > 0) {
     groups.push({ id: UNUSED_SETS, name: messages.unusedSurfaceSets, colour: null, off: false, shown: !hidden.has(UNUSED_SETS), geometry: hidden.has(UNUSED_SETS) ? null : joinedGeometryOf(byFile, unused) });

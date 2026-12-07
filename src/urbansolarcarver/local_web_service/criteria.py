@@ -67,9 +67,12 @@ MODE_LABELS = {
 }
 
 
-def colour_of_criterion(position: int) -> str:
-    """The palette colour for the criterion with the *position*-th id (1 for the first), cycling."""
-    return CRITERION_COLOURS[(position - 1) % len(CRITERION_COLOURS)]
+def free_colour(colours_in_use: list[str]) -> str:
+    """The palette colour for a new criterion or study, given the colours of the others in its list: the first one none of them has.
+    With every palette colour taken, the one fewest of them have (the first such in palette order). An id is never reused, so a
+    colour taken from the id would repeat while the list is short (criterion 10 drawn as criterion 2)."""
+    in_use = [colour.upper() for colour in colours_in_use]
+    return min(CRITERION_COLOURS, key=lambda colour: (in_use.count(colour.upper()), CRITERION_COLOURS.index(colour)))
 
 
 def active_criteria(criteria: list[CriterionEntry]) -> list[CriterionEntry]:
@@ -258,14 +261,15 @@ def find_criterion(project_json: ProjectJson, criterion_id: str | None) -> Crite
 
 
 def append_criterion(project_json: ProjectJson, settings: dict, criterion_name: str | None = None) -> CriterionEntry:
-    """Add a criterion with these settings at the end of the chain of *project_json*, with the next id and the next palette colour.
+    """Add a criterion with these settings at the end of the chain of *project_json*, with the next id and a palette colour no other
+    criterion has (free_colour).
 
     It is named after its mode (and its name follows the mode) unless *criterion_name* is given.
     """
     number = project_json.next_criterion_id
     entry = CriterionEntry(
         id=str(number), name=default_criterion_name(settings.get("mode"), []) if criterion_name is None else checked_criterion_name(criterion_name),
-        named_by_user=criterion_name is not None, colour=colour_of_criterion(number), settings=settings)
+        named_by_user=criterion_name is not None, colour=free_colour([criterion.colour for criterion in project_json.criteria]), settings=settings)
     project_json.criteria.append(entry)
     project_json.next_criterion_id = number + 1
     return entry

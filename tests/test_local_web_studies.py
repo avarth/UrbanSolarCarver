@@ -115,7 +115,7 @@ def test_ids_are_never_reused_after_a_delete(project_with_inputs):
     third = store.add_study(name, metric="sky_view")
     assert [first.id, second.id, third.id] == ["1", "2", "3"]
     assert [study.id for study in store.studies(name)] == ["1", "3"]
-    assert third.colour == CRITERION_COLOURS[2]
+    assert third.colour == CRITERION_COLOURS[1]        # the colour the deleted study had is free again
 
 
 def test_changing_metric_or_period_renames_a_study_the_user_did_not_name(project_with_inputs):

@@ -3,7 +3,8 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
-import { FakeService, NOTHING_RUN, buttonIn, container, endWorkspaceTest, openWorkspace, project, settle, startWorkspaceTest } from "./project_workspace_for_test";
+import * as THREE from "three";
+import { FakeService, NOTHING_RUN, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, project, settle, startWorkspaceTest, stepIsOpen, surfaceSetsBox } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
@@ -41,6 +42,21 @@ test("blocks and context files are drawn together in the Context layer", async (
   const opened = project(NOTHING_RUN);
   await openWorkspace(service, { ...opened, inputs: { ...opened.inputs, context: [{ name: "town.obj", triangle_count: 1 }] } });
   expect(contextTriangles()).toBe(2);           // the file's triangle and the blocks' (one each in the fake service)
+});
+
+test("the blocks are surroundings to pick test surfaces on: Pick is offered with blocks and no context file, and picks a block's face", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.contextBlocks = [BLOCK];
+  await openWorkspace(service, project(NOTHING_RUN));
+  if (!stepIsOpen("Site")) openStep("Site");
+  const pick = [...surfaceSetsBox()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Pick")!;
+  await act(async () => { pick.click(); });
+  await settle();
+  act(() => FakeViewerScene.latest!.clickLayer("context", {
+    faceIndex: 0, point: new THREE.Vector3(105, 105, 12), distance: 1, object: new THREE.Object3D(),
+  } as THREE.Intersection));
+  const bar = container().querySelector<HTMLFormElement>("form.context-picker-bar")!;
+  expect(bar.querySelector<HTMLButtonElement>('button[type="submit"]')!.textContent).toBe("Use 1 face");
 });
 
 // --- Drawing and editing in the Site step

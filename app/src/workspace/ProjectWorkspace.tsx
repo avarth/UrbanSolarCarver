@@ -510,10 +510,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
   if (ground.tool !== null && (!inputsToolsOpen || siteTool !== null || blockTool !== null
     || (ground.editedFile !== null && !files.test_surfaces.some((file) => file.name === ground.editedFile)))) ground.end();
   // Test surfaces picked on the surroundings: picking starts in the Site step's Test surfaces box and ends when the step is not shown
-  // any more.
-  const hasSurroundingsFiles = files.context.length > 0;
+  // any more. The surroundings picked on are the context files and the drawn blocks, the geometry the view draws (the service finds
+  // a pick in the joined context, which holds both).
   const surfacePicking = useSurfacePicking({
-    testSurfaceFiles: files.test_surfaces, applies: props.mode === "design" && openStep === "inputs", context: contextMesh.geometry, origin,
+    testSurfaceFiles: files.test_surfaces, applies: props.mode === "design" && openStep === "inputs", context: contextGeometry, origin,
     onStart: () => ground.end(), reloadStoredFiles: testSurfaceCalls.reloadStoredFiles, reloadRoles, refreshStageStatus,
   });
   const startGround = (tool: GroundTool) => {
@@ -570,7 +570,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const testSurfacesBox = (
     <>
     <SurfaceSetsBox files={files.test_surfaces} onAddFiles={addFiles} onRemoveFile={removeSurfaceSet} targetedBy={criteriaTargeting} disabledReason={inputsDisabledReason}
-                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasSurroundingsFiles && props.mode === "design" ? surfacePicking.startPicking : undefined}
+                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasContext && props.mode === "design" ? surfacePicking.startPicking : undefined}
                     onRenameSet={surfacePicking.renameSet} onEditPicks={(fileName) => { void surfacePicking.editPicks(fileName); }}
                     onDraw={props.mode === "design" ? () => startGround({ kind: "draw" }) : undefined}
                     onEditOutline={props.mode === "design" ? (fileName) => startGround({ kind: "edit", file: fileName }) : undefined} />

@@ -594,3 +594,21 @@ def test_a_copy_is_named_once_and_numbered_while_the_name_is_taken():
     assert copy_name("Roofs copy 2", ["Roofs", "Roofs copy", "Roofs copy 2"]) == "Roofs copy 3"
     assert copy_name("Roofs copy 2", ["Roofs copy 2"]) == "Roofs copy"          # the plain copy name is free again
     assert copy_name(" copy", []) == " copy copy"                                # nothing is left to count from: kept whole
+
+
+def test_a_new_criterion_takes_a_palette_colour_no_other_criterion_has(tmp_path):
+    # Ids are never reused: the colour comes from the colours in use, not from the id, so a short chain repeats none
+    store = ProjectStore(tmp_path)
+    store.create("p", "daylight")
+    added = [store.add_criterion("p", "time-based") for _ in range(9)]
+    for criterion in added[1:]:
+        store.delete_criterion("p", criterion.id)
+    store.update_criterion("p", "1", colour=CRITERION_COLOURS[2].lower())     # a colour set by hand counts, in any case
+    tenth = store.add_criterion("p", "irradiance")
+    assert tenth.id == "11"
+    assert [c.colour.upper() for c in store.criteria("p")] == [CRITERION_COLOURS[2], CRITERION_COLOURS[1], CRITERION_COLOURS[0]]
+    for _ in range(5):          # the other five colours: every colour is taken once
+        store.add_criterion("p", "time-based")
+    assert sorted(c.colour.upper() for c in store.criteria("p")) == sorted(CRITERION_COLOURS)
+    # with every colour taken, the one fewest criteria have, the first such in palette order
+    assert [store.add_criterion("p", "time-based").colour for _ in range(2)] == [CRITERION_COLOURS[0], CRITERION_COLOURS[1]]

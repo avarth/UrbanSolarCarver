@@ -13,7 +13,7 @@ from ..check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, CheckSettings,
 from ..errors import ConfigError
 from ..mode_registry import MODES, canonical_mode_name
 from .api_models import CriterionEntry, MetricInfo, ProjectJson, StudyEntry
-from .criteria import colour_of_criterion
+from .criteria import free_colour
 from .project_names import ProjectError
 
 SIMULATE_FOLDER = "simulate"        # in the project folder; the results of a study are in simulate/<id>
@@ -153,10 +153,10 @@ def _takes_time_basis(metric: str, time_basis) -> bool:
 
 
 def append_study(project_json: ProjectJson, metric: str, settings: dict, files: list[str]) -> StudyEntry:
-    """Add a study at the end of the list of *project_json*, with the next id and the palette colour of that number, named by default."""
+    """Add a study at the end of the list of *project_json*, with the next id and a palette colour no other study has, named by default."""
     checked_metric(metric)
     number = project_json.next_study_id
-    entry = StudyEntry(id=str(number), name=default_study_name(metric, settings), colour=colour_of_criterion(number), metric=metric,
+    entry = StudyEntry(id=str(number), name=default_study_name(metric, settings), colour=free_colour([study.colour for study in project_json.studies]), metric=metric,
                        settings=checked_study_settings(metric, settings), test_surface_files=list(files))
     project_json.studies.append(entry)
     project_json.next_study_id = number + 1

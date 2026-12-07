@@ -26,7 +26,7 @@ interface SurfacePickingOptions {
   testSurfaceFiles: readonly InputFileInfo[];
   /** The Site step is shown in Carve: picking ends otherwise. */
   applies: boolean;
-  /** The context files' geometry, whose faces are picked; null: no picker. */
+  /** The surroundings' geometry as the view draws it (context files and drawn blocks), whose faces are picked; null: no picker. */
   context: BufferGeometry | null;
   origin: Point3;
   /** Picking started: another tool of the view (drawing on the ground) ends. */

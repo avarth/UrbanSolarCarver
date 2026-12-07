@@ -83,7 +83,7 @@ async function chooseFromSetMenu(setName: string, item: string) {
   await press([...box().querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((candidate) => candidate.textContent === item)!);
 }
 
-test("Pick is in the Site step's Test surfaces box only while the project has context files", async () => {
+test("Pick is in the Site step's Test surfaces box only while the project has surroundings (context files here; drawn blocks in the blocks tests)", async () => {
   await openCarve([FACADES], { withSurroundings: false });
   expect([...box().querySelectorAll(".input-box-title-row button")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
   expect(pickButton()).toBeNull();
