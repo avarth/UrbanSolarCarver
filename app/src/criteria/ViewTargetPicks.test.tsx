@@ -30,7 +30,7 @@ test("Look at has two choices, the pressed one is the criterion's, and the other
   rendered = renderForTest(<ViewLookAt lookAt="features" onChange={onChange} disabled={false} />);
   expect(root().textContent).toContain("Look at");
   const buttons = [...root().querySelectorAll("button")];
-  expect(buttons.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Distant features", "true"], ["Targets", "false"]]);
+  expect(buttons.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Distant features", "true"], ["Nearby landmarks", "false"]]);
   click(buttons[0]);
   expect(onChange).not.toHaveBeenCalled();
   click(buttons[1]);
@@ -68,7 +68,7 @@ test("a set that is a test surface of the criterion is off, and says why", () =>
 
 test("without a pick the list says one is needed; with one it does not; a pick of a set the project no longer has does not count", () => {
   showTargets();
-  expect(root().querySelector(".view-target-picks-needs")!.textContent).toBe("Pick at least one target.");
+  expect(root().querySelector(".view-target-picks-needs")!.textContent).toBe("Pick at least one nearby landmark.");
   rendered!.unmount();
   showTargets({ picked: ["gone.ply"] });
   expect(root().querySelector(".view-target-picks-needs")).not.toBeNull();

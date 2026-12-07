@@ -359,7 +359,7 @@ export class FakeService {
       if (users.length > 0) return json<ErrorDetailReply>({ detail: `${fileName} is used by ${users.join(" and ")}. Switch it off there first.` }, 422);
       // A set that criterion 1 picks as a target asks first: it leaves the targets only when the request says so
       if ((this.criterionViewTargetFiles ?? []).includes(fileName)) {
-        if (!fullPath.endsWith("?drop_target_picks=true")) return json<ErrorDetailReply>({ detail: `${fileName} is a target of ${criterionEntry(this.criterionSettings).name}.` }, 422);
+        if (!fullPath.endsWith("?drop_target_picks=true")) return json<ErrorDetailReply>({ detail: `${fileName} is a nearby landmark of ${criterionEntry(this.criterionSettings).name}.` }, 422);
         this.criterionViewTargetFiles = this.criterionViewTargetFiles!.filter((file) => file !== fileName);
       }
       this.storedTestSurfaces = this.storedTestSurfaces.filter((file) => file.name !== fileName);

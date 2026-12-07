@@ -172,8 +172,8 @@ const TARGETS: ViewKeptSummary = {
 
 test("the table of a target run is titled Target, with a Target column, and has a row for each target", () => {
   const container = show(TARGETS, null, { Church: "#c0392b" });
-  expect(text(container.querySelector(".view-kept-regions caption"))).toBe("Target");
-  expect([...container.querySelectorAll(".view-kept-regions thead th")].map((cell) => text(cell))).toEqual(["Target", "Kept", "Before"]);
+  expect(text(container.querySelector(".view-kept-regions caption"))).toBe("Landmark");
+  expect([...container.querySelectorAll(".view-kept-regions thead th")].map((cell) => text(cell))).toEqual(["Landmark", "Kept", "Before"]);
   const rows = [...container.querySelectorAll(".view-kept-regions tbody tr")];
   expect(rows.map((row) => [...row.querySelectorAll("th, td")].map((cell) => text(cell)))).toEqual([["Church", `75${nbsp}%`, `2${nbsp}%`], ["Tower", "–", "–"]]);
 });
@@ -182,20 +182,20 @@ test("a single target shows no table", () => {
   expect(show({ ...TARGETS, regions: [TARGETS.regions[0]] }, null).querySelector(".view-kept-regions")).toBeNull();
 });
 
-test("a target run says of the target surface where a run of features says of the view", () => {
+test("a target run says of the landmarks' surface where a run of features says of the view", () => {
   const counted = show({ ...TARGETS, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
-  expect(rowText(counted)).toBe(`Counted points (from 12${nbsp}m up): 3${thin}874 of 10${thin}416 keep 100${nbsp}% of the target surface`);
+  expect(rowText(counted)).toBe(`Counted points (from 12${nbsp}m up): 3${thin}874 of 10${thin}416 keep 100${nbsp}% of the landmarks' surface`);
   rendered!.unmount();
-  expect(rowText(show({ ...TARGETS, points_with_view: 10416, counted: { from_m: 0, points: 10416, view_kept: 1 } }))).toBe(`All 10${thin}416 test points keep 100${nbsp}% of the target surface`);
+  expect(rowText(show({ ...TARGETS, points_with_view: 10416, counted: { from_m: 0, points: 10416, view_kept: 1 } }))).toBe(`All 10${thin}416 test points keep 100${nbsp}% of the landmarks' surface`);
   rendered!.unmount();
-  expect(rowText(show({ ...TARGETS, counted: { from_m: 12, points: 0, view_kept: null } }))).toBe(`No test point from 12${nbsp}m up sees a target`);
+  expect(rowText(show({ ...TARGETS, counted: { from_m: 12, points: 0, view_kept: null } }))).toBe(`No test point from 12${nbsp}m up sees a nearby landmark`);
 });
 
-test("the chart of a target run under the share rule names the share of the target surface", () => {
+test("the chart of a target run under the share rule names the share of the landmarks' surface", () => {
   const container = show({ ...TARGETS, curve: SHARE_CURVE });
-  expect(text(container.querySelector(".view-curve-axis-title"))).toBe("Share of the target surface asked, %");
-  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("View kept and volume kept against the share of the target surface asked");
-  expect([...container.querySelectorAll(".view-curve thead th")].map((cell) => text(cell))[0]).toBe("Share of the target surface asked");
+  expect(text(container.querySelector(".view-curve-axis-title"))).toBe("Share of the landmarks' surface asked, %");
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("View kept and volume kept against the share of the landmarks' surface asked");
+  expect([...container.querySelectorAll(".view-curve thead th")].map((cell) => text(cell))[0]).toBe("Share of the landmarks' surface asked");
   rendered!.unmount();
   expect(text(show({ ...VIEW, curve: SHARE_CURVE }).querySelector(".view-curve-axis-title"))).toBe("Share of the view asked, %");
 });

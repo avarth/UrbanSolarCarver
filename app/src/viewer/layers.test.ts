@@ -859,7 +859,7 @@ test("without results the targets are outlines in the criterion's colour: the ed
 test("pointing at a target before a run says Target and its name; beside it, nothing", () => {
   const layer = viewTargetsLayer([wallPart()], {});
   const hover = layerHooks(layer).hoverLabelAt!;
-  expect(hover(towardsWall(1, 0.5))).toBe("Target: Church");
+  expect(hover(towardsWall(1, 0.5))).toBe("Nearby landmark: Church");
   expect(hover(towardsWall(20, 0.5))).toBeNull();
 });
 

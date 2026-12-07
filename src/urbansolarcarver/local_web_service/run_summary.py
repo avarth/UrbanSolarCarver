@@ -311,7 +311,7 @@ def build_view_targets(store: ProjectStore, name: str, criterion_id: str | None 
     summary = _view_targets_summary(_read_json(criterion_run_folder(run_folder, criterion_id, "preprocessing") / DIAGNOSTIC_PATH))
     run_names = [] if summary is None else list(summary.targets)
     count = max(int(target_of_sample.max()) + 1 if target_of_sample.size else 0, len(run_names))
-    run_names += [f"Target {position + 1}" for position in range(len(run_names), count)]
+    run_names += [f"Landmark {position + 1}" for position in range(len(run_names), count)]
     project_json = store.read_project_json(name)
     record = project_json.criterion_records.get(criterion_id, {}).get("preprocessing")
     target_files = _target_files_of_record(record)

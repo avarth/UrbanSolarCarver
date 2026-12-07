@@ -9,7 +9,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Views, stage 2: targets given as geometry.** A Views criterion can look at **targets** instead of distant features: surface sets ticked
+- **Views, stage 2: targets given as geometry.** A Views criterion can look at **nearby landmarks** (in the engine and config files, **targets**) instead of distant features: surface sets ticked
   under **Look at** (imported, picked from the surroundings or drawn, the same sets as the test surfaces; a set cannot be both a test
   surface and a target of one criterion). The view kept is the share of the target's surface still seen, sampled about once per voxel (at most
   20,000 samples, coarsened with a warning above that); each sight line ends 1 cm in front of its sample, so the target's normals must face the
@@ -18,8 +18,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
   volume; a warning says when it crosses it. Both rules work (Whole view, Share of the view). In a config file: `view_targets`, a list of `{name, path}`
   in place of `view_regions`; see `configs/config_view_targets.yaml`. With `carve_above` on (the default) 81 to 91 % of what a target run
   removes on the Allatini example is mass above the sight lines; off, it stays. Allatini run times: one facade 3.6 to 4.1 s, a skyline of 19,481 samples 16 to 17 s
-  (the Sea run of distant features takes 13.8 s), peak GPU memory about 1.6 and 2.6 GB. The app outlines the targets before a run, shades their
-  patches by what is still seen after it, and titles the results table **Target**. New issues: `view_targets_coarsened`,
+  (the Sea run of distant features takes 13.8 s), peak GPU memory about 1.6 and 2.6 GB. The app outlines the landmarks before a run, shades their
+  patches by what is still seen after it, and titles the results table **Landmark**. New issues: `view_targets_coarsened`,
   `view_target_in_max_volume`, `view_target_unseen`. The sky modes and distant features are unchanged.
 - **Base image**: a map or plan of your own (PNG or JPEG, at most 8,192 px a side and 100 MB) can lie flat under the model in the 3D view,
   opened from the **Base image** button in the view toolbar (in every workspace, as a panel under the Sun panel). It starts centred on the maximum volume, 3 times its longest side wide, top to north, and stays where it is when
@@ -52,8 +52,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
   **Pick**. The picker now works on the files and the blocks together, as the view draws them and as the service already looked them up.
 - **Repeated criterion colours**: a criterion's colour came from its id, which is never reused, so criterion 10 of a five-criterion chain
   had criterion 2's colour. A new criterion or study now takes the first palette colour none of the others has. Existing colours stay.
-- **A target set was listed as unused**: a surface set a Views criterion looks at as a target was drawn under "Test surfaces no criterion
-  uses" in Layers. It counts as used now; the Targets layer draws it.
+- **A nearby landmark was listed as unused**: a surface set a Views criterion looks at as a nearby landmark was drawn under "Test surfaces no criterion
+  uses" in Layers. It counts as used now; the Nearby landmarks layer draws it.
 - **An undone change kept the criteria and studies out of date**: drawing a context block and undoing it, or adding a file and
   removing it again, left every criterion and every study that reads the file Out of date, though the inputs were back as the run
   read them. The service now records what the input files held at each run and study and compares that, not a count of changes

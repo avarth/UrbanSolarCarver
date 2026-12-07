@@ -11,7 +11,7 @@ import "../theme/panels.css";
 const words = messages.viewKeptResults;
 const targetWords = { ...words, ...messages.viewKeptResultsOfTargets };
 
-/** The words of a run: a run that looks at targets says "the target surface" where one of features says "the view". */
+/** The words of a run: a run that looks at nearby landmarks says "the landmarks' surface" where one of features says "the view". */
 const wordsOf = (view: ViewKeptSummary) => (view.looks_at === "targets" ? targetWords : words);
 
 interface ViewKeptResultsProps {

@@ -386,7 +386,7 @@ test("a set that is a test surface of the criterion cannot be a target, and the 
   expect(targetSwitches().map((input) => input.disabled)).toEqual([false, true, false]);
   expect(find(".view-target-picks")!.textContent).toContain("Used as a test surface of this criterion");
   expect(testSurfaceSwitches().map((input) => input.disabled)).toEqual([false, false, true]);
-  expect(find('[data-section="test_surfaces"]')!.textContent).toContain("Used as a target of this criterion");
+  expect(find('[data-section="test_surfaces"]')!.textContent).toContain("Used as a nearby landmark of this criterion");
   rendered.unmount();
   rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, surfaceSets: TARGET_SETS,
                                                            viewTargets: { ...LOOKS, picked: ["church.ply"] } })} />);
@@ -402,7 +402,7 @@ test("a set that is both a test surface and a target (a pick kept while it looke
   const church = (inputs: HTMLInputElement[]) => inputs[2];
   expect([church(testSurfaceSwitches()).checked, church(testSurfaceSwitches()).disabled]).toEqual([true, false]);
   expect([church(targetSwitches()).checked, church(targetSwitches()).disabled]).toEqual([true, false]);
-  expect(find('[data-section="test_surfaces"]')!.textContent).toContain("Used as a target of this criterion");
+  expect(find('[data-section="test_surfaces"]')!.textContent).toContain("Used as a nearby landmark of this criterion");
   expect(find(".view-target-picks")!.textContent).toContain("Used as a test surface of this criterion");
   await act(async () => click(church(testSurfaceSwitches())));
   expect(onToggleTestSurface).toHaveBeenCalledExactlyOnceWith("church.ply", false);

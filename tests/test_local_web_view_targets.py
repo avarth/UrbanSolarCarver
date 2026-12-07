@@ -124,7 +124,7 @@ def test_a_target_of_a_criterion_is_refused_as_its_test_surface(client_with_inpu
     add_set(client, CHURCH)
     assert set_targets(client, criterion_id, ["church.ply"]).status_code == 200
     refused = client.put(f"/api/projects/p/criteria/{criterion_id}/test-surfaces/church.ply")
-    assert refused.status_code == 422 and "target" in refused.json()["detail"]
+    assert refused.status_code == 422 and "nearby landmark" in refused.json()["detail"]
     uploaded = client.post(f"/api/projects/p/criteria/{criterion_id}/test-surfaces",
                            files={"file": ("church.ply", CHURCH[1], "application/octet-stream")})
     assert uploaded.status_code == 422
@@ -142,7 +142,7 @@ def test_a_run_of_a_criterion_looking_at_no_target_is_refused_and_the_shared_set
     assert refused.status_code == 422
     body = refused.json()
     assert body["criterion"] == "1"
-    assert [(error["field"], error["message"]) for error in body["field_errors"]] == [("view_targets", "Pick at least one target.")]
+    assert [(error["field"], error["message"]) for error in body["field_errors"]] == [("view_targets", "Pick at least one nearby landmark.")]
 
 
 def test_a_target_ticked_as_a_test_surface_while_the_criterion_was_of_another_mode_refuses_the_run(client_with_inputs):
@@ -164,7 +164,7 @@ def test_a_target_ticked_as_a_test_surface_while_the_criterion_was_of_another_mo
     assert refused.status_code == 422, refused.text
     body = refused.json()
     assert body["criterion"] == "1"
-    sentence = f"Church is both a test surface and a target of {entry['name']}. Switch one off."
+    sentence = f"Church is both a test surface and a nearby landmark of {entry['name']}. Switch one off."
     assert [(error["field"], error["message"]) for error in body["field_errors"]] == [("view_targets", sentence)]
 
 
