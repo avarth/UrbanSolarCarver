@@ -18,6 +18,7 @@ from pathlib import Path
 
 
 from . import picked_surfaces, test_surfaces
+from .criteria import looks_at_targets
 from .api_models import ChangedFileNotice, InputFileChange, ProjectJson, StoredFileRecord
 from .project_names import ProjectError
 
@@ -256,10 +257,13 @@ def missing_files(store, project_folder: Path, project_json: ProjectJson) -> lis
 def refuse_missing_files(store, name: str, job: str) -> None:
     """ProjectError(422) naming the recorded input files missing from the project folder that a *job* ("run": the criteria that are
     on; "simulation": the studies) reads, so it does not go on with old joined files. A test surface file counts when one of them
-    lists it; a file of another role always does."""
+    lists it, as a test surface or, for a Views criterion that looks at targets, as a target (the engine reads it from the folder);
+    a file of another role always does."""
     project_json = store.read_project_json(name)
     if job == "run":
-        listed = {file_name for criterion in project_json.criteria if not criterion.bypassed for file_name in criterion.test_surface_files}
+        criteria_on = [criterion for criterion in project_json.criteria if not criterion.bypassed]
+        listed = {file_name for criterion in criteria_on for file_name in criterion.test_surface_files}
+        listed |= {file_name for criterion in criteria_on if looks_at_targets(criterion) for file_name in criterion.view_target_files}
     else:
         listed = {file_name for study in project_json.studies for file_name in study.test_surface_files}
     missing = [(role, file_name) for role, file_name in missing_files(store, store.open(name), project_json)

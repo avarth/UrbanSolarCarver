@@ -168,6 +168,22 @@ def test_a_target_ticked_as_a_test_surface_while_the_criterion_was_of_another_mo
     assert [(error["field"], error["message"]) for error in body["field_errors"]] == [("view_targets", sentence)]
 
 
+def test_a_target_file_missing_from_the_folder_refuses_the_run_at_its_start(client_with_inputs, projects_folder):
+    """A file used only as a target is checked with the test surfaces when a run starts, so the run does not fail in the engine."""
+    client = client_with_inputs
+    criterion_id = add_view_criterion(client)
+    add_set(client, CHURCH)
+    assert set_targets(client, criterion_id, ["church.ply"]).status_code == 200
+    (projects_folder / "p" / "inputs" / "test_surfaces" / "church.ply").unlink()
+    refused = client.post("/api/projects/p/runs", json={"produce": ["exporting"]})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == ("Missing from the project folder: the test surface file 'church.ply'. "
+                                        "Put it back, or remove it from the project.")
+    # A target pick kept while the criterion looks at distant features is not read by the run, so it does not refuse it
+    assert set_targets(client, criterion_id, ["church.ply"], look_at="features").status_code == 200
+    assert "Missing from the project folder" not in client.post("/api/projects/p/runs", json={"produce": ["exporting"]}).text
+
+
 def test_a_project_saved_before_targets_loads_looking_at_features(project_with_inputs):
     store, name = project_with_inputs
     path = store.open(name) / "project.json"
