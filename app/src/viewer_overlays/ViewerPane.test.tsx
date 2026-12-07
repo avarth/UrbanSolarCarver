@@ -76,7 +76,7 @@ const VIEW_CARVING = {
   threshold_value: 12, voxels_occupied: 1, voxels_kept: 1, voxels_removed: 0, retention_pct: 100, obstruction_fraction_carved: null,
   carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0,
 };
-const VIEW_SUMMARY = { view_kept: 1, view_kept_start: 1, points_with_view: 1, points_without_view_left: 0, regions: [], by_height: [] };
+const VIEW_SUMMARY = { looks_at: "features" as const, view_kept: 1, view_kept_start: 1, points_with_view: 1, points_without_view_left: 0, regions: [], by_height: [] };
 
 function viewCarvingLegend(view: object, scorePoints: ScorePoints = VIEW_SCORE_POINTS, thresholdValue = 12) {
   const props: ViewerPaneProps = { ...viewWithSkyDome("view"), shownByDefault: ["kept_voxels"], results: {

@@ -403,7 +403,11 @@ export interface paths {
         get: operations["input_file"];
         put?: never;
         post?: never;
-        /** Remove Input */
+        /**
+         * Remove Input
+         * @description Take an input file out of the project; it is kept under inputs/removed/<role>/ (``kept_as``). A surface set used as a test
+         *     surface is refused (422); one that criteria pick as a target is refused (422, naming them) unless *drop_target_picks*.
+         */
         delete: operations["remove_input"];
         options?: never;
         head?: never;
@@ -1498,6 +1502,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/criteria/{criterion_id}/view-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set View Targets
+         * @description What a Views criterion looks at (distant features or targets) and the surface sets it looks at as targets, in order; both
+         *     kinds of picks are kept, config.yaml gets the kind looked at. 422 for a criterion of another mode, a file that is not a stored
+         *     surface set, a file given twice, or a test surface of the criterion.
+         */
+        put: operations["set_view_targets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/runs": {
         parameters: {
             query?: never;
@@ -1690,6 +1716,29 @@ export interface paths {
          *     criterion that has not been carved.
          */
         get: operations["run_view_squares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/run/view-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run View Targets
+         * @description Per target of a Views criterion's run that looked at targets (default: the last criterion that is on), the patches of its
+         *     samples and the share of each the test points still see after carving (null where no test point sees it on an empty site);
+         *     null for a run without them (another mode, or a run that looked at distant features). 404 for a criterion that has not been
+         *     carved.
+         */
+        get: operations["run_view_targets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2110,6 +2159,7 @@ export interface components {
             /** Volume Removed M3 */
             volume_removed_m3?: number | null;
             view_cells?: components["schemas"]["ViewCellsSummary"] | null;
+            view_targets?: components["schemas"]["ViewTargetsSummary"] | null;
         };
         /**
          * CriterionEntry
@@ -2145,6 +2195,14 @@ export interface components {
             energy_weighted: boolean;
             /** View Feature Ids */
             view_feature_ids?: number[];
+            /**
+             * View Look At
+             * @default features
+             * @enum {string}
+             */
+            view_look_at: "features" | "targets";
+            /** View Target Files */
+            view_target_files?: string[];
         };
         /**
          * CriterionOrderRequest
@@ -3414,7 +3472,8 @@ export interface components {
         };
         /**
          * ViewKeptSummary
-         * @description What thresholding reports for a view criterion: the view kept overall, per region and per height band.
+         * @description What thresholding reports for a view criterion: the view kept overall, per region and per height band. For a criterion
+         *     looking at targets each region is a target, and the view kept is the share of the target surface still seen.
          */
         ViewKeptSummary: {
             /** View Kept */
@@ -3425,6 +3484,12 @@ export interface components {
             points_with_view: number;
             /** Points Without View Left */
             points_without_view_left: number;
+            /**
+             * Looks At
+             * @default features
+             * @enum {string}
+             */
+            looks_at: "features" | "targets";
             /** Regions */
             regions: components["schemas"]["ViewRegionKept"][];
             /** By Height */
@@ -3470,6 +3535,63 @@ export interface components {
         ViewSquaresResult: {
             /** Features */
             features: components["schemas"]["ViewSquaresOfFeature"][];
+        };
+        /**
+         * ViewTargetPatches
+         * @description One target of a Views criterion's run: the surface set it was written from, its samples' patches and the share of each that
+         *     the test points still see after carving.
+         */
+        ViewTargetPatches: {
+            /** File */
+            file: string | null;
+            /** Name */
+            name: string;
+            /** Quads */
+            quads: number[][][];
+            /** Still Seen */
+            still_seen: (number | null)[];
+        };
+        /**
+         * ViewTargetPicksRequest
+         * @description What a Views criterion looks at, and the surface sets it looks at as targets: their file names, in order (kept when it looks
+         *     at distant features).
+         */
+        ViewTargetPicksRequest: {
+            /**
+             * Look At
+             * @enum {string}
+             */
+            look_at: "features" | "targets";
+            /** Files */
+            files: string[];
+        };
+        /**
+         * ViewTargetsResult
+         * @description What a Views criterion's carving still sees of each target, in the order of the run's targets.
+         */
+        ViewTargetsResult: {
+            /** Targets */
+            targets: components["schemas"]["ViewTargetPatches"][];
+        };
+        /**
+         * ViewTargetsSummary
+         * @description What preprocessing reports for a view criterion looking at targets: the targets and how they were sampled.
+         */
+        ViewTargetsSummary: {
+            /** Targets */
+            targets: string[];
+            /** Samples */
+            samples: number;
+            /** Spacing */
+            spacing: number;
+            /** Spacing Wanted */
+            spacing_wanted?: number | null;
+            /** Protect Hidden Views */
+            protect_hidden_views: boolean;
+            /** Points Top M */
+            points_top_m?: number | null;
+            /** Points Lowest Z */
+            points_lowest_z?: number | null;
         };
         /**
          * WarmUpState
@@ -4383,7 +4505,10 @@ export interface operations {
     };
     remove_input: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A surface set that criteria pick as a target: remove it all the same and take it out of their targets (the user said yes). Without it such a removal is refused, naming the criteria. */
+                drop_target_picks?: boolean;
+            };
             header?: never;
             path: {
                 name: string;
@@ -7190,6 +7315,60 @@ export interface operations {
             };
         };
     };
+    set_view_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                criterion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewTargetPicksRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriterionEntry"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
     start_run: {
         parameters: {
             query?: never;
@@ -7599,6 +7778,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewSquaresResult"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_view_targets: {
+        parameters: {
+            query?: {
+                /** @description The id of a criterion; the last criterion that is on when omitted. */
+                criterion?: string | null;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewTargetsResult"] | null;
                 };
             };
             /** @description Validation Error */

@@ -37,6 +37,9 @@ VIEW_MODE = "view"
 # The setting a refusal about a criterion's features names, so the app's link opens the criterion's features.
 VIEW_FEATURES_SETTING = "view_features"
 NO_REGION_SENTENCE = "A Views criterion needs at least one feature with painted squares."
+# The setting a refusal about a criterion's targets names, and the refusal of a criterion that looks at targets and picks none.
+VIEW_TARGETS_SETTING = "view_targets"
+NO_TARGET_SENTENCE = "Pick at least one target."
 # The colours the app's typed region list showed for a region without its own, by position: a typed region read as a feature keeps
 # the colour it was seen in. The app's palette for new features is now in app/src/view_features/new_feature.ts; this copy serves only
 # the reading of old projects and must not follow later changes of that palette.
@@ -183,22 +186,29 @@ def is_views_criterion(entry: CriterionEntry) -> bool:
 
 
 def lacks_view_regions(settings: Mapping[str, Any]) -> bool:
-    """Whether *settings* (a criterion's, as config.yaml gives them to the engine) are of a Views criterion without a region."""
-    return canonical_mode_name(settings.get("mode")) == VIEW_MODE and not settings.get("view_regions")
+    """Whether *settings* (a criterion's, as config.yaml gives them to the engine) are of a Views criterion that has nothing to look
+    at: no region and no target. config.yaml gives a criterion only the kind it looks at (criteria.picked_view_settings), so one
+    looking at targets that has them lacks nothing."""
+    return (canonical_mode_name(settings.get("mode")) == VIEW_MODE
+            and not settings.get("view_regions") and not settings.get("view_targets"))
 
 
-def refuse_views_without_regions(settings: Mapping[str, Any]) -> None:
-    """ConfigError naming the setting view_features when *settings* are of a Views criterion without a region (lacks_view_regions):
-    said by the service before the engine's own validation, whose message names no setting the app shows."""
-    if lacks_view_regions(settings):
-        raise ConfigError(NO_REGION_SENTENCE, [ConfigFieldError(VIEW_FEATURES_SETTING, NO_REGION_SENTENCE)])
+def refuse_views_without_regions(settings: Mapping[str, Any], looks_at: str = "features") -> None:
+    """ConfigError when *settings* are of a Views criterion with nothing to look at (lacks_view_regions): for one that *looks_at*
+    distant features it names the setting view_features, for one that looks at targets view_targets ("Pick at least one target.").
+    Said by the service before the engine's own validation, whose message names no setting the app shows."""
+    if not lacks_view_regions(settings):
+        return
+    if looks_at == "targets":
+        raise ConfigError(NO_TARGET_SENTENCE, [ConfigFieldError(VIEW_TARGETS_SETTING, NO_TARGET_SENTENCE)])
+    raise ConfigError(NO_REGION_SENTENCE, [ConfigFieldError(VIEW_FEATURES_SETTING, NO_REGION_SENTENCE)])
 
 
 def written_view_feature_ids(project_json: ProjectJson, criterion_id: str) -> list[int] | None:
     """The ids of the features whose regions config.yaml gives the criterion *criterion_id*, in order (regions_of_picks); None for a
-    criterion of another mode or none."""
+    criterion of another mode, one that looks at targets (its run writes no region), or none."""
     entry = next((criterion for criterion in project_json.criteria if criterion.id == criterion_id), None)
-    if entry is None or not is_views_criterion(entry):
+    if entry is None or not is_views_criterion(entry) or entry.view_look_at == "targets":
         return None
     return regions_of_picks(project_json.view_features, entry.view_feature_ids)[1]
 

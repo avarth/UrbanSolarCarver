@@ -13,7 +13,8 @@ import yaml
 
 from ..chain_config import CRITERION_KEYS
 from ..mode_registry import MODES, canonical_mode_name
-from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson
+from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson
+from .picked_surfaces import shown_name
 from .project_names import ProjectError
 from .typical_building import WEIGHTS_PATH
 from .view_features import VIEW_MODE, regions_of_picks, sky_obstacles_of
@@ -43,6 +44,10 @@ OPTIONAL_SERVICE_PATHS = {
 KEPT_VOLUME_PATH = "inputs/joined/kept_volume_{digest}.ply"
 KEPT_VOLUME_GLOB = "kept_volume_*.ply"
 JOINED_TEST_SURFACES_PATH = "inputs/joined/test_surfaces_{id}.ply"     # the joined test surfaces of one criterion
+# The file of a surface set a Views criterion looks at as a target, as config.yaml names it (the stored test surface file,
+# test_surfaces.STORED_FOLDER, which this module cannot import: test_surfaces imports it)
+VIEW_TARGET_PATH = "inputs/test_surfaces/{file_name}"
+TEST_SURFACES_ROLE = "test_surfaces"
 # The folder of the criteria's stage folders in a run folder: run/criteria/<id>/<stage>, the layout of the engine's run_chain
 # (api_core/chain.py, which the service does not import: it pulls in torch).
 CRITERIA_FOLDER = "criteria"
@@ -150,28 +155,66 @@ def lifted_from_config(stored_config: Mapping[str, Any]) -> dict:
     return top
 
 
-def picked_view_regions(entry: CriterionEntry | None, features: Sequence[ViewFeatureJson], mode=None) -> list[dict]:
-    """The view_regions of a criterion of *mode* (default: its own): for a Views criterion the regions of the features it picks that
-    have squares, in the order of its picks (view_features.regions_of_picks); none for another mode or no criterion."""
-    if entry is None or canonical_mode_name(entry.settings.get("mode") if mode is None else mode) != VIEW_MODE:
-        return []
-    return regions_of_picks(list(features), entry.view_feature_ids)[0]
+def view_targets_of_picks(project_json: ProjectJson, file_names: Sequence[str]) -> list[dict]:
+    """The engine's view_targets for the surface sets *file_names*, in their order: each set still stored as {"name": its name as
+    shown, "path": its file in inputs/test_surfaces/}. A name another target of the list already has (two uploads whose file names
+    differ only in their extension) is replaced by the file name, as the engine wants a name of its own for each target."""
+    stored = project_json.input_files.get(TEST_SURFACES_ROLE, {})
+    targets: list[dict] = []
+    taken: set[str] = set()
+    for file_name in file_names:
+        if file_name not in stored:
+            continue
+        target_name = shown_name(file_name, project_json.surface_sets.get(file_name))
+        if target_name in taken:
+            target_name = file_name
+        taken.add(target_name)
+        targets.append({"name": target_name, "path": VIEW_TARGET_PATH.format(file_name=file_name)})
+    return targets
 
 
-def engine_settings(entry: CriterionEntry, features: Sequence[ViewFeatureJson] = ()) -> dict:
+def looks_at_targets(entry: CriterionEntry) -> bool:
+    """Whether a criterion is a Views criterion that looks at targets (surface sets) rather than distant features."""
+    return canonical_mode_name(entry.settings.get("mode")) == VIEW_MODE and entry.view_look_at == "targets"
+
+
+def written_view_target_files(project_json: ProjectJson, criterion_id: str) -> list[str] | None:
+    """The surface sets config.yaml gives the criterion *criterion_id* as its view_targets (the picks still stored), in order; None
+    for a criterion that does not look at targets, or none."""
+    entry = next((criterion for criterion in project_json.criteria if criterion.id == criterion_id), None)
+    if entry is None or not looks_at_targets(entry):
+        return None
+    stored = project_json.input_files.get(TEST_SURFACES_ROLE, {})
+    return [file_name for file_name in entry.view_target_files if file_name in stored]
+
+
+def picked_view_settings(entry: CriterionEntry | None, project_json: ProjectJson | None, mode=None) -> dict:
+    """What a criterion of *mode* (default: its own) gives the engine of its picks: for a Views criterion looking at distant features
+    {"view_regions": [...]}, the regions of the features it picks that have squares (view_features.regions_of_picks); for one
+    looking at targets {"view_targets": [...]}, the surface sets it picks (view_targets_of_picks). {} for another mode, no
+    criterion, no project, or when nothing of the kind looked at is picked (a run refuses that)."""
+    if entry is None or project_json is None or canonical_mode_name(entry.settings.get("mode") if mode is None else mode) != VIEW_MODE:
+        return {}
+    if entry.view_look_at == "targets":
+        # view_targets_of_picks leaves out the picks that are no longer stored, as written_view_target_files does
+        targets = view_targets_of_picks(project_json, entry.view_target_files)
+        return {"view_targets": targets} if targets else {}
+    regions = regions_of_picks(list(project_json.view_features), entry.view_feature_ids)[0]
+    return {"view_regions": regions} if regions else {}
+
+
+def engine_settings(entry: CriterionEntry, project_json: ProjectJson | None = None) -> dict:
     """A criterion's settings as config.yaml gives them to the engine: for one that uses the typical building, the weights file as
     simulated_weights_path and no balance temperature or offset (its stored settings keep them, so switching back restores them); for
-    a Views criterion the regions of the *features* it picks as view_regions (picked_view_regions; none when no picked feature has a
-    square, which a run refuses)."""
+    a Views criterion its picks in *project_json* (picked_view_settings): the regions of the features it picks as view_regions, or
+    the surface sets it looks at as view_targets, never both (none when nothing is picked, which a run refuses)."""
     settings = criterion_own(entry.settings)
     if uses_typical_building(entry):
         settings = {key: value for key, value in settings.items() if key not in BALANCE_POINT_KEYS}
         settings["simulated_weights_path"] = WEIGHTS_PATH
     if canonical_mode_name(entry.settings.get("mode")) == VIEW_MODE:
-        settings = {key: value for key, value in settings.items() if key != "view_regions"}
-        regions = picked_view_regions(entry, features)
-        if regions:
-            settings["view_regions"] = regions
+        settings = {key: value for key, value in settings.items() if key not in ("view_regions", "view_targets")}
+        settings.update(picked_view_settings(entry, project_json))
     return settings
 
 
@@ -237,17 +280,17 @@ def set_criterion_settings(entry: CriterionEntry, settings: dict) -> None:
 
 
 def flat_settings(shared_and_paths: dict, entry: CriterionEntry | None, for_engine: bool = True,
-                  features: Sequence[ViewFeatureJson] = (), has_weather_file: bool = True) -> dict:
+                  project_json: ProjectJson | None = None, has_weather_file: bool = True) -> dict:
     """The top of a chain config.yaml and one criterion as the flat mapping of a single-criterion config.
 
     The weather file is in it exactly when the criterion's mode reads one, as the engine's chain loader does, except for a mode that
     reads only the sun positions with a typed location and no weather file (*has_weather_file* false; names_weather_file). The
-    criterion's settings are those config.yaml gives the engine (engine_settings, with the project's view *features*), or with
+    criterion's settings are those config.yaml gives the engine (engine_settings, with the picks of *project_json*), or with
     *for_engine* false those it stores (the browser's).
     """
     flat = dict(shared_and_paths)
     if entry is not None:
-        flat.update(engine_settings(entry, features) if for_engine else criterion_own(entry.settings))
+        flat.update(engine_settings(entry, project_json) if for_engine else criterion_own(entry.settings))
         flat["test_surface_path"] = joined_test_surfaces_path(entry.id)
         location_without_weather_file = has_typed_location(flat) and not has_weather_file
         if names_weather_file(entry.settings.get("mode"), location_without_weather_file):
@@ -280,16 +323,17 @@ def kept_volume_service_path(project_folder: Path) -> dict:
 
 
 def chain_config_document(shared: dict, criteria: list[CriterionEntry], project_folder: Path,
-                          features: Sequence[ViewFeatureJson] = ()) -> dict:
+                          project_json: ProjectJson | None = None) -> dict:
     """The config.yaml mapping: the service paths and *shared* settings at the top, then one entry per criterion that is on.
 
     *shared* holds the shared settings (and the device); the paths are the service's, so any path in it is replaced. The
     weather file is named at the top when a criterion that is on reads one (not one that reads only the sun positions while
     *shared* holds a typed location and *project_folder* has no weather file: names_weather_file), and an optional mesh path when
-    its joined file exists in *project_folder*. A criterion entry is its id, name and settings (engine_settings, with the project's
-    view *features*), and the joined file of its test surfaces. The ticked *features* are the band obstacles at the top
-    (``sky_obstacles``); one *shared* holds from an old config.yaml is dropped, so unticking removes it.
+    its joined file exists in *project_folder*. A criterion entry is its id, name and settings (engine_settings, with the picks of
+    *project_json*), and the joined file of its test surfaces. The view features of *project_json* ticked as blocking sun and sky are
+    the band obstacles at the top (``sky_obstacles``); one *shared* holds from an old config.yaml is dropped, so unticking removes it.
     """
+    features = project_json.view_features if project_json is not None else []
     active = active_criteria(criteria)
     shared = with_lifted_settings(shared, criteria)
     location_without_weather_file = has_typed_location(shared) and not (project_folder / SERVICE_PATHS["epw_path"]).is_file()
@@ -304,7 +348,7 @@ def chain_config_document(shared: dict, criteria: list[CriterionEntry], project_
     if obstacles:
         document["sky_obstacles"] = obstacles
     document["criteria"] = [
-        {"id": criterion.id, "name": criterion.name, **engine_settings(criterion, features),
+        {"id": criterion.id, "name": criterion.name, **engine_settings(criterion, project_json),
          "test_surface_path": joined_test_surfaces_path(criterion.id)} for criterion in active]
     return document
 

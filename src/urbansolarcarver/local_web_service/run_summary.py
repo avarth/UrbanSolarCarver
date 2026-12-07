@@ -1,8 +1,9 @@
 """What a run reports to the browser besides its meshes: the summary numbers, the sky dome and the sun path.
 
 The numbers come from the diagnostics the stages wrote (the carving numbers of each criterion that is on from its own
-folder, run/criteria/<id>/), the sky dome from the patch weights of a criterion's preprocessing, the view squares from the open
-weight per view cell a Views criterion's carving wrote, and the sun path from the stored settings alone (it needs no run).
+folder, run/criteria/<id>/), the sky dome from the patch weights of a criterion's preprocessing, the view squares (or, for a Views
+criterion looking at targets, the target patches) from the open weight per view cell (per target sample) a Views criterion's
+carving wrote, and the sun path from the stored settings alone (it needs no run).
 """
 from __future__ import annotations
 
@@ -17,12 +18,14 @@ from ..site_location import ladybug_location, site_of
 from ..stage_settings import stage_folder
 from .api_models import (
     CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, ProjectJson,
-    RunSummary, SkippedSurfaces, SkyDome,
-    SunMarker, SunPath, SunPathDay, ViewCellsSummary, ViewKeptSummary, ViewSquaresOfFeature, ViewSquaresResult,
+    RunSummary, SkippedSurfaces, SkyDome, StageRecord,
+    SunMarker, SunPath, SunPathDay, ViewCellsSummary, ViewKeptSummary, ViewSquaresOfFeature, ViewSquaresResult, ViewTargetPatches,
+    ViewTargetsResult, ViewTargetsSummary,
 )
+from .picked_surfaces import shown_name
 from .project_names import ProjectError
 from .projects import RUN_FOLDER, ProjectStore
-from .criteria import active_criteria, criterion_run_folder
+from .criteria import TEST_SURFACES_ROLE, active_criteria, criterion_run_folder
 from .score_points import NO_SCORES_MESSAGE, chosen_criterion_id, read_stage_manifest, resolve_stored_path
 from .stage_records import envelope_voxel_size
 from .view_features import region_names_now, squares_of_cells
@@ -36,6 +39,7 @@ LONG_DAY_HOURS = 8              # a daily period longer than this gets a marker 
 DAY_PATH_STEP_MINUTES = 10
 STEPS_PER_HOUR_OF_PERIOD_PATH = 12      # one point every 5 minutes
 HORIZON_SEARCH_MINUTES = 5      # sunrise and sunset are rounded to a minute, which can leave the sun just below the horizon
+TARGET_CORNER_DECIMALS = 3      # the corners of a target's patches are sent to the millimetre: enough to draw, a third of the text
 SUN_PATH_MODE = "time-based"
 
 
@@ -47,7 +51,8 @@ def build_run_summary(store: ProjectStore, name: str) -> RunSummary:
     every criterion that is on has them. The envelope's volume needs the voxel size of the grid exporting meshed
     (stage_records.envelope_voxel_size); without it the envelope part has no volume, since the exporting diagnostic counts voxels only.
     The regions of a Views criterion's results are named by the current names of the view features its run wrote (the names of the
-    run when its record has none, or a feature is gone), so a rename shows at once and reruns nothing.
+    run when its record has none, or a feature is gone), and the targets of one looking at targets by the current names of the
+    surface sets its run wrote, so a rename shows at once and reruns nothing.
     """
     run_folder = store.open(name) / RUN_FOLDER
     project_json = store.read_project_json(name)
@@ -77,28 +82,52 @@ def _criterion_results(run_folder: Path, criterion: CriterionEntry) -> tuple[Cri
     volume_kept = None if carving is None or voxel_size is None else carving.voxels_kept * voxel_size ** 3
     volume_removed = (None if carving is None or voxel_size is None or voxels_at_start is None
                       else (voxels_at_start - carving.voxels_kept) * voxel_size ** 3)
+    preprocessing_diagnostic = _read_json(criterion_run_folder(run_folder, criterion.id, "preprocessing") / DIAGNOSTIC_PATH)
     return CriterionCarvingSummary(
         id=criterion.id, name=criterion.name, colour=criterion.colour, mode=canonical_mode_name(criterion.settings.get("mode")),
         carving=carving, voxels_at_start=voxels_at_start, volume_kept_m3=volume_kept, volume_removed_m3=volume_removed,
-        view_cells=_view_cells_summary(_read_json(criterion_run_folder(run_folder, criterion.id, "preprocessing") / DIAGNOSTIC_PATH))), voxel_size
+        view_cells=_view_cells_summary(preprocessing_diagnostic), view_targets=_view_targets_summary(preprocessing_diagnostic)), voxel_size
 
 
 def _with_region_names_now(result: tuple[CriterionCarvingSummary, float | None],
                            project_json: ProjectJson) -> tuple[CriterionCarvingSummary, float | None]:
-    """*result* with the regions of its view blocks named as region_names_now gives them, from the criterion's preprocessing record."""
+    """*result* with the regions of its view blocks named as they are now (_region_names_now), from the criterion's preprocessing
+    record: by the view features its run wrote, or the surface sets it wrote as targets."""
     summary, voxel_size = result
     record = project_json.criterion_records.get(summary.id, {}).get("preprocessing")
-    feature_ids = record.view_feature_ids if record is not None else None
-    if feature_ids is None:
-        return result
     view = summary.carving.view if summary.carving is not None else None
     if view is not None:
-        names = region_names_now([region.name for region in view.regions], feature_ids, project_json.view_features)
+        names = _region_names_now([region.name for region in view.regions], record, project_json)
         for region, region_name in zip(view.regions, names):
             region.name = region_name
     if summary.view_cells is not None:
-        summary.view_cells.regions = region_names_now(summary.view_cells.regions, feature_ids, project_json.view_features)
+        summary.view_cells.regions = _region_names_now(summary.view_cells.regions, record, project_json)
+    if summary.view_targets is not None:
+        summary.view_targets.targets = _region_names_now(summary.view_targets.targets, record, project_json)
     return summary, voxel_size
+
+
+def _region_names_now(run_names: list[str], record: StageRecord | None, project_json: ProjectJson) -> list[str]:
+    """The names of a Views run's regions as the app shows them, from the preprocessing *record* of the run: for a run that looked at
+    targets each by the current name of the surface set at its position among the run's targets (_target_files_of_record), for one
+    that looked at features as region_names_now gives them; a region whose set or feature is gone, or of a run without a record, keeps
+    its name in the run."""
+    target_files = _target_files_of_record(record)
+    if target_files is not None:
+        stored = project_json.input_files.get(TEST_SURFACES_ROLE, {})
+        return [shown_name(target_files[position], project_json.surface_sets.get(target_files[position]))
+                if position < len(target_files) and target_files[position] in stored else name
+                for position, name in enumerate(run_names)]
+    return region_names_now(run_names, record.view_feature_ids if record is not None else None, project_json.view_features)
+
+
+def _target_files_of_record(record: StageRecord | None) -> list[str] | None:
+    """The surface sets a run looked at as targets, in order: the file names of the view_targets in the settings its preprocessing
+    *record* keeps (config.yaml names each by its file in inputs/test_surfaces/). None without a record or targets."""
+    targets = record.config.get("view_targets") if record is not None else None
+    if not isinstance(targets, list) or not targets:
+        return None
+    return [Path(str(target.get("path", ""))).name if isinstance(target, dict) else "" for target in targets]
 
 
 def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) -> ChainSummary | None:
@@ -129,11 +158,29 @@ def _carving_summary(diagnostic: dict) -> CarvingSummary:
 
 
 def _view_cells_summary(diagnostic: dict | None) -> ViewCellsSummary | None:
-    """How a view criterion's regions were cut into cells, from its preprocessing diagnostic; None without the block."""
-    return None if diagnostic is None else _view_block(diagnostic, ViewCellsSummary)
+    """How a view criterion's regions were cut into cells, from its preprocessing diagnostic; None without the block, and for a
+    criterion that looked at targets (its block names targets)."""
+    if diagnostic is None or _looked_at_targets(diagnostic):
+        return None
+    return _view_block(diagnostic, ViewCellsSummary)
 
 
-def _view_block(diagnostic: dict, model: type[ViewKeptSummary] | type[ViewCellsSummary]):
+def _view_targets_summary(diagnostic: dict | None) -> ViewTargetsSummary | None:
+    """The targets of a view criterion looking at targets and how they were sampled, from its preprocessing diagnostic; None without
+    the block, and for a criterion that looked at features."""
+    if diagnostic is None or not _looked_at_targets(diagnostic):
+        return None
+    return _view_block(diagnostic, ViewTargetsSummary)
+
+
+def _looked_at_targets(diagnostic: dict) -> bool:
+    """Whether a preprocessing diagnostic's view block is of a criterion that looked at targets (it names them; one that looked at
+    distant features names regions and cells)."""
+    block = diagnostic.get("view") if isinstance(diagnostic, dict) else None
+    return isinstance(block, dict) and "targets" in block
+
+
+def _view_block(diagnostic: dict, model: type[ViewKeptSummary] | type[ViewCellsSummary] | type[ViewTargetsSummary]):
     """The ``view`` block of a stage diagnostic as *model*; None when it is missing, partial or from an older run."""
     block = diagnostic.get("view") if isinstance(diagnostic, dict) else None
     if not isinstance(block, dict):
@@ -196,17 +243,16 @@ def build_view_squares(store: ProjectStore, name: str, criterion_id: str | None 
     """Per region of a Views criterion's run, its squares and the share of each still seen (view_features.squares_of_cells); the last
     criterion that is on unless *criterion_id* names one. Each region is named as the run summary names it (region_names_now) and
     carries the id of the feature the run wrote it from. None for a run without the cells file (another mode, or an older
-    preprocessing folder); ProjectError 404 for a criterion without thresholding output, or an unknown one."""
+    preprocessing folder) and for a run that looked at targets (build_view_targets); ProjectError 404 for a criterion without
+    thresholding output, or an unknown one."""
     criterion_id = chosen_criterion_id(store, name, criterion_id)
     run_folder = store.open(name) / RUN_FOLDER
-    thresholding = read_stage_manifest(run_folder, "thresholding", ThresholdingManifest, criterion_id)
-    if thresholding is None:
-        raise ProjectError(NO_SCORES_MESSAGE, status_code=404)
-    manifest, manifest_folder = thresholding
-    path = None if manifest.view_cells_open_path is None else resolve_stored_path(manifest_folder, manifest.view_cells_open_path)
-    if path is None or not path.is_file():
+    path = _view_cells_open_path(run_folder, criterion_id)
+    if path is None:
         return None
     with np.load(path) as stored:
+        if _kind_of_open_file(stored) != "cells":
+            return None
         regions = squares_of_cells(stored["az_low_deg"], stored["az_high_deg"], stored["altitude_low_deg"], stored["altitude_high_deg"],
                                    stored["region_of_cell"], stored["open_empty"], stored["open_now"], float(stored["north_deg"]))
     cells = _view_cells_summary(_read_json(criterion_run_folder(run_folder, criterion_id, "preprocessing") / DIAGNOSTIC_PATH))
@@ -222,6 +268,61 @@ def build_view_squares(store: ProjectStore, name: str, criterion_id: str | None 
         ViewSquaresOfFeature(feature_id=feature_ids[position] if feature_ids is not None and position < len(feature_ids) else None,
                              name=names[position], squares=[tuple(square) for square in region["squares"]], still_seen=region["still_seen"])
         for position, region in enumerate(regions)])
+
+
+def _view_cells_open_path(run_folder: Path, criterion_id: str) -> Path | None:
+    """The open weights file (view_cells_open.npz) a criterion's thresholding wrote, None when its manifest names none or the file is
+    gone; ProjectError 404 without thresholding output."""
+    thresholding = read_stage_manifest(run_folder, "thresholding", ThresholdingManifest, criterion_id)
+    if thresholding is None:
+        raise ProjectError(NO_SCORES_MESSAGE, status_code=404)
+    manifest, manifest_folder = thresholding
+    path = None if manifest.view_cells_open_path is None else resolve_stored_path(manifest_folder, manifest.view_cells_open_path)
+    return path if path is not None and path.is_file() else None
+
+
+def _kind_of_open_file(stored) -> str:
+    """"cells" or "targets": what an open weights file holds (a file from before its kind was written holds cells)."""
+    return str(stored["kind"]) if "kind" in stored.files else "cells"
+
+
+def build_view_targets(store: ProjectStore, name: str, criterion_id: str | None = None) -> ViewTargetsResult | None:
+    """Per target of a Views criterion's run that looked at targets, its samples' patches and the share of each still seen; the last
+    criterion that is on unless *criterion_id* names one.
+
+    A sample's share is its open weight through the final mask over its open weight on an empty site, clipped to 0 to 1 (rounding
+    can put it a hair above 1), and None when the empty site's is not above 0: no test point sees it then. Each target carries the
+    surface set its run wrote it from (_target_files_of_record) and is named as the run summary names it, by the set's name now.
+    None for a run without the open weights file or one that looked at distant features (build_view_squares); ProjectError 404 for a
+    criterion without thresholding output, or an unknown one."""
+    criterion_id = chosen_criterion_id(store, name, criterion_id)
+    run_folder = store.open(name) / RUN_FOLDER
+    path = _view_cells_open_path(run_folder, criterion_id)
+    if path is None:
+        return None
+    with np.load(path) as stored:
+        if _kind_of_open_file(stored) != "targets":
+            return None
+        quads = np.round(np.asarray(stored["quads"], dtype=float), TARGET_CORNER_DECIMALS)
+        target_of_sample = np.asarray(stored["target_of_sample"], dtype=np.int64)
+        open_empty = np.asarray(stored["open_empty"], dtype=float)
+        open_now = np.asarray(stored["open_now"], dtype=float)
+    still_seen = [min(1.0, max(0.0, float(now / empty))) if empty > 0 else None for empty, now in zip(open_empty, open_now)]
+    summary = _view_targets_summary(_read_json(criterion_run_folder(run_folder, criterion_id, "preprocessing") / DIAGNOSTIC_PATH))
+    run_names = [] if summary is None else list(summary.targets)
+    count = max(int(target_of_sample.max()) + 1 if target_of_sample.size else 0, len(run_names))
+    run_names += [f"Target {position + 1}" for position in range(len(run_names), count)]
+    project_json = store.read_project_json(name)
+    record = project_json.criterion_records.get(criterion_id, {}).get("preprocessing")
+    target_files = _target_files_of_record(record)
+    names = _region_names_now(run_names, record, project_json)
+    targets = []
+    for position in range(count):
+        samples = np.flatnonzero(target_of_sample == position)
+        targets.append(ViewTargetPatches(
+            file=target_files[position] if target_files is not None and position < len(target_files) else None,
+            name=names[position], quads=quads[samples].tolist(), still_seen=[still_seen[sample] for sample in samples]))
+    return ViewTargetsResult(targets=targets)
 
 
 def build_skipped_surfaces(store: ProjectStore, name: str, criterion_id: str | None = None) -> SkippedSurfaces | None:

@@ -16,7 +16,10 @@ change. A record written before the fingerprint existed is compared by the revis
 preprocessing, and through it the thresholding of every criterion after it; a change of order, a bypass or a deletion
 gives a criterion another previous one than its thresholding was decided after, which dates it and every one after it. The
 preprocessing record of an energy-weighted criterion keeps the typical building's key it ran with (typical_building.py): a change
-of the building dates the preprocessing of those criteria only.
+of the building dates the preprocessing of those criteria only. The preprocessing record of a Views criterion looking at targets keeps
+the fingerprint of its target files (view_targets_fingerprint): a target file replaced, or a picked set built again after the
+surroundings changed, dates the preprocessing of exactly the criteria that look at it; a rename of the set dates none (a target's
+name is not part of the settings compared).
 """
 from __future__ import annotations
 
@@ -31,7 +34,7 @@ from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
 from . import stored_files, test_surfaces, typical_building, view_features
 from .api_models import ProjectJson, StageRecord, StageState, StageStatusReply
-from .criteria import active_criteria, criterion_run_folder, names_weather_file, uses_typical_building
+from .criteria import active_criteria, criterion_run_folder, names_weather_file, uses_typical_building, written_view_target_files
 from .projects import (
     INPUTS_FOLDER, JOINED_FOLDER, OPTIONAL_MESH_ROLES, REQUIRED_MESH_ROLES, RUN_FOLDER, WEATHER_FILE_NAME, WEATHER_ROLE, ProjectStore,
 )
@@ -58,6 +61,20 @@ def inputs_fingerprint(project_folder: Path) -> str:
     whole = hashlib.sha256()
     for path in paths:
         whole.update(f"{path.name}={test_surfaces.cached_content_digest(path) or 'none'};".encode("utf-8"))
+    return whole.hexdigest()
+
+
+def view_targets_fingerprint(project_folder: Path, project_json: ProjectJson, criterion_id: str) -> str | None:
+    """One digest of the target files of a Views criterion looking at targets: each file config.yaml gives it (written_view_target_files),
+    in order, by its name and the sha256 of its content (none for a file that is not there), as test_surfaces.fingerprint digests a
+    joined test surface file. None for a criterion that does not look at targets."""
+    file_names = written_view_target_files(project_json, criterion_id)
+    if file_names is None:
+        return None
+    whole = hashlib.sha256()
+    for file_name in file_names:
+        digest = test_surfaces.cached_content_digest(test_surfaces.stored_path(project_folder, file_name))
+        whole.update(f"{file_name}={digest or 'none'};".encode("utf-8"))
     return whole.hexdigest()
 
 
@@ -89,6 +106,8 @@ class RunSettings:
     typical_building_values: dict | None = None     # the typical building's values, when a criterion that is on uses it
     # criterion id -> the ids of the view features written into its view_regions, in order, for the Views criteria that are on
     view_feature_ids: dict[str, list[int]] = field(default_factory=dict)
+    # criterion id -> the fingerprint of its target files (view_targets_fingerprint), for the Views criteria that are on and look at targets
+    view_targets_fingerprints: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -134,7 +153,8 @@ def criterion_status(store: ProjectStore, name: str) -> dict[str, dict[str, Stag
     not listed, and with no criterion on the mapping is empty.
 
     A criterion's preprocessing is current when its record, its manifest and the files the manifest names exist, the inputs
-    (by their fingerprint) and the fingerprint of its test surfaces are the recorded ones and its settings would not run it again. Its
+    (by their fingerprint), the fingerprint of its test surfaces and, for one looking at targets, that of its target files are the
+    recorded ones and its settings would not run it again. Its
     thresholding is current when its preprocessing is current and is the run the thresholding read, its settings would not run
     it again, and it was decided after
     the thresholding run of the previous criterion that is on (none for the first), which is current.
@@ -177,7 +197,8 @@ def _project_status(store: ProjectStore, name: str) -> _ProjectStatus:
         records = project_json.criterion_records.get(criterion_id, {})
         preprocessing = _preprocessing_state(
             store, name, project_json, inputs_now, records.get("preprocessing"), _output_of_criterion_stage(run_folder, criterion_id, "preprocessing"),
-            last_config, test_surfaces.fingerprint(project_folder, criterion_id), building_key if uses_typical_building(criterion) else None)
+            last_config, test_surfaces.fingerprint(project_folder, criterion_id), building_key if uses_typical_building(criterion) else None,
+            view_targets_fingerprint(project_folder, project_json, criterion_id))
         thresholding = _thresholding_state(
             store, name, project_json, inputs_now, records.get("thresholding"), _output_of_criterion_stage(run_folder, criterion_id, "thresholding"),
             last_config, (preprocessing, records.get("preprocessing")), previous_thresholding)
@@ -228,15 +249,19 @@ def _inputs_changed(project_json: ProjectJson, inputs_now: str, record: StageRec
 
 
 def _preprocessing_state(store: ProjectStore, name: str, project_json: ProjectJson, inputs_now: str, record: StageRecord | None, manifest: dict | None,
-                         current_config: UserConfig | None, fingerprint: str | None, weights_key: str | None = None) -> StageState:
+                         current_config: UserConfig | None, fingerprint: str | None, weights_key: str | None = None,
+                         targets_fingerprint: str | None = None) -> StageState:
     """The state of a criterion's preprocessing; *fingerprint* is the one of its joined test surface file now, *weights_key* the
-    typical building's key now for a criterion that uses it (None for another)."""
+    typical building's key now for a criterion that uses it (None for another), *targets_fingerprint* the one of its target files
+    now for a Views criterion looking at targets (view_targets_fingerprint; None for another)."""
     state = _state_from_record(store, name, project_json, inputs_now, "preprocessing", record, manifest, current_config)
     if state is not None:
         return state
     if record.test_surfaces_fingerprint != fingerprint:
         return "out_of_date"
     if weights_key is not None and record.weights_key != weights_key:
+        return "out_of_date"
+    if record.view_targets_fingerprint != targets_fingerprint:
         return "out_of_date"
     return "current"
 
@@ -407,14 +432,17 @@ def run_settings(store: ProjectStore, name: str) -> RunSettings:
             weights_keys={criterion_id: building_key for criterion_id in building_users},
             typical_building_values=building.values if building is not None else None,
             view_feature_ids={criterion_id: feature_ids for criterion_id in active_ids
-                              if (feature_ids := view_features.written_view_feature_ids(project_json, criterion_id)) is not None})
+                              if (feature_ids := view_features.written_view_feature_ids(project_json, criterion_id)) is not None},
+            view_targets_fingerprints={criterion_id: fingerprint for criterion_id in active_ids
+                                       if (fingerprint := view_targets_fingerprint(project_folder, project_json, criterion_id)) is not None})
 
 
 def record_stages(store: ProjectStore, name: str, choice: StageChoice, settings: RunSettings) -> None:
     """Record the stages of *choice* as completed with *settings* (taken when the run started) and the manifest each wrote:
     each criterion's preprocessing and thresholding that ran, with its settings and test surface fingerprint (and the typical
     building's key in the preprocessing of a criterion that uses it, the ids of the view features written in that of a Views
-    criterion), and exporting and massing, with the settings of the last criterion."""
+    criterion, the fingerprint of the target files in that of one looking at targets), and exporting and massing, with the settings
+    of the last criterion."""
     _record(store, name, settings, stage_run_ids(store, name, choice))
 
 
@@ -458,7 +486,8 @@ def _record(store: ProjectStore, name: str, settings: RunSettings, run_ids: dict
                     inputs_fingerprint=settings.inputs_fingerprint, manifest_run_id=run_id,
                     test_surfaces_fingerprint=settings.test_surfaces_fingerprints[criterion_id],
                     weights_key=settings.weights_keys.get(criterion_id) if stage == "preprocessing" else None,
-                    view_feature_ids=settings.view_feature_ids.get(criterion_id) if stage == "preprocessing" else None)
+                    view_feature_ids=settings.view_feature_ids.get(criterion_id) if stage == "preprocessing" else None,
+                    view_targets_fingerprint=settings.view_targets_fingerprints.get(criterion_id) if stage == "preprocessing" else None)
         store.write_project_json(name, project_json)
 
 

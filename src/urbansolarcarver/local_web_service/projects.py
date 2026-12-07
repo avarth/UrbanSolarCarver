@@ -42,7 +42,7 @@ from .api_models import (
 from .criteria import (
     kept_volume_service_path, has_typed_location, LOCATION_KEYS,
     CRITERIA_FOLDER, OPTIONAL_SERVICE_PATHS, SERVICE_PATHS, active_criteria, append_criterion, chain_config_document, chain_config_text, checked_colour,
-    checked_criterion_name, criterion_run_folder, find_criterion, flat_settings, joined_test_surfaces_path, picked_view_regions,
+    checked_criterion_name, criterion_run_folder, find_criterion, flat_settings, joined_test_surfaces_path, picked_view_settings,
     reads_weather_file, LIFTED_TO_SHARED, lifted_from_config, set_criterion_settings, split_settings, with_lifted_settings,
 )
 from .example_catalog import read_examples
@@ -523,7 +523,7 @@ class ProjectStore:
             target_id = entry.id if entry is not None else str(project_json.next_criterion_id)
             config, service_paths = self._config_from_browser_values(
                 project_folder, self._with_sites_plot_area(project_json, values), target_id,
-                picked_view_regions(entry, project_json.view_features, values.get("mode")))
+                picked_view_settings(entry, project_json, values.get("mode")))
             grid_plan = self._plan_and_check_grid(name, config)
             # Only the settings that were given: the engine warns when a config file sets a setting the mode does not
             # use, and loading it back sets exactly the stored ones, so a full dump would warn at every load.
@@ -576,7 +576,7 @@ class ProjectStore:
             for criterion in checked:
                 with naming_criterion(criterion.id):          # the app says which criterion the shared value does not suit
                     configs.append(self._config_from_browser_values(project_folder, {**shared, **criterion.settings}, criterion.id,
-                                                                    picked_view_regions(criterion, project_json.view_features))[0])
+                                                                    picked_view_settings(criterion, project_json))[0])
             grid_plan = self._plan_and_check_grid(name, configs[0])
             # Stored as the engine's config reads them ("2" is 2.0, "yes" is True), as write_config_from_values stores them.
             shared_values = shared
@@ -641,7 +641,7 @@ class ProjectStore:
                 if values is not None:
                     values = {"mode": entry.settings.get("mode"), **values}
                     settings = self._validated_criterion_settings(
-                        project_folder, project, values, entry.id, picked_view_regions(entry, project_json.view_features, values.get("mode")))
+                        project_folder, project, values, entry.id, picked_view_settings(entry, project_json, values.get("mode")))
                     set_criterion_settings(entry, settings)
                 self._rewrite_chain(project, project_folder, project_json)
             return entry
@@ -671,7 +671,8 @@ class ProjectStore:
             (project_folder / joined_test_surfaces_path(removed.id)).unlink(missing_ok=True)
 
     def duplicate_criterion(self, name: str, criterion_id: str) -> CriterionEntry:
-        """Add a copy of a criterion at the end of the chain: its settings, test surfaces and view feature picks, named by copy_name."""
+        """Add a copy of a criterion at the end of the chain: its settings, test surfaces, view feature and target picks and what it looks
+        at, named by copy_name."""
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
@@ -680,6 +681,8 @@ class ProjectStore:
             copied.test_surface_files = list(source.test_surface_files)
             copied.energy_weighted = source.energy_weighted
             copied.view_feature_ids = list(source.view_feature_ids)
+            copied.view_look_at = source.view_look_at
+            copied.view_target_files = list(source.view_target_files)
             self._rewrite_chain(name, project_folder, project_json)
             source_joined_path = project_folder / joined_test_surfaces_path(source.id)
             if source_joined_path.is_file():
@@ -870,6 +873,8 @@ class ProjectStore:
             recorded_names = project_json.input_files.setdefault(test_surfaces.ROLE, {})
             stored_name, upload_path, uploaded_mesh = test_surfaces.accept_upload(project_folder, recorded_names, clean_name, data)
             try:
+                if isinstance(entry, CriterionEntry):
+                    self._refuse_target_as_test_surface(project_json, entry, stored_name)
                 if uploaded_mesh is None and (entry is None or stored_name in entry.test_surface_files):
                     return entry if entry is not None else stored_name      # it already lists (or the project has) a file with this content
                 file_names = {}
@@ -907,7 +912,8 @@ class ProjectStore:
     def use_test_surface(self, name: str, criterion_id: str, file_name: str) -> CriterionEntry:
         """Add a stored test surface file (one that another criterion uses) to the criterion *criterion_id* and build its joined file.
 
-        ProjectError 404 for an unknown criterion or a file that is not stored. A file the criterion has already changes nothing.
+        ProjectError 404 for an unknown criterion or a file that is not stored, 422 for a file the criterion looks at as a target
+        (_refuse_target_as_test_surface). A file the criterion has already changes nothing.
         """
         with self.project_lock(name):
             project_folder = self.open(name)
@@ -917,6 +923,7 @@ class ProjectStore:
                 raise ProjectError(f"There is no {test_surfaces.ROLE} file named '{file_name}'.", status_code=404)
             if file_name in entry.test_surface_files:
                 return entry
+            self._refuse_target_as_test_surface(project_json, entry, file_name)
             joined_files = test_surfaces.build_joined_files(project_folder, {entry.id: sorted({*entry.test_surface_files, file_name})})
             try:
                 test_surfaces.install_joined_files(project_folder, joined_files)
@@ -924,6 +931,49 @@ class ProjectStore:
                 test_surfaces.remove_temporary_files(joined_files)
             entry.test_surface_files.append(file_name)
             self._write_after_test_surface_change(name, project_folder, project_json, entry)
+            return entry
+
+    @staticmethod
+    def _refuse_target_as_test_surface(project_json: ProjectJson, entry: CriterionEntry, file_name: str) -> None:
+        """ProjectError(422) when the Views criterion *entry* picks the surface set *file_name* as a target (also while it looks at
+        distant features: the picks are kept): its test points would look at themselves."""
+        if view_features.is_views_criterion(entry) and file_name in entry.view_target_files:
+            shown = picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
+            raise ProjectError(f"{shown} is a target of {entry.name}: a surface set cannot be both a test surface and a target of the "
+                               "same criterion.", status_code=422)
+
+    def set_view_targets(self, name: str, criterion_id: str, look_at: str, file_names: list[str]) -> CriterionEntry:
+        """What the Views criterion *criterion_id* looks at ("features" or "targets") and the surface sets it looks at as targets, in
+        order; config.yaml is written again, with only the kind looked at (criteria.picked_view_settings). The target picks are kept
+        while it looks at distant features, as the feature picks are while it looks at targets.
+
+        ProjectError 404 for an unknown criterion; 422 for a criterion of another mode, a file that is not a stored surface set, a file
+        given twice, or one that is a test surface of the criterion (its test points would look at themselves). Nothing changes then.
+        An empty list is stored: a run refuses a criterion that looks at no target ("Pick at least one target.").
+        """
+        with self.project_lock(name):
+            project_folder = self.open(name)
+            project_json = self.read_project_json(name)
+            entry = find_criterion(project_json, criterion_id)
+            if not view_features.is_views_criterion(entry):
+                raise ProjectError(f"{entry.name} is not a Views criterion: only a Views criterion looks at targets.", status_code=422)
+            stored = project_json.input_files.get(test_surfaces.ROLE, {})
+            unknown = [file_name for file_name in file_names if file_name not in stored]
+            if unknown:
+                raise ProjectError(f"There is no surface set stored as {_name_list([repr(file_name) for file_name in unknown])}.",
+                                   status_code=422)
+            if len(set(file_names)) != len(file_names):
+                raise ProjectError("A surface set is picked twice as a target.", status_code=422)
+            test_surface_targets = [picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
+                                    for file_name in file_names if file_name in entry.test_surface_files]
+            if test_surface_targets:
+                raise ProjectError(f"{_name_list(test_surface_targets)} {'is a test surface' if len(test_surface_targets) == 1 else 'are test surfaces'} "
+                                   f"of {entry.name}: a surface set cannot be both a test surface and a target of the same criterion.",
+                                   status_code=422)
+            if (entry.view_look_at, entry.view_target_files) != (look_at, list(file_names)):
+                entry.view_look_at = look_at
+                entry.view_target_files = list(file_names)
+                self._rewrite_chain(name, project_folder, project_json)
             return entry
 
     def remove_criterion_test_surface(self, name: str, criterion_id: str, file_name: str) -> CriterionEntry:
@@ -957,26 +1007,36 @@ class ProjectStore:
                                                  lambda _project_folder, project_json, _entry: self.write_project_json(name, project_json))
         return self._file_info(self.read_project_json(name), test_surfaces.ROLE, stored)
 
-    def delete_surface_set(self, name: str, file_name: str) -> Path | None:
+    def delete_surface_set(self, name: str, file_name: str, drop_target_picks: bool = False) -> Path | None:
         """Remove a surface set from the project, with its name and picks: its stored file moves to inputs/removed/test_surfaces/
         (keep_removed_file), with its name and picks beside it in <file>.set.json (SET_RECORD_SUFFIX) for restore_removed_input; the path it
         was kept at, or None.
 
-        ProjectError 404 for an unknown set, 422 while a criterion or study uses it (the reason names them): it is switched off
-        there first (user, 2026-11-09)."""
+        ProjectError 404 for an unknown set, 422 while a criterion or study uses it as a test surface (the reason names them): it is
+        switched off there first (user, 2026-11-09). A set that criteria pick as a target asks first: 422 naming them unless
+        *drop_target_picks*, with which the set leaves their targets and config.yaml is written again."""
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
                 raise ProjectError(f"There is no surface set stored as '{file_name}'.", status_code=404)
+            shown = picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
             users = self._surface_set_users(project_json, file_name)
             if users:
-                shown = picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
                 raise ProjectError(f"{shown} is used by {_name_list(users)}. Switch it off there first.", status_code=422)
+            targeting = self._criteria_targeting(project_json, file_name)
+            if targeting and not drop_target_picks:
+                raise ProjectError(f"{shown} is a target of {_name_list([criterion.name for criterion in targeting])}: removing it "
+                                   "takes it out of their targets.", status_code=422)
             project_json.input_files[test_surfaces.ROLE].pop(file_name, None)
             project_json.stored_files.get(test_surfaces.ROLE, {}).pop(file_name, None)
             set_entry = project_json.surface_sets.pop(file_name, None)
-            self.write_project_json(name, project_json)
+            for criterion in targeting:
+                criterion.view_target_files = [target for target in criterion.view_target_files if target != file_name]
+            if targeting:
+                self._rewrite_chain(name, project_folder, project_json)
+            else:
+                self.write_project_json(name, project_json)
             kept = self._keep_removed_test_surface(project_folder, file_name)
             if kept is not None and set_entry is not None:
                 with contextlib.suppress(OSError):
@@ -988,6 +1048,19 @@ class ProjectStore:
         """The names of the criteria, then the studies, that use a surface set."""
         return [*(criterion.name for criterion in project_json.criteria if file_name in criterion.test_surface_files),
                 *(study.name for study in project_json.studies if file_name in study.test_surface_files)]
+
+    @staticmethod
+    def _criteria_targeting(project_json: ProjectJson, file_name: str) -> list[CriterionEntry]:
+        """The criteria that pick a surface set as a target (whatever they look at now: the picks are kept)."""
+        return [criterion for criterion in project_json.criteria if file_name in criterion.view_target_files]
+
+    def _write_after_set_change(self, name: str, project_folder: Path, project_json: ProjectJson, file_name: str) -> None:
+        """Write project.json after a surface set changed, and config.yaml too when a criterion picks it as a target, which config.yaml
+        names by the set's name."""
+        if self._criteria_targeting(project_json, file_name):
+            self._rewrite_chain(name, project_folder, project_json)
+        else:
+            self.write_project_json(name, project_json)
 
     @staticmethod
     def _keep_removed_test_surface(project_folder: Path, file_name: str) -> Path | None:
@@ -1024,7 +1097,7 @@ class ProjectStore:
             if "criteria" in stored_config:
                 shared_and_paths = with_lifted_settings(lifted_from_config(stored_config), project_json.criteria)
                 entry = None if not project_json.criteria else find_criterion(project_json, criterion_id)
-                stored_config = flat_settings(shared_and_paths, entry, for_engine, project_json.view_features,
+                stored_config = flat_settings(shared_and_paths, entry, for_engine, project_json,
                                               has_weather_file=self.weather_file_path(name) is not None)
             return {key: value for key, value in stored_config.items() if key not in SETTINGS_LEFT_TO_THE_ENGINE}
 
@@ -1033,21 +1106,23 @@ class ProjectStore:
         An energy-weighted criterion keeps its balance temperature here, so the browser sends it back with its other settings."""
         return self._without_service_owned(self.read_stored_config(name, criterion_id, for_engine=False))
 
-    def config_from_settings(self, name: str, settings: dict) -> UserConfig:
+    def config_from_settings(self, name: str, settings: dict, looks_at: str = "features") -> UserConfig:
         """The engine's validated config for a stored settings dict, with its paths resolved inside the project folder.
 
-        Raises ConfigError when the settings are not valid; for a Views criterion without a region the service's own, which names
-        the setting view_features (view_features.refuse_views_without_regions), before the engine's.
+        Raises ConfigError when the settings are not valid; for a Views criterion with nothing to look at the service's own, before
+        the engine's (view_features.refuse_views_without_regions): it names the setting view_features, or view_targets ("Pick at
+        least one target.") when the criterion *looks_at* targets.
         """
-        view_features.refuse_views_without_regions(settings)
+        view_features.refuse_views_without_regions(settings, looks_at)
         return build_config(settings, base_folder=self.open(name))
 
     def load_project_config(self, name: str, criterion_id: str | None = None) -> UserConfig:
         """The stored settings of a criterion (default: the first) as the engine's validated config, with its paths resolved inside the project folder.
 
-        A Views criterion that picks no feature with squares is read with its mode's starting region, as a save validates it
-        (_config_from_browser_values), so the settings it shares (the grid, north) can still be read; a run refuses it
-        (config_from_settings, which the run start calls on the stored settings).
+        A Views criterion with nothing to look at (no feature with squares picked, or no target while it looks at targets) is read
+        with its mode's starting region, as a save validates it (_config_from_browser_values), so the settings it shares (the grid,
+        north) can still be read; a run refuses it (config_from_settings, which the run start calls on the stored settings). One
+        looking at targets that has them is read as it is: it lacks nothing.
         """
         settings = self.read_stored_config(name, criterion_id)
         if view_features.lacks_view_regions(settings):
@@ -1064,14 +1139,14 @@ class ProjectStore:
         return find_criterion(project_json, criterion_id)
 
     def _config_from_browser_values(self, project_folder: Path, values: dict, criterion_id: str,
-                                    view_regions: list[dict] = ()) -> tuple[UserConfig, dict]:
+                                    picked: dict | None = None) -> tuple[UserConfig, dict]:
         """The engine's config for settings from the browser on top of the starting values of their mode, and the service paths in it.
 
         Paths, device and the settings left to the engine in *values* are dropped; the service's paths (the joined test surface
-        file of criterion *criterion_id* among them) and device are put in, and *view_regions*, those of the features a Views
-        criterion picks (criteria.picked_view_regions), when there are any. Without them a Views criterion is validated with its
-        mode's starting region, which is not stored: a run refuses it (config_from_settings). ConfigError when the settings are not
-        valid.
+        file of criterion *criterion_id* among them) and device are put in, and *picked*, what a Views criterion picks
+        (criteria.picked_view_settings: its view_regions or its view_targets). With view_targets the mode's starting region is left
+        out (a criterion looks at one kind); with neither a Views criterion is validated with its mode's starting region, which is
+        not stored: a run refuses it (config_from_settings). ConfigError when the settings are not valid.
         """
         browser_values = self._without_location_set_to_none(
             {key: value for key, value in values.items()
@@ -1083,21 +1158,23 @@ class ProjectStore:
                               if key not in LIFTED_TO_SHARED or key in spec.extra_params}
         service_paths = {**self._service_paths_for_mode(values.get("mode")), **self._optional_service_paths(project_folder),
                          "test_surface_path": joined_test_surfaces_path(criterion_id)}
-        picked = {"view_regions": list(view_regions)} if view_regions else {}
+        picked = dict(picked or {})
+        if picked.get("view_targets"):
+            picked["view_regions"] = None       # in place of the starting region
         config = build_config_from_mode_starting_values(
             {**browser_values, **picked, **service_paths, "device": self._device}, base_folder=project_folder)
         return config, service_paths
 
     def _validated_criterion_settings(self, project_folder: Path, name: str, values: dict, criterion_id: str,
-                                      view_regions: list[dict] = ()) -> dict:
+                                      picked: dict | None = None) -> dict:
         """The settings of a criterion that *values* make on top of the starting values of their mode, as they are stored.
 
-        Validated together with the shared settings stored now, the service's paths and the *view_regions* of its picks; shared
-        settings in *values* are ignored. ConfigError when they are not valid.
+        Validated together with the shared settings stored now, the service's paths and what it *picked* (the view_regions or
+        view_targets of criteria.picked_view_settings); shared settings in *values* are ignored. ConfigError when they are not valid.
         """
         _shared_in_values, criterion_values = split_settings(values)
         config, _service_paths = self._config_from_browser_values(
-            project_folder, {**self._stored_shared_settings(project_folder, name), **criterion_values}, criterion_id, view_regions)
+            project_folder, {**self._stored_shared_settings(project_folder, name), **criterion_values}, criterion_id, picked)
         return split_settings(self._without_service_owned(config.model_dump(mode="json", exclude_unset=True)))[1]
 
     def _stored_shared_settings(self, project_folder: Path, name: str) -> dict:
@@ -1134,7 +1211,7 @@ class ProjectStore:
 
     def _chain_config_document(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> dict:
         shared = self._with_sites_plot_area(project_json, shared)
-        return chain_config_document({**shared, "device": self._device}, project_json.criteria, project_folder, project_json.view_features)
+        return chain_config_document({**shared, "device": self._device}, project_json.criteria, project_folder, project_json)
 
     def _chain_config_text(self, project_folder: Path, project_json: ProjectJson, shared: dict) -> str:
         return chain_config_text(self._chain_config_document(project_folder, project_json, shared))
@@ -1147,8 +1224,8 @@ class ProjectStore:
         """Generate config.yaml from the criteria of *project_json* and the *shared* settings, check the engine's chain loader accepts
         it, and write config.yaml and project.json. ConfigError, with nothing written, when it does not.
 
-        A Views criterion without a region (no picked feature has a square) is left out of the check, as the loader refuses it and a
-        run refuses it with its own message (config_from_settings); a chain with no other criterion on is written without the check
+        A Views criterion with nothing to look at (no picked feature has a square, or it looks at targets and picks none) is left out
+        of the check, as the loader refuses it and a run refuses it with its own message (config_from_settings); a chain with no other criterion on is written without the check
         (the loader wants at least one), and a run refuses it.
         """
         document = self._chain_config_document(project_folder, project_json, shared)
@@ -1321,17 +1398,17 @@ class ProjectStore:
             self.write_project_json(name, project_json)
             return self._reply(name, role, project_json)
 
-    def remove_input(self, name: str, role: str, file_name: str) -> InputFilesReply:
+    def remove_input(self, name: str, role: str, file_name: str, drop_target_picks: bool = False) -> InputFilesReply:
         """Delete an uploaded file and rebuild the joined file of a mesh role; 404 when the file is not there.
 
         Nothing is removed unless the joined file of the remaining files could be built. The stored file is not deleted: it moves to
         inputs/removed/<role>/ (keep_removed_file). A test surface file is a surface set (delete_surface_set): refused while a
-        criterion or study uses it. The weather file, when the site's location comes from it, leaves its location typed in the
+        criterion or study uses it, and while criteria pick it as a target unless *drop_target_picks*. The weather file, when the site's location comes from it, leaves its location typed in the
         settings first (_keep_weather_files_location): the site has not moved because the file left.
         """
         self._check_role(role)
         if role == test_surfaces.ROLE:
-            kept = self.delete_surface_set(name, file_name)
+            kept = self.delete_surface_set(name, file_name, drop_target_picks)
             return self._reply(name, role, self.read_project_json(name)).model_copy(update={"kept_as": None if kept is None else kept.name})
         with self.project_lock(name):
             project_json = self.read_project_json(name)
@@ -1615,7 +1692,7 @@ class ProjectStore:
             project_json.surface_sets[file_name] = surface_set
             if replace is not None:
                 stored_files.join_test_surfaces_again(project_folder, project_json, [file_name])
-            self.write_project_json(name, project_json)
+            self._write_after_set_change(name, project_folder, project_json, file_name)
             return self._file_info(project_json, test_surfaces.ROLE, file_name)
 
     def draw_surface_set(self, name: str, outline: GroundOutline, set_name: str | None, replace: str | None) -> InputFileInfo:
@@ -1652,7 +1729,7 @@ class ProjectStore:
             project_json.surface_sets[file_name] = surface_set
             if replace is not None:
                 stored_files.join_test_surfaces_again(project_folder, project_json, [file_name])
-            self.write_project_json(name, project_json)
+            self._write_after_set_change(name, project_folder, project_json, file_name)
             return self._file_info(project_json, test_surfaces.ROLE, file_name)
 
     def surface_set_outline(self, name: str, file_name: str) -> GroundOutline:
@@ -1674,7 +1751,7 @@ class ProjectStore:
                 raise ProjectError(f"There is no surface set stored as '{file_name}'.", status_code=404)
             surface_set = project_json.surface_sets.setdefault(file_name, SurfaceSetJson())
             surface_set.name = picked_surfaces.checked_set_name(set_name, project_json, file_name)
-            self.write_project_json(name, project_json)
+            self._write_after_set_change(name, self.open(name), project_json, file_name)
             return self._file_info(project_json, test_surfaces.ROLE, file_name)
 
     def surface_set_picks(self, name: str, file_name: str) -> list[SurfacePick]:

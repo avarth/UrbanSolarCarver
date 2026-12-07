@@ -57,12 +57,16 @@ def test_a_view_criterion_is_added_without_regions_and_the_rest_of_the_chain_is_
     assert checked[-1] == ["1", entry.id]
 
 
-def test_a_chain_without_views_criteria_is_written_as_before_whatever_the_features(tmp_path):
-    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
-    criteria = [CriterionEntry(id="1", name="a", colour="#7F77DD", settings={"mode": "daylight"}, view_feature_ids=[1])]
-    features = [ViewFeatureJson(id=1, name="Sea", colour="#3366aa", squares=[(5, 15)])]
-    assert chain_config_document({}, criteria, tmp_path, features) == chain_config_document({}, criteria, tmp_path)
-    assert "view_regions" not in chain_config_document({}, criteria, tmp_path, features)["criteria"][0]
+def test_a_chain_without_views_criteria_is_written_as_before_whatever_the_features_and_targets(tmp_path):
+    from urbansolarcarver.local_web_service.api_models import ProjectJson, ViewFeatureJson
+    criteria = [CriterionEntry(id="1", name="a", colour="#7F77DD", settings={"mode": "daylight"}, view_feature_ids=[1],
+                               view_look_at="targets", view_target_files=["church.ply"])]
+    project_json = ProjectJson(name="p", created="2026-12-07T00:00:00Z", criteria=criteria,
+                               input_files={"test_surfaces": {"church.ply": 2}},
+                               view_features=[ViewFeatureJson(id=1, name="Sea", colour="#3366aa", squares=[(5, 15)])])
+    assert chain_config_document({}, criteria, tmp_path, project_json) == chain_config_document({}, criteria, tmp_path)
+    written = chain_config_document({}, criteria, tmp_path, project_json)["criteria"][0]
+    assert "view_regions" not in written and "view_targets" not in written
 
 
 def test_a_new_project_has_one_criterion_and_a_chain_config(tmp_path):

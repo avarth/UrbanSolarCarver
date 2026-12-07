@@ -26,6 +26,12 @@ class StageRecord(BaseModel):
     # preprocessing of a Views criterion: the ids of the features written into the run as its view_regions, in order (None before
     # there were features, and for the other stages and modes); the run summary names the regions by these features' names now
     view_feature_ids: list[int] | None = None
+    # preprocessing of a Views criterion looking at targets: one digest of the content of its target files, in order
+    # (stage_records.view_targets_fingerprint); None for the other stages and criteria. A target file changed or rebuilt dates it.
+    view_targets_fingerprint: str | None = None
+
+
+ViewLookAt = Literal["features", "targets"]     # what a Views criterion keeps in sight: distant features, or targets (surface sets)
 
 
 class CarvingChainStep(BaseModel):
@@ -60,6 +66,11 @@ class CriterionEntry(BaseModel):
     # Views only (other modes keep the picks and ignore them): the ids of the project's view features the criterion keeps in view, in
     # order; config.yaml gives it their regions as view_regions (criteria.engine_settings), which its settings never hold.
     view_feature_ids: list[int] = Field(default_factory=list)
+    # Views only: what the criterion looks at, and the surface sets it looks at as targets (file names in inputs/test_surfaces/, in
+    # order). Only the kind looked at is written into config.yaml (view_regions or view_targets); the other kind's picks are kept,
+    # so switching back restores them.
+    view_look_at: ViewLookAt = "features"
+    view_target_files: list[str] = Field(default_factory=list)
 
 
 class TypicalBuildingEntry(BaseModel):
@@ -213,6 +224,13 @@ class ViewFeaturesReply(BaseModel):
 class ViewFeaturePicksRequest(BaseModel):
     """The view features a Views criterion keeps in view: their ids, in order."""
     ids: list[int]
+
+
+class ViewTargetPicksRequest(BaseModel):
+    """What a Views criterion looks at, and the surface sets it looks at as targets: their file names, in order (kept when it looks
+    at distant features)."""
+    look_at: ViewLookAt
+    files: list[str]
 
 
 class GroundOutline(BaseModel):
@@ -680,7 +698,9 @@ class ViewCountedPoints(BaseModel):
 
 
 class ViewKeptSummary(ViewKeptFigures):
-    """What thresholding reports for a view criterion: the view kept overall, per region and per height band."""
+    """What thresholding reports for a view criterion: the view kept overall, per region and per height band. For a criterion
+    looking at targets each region is a target, and the view kept is the share of the target surface still seen."""
+    looks_at: ViewLookAt = "features"
     regions: list[ViewRegionKept]
     by_height: list[ViewHeightBandKept]
     counted: ViewCountedPoints | None = None    # under view_from_height: the test points counted from the height; None otherwise
@@ -696,6 +716,17 @@ class ViewCellsSummary(BaseModel):
     protect_hidden_views: bool
     points_top_m: float | None = None   # the height of the highest test point above the lowest one
     points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates; None from an older run
+
+
+class ViewTargetsSummary(BaseModel):
+    """What preprocessing reports for a view criterion looking at targets: the targets and how they were sampled."""
+    targets: list[str]                  # the target names, in the order of the run
+    samples: int
+    spacing: float                      # metres between samples
+    spacing_wanted: float | None = None     # the spacing asked for (one voxel), only when the samples were spread to stay within the limit
+    protect_hidden_views: bool
+    points_top_m: float | None = None   # the height of the highest test point above the lowest one
+    points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates
 
 
 class CarvingSummary(BaseModel):
@@ -739,7 +770,8 @@ class CriterionCarvingSummary(BaseModel):
     voxels_at_start: int | None         # the voxels it could carve: the previous criterion's kept voxels, the max volume's filled ones for the first
     volume_kept_m3: float | None        # its kept voxels times the voxel size cubed; None without a thresholding and a preprocessing manifest
     volume_removed_m3: float | None = None      # the voxels it started with minus those it kept, times the voxel size cubed; None when either is unknown
-    view_cells: ViewCellsSummary | None = None  # the view mode only: how its regions were cut into cells
+    view_cells: ViewCellsSummary | None = None  # the view mode looking at distant features: how its regions were cut into cells
+    view_targets: ViewTargetsSummary | None = None  # the view mode looking at targets: the targets and their samples
 
 
 class ChainSummary(BaseModel):
@@ -780,6 +812,20 @@ class ViewSquaresOfFeature(BaseModel):
 class ViewSquaresResult(BaseModel):
     """What a Views criterion's carving still sees of each painted square, in the order of the run's regions."""
     features: list[ViewSquaresOfFeature]
+
+
+class ViewTargetPatches(BaseModel):
+    """One target of a Views criterion's run: the surface set it was written from, its samples' patches and the share of each that
+    the test points still see after carving."""
+    file: str | None                    # the surface set (file name) the run wrote the target from; None when its record names none
+    name: str                           # the set's name now; the target's name in the run when the set is gone
+    quads: list[list[list[float]]]      # per sample, the four corners [x, y, z] of its patch, in the model's coordinates
+    still_seen: list[float | None]      # per sample, open now over open on an empty site (0 to 1); None when no test point sees it then
+
+
+class ViewTargetsResult(BaseModel):
+    """What a Views criterion's carving still sees of each target, in the order of the run's targets."""
+    targets: list[ViewTargetPatches]
 
 
 class SkippedSurface(BaseModel):

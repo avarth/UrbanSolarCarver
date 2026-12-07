@@ -609,7 +609,7 @@ test("with nothing picked, the band draws the project's features faint and offer
 // written from (run_summary.region_names_now). The table By feature is shown for two regions or more.
 const regionKept = (name: string) => ({ name, view_kept: 0.6, view_kept_start: 0.02, points_with_view: 80, points_without_view_left: 20 });
 const viewKept = (name: string) => ({
-  view_kept: 0.6, view_kept_start: 0.02, points_with_view: 80, points_without_view_left: 20, by_height: [],
+  looks_at: "features" as const, view_kept: 0.6, view_kept_start: 0.02, points_with_view: 80, points_without_view_left: 20, by_height: [],
   regions: [regionKept(name), regionKept("Hills")],
 });
 const summaryNaming = (name: string) => ({

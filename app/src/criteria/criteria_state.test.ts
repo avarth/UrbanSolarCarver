@@ -8,7 +8,7 @@ import {
 import { groupedDigits } from "../format_numbers";
 
 function entry(id: string, overrides: Partial<CriterionEntry> = {}): CriterionEntry {
-  return { id, name: `Criterion ${id}`, named_by_user: false, colour: "#336699", bypassed: false, energy_weighted: false, test_surface_files: ["roofs.obj"], settings: {}, ...overrides };
+  return { id, name: `Criterion ${id}`, named_by_user: false, colour: "#336699", bypassed: false, energy_weighted: false, view_look_at: "features", test_surface_files: ["roofs.obj"], settings: {}, ...overrides };
 }
 
 type Stages = Record<"preprocessing" | "thresholding", StageState>;
@@ -135,14 +135,14 @@ test("the result line of an unweighted mode gives the share it removes of what r
 });
 
 test("the result line of a view criterion on Whole view gives the height above 0 and none at 0; the one with a share gives the share", () => {
-  const view = { view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
+  const view = { looks_at: "features" as const, view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
   expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 12, points: 40, view_kept: 1 } } }, null))).toBe("Whole view kept from 12 m up");
   expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 0, points: 90, view_kept: 0.9 } } }, null))).toBe("Whole view kept");
   expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: null } }, null))).toBe("View kept 75 %");
 });
 
 test("the result line of a view criterion gives the view kept, and without a view block the line the other modes get", () => {
-  const view = { view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
+  const view = { looks_at: "features" as const, view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view }, null))).toBe("View kept 75 %");
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: null }, null))).toBe("Removes 70 % of the obstruction");
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: { ...view, view_kept: null } }, null))).toBe("Removes 70 % of the obstruction");

@@ -37,6 +37,7 @@ from urbansolarcarver.local_web_service.api_models import StageRecord
 from urbansolarcarver.local_web_service.example_catalog import read_examples
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import RunWorker
+from urbansolarcarver.local_web_service.stage_records import view_targets_fingerprint
 from urbansolarcarver.local_web_service.view_features import written_view_feature_ids
 from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdSpec, ThresholdingManifest, schema_to_json
@@ -225,7 +226,8 @@ def write_fake_chain_run(store: ProjectStore, name: str, criterion_ids: list[str
     """A finished run of every stage of the chain *criterion_ids* (in order) and the records a run leaves: every stage is current.
 
     The manifests are those of write_fake_stage_output. Each criterion's records hold its settings, the inputs revision and the
-    fingerprint of its test surfaces; exporting's and massing's hold the settings of the last criterion.
+    fingerprint of its test surfaces (and the preprocessing record of a Views criterion its feature picks or the fingerprint of its
+    target files); exporting's and massing's hold the settings of the last criterion.
     """
     project_folder = store.open(name)
     run_folder = project_folder / "run"
@@ -241,7 +243,8 @@ def write_fake_chain_run(store: ProjectStore, name: str, criterion_ids: list[str
                 config=settings[criterion_id], inputs_revision=project_json.inputs_revision,
                 manifest_run_id=run_id_in(run_folder / "criteria" / criterion_id / stage),
                 test_surfaces_fingerprint=test_surfaces.fingerprint(project_folder, criterion_id),
-                view_feature_ids=written_view_feature_ids(project_json, criterion_id) if stage == "preprocessing" else None)
+                view_feature_ids=written_view_feature_ids(project_json, criterion_id) if stage == "preprocessing" else None,
+                view_targets_fingerprint=view_targets_fingerprint(project_folder, project_json, criterion_id) if stage == "preprocessing" else None)
                 for stage in ("preprocessing", "thresholding")}
         for stage in ("exporting", "massing"):
             project_json.stage_records[stage] = StageRecord(

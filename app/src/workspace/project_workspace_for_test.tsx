@@ -621,7 +621,7 @@ export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder s
 
 /** Criterion 1 of the project "p", with *settings* (the mode and its settings), as the service replies with it. */
 export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"], viewFeatureIds?: number[]): CriterionEntry {
-  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, test_surface_files: testSurfaceFiles, settings,
+  return { id: "1", name: String(settings.mode), named_by_user: false, colour: "#4477aa", bypassed: false, energy_weighted: false, view_look_at: "features", test_surface_files: testSurfaceFiles, settings,
            ...(viewFeatureIds === undefined ? {} : { view_feature_ids: viewFeatureIds }) };
 }
 

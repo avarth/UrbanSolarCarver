@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const DAYLIGHT: CriterionEntry = {
-  id: "2", name: "Daylight on windows", named_by_user: true, colour: "#cc6677", bypassed: false, energy_weighted: false, test_surface_files: ["windows.obj"],
+  id: "2", name: "Daylight on windows", named_by_user: true, colour: "#cc6677", bypassed: false, energy_weighted: false, view_look_at: "features", test_surface_files: ["windows.obj"],
   settings: { mode: "daylight" },
 };
 

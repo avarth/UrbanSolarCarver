@@ -49,7 +49,7 @@ from .api_models import (
     UpdateCriterionRequest, AddStudyRequest, ReorderStudiesRequest, StudiesReply, StudyEntry, StudyWithState, UpdateStudyRequest,
     NewLibraryEntryRequest, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingRequest, TypicalBuildingWeightsReply,
     TypicalBuildingProgressReply, UpdateLibraryEntryRequest, MaxVolumeSourceRequest, SitesReply, SitesRequest, HeightsJson,
-    ViewFeaturePicksRequest, ViewFeaturesBody, ViewFeaturesReply, ViewSquaresResult,
+    ViewFeaturePicksRequest, ViewFeaturesBody, ViewFeaturesReply, ViewSquaresResult, ViewTargetPicksRequest, ViewTargetsResult,
 )
 from .criteria import active_criteria, find_criterion
 from .example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
@@ -59,7 +59,7 @@ from .projects import (
     CONFIG_FILE_NAME, MESH_ROLES, RUN_FOLDER, WEATHER_ROLE, CriterionConfigError, GridOverBudget, ProjectError, ProjectStore, example_of_project,
     validate_project_name,
 )
-from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_dome, build_view_squares, sun_path_for_config
+from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_dome, build_view_squares, build_view_targets, sun_path_for_config
 from .run_worker import MissingInputs, RunConflict, RunWorker
 from .score_points import build_carved_by_criterion, build_score_points
 from .stage_records import stage_status_reply
@@ -107,6 +107,8 @@ TIME_BASIS_QUERY_DESCRIPTION = ("The clock the times are read in: standard (the 
                                 "(an hour ahead) or solar (true solar time, noon when the sun crosses the meridian).")
 SUN_PATH_CRITERION_QUERY_DESCRIPTION = "The id of a criterion; the first criterion that is on when omitted (the first one when none is)."
 RESULTS_CRITERION_QUERY_DESCRIPTION = "The id of a criterion; the last criterion that is on when omitted."
+DROP_TARGET_PICKS_QUERY_DESCRIPTION = ("A surface set that criteria pick as a target: remove it all the same and take it out of their "
+                                       "targets (the user said yes). Without it such a removal is refused, naming the criteria.")
 
 
 class SecurityMiddleware:
@@ -553,11 +555,14 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         return FileResponse(folder_in_use.store.input_file_path(name, role, file_name), headers=NO_CACHE)
 
     @router.delete("/projects/{name}/inputs/{role}/{file_name}", responses=_ERROR_RESPONSES)
-    def remove_input(name: str, role: str, file_name: str) -> InputFilesReply:
+    def remove_input(name: str, role: str, file_name: str,
+                     drop_target_picks: bool = Query(False, description=DROP_TARGET_PICKS_QUERY_DESCRIPTION)) -> InputFilesReply:
+        """Take an input file out of the project; it is kept under inputs/removed/<role>/ (``kept_as``). A surface set used as a test
+        surface is refused (422); one that criteria pick as a target is refused (422, naming them) unless *drop_target_picks*."""
         store = folder_in_use.store
         with store.project_lock(name):
             refuse_while_running(name)
-            return store.remove_input(name, role, file_name)
+            return store.remove_input(name, role, file_name, drop_target_picks)
 
     @router.post("/projects/{name}/inputs/{role}/restore", responses=_ERROR_RESPONSES)
     def restore_removed_input(name: str, role: str, request: RestoreRemovedInputRequest) -> InputFilesReply:
@@ -1028,6 +1033,14 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         with writable_project(name) as store:
             return view_features.pick_view_features(store, name, criterion_id, request.ids)
 
+    @router.put("/projects/{name}/criteria/{criterion_id}/view-targets", responses=_CRITERION_RESPONSES)
+    def set_view_targets(name: str, criterion_id: str, request: ViewTargetPicksRequest) -> CriterionEntry:
+        """What a Views criterion looks at (distant features or targets) and the surface sets it looks at as targets, in order; both
+        kinds of picks are kept, config.yaml gets the kind looked at. 422 for a criterion of another mode, a file that is not a stored
+        surface set, a file given twice, or a test surface of the criterion."""
+        with writable_project(name) as store:
+            return store.set_view_targets(name, criterion_id, request.look_at, request.files)
+
     @router.post("/projects/{name}/runs", responses={409: _ERROR_RESPONSES[409], 422: {"model": MissingInputsReply}})
     def start_run(name: str, request: StartRunRequest) -> StartRunReply:
         unknown_stages = [stage for stage in request.produce if stage not in PIPELINE_STAGES]
@@ -1123,6 +1136,14 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         points still see after carving; null for a run without them (another mode, or an older preprocessing folder). 404 for a
         criterion that has not been carved."""
         return build_view_squares(folder_in_use.store, name, criterion)
+
+    @router.get("/projects/{name}/run/view-targets")
+    def run_view_targets(name: str, criterion: str | None = Query(None, description=RESULTS_CRITERION_QUERY_DESCRIPTION)) -> ViewTargetsResult | None:
+        """Per target of a Views criterion's run that looked at targets (default: the last criterion that is on), the patches of its
+        samples and the share of each the test points still see after carving (null where no test point sees it on an empty site);
+        null for a run without them (another mode, or a run that looked at distant features). 404 for a criterion that has not been
+        carved."""
+        return build_view_targets(folder_in_use.store, name, criterion)
 
     @router.get("/projects/{name}/run/skipped-surfaces")
     def run_skipped_surfaces(name: str, criterion: str | None = Query(None, description=RESULTS_CRITERION_QUERY_DESCRIPTION)) -> SkippedSurfaces | None:

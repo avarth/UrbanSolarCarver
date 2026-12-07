@@ -179,9 +179,10 @@ class RunWorker:
             self._store.refresh_changed_inputs(name)      # a file changed in the folder is run with, and dates what was built on the old one
             stored_files.refuse_missing_files(self._store, name, "run")
             settings = run_settings(self._store, name)
+            looks_at = {criterion.id: criterion.view_look_at for criterion in self._store.criteria(name)}
             for criterion_id, criterion_settings in settings.criteria.items():
                 with naming_criterion(criterion_id):    # the refusal says whose settings it is
-                    self._store.config_from_settings(name, criterion_settings)
+                    self._store.config_from_settings(name, criterion_settings, looks_at[criterion_id])
             absent_roles = missing_inputs(self._store, name)
             if absent_roles:
                 raise MissingInputs(absent_roles, {criterion.id: criterion.name for criterion in self._store.criteria(name)})

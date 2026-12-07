@@ -992,7 +992,7 @@ test("the height the fold's control holds while it is moved reaches the step's c
 });
 
 const VIEW_KEPT = {
-  view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10,
+  looks_at: "features" as const, view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10,
   regions: [{ name: "Sea", view_kept: 0.75, view_kept_start: 0.02, points_with_view: 100, points_without_view_left: 10 }],
   by_height: [{ from_m: 0, to_m: 6, view_kept: 0.5, view_kept_start: 0.1, points_with_view: 100, points_without_view_left: 10 }],
 };
