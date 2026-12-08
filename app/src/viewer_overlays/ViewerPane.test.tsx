@@ -1025,11 +1025,11 @@ test("before a run the targets of the criterion are outlines in its colour, list
   expect(scene.visibleLayers.has("view_targets")).toBe(true);
   expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
   openLayersMenu();
-  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Nearby landmarks");
+  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View targets");
   expect(shadingButtons()).toHaveLength(0);
   expect(legendText()).not.toContain("View still seen");
   act(() => scene.sendPointerRay(towardsTheWall(1)));
-  expect(scene.pointerText).toBe("Nearby landmark: Church");
+  expect(scene.pointerText).toBe("View target: Church");
   act(() => scene.sendPointerRay(towardsTheWall(20)));
   expect(scene.pointerText).toBeNull();
   act(() => scene.sendPointerRay(null));
@@ -1046,8 +1046,8 @@ test("a criterion without targets draws no targets' layer", () => {
 test("with the run's patches the row of the targets has the switch Targets | Still seen, starting on Targets, the outlines", () => {
   rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1", shades: CHURCH_SHADES })} />);
   openLayersMenu();
-  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Landmarks", "true"], ["Still seen", "false"]]);
-  expect(shadingButtons()[0].closest("li")!.textContent).toContain("Nearby landmarks");
+  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Targets", "true"], ["Still seen", "false"]]);
+  expect(shadingButtons()[0].closest("li")!.textContent).toContain("View targets");
   expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
   expect(legendText()).not.toContain("View still seen");
 });
@@ -1068,7 +1068,7 @@ test("under Still seen the targets are patches on the ramp with the legend 0 % t
   click(shadingButtons()[0]);
   expect(legendText()).not.toContain("View still seen");
   act(() => scene.sendPointerRay(towardsTheWall(0.5)));
-  expect(scene.pointerText).toBe("Nearby landmark: Church");
+  expect(scene.pointerText).toBe("View target: Church");
 });
 
 test("the shaded targets are dimmed with the criterion's other results when they are out of date; the outlines are not", () => {

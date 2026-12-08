@@ -939,7 +939,7 @@ class ProjectStore:
         distant features: the picks are kept): its test points would look at themselves."""
         if view_features.is_views_criterion(entry) and file_name in entry.view_target_files:
             shown = picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
-            raise ProjectError(f"{shown} is a nearby landmark of {entry.name}: a surface set cannot be both a test surface and a nearby landmark of the "
+            raise ProjectError(f"{shown} is a view target of {entry.name}: a surface set cannot be both a test surface and a view target of the "
                                "same criterion.", status_code=422)
 
     def set_view_targets(self, name: str, criterion_id: str, look_at: str, file_names: list[str]) -> CriterionEntry:
@@ -949,26 +949,26 @@ class ProjectStore:
 
         ProjectError 404 for an unknown criterion; 422 for a criterion of another mode, a file that is not a stored surface set, a file
         given twice, or one that is a test surface of the criterion (its test points would look at themselves). Nothing changes then.
-        An empty list is stored: a run refuses a criterion that looks at no nearby landmark ("Pick at least one nearby landmark.").
+        An empty list is stored: a run refuses a criterion that looks at no view target ("Pick at least one view target.").
         """
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             entry = find_criterion(project_json, criterion_id)
             if not view_features.is_views_criterion(entry):
-                raise ProjectError(f"{entry.name} is not a Views criterion: only a Views criterion looks at nearby landmarks.", status_code=422)
+                raise ProjectError(f"{entry.name} is not a Views criterion: only a Views criterion looks at view targets.", status_code=422)
             stored = project_json.input_files.get(test_surfaces.ROLE, {})
             unknown = [file_name for file_name in file_names if file_name not in stored]
             if unknown:
                 raise ProjectError(f"There is no surface set stored as {_name_list([repr(file_name) for file_name in unknown])}.",
                                    status_code=422)
             if len(set(file_names)) != len(file_names):
-                raise ProjectError("A surface set is picked twice as a nearby landmark.", status_code=422)
+                raise ProjectError("A surface set is picked twice as a view target.", status_code=422)
             test_surface_targets = [picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
                                     for file_name in file_names if file_name in entry.test_surface_files]
             if test_surface_targets:
                 raise ProjectError(f"{_name_list(test_surface_targets)} {'is a test surface' if len(test_surface_targets) == 1 else 'are test surfaces'} "
-                                   f"of {entry.name}: a surface set cannot be both a test surface and a nearby landmark of the same criterion.",
+                                   f"of {entry.name}: a surface set cannot be both a test surface and a view target of the same criterion.",
                                    status_code=422)
             if (entry.view_look_at, entry.view_target_files) != (look_at, list(file_names)):
                 entry.view_look_at = look_at
@@ -1026,8 +1026,8 @@ class ProjectStore:
                 raise ProjectError(f"{shown} is used by {_name_list(users)}. Switch it off there first.", status_code=422)
             targeting = self._criteria_targeting(project_json, file_name)
             if targeting and not drop_target_picks:
-                raise ProjectError(f"{shown} is a nearby landmark of {_name_list([criterion.name for criterion in targeting])}: removing it "
-                                   "takes it out of their nearby landmarks.", status_code=422)
+                raise ProjectError(f"{shown} is a view target of {_name_list([criterion.name for criterion in targeting])}: removing it "
+                                   "takes it out of their view targets.", status_code=422)
             project_json.input_files[test_surfaces.ROLE].pop(file_name, None)
             project_json.stored_files.get(test_surfaces.ROLE, {}).pop(file_name, None)
             set_entry = project_json.surface_sets.pop(file_name, None)

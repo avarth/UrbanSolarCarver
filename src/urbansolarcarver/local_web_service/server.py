@@ -107,8 +107,8 @@ TIME_BASIS_QUERY_DESCRIPTION = ("The clock the times are read in: standard (the 
                                 "(an hour ahead) or solar (true solar time, noon when the sun crosses the meridian).")
 SUN_PATH_CRITERION_QUERY_DESCRIPTION = "The id of a criterion; the first criterion that is on when omitted (the first one when none is)."
 RESULTS_CRITERION_QUERY_DESCRIPTION = "The id of a criterion; the last criterion that is on when omitted."
-DROP_TARGET_PICKS_QUERY_DESCRIPTION = ("A surface set that criteria pick as a nearby landmark: remove it all the same and take it out of their "
-                                       "nearby landmarks (the user said yes). Without it such a removal is refused, naming the criteria.")
+DROP_TARGET_PICKS_QUERY_DESCRIPTION = ("A surface set that criteria pick as a view target: remove it all the same and take it out of their "
+                                       "view targets (the user said yes). Without it such a removal is refused, naming the criteria.")
 
 
 class SecurityMiddleware:

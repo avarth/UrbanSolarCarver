@@ -181,7 +181,7 @@ test("removing a set that criteria pick as a target asks first, and Cancel remov
   await act(async () => click(byRole(box(), "button", "Remove Church")));
   expect(onRemoveFile).not.toHaveBeenCalled();
   const dialog = renameDialog()!;
-  expect(dialog.querySelector("p")!.textContent).toBe("Church is a nearby landmark of Views on the sea and Hills. Remove it and take it out of their nearby landmarks?");
+  expect(dialog.querySelector("p")!.textContent).toBe("Church is a view target of Views on the sea and Hills. Remove it and take it out of their view targets?");
   await act(async () => click(byRole(dialog, "button", "Cancel")));
   expect(renameDialog()).toBeNull();
   expect(onRemoveFile).not.toHaveBeenCalled();

@@ -696,12 +696,12 @@ test("Targets saves what the criterion looks at and shows the sets to tick; Dist
   const service = await openTargets("features");
   expect(lookAtButton("Distant features").getAttribute("aria-pressed")).toBe("true");
   expect(targetPicks()).toBeNull();
-  await act(async () => click(lookAtButton("Nearby landmarks")));
+  await act(async () => click(lookAtButton("View targets")));
   await settle();
   expect(service.viewTargetSaves).toEqual([{ look_at: "targets", files: [] }]);
-  expect(lookAtButton("Nearby landmarks").getAttribute("aria-pressed")).toBe("true");
+  expect(lookAtButton("View targets").getAttribute("aria-pressed")).toBe("true");
   expect(picksList()).toBeNull();
-  expect(targetPicks()!.querySelector(".view-target-picks-needs")!.textContent).toBe("Pick at least one nearby landmark.");
+  expect(targetPicks()!.querySelector(".view-target-picks-needs")!.textContent).toBe("Pick at least one view target.");
   await act(async () => click(targetTick("tower.obj")));
   await settle();
   await act(async () => click(targetTick("church.obj")));
@@ -728,7 +728,7 @@ test("a set picked as a target is off in the test surfaces, also while the crite
   openPanelSection("Test surfaces");
   const useSwitch = (name: string) => container().querySelector<HTMLInputElement>(`[data-section="test_surfaces"] [aria-label="Use ${name}"]`)!;
   expect([useSwitch("church.obj").disabled, useSwitch("tower.obj").disabled]).toEqual([true, false]);
-  expect(container().querySelector('[data-section="test_surfaces"]')!.textContent).toContain("Used as a nearby landmark of this criterion");
+  expect(container().querySelector('[data-section="test_surfaces"]')!.textContent).toContain("Used as a view target of this criterion");
 });
 
 const siteSetsBox = () => surfaceSetsBox()!;
@@ -739,7 +739,7 @@ test("removing a set the criterion picks as a target asks first, then removes it
   openStep("Site");
   await act(async () => siteSetsBox().querySelector<HTMLButtonElement>('[aria-label="Remove church.obj"]')!.click());
   expect(service.requests.some((request) => request.startsWith("DELETE /inputs/"))).toBe(false);
-  expect(confirmDialog()!.querySelector("p")!.textContent).toBe("church.obj is a nearby landmark of view. Remove it and take it out of their nearby landmarks?");
+  expect(confirmDialog()!.querySelector("p")!.textContent).toBe("church.obj is a view target of view. Remove it and take it out of their view targets?");
   await act(async () => [...confirmDialog()!.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
   expect(confirmDialog()).toBeNull();
   const projectReads = service.count("GET ");
@@ -792,7 +792,7 @@ test("a carved criterion that looks at targets offers Targets | Still seen, whic
   expect(service.requests.some((made) => made.startsWith("GET /run/view-targets"))).toBe(true);
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
   openLayersMenu();
-  expect(shadingButton("Landmarks")!.getAttribute("aria-pressed")).toBe("true");
+  expect(shadingButton("Targets")!.getAttribute("aria-pressed")).toBe("true");
   click(shadingButton("Still seen")!);
   await settle();
   expect(targetsLayer()!.children.map((child) => child.name)).toEqual(["view_target_church.obj", "view_unseen_patches"]);

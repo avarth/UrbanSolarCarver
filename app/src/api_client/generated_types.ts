@@ -4506,7 +4506,7 @@ export interface operations {
     remove_input: {
         parameters: {
             query?: {
-                /** @description A surface set that criteria pick as a nearby landmark: remove it all the same and take it out of their nearby landmarks (the user said yes). Without it such a removal is refused, naming the criteria. */
+                /** @description A surface set that criteria pick as a view target: remove it all the same and take it out of their view targets (the user said yes). Without it such a removal is refused, naming the criteria. */
                 drop_target_picks?: boolean;
             };
             header?: never;

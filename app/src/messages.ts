@@ -1164,14 +1164,14 @@ export const messages = {
     countedPointsNoView: (from: string) => `No test point from ${from} up sees a feature`,
     askedAndReached: (asked: string, reached: string) => `Asked ${asked}, reached ${reached}`,
   },
-  // What differs when the criterion looks at nearby landmarks (criteria/ViewKeptResults.tsx): a landmark is a region, and the surface of the
-  // landmarks stands where the view stood.
+  // What differs when the criterion looks at view targets (criteria/ViewKeptResults.tsx): a view target is a region, and the surface of the
+  // view targets stands where the view stood.
   viewKeptResultsOfTargets: {
-    byRegion: "Landmark",
-    regionColumn: "Landmark",
-    allPoints: (points: string, kept: string) => `All ${points} test points keep ${kept} of the landmarks' surface`,
-    countedPoints: (from: string, points: string, total: string, kept: string) => `Counted points (from ${from} up): ${points} of ${total} keep ${kept} of the landmarks' surface`,
-    countedPointsNoView: (from: string) => `No test point from ${from} up sees a nearby landmark`,
+    byRegion: "View target",
+    regionColumn: "View target",
+    allPoints: (points: string, kept: string) => `All ${points} test points keep ${kept} of the view targets' surface`,
+    countedPoints: (from: string, points: string, total: string, kept: string) => `Counted points (from ${from} up): ${points} of ${total} keep ${kept} of the view targets' surface`,
+    countedPointsNoView: (from: string) => `No test point from ${from} up sees a view target`,
   },
   // The chart of the view and the volume kept along a view rule's value (ViewCurveChart).
   viewCurve: {
@@ -1190,11 +1190,11 @@ export const messages = {
     viewColumn: "View kept",
     volumeColumn: "Volume kept",
   },
-  // The chart's wording under the share rule when the criterion looks at nearby landmarks (ViewCurveChart)
+  // The chart's wording under the share rule when the criterion looks at view targets (ViewCurveChart)
   viewCurveOfTargets: {
-    againstShare: "the share of the landmarks' surface asked",
-    axisShare: "Share of the landmarks' surface asked, %",
-    shareColumn: "Share of the landmarks' surface asked",
+    againstShare: "the share of the view targets' surface asked",
+    axisShare: "Share of the view targets' surface asked, %",
+    shareColumn: "Share of the view targets' surface asked",
   },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>
@@ -1232,7 +1232,7 @@ export const messages = {
     sun_path: "Sun path",
     sky_dome: "Sky dome",
     view_features: "Distant features",
-    view_targets: "Nearby landmarks",
+    view_targets: "View targets",
     view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
     envelope: "Carved envelope",
@@ -1480,11 +1480,11 @@ export const messages = {
   viewStillSeenSquareLabel: (name: string, percent: number) =>
     `${name}: ${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen`,
   viewStillSeenNone: "No test point sees this direction, even on an empty site",
-  // The nearby landmarks of a Views criterion in the main 3D view (the layer "Nearby landmarks"): outlines before a run, patches shaded by what is still seen after
-  viewTargetLabel: (name: string) => `Nearby landmark: ${name}`,
+  // The view targets of a Views criterion in the main 3D view (the layer "View targets"): outlines before a run, patches shaded by what is still seen after
+  viewTargetLabel: (name: string) => `View target: ${name}`,
   viewTargetStillSeenLabel: (percent: number) => `${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen here`,
   viewTargetNotSeen: "No test point sees this part on an empty site",
-  viewTargetShadings: { plain: "Landmarks", still_seen: "Still seen" },
+  viewTargetShadings: { plain: "Targets", still_seen: "Still seen" },
   viewFeaturesButtonHint: "Distant features: directions to keep in view, or that block sun and sky",
   viewFeatureListLabel: "Features",
   addViewFeature: "Add feature",
@@ -1586,19 +1586,19 @@ export const messages = {
     needsPainted: "Pick at least one feature with painted squares.",
     tickLabel: (name: string) => `Keep ${name} in view`,
   },
-  // What a Views criterion looks at, and the tick list of its nearby landmarks (criteria/ViewTargetPicks.tsx)
-  viewLookAt: { heading: "Look at", features: "Distant features", targets: "Nearby landmarks" },
+  // What a Views criterion looks at, and the tick list of its view targets (criteria/ViewTargetPicks.tsx)
+  viewLookAt: { heading: "Look at", features: "Distant features", targets: "View targets" },
   viewTargetPicks: {
     hint: "Add a set under Test surfaces with Import, Pick or Draw.",
-    needsPick: "Pick at least one nearby landmark.",
+    needsPick: "Pick at least one view target.",
     tickLabel: (name: string) => `Look at ${name}`,
     usedAsTestSurface: "Used as a test surface of this criterion",
-    usedAsTarget: "Used as a nearby landmark of this criterion",
+    usedAsTarget: "Used as a view target of this criterion",
   },
-  // Removing a surface set that criteria pick as a nearby landmark (common/SurfaceSetsBox.tsx)
+  // Removing a surface set that criteria pick as a view target (common/SurfaceSetsBox.tsx)
   removeTargetSet: {
     title: "Remove this surface set?",
-    explanation: (setName: string, criteria: string) => `${setName} is a nearby landmark of ${criteria}. Remove it and take it out of their nearby landmarks?`,
+    explanation: (setName: string, criteria: string) => `${setName} is a view target of ${criteria}. Remove it and take it out of their view targets?`,
     confirm: "Remove",
   },
   // A run stopped because the squares of a feature hold no direction cell at the size the run cuts the view into.

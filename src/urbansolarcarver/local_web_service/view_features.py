@@ -40,7 +40,7 @@ VIEW_FEATURES_SETTING = "view_features"
 NO_REGION_SENTENCE = "A Views criterion needs at least one feature with painted squares."
 # The setting a refusal about a criterion's targets names, and the refusal of a criterion that looks at targets and picks none.
 VIEW_TARGETS_SETTING = "view_targets"
-NO_TARGET_SENTENCE = "Pick at least one nearby landmark."
+NO_TARGET_SENTENCE = "Pick at least one view target."
 # The colours the app's typed region list showed for a region without its own, by position: a typed region read as a feature keeps
 # the colour it was seen in. The app's palette for new features is now in app/src/view_features/new_feature.ts; this copy serves only
 # the reading of old projects and must not follow later changes of that palette.
@@ -196,7 +196,7 @@ def lacks_view_regions(settings: Mapping[str, Any]) -> bool:
 
 def refuse_views_without_regions(settings: Mapping[str, Any], looks_at: str = "features") -> None:
     """ConfigError when *settings* are of a Views criterion with nothing to look at (lacks_view_regions): for one that *looks_at*
-    distant features it names the setting view_features, for one that looks at nearby landmarks view_targets ("Pick at least one nearby landmark.").
+    distant features it names the setting view_features, for one that looks at view targets view_targets ("Pick at least one view target.").
     Said by the service before the engine's own validation, whose message names no setting the app shows."""
     if not lacks_view_regions(settings):
         return
@@ -214,7 +214,7 @@ def refuse_target_among_test_surfaces(project_json: ProjectJson, entry: Criterio
     both = [file_name for file_name in entry.view_target_files if file_name in entry.test_surface_files]
     if both:
         shown = picked_surfaces.shown_name(both[0], project_json.surface_sets.get(both[0]))
-        sentence = f"{shown} is both a test surface and a nearby landmark of {entry.name}. Switch one off."
+        sentence = f"{shown} is both a test surface and a view target of {entry.name}. Switch one off."
         raise ConfigError(sentence, [ConfigFieldError(VIEW_TARGETS_SETTING, sentence)])
 
 

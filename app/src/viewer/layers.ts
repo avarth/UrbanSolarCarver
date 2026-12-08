@@ -1089,7 +1089,7 @@ function targetQuadPositions(quads: readonly number[][][]): number[] {
  * colour and drawn over the surface it lies on, with no fill, so a target and a test surface look different. With results (*shades*)
  * each target is its patches in see-through squares coloured by the share still seen, on the ramp of the band's squares; a patch no test
  * point sees on an empty site is left out of its target's mesh for one faint mesh of its own, "view_unseen_patches". The hook
- * hoverLabelAt names what a ray meets first: "Nearby landmark: <name>" for an outline's surface, the share for a patch.
+ * hoverLabelAt names what a ray meets first: "View target: <name>" for an outline's surface, the share for a patch.
  */
 export function viewTargetsLayer(parts: readonly ViewTargetPart[], options: ViewTargetsOptions): THREE.Object3D {
   const layer = new THREE.Group();
