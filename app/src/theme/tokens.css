@@ -60,6 +60,8 @@
   --colour-line-on-dark: #3b4b56;
   --colour-test-surface-on-dark: #6fa0c4;
   --colour-surface-back-on-dark: #f0a050;
+  --colour-set-highlight: #c2187a;   /* the surface set whose row is pointed at: a hue no other part of the view uses (user, 2026-12-12) */
+  --colour-set-highlight-on-dark: #ff4fa3;
   --colour-out-of-date-on-dark: #f2b632;
 
   /* The existing surroundings (neutral grey massing) and the terrain (a ground surface) */

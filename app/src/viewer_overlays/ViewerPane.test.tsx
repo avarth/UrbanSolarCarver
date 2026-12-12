@@ -1,6 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { CriterionEntry, InputFileInfo, SkyDome } from "../api_client/client";
 import { surfaceSetDrawingOf } from "../steps/surface_set_drawing";
 import { decodeCarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
@@ -8,7 +9,7 @@ import { cividis } from "../viewer/colour_scales";
 import { packCarvedByCriterion } from "../viewer/packed_results_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
-import { click, renderForTest, type RenderedOverlay } from "./render_for_test";
+import { click, movePointer, renderForTest, type RenderedOverlay } from "./render_for_test";
 import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, stepPanelInset, ViewerPane, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
@@ -1119,4 +1120,80 @@ test("the pointer text of the distant features' band still works beside the targ
   const scene = FakeViewerScene.latest!;
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
   expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
+// The set whose row is pointed at --------------------------------------------------------------------------------------------
+
+const DAYLIGHT: CriterionEntry = { ...VIEWS, name: "Daylight", view_look_at: "features", view_target_files: [], settings: { mode: "daylight" } };
+/** The drawing of SETS for *criterion*, each set a flat square of its own: daylight at x 0, church at x 5, pv at x 10. */
+const setsApart = (criterion: CriterionEntry | null): SurfaceSetsDrawing => surfaceSetDrawingOf(SETS, criterion, new Set(), {
+  "daylight.obj": new THREE.PlaneGeometry(1, 1), "church.obj": new THREE.PlaneGeometry(1, 1).translate(5, 0, 0), "pv.obj": new THREE.PlaneGeometry(1, 1).translate(10, 0, 0),
+});
+const fromAbove = (x: number) => ({ origin: [x, 0, 10] as [number, number, number], direction: [0, 0, -1] as [number, number, number] });
+
+test("a pointed set is drawn in its own slot, whatever its tick and the layer's", () => {
+  const pointedSet = { file: "pv.obj", geometry: new THREE.PlaneGeometry(1, 1) };
+  const view = (pointed: ViewerPaneProps["pointedSet"]) => <ViewerPane {...surfaceSetsView(setsOf(VIEWS, ["pv.obj"]))} shownByDefault={[]} pointedSet={pointed} />;
+  rendered = renderForTest(view(pointedSet));
+  const scene = FakeViewerScene.latest!;
+  expect(scene.layers.get("set_highlight")?.getObjectByName("set_highlight_fill")).toBeDefined();
+  expect(scene.visibleLayers.has("set_highlight")).toBe(true);
+  expect(scene.visibleLayers.has("test_surfaces")).toBe(false);
+  rendered.rerender(view(null));
+  expect(scene.layers.get("set_highlight") ?? null).toBeNull();
+});
+
+test("pointing at a drawn set names it with its use, after the targets", () => {
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsApart(DAYLIGHT))} />);
+  const scene = FakeViewerScene.latest!;
+  const textAt = (x: number) => {
+    act(() => scene.sendPointerRay(fromAbove(x)));
+    return scene.pointerText;
+  };
+  expect([textAt(0), textAt(5), textAt(10), textAt(20)]).toEqual(["daylight: test surface of Daylight", "church: not used by Daylight", "pv: not used by Daylight", null]);
+  rendered.rerender(<ViewerPane {...surfaceSetsView(setsApart(null))} />);
+  expect(textAt(0)).toBe("daylight");
+});
+
+test("with the cut on, pointing at a set names it and keeps the cut", () => {
+  const surfaceSets = setsApart(DAYLIGHT);
+  const view = (pointedSet: ViewerPaneProps["pointedSet"]) =>
+    <ViewerPane {...surfaceSetsView(surfaceSets)} testSurfacesCut={{ groupId: "1", z: -1 }} pointedSet={pointedSet} />;
+  rendered = renderForTest(view(null));
+  const layer = surfacesLayer();
+  rendered.rerender(view({ file: "daylight.obj", geometry: new THREE.PlaneGeometry(1, 1) }));
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(fromAbove(0)));
+  expect(scene.pointerText).toBe("daylight: test surface of Daylight");
+  expect(surfacesLayer()).toBe(layer);
+});
+
+test("pointing at a set's row in the Layers menu reports its file, and leaving it none", () => {
+  const onSurfaceSetPointed = vi.fn();
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsOf(VIEWS))} onSurfaceSetPointed={onSurfaceSetPointed} />);
+  openLayersMenu();
+  movePointer(null, setRows()[2]);
+  movePointer(setRows()[2], null);
+  expect(onSurfaceSetPointed.mock.calls).toEqual([["pv.obj"], [null]]);
+});
+
+test("while painting with the sets shown, the text at the pointer is still the painting's", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} surfaceSets={setsApart(DAYLIGHT)} shownByDefault={["test_surfaces"]} painting={painting()} />);
+  const scene = FakeViewerScene.latest!;
+  expect(scene.visibleLayers.has("test_surfaces")).toBe(true);
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));          // the next frame, the same square: the painting writes nothing new
+  expect(scene.pointerText).toMatch(/^Bearing 200 to 202, altitude -4 to -2: Sea\./);
+});
+
+test("pointing at the context in front of a set names nothing; a set lying on a context face is named", () => {
+  // A block 1 m above daylight at x 0, and one whose top is the face church lies on at x 5
+  const context = mergeGeometries([new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 2), new THREE.BoxGeometry(1, 1, 1).translate(5, 0, -0.5)]);
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsApart(DAYLIGHT))} context={context} shownByDefault={["test_surfaces", "context"]} />);
+  const scene = FakeViewerScene.latest!;
+  const textAt = (x: number) => {
+    act(() => scene.sendPointerRay(fromAbove(x)));
+    return scene.pointerText;
+  };
+  expect([textAt(0), textAt(5), textAt(10)]).toEqual([null, "church: not used by Daylight", "pv: not used by Daylight"]);
 });

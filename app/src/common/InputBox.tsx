@@ -1,14 +1,17 @@
 // One box of input files (UX 5.2): dashed with its hint while empty, one row per file with a remove button once it has files,
 // "Import" by the picker or by dropping files onto the box. The Site step draws one per role of the site and one for the
 // project's test surfaces (SurfaceSetsBox). While a run is active the service refuses uploads and removals, so both are disabled
-// with the reason. A removed file is kept in the project folder: the box says so with an Undo (last_removal.ts).
+// with the reason. A removed file is kept in the project folder: the box says so with an Undo (last_removal.ts). Pointing at a row of
+// the test surfaces box draws that set in the 3D view (surface_set_pointing.ts).
 import { useContext, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { ApiError, failureTextOf, type InputFileInfo } from "../api_client/client";
+import { usePointedRow } from "../hooks/row_pointing";
 import { listedWithAnd, messages } from "../messages";
 import { WarningIcon } from "../settings_form/SettingField";
 import { Subheading } from "../settings_form/Subheading";
 import "../theme/panels.css";
 import { LastRemovalContext, type LastRemoval } from "./last_removal";
+import { SurfaceSetPointingContext } from "./surface_set_pointing";
 
 export type InputRole = "max_volume" | "test_surfaces" | "context" | "terrain" | "weather";
 /** The mesh roles a run can do without: "Optional" under their titles. */
@@ -100,6 +103,8 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const lastRemoval = useContext(LastRemovalContext);
+  const pointSurfaceSet = useContext(SurfaceSetPointingContext);
+  const pointRow = usePointedRow<string>((file, pointed) => pointSurfaceSet?.(pointed ? file : null));
   const removal = lastRemoval?.role === role ? lastRemoval : null;
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -188,7 +193,7 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
               ...(refusal === null && (file.used_by ?? []).length > 0 ? [messages.usedBy(listedWithAnd(file.used_by ?? []))] : []),
             ];
             return (
-            <li key={file.name} className="input-file-row">
+            <li key={file.name} className="input-file-row" {...(role === "test_surfaces" ? pointRow(file.name, file.name) : {})}>
               <div>
                 <div className="input-file-name" title={file.shown_name && file.shown_name !== file.name ? file.name : undefined}>{shownName}</div>
                 {isWeather && weatherLocation !== null && <div className="input-file-detail">{weatherLocation}</div>}

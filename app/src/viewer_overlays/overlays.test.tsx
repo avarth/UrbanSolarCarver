@@ -11,7 +11,7 @@ import { ScaleBar } from "./ScaleBar";
 import { ViewerPane, type ViewerPaneProps } from "./ViewerPane";
 import { AppThemeProvider } from "../theme/app_theme";
 import { ViewToolbar, rememberedGroundAid } from "./ViewToolbar";
-import { addStyleSheetForTest, click, renderForTest, type, type RenderedOverlay } from "./render_for_test";
+import { addStyleSheetForTest, click, movePointer, renderForTest, type, type RenderedOverlay } from "./render_for_test";
 
 let rendered: RenderedOverlay | null = null;
 
@@ -395,4 +395,14 @@ test("without WebGL the empty project's way to start (the hint, Add files, the e
   rendered = renderForTest(<ViewerPane {...EMPTY_VIEW} centreContent={emptyState} />);
   const texts = [...rendered.container.querySelectorAll(".viewer-pane p, .viewer-pane button")].map((element) => element.textContent);
   expect(texts).toEqual([messages.viewerNeedsWebGl, messages.noInputsYet, messages.addFiles]);
+});
+
+test("pointing at a set's row in the Layers menu reports the part, and leaving it reports none", () => {
+  const onPartPointed = vi.fn();
+  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_SETS }], { onPartPointed }));
+  click(rendered.container.querySelector("button")!);
+  const second = rendered.container.querySelectorAll(".viewer-layer-parts li")[1];
+  movePointer(null, second);
+  movePointer(second, null);
+  expect(onPartPointed.mock.calls).toEqual([["test_surfaces", "b"], ["test_surfaces", null]]);
 });

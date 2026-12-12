@@ -29,8 +29,11 @@ export interface LayerHooks {
   /** Inspect's surface orientation: the file and the surface a hit on one of its meshes landed on, or null. */
   fileAndSurfaceOf?: (intersection: THREE.Intersection) => { fileName: string; surface: number } | null;
   arrowCount?: number;
-  /** The targets of a Views criterion: the text for the target or patch the *ray* (in the frame the layer is built in) meets first, or null. */
-  hoverLabelAt?: (ray: { origin: Point3; direction: Point3 }) => string | null;
+  /**
+   * The targets of a Views criterion, the test surfaces: the text for what the *ray* (in the frame the layer is built in) meets first, or
+   * null. A hit farther than *far* along the ray (metres) is left out: something nearer hides it.
+   */
+  hoverLabelAt?: (ray: { origin: Point3; direction: Point3 }, far?: number) => string | null;
   /** The test surfaces: cuts one part at a height (in its colour above, grey below), or none (null). */
   cutAt?: (cut: TestSurfacesCut | null) => void;
   /**

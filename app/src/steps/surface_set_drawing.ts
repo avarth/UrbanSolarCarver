@@ -2,7 +2,7 @@
 // "Design" and "How a set is drawn"): one row per set, and the shown sets joined by use.
 import type * as THREE from "three";
 import type { CriterionEntry, InputFileInfo } from "../api_client/client";
-import type { SetUse, SurfaceSetRow, SurfaceSetsDrawing } from "../viewer_overlays/ViewerPane";
+import type { JoinedFile, SetUse, SurfaceSetRow, SurfaceSetsDrawing } from "../viewer_overlays/ViewerPane";
 import { joinedGeometryOf } from "./input_meshes";
 
 /** The view targets *criterion* looks at: none unless it is a Views criterion looking at targets (the picks of the other kind are
@@ -10,6 +10,11 @@ import { joinedGeometryOf } from "./input_meshes";
 function viewTargetsOf(criterion: CriterionEntry): ReadonlySet<string> {
   const looksAtTargets = criterion.settings?.mode === "view" && criterion.view_look_at === "targets";
   return new Set(looksAtTargets ? criterion.view_target_files ?? [] : []);
+}
+
+/** The triangles of a mesh, indexed or not. */
+function trianglesOf(geometry: THREE.BufferGeometry): number {
+  return (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
 }
 
 /**
@@ -28,6 +33,9 @@ export function surfaceSetDrawingOf(sets: readonly InputFileInfo[], criterion: C
   };
   const rows: SurfaceSetRow[] = sets.map((set) => ({ file: set.name, name: set.shown_name ?? set.name, use: useOf(set.name), shown: !hidden.has(set.name) }));
   const shownFiles = (use: SetUse) => rows.filter((row) => row.shown && row.use === use).map((row) => row.file);
+  // The files joined in a geometry, in the order joinedGeometryOf joins them: those of *use* that have a mesh
+  const joinedFiles = (use: SetUse): JoinedFile[] => shownFiles(use).filter((file) => Object.hasOwn(byFile, file))
+    .map((file) => ({ file, triangles: trianglesOf(byFile[file]) }));
   return {
     rows,
     criterion: criterion === null ? null : { id: criterion.id, name: criterion.name, colour: criterion.colour },
@@ -35,5 +43,6 @@ export function surfaceSetDrawingOf(sets: readonly InputFileInfo[], criterion: C
     unused: joinedGeometryOf(byFile, shownFiles("unused")),
     plain: joinedGeometryOf(byFile, shownFiles("plain")),
     targetFiles: shownFiles("view_target"),
+    joinedFiles: { used: joinedFiles("test_surface"), unused: joinedFiles("unused"), plain: joinedFiles("plain") },
   };
 }

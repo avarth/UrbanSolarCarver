@@ -24,8 +24,8 @@ import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
 import {
   buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer,
-  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline,
-  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type TestSurfacesPart, type ViewTargetPart, type ViewTargetShade, type VolumeOutline,
+  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, nearestMeshDistance, setHighlightLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline,
+  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type SetLabel, type TestSurfacesPart, type ViewTargetPart, type ViewTargetShade, type VolumeOutline,
 } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Point3 } from "../viewer/local_origin";
@@ -174,6 +174,18 @@ export interface SurfaceSetRow {
   shown: boolean;
 }
 
+/** A set joined in one of the drawing's geometries, with how many of its triangles are the set's. */
+export interface JoinedFile {
+  file: string;
+  triangles: number;
+}
+
+/** The set whose row is pointed at in a list, with its mesh. */
+export interface PointedSet {
+  file: string;
+  geometry: THREE.BufferGeometry;
+}
+
 export interface SurfaceSetsDrawing {
   /** The sets, in the order of the sets given. */
   rows: SurfaceSetRow[];
@@ -187,6 +199,8 @@ export interface SurfaceSetsDrawing {
   plain: THREE.BufferGeometry | null;
   /** The shown view targets of the criterion, in the order of the sets given. */
   targetFiles: string[];
+  /** The sets joined in used, unused and plain, in the order they were joined; a set without a mesh is not among them. */
+  joinedFiles: { used: JoinedFile[]; unused: JoinedFile[]; plain: JoinedFile[] };
 }
 
 /**
@@ -229,6 +243,10 @@ export interface ViewerPaneProps {
   surfaceSets: SurfaceSetsDrawing;
   /** The sets whose rows were ticked or unticked in the layers menu, by file (the pane does not keep which are shown). */
   onSurfaceSetsShownChange?: (files: readonly string[], shown: boolean) => void;
+  /** The set whose row is pointed at in a list: drawn in magenta whatever its tick (design/surface-set-hover.md); null when none is. */
+  pointedSet?: PointedSet | null;
+  /** The pointer or the focus entered a set's row in the layers menu (its file), or left it (null). */
+  onSurfaceSetPointed?: (file: string | null) => void;
   /** The criteria that are on, for the colours and names of the carved-by-criterion layer. */
   criteria?: readonly CriterionSwatch[];
   /** The existing surroundings and the terrain, when the project has them. */
@@ -340,6 +358,8 @@ const EMPTY_OUTLINE: VolumeOutline = { segments: new Float32Array(0), outwardNor
 const NO_CRITERIA: readonly CriterionSwatch[] = [];
 const NO_BAND_FEATURES: BandFeature[] = [];
 const NO_OPACITY_CHANGE = (): void => {};
+/** How far behind the nearest face of the context or terrain a set may lie and still be named at the pointer: test surfaces lie on context faces. */
+const SURROUNDINGS_TOLERANCE_METRES = 0.05;
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
   "massing_room", "massing_received", "massing_outside"];
 const WEBGL_CONTEXT = "webgl2";
@@ -361,7 +381,7 @@ export function browserHasWebGl(): boolean {
   return context !== null;
 }
 
-export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfaceSetsShownChange, criteria = NO_CRITERIA, context = null, terrain = null, sunPath, hemisphere,
+export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfaceSetsShownChange, pointedSet = null, onSurfaceSetPointed, criteria = NO_CRITERIA, context = null, terrain = null, sunPath, hemisphere,
                              maxVolumeAppearance, shownByDefault,
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
@@ -432,18 +452,26 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   const baseVolumeObject = useMemo(() => scene && baseVolume && baseVolumeLayer(baseVolume.clone(), maxVolumeAppearance), [scene, baseVolume, maxVolumeAppearance]);
   // The ticked sets in one layer (design/geometry-visibility.md, "How a set is drawn"): the test surfaces of the criterion in question
   // filled in its colour ("used"), the sets it does not use faint ("unused"), and with no criterion in question every set in the accent
-  // colour ("plain"). Its view targets are the view targets' layer.
-  const { used: usedSets, unused: unusedSets, plain: plainSets } = surfaceSets;
+  // colour ("plain"). Its view targets are the view targets' layer. Each part names its sets at the pointer, with their use. The layer is
+  // made again only for a new drawing, which the workspace keeps until a set, a tick or the criterion in question changes.
+  const usedSets = surfaceSets.used;
   const criterionInQuestion = surfaceSets.criterion;
-  const criterionColour = criterionInQuestion?.colour ?? null;
   const testSurfacesObject = useMemo(() => {
     if (scene === null) return null;
+    const { used, unused, plain, joinedFiles, rows, criterion } = surfaceSets;
+    const labelsOf = (files: readonly JoinedFile[]): SetLabel[] => files.map(({ file, triangles }) => {
+      const row = rows.find((candidate) => candidate.file === file)!;
+      return { label: messages.surfaceSetUse(row.name, row.use, criterion?.name ?? null), triangles };
+    });
     const parts: TestSurfacesPart[] = [];
-    if (usedSets !== null) parts.push({ name: "used", colour: criterionColour, geometry: usedSets.clone() });
-    if (unusedSets !== null) parts.push({ name: "unused", colour: null, geometry: unusedSets.clone(), faint: true });
-    if (plainSets !== null) parts.push({ name: "plain", colour: null, geometry: plainSets.clone() });
+    if (used !== null) parts.push({ name: "used", colour: criterion?.colour ?? null, geometry: used.clone(), labels: labelsOf(joinedFiles.used) });
+    if (unused !== null) parts.push({ name: "unused", colour: null, geometry: unused.clone(), faint: true, labels: labelsOf(joinedFiles.unused) });
+    if (plain !== null) parts.push({ name: "plain", colour: null, geometry: plain.clone(), labels: labelsOf(joinedFiles.plain) });
     return parts.length > 0 ? testSurfacesLayer(parts) : null;
-  }, [scene, usedSets, unusedSets, plainSets, criterionColour]);
+  }, [scene, surfaceSets]);
+  // The set whose row is pointed at, in magenta over the rest, in its own slot so that the test surfaces layer and its cut stay as they are
+  const pointedGeometry = pointedSet?.geometry ?? null;
+  const setHighlightObject = useMemo(() => scene && pointedGeometry && setHighlightLayer(pointedGeometry.clone()), [scene, pointedGeometry]);
   // The cut moves in place (two clipping planes), so it follows the height's slider as it is dragged without making the layer again. It
   // applies to the criterion in question's test surfaces only.
   const cutZ = testSurfacesCut !== null && criterionInQuestion !== null && testSurfacesCut.groupId === criterionInQuestion.id ? testSurfacesCut.z : null;
@@ -565,7 +593,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // set, all unticked included, so they can be shown again; in Inspect the orientation layer takes their place, and they are hidden). The
   // view targets are not listed: they are sets, shown and hidden with the Surface sets entry. A slot keeps its dimmed state when its
   // layer is replaced, so new data of a layer still out of date stays dimmed. The band is a result only while it shows what is still seen.
-  const targetsShown = targetsDrawn && !inspecting && isVisible("test_surfaces") && surfaceSets.rows.some((row) => row.shown);
+  const setsShown = !inspecting && isVisible("test_surfaces") && surfaceSets.rows.some((row) => row.shown);
+  const targetsShown = targetsDrawn && setsShown;
   const isDimmed = (name: LayerName) => (dimmedLayers.includes(name) && (RESULT_LAYERS.includes(name) || (name === "view_features" && stillSeenShown) || (name === "view_targets" && targetsStillSeenShown)))
     || (painting?.fade === true && (name === "context" || name === "terrain"));
   const layer = (name: LayerName, listed: boolean, object: THREE.Object3D | null, visible: boolean | null = listed ? isVisible(name) : null) => ({
@@ -586,6 +615,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
     layer("sky_dome", skyDome !== null && hemisphere !== null, skyDomeObject),
     layer("view_features", bandDrawn, isPainting ? paintingBand : viewBandObject),
     layer("view_targets", false, viewTargetsObject, targetsShown),
+    layer("set_highlight", false, setHighlightObject, setHighlightObject !== null && !inspecting),
     layer("envelope", envelope !== null, envelopeObject),
     layer("building_massing", massing !== null, massingObject),
     layer("massing_room", massingRoom !== null, massingRoomObject),
@@ -608,7 +638,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
 
   // Pointing at a square of the band names its feature and the square's bearings and altitudes (a feature the criterion does not keep in
   // view says so), or under "Still seen" how much of it is still seen (the scene shows the text at the pointer). Pointing at a target
-  // names it, or under "Still seen" says how much of the patch is still seen (the layer's hook hoverLabelAt).
+  // names it, or under "Still seen" says how much of the patch is still seen (the layer's hook hoverLabelAt). Pointing at a set names it
+  // with its use by the criterion in question; a band square or a target over it comes first.
   const bandTextAt = (ray: PointerRay): string | null => {
     const square = viewBand === null || !isVisible("view_features") ? null : squareUnderRay(viewBand.band, ray, northDegrees);
     if (square === null) return null;
@@ -624,20 +655,28 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   };
   const targetsTextAt = (ray: PointerRay): string | null => (viewTargetsObject === null || !targetsShown ? null
     : layerHooks(viewTargetsObject).hoverLabelAt?.(ray) ?? null);
+  // While painting, the text at the pointer is the painting's (use_band_painting.ts), which writes it only when the square changes
+  const setsNamed = setsShown && !isPainting;
+  // A set behind the shown context or terrain is not named: as for a click, a set up to 5 cm behind their nearest face still is, since test
+  // surfaces lie on context faces
+  const nearestSurroundingAt = (ray: PointerRay): number => nearestMeshDistance(
+    [isVisible("context") ? contextObject : null, isVisible("terrain") ? terrainObject : null].filter((object): object is THREE.Object3D => object !== null), ray);
+  const setsTextAt = (ray: PointerRay): string | null => (testSurfacesObject === null || !setsNamed ? null
+    : layerHooks(testSurfacesObject).hoverLabelAt?.(ray, nearestSurroundingAt(ray) + SURROUNDINGS_TOLERANCE_METRES) ?? null);
   const pointedAt = useEffectEvent((ray: PointerRay | null) => {
-    scene?.setPointerText(ray === null ? null : bandTextAt(ray) ?? targetsTextAt(ray));
+    scene?.setPointerText(ray === null ? null : bandTextAt(ray) ?? targetsTextAt(ray) ?? setsTextAt(ray));
   });
   // A change of the features, of North, of what the band shows or of the layer's visibility clears the text, which would else stay until
   // the pointer moves.
   const bandShown = !isPainting && bandDrawn && isVisible("view_features");
   useEffect(() => {
-    if (!scene || !(bandShown || targetsShown)) return;
+    if (!scene || !(bandShown || targetsShown || setsNamed)) return;
     const stop = scene.onPointerRay((ray) => pointedAt(ray));
     return () => {
       stop();
       scene.setPointerText(null);
     };
-  }, [scene, bandShown, targetsShown, viewBand, viewTargetsObject, northDegrees, stillSeenShown]);
+  }, [scene, bandShown, targetsShown, setsNamed, viewBand, viewTargetsObject, testSurfacesObject, northDegrees, stillSeenShown]);
 
   const surfaceClicked = useEffectEvent((intersection: THREE.Intersection) => {
     const hit = inspectObject && layerHooks(inspectObject).fileAndSurfaceOf?.(intersection);
@@ -781,7 +820,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
         {entries.length > 0 && (
           <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} baseImageOpacity={baseImageOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
                       onBaseImageOpacityChange={onBaseImageOpacityChange}
-                      onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={chooseStillSeen} />
+                      onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={chooseStillSeen}
+                      onPartPointed={(name, partId) => { if (name === "test_surfaces") onSurfaceSetPointed?.(partId); }} />
         )}
         <Legend content={legend} theme={theme} />
       </div>

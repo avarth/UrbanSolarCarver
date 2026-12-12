@@ -1234,6 +1234,7 @@ export const messages = {
     view_targets: "View targets",
     view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
+    set_highlight: "Surface set of the row under the pointer",
     envelope: "Carved envelope",
     building_massing: "Massing",
     massing_room: "Extra within the envelope",

@@ -1,7 +1,8 @@
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { InputFileInfo } from "../api_client/client";
-import { byRole, click, renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { SurfaceSetPointingContext } from "../common/surface_set_pointing";
+import { byRole, click, movePointer, renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { SurfaceSetSwitches } from "./SurfaceSetSwitches";
 
 let rendered: RenderedOverlay | null = null;
@@ -82,4 +83,20 @@ test("a hint and a switch label given replace the mode's hint and Use", () => {
                                                disabledReason={null} hint="A hint" switchLabel={(name) => `Pick ${name}`} />);
   expect(root().querySelector(".input-box-hint")!.textContent).toBe("A hint");
   expect(switches().map((input) => input.getAttribute("aria-label"))).toEqual(["Pick South facades", "Pick roofs.ply"]);
+});
+
+test("pointing at a set's row tells the workspace which set, and leaving it says none, as does closing the list", () => {
+  const pointed: (string | null)[] = [];
+  const list = <SurfaceSetPointingContext.Provider value={(file) => pointed.push(file)}>
+    <SurfaceSetSwitches sets={SETS} chosen={[]} mode="daylight" onToggle={async () => null} onOpenSite={() => {}} disabledReason={null} />
+  </SurfaceSetPointingContext.Provider>;
+  rendered = renderForTest(list);
+  const roofs = root().querySelectorAll(".surface-set-row")[1];
+  movePointer(null, roofs);
+  movePointer(roofs, null);
+  expect(pointed).toEqual(["roofs.ply", null]);
+  movePointer(null, roofs);
+  rendered.unmount();
+  rendered = null;
+  expect(pointed).toEqual(["roofs.ply", null, "roofs.ply", null]);
 });

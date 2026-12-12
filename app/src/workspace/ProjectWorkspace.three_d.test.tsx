@@ -6,12 +6,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FAINT_SET_OPACITY } from "../viewer/layers";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
+import { movePointer } from "../viewer_overlays/render_for_test";
 import { packCarvedByCriterion, packScorePoints } from "../viewer/packed_results_for_test";
 import {
   CURRENT, FACADES, ROOFS, WINDOWS, card, criterion, deleteCriterion, openChain, select, service, type ChainService, type CriterionStages,
 } from "./chain_service_for_test";
 import {
-  CARVED, TRIANGLE_OBJ, container, endWorkspaceTest, openStep, pressRunAnalysis, settle, startWorkspaceTest, surfaceSetsBox, switchMode, thresholdField,
+  CARVED, TRIANGLE_OBJ, container, endWorkspaceTest, openPanelSection, openStep, pressRunAnalysis, settle, startWorkspaceTest, surfaceSetsBox, switchMode, thresholdField,
   togglePanelSection, typeAndLeave,
 } from "./project_workspace_for_test";
 
@@ -339,4 +340,52 @@ test("Develop starts with the sets off, view targets included", async () => {
   expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(true);
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
   expect(marks()).toEqual(["filled", "hatched"]);
+});
+
+// The set whose row is pointed at --------------------------------------------------------------------------------------------
+
+/** The vertices of the set drawn in magenta in the view; null when none is. */
+const highlightedVertices = () => {
+  const fill = layer("set_highlight")?.getObjectByName("set_highlight_fill") as THREE.Mesh | undefined;
+  return fill?.geometry.getAttribute("position").count ?? null;
+};
+const openLayersMenu = () => act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
+const layersMenuSetRow = (label: string) =>
+  [...container().querySelectorAll<HTMLElement>(".viewer-layer-parts li")].find((row) => row.querySelector("label")!.textContent === label)!;
+
+test("pointing at a set's row in the Site box, a criterion's Test surfaces or the Layers menu draws it in the view", async () => {
+  await openChain([FACADES, WINDOWS], undefined, twoFiles);
+  openPanelSection("Test surfaces");
+  const criterionRow = [...container().querySelectorAll<HTMLElement>(".surface-set-row")].find((row) => row.textContent!.includes("windows.obj"))!;
+  movePointer(null, criterionRow);
+  expect(highlightedVertices()).toBe(6);
+  movePointer(criterionRow, null);
+  expect(highlightedVertices()).toBeNull();
+  openLayersMenu();
+  movePointer(null, layersMenuSetRow("facades.obj"));
+  expect(highlightedVertices()).toBe(3);
+  movePointer(layersMenuSetRow("facades.obj"), null);
+  expect(highlightedVertices()).toBeNull();
+  openLayersMenu();
+  clickSurfaceSetEntry("windows.obj");                                       // unticked, it is still drawn while its row is pointed at
+  openStep("Site");
+  await settle();
+  const siteRow = surfaceSetsBox()!.querySelectorAll<HTMLElement>(".input-file-row")[1];
+  movePointer(null, siteRow);
+  expect(highlightedVertices()).toBe(6);
+  expect(FakeViewerScene.latest!.visibleLayers.has("set_highlight")).toBe(true);
+  movePointer(siteRow, null);
+  expect(highlightedVertices()).toBeNull();
+});
+
+test("closing the step whose row was pointed at clears the highlight", async () => {
+  await openChain([FACADES, WINDOWS], undefined, twoFiles);
+  openStep("Site");
+  await settle();
+  movePointer(null, surfaceSetsBox()!.querySelectorAll<HTMLElement>(".input-file-row")[0]);
+  expect(highlightedVertices()).toBe(3);
+  openStep("Criteria");
+  await settle();
+  expect(surfaceSetsBox() ?? null).toBeNull();
+  expect(highlightedVertices()).toBeNull();
 });

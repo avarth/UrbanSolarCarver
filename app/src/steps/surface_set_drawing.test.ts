@@ -89,3 +89,14 @@ test("a criterion that is switched off is drawn like any other", () => {
   expect(drawing.rows.map((row) => row.use)).toEqual(["unused", "test_surface", "unused"]);
   expect(verticesOf(drawing.used)).toBe(6);
 });
+
+test("each joined part lists its sets in join order with their triangle counts, leaving out sets without a mesh", () => {
+  const indexed = new THREE.PlaneGeometry(1, 1);       // 2 triangles, indexed
+  const sets: InputFileInfo[] = [{ name: "a.obj", triangle_count: 2 }, { name: "b.obj", triangle_count: 1 }, { name: "c.obj", triangle_count: 3 }];
+  const byFile = { "a.obj": indexed, "b.obj": meshOf(1) };
+  const drawing = surfaceSetDrawingOf(sets, entry("1", "#4477aa", ["a.obj", "c.obj"]), NONE_HIDDEN, byFile);
+  expect(drawing.joinedFiles).toEqual({ used: [{ file: "a.obj", triangles: 2 }], unused: [{ file: "b.obj", triangles: 1 }], plain: [] });
+  const plain = surfaceSetDrawingOf(sets, null, NONE_HIDDEN, byFile);
+  expect(plain.joinedFiles).toEqual({ used: [], unused: [], plain: [{ file: "a.obj", triangles: 2 }, { file: "b.obj", triangles: 1 }] });
+  expect(verticesOf(drawing.used)).toBe(6);
+});

@@ -5,7 +5,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, SURROUNDING_LAYERS, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
-  storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY, HATCH_LINE_PIXELS, HATCH_PERIOD_PIXELS,
+  setHighlightLayer, SET_HIGHLIGHT_OPACITY, storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY, HATCH_LINE_PIXELS, HATCH_PERIOD_PIXELS,
   skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, viewTargetsLayer, type BandFeature, type ViewTargetPart, type ViewTargetShade,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
@@ -1004,4 +1004,69 @@ test("the faint grey of an unused set over the context differs from the cut's gr
     const difference = blended.reduce((sum, value, i) => sum + Math.abs(value - cut[i]), 0);
     expect(difference).toBeGreaterThanOrEqual(40);
   }
+});
+
+// The set under the pointer ---------------------------------------------------------------------------------------------------
+
+test("the highlight of a set is its faces in magenta at half strength and its edges over everything", () => {
+  setBandColourTokens();
+  for (const [name, colour] of [["set-highlight", "#c2187a"], ["set-highlight-on-dark", "#ff4fa3"]]) document.documentElement.style.setProperty(`--colour-${name}`, colour);
+  const layer = setHighlightLayer(new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2));
+  const fill = layer.getObjectByName("set_highlight_fill") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  const edges = layer.getObjectByName("set_highlight_edges") as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+  expect(fill.material.color.getHexString()).toBe("c2187a");
+  expect(fill.material.opacity).toBe(SET_HIGHLIGHT_OPACITY);
+  expect(SET_HIGHLIGHT_OPACITY).toBe(0.5);
+  expect([fill.material.polygonOffsetFactor, fill.material.polygonOffsetUnits]).toEqual([-2, -8]);
+  expect(fill.material.depthWrite).toBe(false);
+  expect(fill.material.side).toBe(THREE.DoubleSide);
+  expect(isSolidMesh(fill)).toBe(false);
+  expect(edges.material.depthTest).toBe(false);
+  expect(edges.renderOrder).toBe(10);
+  expect(edges.material.color.getHexString()).toBe("c2187a");
+  layerHooks(layer).applyTheme!("dark");
+  expect(fill.material.color.getHexString()).toBe("ff4fa3");
+  expect(edges.material.color.getHexString()).toBe("ff4fa3");
+  layerHooks(layer).applyTheme!("light");
+  expect(edges.material.color.getHexString()).toBe("c2187a");
+});
+
+test("the highlight's magenta has a token for each viewport", () => {
+  const css = readFileSync("src/theme/tokens.css", "utf8");
+  const token = (name: string) => new RegExp(`--colour-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)?.[1].toLowerCase();
+  expect([token("set-highlight"), token("set-highlight-on-dark")]).toEqual(["#c2187a", "#ff4fa3"]);
+});
+
+test("set_highlight is a slot of its own, after the square under the pointer", () => {
+  expect(LAYER_NAMES).toContain("set_highlight");
+  expect(LAYER_NAMES.indexOf("set_highlight")).toBe(LAYER_NAMES.indexOf("view_pointer") + 1);
+});
+
+/** Unit squares in the plane y = *y*, from x to x + 1 and z 0 to 1, two triangles each, not indexed, as a joined part is. */
+function squaresGeometry(xs: number[], y = 0): THREE.BufferGeometry {
+  const positions: number[] = [];
+  for (const x of xs) {
+    positions.push(x, y, 0, x + 1, y, 0, x + 1, y, 1);
+    positions.push(x, y, 0, x + 1, y, 1, x, y, 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  return geometry;
+}
+
+test("pointing at a joined part names the set of the triangle met, at the boundary between two sets too", () => {
+  const labels = [{ label: "a", triangles: 2 }, { label: "b", triangles: 2 }];
+  const hover = layerHooks(testSurfacesLayer([{ name: "daylight", colour: "#4477aa", geometry: squaresGeometry([0, 1]), labels }])).hoverLabelAt!;
+  expect([0.5, 0.99, 1.01, 1.5].map((x) => hover(towardsWall(x, 0.5)))).toEqual(["a", "a", "b", "b"]);
+  expect(hover(towardsWall(5, 0.5))).toBeNull();
+  const unlabelled = layerHooks(testSurfacesLayer([{ name: "daylight", colour: "#4477aa", geometry: squaresGeometry([0, 1]) }])).hoverLabelAt;
+  expect(unlabelled?.(towardsWall(0.5, 0.5)) ?? null).toBeNull();
+});
+
+test("pointing names the nearer of two parts", () => {
+  const layer = testSurfacesLayer([
+    { name: "unused", colour: null, faint: true, geometry: squaresGeometry([0], 1), labels: [{ label: "behind", triangles: 2 }] },
+    { name: "daylight", colour: "#4477aa", geometry: squaresGeometry([0], 0), labels: [{ label: "in front", triangles: 2 }] },
+  ]);
+  expect(layerHooks(layer).hoverLabelAt!(towardsWall(0.5, 0.5))).toBe("in front");
 });
