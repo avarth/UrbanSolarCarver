@@ -94,7 +94,9 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect" },
+  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect", outputs: "Outputs" },
+  // A mode of the switch that holds settings to fix, as a screen reader hears it: "Outputs, 1 setting to fix"
+  modeWithFixes: (modeName: string, count: number) => `${modeName}, ${messages.settingsToFix(count)}`,
 
   // Simulate: the studies panel over the 3D view, a study's popover and Run (simulate design, sections 3, 4 and 7)
   studiesTitle: "Studies",
