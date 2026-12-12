@@ -4,8 +4,9 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  buttonIn, container, endWorkspaceTest, FakeService, NOTHING_RUN, openWorkspace, pressedMode, project, settle, showCriterionEditor, startWorkspaceTest, stepIsOpen,
-  surfaceSetsBox, switchMode, unmountWorkspace,
+  buttonIn, container, endWorkspaceTest, FakeService, inputsWeatherBox, locationSection, modeFixes, NOTHING_RUN, openLocation, openWorkspace, pressedMode,
+  pressRunAnalysis, project, settingsButton, settle, showCriterionEditor, startWorkspaceTest, stepIsOpen, surfaceSetsBox, switchMode, typeAndLeave,
+  unmountWorkspace, waitForTheSave,
 } from "./project_workspace_for_test";
 import type { WorkspaceSteps } from "./ProjectWorkspace";
 
@@ -99,4 +100,55 @@ test("pointing a set's row in Inputs draws it in the view", async () => {
   act(() => surfaceSetsBox()!.querySelector<HTMLButtonElement>(".input-file-row button")!.focus());
   await settle();
   expect(FakeViewerScene.latest!.layers.get("set_highlight")).toBeDefined();
+});
+
+// --- Location, with the weather file (moved from the Settings window)
+
+const TYPED_LOCATION = { site_location: { latitude: 40.52, longitude: 22.97, time_zone: 2, source: "typed" as const, time_zone_origin: "typed" as const },
+                         weather_distance_km: null, weather_time_zone: null };
+/** A project with a typed location and no weather file: its location's fields can be typed in. */
+function typedLocationProject() {
+  const detail = project(NOTHING_RUN);
+  return { ...detail, inputs: { ...detail.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...TYPED_LOCATION };
+}
+const locationField = (name: string) => locationSection().querySelector<HTMLElement>(`[data-setting="${name}"]`);
+
+test("Location in Inputs holds the weather box and the coordinates, and a typed latitude is saved as in Settings", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, typedLocationProject());
+  openLocation();
+  const shown = [...locationSection().querySelectorAll<HTMLElement>(".step-content [data-setting]")].map((element) => element.dataset.setting);
+  expect(shown[0]).toBe("weather_file");                                              // the weather box first
+  expect(inputsWeatherBox()).not.toBeNull();
+  const row = locationSection().querySelector(".setting-row")!;
+  expect([...row.children].map((child) => (child as HTMLElement).dataset.setting)).toEqual(["latitude", "longitude", "time_zone"]);
+  expect(locationField("north_deg")).not.toBeNull();
+  expect(locationField("voxel_size")).toBeNull();                                     // the shared numbers stay in Settings
+  typeAndLeave(locationField("latitude")!.querySelector<HTMLInputElement>("input")!, "41");
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)).toMatchObject({ latitude: 41 });
+});
+
+test("a run in progress makes the location fields, the weather box and the boxes of Site wait, with the reason (Review Focus 1)", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), typedLocationProject());
+  await pressRunAnalysis();
+  openLocation();
+  expect(locationSection().textContent).toContain("A run is in progress");
+  for (const name of ["latitude", "longitude", "time_zone"]) expect(locationField(name)!.querySelector<HTMLInputElement>("input")!.disabled, name).toBe(true);
+  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.disabled).toBe(true);
+  act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[1].click());     // Site
+  for (const add of inputsPanel().querySelectorAll<HTMLButtonElement>(".inputs-step .input-add")) expect(add.disabled).toBe(true);
+});
+
+test("the Inputs button counts a location setting to fix and Settings does not", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.configErrorsOf = (values) => ("latitude" in values ? [{ field: "latitude", message: "Not a latitude this version reads" }] : null);
+  await openWorkspace(service, typedLocationProject());
+  openLocation();
+  typeAndLeave(locationField("latitude")!.querySelector<HTMLInputElement>("input")!, "41");      // refused by the service
+  await waitForTheSave();
+  await settle();
+  expect(modeFixes().inputs).toBe(1);
+  expect(settingsButton().querySelector(".step-mark-error")).toBeNull();
 });

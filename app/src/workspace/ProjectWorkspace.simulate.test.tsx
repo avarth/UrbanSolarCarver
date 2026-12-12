@@ -13,7 +13,7 @@ import { studyPaletteColour } from "../viewer/study_palettes";
 import { press } from "../viewer_overlays/render_for_test";
 import {
   CARVING, ENVELOPE, NOTHING_RUN, NO_LOCATION, FakeService, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf,
-  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, waitForTheSave,
+  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, waitForTheSave,
 } from "./project_workspace_for_test";
 import {
   addStudyButton, addStudyMenuItems, chooseAddStudy, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
@@ -129,8 +129,8 @@ test("Add study lists the criteria first as Like <name>, then the metrics, Sun h
   const items = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')];
   const [sunHours, solarEnergy] = [items[1], items[2]];
   const reasonOf = (item: HTMLButtonElement) => document.getElementById(item.getAttribute("aria-describedby")!)!.textContent;
-  expect(reasonOf(sunHours)).toBe("Set the location in Settings");           // Sun hours reads only the sun's position: a location serves
-  expect(reasonOf(solarEnergy)).toBe("Add a weather file in Settings");
+  expect(reasonOf(sunHours)).toBe("Set the location in Inputs");           // Sun hours reads only the sun's position: a location serves
+  expect(reasonOf(solarEnergy)).toBe("Add a weather file in Inputs");
   await act(async () => sunHours.click());       // a disabled item adds nothing
   expect(simulateService.requests).not.toContain("POST /studies");
 });
@@ -140,7 +140,7 @@ test("with a typed location and no weather file Add study offers Sun hours, and 
   act(() => addStudyButton().click());
   expect(addStudyMenuItems().filter((item) => item.disabled).map((item) => item.label)).toEqual(["Solar energy", "Useful solar gains"]);
   const solarEnergy = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')][2];
-  expect(document.getElementById(solarEnergy.getAttribute("aria-describedby")!)!.textContent).toBe("Add a weather file in Settings");
+  expect(document.getElementById(solarEnergy.getAttribute("aria-describedby")!)!.textContent).toBe("Add a weather file in Inputs");
   expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
 });
 
@@ -380,18 +380,18 @@ test("a change of the heights in Settings reads the studies again, so a study on
   expect(studyRow("Sky view factor").textContent).toContain("Set a base height in Settings");
 });
 
-test("a location typed in Settings while in Simulate reads the studies again, so Sun hours no longer waits for it", async () => {
+test("a location typed in Inputs reads the studies again, so Sun hours no longer waits for it in Simulate", async () => {
   await openSimulate(undefined, (service) => { service.hasWeatherFile = false; });
   const readsBefore = simulateService.count("GET /studies");
   simulateService.hasTypedLocation = true;          // the studies route's answer once the location is saved
-  openProjectSettings();
+  openLocation();
   await settle();
-  await typeIn(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="latitude"] input')!, "40.52");
-  await typeIn(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="longitude"] input')!, "22.97");
-  closeProjectSettings();
+  await typeIn(locationSection().querySelector<HTMLInputElement>('[data-setting="latitude"] input')!, "40.52");
+  await typeIn(locationSection().querySelector<HTMLInputElement>('[data-setting="longitude"] input')!, "22.97");
   await waitForTheSave();
   await settle();
   expect(simulateService.count("GET /studies")).toBeGreaterThan(readsBefore);
+  await switchMode("simulate");
   act(() => addStudyButton().click());
   expect(addStudyMenuItems().find((item) => item.label === "Sun hours")!.disabled).toBe(false);
   expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
@@ -849,7 +849,7 @@ test("the clock of the Sun panel is local standard, local solar or local dayligh
 
 test("with neither a location nor a weather file the Sun panel says one is needed and reads nothing", async () => {
   await openSunPanel((service) => { service.hasWeatherFile = false; });
-  expect(sunPanel().textContent).toContain("Set the location or add a weather file in Settings to see the sun");
+  expect(sunPanel().textContent).toContain("Set the location or add a weather file in Inputs to see the sun");
   expect(simulateService.requests.some((request) => request.includes("/sun-"))).toBe(false);
 });
 

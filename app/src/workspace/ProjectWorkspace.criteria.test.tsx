@@ -10,9 +10,9 @@ import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import type { PipelineStage, StageState } from "../stages";
 import { FACADES, ROOFS, WINDOWS, deleteCriterion, openChain, select, service as chainService } from "./chain_service_for_test";
 import {
-  CARVED, CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInSettings, buttonIn, container, criterionEntry, endWorkspaceTest, openStep, closeProjectSettings, openProjectSettings, projectSettings, settingsButton,
+  CARVED, CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInInputs, buttonIn, container, criterionEntry, endWorkspaceTest, openStep, closeProjectSettings, openProjectSettings, projectSettings, settingsButton,
   openPanelSection, openWorkspace, pinnedBar, pressedMode, pressRunAnalysis, project, reasonOf, settle, showCriterionCards, showCriterionEditor, startWorkspaceTest, stepIsOpen, stepRow, type,
-  surfaceSetSwitches, surfaceSetsBox, unmountWorkspace, voxelSizeField,
+  surfaceSetSwitches, surfaceSetsBox, locationSection, openLocation, unmountWorkspace, voxelSizeField,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -160,27 +160,27 @@ test("an earlier project shows its test surfaces in the criterion", async () => 
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);      // the 3D view still draws them
 });
 
-test("the Site step holds the site's geometry, then the project's test surfaces; the weather file is first in Location in the project settings", async () => {
+test("the Site section holds the site's geometry, then the project's test surfaces; the weather file is first in Inputs' Location", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   const titles = [...stepRow("Site").querySelectorAll(".input-box h3")].map((title) => title.textContent);
   expect(titles).toEqual(["Context", "Test surfaces", "Terrain", "Maximum volume"]);   // what is around the site first
   expect(setNamesIn(surfaceSetsBox()!)).toEqual(["surfaces.obj"]);
-  openProjectSettings();
-  const location = projectSettings()!.querySelector(".setting-group-essential")!;
+  expect(stepRow("Site").querySelector(".step-mark-done")).not.toBeNull();         // the maximum volume is there
+  openLocation();
+  const location = locationSection().querySelector(".setting-group-essential")!;
   expect(location.parentElement!.querySelector(".setting-group-title")!.textContent).toBe("Location");
   // The latitude, longitude and time zone are one row (.setting-row, no data-setting of its own), between the weather file and North.
   expect([...location.children].map((child) => child.getAttribute("data-setting"))).toEqual(["weather_file", null, "north_deg"]);
   expect([...location.querySelectorAll(".setting-row > [data-setting]")].map((child) => child.getAttribute("data-setting"))).toEqual(["latitude", "longitude", "time_zone"]);
   expect(location.querySelector('[data-setting="weather_file"] h3')!.textContent).toBe("Weather file");
-  closeProjectSettings();
-  expect(stepRow("Site").querySelector(".step-mark-done")).not.toBeNull();         // the maximum volume is there
 });
 
 test("the project settings show only shared settings, and no run button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN, { north_deg: 10, voxel_size: 0.5 }));
-  expect(settingsButton().title).toBe("Golden, CO, USA (weather file). North 10°, 0.5\u00a0m voxels. Opens the settings every criterion shares.");
+  expect(settingsButton().title).toBe("0.5\u00a0m voxels. Opens the settings every criterion shares.");     // the location and North are in Inputs
+  expect(stepRow("Location").querySelector(".step-summary")!.textContent).toBe("Golden, CO, USA (weather file)");
   openProjectSettings();
   const inWindow = (setting: string) => projectSettings()!.querySelector(`[data-setting="${setting}"]`);
   expect(inWindow("voxel_size")).not.toBeNull();
@@ -362,7 +362,7 @@ test("a new weather file's notice opens the Criteria step on the criterion it co
   openStep("Criteria");
   showCriterionCards();
   openStep("Site");
-  await addWeatherFileInSettings();
+  await addWeatherFileInInputs();
   openStep("Criteria");
   expect(listShown()).toBe(false);
   expect(editorName()).not.toBeNull();

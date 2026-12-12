@@ -263,7 +263,7 @@ class SurfaceSetJson(BaseModel):
     outline: GroundOutline | None = None
 
 
-# Where the site's time zone came from, which decides whether it follows a new longitude in Settings: "typed" by the user (or
+# Where the site's time zone came from, which decides whether it follows a new longitude in Inputs: "typed" by the user (or
 # checked by them: it never follows), "estimated" from the longitude and not checked yet, "weather_file", copied from the
 # weather file (the switch turned off, or the file removed) and not changed since, or "weather_file_unchecked", the file's
 # zone kept at a new longitude whose estimate is another (Madrid's UTC+1 at Athens' longitude): not checked for that longitude.
@@ -461,7 +461,7 @@ class InputFileInfo(BaseModel):
 
 
 class SiteLocationReply(BaseModel):
-    """The site's location that sets the sun, and where it comes from: typed in Settings (config.yaml holds the three values) or the
+    """The site's location that sets the sun, and where it comes from: typed in Inputs (config.yaml holds the three values) or the
     weather file's LOCATION line (config.yaml holds none and the project has a file)."""
     latitude: float                     # degrees, north positive
     longitude: float                    # degrees, east positive

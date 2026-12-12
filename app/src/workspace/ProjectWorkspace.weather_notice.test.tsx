@@ -3,8 +3,8 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
-  FakeService, NO_LOCATION, NOTHING_RUN, addWeatherFileInSettings, buttonIn, closeProjectSettings, container, endWorkspaceTest, openPanelSection, openProjectSettings,
-  openStep, openWorkspace, pressRunAnalysis, project, projectSettings, settle, startWorkspaceTest, stepIsOpen, typeAndLeave, waitForTheSave,
+  FakeService, NO_LOCATION, NOTHING_RUN, addWeatherFileInInputs, buttonIn, container, endWorkspaceTest, openPanelSection,
+  openStep, openWorkspace, pressRunAnalysis, project, locationSection, openLocation, switchMode, settle, startWorkspaceTest, stepIsOpen, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 
@@ -20,7 +20,7 @@ const BRISBANE = { location: "Brisbane, AUS", latitude: -27.38 };
 const GOLDEN = { location: "Golden, CO, USA", latitude: 39.74 };
 
 async function addWeatherFile() {
-  await addWeatherFileInSettings();
+  await addWeatherFileInInputs();
   if (!stepIsOpen("Criteria")) openStep("Criteria");
   openPanelSection("Settings");
 }
@@ -76,12 +76,12 @@ test("a first weather file counts as after a northern one; the heating season pr
   expect(buttonIn(container(), "Heating season, October to April")).toBeDefined();
 });
 
-const fieldInput = (name: string) => projectSettings()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!;
+const fieldInput = (name: string) => locationSection().querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!;
 
-/** Types the site's latitude and longitude in the Location group (its switch turned off first, as the weather file's values are locked), and saves. */
+/** Types the site's latitude and longitude in Inputs' Location (its switch turned off first, as the weather file's values are locked), and saves. */
 async function typeLocation(latitude: string, longitude: string) {
-  openProjectSettings();
-  const useFile = projectSettings()!.querySelector<HTMLInputElement>("[role='switch'][aria-label=\"Use the weather file's location\"]");
+  openLocation();
+  const useFile = locationSection().querySelector<HTMLInputElement>("[role='switch'][aria-label=\"Use the weather file's location\"]");
   if (useFile?.checked) {
     click(useFile);
     await waitForTheSave();
@@ -91,7 +91,7 @@ async function typeLocation(latitude: string, longitude: string) {
   typeAndLeave(fieldInput("longitude"), longitude);
   await waitForTheSave();
   await settle();
-  closeProjectSettings();
+  switchMode("design");
   if (!stepIsOpen("Criteria")) openStep("Criteria");
   openPanelSection("Settings");
 }

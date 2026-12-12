@@ -45,7 +45,7 @@ test("Run analysis says what blocks it, in order: a run, the inputs, the weather
   expect(runAnalysisBlocker(conditions({ runActive: true, testSurfaceFiles: 0 }))).toBe("A run is in progress");
   expect(runAnalysisBlocker(conditions({ testSurfaceFiles: 0, hasWeatherFile: false }))).toBe("Choose test surfaces to run the analysis");
   expect(runAnalysisBlocker(conditions({ maxVolumeFiles: 0 }))).toBe("Add a maximum volume to run the analysis");
-  expect(runAnalysisBlocker(conditions({ hasWeatherFile: false, warmUpState: "running" }))).toBe("Add a weather file in Settings to run this mode");
+  expect(runAnalysisBlocker(conditions({ hasWeatherFile: false, warmUpState: "running" }))).toBe("Add a weather file in Inputs to run this mode");
   expect(runAnalysisBlocker(conditions({ hasWeatherFile: false, modeNeedsWeatherFile: false }))).toBeNull();
   expect(runAnalysisBlocker(conditions({ form: rejected([{ field: "voxel_size", message: "too many voxels" }], PLAN_OVER_BUDGET) })))
     .toBe("Fix the voxel size in Settings to run the analysis");
@@ -169,34 +169,34 @@ test("a setting to fix in another place is named with that place under the run b
   expect(runAnalysisBlockOf(conditions({ form: marginRefused })))
     .toEqual({ reason: "Fix the grid module in Develop to run the analysis", settingsElsewhere: "develop" });
   expect(runAnalysisBlockOf(conditions({ runActive: true }))).toEqual({ reason: "A run is in progress", settingsElsewhere: null });
-  // The weather file is in the project settings: its reasons lead there
+  // The weather file is in Inputs, with the location: its reasons lead there
   expect(runAnalysisBlockOf(conditions({ hasWeatherFile: false })))
-    .toEqual({ reason: "Add a weather file in Settings to run this mode", settingsElsewhere: "project_settings" });
+    .toEqual({ reason: "Add a weather file in Inputs to run this mode", settingsElsewhere: "inputs" });
   expect(runAnalysisBlockOf(conditions({ hasWeatherFile: false, modeNeedsWeatherFile: false, otherCriterionNeedingWeatherFile: "Sun on roofs" })))
-    .toEqual({ reason: "Add a weather file in Settings to run Sun on roofs", settingsElsewhere: "project_settings" });
+    .toEqual({ reason: "Add a weather file in Inputs to run Sun on roofs", settingsElsewhere: "inputs" });
 });
 
 test("a mode that reads only the sun's position asks for the location, the other weather modes for the weather file", () => {
   const sunHours = { modeSunPositionOnly: true, hasWeatherFile: false, hasLocation: false };
   expect(runAnalysisBlockOf(conditions(sunHours)))
-    .toEqual({ reason: "Set the location in Settings to run this mode", settingsElsewhere: "project_settings" });
-  expect(runAnalysisBlocker(conditions({ ...sunHours, shownCriterionName: "Sun hours on roofs" }))).toBe("Set the location in Settings to run Sun hours on roofs");
+    .toEqual({ reason: "Set the location in Inputs to run this mode", settingsElsewhere: "inputs" });
+  expect(runAnalysisBlocker(conditions({ ...sunHours, shownCriterionName: "Sun hours on roofs" }))).toBe("Set the location in Inputs to run Sun hours on roofs");
   // A typed location is enough without a weather file; a weather file brings its location
   expect(runAnalysisBlocker(conditions({ ...sunHours, hasLocation: true, warmUpState: "running" }))).toBe("Waiting for the GPU to be ready");
   expect(runAnalysisBlocker(conditions({ ...sunHours, hasWeatherFile: true, hasLocation: true, warmUpState: "ready" }))).toBeNull();
   // Solar energy keeps asking for the file, whatever the location
   expect(runAnalysisBlocker(conditions({ hasWeatherFile: false, hasLocation: true, shownCriterionName: "Solar energy on roofs" })))
-    .toBe("Add a weather file in Settings to run Solar energy on roofs");
+    .toBe("Add a weather file in Inputs to run Solar energy on roofs");
   // Another criterion that is on
   const otherSunHours = { modeNeedsWeatherFile: false, otherCriterionNeedingWeatherFile: "Sun hours", otherCriterionSunPositionOnly: true };
-  expect(runAnalysisBlocker(conditions({ ...otherSunHours, hasWeatherFile: false, hasLocation: false }))).toBe("Set the location in Settings to run Sun hours");
+  expect(runAnalysisBlocker(conditions({ ...otherSunHours, hasWeatherFile: false, hasLocation: false }))).toBe("Set the location in Inputs to run Sun hours");
   expect(runAnalysisBlocker(conditions({ ...otherSunHours, hasWeatherFile: false, hasLocation: true, warmUpState: "ready" }))).toBeNull();
 });
 
 test("with several criteria the reasons Criteria gives about the shown criterion name it", () => {
   const named = { shownIn: "criteria" as const, shownCriterionName: "Daylight on roofs" };
   expect(runAnalysisBlocker(conditions({ ...named, testSurfaceFiles: 0 }))).toBe("Choose test surfaces for Daylight on roofs to run the analysis");
-  expect(runAnalysisBlocker(conditions({ ...named, hasWeatherFile: false }))).toBe("Add a weather file in Settings to run Daylight on roofs");
+  expect(runAnalysisBlocker(conditions({ ...named, hasWeatherFile: false }))).toBe("Add a weather file in Inputs to run Daylight on roofs");
   const slopeRefused = rejected([{ field: "max_slope_deg", message: "Input should be greater than 0" }]);
   expect(runAnalysisBlocker(conditions({ ...named, form: slopeRefused }))).toBe("Fix the steepest slope of the envelope of Daylight on roofs to run the analysis");
   const criterionMessage = { stepErrorsByPlace: { project_settings: [], criteria: ["Value error, the settings do not fit together"] } };
@@ -297,6 +297,16 @@ test("after a run the grid line gives the time its scoring took, and a rough tim
   expect(gridLineOf(form({ ...halfTheVoxelSize, ...lastRun })))
     .toBe("124 voxels per side, 1 906 624 in total. The last analysis took 4.8 s to score; at this size, about 38 s");
   expect([roughDuration(0.2), roughDuration(38.4), roughDuration(250), roughDuration(5400)]).toEqual(["1 s", "38 s", "4 min", "1.5 h"]);
+});
+
+test("the location and north are set in Inputs, and an error of theirs counts there; the voxel size stays in Settings", () => {
+  for (const name of ["latitude", "longitude", "time_zone", "north_deg"]) expect(placeOfSetting(name, CRITERION_KEYS), name).toBe("inputs");
+  expect(placeOfSetting("voxel_size", CRITERION_KEYS)).toBe("project_settings");
+  expect(placeTitleOf("inputs")).toBe("Inputs");
+  expect(settingsToFixByPlace(rejected([{ field: "latitude", message: "Input should be less than or equal to 90" }]), form(), CRITERION_KEYS))
+    .toEqual({ inputs: 1 });
+  expect(runAnalysisBlockOf(conditions({ form: rejected([{ field: "latitude", message: "Input should be less than or equal to 90" }]) })))
+    .toEqual({ reason: "Fix the latitude in Inputs to run the analysis", settingsElsewhere: "inputs" });
 });
 
 test("the mesh format is fixed in Outputs, and a format error counts there", () => {

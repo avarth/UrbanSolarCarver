@@ -824,17 +824,26 @@ export function closeProjectSettings() {
   if (dialog !== null) act(() => [...dialog.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Done")!.click());
 }
 
-/** The weather file's box in the project settings window, first in Location; null while the window is closed. */
-export const settingsWeatherBox = () => projectSettings()?.querySelector<HTMLElement>('[data-setting="weather_file"] .input-box') ?? null;
+/** Opens Inputs' Location section, in Inputs (nothing pressed when it is open there already). */
+export function openLocation() {
+  if (heldMode !== "inputs" || !stepIsOpen("Location")) openStep("Location");
+}
 
-/** Adds a weather file with the box in the project settings window, as a user does, and closes the window again. */
-export async function addWeatherFileInSettings() {
-  openProjectSettings();
-  const weatherPicker = settingsWeatherBox()!.querySelector<HTMLInputElement>('input[type="file"][accept=".epw"]')!;
+/** Inputs' Location section: the weather file's box and the location's fields; its content is drawn while it is open. */
+export const locationSection = () => stepRow("Location");
+
+/** The weather file's box, first in Inputs' Location; null while the section is closed. */
+export const inputsWeatherBox = () => locationSection().querySelector<HTMLElement>('[data-setting="weather_file"] .input-box');
+
+/** Adds a weather file with the box in Inputs' Location, as a user does, and goes back to the mode the test was in. */
+export async function addWeatherFileInInputs() {
+  const modeBefore = heldMode;
+  openLocation();
+  const weatherPicker = inputsWeatherBox()!.querySelector<HTMLInputElement>('input[type="file"][accept=".epw"]')!;
   Object.defineProperty(weatherPicker, "files", { value: [new File(["LOCATION"], "weather.epw")], configurable: true });
   act(() => weatherPicker.dispatchEvent(new Event("change", { bubbles: true })));
   await settle();
-  closeProjectSettings();
+  if (heldMode !== modeBefore) act(() => changeMode!(modeBefore));
 }
 
 /**

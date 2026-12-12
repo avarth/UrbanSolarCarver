@@ -51,7 +51,7 @@ ADD_MAX_VOLUME = "Add a maximum volume"
 ADD_SOURCE_FILE = {"context": "Add context", "terrain": "Add a terrain"}
 ADD_WEATHER_FILE = "Add a weather file"
 # A metric that reads only the sun positions asks for the location, which a typed one or the file gives.
-SET_LOCATION = "Set the location in Settings"
+SET_LOCATION = "Set the location in Inputs"
 # A study on the envelope or the massing waits until Carve has built it.
 BUILD_ENVELOPE = "Build the envelope in Carve"
 BUILD_MASSING = "Build the massing in Develop"

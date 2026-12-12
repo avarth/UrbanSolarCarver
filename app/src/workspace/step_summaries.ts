@@ -63,17 +63,16 @@ function coordinatesText({ latitude, longitude }: SiteLocationReply): string {
   return messages.locationSummaryCoordinates(Math.abs(latitude).toFixed(2), latitude >= 0, Math.abs(longitude).toFixed(2), longitude >= 0);
 }
 
-/** The location in the settings line: typed coordinates, the weather file's place, or "Location not set". */
+/** The location in Inputs' Location row: typed coordinates, the weather file's place, or "Location not set". */
 function locationSummary({ location, place }: SiteSummary): string {
   if (location === null) return messages.locationNotSet;
   if (location.source === "typed") return coordinatesText(location);
   return messages.locationSummaryFromWeatherFile(place ?? coordinatesText(location));
 }
 
-/** The project settings in a line, for the Settings button's tooltip: "40.60° N, 22.95° E. North 10°, 0.5 m voxels", or with the
- * location from the weather file "Thessaloniki, GRC (weather file). North ...", or "Location not set. North ...". */
-export function projectSettingsSummary(state: Pick<ProjectViewState, "northDegrees" | "voxelSize">, site: SiteSummary = { location: null, place: null }): string {
-  return messages.projectSettingsSummary(locationSummary(site), formattedNumber(state.northDegrees), messages.voxelsOfSize(withUnit(formattedNumber(state.voxelSize), "m")));
+/** The project settings in a line, for the Settings button's tooltip: "0.5 m voxels" (the location and north are in Inputs). */
+export function projectSettingsSummary(state: Pick<ProjectViewState, "voxelSize">): string {
+  return messages.voxelsOfSize(withUnit(formattedNumber(state.voxelSize), "m"));
 }
 
 function carvingSummary(state: ProjectViewState): string {
@@ -152,9 +151,13 @@ export interface InputsExtras {
   featureCount: number;
 }
 
-/** The summary of a section's row in Inputs: "1 volume, 2 context files" for Site. */
-export function inputsSectionSummary(section: InputsSection, state: ProjectViewState, _extras: InputsExtras): string {
+/** The summary of a section's row in Inputs: the location, or the count of its settings to fix; "1 volume, 2 context files" for Site. */
+export function inputsSectionSummary(section: InputsSection, state: ProjectViewState, extras: InputsExtras): string {
   switch (section) {
+    case "location": {
+      const toFix = settingsToFixIn("inputs", state);
+      return toFix > 0 ? messages.settingsToFix(toFix) : locationSummary(extras.site);
+    }
     case "site":
       return inputsSummary(state);
     default:
@@ -162,9 +165,13 @@ export function inputsSectionSummary(section: InputsSection, state: ProjectViewS
   }
 }
 
-/** A section's mark in Inputs: Site is done once the maximum volume or a site is there. */
-export function inputsSectionMark(section: InputsSection, state: ProjectViewState, _extras: InputsExtras): StepMark {
+/** A section's mark in Inputs: Location has an error with a setting to fix and is done with a location; Site is done once the
+ * maximum volume or a site is there. */
+export function inputsSectionMark(section: InputsSection, state: ProjectViewState, extras: InputsExtras): StepMark {
   switch (section) {
+    case "location":
+      if (settingsToFixIn("inputs", state) > 0) return "error";
+      return extras.site.location !== null ? "done" : "none";
     case "site":
       return (state.sites ? state.sites.count : state.maxVolumeFiles) > 0 ? "done" : "none";
     default:

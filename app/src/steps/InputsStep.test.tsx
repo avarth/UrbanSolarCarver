@@ -108,10 +108,10 @@ test("the size line rounds to whole metres from 10 m up", () => {
   expect(inputsSizeText([[0, 0, 0], [1250.4, 8.25, 0.5]])).toBe("1 250 × 8.25 × 0.5 m");
 });
 
-test("the weather box in a criterion's editor, where its mode needs the file, has Also in Settings under its title", () => {
+test("the weather box in a criterion's editor, where its mode needs the file, has Also in Inputs under its title", () => {
   rendered = renderForTest(weatherBox([], true));
   expect(rendered.container.querySelector("h3")!.textContent).toBe("Weather file");
-  expect(rendered.container.querySelector("p.input-box-subtitle")!.textContent).toBe("Also in Settings");
+  expect(rendered.container.querySelector("p.input-box-subtitle")!.textContent).toBe("Also in Inputs");
   rendered.unmount();
   rendered = renderForTest(weatherBox([]));
   expect(rendered.container.querySelector("h3")!.textContent).toBe("Weather file");

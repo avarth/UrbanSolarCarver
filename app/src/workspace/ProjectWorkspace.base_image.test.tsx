@@ -7,8 +7,8 @@ import type { BaseImageInfo } from "../api_client/client";
 import { startingAlignment } from "../base_image/alignment";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  buttonIn, closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project,
-  projectSettings, reportedServiceProblems, settle, startWorkspaceTest, stepRow, typeAndLeave, waitForTheSave,
+  buttonIn, container, endWorkspaceTest, FakeService, NOTHING_RUN, openWorkspace, project,
+  locationSection, openLocation, reportedServiceProblems, settle, startWorkspaceTest, stepRow, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -81,10 +81,9 @@ test("changing north afterwards leaves the image where it is: only its Rotate re
   await addPlan();
   const plane = FakeViewerScene.latest!.layers.get("base_image")!;
   const [position, rotation] = [plane.position.clone(), plane.rotation.z];
-  openProjectSettings();
-  typeAndLeave(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "30");
+  openLocation();
+  typeAndLeave(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "30");
   await settle();
-  closeProjectSettings();
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBe(plane);
   expect(plane.position.toArray()).toEqual(position.toArray());
   expect(plane.rotation.z).toBe(rotation);

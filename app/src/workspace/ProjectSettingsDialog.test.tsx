@@ -28,7 +28,8 @@ test("the window shows only the shared settings, with the grid line under Voxel 
   renderDialog();
   expect(dialog()!.querySelector("h2")!.textContent).toBe("Project settings");
   expect(field("voxel_size")).not.toBeNull();
-  expect(field("north_deg")).not.toBeNull();
+  // The location, north and the weather file are in Inputs
+  for (const ofInputs of ["latitude", "longitude", "time_zone", "north_deg", "weather_file"]) expect(field(ofInputs), ofInputs).toBeNull();
   for (const ofTheCriterion of ["start_month", "time_basis", "sun_steps_per_hour", "rays_per_patch"]) expect(field(ofTheCriterion), ofTheCriterion).toBeNull();
   for (const ofAStep of ["floor_height", "final_mesh_format"]) expect(field(ofAStep), ofAStep).toBeNull();
   expect([...field("voxel_size")!.querySelectorAll(".setting-note")].map((note) => note.textContent))
@@ -36,18 +37,15 @@ test("the window shows only the shared settings, with the grid line under Voxel 
   expect(dialog()!.textContent).not.toContain("These settings apply to every criterion");
 });
 
-test("the groups are in two columns, the location on the left, and the latitude, longitude and time zone share one row", () => {
+test("the window is one column: Detail and Context, then the carving and the heights", () => {
   renderDialog({ carving: <div data-setting="carving_updates_itself" />, heights: <div data-setting="heights" /> });
-  const column = (name: string) => dialog()!.querySelector<HTMLElement>(`.project-settings-column[data-column="${name}"]`)!;
-  const titlesIn = (name: string) => [...column(name).querySelectorAll(".setting-group-title")].map((title) => title.textContent);
-  expect(titlesIn("location")).toEqual(["Location"]);
-  expect(titlesIn("rest")).toEqual(["Detail", "Context"]);
-  expect(column("rest").querySelector('[data-setting="carving_updates_itself"]')).not.toBeNull();
-  expect(column("rest").querySelector('[data-setting="heights"]')).not.toBeNull();
-  const row = column("location").querySelector(".setting-row")!;
-  expect([...row.children].map((child) => (child as HTMLElement).dataset.setting)).toEqual(["latitude", "longitude", "time_zone"]);
-  expect(row.querySelector('[data-setting="north_deg"]')).toBeNull();
-  expect(column("location").querySelector('[data-setting="north_deg"]')).not.toBeNull();
+  expect(dialog()!.querySelectorAll(".project-settings-column")).toHaveLength(0);
+  const titles = [...dialog()!.querySelectorAll(".setting-group-title")].map((title) => title.textContent);
+  expect(titles).toEqual(["Detail", "Context"]);
+  const content = dialog()!.querySelector<HTMLElement>(".project-settings")!;
+  const shown = [...content.querySelectorAll<HTMLElement>("[data-setting]")].map((element) => element.dataset.setting);
+  expect(shown.indexOf("carving_updates_itself")).toBeGreaterThan(shown.indexOf("voxel_size"));
+  expect(shown.indexOf("heights")).toBeGreaterThan(shown.indexOf("carving_updates_itself"));
 });
 
 test("the context switch is greyed out with the reason until the project has context or terrain", () => {
@@ -67,7 +65,7 @@ test("a message of the shared settings' save that names no setting is shown in t
 test("while a run is in progress the fields wait and say why", () => {
   renderDialog({ disabledReason: "A run is in progress" });
   expect(dialog()!.querySelector(".step-reason")!.textContent).toBe("A run is in progress");
-  expect(field("north_deg")!.querySelector<HTMLInputElement>("input[type='number']")!.disabled).toBe(true);
+  expect(field("voxel_size")!.querySelector<HTMLInputElement>("input[type='number']")!.disabled).toBe(true);
 });
 
 test("Done and × close the window, which ends with the settings", () => {
@@ -81,15 +79,15 @@ test("Done and × close the window, which ends with the settings", () => {
 
 test("the Settings button gives the summary in its tooltip and the ! of a step row while a shared setting is to fix", () => {
   const onOpen = vi.fn();
-  rendered = renderForTest(<ProjectSettingsButton summary="North 10°, 0.5 m voxels" settingsToFix={0} open={false} onOpen={onOpen} />);
+  rendered = renderForTest(<ProjectSettingsButton summary="0.5 m voxels" settingsToFix={0} open={false} onOpen={onOpen} />);
   const button = rendered.container.querySelector("button")!;
   expect(button.textContent).toBe("Settings");
-  expect(button.title).toBe("North 10°, 0.5 m voxels. Opens the settings every criterion shares.");
+  expect(button.title).toBe("0.5 m voxels. Opens the settings every criterion shares.");
   expect(button.getAttribute("aria-label")).toBeNull();
   expect(button.querySelector(".step-mark-error")).toBeNull();
   click(button);
   expect(onOpen).toHaveBeenCalledOnce();
-  rendered.rerender(<ProjectSettingsButton summary="North 10°, 0.5 m voxels" settingsToFix={2} open={false} onOpen={onOpen} />);
+  rendered.rerender(<ProjectSettingsButton summary="0.5 m voxels" settingsToFix={2} open={false} onOpen={onOpen} />);
   expect(button.querySelector(".step-mark-error")!.textContent).toBe("!");
   expect(button.getAttribute("aria-label")).toBe("Settings, 2 settings to fix");
 });

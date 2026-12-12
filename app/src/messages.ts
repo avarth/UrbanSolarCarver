@@ -105,9 +105,9 @@ export const messages = {
   addStudy: "Add study",
   addStudyMenuTitle: "New study",
   likeCriterion: (criterionName: string) => `Same as ${criterionName}`,
-  metricNeedsWeatherFile: "Add a weather file in Settings",
+  metricNeedsWeatherFile: "Add a weather file in Inputs",
   // A metric that reads only the sun positions (Sun hours) asks for the location, which a typed one or a weather file gives
-  metricNeedsLocation: "Set the location in Settings",
+  metricNeedsLocation: "Set the location in Inputs",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
     `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Settings)`,
@@ -295,10 +295,7 @@ export const messages = {
     (blockCount > 0 ? `, ${blockCount} ${blockCount === 1 ? "drawn block" : "drawn blocks"}` : "") +
     (hasTerrain ? ", terrain" : ""),
   maxVolumeMissing: "Maximum volume missing",
-  // The project settings, in the Settings button's tooltip: "40.60° N, 22.95° E. North 10°, 0.5 m voxels"
-  projectSettingsSummary: (locationText: string, northText: string, voxelsText: string) =>
-    `${locationText}. North ${northText}°, ${voxelsText}`,
-  // The site's location in that line: coordinates (a weather file with no place gives them too), the file's place, or none
+  // The site's location in Inputs' Location row: coordinates (a weather file with no place gives them too), the file's place, or none
   locationSummaryCoordinates: (latitudeText: string, northern: boolean, longitudeText: string, eastern: boolean) =>
     `${latitudeText}° ${northern ? "N" : "S"}, ${longitudeText}° ${eastern ? "E" : "W"}`,
   locationSummaryFromWeatherFile: (placeOrCoordinates: string) => `${placeOrCoordinates} (weather file)`,
@@ -416,7 +413,7 @@ export const messages = {
   weatherFileTitle: "Weather file",
   // The muted line under the title of a box (design/new-project-setup.md, section 5)
   optionalInput: "Optional",
-  weatherAlsoInSettings: "Also in Settings",
+  weatherAlsoInInputs: "Also in Inputs",
   maxVolumeHint: "The largest building you would allow, as one or more closed meshes.",
   testSurfacesHint: "The surfaces whose sun or sky the carving protects, such as neighbouring facades.",
   contextHint: "Existing urban context, such as current buildings and trees that stay in place.",
@@ -692,12 +689,12 @@ export const messages = {
   noInputsYet: "Add a maximum volume to start",
   addFiles: "Import",
   orTryAnExample: "or try an example",
-  weatherFileNeeded: "Add a weather file in Settings to run this mode",
+  weatherFileNeeded: "Add a weather file in Inputs to run this mode",
   // A criterion that is on has a mode that needs a weather file (with several criteria the shown one is named too)
-  weatherFileNeededFor: (criterionName: string) => `Add a weather file in Settings to run ${criterionName}`,
+  weatherFileNeededFor: (criterionName: string) => `Add a weather file in Inputs to run ${criterionName}`,
   // A criterion that is on reads only the sun's position (Sun hours): a typed location serves as well as a weather file
-  locationNeeded: "Set the location in Settings to run this mode",
-  locationNeededFor: (criterionName: string) => `Set the location in Settings to run ${criterionName}`,
+  locationNeeded: "Set the location in Inputs to run this mode",
+  locationNeededFor: (criterionName: string) => `Set the location in Inputs to run ${criterionName}`,
   fixSettingToRun: (settingLabel: string) => `Fix the ${inSentence(settingLabel)} to run the analysis`,
   fixSettingInStepToRun: (settingLabel: string, stepTitle: string) => `Fix the ${inSentence(settingLabel)} in ${stepTitle} to run the analysis`,
   // A setting of the shown criterion, with several criteria
@@ -1319,7 +1316,7 @@ export const messages = {
   legend: "Legend",
   // Simulate's sun tool (the Sun panel) and the hours in shade on the view.
   sunToolTitle: "Sun",
-  sunToolNoLocation: "Set the location or add a weather file in Settings to see the sun: the location gives the sun's path.",
+  sunToolNoLocation: "Set the location or add a weather file in Inputs to see the sun: the location gives the sun's path.",
   sunToolDay: "Day",
   sunToolClock: "Clock",
   sunToolTimeBases: { standard: "Local standard time", solar: "Local solar time", daylight_saving: "Local daylight saving time" } as Record<string, string>,
@@ -1449,7 +1446,7 @@ export const messages = {
   calculating: "Calculating, about 10 s",
   calculationProgress: "Calculation progress",
   // Why Calculate waits: one sentence without a final period, as the run buttons' reasons.
-  calculateNeedsWeatherFile: "Add a weather file in Settings to calculate the typical building",
+  calculateNeedsWeatherFile: "Add a weather file in Inputs to calculate the typical building",
   calculateWaitsForValues: "Fix the values marked above to calculate",
   typicalBuildingOutOfDate: "The building or the weather file changed since this was calculated.",
   // The chart of each hour: benefit minus harm (benefit alone when the criterion does not count harm), sun-down hours grey.

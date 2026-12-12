@@ -24,7 +24,7 @@ HOUR_LINE_STEP_DAYS = 7
 MAX_POSITIONS = 240
 DAYS_OF_MONTH = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 MINUTES_PER_DAY = 24 * 60
-NO_LOCATION_MESSAGE = "The project has no location: set it in Settings or add a weather file to see the sun."
+NO_LOCATION_MESSAGE = "The project has no location: set it in Inputs or add a weather file to see the sun."
 
 
 class SunSite(NamedTuple):

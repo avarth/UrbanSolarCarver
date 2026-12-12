@@ -7,7 +7,7 @@ import type { ProjectDetail } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  CARVED, CARVING, ENVELOPE, FakeService, NOTHING_RUN, buildPart, buttonIn, container, endWorkspaceTest, openStep, openProjectSettings, projectSettings,
+  CARVED, CARVING, ENVELOPE, FakeService, NOTHING_RUN, buildPart, buttonIn, container, endWorkspaceTest, openStep, locationSection, openLocation,
   openWorkspace, project, settle, startWorkspaceTest, switchMode, type,
 } from "./project_workspace_for_test";
 
@@ -79,8 +79,8 @@ test("a North not saved yet turns the drawn sun path with the compass ring, so t
     return first.sub(new THREE.Vector3(...FakeViewerScene.latest!.sceneHemisphere!.centre)).normalize();
   };
   expect(towardFirstSun().y).toBeCloseTo(1);
-  openProjectSettings();
-  type(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "90");
+  openLocation();
+  type(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "90");
   expect(service.savedValues).toEqual([]);
   expect(towardFirstSun().x).toBeCloseTo(1);
   expect(towardFirstSun().y).toBeCloseTo(0);

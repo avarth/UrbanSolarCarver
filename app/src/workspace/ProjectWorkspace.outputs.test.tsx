@@ -201,10 +201,10 @@ test("a mesh format error marks Outputs on the switch, and the reason in Criteri
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   service.configErrorsOf = (values) => ("final_mesh_format" in values ? [{ field: "final_mesh_format", message: "Not a format this version writes" }] : null);
   await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
-  expect(modeFixes()).toEqual({ outputs: 0 });
+  expect(modeFixes()).toEqual({ inputs: 0, outputs: 0 });
   switchMode("outputs");
   await chooseMeshFormat("obj");
-  expect(modeFixes()).toEqual({ outputs: 1 });
+  expect(modeFixes()).toEqual({ inputs: 0, outputs: 1 });
   expect(outputsPanel()!.querySelector('[data-setting="final_mesh_format"] .setting-error')).not.toBeNull();
   switchMode("design");                         // Carve opens on Criteria
   // The analysis is current, so the pinned bar holds Build envelope, with the reason the setting gives

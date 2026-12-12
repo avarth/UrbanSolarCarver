@@ -1,12 +1,12 @@
-// The Location group of the project settings in the open project against a fake service: the weather file removed while the location
+// The Location section of Inputs in the open project against a fake service: the weather file removed while the location
 // comes from it leaves its values as the typed location, the undo of that removal gives the location back to the file while it is
 // unchanged, and a weather file added afterwards does not take the location over again.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { click, type } from "../viewer_overlays/render_for_test";
 import {
-  addWeatherFileInSettings, buttonIn, container, endWorkspaceTest, FakeService, NO_LOCATION, NOTHING_RUN, openProjectSettings, openStep, openWorkspace,
-  pinnedBar, project, projectSettings, reasonOf, settingsWeatherBox, settle, startWorkspaceTest, waitForTheSave,
+  addWeatherFileInInputs, buttonIn, container, endWorkspaceTest, FakeService, NO_LOCATION, NOTHING_RUN, openLocation, openStep, openWorkspace,
+  pinnedBar, pressedMode, project, locationSection, reasonOf, inputsWeatherBox, settle, startWorkspaceTest, stepIsOpen, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -18,8 +18,8 @@ afterEach(endWorkspaceTest);
 
 const THESSALONIKI = { latitude: 40.52, longitude: 22.97, time_zone: 2 };
 
-const fieldInput = (name: string) => projectSettings()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!;
-const locationSwitch = () => projectSettings()!.querySelector<HTMLInputElement>("[role='switch'][aria-label=\"Use the weather file's location\"]");
+const fieldInput = (name: string) => locationSection().querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!;
+const locationSwitch = () => locationSection().querySelector<HTMLInputElement>("[role='switch'][aria-label=\"Use the weather file's location\"]");
 const locationValues = () => ["latitude", "longitude", "time_zone"].map((name) => fieldInput(name).value);
 
 async function openWithLocationFromFile() {
@@ -32,8 +32,8 @@ async function openWithLocationFromFile() {
 }
 
 async function removeWeatherFile() {
-  openProjectSettings();
-  const remove = projectSettings()!.querySelector<HTMLButtonElement>('[aria-label="Remove weather.epw"]')!;
+  openLocation();
+  const remove = locationSection().querySelector<HTMLButtonElement>('[aria-label="Remove weather.epw"]')!;
   click(remove);
   await settle();
   await waitForTheSave();       // the form's save of the location the service kept
@@ -41,7 +41,7 @@ async function removeWeatherFile() {
 
 test("a weather file removed while the location comes from it leaves its values, editable, with no switch", async () => {
   await openWithLocationFromFile();
-  openProjectSettings();
+  openLocation();
   expect(locationSwitch()!.checked).toBe(true);
   expect(locationValues()).toEqual(["40.52", "22.97", "2"]);
   expect(fieldInput("latitude").disabled).toBe(true);
@@ -51,10 +51,10 @@ test("a weather file removed while the location comes from it leaves its values,
   for (const name of ["latitude", "longitude", "time_zone"]) expect(fieldInput(name).disabled).toBe(false);
 });
 
-/** Undoes the last removal with the Undo of the weather file's box in the project settings window. */
+/** Undoes the last removal with the Undo of the weather file's box in Inputs' Location. */
 async function undoWeatherFileRemoval() {
-  openProjectSettings();
-  const undo = buttonIn(settingsWeatherBox()!, "Undo");
+  openLocation();
+  const undo = buttonIn(inputsWeatherBox()!, "Undo");
   await act(async () => {
     click(undo);
   });
@@ -112,7 +112,7 @@ test("Solar heating asks for the weather file in its drop zone and in its run re
   expect(weatherDropZone()).not.toBeNull();
   const run = buttonIn(pinnedBar(), "Run analysis");
   expect(run.disabled).toBe(true);
-  expect(reasonOf(run)).toBe("Add a weather file in Settings to run this mode");
+  expect(reasonOf(run)).toBe("Add a weather file in Inputs to run this mode");
 });
 
 test("Sun hours with a typed location and no weather file is not held back for a location or a weather file", async () => {
@@ -123,18 +123,21 @@ test("Sun hours with a typed location and no weather file is not held back for a
   expect(reasonId === null ? "" : document.getElementById(reasonId)!.textContent).not.toMatch(/location|weather file/i);
 });
 
-test("Solar heating's run reason opens Settings on the weather file's Import, not on the location", async () => {
+test("Solar heating's Open Inputs switches to Inputs, opens Location and focuses the weather file's Import, not the location (Review Focus 2)", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true, { mode: "benefit" }));
   openStep("Criteria");
-  act(() => buttonIn(pinnedBar(), "Open settings").click());
-  expect(document.activeElement).toBe(settingsWeatherBox()!.querySelector(".input-box-title-row button"));
+  act(() => buttonIn(pinnedBar(), "Open Inputs").click());
+  await settle();
+  expect(pressedMode()).toBe("inputs");
+  expect(stepIsOpen("Location")).toBe(true);
+  expect(document.activeElement).toBe(inputsWeatherBox()!.querySelector(".input-box-title-row button"));
 });
 
 test("a weather file added after that leaves the location typed, and the switch can be turned on", async () => {
   const service = await openWithLocationFromFile();
   await removeWeatherFile();
-  await addWeatherFileInSettings();
-  openProjectSettings();
+  await addWeatherFileInInputs();
+  openLocation();
   expect(locationSwitch()!.checked).toBe(false);
   expect(locationValues()).toEqual(["40.52", "22.97", "2"]);
   for (const name of ["latitude", "longitude", "time_zone"]) expect(fieldInput(name).disabled).toBe(false);
@@ -149,13 +152,13 @@ test("a weather file added after that leaves the location typed, and the switch 
 
 test("the weather box names Sun hours among the modes that need a weather file only while the project has no location", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(false));
-  openProjectSettings();
-  expect(settingsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Sun hours, Solar energy and Solar heating.");
+  openLocation();
+  expect(inputsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Sun hours, Solar energy and Solar heating.");
   endWorkspaceTest();
   startWorkspaceTest();
   await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true));
-  openProjectSettings();
-  expect(settingsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Solar energy and Solar heating.");
+  openLocation();
+  expect(inputsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Solar energy and Solar heating.");
 });
 
 test("a weather file replaced while the location comes from it draws Carve's sun path again, at the new file's place", async () => {
@@ -165,7 +168,7 @@ test("a weather file replaced while the location comes from it draws Carve's sun
   const sunPathReads = () => service.requests.filter((request) => request.startsWith("GET /sun-path")).length;
   const readsBefore = sunPathReads();
   service.fileLocation = { latitude: -27.38, longitude: 153.1, time_zone: 10 };          // Brisbane
-  await addWeatherFileInSettings();
+  await addWeatherFileInInputs();
   await settle();
   expect(sunPathReads()).toBeGreaterThan(readsBefore);
 });

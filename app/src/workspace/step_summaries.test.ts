@@ -49,7 +49,7 @@ test("the steps are inputs (titled Site), Criteria and Envelope: the files to ta
 });
 
 test("closed steps summarise their state in the UX spec's words", () => {
-  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, weather: true }), NO_EXTRAS)).toBe("1 volume");     // the weather file is in Settings
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, weather: true }), NO_EXTRAS)).toBe("1 volume");     // the weather file is in Location
   expect(stepSummary("envelope_and_massing", stateWith({ totalFloorArea: 4820, storeys: 7, stages: { exporting: "current", massing: "current" } })))
     .toBe("Envelope built");
   expect(stepSummary("envelope_and_massing", stateWith({ stages: { exporting: "out_of_date", massing: "out_of_date" } }))).toBe("Out of date");
@@ -63,20 +63,32 @@ test("the inputs summary counts the site's files per role and names a missing ma
 
 const THESSALONIKI = { latitude: 40.5965, longitude: 22.9519, time_zone: 2, time_zone_origin: "typed" as const };
 
-test("the Settings summary begins with a typed location, two decimals, S and W for negatives", () => {
-  const typed = { location: { ...THESSALONIKI, source: "typed" as const }, place: null };
-  expect(projectSettingsSummary(stateWith({}), typed)).toBe(`40.60° N, 22.95° E. North 0°, 1${NBSP}m voxels`);
-  const southWest = { location: { ...THESSALONIKI, latitude: -27.3812, longitude: -153.0251, source: "typed" as const }, place: null };
-  expect(projectSettingsSummary(stateWith({}), southWest)).toBe(`27.38° S, 153.03° W. North 0°, 1${NBSP}m voxels`);
+// The location's line is the Location section's summary in Inputs
+const withSite = (site: InputsExtras["site"]): InputsExtras => ({ ...NO_EXTRAS, site });
+
+test("the Location row gives a typed location, two decimals, S and W for negatives, and is done", () => {
+  const typed = withSite({ location: { ...THESSALONIKI, source: "typed" as const }, place: null });
+  expect(inputsSectionSummary("location", stateWith({}), typed)).toBe("40.60° N, 22.95° E");
+  expect(inputsSectionMark("location", stateWith({}), typed)).toBe("done");
+  const southWest = withSite({ location: { ...THESSALONIKI, latitude: -27.3812, longitude: -153.0251, source: "typed" as const }, place: null });
+  expect(inputsSectionSummary("location", stateWith({}), southWest)).toBe("27.38° S, 153.03° W");
 });
 
-test("the Settings summary names a location from the weather file by its place, and a missing one", () => {
-  const fromFile = { location: { ...THESSALONIKI, source: "weather_file" as const }, place: "Thessaloniki, GRC" };
-  expect(projectSettingsSummary(stateWith({ north: 10, voxelSize: 0.5 }), fromFile)).toBe(`Thessaloniki, GRC (weather file). North 10°, 0.5${NBSP}m voxels`);
-  const fileWithoutPlace = { location: { ...THESSALONIKI, source: "weather_file" as const }, place: null };
-  expect(projectSettingsSummary(stateWith({}), fileWithoutPlace)).toBe(`40.60° N, 22.95° E (weather file). North 0°, 1${NBSP}m voxels`);
-  expect(projectSettingsSummary(stateWith({}))).toBe(`Location not set. North 0°, 1${NBSP}m voxels`);
-  expect(projectSettingsSummary(stateWith({ north: 12.5, voxelSize: 2 }), { location: null, place: null })).toBe(`Location not set. North 12.5°, 2${NBSP}m voxels`);
+test("the Location row names a location from the weather file by its place, and a missing one; a setting to fix there is counted", () => {
+  const fromFile = withSite({ location: { ...THESSALONIKI, source: "weather_file" as const }, place: "Thessaloniki, GRC" });
+  expect(inputsSectionSummary("location", stateWith({}), fromFile)).toBe("Thessaloniki, GRC (weather file)");
+  const fileWithoutPlace = withSite({ location: { ...THESSALONIKI, source: "weather_file" as const }, place: null });
+  expect(inputsSectionSummary("location", stateWith({}), fileWithoutPlace)).toBe("40.60° N, 22.95° E (weather file)");
+  expect(inputsSectionSummary("location", stateWith({}), NO_EXTRAS)).toBe("Location not set");
+  expect(inputsSectionMark("location", stateWith({}), NO_EXTRAS)).toBe("none");
+  const toFix = stateWith({ settingsToFix: { inputs: 1 } });
+  expect(inputsSectionSummary("location", toFix, fromFile)).toBe("1 setting to fix");
+  expect(inputsSectionMark("location", toFix, fromFile)).toBe("error");
+});
+
+test("the Settings summary gives the voxels only: the location and north are in Inputs", () => {
+  expect(projectSettingsSummary(stateWith({}))).toBe(`1${NBSP}m voxels`);
+  expect(projectSettingsSummary(stateWith({ north: 12.5, voxelSize: 0.5 }))).toBe(`0.5${NBSP}m voxels`);
 });
 
 test("the project settings in a line: their settings to fix are counted apart from the steps", () => {

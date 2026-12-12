@@ -291,7 +291,7 @@ def test_a_sun_hours_study_with_neither_a_location_nor_a_weather_file_asks_for_t
     _client, worker, _engine = service
     store = worker.store
     sun_hours = add_study(store, "p", metric="sun_hours")
-    assert state_of(store, "p", sun_hours) == ("refused", "Set the location in Settings")
+    assert state_of(store, "p", sun_hours) == ("refused", "Set the location in Inputs")
     store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     assert state_of(store, "p", sun_hours) == ("not_run", None)
 

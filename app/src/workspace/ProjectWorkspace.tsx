@@ -56,7 +56,7 @@ import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole, type RemoveInputFile } from "../common/InputBox";
 import { useResultSteps } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
-import { SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
+import { placeOfSetting, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { StepAccordion, type AccordionStep } from "./StepAccordion";
 import { inputsSectionMark, inputsSectionSummary, projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary, type InputsExtras } from "./step_summaries";
@@ -173,8 +173,10 @@ export interface OpenProjectSettingsSaver {
   waitForInputChanges: () => Promise<void>;
 }
 
-/** What a reason that leads to the weather file focuses in Settings: its box (data-setting). */
+/** What a reason that leads to the weather file focuses in Inputs' Location: its box (data-setting). */
 const WEATHER_SETTING = "weather_file";
+/** The settings of the Location group, drawn in Inputs' Location and in the setup: the coordinates, the time zone and north. */
+const isInLocationGroup = (name: string) => name === "north_deg" || isLocationSetting(name);
 // The one setting of the Outputs workspace: the run's reason that names it leads there (Open Outputs)
 const MESH_FORMAT_SETTING = "final_mesh_format";
 const NO_STEP_ERRORS: readonly string[] = [];
@@ -388,8 +390,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // A setting to focus, in the criterion's editor or the project settings window, and the criterion panel's open sections, kept here
   // so they outlast the Criteria step while it is closed (not stored).
   const { settingToFocus, setSettingToFocus, focusSettingInPanel, panelSections } = useSettingToFocus({
-    panel, outputsPanel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
-    openOutputs: props.onGoToOutputs,
+    panel, inputsPanel, outputsPanel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
+    openInputs: () => goToInputs("location"), openOutputs: props.onGoToOutputs,
   });
 
   // Either button of the notice ends it; the focus, on a button that goes away, moves to the period the notice was about.
@@ -432,8 +434,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     form, currentForm, dispatch, flushSave, changeAndSave, isWeightedMode: modeInfo?.score_kind === "weighted_sum", stages: shownStages,
     refreshStageStatus, runs, runBlocker: workspaceCriteria.runBlocker, everyCriterionCarved, projectRunActive: runActive, origin, openStep: openTheStep,
     carvingUpdatesItself, onGoToOutputs: goToOutputsFromLink,
-    // A reason that names a setting of the project settings leads there: the window opens on that field. A reason that names another
-    // criterion without test surfaces leads to that criterion, its Test surfaces section open.
+    // A reason that names a setting of the project settings leads there: the window opens on that field; one that names the location or
+    // the weather file leads to Inputs' Location. A reason that names another criterion without test surfaces leads to that criterion,
+    // its Test surfaces section open.
     runBlockerAction: workspaceCriteria.runBlockerCriterion !== null ? (
       <button type="button" className="link-button run-button-reason-action" onClick={() => {
         const blocking = workspaceCriteria.runBlockerCriterion;
@@ -445,16 +448,21 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <button type="button" className="link-button run-button-reason-action" onClick={() => focusSettingInPanel(MESH_FORMAT_SETTING)}>
         {messages.openOutputs}
       </button>
+    ) : workspaceCriteria.runBlockerPlace === "inputs" ? (
+      <button type="button" className="link-button run-button-reason-action" onClick={() => {
+        const firstOfLocation = Object.keys(sharedForm.form.fieldErrors).find((name) => placeOfSetting(name, criterionKeys) === "inputs");
+        if (firstOfLocation !== undefined) focusSettingInPanel(fieldSettingOf(firstOfLocation));
+        else {
+          goToInputs("location");
+          // Sun hours asks for the location (its first field), the other weather modes for the weather file
+          setSettingToFocus({ name: modeSunPositionOnly && !hasLocation ? LOCATION_SETTINGS[0] : WEATHER_SETTING });
+        }
+      }}>{messages.openInputs}</button>
     ) : workspaceCriteria.runBlockerPlace === "project_settings" && (
       <button type="button" className="link-button run-button-reason-action" onClick={() => {
-        const firstShared = Object.keys(sharedForm.form.fieldErrors)[0];
+        const firstShared = Object.keys(sharedForm.form.fieldErrors).find((name) => placeOfSetting(name, criterionKeys) === "project_settings");
         if (firstShared !== undefined) focusSettingInPanel(fieldSettingOf(firstShared));
-        else {
-          setSettingsOpen(true);
-          // Sun hours asks for the location (its first field), the other weather modes for the weather file
-          if (modeSunPositionOnly && !hasLocation) setSettingToFocus({ name: LOCATION_SETTINGS[0] });
-          else if (!hasWeatherFile) setSettingToFocus({ name: WEATHER_SETTING });
-        }
+        else setSettingsOpen(true);
       }}>{messages.openProjectSettings}</button>
     ),
     goToSetting: workspaceCriteria.goToSetting,
@@ -484,10 +492,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
     drawnBlocks: contextBlocks.blocks.length,
     sites: siteInput.source === "sites" ? { count: siteInput.sites.length, area: siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) } : null,
   });
-  // The header's switch marks a mode that holds settings to fix: today only Outputs (the mesh format) is a mode with settings of its own.
+  // The header's switch marks a mode that holds settings to fix: Inputs (the location) and Outputs (the mesh format) have settings of
+  // their own.
+  const inputsToFix = settingsToFixIn("inputs", viewState);
   const outputsToFix = settingsToFixIn("outputs", viewState);
-  const reportModeFixes = useEffectEvent((count: number) => props.onModeFixesChange?.({ outputs: count }));
-  useEffect(() => reportModeFixes(outputsToFix), [outputsToFix]);
+  const reportModeFixes = useEffectEvent((fixes: Partial<Record<WorkspaceMode, number>>) => props.onModeFixesChange?.(fixes));
+  useEffect(() => reportModeFixes({ inputs: inputsToFix, outputs: outputsToFix }), [inputsToFix, outputsToFix]);
 
   // The modes the weather file is needed for: Sun hours, which reads only the sun's position, not once the project has a location.
   const modesNeedingWeatherFile = modes.filter((mode) => mode.needs_epw && !(mode.sun_position_only && hasLocation));
@@ -496,16 +506,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} weatherNeeded showsDisabledReason={false} />
   );
-  // The weather file in the Location group of Settings (design/new-project-setup.md)
-  const settingsWeatherBox = (
+  // The weather file in the Location group, in Inputs and in the setup (design/new-project-setup.md)
+  const locationWeatherBox = (
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} showsDisabledReason={false} />
   );
   const changeSettings = (values: Record<string, unknown>) => dispatch({ type: "values_changed", values });
   // The Location group: the weather file, its distance and the switch first, the typed location's rules on its fields. The setup
-  // window and Settings draw the same group.
+  // window and Inputs' Location draw the same group.
   const locationGroup = useLocationGroup({
-    form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: settingsWeatherBox,
+    form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: locationWeatherBox,
     disabled: inputsDisabledReason !== null, onChange: changeSettings,
   });
   // The source, the file's values and the distance depend on the saved location (the service derives them): asked again when it changes.
@@ -638,7 +648,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
     sharedForm.dispatch({ type: "values_changed", values: { north_deg: northSettingFromImage(baseImage.alignment) } });
   };
   const inputsSectionContent: Record<InputsSection, ReactNode> = {
-    location: null,
+    // The messages of the shared settings' save that name no setting are shown here and in the Settings window: a change made in
+    // either can bring them (the location or the weather file wanted, a setting of another criterion).
+    location: (
+      <SettingsStep form={form} stepErrors={sharedForm.form.stepErrors} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
+                    inputRoles={inputRolesWithFiles} withoutInputs="disabled" settingShown={isInLocationGroup}
+                    groupLeads={{ Location: <div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div> }} fieldExtras={locationGroup.fieldExtras} />
+    ),
     site: (
       <InputsStep files={files} inputsBounds={inputsBounds} onAddFiles={addFiles} testSurfacesBox={testSurfacesBox}
                   onRemoveFile={removeFile} disabledReason={inputsDisabledReason} maxVolumeNote={carvedByNote(project.carving_chain ?? [])}
@@ -799,14 +815,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
-    <ProjectSettingsButton summary={projectSettingsSummary(viewState, { location: siteLocation, place: hasWeatherFile ? weather.location : null })} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
+    <ProjectSettingsButton summary={projectSettingsSummary(viewState)} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
                            onOpen={() => setSettingsOpen(true)} buttonRef={settingsButton} />,
     props.settingsButtonSlot,
   );
   const settingsDialog = settingsOpen && (
-    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={locationGroup.onChange}
+    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={changeSettings}
                            disabledReason={inputsDisabledReason} inputRoles={inputRolesWithFiles} onClose={closeSettings} contentRef={settingsContent}
-                           weather={<div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div>} fieldExtras={locationGroup.fieldExtras}
                            carving={<CarvingUpdatesGroup on={carvingUpdatesItself} onChange={changeCarvingUpdates} />}
                            heights={siteInput.source === null ? undefined : (
                              <HeightsSettings fromSites={siteInput.source === "sites"} heights={siteInput.heights} onChange={siteInput.setHeights}
@@ -824,7 +839,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <ProjectSetupDialog way={setupWay} disabledReason={inputsDisabledReason}
                         location={(
                           <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
-                                        settingShown={(name) => name === "north_deg" || isLocationSetting(name)} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
+                                        settingShown={isInLocationGroup} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
                         )}
                         onChooseWay={(way) => {
                           if (way === "sites") void siteInput.setSource("sites");

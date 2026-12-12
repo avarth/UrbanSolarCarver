@@ -349,9 +349,9 @@ test("with several criteria the build buttons name the criterion whose analysis 
 test("Run analysis asks for the location a Sun hours criterion that is on needs, naming it, also when the shown one needs none", async () => {
   const withoutWeatherFile = (opened: ProjectDetail): ProjectDetail => ({ ...opened, inputs: { ...opened.inputs, weather: [] }, ...NO_LOCATION });
   await openChain([{ ...ROOFS, id: "1" }, { ...FACADES, id: "2" }], { 1: CURRENT, 2: OUT_OF_DATE }, undefined, [], withoutWeatherFile);
-  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Set the location in Settings to run Winter sun on facades");
+  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Set the location in Inputs to run Winter sun on facades");
   await select("Winter sun on facades");
-  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Set the location in Settings to run Winter sun on facades");
+  expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toBe("Set the location in Inputs to run Winter sun on facades");
 });
 
 test("a criterion that is off is not flagged for a missing weather file", async () => {
@@ -507,7 +507,7 @@ test("the stamp's run is disabled while a run cannot start, with the pinned bar'
   expect(barButton.disabled).toBe(true);
   expect(stampButton()!.disabled).toBe(true);
   expect(stampButton()!.title).toBe(reasonOf(barButton));
-  expect(stampButton()!.title).toBe("Set the location in Settings to run this mode");
+  expect(stampButton()!.title).toBe("Set the location in Inputs to run this mode");
   await act(async () => stampButton()!.click());
   expect(chainService.runsStarted).toEqual([]);
 });

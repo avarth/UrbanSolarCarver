@@ -114,7 +114,7 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
   const disabled = disabledReason !== null || busy;
   const hint = hintGiven ?? (role === "weather" ? weatherHint : MESH_HINTS[role]);
   // One muted line under the title: what kind of box it is, where that is not plain (design/new-project-setup.md, section 5)
-  const subtitle = isWeather && weatherNeeded ? messages.weatherAlsoInSettings : OPTIONAL_MESH_ROLES.includes(role) ? messages.optionalInput : null;
+  const subtitle = isWeather && weatherNeeded ? messages.weatherAlsoInInputs : OPTIONAL_MESH_ROLES.includes(role) ? messages.optionalInput : null;
 
   const adds = onAddFiles !== undefined;
   const add = async (chosen: File[]) => {

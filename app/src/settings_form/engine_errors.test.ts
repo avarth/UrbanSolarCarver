@@ -21,9 +21,9 @@ test("each of those messages, as the engine renders it, gets the interface's sen
     .toEqual({ settings: ["end_day"], message: "April has 30 days, so the end day cannot be 31." });
   expect(shown("mode 'benefit' requires analysis period fields: start_day", "benefit"))
     .toEqual({ settings: ["start_month"], message: "Solar heating needs the whole analysis period: every day, month and hour." });
-  expect(shown("mode 'irradiance' requires epw_path", "irradiance")).toEqual({ settings: [], message: "Add a weather file in Settings to run this mode" });
+  expect(shown("mode 'irradiance' requires epw_path", "irradiance")).toEqual({ settings: [], message: "Add a weather file in Inputs to run this mode" });
   expect(shown("mode 'time-based' requires epw_path or latitude, longitude and time_zone", "time-based"))
-    .toEqual({ settings: [], message: "Set the location in Settings to run this mode" });
+    .toEqual({ settings: [], message: "Set the location in Inputs to run this mode" });
   // Under the three location fields, which leave it to the Location group's note (LocationLead.tsx) and draw no error of their own
   expect(shown("latitude, longitude and time_zone go together: give all three or none"))
     .toEqual({ settings: ["latitude", "longitude", "time_zone"], message: "Type the latitude, longitude and time zone: all three are needed." });

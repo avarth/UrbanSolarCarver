@@ -11,8 +11,8 @@ import type { OpenProjectSettingsSaver } from "./ProjectWorkspace";
 import type { PipelineStage, StageState } from "../stages";
 import { FACADES, ROOFS, WINDOWS, card, openChain, select } from "./chain_service_for_test";
 import {
-  CARVED, CARVING, ENVELOPE, FakeService, MASSING, NO_LOCATION, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInSettings, buildPart, buttonIn, container,
-  dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, closeProjectSettings, openProjectSettings, projectSettings, settingsButton, settingsWeatherBox, openWorkspace, panelSectionOpen, pinnedBar, pressRunAnalysis, project, reasonOf, reportedServiceProblems, settle,
+  CARVED, CARVING, ENVELOPE, FakeService, MASSING, NO_LOCATION, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInInputs, buildPart, buttonIn, container,
+  dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, closeProjectSettings, openProjectSettings, projectSettings, locationSection, openLocation, settingsButton, inputsWeatherBox, openWorkspace, panelSectionOpen, pinnedBar, pressedMode, pressRunAnalysis, project, reasonOf, reportedServiceProblems, settle,
   startWorkspaceTest, stepIsOpen, stepRow, switchMode, thresholdField, thresholdOf, togglePanelSection, type, typeAndLeave, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -179,9 +179,11 @@ test("a shared change refused for the criterion's mode is saved again once the f
   await waitForTheSave();
   await settle();
   expect(settingsSaves()).toEqual(["PUT /shared-settings"]);
-  expect(projectSettings()!.querySelector(".step-error")!.textContent).toBe("Set the location in Settings to run this mode");
-
+  expect(projectSettings()!.querySelector(".step-error")!.textContent).toBe("Set the location in Inputs to run this mode");
   closeProjectSettings();
+  openLocation();                                                     // said in Inputs' Location too, where the location is set
+  expect(locationSection().querySelector(".step-error")!.textContent).toBe("Set the location in Inputs to run this mode");
+
   openStep("Criteria");
   act(() => modeTile("Daylight").click());                            // Daylight reads no weather file
   await waitForTheSave();
@@ -326,21 +328,22 @@ test("a stored grid over the budget marks the Settings button, and Run analysis 
   expect(projectSettings()!.querySelector('[data-setting="voxel_size"] .setting-error')).not.toBeNull();
 });
 
-test("without a location Run analysis names Settings, with a button that opens it on the Latitude field; a weather file gives the location", async () => {
+test("without a location Run analysis names Inputs, with a button that opens Location on the Latitude field; a weather file gives the location", async () => {
   service = new FakeService(NOTHING_RUN, null);
   const opened = project(NOTHING_RUN);
   await openWorkspace(service, { ...opened, inputs: { ...opened.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION });
-  expect(settingsButton().title.startsWith("Location not set. North 0")).toBe(true);
+  expect(stepRow("Location").querySelector(".step-summary")!.textContent).toBe("Location not set");
   openStep("Criteria");
   const run = buttonIn(pinnedBar(), "Run analysis");
   expect(run.disabled).toBe(true);
-  expect(reasonOf(run)).toBe("Set the location in Settings to run this mode");
-  act(() => buttonIn(pinnedBar(), "Open settings").click());
-  expect(projectSettings()).not.toBeNull();
-  expect(document.activeElement).toBe(projectSettings()!.querySelector('[data-setting="latitude"] input'));
-  expect(settingsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.textContent).toBe("Import");
-  closeProjectSettings();
-  await addWeatherFileInSettings();
+  expect(reasonOf(run)).toBe("Set the location in Inputs to run this mode");
+  act(() => buttonIn(pinnedBar(), "Open Inputs").click());
+  await settle();
+  expect(pressedMode()).toBe("inputs");
+  expect(document.activeElement).toBe(locationSection().querySelector('[data-setting="latitude"] input'));
+  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.textContent).toBe("Import");
+  await addWeatherFileInInputs();
+  switchMode("design");
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);
   expect(pinnedBar().textContent).not.toContain("Set the location");
 });
