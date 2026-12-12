@@ -1,12 +1,21 @@
 // The test surfaces the 3D view draws, by criterion: each criterion's files joined into one mesh, in the criterion's colour.
 import type * as THREE from "three";
 import type { CriterionEntry } from "../api_client/client";
-import type { TestSurfaceGroup } from "../viewer_overlays/ViewerPane";
 import { joinedGeometryOf } from "./input_meshes";
-import { messages } from "../messages";
+
+/** The test surfaces of one criterion, as the 3D view drew them before the Layers menu listed the sets one by one. */
+export interface TestSurfaceGroup {
+  id: string;
+  name: string;
+  colour: string | null;        // "#RRGGBB"; null: the accent colour (a project that lists no criteria)
+  off: boolean;                 // the criterion is switched off
+  shown: boolean;
+  geometry: THREE.BufferGeometry | null;
+}
 
 /** The id of the group of the sets no criterion uses. */
 export const UNUSED_SETS = "unused_sets";
+const UNUSED_SETS_NAME = "Test surfaces no criterion uses";
 
 /**
  * The criterion each drawn file belongs to, by file name. A file several criteria list belongs to the selected criterion when it
@@ -50,7 +59,7 @@ export function testSurfaceGroupsOf(criteria: readonly CriterionEntry[], selecte
   const listed = new Set(criteria.flatMap((criterion) => [...(criterion.test_surface_files ?? []), ...targetFilesOf(criterion)]));
   const unused = Object.keys(byFile).filter((file) => !listed.has(file));
   if (unused.length > 0) {
-    groups.push({ id: UNUSED_SETS, name: messages.unusedSurfaceSets, colour: null, off: false, shown: !hidden.has(UNUSED_SETS), geometry: hidden.has(UNUSED_SETS) ? null : joinedGeometryOf(byFile, unused) });
+    groups.push({ id: UNUSED_SETS, name: UNUSED_SETS_NAME, colour: null, off: false, shown: !hidden.has(UNUSED_SETS), geometry: hidden.has(UNUSED_SETS) ? null : joinedGeometryOf(byFile, unused) });
   }
   return groups;
 }

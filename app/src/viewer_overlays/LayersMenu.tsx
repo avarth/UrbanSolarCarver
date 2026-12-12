@@ -1,8 +1,9 @@
 // The layers menu of UX 8.2, top right of the 3D view: the layers of the current mode and results, each with a check box; a
 // layer whose stage has no result says so; the sky dome and the base image have a slider on their row. A row can be locked with a note
 // (while view features are painted): its check box shows the state and cannot be changed. Kept small (design/layers-panel-compact.md):
-// every name on one line, cut with "..." and whole on hover; the criteria under Test surfaces fold under a button; a layer's note sits
-// behind an (i); the list scrolls inside the room the right-hand column of the view leaves it over the legend.
+// every name on one line, cut with "..." and whole on hover; the sets under Surface sets fold under a button, each marked by how the
+// criterion in question uses it (design/geometry-visibility.md, "The Layers menu"); a layer's note sits behind an (i); the list scrolls
+// inside the room the right-hand column of the view leaves it over the legend.
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { messages } from "../messages";
 import { LAYER_NAMES } from "../viewer/layers";
@@ -15,11 +16,14 @@ export interface LayersMenuEntry {
   visible: boolean;
   /** Some but not all of the parts are shown: the check box is half checked. */
   partlyVisible?: boolean;
-  /** Entries under this one, each with its own check box and swatch (the test surfaces of each criterion). */
+  /** Entries under this one, each with its own check box and mark (the surface sets). */
   parts?: LayersMenuPart[];
   /** What a layer without data says, in place of the stage's note. */
   note?: string;
-  /** The band of the view features: whether it shows what is still seen (true) or the features (false); absent: no switch. */
+  /**
+   * The band of the view features, or the view targets under Surface sets: whether they show what is still seen (true) or the features
+   * or targets (false); absent: no switch.
+   */
   stillSeen?: boolean;
   /**
    * Why the row cannot be changed now (while view features are painted): its check box shows *visible* and cannot be changed, this
@@ -31,7 +35,13 @@ export interface LayersMenuEntry {
 export interface LayersMenuPart {
   id: string;
   label: string;
-  colour: string | null;     // "#RRGGBB" of the swatch
+  /**
+   * The square before the name: filled or outlined in *colour* (a test surface or a view target of the criterion in question), or a
+   * small square of the faint grey (a set it does not use); null: none.
+   */
+  mark: { kind: "filled" | "outlined" | "faint"; colour: string } | null;
+  /** The row's tooltip: the whole name, and how the criterion in question uses the set. */
+  title: string;
   visible: boolean;
 }
 
@@ -45,7 +55,7 @@ interface LayersMenuProps {
   onPartVisibleChange?: (name: LayerName, partId: string, visible: boolean) => void;
   onSkyDomeOpacityChange: (opacity: number) => void;
   onBaseImageOpacityChange: (opacity: number) => void;
-  /** The switch Features | Still seen on the band's row was pressed. */
+  /** The switch Features | Still seen on the band's row, or Targets | Still seen on the Surface sets row, was pressed. */
   onStillSeenChange?: (stillSeen: boolean) => void;
 }
 
@@ -58,7 +68,7 @@ const toggled = (layers: ReadonlySet<LayerName>, name: LayerName): ReadonlySet<L
 
 export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, onVisibleChange, onPartVisibleChange, onSkyDomeOpacityChange, onBaseImageOpacityChange, onStillSeenChange }: LayersMenuProps) {
   const [open, setOpen] = useState(false);
-  // The layers whose criteria are folded away, and those whose note is shown: neither is remembered once the view goes
+  // The layers whose rows are folded away, and those whose note is shown: neither is remembered once the view goes
   const [folded, setFolded] = useState<ReadonlySet<LayerName>>(NO_LAYERS);
   const [notesShown, setNotesShown] = useState<ReadonlySet<LayerName>>(NO_LAYERS);
   const panelId = useId();
@@ -110,10 +120,13 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
                   <ul className="viewer-layer-parts" aria-label={name}>
                     {entry.parts!.map((part) => (
                       <li key={part.id}>
-                        <label>
+                        <label title={part.title}>
                           <input type="checkbox" checked={part.visible} onChange={(event) => onPartVisibleChange?.(entry.name, part.id, event.target.checked)} />
-                          {part.colour !== null && <span className="viewer-criterion-swatch" style={{ background: part.colour }} aria-hidden="true" />}
-                          <span className="viewer-layer-name" title={part.label}>{part.label}</span>
+                          {part.mark !== null && (
+                            <span className={`viewer-set-mark viewer-set-mark-${part.mark.kind}`} aria-hidden="true"
+                                  style={part.mark.kind === "outlined" ? { borderColor: part.mark.colour } : { background: part.mark.colour }} />
+                          )}
+                          <span className="viewer-layer-name">{part.label}</span>
                         </label>
                       </li>
                     ))}
@@ -130,7 +143,7 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
                   <div className="segmented-switch viewer-band-shading" role="group" aria-label={messages.viewBandShadingLabel}>
                     {([false, true] as const).map((stillSeen) => (
                       <button key={String(stillSeen)} type="button" aria-pressed={entry.stillSeen === stillSeen} onClick={() => onStillSeenChange?.(stillSeen)}>
-                        {(entry.name === "view_targets" ? messages.viewTargetShadings : messages.viewBandShadings)[stillSeen ? "still_seen" : "plain"]}
+                        {(entry.name === "test_surfaces" ? messages.viewTargetShadings : messages.viewBandShadings)[stillSeen ? "still_seen" : "plain"]}
                       </button>
                     ))}
                   </div>

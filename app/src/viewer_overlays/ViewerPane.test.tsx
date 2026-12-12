@@ -1,16 +1,17 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
-import type { SkyDome } from "../api_client/client";
+import type { CriterionEntry, InputFileInfo, SkyDome } from "../api_client/client";
+import { surfaceSetDrawingOf, type SurfaceSetsDrawing } from "../steps/surface_set_drawing";
 import { decodeCarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
 import { cividis } from "../viewer/colour_scales";
 import { packCarvedByCriterion } from "../viewer/packed_results_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
 import { click, renderForTest, type RenderedOverlay } from "./render_for_test";
-import type { InspectLayerFile } from "../viewer/layers";
+import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
-import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, stepPanelInset, ViewerPane, type InspectView, type TestSurfaceGroup, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
+import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, stepPanelInset, ViewerPane, type InspectView, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
 import type { BandPainting } from "../view_features/painting";
 import { BandPainter } from "../view_features/use_band_painting";
 
@@ -31,9 +32,23 @@ afterEach(() => {
 
 const SKY_DOME: SkyDome = { directions: [[0, 0, 1], [0, 1, 0.2]], solid_angles: [0.1, 0.1], weights: [0.2, 1.4] };
 
+// The project's surface sets, and a Views criterion with one test surface set and one view target set, as surfaceSetDrawingOf makes them
+const SETS: InputFileInfo[] = [
+  { name: "daylight.obj", triangle_count: 12, shown_name: "daylight" },
+  { name: "church.obj", triangle_count: 12, shown_name: "church" },
+  { name: "pv.obj", triangle_count: 12, shown_name: "pv" },
+];
+const VIEWS: CriterionEntry = { id: "1", name: "Views", named_by_user: true, colour: "#4477aa", bypassed: false, energy_weighted: false, view_look_at: "targets",
+                                test_surface_files: ["daylight.obj"], view_target_files: ["church.obj"], settings: { mode: "view" } };
+const ALL_FILES = SETS.map(({ name }) => name);
+/** The drawing of *sets* for *criterion* with the files *hidden* unticked; each set is a thin box. */
+const setsOf = (criterion: CriterionEntry | null, hidden: readonly string[] = [], sets: InputFileInfo[] = SETS): SurfaceSetsDrawing =>
+  surfaceSetDrawingOf(sets, criterion, new Set(hidden), Object.fromEntries(sets.map(({ name }) => [name, new THREE.BoxGeometry(1, 1, 0.1)])));
+const NO_SETS = setsOf(null, [], []);
+
 function viewWithSkyDome(mode: string): ViewerPaneProps {
   return {
-    maxVolume: null, testSurfaces: [], sunPath: null, hemisphere: { centre: [0, 0, 0], radius: 30 }, maxVolumeAppearance: "ghost",
+    maxVolume: null, surfaceSets: NO_SETS, sunPath: null, hemisphere: { centre: [0, 0, 0], radius: 30 }, maxVolumeAppearance: "ghost",
     shownByDefault: ["sky_dome"], northDegrees: 0, framingRequest: 0, centreContent: null, mode, analysisCurrent: true,
     results: { ...NO_VIEWER_RESULTS, skyDome: SKY_DOME },       // the score points have not loaded (yet)
   };
@@ -214,14 +229,14 @@ test("while a dimmed result is shown, a stamp at the top of the view says it is 
 test("with context and terrain, the layers menu lists them after the test surfaces, shown as the step asks", async () => {
   const { BoxGeometry } = await import("three");
   const { LAYERS_SHOWN_IN_STEP } = await import("../workspace/workspace_layers");
-  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} testSurfaces={[group("1", "#4477aa", new BoxGeometry(1, 1, 0.1))]} context={new BoxGeometry(2, 2, 2)}
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} surfaceSets={setsOf(null)} context={new BoxGeometry(2, 2, 2)}
                                        terrain={new BoxGeometry(50, 50, 0.1)} shownByDefault={LAYERS_SHOWN_IN_STEP.inputs} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(expect.arrayContaining(["context", "terrain"]));
   expect(FakeViewerScene.latest!.visibleLayers.has("context")).toBe(true);
   expect(FakeViewerScene.latest!.visibleLayers.has("terrain")).toBe(true);
   click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
-  const names = [...rendered.container.querySelectorAll(".viewer-layers-panel label")].map((label) => label.textContent);
-  expect(names.slice(0, 3)).toEqual(["Test surfaces", "Context", "Terrain"]);
+  const names = [...rendered.container.querySelectorAll(".viewer-layers-panel > li > .viewer-layer-row label")].map((label) => label.textContent);
+  expect(names.slice(0, 3)).toEqual(["Surface sets", "Context", "Terrain"]);
   for (const step of Object.values(LAYERS_SHOWN_IN_STEP)) expect(step).toEqual(expect.arrayContaining(["context", "terrain"]));
 });
 
@@ -267,153 +282,124 @@ test("test the legend names each criterion", () => {
   expect(items.map((item) => item.querySelector<HTMLElement>(".viewer-criterion-swatch")!.style.backgroundColor)).toEqual(["rgb(68, 119, 170)", "rgb(34, 136, 51)"]);
 });
 
-const BOX = () => new THREE.BoxGeometry(1, 1, 0.1);
-const group = (id: string, colour: string | null, geometry: THREE.BufferGeometry | null, extra: Partial<TestSurfaceGroup> = {}): TestSurfaceGroup =>
-  ({ id, name: `Criterion ${id}`, colour, off: false, shown: true, geometry, ...extra });
-const TWO_GROUPS = () => [group("1", "#4477aa", BOX()), group("2", "#ee6677", BOX())];
 const menuEntries = () => [...rendered!.container.querySelectorAll<HTMLLIElement>(".viewer-layers-panel li")];
+const layerNames = () => [...rendered!.container.querySelectorAll(".viewer-layers-panel > li > .viewer-layer-row label")].map((label) => label.textContent);
 const openLayersMenu = () => click(rendered!.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
-const testSurfacesView = (testSurfaces: TestSurfaceGroup[], onChange = vi.fn()): ViewerPaneProps =>
-  ({ ...viewWithSkyDome("daylight"), results: NO_VIEWER_RESULTS, shownByDefault: ["test_surfaces"], testSurfaces, onTestSurfacesShownChange: onChange });
+const surfaceSetsView = (surfaceSets: SurfaceSetsDrawing, onChange = vi.fn()): ViewerPaneProps =>
+  ({ ...viewWithSkyDome("daylight"), results: NO_VIEWER_RESULTS, shownByDefault: ["test_surfaces"], surfaceSets, onSurfaceSetsShownChange: onChange });
 const materialOf = (object: THREE.Object3D) => (object as THREE.Mesh).material as THREE.MeshLambertMaterial;
-
-test("each criterion's test surfaces are one mesh in its colour, all at full strength; a criterion that is hidden draws nothing", () => {
-  rendered = renderForTest(<ViewerPane {...testSurfacesView(TWO_GROUPS())} />);
-  const layer = () => FakeViewerScene.latest!.layers.get("test_surfaces")!;
-  const meshes = () => layer().children.map((child) => ({ name: child.name, colour: materialOf(child).color.getHexString(), opacity: materialOf(child).opacity }));
-  expect(meshes()).toEqual([{ name: "1", colour: hexOf("#4477aa"), opacity: 1 }, { name: "2", colour: hexOf("#ee6677"), opacity: 1 }]);
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  rendered.rerender(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX()), group("2", "#ee6677", null, { shown: false })])} />);
-  expect(meshes().map(({ name }) => name)).toEqual(["1"]);
-  rendered.rerender(<ViewerPane {...testSurfacesView([group("1", "#4477aa", null, { shown: false }), group("2", "#ee6677", null, { shown: false })])} />);
-  expect(FakeViewerScene.latest!.layers.get("test_surfaces") ?? null).toBeNull();
-});
-
-test("a cut test surface is drawn in its colour above the elevation and grey below, the cut follows the elevation in place, and the menu says grey is not counted", () => {
-  const groups = TWO_GROUPS();
-  const view = (cut: ViewerPaneProps["testSurfacesCut"]) => <ViewerPane {...testSurfacesView(groups)} testSurfacesCut={cut} />;
-  rendered = renderForTest(view({ groupId: "1", z: 15.2 }));
-  const layer = FakeViewerScene.latest!.layers.get("test_surfaces")!;
-  type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
-  const [coloured, otherColoured, grey] = layer.children as Surfaces[];
-  expect(layer.children).toHaveLength(3);                                                 // a grey twin for the cut criterion only
-  expect([coloured.name, coloured.material.color.getHexString(), grey.visible, grey.geometry === coloured.geometry]).toEqual(["1", hexOf("#4477aa"), true, true]);
-  const kept = (mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>, z: number) =>
-    (mesh.material.clippingPlanes ?? []).every((plane) => plane.distanceToPoint(new THREE.Vector3(0, 0, z)) >= 0);
-  expect([kept(coloured, 16), kept(coloured, 14), kept(grey, 16), kept(grey, 14)]).toEqual([true, false, false, true]);
-  expect(otherColoured.material.clippingPlanes ?? []).toEqual([]);                       // the other criterion is whole
-  openLayersMenu();
-  expect(rendered.container.querySelector<HTMLButtonElement>(".viewer-layer-info")!.title).toBe("Grey parts are not counted");   // behind the (i)
-  rendered.rerender(view({ groupId: "1", z: 20 }));
-  expect(FakeViewerScene.latest!.layers.get("test_surfaces")).toBe(layer);                // moved in place, not made again
-  expect([kept(coloured, 21), kept(coloured, 19), kept(grey, 19)]).toEqual([true, false, true]);
-  rendered.rerender(view(null));
-  expect([coloured.material.clippingPlanes ?? [], grey.visible]).toEqual([[], false]);
-  expect(rendered.container.querySelector(".viewer-layer-note")).toBeNull();
-});
-
-test("a criterion's test surfaces, with no maximum volume, still make the test surfaces layer", () => {
-  rendered = renderForTest(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX())])} />);
-  expect(FakeViewerScene.latest!.layersWithObjects()).toContain("test_surfaces");
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-});
-
-test("without test surfaces there is no Test surfaces entry; with every criterion hidden there still is, so they can be shown again", () => {
-  rendered = renderForTest(<ViewerPane {...testSurfacesView([group("1", "#4477aa", null), group("2", "#ee6677", null)])} />);
-  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("test_surfaces");
-  rendered.rerender(<ViewerPane {...testSurfacesView([group("1", "#4477aa", null, { shown: false }), group("2", "#ee6677", null, { shown: false })])} />);
-  openLayersMenu();
-  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Test surfaces", "Criterion 1", "Criterion 2"]);
-  expect(menuEntries().map((item) => item.querySelector("input")!.checked)).toEqual([false, false, false]);
-});
-
-test("with two or more criteria the Test surfaces entry has a sub-entry for each, in chain order, with its swatch; a criterion that is off says so", () => {
-  rendered = renderForTest(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX()), group("2", "#ee6677", BOX(), { off: true })])} />);
-  openLayersMenu();
-  const [parent, ...subs] = menuEntries();
-  expect(parent.querySelector("label")!.textContent).toBe("Test surfaces");
-  expect(parent.querySelector("input")!.checked).toBe(true);
-  expect(subs.map((item) => item.textContent)).toEqual(["Criterion 1", "Criterion 2 (off)"]);
-  expect(subs.map((item) => item.querySelector<HTMLElement>(".viewer-criterion-swatch")!.style.backgroundColor)).toEqual(["rgb(68, 119, 170)", "rgb(238, 102, 119)"]);
-  expect(subs.map((item) => item.querySelector("input")!.checked)).toEqual([true, true]);
-});
-
-test("a sub-entry's check box shows or hides that criterion's test surfaces only", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<ViewerPane {...testSurfacesView(TWO_GROUPS(), onChange)} />);
-  openLayersMenu();
-  click(menuEntries()[2].querySelector("input")!);
-  expect(onChange).toHaveBeenLastCalledWith(["2"], false);
-  rendered.rerender(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX()), group("2", "#ee6677", null, { shown: false })], onChange)} />);
-  expect(menuEntries().map((item) => item.querySelector("input")!.checked)).toEqual([true, true, false]);       // the entry stays checked while one is shown
-  click(menuEntries()[2].querySelector("input")!);
-  expect(onChange).toHaveBeenLastCalledWith(["2"], true);
-});
-
-const hidden = (id: string) => group(id, id === "1" ? "#4477aa" : "#ee6677", null, { shown: false });
+const surfacesLayer = () => FakeViewerScene.latest!.layers.get("test_surfaces") ?? null;
+const surfaceMeshes = () => surfacesLayer()!.children.map((child) => ({ name: child.name, colour: materialOf(child).color.getHexString(), opacity: materialOf(child).opacity }));
+const setRows = () => [...rendered!.container.querySelectorAll<HTMLLIElement>(".viewer-layer-parts li")];
+const setMarks = () => setRows().map((row) => row.querySelector<HTMLElement>(".viewer-set-mark"));
+const entryInput = () => menuEntries()[0].querySelector("input")!;
 const inputsChecked = () => menuEntries().map((item) => item.querySelector("input")!.checked);
+const GREY = "#6b767c", ACCENT = "#2f5d7c";
+function setColourTokens() {
+  document.documentElement.style.setProperty("--colour-test-surface-unused", GREY);
+  document.documentElement.style.setProperty("--colour-accent", ACCENT);
+}
 
-test("the Test surfaces check box hides and shows the layer like the others', and leaves which criteria are shown to their own entries", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX()), hidden("2")], onChange)} />);
+test("the sets a criterion uses are filled in its colour, the others faint; with no criterion all are plain in the accent colour", () => {
+  setColourTokens();
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsOf(VIEWS))} />);
+  // daylight is the criterion's test surface, church its view target (drawn by the view targets), pv a set it does not use
+  expect(surfaceMeshes()).toEqual([{ name: "used", colour: hexOf("#4477aa"), opacity: 1 }, { name: "unused", colour: hexOf(GREY), opacity: FAINT_SET_OPACITY }]);
   openLayersMenu();
-  click(menuEntries()[0].querySelector("input")!);
+  expect(setMarks().map((mark) => mark!.className)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-outlined",
+                                                             "viewer-set-mark viewer-set-mark-faint"]);
+  expect([setMarks()[0]!.style.backgroundColor, setMarks()[1]!.style.borderColor, setMarks()[2]!.style.backgroundColor])
+    .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "rgb(107, 118, 124)"]);
+  expect(setRows().map((row) => row.querySelector("label")!.title)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views"]);
+  rendered.rerender(<ViewerPane {...surfaceSetsView(setsOf(null))} />);
+  expect(surfaceMeshes()).toEqual([{ name: "plain", colour: hexOf(ACCENT), opacity: 1 }]);
+  expect(setMarks()).toEqual([null, null, null]);
+  expect(setRows().map((row) => row.querySelector("label")!.title)).toEqual(["daylight", "church", "pv"]);
+});
+
+test("the Surface sets entry has a row per set, from one set up, in the order given", () => {
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsOf(VIEWS, [], [SETS[2]]))} />);
+  openLayersMenu();
+  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Surface sets", "pv"]);
+  rendered.rerender(<ViewerPane {...surfaceSetsView(setsOf(VIEWS, [], [SETS[2], SETS[0], SETS[1]]))} />);
+  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Surface sets", "pv", "daylight", "church"]);
+  expect(inputsChecked()).toEqual([true, true, true, true]);
+  rendered.rerender(<ViewerPane {...surfaceSetsView(NO_SETS)} />);
+  expect(rendered.container.querySelector(".viewer-layers-menu")).toBeNull();         // a project without sets has no entry
+});
+
+test("a row's tick shows or hides that set; the entry's tick hides the layer and brings back the rows as they were", () => {
+  const onChange = vi.fn();
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsOf(VIEWS), onChange)} />);
+  openLayersMenu();
+  click(setRows()[2].querySelector("input")!);
+  expect(onChange).toHaveBeenLastCalledWith(["pv.obj"], false);
+  rendered.rerender(<ViewerPane {...surfaceSetsView(setsOf(VIEWS, ["pv.obj"]), onChange)} />);
+  expect(surfaceMeshes().map(({ name }) => name)).toEqual(["used"]);
+  expect([inputsChecked(), entryInput().indeterminate]).toEqual([[true, true, true, false], true]);
+  click(setRows()[2].querySelector("input")!);
+  expect(onChange).toHaveBeenLastCalledWith(["pv.obj"], true);
+  onChange.mockClear();
+  click(entryInput());
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(false);
-  expect(inputsChecked()).toEqual([false, false, false]);
-  click(menuEntries()[0].querySelector("input")!);
+  expect([inputsChecked(), entryInput().indeterminate]).toEqual([[false, false, false, false], false]);
+  click(entryInput());
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  expect(inputsChecked()).toEqual([true, true, false]);          // criterion 2 stays hidden by its own entry
-  expect(onChange).not.toHaveBeenCalled();                       // the criteria's own choices were not written
+  expect(inputsChecked()).toEqual([true, true, true, false]);          // pv stays unticked
+  expect(onChange).not.toHaveBeenCalled();                             // the rows' own ticks were not written
 });
 
-test("the Test surfaces check box is half checked while some criteria are shown and not all, unchecked when none is shown", () => {
-  const indeterminate = () => menuEntries()[0].querySelector("input")!.indeterminate;
-  rendered = renderForTest(<ViewerPane {...testSurfacesView(TWO_GROUPS())} />);
-  openLayersMenu();
-  expect([inputsChecked()[0], indeterminate()]).toEqual([true, false]);
-  rendered.rerender(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX()), hidden("2")])} />);
-  expect([inputsChecked()[0], indeterminate()]).toEqual([true, true]);
-  rendered.rerender(<ViewerPane {...testSurfacesView([hidden("1"), hidden("2")])} />);
-  expect([inputsChecked()[0], indeterminate()]).toEqual([false, false]);
-});
-
-test("checking the Test surfaces box while every criterion is hidden by its own entry shows them all", () => {
+test("with the layer hidden, ticking a row shows that set alone, also after other rows were unticked", () => {
   const onChange = vi.fn();
-  rendered = renderForTest(<ViewerPane {...testSurfacesView([hidden("1"), hidden("2")], onChange)} />);
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsOf(VIEWS), onChange)} shownByDefault={[]} />);
   openLayersMenu();
-  click(menuEntries()[0].querySelector("input")!);
-  expect(onChange).toHaveBeenCalledWith(["1", "2"], true);
-});
-
-test("checking a sub-entry while the layer is hidden and no criterion was hidden by choice shows that criterion alone", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<ViewerPane {...testSurfacesView(TWO_GROUPS(), onChange)} shownByDefault={[]} />);
-  openLayersMenu();
-  expect(inputsChecked()).toEqual([false, false, false]);       // the layer is not shown in this step
-  click(menuEntries()[1].querySelector("input")!);
-  expect(onChange.mock.calls).toEqual([[["2"], false], [["1"], true]]);
+  expect(inputsChecked()).toEqual([false, false, false, false]);        // the layer is not shown in this step
+  click(setRows()[1].querySelector("input")!);
+  expect(onChange.mock.calls).toEqual([[["daylight.obj", "pv.obj"], false], [["church.obj"], true]]);
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-});
-
-test("checking a sub-entry while the layer is hidden and a criterion was hidden by choice just shows the layer with the choices as they were", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX()), hidden("2"), group("3", "#228833", BOX())], onChange)} shownByDefault={[]} />);
-  openLayersMenu();
-  click(menuEntries()[3].querySelector("input")!);              // criterion 3, already shown by choice
-  expect(onChange.mock.calls).toEqual([[["3"], true]]);
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  expect(inputsChecked()).toEqual([true, true, false, true]);
-});
-
-test("with one criterion the menu keeps a single Test surfaces entry, drawn in that criterion's colour", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<ViewerPane {...testSurfacesView([group("1", "#4477aa", BOX())], onChange)} />);
-  openLayersMenu();
-  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Test surfaces"]);
-  expect(materialOf(FakeViewerScene.latest!.layers.get("test_surfaces")!.children[0]).color.getHexString()).toBe(hexOf("#4477aa"));
-  click(menuEntries()[0].querySelector("input")!);
+  // pv unticked before the layer was hidden: the second click still shows the set ticked alone
+  rendered.rerender(<ViewerPane {...surfaceSetsView(setsOf(VIEWS, ["pv.obj"]), onChange)} shownByDefault={[]} />);
+  click(entryInput());
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(false);
-  expect(onChange).not.toHaveBeenCalled();           // the one criterion has no entry of its own: the layer is what is hidden
+  onChange.mockClear();
+  click(setRows()[0].querySelector("input")!);
+  expect(onChange.mock.calls).toEqual([[["church.obj", "pv.obj"], false], [["daylight.obj"], true]]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
+});
+
+test("ticking the entry while every row is unticked shows them all", () => {
+  const onChange = vi.fn();
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsOf(VIEWS, ALL_FILES), onChange)} />);
+  expect(surfacesLayer()).toBeNull();
+  openLayersMenu();
+  expect(layerNames()).toEqual(["Surface sets"]);                       // still listed, so the sets can be shown again
+  expect(inputsChecked()).toEqual([false, false, false, false]);
+  click(entryInput());
+  expect(onChange).toHaveBeenCalledWith(ALL_FILES, true);
+});
+
+test("the cut clips the criterion's used part only, and the menu says grey parts are not counted", () => {
+  const surfaceSets = setsOf(VIEWS);
+  const view = (cut: ViewerPaneProps["testSurfacesCut"]) => <ViewerPane {...surfaceSetsView(surfaceSets)} testSurfacesCut={cut} />;
+  rendered = renderForTest(view({ groupId: "1", z: 15.2 }));
+  const layer = surfacesLayer()!;
+  type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  const [used, unused, grey] = layer.children as Surfaces[];
+  expect(layer.children).toHaveLength(3);                                // a grey twin for the used part only
+  expect([used.name, unused.name, grey.visible, grey.geometry === used.geometry]).toEqual(["used", "unused", true, true]);
+  const kept = (mesh: Surfaces, z: number) => (mesh.material.clippingPlanes ?? []).every((plane) => plane.distanceToPoint(new THREE.Vector3(0, 0, z)) >= 0);
+  expect([kept(used, 16), kept(used, 14), kept(grey, 16), kept(grey, 14)]).toEqual([true, false, false, true]);
+  expect(unused.material.clippingPlanes ?? []).toEqual([]);              // the faint sets are whole
+  openLayersMenu();
+  expect(menuEntries()[0].querySelector<HTMLButtonElement>(".viewer-layer-info")!.title).toBe("Grey parts are not counted");   // behind the (i)
+  rendered.rerender(view({ groupId: "1", z: 20 }));
+  expect(surfacesLayer()).toBe(layer);                                   // moved in place, not made again
+  expect([kept(used, 21), kept(used, 19), kept(grey, 19)]).toEqual([true, false, true]);
+  rendered.rerender(view({ groupId: "2", z: 20 }));                     // the cut of a criterion that is not in question
+  expect([used.material.clippingPlanes ?? [], grey.visible]).toEqual([[], false]);
+  expect(rendered.container.querySelector(".viewer-layer-info")).toBeNull();
+  rendered.rerender(view(null));
+  expect([used.material.clippingPlanes ?? [], grey.visible]).toEqual([[], false]);
 });
 
 test("a layer listed as missing says no result for it, and cannot be turned on", () => {
@@ -447,7 +433,7 @@ const inspectView = (overrides: Partial<InspectView> = {}): InspectView =>
   ({ files: [inspectFile()], arrows: true, onSurfaceClick: vi.fn(), frame: null, ...overrides });
 
 const inspectingView = (inspect: InspectView | null, extra: Partial<ViewerPaneProps> = {}): ViewerPaneProps =>
-  ({ ...testSurfacesView([group("1", "#4477aa", BOX())]), inspect, ...extra });
+  ({ ...surfaceSetsView(setsOf(null)), inspect, ...extra });
 
 /** What a click on triangle *triangle* of the first mesh of file *fileIndex* hits. */
 function hitOn(fileIndex: number, triangle: number): THREE.Intersection {
@@ -465,11 +451,11 @@ test("with inspect set the surface orientation layer is shown and the test surfa
   expect(scene.visibleLayers.has("inspect_surfaces")).toBe(true);
   expect(scene.visibleLayers.has("test_surfaces")).toBe(false);
   openLayersMenu();
-  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Surface orientation"]);
+  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Surface orientation"]);       // no Surface sets entry, no sets
   rendered.rerender(<ViewerPane {...inspectingView(null)} />);
   expect(scene.layers.get("inspect_surfaces") ?? null).toBeNull();
   expect(scene.visibleLayers.has("test_surfaces")).toBe(true);
-  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Test surfaces"]);
+  expect(menuEntries().map((item) => item.querySelector("label")!.textContent)).toEqual(["Surface sets", "daylight", "church", "pv"]);
 });
 
 test("the surface orientation layer can be hidden in the layers menu, and is not hidden by the step's default layers", () => {
@@ -1005,51 +991,66 @@ test("stepPanelInset is how far the step panel lies over the view, 0 when it is 
   }
 });
 
-// The targets of a Views criterion (design/view-targets.md, "App") -------------------------------------------------------------------
+// The targets of a Views criterion (design/view-targets.md, "App"; design/geometry-visibility.md, "View targets after a run") -------
 
 const targetWall = () => new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2);        // in the plane y = 0, 10 m wide
-const CHURCH = () => ({ name: "Church", file: "church.ply", colour: "#c0392b", geometry: targetWall() });
+const CHURCH = () => ({ name: "Church", file: "church.obj", colour: "#4477aa", geometry: targetWall() });
 const unitPatch = (x: number) => [[x, 0, 0], [x + 1, 0, 0], [x + 1, 0, 1], [x, 0, 1]];
-const CHURCH_SHADES = [{ name: "Church", file: "church.ply", quads: [unitPatch(0), unitPatch(1)], shares: [0.8, null] }];
+const CHURCH_SHADES = [{ name: "Church", file: "church.obj", quads: [unitPatch(0), unitPatch(1)], shares: [0.8, null] }];
 const towardsTheWall = (x: number) => ({ origin: [x, -5, 0.5] as [number, number, number], direction: [0, 1, 0] as [number, number, number] });
 
 function viewWithTargets(viewTargets: ViewerPaneProps["viewTargets"]): ViewerPaneProps {
-  return { ...viewWithSkyDome("view"), results: NO_VIEWER_RESULTS, shownByDefault: [], viewTargets };
+  return { ...surfaceSetsView(setsOf(VIEWS)), mode: "view", viewTargets };
 }
 const targetsLayer = () => FakeViewerScene.latest!.layers.get("view_targets") as THREE.Group;
 
-test("before a run the targets of the criterion are outlines in its colour, listed as Targets in the layers menu, and pointing at one names it", () => {
-  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1" })} />);
+test("view targets follow the Surface sets tick; the switch Targets | Still seen sits under Surface sets, kept per criterion", () => {
+  const ofCriterion = (criterionId: string, shades?: typeof CHURCH_SHADES) => <ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId, shades })} />;
+  rendered = renderForTest(ofCriterion("1"));
   const scene = FakeViewerScene.latest!;
-  expect(scene.layersWithObjects()).toEqual(["view_targets"]);
   expect(scene.visibleLayers.has("view_targets")).toBe(true);
   expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
   openLayersMenu();
-  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("View targets");
-  expect(shadingButtons()).toHaveLength(0);
+  expect(layerNames()).toEqual(["Surface sets"]);                          // no View targets entry: the target is a set
+  expect(shadingButtons()).toHaveLength(0);                                 // no switch before a run
+  click(entryInput());
+  expect(scene.visibleLayers.has("view_targets")).toBe(false);
+  click(entryInput());
+  expect(scene.visibleLayers.has("view_targets")).toBe(true);
+  rendered.rerender(ofCriterion("1", CHURCH_SHADES));
+  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Targets", "true"], ["Still seen", "false"]]);
+  expect(shadingButtons()[0].closest("li")!.querySelector("label")!.textContent).toBe("Surface sets");
+  expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
   expect(legendText()).not.toContain("View still seen");
+  click(shadingButtons()[1]);
+  rendered.rerender(ofCriterion("2", CHURCH_SHADES));
+  expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
+  rendered.rerender(ofCriterion("1", CHURCH_SHADES));
+  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+});
+
+test("before a run pointing at a target names it; with the Surface sets entry off it names nothing", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1" })} />);
+  const scene = FakeViewerScene.latest!;
   act(() => scene.sendPointerRay(towardsTheWall(1)));
   expect(scene.pointerText).toBe("View target: Church");
   act(() => scene.sendPointerRay(towardsTheWall(20)));
   expect(scene.pointerText).toBeNull();
+  act(() => scene.sendPointerRay(towardsTheWall(1)));
   act(() => scene.sendPointerRay(null));
+  expect(scene.pointerText).toBeNull();
+  openLayersMenu();
+  click(entryInput());
+  expect(scene.pointerRayListenerCount()).toBe(0);
+  act(() => scene.sendPointerRay(towardsTheWall(1)));
   expect(scene.pointerText).toBeNull();
 });
 
 test("a criterion without targets draws no targets' layer", () => {
   rendered = renderForTest(<ViewerPane {...viewWithTargets(null)} />);
-  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_targets");
   rendered.rerender(<ViewerPane {...viewWithTargets({ parts: [], criterionId: "1" })} />);
-  expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
-});
-
-test("with the run's patches the row of the targets has the switch Targets | Still seen, starting on Targets, the outlines", () => {
-  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1", shades: CHURCH_SHADES })} />);
-  openLayersMenu();
-  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Targets", "true"], ["Still seen", "false"]]);
-  expect(shadingButtons()[0].closest("li")!.textContent).toContain("View targets");
-  expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
-  expect(legendText()).not.toContain("View still seen");
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_targets");
 });
 
 test("under Still seen the targets are patches on the ramp with the legend 0 % to 100 %, and pointing at a patch gives its share", () => {
@@ -1071,6 +1072,19 @@ test("under Still seen the targets are patches on the ramp with the legend 0 % t
   expect(scene.pointerText).toBe("View target: Church");
 });
 
+test("the patches of a file gone from the project are drawn without a target of its own, and follow the Surface sets tick", () => {
+  const goneShades = [{ ...CHURCH_SHADES[0], name: "Tower", file: "tower.obj" }];
+  rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [], criterionId: "1", shades: goneShades })} />);
+  const scene = FakeViewerScene.latest!;
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(targetsLayer().children.map((child) => child.name)).toEqual(["view_target_Tower", "view_unseen_patches"]);
+  expect(legendText()).toContain("View still seen");
+  click(entryInput());
+  expect(scene.visibleLayers.has("view_targets")).toBe(false);
+  expect(legendText()).not.toContain("View still seen");
+});
+
 test("the shaded targets are dimmed with the criterion's other results when they are out of date; the outlines are not", () => {
   rendered = renderForTest(<ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId: "1", shades: CHURCH_SHADES })} dimmedLayers={["view_targets"]} />);
   const stamp = () => rendered!.container.querySelector(".viewer-out-of-date");
@@ -1079,18 +1093,10 @@ test("the shaded targets are dimmed with the criterion's other results when they
   openLayersMenu();
   click(shadingButtons()[1]);
   expect(FakeViewerScene.latest!.dimmed.has("view_targets")).toBe(true);
+  expect(FakeViewerScene.latest!.dimmed.has("test_surfaces")).toBe(false);      // only the patches dim
   expect(stamp()).not.toBeNull();
-});
-
-test("the choice of Still seen for targets is kept per criterion", () => {
-  const ofCriterion = (criterionId: string) => <ViewerPane {...viewWithTargets({ parts: [CHURCH()], criterionId, shades: CHURCH_SHADES })} />;
-  rendered = renderForTest(ofCriterion("1"));
-  openLayersMenu();
-  click(shadingButtons()[1]);
-  rendered.rerender(ofCriterion("2"));
-  expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
-  rendered.rerender(ofCriterion("1"));
-  expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
+  click(entryInput());                                                             // the patches hidden: no stamp
+  expect(stamp()).toBeNull();
 });
 
 test("the pointer text of the distant features' band still works beside the targets", () => {
