@@ -121,13 +121,14 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
                     {entry.parts!.map((part) => (
                       <li key={part.id}>
                         <label title={part.title}>
-                          <input type="checkbox" checked={part.visible} onChange={(event) => onPartVisibleChange?.(entry.name, part.id, event.target.checked)} />
+                          <input type="checkbox" checked={part.visible} aria-describedby={`${panelId}-set-${part.id}`} onChange={(event) => onPartVisibleChange?.(entry.name, part.id, event.target.checked)} />
                           {part.mark !== null && (
                             <span className={`viewer-set-mark viewer-set-mark-${part.mark.kind}`} aria-hidden="true"
                                   style={part.mark.kind === "outlined" ? { borderColor: part.mark.colour } : { background: part.mark.colour }} />
                           )}
                           <span className="viewer-layer-name">{part.label}</span>
                         </label>
+                        <span id={`${panelId}-set-${part.id}`} className="visually-hidden">{part.title}</span>
                       </li>
                     ))}
                   </ul>

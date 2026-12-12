@@ -30,7 +30,7 @@ interface ViewTargetsOptions {
 
 /**
  * The targets to draw, or null when the criterion looks at features or none of its picks has a mesh. The parts and the patches are
- * those of the ticked targets only; the patches of a file that is no longer a set of the project have no tick and stay.
+ * those of the ticked targets only; the patches of a file that is no longer a set of the project, or that name no file, have no tick and stay.
  */
 export function viewTargetsOf({ lookAt, criterionId, colour, files, shownFiles, sets, byFile, result, origin }: ViewTargetsOptions): ViewTargets | null {
   if (lookAt !== "targets") return null;
@@ -40,9 +40,9 @@ export function viewTargetsOf({ lookAt, criterionId, colour, files, shownFiles, 
     const set = sets.find((candidate) => candidate.name === file);
     return { name: set?.shown_name ?? file, file, colour, geometry: byFile[file] };
   });
-  const shown = (file: string) => shownFiles.includes(file) || !sets.some((set) => set.name === file);
-  const shades = result?.targets.filter(({ file }) => shown(file ?? "")).map(({ file, name, quads, still_seen }) => ({
-    name, file: file ?? "", quads: quads.map((quad) => quad.map(([x, y, z]) => [x - origin[0], y - origin[1], z - origin[2]])), shares: still_seen,
+  const shown = (file: string | null) => file === null || shownFiles.includes(file) || !sets.some((set) => set.name === file);
+  const shades = result?.targets.filter(({ file }) => shown(file)).map(({ file, name, quads, still_seen }) => ({
+    name, file, quads: quads.map((quad) => quad.map(([x, y, z]) => [x - origin[0], y - origin[1], z - origin[2]])), shares: still_seen,
   }));
   return { parts, criterionId, ...(shades === undefined ? {} : { shades }) };
 }

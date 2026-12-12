@@ -1243,8 +1243,8 @@ export const messages = {
     inspect_surfaces: "Surface orientation",
     sun_study: "Sun path of the year",
   },
-  // The tooltip of a set's row under "Surface sets" in the layers menu: how the criterion in question uses it; with none, the set's name.
-  // How the criterion in question uses a set (SetUse of viewer_overlays/ViewerPane.tsx, which this top-level file does not import).
+  // The tooltip and accessible description of a set's row under "Surface sets" in the layers menu: how the criterion in question uses the
+  // set (SetUse of viewer_overlays/ViewerPane.tsx, which this top-level file does not import); with none, the set's name.
   surfaceSetUse: (setName: string, use: "test_surface" | "view_target" | "unused" | "plain", criterionName: string | null) => (
     use === "plain" || criterionName === null ? setName
       : use === "test_surface" ? `${setName}: test surface of ${criterionName}`

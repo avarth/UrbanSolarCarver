@@ -65,8 +65,8 @@
   /* The existing surroundings (neutral grey massing) and the terrain (a ground surface) */
   --colour-context: #b9c1c4;
   --colour-terrain: #cfc8b8;
-  /* A view criterion's test surfaces below the height it counts from: a grey darker than the context, so it reads on a context facade */
-  --colour-test-surface-not-counted: #7d878c;
+  /* A view criterion's test surfaces below the height it counts from: a grey darker than the context, so it reads on a context facade; darker than the faint grey of unused sets so the two differ */
+  --colour-test-surface-not-counted: #4f585d;
   /* A surface set the shown criterion does not use, drawn at 0.55 opacity: the grey must read against the context in both themes (light context #b9c1c4, dark theme context near white, dark ground #22303a) */
   --colour-test-surface-unused: #56606a;
   --colour-test-surface-unused-on-dark: #7d8a92;

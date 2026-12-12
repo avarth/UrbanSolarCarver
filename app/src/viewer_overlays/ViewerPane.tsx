@@ -565,7 +565,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // set, all unticked included, so they can be shown again; in Inspect the orientation layer takes their place, and they are hidden). The
   // view targets are not listed: they are sets, shown and hidden with the Surface sets entry. A slot keeps its dimmed state when its
   // layer is replaced, so new data of a layer still out of date stays dimmed. The band is a result only while it shows what is still seen.
-  const targetsShown = targetsDrawn && !inspecting && isVisible("test_surfaces");
+  const targetsShown = targetsDrawn && !inspecting && isVisible("test_surfaces") && surfaceSets.rows.some((row) => row.shown);
   const isDimmed = (name: LayerName) => (dimmedLayers.includes(name) && (RESULT_LAYERS.includes(name) || (name === "view_features" && stillSeenShown) || (name === "view_targets" && targetsStillSeenShown)))
     || (painting?.fade === true && (name === "context" || name === "terrain"));
   const layer = (name: LayerName, listed: boolean, object: THREE.Object3D | null, visible: boolean | null = listed ? isVisible(name) : null) => ({

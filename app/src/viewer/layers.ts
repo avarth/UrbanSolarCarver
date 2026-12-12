@@ -1097,8 +1097,8 @@ export interface ViewTargetPart {
  */
 export interface ViewTargetShade {
   name: string;
-  /** The stored file name of the set the patches belong to; "" when the service names none. */
-  file: string;
+  /** The stored file name of the set the patches belong to; null when the service names none (the run's record has no view targets). */
+  file: string | null;
   quads: number[][][];
   shares: (number | null)[];
 }
@@ -1125,9 +1125,11 @@ export function viewTargetsLayer(parts: readonly ViewTargetPart[], options: View
   const pickable: { mesh: THREE.Mesh; labelOfQuad: (quad: number) => string }[] = [];
   const themed: ((theme: ViewportTheme) => void)[] = [];
   const shadedFiles = new Set(options.shades?.map(({ file }) => file));
-  // Without results every target is an outline; with them, a target none of the patches belong to keeps its outline
+  const unnamedShades = shadedFiles.has(null);
+  // Without results every target is an outline; with them, a target none of the patches belong to keeps its outline, unless a patch
+  // names no file (it cannot be told which target it belongs to, so no outline is drawn)
   for (const { name, file, colour, geometry } of parts) {
-    if (options.shades !== undefined && shadedFiles.has(file)) continue;
+    if (options.shades !== undefined && (unnamedShades || shadedFiles.has(file))) continue;
     const material = layerMaterial(new THREE.LineBasicMaterial({ color: colour, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
     layer.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, FEATURE_EDGE_DEGREES), material));
     // The surface itself is not drawn: it only answers the pointer

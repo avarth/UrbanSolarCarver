@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
@@ -915,6 +916,13 @@ test("with patches, a target with none keeps its outline", () => {
   expect(hover(towardsWall(1, 0.5))).toBe("View target: Tower");
 });
 
+test("while a patch carries no file the outlines of all targets are left out, as they were before the sets had files", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart(), wallPart("Tower", "tower.obj")], { shades: [{ ...SHADES[0], file: null }] });
+  expect(layer.children.filter((child) => child instanceof THREE.LineSegments)).toHaveLength(0);
+  expect(layer.children.some((child) => child.name === "view_target_Church")).toBe(true);
+});
+
 test("with results each target is drawn as patches on the cividis ramp, one quad a patch, and no outline", () => {
   setBandColourTokens();
   const layer = viewTargetsLayer([wallPart()], { shades: SHADES });
@@ -966,4 +974,20 @@ test("a target no test point sees on an empty site is one faint patch mesh and s
   expect(featureMeshes(layer).map((mesh) => mesh.name)).toEqual(["view_unseen_patches"]);
   expect(quadsOf(featureMeshes(layer)[0])).toBe(3);
   expect(layerHooks(layer).hoverLabelAt!(towardsWall(0.5, 0.5))).toBe("No test point sees this part on an empty site");
+});
+
+test("the faint grey of an unused set over the context differs from the cut's grey by at least 40 in R+G+B, in both themes", () => {
+  const css = readFileSync("src/theme/tokens.css", "utf8");
+  const rgbOf = (name: string): number[] => {
+    const hex = new RegExp(`--colour-${name}:\\s*#([0-9a-fA-F]{6})`).exec(css)![1];
+    return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  };
+  const context = rgbOf("context");
+  const cut = rgbOf("test-surface-not-counted");
+  for (const faintToken of ["test-surface-unused", "test-surface-unused-on-dark"]) {
+    const faint = rgbOf(faintToken);
+    const blended = faint.map((value, i) => FAINT_SET_OPACITY * value + (1 - FAINT_SET_OPACITY) * context[i]);
+    const difference = blended.reduce((sum, value, i) => sum + Math.abs(value - cut[i]), 0);
+    expect(difference).toBeGreaterThanOrEqual(40);
+  }
 });

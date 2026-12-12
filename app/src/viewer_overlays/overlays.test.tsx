@@ -240,7 +240,7 @@ test("a layers menu entry with parts lists a check box for each, and reports a p
                             parts: [{ id: "a", label: "daylight", mark: null, title: "daylight", visible: true }, { id: "b", label: "pv", mark: null, title: "pv", visible: false }] }]} />);
   click(rendered.container.querySelector("button")!);
   const [parent, first, second] = [...rendered.container.querySelectorAll<HTMLLIElement>(".viewer-layers-panel li")];
-  expect([first.textContent, second.textContent]).toEqual(["daylight", "pv"]);
+  expect([first, second].map((item) => item.querySelector("label")!.textContent)).toEqual(["daylight", "pv"]);
   expect([first, second].map((item) => item.querySelector("input")!.checked)).toEqual([true, false]);
   expect(parent.contains(first)).toBe(true);          // the parts are a list inside the entry
   click(second.querySelector("input")!);
@@ -266,7 +266,10 @@ test("a set's row shows its mark by kind and colour, and its use on hover", () =
     .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "", "rgb(86, 96, 106)"]);
   expect(marks[0]!.getAttribute("aria-hidden")).toBe("true");
   expect(rows.map((row) => row.querySelector("label")!.title)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views", "roofs"]);
-  expect(rows.map((row) => row.textContent)).toEqual(["daylight", "church", "pv", "roofs"]);
+  expect(rows.map((row) => row.querySelector("label")!.textContent)).toEqual(["daylight", "church", "pv", "roofs"]);
+  // The use is also the check box's accessible description, as the mark is hidden from a screen reader
+  const described = (row: Element) => document.getElementById(row.querySelector("input")!.getAttribute("aria-describedby")!)?.textContent;
+  expect(rows.map(described)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views", "roofs"]);
 });
 
 const NO_CHANGE = () => {};

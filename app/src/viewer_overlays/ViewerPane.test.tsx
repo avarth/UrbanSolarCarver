@@ -311,6 +311,8 @@ test("the sets a criterion uses are filled in its colour, the others faint; with
   expect([setMarks()[0]!.style.backgroundColor, setMarks()[1]!.style.borderColor, setMarks()[2]!.style.backgroundColor])
     .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "rgb(86, 96, 106)"]);
   expect(setRows().map((row) => row.querySelector("label")!.title)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views"]);
+  const describedBy = (row: Element) => document.getElementById(row.querySelector("input")!.getAttribute("aria-describedby")!)?.textContent;
+  expect(setRows().map(describedBy)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views"]);   // what a screen reader adds to the name
   rendered.rerender(<ViewerPane {...surfaceSetsView(setsOf(null))} />);
   expect(surfaceMeshes()).toEqual([{ name: "plain", colour: hexOf(ACCENT), opacity: 1 }]);
   expect(setMarks()).toEqual([null, null, null]);
@@ -1082,6 +1084,19 @@ test("the patches of a file gone from the project are drawn without a target of 
   expect(legendText()).toContain("View still seen");
   click(entryInput());
   expect(scene.visibleLayers.has("view_targets")).toBe(false);
+  expect(legendText()).not.toContain("View still seen");
+});
+
+test("with every row unticked the targets, the patches of a file gone from the project and the legend View still seen are not drawn", () => {
+  const goneShades = [{ ...CHURCH_SHADES[0], name: "Tower", file: "tower.obj" }];
+  const ofTicks = (unticked: string[]) => <ViewerPane {...surfaceSetsView(setsOf(VIEWS, unticked))} mode="view" viewTargets={{ parts: [], criterionId: "1", shades: goneShades }} />;
+  rendered = renderForTest(ofTicks([]));
+  openLayersMenu();
+  click(shadingButtons()[1]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(true);
+  expect(legendText()).toContain("View still seen");
+  rendered.rerender(ofTicks(ALL_FILES));
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(false);
   expect(legendText()).not.toContain("View still seen");
 });
 

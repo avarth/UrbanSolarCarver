@@ -39,6 +39,13 @@ test("with the run's result the patches come in the layer's frame, the origin ta
   ]);
 });
 
+test("a patch with no file cannot be matched to a set: it stays whatever is ticked, with no file kept", () => {
+  const unnamed = { file: null, name: "Church", quads: [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], still_seen: [0.5] };
+  const result = { targets: [unnamed] } as unknown as ViewTargetsResult;
+  expect(viewTargetsOf({ ...BASE, shownFiles: [], result })!.shades!.map((shade) => shade.file)).toEqual([null]);
+  expect(viewTargetsOf({ ...BASE, result })!.shades!.map((shade) => shade.file)).toEqual([null]);
+});
+
 test("only the shown target files are drawn, and the patches of a hidden one are left out; patches of a file gone from the project stay", () => {
   const gone = { file: "barn.obj", name: "barn.obj", quads: [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], still_seen: [0.9] };
   const result = { targets: [...RESULT.targets, gone] };
