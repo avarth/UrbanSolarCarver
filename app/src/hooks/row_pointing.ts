@@ -3,6 +3,17 @@
 import { useEffect, useRef, type FocusEvent } from "react";
 import { useLatest } from "./use_latest";
 
+// Whether the last input was the keyboard, as browsers decide :focus-visible (which jsdom does not match). Focus moved by the keyboard
+// points at a row; focus that a click left in a row, which the browser gives back when the window is focused again, does not. A key
+// held with Alt, Ctrl or Meta (Alt+Tab to another window) does not count as the keyboard.
+let lastInputWasKeyboard = true;
+document.addEventListener("keydown", (event) => {
+  if (!event.altKey && !event.ctrlKey && !event.metaKey) lastInputWasKeyboard = true;
+}, true);
+document.addEventListener("pointerdown", () => {
+  lastInputWasKeyboard = false;
+}, true);
+
 export interface RowPointingHandlers {
   onPointerEnter: () => void;
   onPointerLeave: () => void;
@@ -11,8 +22,8 @@ export interface RowPointingHandlers {
 }
 
 /**
- * The handlers that make a row report *onPointed(true)* when the pointer enters it or the focus moves into it, and *onPointed(false)*
- * when the pointer leaves it or the focus leaves it. Focus moving from one control of the row to another reports nothing.
+ * The handlers that make a row report *onPointed(true)* when the pointer enters it or the keyboard moves the focus into it, and
+ * *onPointed(false)* when the pointer leaves it or the focus leaves it. Focus moving from one control of the row to another reports nothing.
  */
 export function rowPointingHandlers(onPointed: (pointed: boolean) => void): RowPointingHandlers {
   // The control the focus came from (on focus) or goes to (on blur) is inside the row: the focus moved within it
@@ -21,7 +32,7 @@ export function rowPointingHandlers(onPointed: (pointed: boolean) => void): RowP
     onPointerEnter: () => onPointed(true),
     onPointerLeave: () => onPointed(false),
     onFocus: (event) => {
-      if (!movedWithinRow(event)) onPointed(true);
+      if (lastInputWasKeyboard && !movedWithinRow(event)) onPointed(true);
     },
     onBlur: (event) => {
       if (!movedWithinRow(event)) onPointed(false);

@@ -113,3 +113,25 @@ test("a list reports the row it points at, leaves only the row it reported, and 
   rendered = null;
   expect(reports.at(-1)).toEqual(["b", false]);
 });
+
+test("focus that a click leaves in a row, and that comes back with the window, does not point at it; focus by the keyboard does", () => {
+  const reports: boolean[] = [];
+  rendered = renderForTest(
+    <div>
+      <div className="row" {...rowPointingHandlers((pointed) => reports.push(pointed))}><button>switch</button></div>
+      <button>outside</button>
+    </div>);
+  const [inRow, outside] = [...rendered.container.querySelectorAll("button")];
+  act(() => {
+    inRow.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    inRow.focus();
+  });
+  act(() => outside.focus());
+  act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt", altKey: true })));      // Alt+Tab to another window and back
+  act(() => inRow.focus());
+  expect(reports.filter((pointed) => pointed)).toHaveLength(0);         // leaving reports false, which is harmless
+  act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" })));
+  act(() => outside.focus());
+  act(() => inRow.focus());
+  expect(reports.filter((pointed) => pointed)).toHaveLength(1);
+});

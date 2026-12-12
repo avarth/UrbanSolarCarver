@@ -54,3 +54,11 @@ test("pointing at a row leaves the drawing as it was, so the test surfaces layer
   act(() => latest!.pointSurfaceSet("b.obj"));
   expect(latest!.surfaceSets).toBe(before);
 });
+
+test("a pointed set that is removed and comes back is not drawn until its row is pointed at again", () => {
+  rendered = renderForTest(<Probe sets={SETS} />);
+  act(() => latest!.pointSurfaceSet("b.obj"));
+  rendered.rerender(<Probe sets={SETS.filter((set) => set.name !== "b.obj")} />);
+  rendered.rerender(<Probe sets={SETS} />);
+  expect(latest!.pointedSet).toBeNull();
+});

@@ -285,8 +285,8 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
       if (part.notCounted !== null) part.notCounted.visible = isCut;
     }
   };
-  hooks.hoverLabelAt = ({ origin, direction }) => {
-    const raycaster = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
+  hooks.hoverLabelAt = ({ origin, direction }, far = Infinity) => {
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize(), 0, far);
     const hit = raycaster.intersectObjects(labelled.map(({ mesh }) => mesh), false)[0];
     if (hit === undefined) return null;
     const { labels } = labelled.find(({ mesh }) => mesh === hit.object)!;
@@ -303,6 +303,13 @@ function labelOfTriangle(labels: readonly SetLabel[], triangle: number): string 
     if (triangle < end) return label;
   }
   return null;
+}
+
+/** How far along *ray* the nearest mesh of *objects* lies (metres); Infinity when the ray meets none. */
+export function nearestMeshDistance(objects: readonly THREE.Object3D[], { origin, direction }: { origin: Point3; direction: Point3 }): number {
+  const raycaster = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
+  const hit = raycaster.intersectObjects([...objects], true).find((intersection) => intersection.object instanceof THREE.Mesh);
+  return hit?.distance ?? Infinity;
 }
 
 /** The opacity of the faces of the set whose row is pointed at. */

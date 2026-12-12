@@ -24,7 +24,7 @@ import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
 import {
   buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer,
-  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, setHighlightLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline,
+  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, nearestMeshDistance, setHighlightLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline,
   type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type SetLabel, type TestSurfacesPart, type ViewTargetPart, type ViewTargetShade, type VolumeOutline,
 } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
@@ -358,6 +358,8 @@ const EMPTY_OUTLINE: VolumeOutline = { segments: new Float32Array(0), outwardNor
 const NO_CRITERIA: readonly CriterionSwatch[] = [];
 const NO_BAND_FEATURES: BandFeature[] = [];
 const NO_OPACITY_CHANGE = (): void => {};
+/** How far behind the nearest face of the context or terrain a set may lie and still be named at the pointer: test surfaces lie on context faces. */
+const SURROUNDINGS_TOLERANCE_METRES = 0.05;
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
   "massing_room", "massing_received", "massing_outside"];
 const WEBGL_CONTEXT = "webgl2";
@@ -653,8 +655,14 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   };
   const targetsTextAt = (ray: PointerRay): string | null => (viewTargetsObject === null || !targetsShown ? null
     : layerHooks(viewTargetsObject).hoverLabelAt?.(ray) ?? null);
-  const setsTextAt = (ray: PointerRay): string | null => (testSurfacesObject === null || !setsShown ? null
-    : layerHooks(testSurfacesObject).hoverLabelAt?.(ray) ?? null);
+  // While painting, the text at the pointer is the painting's (use_band_painting.ts), which writes it only when the square changes
+  const setsNamed = setsShown && !isPainting;
+  // A set behind the shown context or terrain is not named: as for a click, a set up to 5 cm behind their nearest face still is, since test
+  // surfaces lie on context faces
+  const nearestSurroundingAt = (ray: PointerRay): number => nearestMeshDistance(
+    [isVisible("context") ? contextObject : null, isVisible("terrain") ? terrainObject : null].filter((object): object is THREE.Object3D => object !== null), ray);
+  const setsTextAt = (ray: PointerRay): string | null => (testSurfacesObject === null || !setsNamed ? null
+    : layerHooks(testSurfacesObject).hoverLabelAt?.(ray, nearestSurroundingAt(ray) + SURROUNDINGS_TOLERANCE_METRES) ?? null);
   const pointedAt = useEffectEvent((ray: PointerRay | null) => {
     scene?.setPointerText(ray === null ? null : bandTextAt(ray) ?? targetsTextAt(ray) ?? setsTextAt(ray));
   });
@@ -662,13 +670,13 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // the pointer moves.
   const bandShown = !isPainting && bandDrawn && isVisible("view_features");
   useEffect(() => {
-    if (!scene || !(bandShown || targetsShown || setsShown)) return;
+    if (!scene || !(bandShown || targetsShown || setsNamed)) return;
     const stop = scene.onPointerRay((ray) => pointedAt(ray));
     return () => {
       stop();
       scene.setPointerText(null);
     };
-  }, [scene, bandShown, targetsShown, setsShown, viewBand, viewTargetsObject, testSurfacesObject, northDegrees, stillSeenShown]);
+  }, [scene, bandShown, targetsShown, setsNamed, viewBand, viewTargetsObject, testSurfacesObject, northDegrees, stillSeenShown]);
 
   const surfaceClicked = useEffectEvent((intersection: THREE.Intersection) => {
     const hit = inspectObject && layerHooks(inspectObject).fileAndSurfaceOf?.(intersection);

@@ -10,7 +10,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **A surface set shown while its row is pointed at.** Pointing at a set's row in the Site step's Test surfaces box, in a criterion's Test
-  surfaces or view target list, or under **Surface sets** in the Layers menu, or moving the focus into the row, draws the set in the 3D view
+  surfaces or view target list, or under **Surface sets** in the Layers menu, or moving the focus into the row with the keyboard, draws the set in the 3D view
   in the viewport's ink, its faces at half strength and its edges over everything, whatever its tick. A set can be found this way before any
   criterion uses it. Pointing at a set in the view names it with its use for the selected criterion ("pv: not used by Daylight").
 - **Views, stage 2: targets given as geometry.** A Views criterion can look at **view targets** instead of distant features: surface sets ticked

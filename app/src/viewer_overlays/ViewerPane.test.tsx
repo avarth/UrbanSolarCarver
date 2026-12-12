@@ -1,6 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { CriterionEntry, InputFileInfo, SkyDome } from "../api_client/client";
 import { surfaceSetDrawingOf } from "../steps/surface_set_drawing";
 import { decodeCarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
@@ -1174,4 +1175,25 @@ test("pointing at a set's row in the Layers menu reports its file, and leaving i
   movePointer(null, setRows()[2]);
   movePointer(setRows()[2], null);
   expect(onSurfaceSetPointed.mock.calls).toEqual([["pv.obj"], [null]]);
+});
+
+test("while painting with the sets shown, the text at the pointer is still the painting's", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} surfaceSets={setsApart(DAYLIGHT)} shownByDefault={["test_surfaces"]} painting={painting()} />);
+  const scene = FakeViewerScene.latest!;
+  expect(scene.visibleLayers.has("test_surfaces")).toBe(true);
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));
+  act(() => scene.sendPointerRay(rayToBand(201, -3)));          // the next frame, the same square: the painting writes nothing new
+  expect(scene.pointerText).toMatch(/^Bearing 200 to 202, altitude -4 to -2: Sea\./);
+});
+
+test("pointing at the context in front of a set names nothing; a set lying on a context face is named", () => {
+  // A block 1 m above daylight at x 0, and one whose top is the face church lies on at x 5
+  const context = mergeGeometries([new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 2), new THREE.BoxGeometry(1, 1, 1).translate(5, 0, -0.5)]);
+  rendered = renderForTest(<ViewerPane {...surfaceSetsView(setsApart(DAYLIGHT))} context={context} shownByDefault={["test_surfaces", "context"]} />);
+  const scene = FakeViewerScene.latest!;
+  const textAt = (x: number) => {
+    act(() => scene.sendPointerRay(fromAbove(x)));
+    return scene.pointerText;
+  };
+  expect([textAt(0), textAt(5), textAt(10)]).toEqual([null, "church: not used by Daylight", "pv: not used by Daylight"]);
 });

@@ -34,6 +34,8 @@ export function useSurfaceSetDrawing(sets: InputFileInfo[], criterion: Criterion
   });
   const hiddenOfSets = new Set([...hidden].filter((file) => sets.some((set) => set.name === file)));
   if (hiddenOfSets.size !== hidden.size) setHidden(hiddenOfSets);
+  // A pointed set that is removed is forgotten: its row left without saying so, and the set may come back (Undo) with nobody pointing at it
+  if (pointedFile !== null && !sets.some((set) => set.name === pointedFile)) pointSurfaceSet(null);
   // What the drawing holds, not the objects it is made from: the rows (each set's name, use and tick) and the criterion's name and
   // colour. The meshes are left out of this reading, which makes none.
   const { rows, criterion: inQuestion } = surfaceSetDrawingOf(sets, criterion, hiddenOfSets, NO_MESHES);
