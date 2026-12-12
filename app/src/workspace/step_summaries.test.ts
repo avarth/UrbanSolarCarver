@@ -86,6 +86,19 @@ test("the Location row names a location from the weather file by its place, and 
   expect(inputsSectionMark("location", toFix, fromFile)).toBe("error");
 });
 
+test("the Base image row names the image, and the Distant features row counts the features", () => {
+  expect(inputsSectionSummary("base_image", stateWith({}), NO_EXTRAS)).toBe("No base image");
+  expect(inputsSectionMark("base_image", stateWith({}), NO_EXTRAS)).toBe("none");
+  const withImage: InputsExtras = { ...NO_EXTRAS, baseImageName: "plan.png" };
+  expect(inputsSectionSummary("base_image", stateWith({}), withImage)).toBe("plan.png");
+  expect(inputsSectionMark("base_image", stateWith({}), withImage)).toBe("done");
+  expect(inputsSectionSummary("distant_features", stateWith({}), NO_EXTRAS)).toBe("No distant features yet");
+  expect(inputsSectionMark("distant_features", stateWith({}), NO_EXTRAS)).toBe("none");
+  expect(inputsSectionSummary("distant_features", stateWith({}), { ...NO_EXTRAS, featureCount: 1 })).toBe("1 feature");
+  expect(inputsSectionSummary("distant_features", stateWith({}), { ...NO_EXTRAS, featureCount: 1200 })).toBe("1\u202f200 features");     // the digits grouped as the other counts
+  expect(inputsSectionMark("distant_features", stateWith({}), { ...NO_EXTRAS, featureCount: 1 })).toBe("done");
+});
+
 test("the Settings summary gives the voxels only: the location and north are in Inputs", () => {
   expect(projectSettingsSummary(stateWith({}))).toBe(`1${NBSP}m voxels`);
   expect(projectSettingsSummary(stateWith({ north: 12.5, voxelSize: 0.5 }))).toBe(`0.5${NBSP}m voxels`);

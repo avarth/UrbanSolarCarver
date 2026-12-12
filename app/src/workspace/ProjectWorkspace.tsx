@@ -73,6 +73,7 @@ import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
 import { useViewFeaturesEditor } from "../view_features/use_view_features_editor";
 import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
+import { BaseImageSection, DistantFeaturesSection } from "../steps/InputsDoors";
 import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
@@ -662,8 +663,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
                   contextExtraAction={drawBlockButton} contextFooter={contextBlocksList}
                   drawingProblems={{ max_volume: maxVolumeMesh.drawingProblems, context: contextMesh.drawingProblems, terrain: terrainMesh.drawingProblems }} />
     ),
-    base_image: null,
-    distant_features: null,
+    base_image: <BaseImageSection fileName={baseImage.info?.file_name ?? null} onOpenPanel={() => setBaseImagePanelOpen(true)} />,
+    distant_features: <DistantFeaturesSection features={viewFeatures.features} onDraw={() => openViewFeatures()} />,
   };
   const stepContent: Record<StepName, ReactNode> = {
     criteria: (

@@ -151,7 +151,10 @@ export interface InputsExtras {
   featureCount: number;
 }
 
-/** The summary of a section's row in Inputs: the location, or the count of its settings to fix; "1 volume, 2 context files" for Site. */
+/**
+ * The summary of a section's row in Inputs: the location, or the count of its settings to fix; "1 volume, 2 context files" for Site;
+ * the base image's file name; the count of the distant features. Base image and Distant features say when there is none.
+ */
 export function inputsSectionSummary(section: InputsSection, state: ProjectViewState, extras: InputsExtras): string {
   switch (section) {
     case "location": {
@@ -160,13 +163,15 @@ export function inputsSectionSummary(section: InputsSection, state: ProjectViewS
     }
     case "site":
       return inputsSummary(state);
-    default:
-      return "";
+    case "base_image":
+      return extras.baseImageName ?? messages.baseImageNone;
+    case "distant_features":
+      return extras.featureCount > 0 ? messages.featureCount(extras.featureCount) : messages.distantFeaturesNone;
   }
 }
 
 /** A section's mark in Inputs: Location has an error with a setting to fix and is done with a location; Site is done once the
- * maximum volume or a site is there. */
+ * maximum volume or a site is there; Base image with an image, Distant features with one feature or more. */
 export function inputsSectionMark(section: InputsSection, state: ProjectViewState, extras: InputsExtras): StepMark {
   switch (section) {
     case "location":
@@ -174,7 +179,9 @@ export function inputsSectionMark(section: InputsSection, state: ProjectViewStat
       return extras.site.location !== null ? "done" : "none";
     case "site":
       return (state.sites ? state.sites.count : state.maxVolumeFiles) > 0 ? "done" : "none";
-    default:
-      return "none";
+    case "base_image":
+      return extras.baseImageName !== null ? "done" : "none";
+    case "distant_features":
+      return extras.featureCount > 0 ? "done" : "none";
   }
 }

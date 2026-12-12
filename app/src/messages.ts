@@ -283,6 +283,11 @@ export const messages = {
 
   // The sections of the Inputs workspace (design/workspace-modes.md, "Inputs")
   inputsSectionTitles: { location: "Location", site: "Site", base_image: "Base image", distant_features: "Distant features" },
+  // Base image and Distant features in Inputs: what the project has, and the door to the panel that edits it
+  baseImageNone: "No base image",
+  openBaseImagePanel: "Open the base image panel",
+  distantFeaturesNone: "No distant features yet",
+  featureCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "feature" : "features"}`,
   // The steps and their summary lines (4.1)
   stepTitles: {
     criteria: "Criteria",

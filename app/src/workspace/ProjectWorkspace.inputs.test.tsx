@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   buttonIn, container, endWorkspaceTest, FakeService, inputsWeatherBox, locationSection, modeFixes, NOTHING_RUN, openLocation, openWorkspace, pressedMode,
-  pressRunAnalysis, project, settingsButton, settle, showCriterionEditor, startWorkspaceTest, stepIsOpen, surfaceSetsBox, switchMode, typeAndLeave,
+  openStep, pressRunAnalysis, project, settingsButton, settle, showCriterionEditor, startWorkspaceTest, stepIsOpen, stepRow, surfaceSetsBox, switchMode, typeAndLeave,
   unmountWorkspace, waitForTheSave,
 } from "./project_workspace_for_test";
 import type { WorkspaceSteps } from "./ProjectWorkspace";
@@ -151,4 +151,55 @@ test("the Inputs button counts a location setting to fix and Settings does not",
   await settle();
   expect(modeFixes().inputs).toBe(1);
   expect(settingsButton().querySelector(".step-mark-error")).toBeNull();
+});
+
+// --- Base image and Distant features: what the project has, and the door to the panel that edits it
+
+const baseImageToolbarButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']")!;
+const summaryOf = (title: string) => stepRow(title).querySelector(".step-summary")?.textContent ?? null;
+
+test("Base image in Inputs names the image and opens the toolbar's panel", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  expect(summaryOf("Base image")).toBe("No base image");
+  openStep("Base image");
+  expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("No base image");
+  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("false");
+  act(() => buttonIn(stepRow("Base image"), "Open the base image panel").click());
+  await settle();
+  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("true");       // the toolbar's panel, the same one
+  expect(container().querySelector(".base-image-box")).not.toBeNull();
+  unmountWorkspace();
+  const withImage = new FakeService(NOTHING_RUN, null);
+  withImage.baseImage = { file_name: "plan.png", width_px: 1201, height_px: 833, alignment: null, opacity: 0.7, version: "1" };
+  await openWorkspace(withImage, project(NOTHING_RUN));
+  await settle();
+  expect(summaryOf("Base image")).toBe("plan.png");
+  expect(stepRow("Base image").querySelector(".step-mark-done")).not.toBeNull();
+  openStep("Base image");
+  expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("plan.png");
+});
+
+test("Distant features in Inputs lists them and opens the painting pane", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false },
+                          { id: 2, name: "Hills", colour: "#6aa84f", squares: [], blocks_sun_and_sky: true }];
+  await openWorkspace(service, project(NOTHING_RUN));
+  await settle();
+  expect(summaryOf("Distant features")).toBe("2 features");
+  expect(stepRow("Distant features").querySelector(".step-mark-done")).not.toBeNull();
+  openStep("Distant features");
+  expect([...stepRow("Distant features").querySelectorAll(".step-content li")].map((item) => item.textContent)).toEqual(["Sea", "Hills"]);
+  expect(container().querySelector(".view-features-pane")).toBeNull();
+  act(() => buttonIn(stepRow("Distant features"), "Draw features").click());
+  await settle();
+  expect(container().querySelector(".view-features-pane")).not.toBeNull();
+});
+
+test("Distant features without any says so, and Draw features is there to start", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  await settle();
+  expect(summaryOf("Distant features")).toBe("No distant features yet");
+  openStep("Distant features");
+  expect(stepRow("Distant features").querySelector(".step-content")!.textContent).toContain("No distant features yet");
+  expect(buttonIn(stepRow("Distant features"), "Draw features")).toBeDefined();
 });
