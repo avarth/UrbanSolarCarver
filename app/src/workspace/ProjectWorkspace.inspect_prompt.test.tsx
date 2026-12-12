@@ -48,14 +48,14 @@ test("the first test surface file imported brings the prompt; Not now closes it 
   expect(prompt()).toBeNull();                                   // once per project
 });
 
-test("Open Inspect opens Inspect with the imported file selected", async () => {
+test("Check geometry opens the check with the imported file selected", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.inspection = [summary("test_surfaces", "surfaces.obj"), summary("test_surfaces", "windows.obj")];
   const triangle = () => packedInspectGeometry([0, 0, 0], [0, 0, 0, 1, 0, 0, 0, 1, 0], [0], [{ centre: [0.3, 0.3, 0], normal: [0, 0, 1], area: 0.5 }]);
   service.inspectGeometries = { "surfaces.obj": triangle(), "windows.obj": triangle() };
   await openUnanswered(service);
   await importTestSurfaces("windows.obj");
-  click(buttonIn(prompt()!, "Open Inspect"));
+  click(buttonIn(prompt()!, "Check geometry"));
   await settle();
   expect(service.requests).toContain("POST /inspect-prompt-answered");
   const row = (fileName: string) => container().querySelector<HTMLElement>(`.files-panel .inspect-file[data-file-name="${fileName}"]`)!;

@@ -32,6 +32,8 @@ export interface FilesPanelProps {
   saveDisabledReason: string | null;
   /** The notice of input files changed in the project folder or missing from it, at the top of the body. */
   notice?: ReactNode;
+  /** Back to inputs, first in the body: the check leaves to Inputs, where it is opened. */
+  onBack: () => void;
 }
 
 function FilesIcon() {
@@ -167,7 +169,7 @@ function FileRow({ file, inspection, saveDisabledReason }: { file: InspectedFile
   );
 }
 
-export function FilesPanel({ inspection, origin, saveDisabledReason, notice }: FilesPanelProps) {
+export function FilesPanel({ inspection, origin, saveDisabledReason, notice, onBack }: FilesPanelProps) {
   const [open, setOpen] = useState(true);
   const bodyId = useId();
   const titleId = useId();
@@ -188,6 +190,7 @@ export function FilesPanel({ inspection, origin, saveDisabledReason, notice }: F
       </div>
       {open && (
         <div id={bodyId} className="files-panel-body">
+          <button type="button" className="link-button files-panel-back" onClick={onBack}>{messages.backToInputs}</button>
           {notice}
           {inspection.problem !== null && <p className="files-panel-problem" role="alert">{inspection.problem}</p>}
           {inspection.reply === null && inspection.problem === null && <p className="files-panel-reading" role="status">{messages.inspectReadingFiles}</p>}

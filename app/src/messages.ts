@@ -94,7 +94,7 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { inputs: "Inputs", design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect", outputs: "Outputs" },
+  workspaceModes: { inputs: "Inputs", design: "Carve", develop: "Develop", simulate: "Simulate", outputs: "Outputs" },
   // A mode of the switch that holds settings to fix, as a screen reader hears it: "Outputs, 1 setting to fix"
   modeWithFixes: (modeName: string, count: number) => `${modeName}, ${messages.settingsToFix(count)}`,
 
@@ -194,7 +194,10 @@ export const messages = {
   // The prompt under the test surfaces box after the project's first test surface file is imported (InspectPrompt)
   inspectPromptText: (fileName: string) =>
     `Check which way the surfaces of ${fileName} face before a run. A surface that faces the wrong way is not protected.`,
-  inspectPromptOpen: "Open Inspect",
+  inspectPromptOpen: "Check geometry",
+  // The way into the check of the geometry, pinned under Inputs' sections, and the way back, at the top of the Geometries panel
+  checkGeometry: "Check geometry",
+  backToInputs: "Back to inputs",
   inspectPromptNotNow: "Not now",
   inspectReadingFiles: "Reading the files…",       // until the first reply: a large context file takes seconds
   inspectSurfaces: (count: number) => `Surfaces: ${groupedDigits(count)}`,
@@ -225,7 +228,7 @@ export const messages = {
   pickedNotFlippable: "Picked on the context: each face looks toward where it was clicked from. To flip one, pick it again from the other side.",
   drawnNotFlippable: "Drawn on the ground: it faces up.",
   stagedTurnsDropped: "The file changed, so its unsaved flips were discarded.",
-  saveTurnsBeforeLeaving: "Save the flipped surfaces before leaving Inspect?",
+  saveTurnsBeforeLeaving: "Save the flipped surfaces before leaving the check?",
   stayInInspect: "Stay",
   inspectSaveUnderWay: "A save is under way.",
   inspectRestoreUnderWay: "A restore is under way.",

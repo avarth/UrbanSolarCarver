@@ -203,3 +203,16 @@ test("Distant features without any says so, and Draw features is there to start"
   expect(stepRow("Distant features").querySelector(".step-content")!.textContent).toContain("No distant features yet");
   expect(buttonIn(stepRow("Distant features"), "Draw features")).toBeDefined();
 });
+
+// --- The check of the geometry, from Inputs
+
+test("Check geometry in Inputs opens the check with the whole window, the Inputs panel hidden", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  const check = buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry");
+  expect(check.className).toBe("secondary-button");
+  act(() => check.click());
+  await settle();
+  expect(pressedMode()).toBe("inspect");
+  expect(inputsPanel().hidden).toBe(true);
+  expect(container().querySelector(".files-panel")).not.toBeNull();
+});

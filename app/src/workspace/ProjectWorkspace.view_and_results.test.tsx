@@ -8,7 +8,7 @@ import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   CARVED, CARVING, ENVELOPE, FakeService, NOTHING_RUN, buildPart, buttonIn, container, endWorkspaceTest, openStep, locationSection, openLocation,
-  openWorkspace, project, settle, startWorkspaceTest, switchMode, type,
+  openWorkspace, pinnedBar, project, settle, startWorkspaceTest, switchMode, type,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -90,7 +90,7 @@ test("the Build envelope pinned in Criteria builds the envelope alone, and the 3
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
   openStep("Criteria");
-  await act(async () => buttonIn(container().querySelector(".step-pinned-action")!, "Build envelope").click());
+  await act(async () => buttonIn(pinnedBar(), "Build envelope").click());
   await settle();
   expect(service.runsStarted).toEqual([["exporting"]]);
   const run = FakeWebSocket.opened[0];

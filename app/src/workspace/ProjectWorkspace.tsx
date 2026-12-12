@@ -140,7 +140,8 @@ interface ProjectWorkspaceProps {
   onInspectTurnsReady?: (turns: InspectTurns | null) => void;
   /** Goes from Inspect to Carve, as the switch in the header does. */
   onGoToCarve?: () => void;
-  /** Goes to Inspect, as the switch in the header does (the prompt after the first test surface file); absent: no prompt. */
+  /** Opens the check of the geometry ("inspect"): Inputs' Check geometry, and the prompt after the first test surface file; absent:
+   * neither is shown. */
   onGoToInspect?: () => void;
   /** Goes to Inputs, as the switch in the header does (a link to the site's files, or to a location setting to fix). */
   onGoToInputs: () => void;
@@ -735,6 +736,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // A save that failed without field errors leaves the form showing values the service did not store: said whichever step is open.
   const saveFailureText = saveFailureTextOf(form.saveFailure);
   const saveFailureNotice = saveFailureText === null ? null : <SaveFailureNotice text={saveFailureText} onSaveAgain={() => void flushSave()} />;
+  // Under Inputs' sections: a failed save, said whichever section is open, and the way into the check of the geometry (the orientation
+  // of the test surfaces), which gives the view the whole window.
+  const inputsPinnedAction = (
+    <>
+      {saveFailureNotice}
+      {props.onGoToInspect !== undefined && (
+        <button type="button" className="secondary-button" onClick={props.onGoToInspect}>{messages.checkGeometry}</button>
+      )}
+    </>
+  );
 
   // The empty view's "Add files" leads to the Site section of Inputs, where each role has its own box: the focus goes to the first one's button.
   useEffect(() => {
@@ -794,7 +805,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   );
   // Inspect draws the inputs as Design does, the orientation of the test surfaces in place of the test surfaces, and no results.
   const inspectViewer = {
-    overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} />,
+    overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} onBack={props.onGoToInputs} />,
     dimmedLayers: [],
   };
   // Develop has a left panel of its own, in steps as Carve's, and draws the massing with Design's results.
@@ -873,7 +884,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <aside ref={inputsPanel} className="workspace-panel inputs-panel" aria-label={messages.workspaceModes.inputs} hidden={props.mode !== "inputs"}
              onScrollCapture={keepInputsScroll}>
         {inputChangesNotice}
-        <StepAccordion steps={inputsSections} openStep={inputsOpen} onOpenStep={setInputsOpen} pinnedAction={saveFailureNotice} />
+        <StepAccordion steps={inputsSections} openStep={inputsOpen} onOpenStep={setInputsOpen} pinnedAction={inputsPinnedAction} />
       </aside>
       {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       {outputting && (

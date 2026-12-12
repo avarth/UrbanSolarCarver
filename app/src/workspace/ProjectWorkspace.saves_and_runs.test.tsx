@@ -242,7 +242,7 @@ test("a page opened during a run it does not follow: Run analysis answered with 
 
   const requestsBefore = service.requests.length;
   await pressRunAnalysis();
-  expect(container().querySelector(".step-pinned-action")!.textContent).toContain("Results are up to date");
+  expect(pinnedBar().textContent).toContain("Results are up to date");
   expect(FakeWebSocket.opened).toHaveLength(0);
   // The carving and the analysis before it, which the page did not hold as current, are asked for; not the envelope or the massing.
   expect(service.requests.slice(requestsBefore).filter((request) => request.startsWith("GET /run/"))
