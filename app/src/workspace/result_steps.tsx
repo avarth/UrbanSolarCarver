@@ -82,6 +82,8 @@ export interface ResultStepsContext extends CriteriaOfResults {
   everyCriterionCarved: boolean;
   /** The project's choice: the carving reruns as its settings change (Settings > Carving, project.json). */
   carvingUpdatesItself: boolean;
+  /** Goes to the Outputs workspace (Files in Outputs, in Envelope and Develop). */
+  onGoToOutputs: () => void;
   /** A run of this project is starting or in progress: the service refuses to save its settings. */
   projectRunActive: boolean;
   origin: Point3;
@@ -295,7 +297,8 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       <EnvelopeAndMassingStep form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
                               envelope={envelopeBuilt ? results.summary?.envelope ?? null : null} envelopeOutOfDate={stages.exporting === "out_of_date"}
                               envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope")} buildFeedback={feedback("build")}
-                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)} />
+                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)}
+                              onGoToOutputs={context.onGoToOutputs} />
     ),
   };
   // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
@@ -315,7 +318,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                  buildButton={buildButton(messages.buildMassing, MASSING_STAGES, "build_massing")}
                  platesFile={massingBuilt ? results.platesFile : null} outOfDate={stages.massing === "out_of_date"}
                  sites={sites} terrain={terrain}
-                 onPickStep={(allocation) => void pickStep(allocation)} pickBlocker={buildBlocker} />
+                 onPickStep={(allocation) => void pickStep(allocation)} pickBlocker={buildBlocker} onGoToOutputs={context.onGoToOutputs} />
   );
 
   // The 3D view follows the step: a part written by a run that then failed is not drawn, as its stage is not recorded.

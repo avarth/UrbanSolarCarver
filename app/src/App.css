@@ -199,6 +199,8 @@
     z-index: 5;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 18%, transparent);
   }
+  /* Five workspace modes: closer items keep the switch whole down to a window about 950 px wide */
+  .top-bar { gap: calc(var(--space-unit) * 2); }
 }
 
 /* A spinner that turns, and stands still under reduced motion (UX 5.1, 10.3). */

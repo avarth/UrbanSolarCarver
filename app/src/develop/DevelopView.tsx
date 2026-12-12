@@ -65,6 +65,8 @@ export interface DevelopViewProps {
   onPickStep: (allocation: number) => void;
   /** Why a build waits (a run, an analysis out of date); null when the massing can be built. */
   pickBlocker: string | null;
+  /** Goes to the Outputs workspace, where the massing's files are (Files in Outputs, once it is built). */
+  onGoToOutputs: () => void;
 }
 
 /** A column's name and, under it, its unit a line each; GFA says what it stands for in its tooltip. */
@@ -253,6 +255,7 @@ export function DevelopView(props: DevelopViewProps) {
                   {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
                 </>
               )}
+              <button type="button" className="link-button" onClick={props.onGoToOutputs}>{messages.filesInOutputs}</button>
             </section>
           )}
         </>

@@ -115,6 +115,8 @@ export interface EnvelopeAndMassingStepProps {
   /** The run report exists. */
   hasRunReport: boolean;
   onOpenRunReport: () => void;
+  /** Goes to the Outputs workspace, where the envelope's files are (Files in Outputs, once it is built). */
+  onGoToOutputs: () => void;
 }
 
 /** The envelope's results, greyed with the out-of-date label when it was built from what changed since. */
@@ -147,6 +149,7 @@ export function EnvelopeAndMassingStep(props: EnvelopeAndMassingStepProps) {
           </PartResults>
         )}
       </div>
+      {envelope !== null && <button type="button" className="link-button" onClick={props.onGoToOutputs}>{messages.filesInOutputs}</button>}
       {props.hasRunReport && <button type="button" className="link-button" onClick={props.onOpenRunReport}>{messages.openRunReport}</button>}
     </div>
   );

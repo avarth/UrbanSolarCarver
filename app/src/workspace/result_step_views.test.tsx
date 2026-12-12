@@ -200,14 +200,14 @@ const ENVELOPE = { mesh_file: "export.ply", envelope_volume_m3: 4150 };
 function envelopeAndMassingProps(overrides: Partial<EnvelopeAndMassingStepProps> = {}): EnvelopeAndMassingStepProps {
   return {
     form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, envelope: ENVELOPE, envelopeOutOfDate: false,
-    envelopeButton: <button type="button">Build envelope</button>, buildFeedback: null, hasRunReport: true, onOpenRunReport: vi.fn(), ...overrides,
+    envelopeButton: <button type="button">Build envelope</button>, buildFeedback: null, hasRunReport: true, onOpenRunReport: vi.fn(), onGoToOutputs: vi.fn(), ...overrides,
   };
 }
 
 function developProps(overrides: Partial<DevelopViewProps> = {}): DevelopViewProps {
   return {
     form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, buildButton: <button type="button">Build massing</button>,
-    platesFile: PLATES, outOfDate: false, sites: null, terrain: false, onPickStep: vi.fn(), pickBlocker: null,
+    platesFile: PLATES, outOfDate: false, sites: null, terrain: false, onPickStep: vi.fn(), pickBlocker: null, onGoToOutputs: vi.fn(),
     ...overrides,
   };
 }

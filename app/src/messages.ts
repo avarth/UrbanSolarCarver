@@ -986,6 +986,10 @@ export const messages = {
   // Under a part built from a carving or from settings of its own that changed since (R2 5).
   outOfDateForSettings: "Out of date for the current settings",
   openRunReport: "Open the run report",
+  // The line in Envelope and Develop once their part is built: every file to take away is in the Outputs workspace
+  filesInOutputs: "Files in Outputs",
+  // The run's reason names the mesh format, held in Outputs: the button that goes there, on that field
+  openOutputs: "Open Outputs",
   runReportTitle: "Run report",
   closePanel: "Close",
 

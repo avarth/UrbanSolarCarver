@@ -168,6 +168,8 @@ export interface OpenProjectSettingsSaver {
 
 /** What a reason that leads to the weather file focuses in Settings: its box (data-setting). */
 const WEATHER_SETTING = "weather_file";
+// The one setting of the Outputs workspace: the run's reason that names it leads there (Open Outputs)
+const MESH_FORMAT_SETTING = "final_mesh_format";
 const NO_STEP_ERRORS: readonly string[] = [];
 
 export function ProjectWorkspace(props: ProjectWorkspaceProps) {
@@ -250,6 +252,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     open: openStep, view: viewStep, ...(criteriaShows === null ? {} : { criteria: { shows: criteriaShows, criterionId: criteria.selectedId } }),
   }), [openStep, viewStep, criteriaShows, criteria.selectedId]);
   const panel = useRef<HTMLElement>(null);
+  const outputsPanel = useRef<HTMLElement>(null);
   // In Simulate the panel is hidden, not unmounted (Design then finds its open step, folds and forms as left); its scroll is kept.
   const keepScroll = useKeptScroll(panel, props.mode === "design");
   const [addFilesRequest, setAddFilesRequest] = useState(0);
@@ -354,7 +357,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // A setting to focus, in the criterion's editor or the project settings window, and the criterion panel's open sections, kept here
   // so they outlast the Criteria step while it is closed (not stored).
   const { settingToFocus, setSettingToFocus, focusSettingInPanel, panelSections } = useSettingToFocus({
-    panel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
+    panel, outputsPanel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
+    openOutputs: props.onGoToOutputs,
   });
 
   // Either button of the notice ends it; the focus, on a button that goes away, moves to the period the notice was about.
@@ -396,7 +400,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     criterionId: resultsCriterionId, criterionKeys, viewFeatures: viewFeatures.features,
     form, currentForm, dispatch, flushSave, changeAndSave, isWeightedMode: modeInfo?.score_kind === "weighted_sum", stages: shownStages,
     refreshStageStatus, runs, runBlocker: workspaceCriteria.runBlocker, everyCriterionCarved, projectRunActive: runActive, origin, openStep: openTheStep,
-    carvingUpdatesItself,
+    carvingUpdatesItself, onGoToOutputs: props.onGoToOutputs,
     // A reason that names a setting of the project settings leads there: the window opens on that field. A reason that names another
     // criterion without test surfaces leads to that criterion, its Test surfaces section open.
     runBlockerAction: workspaceCriteria.runBlockerCriterion !== null ? (
@@ -406,6 +410,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
         openTheStep("criteria");
         selection.showCriterion(blocking.id, () => panelSections.onOpenSections(["test_surfaces"]));
       }}>{messages.openCriterion(workspaceCriteria.runBlockerCriterion.name)}</button>
+    ) : workspaceCriteria.runBlockerPlace === "outputs" ? (
+      <button type="button" className="link-button run-button-reason-action" onClick={() => focusSettingInPanel(MESH_FORMAT_SETTING)}>
+        {messages.openOutputs}
+      </button>
     ) : workspaceCriteria.runBlockerPlace === "project_settings" && (
       <button type="button" className="link-button run-button-reason-action" onClick={() => {
         const firstShared = Object.keys(sharedForm.form.fieldErrors)[0];
@@ -794,7 +802,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {importDialog}
       {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       {outputting && (
-        <aside className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
+        <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
           <h2 className="outputs-title">{messages.workspaceModes.outputs}</h2>
           {resultSteps.outputs}
         </aside>

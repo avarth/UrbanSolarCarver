@@ -6,8 +6,8 @@ import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import type { PipelineStage, StageState } from "../stages";
 import {
-  CARVING, ENVELOPE, FakeService, MASSING, buttonIn, closeProjectSettings, container, endWorkspaceTest, openProjectSettings, openWorkspace, project,
-  reasonOf, settle, startWorkspaceTest, switchMode, type, voxelSizeField, waitForTheSave,
+  CARVING, ENVELOPE, FakeService, MASSING, buttonIn, closeProjectSettings, container, endWorkspaceTest, modeFixes, openProjectSettings, openStep,
+  openWorkspace, pinnedBar, pressedMode, project, reasonOf, settle, startWorkspaceTest, stepRow, switchMode, type, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -24,6 +24,24 @@ const stepTitles = () => [...container().querySelectorAll(".workspace-panel:not(
 /** The files Outputs offers, by their button's text. */
 const downloadLabels = () => [...container().querySelectorAll(".outputs-panel .download-list li button")].map((button) => button.textContent);
 const outputsPanel = () => container().querySelector<HTMLElement>(".outputs-panel");
+// A built massing's figures, as Develop reads them from plates.json (the Develop tests' own)
+const PLATES = {
+  plates: [{ floor: 0, z_bottom: 0, z_top: 5, area_m2: 500 }, { floor: 1, z_bottom: 5, z_top: 8, area_m2: 380 }],
+  floor_area_m2_per_floor: [500, 380], total_floor_area_m2: 880,
+  development: { plot_area: 400, max_volume_footprint_m2: 600, floor_area_target: 880, footprint_cap: 300, capacity_m2: 1200,
+                 capacity_footprint_m2: 600, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: "far",
+                 room_floor_area_m2: 0, within_rules: { floor_area_m2: 880, footprint_m2: 500, storeys: 2, height_m: 8 },
+                 per_storey: [{ storey: 0, bottom_m: 0, top_m: 5, floor_m2: 500, extra_m2: 0, cut_m2: 0, received_m2: 0 },
+                              { storey: 1, bottom_m: 5, top_m: 8, floor_m2: 380, extra_m2: 0, cut_m2: 0, received_m2: 0 }] },
+};
+/** Opens Develop's Massing step unless it is open. */
+const openDevelopMassing = async () => {
+  const header = [...container().querySelectorAll<HTMLButtonElement>(".develop-panel .step-header")]
+    .find((candidate) => candidate.querySelector(".step-title")!.textContent === "Massing")!;
+  if (header.getAttribute("aria-expanded") !== "true") await act(async () => header.click());
+};
+/** The input of the mesh format field that takes the focus (its first choice). */
+const meshFormatField = () => container().querySelector('[data-setting="final_mesh_format"] input');
 
 test("Carve has no Export step and Develop no downloads; Outputs lists the envelope's and the massing's files with the settings and the project", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
@@ -152,4 +170,62 @@ test("while the carving is locked, a mesh format change is stored but builds not
   await settle();
   expect(service.savedValues.at(-1)).toEqual({ final_mesh_format: "obj", voxel_size: 2 });
   expect(service.count("POST /runs")).toBe(0);                  // a run would start with the analysis
+});
+
+test("Files in Outputs, in Envelope once the envelope is built and in Develop once the massing is, switches to Outputs", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  service.platesFile = PLATES;
+  await openWorkspace(service, project(BOTH_BUILT));
+  openStep("Envelope");
+  act(() => buttonIn(stepRow("Envelope"), "Files in Outputs").click());
+  expect(pressedMode()).toBe("outputs");
+  switchMode("develop");
+  await settle();
+  await openDevelopMassing();
+  act(() => buttonIn(container().querySelector(".develop-panel")!, "Files in Outputs").click());
+  expect(pressedMode()).toBe("outputs");
+});
+
+test("before a build, Envelope offers no Files in Outputs", async () => {
+  const carvedOnly: Record<PipelineStage, StageState> = { ...BOTH_BUILT, exporting: "missing", massing: "missing" };
+  service = new FakeService(carvedOnly, CARVING);
+  await openWorkspace(service, project(carvedOnly));
+  openStep("Envelope");
+  expect(buttonIn(stepRow("Envelope"), "Files in Outputs")).toBeUndefined();
+});
+
+test("a mesh format error marks Outputs on the switch, and the reason in Criteria's pinned bar opens Outputs on the format field", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  service.configErrorsOf = (values) => ("final_mesh_format" in values ? [{ field: "final_mesh_format", message: "Not a format this version writes" }] : null);
+  await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
+  expect(modeFixes()).toEqual({ outputs: 0 });
+  switchMode("outputs");
+  await chooseMeshFormat("obj");
+  expect(modeFixes()).toEqual({ outputs: 1 });
+  expect(outputsPanel()!.querySelector('[data-setting="final_mesh_format"] .setting-error')).not.toBeNull();
+  switchMode("design");
+  openStep("Criteria");
+  // The analysis is current, so the pinned bar holds Build envelope, with the reason the setting gives
+  expect(reasonOf(buttonIn(pinnedBar(), "Build envelope"))).toBe("Fix the mesh file format in Outputs to run the analysis");
+  act(() => buttonIn(pinnedBar(), "Open Outputs").click());
+  await settle();
+  expect(pressedMode()).toBe("outputs");
+  expect(document.activeElement).toBe(meshFormatField());
+});
+
+test("the warnings of a run started by a format change are shown in Outputs, not on a Carve step", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
+  switchMode("outputs");
+  await chooseMeshFormat("obj");
+  const run = FakeWebSocket.opened[0];
+  run.send({ type: "issue", stage: "exporting", code: "w", message: "2 faces dropped" });
+  run.send({ type: "run_finished", stages: ["exporting", "massing"], files: [] });
+  await settle();
+  expect(outputsPanel()!.textContent).toContain("Warnings2 faces dropped");         // the format run's own feedback, under the format
+  switchMode("design");
+  for (const title of ["Site", "Criteria", "Envelope"]) expect(stepRow(title).querySelector(".step-summary")?.textContent ?? "", title).not.toContain("warning");
 });
