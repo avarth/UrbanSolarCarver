@@ -24,6 +24,7 @@ import { activeCriteria } from "../criteria/criteria_state";
 import { SurfaceSetsBox } from "../common/SurfaceSetsBox";
 import { useGroundSurfaces, type GroundTool } from "./use_ground_surfaces";
 import { LastRemovalContext } from "../common/last_removal";
+import { SurfaceSetPointingContext } from "../common/surface_set_pointing";
 import { SettingToFocusContext } from "../settings_form/setting_to_focus";
 import { CriteriaStep, type CriteriaShows } from "../criteria/CriteriaStep";
 import { firstCriteriaShows } from "../criteria/criteria_shows";
@@ -279,7 +280,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // in Carve's steps after Site and in Develop; none in the Site step, Simulate and Inspect, where every set is drawn alike, with no
   // view targets and no cut.
   const criterionInQuestion = (props.mode === "design" && viewStep !== "inputs") || props.mode === "develop" ? criterion : null;
-  const { surfaceSets, setSurfaceSetsShown } = useSurfaceSetDrawing(files.test_surfaces, criterionInQuestion, testSurfacesMesh.byFile);
+  const { surfaceSets, setSurfaceSetsShown, pointedSet, pointSurfaceSet } = useSurfaceSetDrawing(files.test_surfaces, criterionInQuestion, testSurfacesMesh.byFile);
   const sceneSphere = useMemo(() => (inputsBounds === null ? null : sceneHemisphere(inputsBounds)), [inputsBounds]);
   const northDegrees = Number(shownValue(form, "north_deg") ?? 0);
   // The user's own map or plan under the model (design/base-image.md), first placed on the plan of the maximum volume's bounds
@@ -772,6 +773,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
 
   return (
     <LastRemovalContext.Provider value={lastRemoval}>
+    <SurfaceSetPointingContext.Provider value={pointSurfaceSet}>
     <SettingToFocusContext.Provider value={settingToFocus}>
     <div className="workspace">
       {settingsButtonElement}
@@ -786,6 +788,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </aside>
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
+                    pointedSet={pointedSet} onSurfaceSetPointed={pointSurfaceSet}
                     sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
@@ -805,6 +808,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </section>
     </div>
     </SettingToFocusContext.Provider>
+    </SurfaceSetPointingContext.Provider>
     </LastRemovalContext.Provider>
   );
 }
