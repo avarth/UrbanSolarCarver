@@ -405,7 +405,7 @@ export function App() {
                             onShowProjects={() => setOpenProject(null)} onSettingsSaverReady={(saver) => { openProjectSettings.current = saver; }}
                             startSteps={workspaceStartSteps} onStepsChange={(steps) => { openWorkspaceSteps.current = steps; }}
                             onInspectUnsavedChange={leavingInspect.onUnsavedChange} onInspectTurnsReady={leavingInspect.onTurnsReady}
-                            onGoToCarve={() => leavingInspect.leave(() => setWorkspaceMode("design"))} onGoToInspect={() => setWorkspaceMode("inspect")}
+                            onGoToEnvelope={() => leavingInspect.leave(() => setWorkspaceMode("design"))} onGoToInspect={() => setWorkspaceMode("inspect")}
                             onGoToInputs={() => leavingInspect.leave(() => setWorkspaceMode("inputs"))}
                             onGoToOutputs={() => leavingInspect.leave(() => setWorkspaceMode("outputs"))} onModeFixesChange={setModeFixes}
                             settingsButtonSlot={settingsButtonSlot}

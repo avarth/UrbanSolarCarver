@@ -1,5 +1,5 @@
 // What a criterion protects (spec 7.2, design/test-surfaces-on-context.md): one switch per surface set of the project, on for the
-// sets the criterion uses, under the hint of what its mode may protect. The sets are added, picked and named in the Site step
+// sets the criterion uses, under the hint of what its mode may protect. The sets are added, picked and named in the Site section
 // (SurfaceSetsBox); without any the section says so, with a link there. A Views criterion's list of targets is the same list under its
 // own hint and switch label (ViewTargetPicks). A set can be blocked: its switch cannot be turned on and the reason is under its name.
 // A blocked set that is on already (a target ticked as a test surface while the criterion looked at distant features) can still be
@@ -23,7 +23,7 @@ interface SurfaceSetSwitchesProps {
   mode: string;
   /** Switches a set on or off for the criterion; resolves with the reason it could not, or null. */
   onToggle: (fileName: string, on: boolean) => Promise<string | null>;
-  /** Opens the Site step, where sets are added. */
+  /** Opens the Site section, where sets are added. */
   onOpenSite: () => void;
   /** Why sets cannot be switched now (a run is in progress); null when they can. */
   disabledReason: string | null;

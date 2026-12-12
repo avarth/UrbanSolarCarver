@@ -1,5 +1,5 @@
 // One box of input files (UX 5.2): dashed with its hint while empty, one row per file with a remove button once it has files,
-// "Import" by the picker or by dropping files onto the box. The Site step draws one per role of the site and one for the
+// "Import" by the picker or by dropping files onto the box. The Site section draws one per role of the site and one for the
 // project's test surfaces (SurfaceSetsBox). While a run is active the service refuses uploads and removals, so both are disabled
 // with the reason. A removed file is kept in the project folder: the box says so with an Undo (last_removal.ts). Pointing at a row of
 // the test surfaces box draws that set in the 3D view (surface_set_pointing.ts).

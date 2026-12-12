@@ -763,7 +763,7 @@ test("a set that is a test surface of the criterion is still refused with its us
 });
 
 // The targets of the shown criterion in the main 3D view (use_view_targets.ts): sets under the Layers menu's Surface sets entry, drawn
-// after the Site step only.
+// after the Site section only.
 const targetsLayer = () => (FakeViewerScene.latest!.layers.get("view_targets") ?? null) as THREE.Group | null;
 const carvedTargetProject = (lookAt: "features" | "targets", settings: Record<string, unknown> = {}) => {
   const opened = project(CARVED, { mode: "view", ...settings });

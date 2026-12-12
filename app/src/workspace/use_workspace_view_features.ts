@@ -98,10 +98,10 @@ interface ViewBandOptions {
 }
 
 /**
- * The band of the main view. A Views criterion's band, in Carve, Develop and Inspect, has its picked features as they are now and, once
+ * The band of the main view. A Views criterion's band, in Envelope, Develop and Inspect, has its picked features as they are now and, once
  * it is carved, the squares of its run with the share of each still seen (stillSeenBandOf), which the layers menu offers to show in
  * their place. Besides that:
- * - in Carve and in Inputs (as in the Site step before Inputs was a workspace), a criterion of any other mode but the angle rule
+ * - in Envelope and in Inputs (as in the Site step before Inputs was a workspace), a criterion of any other mode but the angle rule
  *   (tilted_plane) has the features ticked "Blocks sun and sky", which block
  *   sun and sky in its run, and the project's other features with squares, fainter (*ofObstacles*: the pointer says they do not
  *   block); the angle rule has no band;

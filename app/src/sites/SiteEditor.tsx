@@ -480,7 +480,7 @@ interface SitePickerProps {
   onPickBlock?: (index: number) => void;
 }
 
-/** While the Site step is open and no site or block is drawn or edited: a click on the view inside a site's or a block's area edits
+/** While the Site section is open and no site or block is drawn or edited: a click on the view inside a site's or a block's area edits
  * it; a click in a hole with nothing there edits the outline the hole belongs to. A click inside several outlines (a block on a large
  * site) edits the smallest, so an outline inside another can still be picked. */
 export function SitePicker({ scene, origin, sites, onPick, blocks = [], onPickBlock = () => {} }: SitePickerProps) {

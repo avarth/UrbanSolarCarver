@@ -13,7 +13,7 @@ export interface ProjectViewState {
   hasWeatherFile: boolean;
   /** The files of the optional existing surroundings and terrain; absent: none. */
   contextFiles?: number;
-  /** The context blocks drawn in the Site step, kept in the project and joined into the context. */
+  /** The context blocks drawn in the Site section, kept in the project and joined into the context. */
   drawnBlocks?: number;
   terrainFiles?: number;
   /** The mode of the criterion. */

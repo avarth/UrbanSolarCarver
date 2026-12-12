@@ -19,12 +19,12 @@ interface InspectViewProps {
   onBack: () => void;
 }
 
-/** After a save or restore that made analyses out of date: says so, with the way back to Carve, where the analysis runs. */
-export function AnalysisOutOfDateNotice({ criteria, onGoToCarve }: { criteria: number; onGoToCarve?: () => void }) {
+/** After a save or restore that made analyses out of date: says so, with the way to Envelope, where the analysis runs. */
+export function AnalysisOutOfDateNotice({ criteria, onGoToEnvelope }: { criteria: number; onGoToEnvelope?: () => void }) {
   return (
     <div className="input-changes-notice" role="status">
       <p>{messages.analysisOutOfDateAfterSave(criteria)}</p>
-      {onGoToCarve !== undefined && <button type="button" className="secondary-button" onClick={onGoToCarve}>{messages.goToCarve}</button>}
+      {onGoToEnvelope !== undefined && <button type="button" className="secondary-button" onClick={onGoToEnvelope}>{messages.goToEnvelope}</button>}
     </div>
   );
 }

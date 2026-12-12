@@ -207,7 +207,7 @@ test("inside the sections the test surfaces are switches named by their sets, un
   const switches = find('.panel-section[data-section="test_surfaces"] .surface-set-switches')!;
   expect(switches.querySelector("h3, h4")).toBeNull();
   expect([...switches.querySelectorAll('[role="switch"]')].map((input) => input.getAttribute("aria-label"))).toEqual(["Use roofs.ply", "Use windows.ply"]);
-  expect(find(".input-box")).toBeNull();                              // nothing is uploaded here: the sets are added in the Site step
+  expect(find(".input-box")).toBeNull();                              // nothing is uploaded here: the sets are added in the Site section
   click(sectionHeader("settings"));
   const groupTitles = [...rendered.container.querySelectorAll(".panel-section .setting-group-title")];
   expect(groupTitles.length).toBeGreaterThan(0);

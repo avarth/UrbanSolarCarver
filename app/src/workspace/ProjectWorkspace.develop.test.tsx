@@ -48,7 +48,7 @@ async function openDevelop(stages = BUILT, setUp: (service: FakeService) => void
   return service;
 }
 
-test("Develop is in two steps as Carve: Rules and Massing, one open at a time, with Build massing pinned under them", async () => {
+test("Develop is in two steps as Envelope: Rules and Massing, one open at a time, with Build massing pinned under them", async () => {
   const service = await openDevelop(CARVED);
   expect([...panel().querySelectorAll(".step-title")].map((title) => title.textContent)).toEqual(["Rules", "Massing"]);
   expect(stepHeader("Rules").getAttribute("aria-expanded")).toBe("true");                // nothing built: the rules first

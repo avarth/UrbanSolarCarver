@@ -43,7 +43,7 @@ export interface ViewTargetPicksProps {
   testSurfaceFiles: readonly string[];
   /** Saves the picks: the files of the ticked sets in the order of *sets*. */
   onPick: (files: string[]) => void;
-  /** Opens the Site step, where sets are added. */
+  /** Opens the Site section, where sets are added. */
   onOpenSite: () => void;
   /** Why the ticks cannot be changed now (a run is in progress); null when they can. */
   disabledReason: string | null;

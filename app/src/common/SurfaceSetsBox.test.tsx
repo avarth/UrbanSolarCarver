@@ -131,7 +131,7 @@ test("a set's menu offers Rename, and Edit picks only for a picked set while pic
   expect(menuItems().map((item) => item.textContent)).toEqual(["Rename", "Edit picks"]);
   click(menuItems()[1]);
   expect(onEditPicks).toHaveBeenCalledExactlyOnceWith("picked_1.ply");
-  // Without context (or outside Carve) a picked set cannot be edited
+  // Without context (or outside Inputs) a picked set cannot be edited
   rendered!.unmount();
   renderBox({ files, onEditPicks });
   click(byRole(box(), "button", "Actions for South facades"));

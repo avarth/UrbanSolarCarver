@@ -1,4 +1,4 @@
-// The Develop workspace (design/develop-workspace.md): the left panel, in steps as Carve's (one open at a time, each with its mark and,
+// The Develop workspace (design/develop-workspace.md): the left panel, in steps as Envelope's (one open at a time, each with its mark and,
 // while closed, its summary), with Build massing pinned under them:
 // - Rules: FAR, coverage and height limit as plain numbers (each empty for no limit) and the plot area (the maximum volume's footprint
 //   or a typed value); with drawn sites, the rules for all sites as one plot or for each site, and their area; then height or spread

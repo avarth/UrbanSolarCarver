@@ -1,5 +1,5 @@
 // An open project (UX 4, spec 7.1): in Inputs, the sections of the inputs in the left panel (Location, Site, Base image, Distant features);
-// in Carve, the step accordion (Criteria, Envelope); the 3D view beside either. It holds what the steps share: the input files and their meshes (use_input_files.ts), the criteria (useCriteria)
+// in Envelope, the step accordion (Criteria, Result); the 3D view beside either. It holds what the steps share: the input files and their meshes (use_input_files.ts), the criteria (useCriteria)
 // and their cards' requests, the two settings forms (the shared settings, shown in the project settings window that the Settings
 // button in the top bar opens, ProjectSettingsDialog, and the selected criterion's, shown in its panel; the steps read them as one),
 // the stage status the step summaries read
@@ -102,7 +102,7 @@ const FIRST_CRITERION_ID = "1";
 
 interface ProjectWorkspaceProps {
   /**
-   * Inputs: its sections beside the 3D view. Design (Carve): the steps beside it. Develop and Outputs: a panel of their own. Simulate and
+   * Inputs: its sections beside the 3D view. Design (Envelope): the steps beside it. Develop and Outputs: a panel of their own. Simulate and
    * Inspect: the view has the whole window.
    */
   mode: WorkspaceMode;
@@ -138,8 +138,8 @@ interface ProjectWorkspaceProps {
   onInspectUnsavedChange?: (unsaved: boolean) => void;
   /** Given what saves, drops and waits for the turns not saved once the workspace is open, and null when it closes. */
   onInspectTurnsReady?: (turns: InspectTurns | null) => void;
-  /** Goes from Inspect to Carve, as the switch in the header does. */
-  onGoToCarve?: () => void;
+  /** Goes to Envelope, as the switch in the header does (from the check of the geometry, or a link shown in Outputs). */
+  onGoToEnvelope?: () => void;
   /** Opens the check of the geometry ("inspect"): Inputs' Check geometry, and the prompt after the first test surface file; absent:
    * neither is shown. */
   onGoToInspect?: () => void;
@@ -309,7 +309,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The bounds of the maximum volume and the test surfaces loaded so far: the sun path and the sky dome are drawn around them (R2 2)
   const inputsBounds = useMemo(() => boundsOf([maxVolume, testSurfaces]), [maxVolume, testSurfaces]);
   // The criterion whose use of the surface sets the 3D view shows (design/geometry-visibility.md, "How a set is drawn"): the shown one
-  // in Carve's steps and in Develop; none in Inputs, Simulate, Inspect and Outputs, where every set is drawn alike, with no view targets
+  // in Envelope's steps and in Develop; none in Inputs, Simulate, Inspect and Outputs, where every set is drawn alike, with no view targets
   // and no cut.
   const criterionInQuestion = props.mode === "design" || props.mode === "develop" ? criterion : null;
   const { surfaceSets, setSurfaceSetsShown, pointedSet, pointSurfaceSet } = useSurfaceSetDrawing(files.test_surfaces, criterionInQuestion, testSurfacesMesh.byFile);
@@ -383,8 +383,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
     else if (place === "inputs") goToInputs("location");    // the location is set in the Inputs workspace's panel
     else if (place === "outputs") props.onGoToOutputs();   // the mesh format is fixed in the Outputs workspace's panel
     else if (place !== "develop") {                        // a Develop setting is fixed in the Develop workspace's panel
-      // A link shown outside Carve (a format run's failure, in Outputs) goes back to Carve, where the step is
-      if (props.mode !== "design") props.onGoToCarve?.();
+      // A link shown outside Envelope (a format run's failure, in Outputs) goes back to Envelope, where the step is
+      if (props.mode !== "design") props.onGoToEnvelope?.();
       openTheStep(place);
     }
   };
@@ -715,7 +715,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     ),
   }));
 
-  // The sections of Inputs, each with its mark and summary as Carve's steps have; none waits for anything.
+  // The sections of Inputs, each with its mark and summary as Envelope's steps have; none waits for anything.
   const inputsExtras: InputsExtras = {
     site: { location: siteLocation, place: hasWeatherFile ? weather.location : null },
     baseImageName: baseImage.info?.file_name ?? null,
@@ -751,7 +751,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   useEffect(() => {
     if (addFilesRequest > 0) inputsPanel.current?.querySelector<HTMLButtonElement>(".inputs-step .input-add")?.focus();
   }, [addFilesRequest]);
-  // Shown in Inputs and Carve: its "Add files" leads to the Site section.
+  // Shown in Inputs and Envelope: its "Add files" leads to the Site section.
   const hasNoMeshInputs = files.max_volume.length === 0 && files.test_surfaces.length === 0 && siteInput.sites.length === 0 && siteInput.source !== "sites";
   const emptyViewContent = hasNoMeshInputs && (
     <div className="viewer-empty-state">
@@ -800,7 +800,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const inspectNotice = (
     <>
       {inputChangesNotice}
-      {surfacesChanged && criteriaOutOfDate > 0 && <AnalysisOutOfDateNotice criteria={criteriaOutOfDate} onGoToCarve={props.onGoToCarve} />}
+      {surfacesChanged && criteriaOutOfDate > 0 && <AnalysisOutOfDateNotice criteria={criteriaOutOfDate} onGoToEnvelope={props.onGoToEnvelope} />}
     </>
   );
   // Inspect draws the inputs as Design does, the orientation of the test surfaces in place of the test surfaces, and no results.
@@ -808,13 +808,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
     overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} onBack={props.onGoToInputs} />,
     dimmedLayers: [],
   };
-  // Develop has a left panel of its own, in steps as Carve's, and draws the massing with Design's results.
+  // Develop has a left panel of its own, in steps as Envelope's, and draws the massing with Design's results.
   const developing = props.mode === "develop";
   const developPanel = developing && resultSteps.develop({
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
     terrain: files.terrain.length > 0,
   });
-  // The cut of a view criterion's test surfaces belongs to its carving rule in Carve: Simulate and Develop draw them whole. Develop
+  // The cut of a view criterion's test surfaces belongs to its carving rule in Envelope: Simulate and Develop draw them whole. Develop
   // keeps Design's dimmed layers, so an out-of-date massing (with its room, received floors and cut by the envelope) is drawn dimmed.
   const developViewer = { overlayContent: null, massingLegend: true, testSurfacesCut: null };
   // Outputs has a panel of its own too: the mesh format and every file to take away, with the envelope in the view.

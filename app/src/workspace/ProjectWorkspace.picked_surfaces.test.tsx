@@ -1,5 +1,5 @@
 // Test surfaces picked on the context (design/test-surfaces-on-context.md), in the open workspace against a fake service: From
-// context in the Site step's Test surfaces box (Carve only), the picker over the view, Use making a surface set (new, added to, or
+// context in the Site section's Test surfaces box (Inputs only), the picker over the view, Use making a surface set (new, added to, or
 // edited) that no criterion or study uses until it is switched on there, and Rename.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -35,7 +35,7 @@ function rayTo(point: number[]): number[] {
 }
 
 /**
- * Opens the project of these criteria at the Site step, with the surroundings (city.obj) unless *withSurroundings* is false, and
+ * Opens the project of these criteria at the Site section, with the surroundings (city.obj) unless *withSurroundings* is false, and
  * *sets* stored besides the criteria's files (a set a criterion lists is given here with its name and whether it was picked).
  */
 async function openCarve(entries: CriterionEntry[], { sets = [], withSurroundings = true }: { sets?: InputFileInfo[]; withSurroundings?: boolean } = {}) {
@@ -98,7 +98,7 @@ test("Pick is in the Site step's Test surfaces box only while the project has su
   expect(container().querySelector(".criterion-panel")!.textContent).not.toContain("Pick");
 });
 
-test("Carve: pick a face, Use makes a new set from the pick, which no criterion uses; the box lists it by its name", async () => {
+test("Inputs: pick a face, Use makes a new set from the pick, which no criterion uses; the box lists it by its name", async () => {
   await openCarve([FACADES]);
   await press(pickButton()!);
   expect(bar()!.querySelector<HTMLInputElement>('input[aria-label="Name of the new set"]')!.value).toBe("Picked 1");
@@ -121,7 +121,7 @@ test("Carve: pick a face, Use makes a new set from the pick, which no criterion 
   expect(surfaceSetSwitches()).toEqual([["facades.obj", true], ["Picked 1", false]]);
 });
 
-test("Carve: the name typed for the new set is sent", async () => {
+test("Inputs: the name typed for the new set is sent", async () => {
   await openCarve([FACADES]);
   await press(pickButton()!);
   clickFace(0, [0.5, 0.25, 0]);
@@ -131,7 +131,7 @@ test("Carve: the name typed for the new set is sent", async () => {
   expect(setNames()).toEqual(["facades.obj", "Courtyard floor"]);
 });
 
-test("Carve: Add to a picked set another criterion uses joins its picks with the new ones; no other criterion is made to use it", async () => {
+test("Inputs: Add to a picked set another criterion uses joins its picks with the new ones; no other criterion is made to use it", async () => {
   const windows = criterion("2", WINDOWS.name, WINDOWS.settings!, ["picked_1.ply"], WINDOWS.colour);
   await openCarve([FACADES, windows], { sets: [ROOFS_SET] });
   await press(pickButton()!);
@@ -151,7 +151,7 @@ test("Carve: Add to a picked set another criterion uses joins its picks with the
   expect(setsOfCriterion()).toEqual(["facades.obj"]);
 });
 
-test("Carve: Edit picks opens the set's picks and Save picks replaces them, without using the set again", async () => {
+test("Inputs: Edit picks opens the set's picks and Save picks replaces them, without using the set again", async () => {
   const facades = criterion("1", FACADES.name, FACADES.settings!, ["facades.obj", "picked_1.ply"]);
   await openCarve([facades], { sets: [ROOFS_SET] });
   await chooseFromSetMenu("Roofs", "Edit picks");
@@ -168,7 +168,7 @@ test("Carve: Edit picks opens the set's picks and Save picks replaces them, with
   expect(setsOfCriterion()).toEqual(["facades.obj", "Roofs"]);
 });
 
-test("Carve: a refused Use is said in the bar, which stays open with its picks", async () => {
+test("Inputs: a refused Use is said in the bar, which stays open with its picks", async () => {
   await openCarve([FACADES]);
   await press(pickButton()!);
   service.pickRefusal = "The pick 1 is on no face of the surroundings.";
@@ -205,7 +205,7 @@ test("Inputs: Cancel closes the picker and sends nothing; picking ends when the 
   expect(service.pickedSetRequests).toEqual([]);
 });
 
-test("Carve: Rename shows the set by its new name", async () => {
+test("Inputs: Rename shows the set by its new name", async () => {
   const facades = criterion("1", FACADES.name, FACADES.settings!, ["facades.obj", "picked_1.ply"]);
   await openCarve([facades], { sets: [ROOFS_SET] });
   await chooseFromSetMenu("Roofs", "Rename");

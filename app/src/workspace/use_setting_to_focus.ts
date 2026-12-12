@@ -9,7 +9,7 @@ import { sectionOfSetting } from "../criteria/section_summaries";
 import { placeOfSetting } from "../settings_form/SettingsStep";
 
 interface SettingToFocusOptions {
-  /** Carve's panel, the Inputs and Outputs panels and the project settings window's content, searched for the setting's field. */
+  /** Envelope's panel, the Inputs and Outputs panels and the project settings window's content, searched for the setting's field. */
   panel: RefObject<HTMLElement | null>;
   inputsPanel: RefObject<HTMLElement | null>;
   outputsPanel: RefObject<HTMLElement | null>;

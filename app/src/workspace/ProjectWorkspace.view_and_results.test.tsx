@@ -38,7 +38,7 @@ test("a project carved further with an earlier version keeps its note on the max
 test("the 3D view draws no envelope while its stage is not recorded: a run that wrote it and then failed", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
-  openStep("Envelope");
+  openStep("Result");
   await act(async () => buttonIn(buildPart("Envelope"), "Build envelope").click());
   await settle();
   const run = FakeWebSocket.opened[0];
@@ -107,7 +107,7 @@ test("the Build envelope pinned in Criteria builds the envelope alone, and the 3
 test("a finished envelope stage draws the envelope file the run summary names and shows the volume of the same reply", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
-  openStep("Envelope");
+  openStep("Result");
   await act(async () => buttonIn(buildPart("Envelope"), "Build envelope").click());
   await settle();
   const run = FakeWebSocket.opened[0];

@@ -9,7 +9,7 @@ afterEach(() => {
   rendered = null;
 });
 
-// Any names: the accordion is the same for Carve's steps, Inputs' sections and Develop's.
+// Any names: the accordion is the same for Envelope's steps, Inputs' sections and Develop's.
 const STEPS: AccordionStep<string>[] = [
   { name: "inputs", title: "Inputs", summary: "1 volume, weather", mark: "done", notUsableYet: null, content: <p>inputs content</p> },
   { name: "criteria", title: "Criteria", summary: "1 setting to fix", mark: "error", notUsableYet: null, content: <p>criteria content</p> },

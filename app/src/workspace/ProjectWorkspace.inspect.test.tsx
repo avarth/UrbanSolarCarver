@@ -185,7 +185,7 @@ test("Save sends the turned surfaces once, then asks for the stage status, the s
   expect(service.turnRequests).toHaveLength(1);
 });
 
-test("a save that puts an analysis out of date says so, with the way to Carve; a new visit to Inspect does not", async () => {
+test("a save that puts an analysis out of date says so, with the way to Envelope; a new visit to Inspect does not", async () => {
   const notice = () => filesPanel().querySelector(".input-changes-notice");
   const service = await openInspect(async () => {}, FILES, CARVED);
   expect(notice()).toBeNull();
@@ -194,7 +194,7 @@ test("a save that puts an analysis out of date says so, with the way to Carve; a
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);
   await clickAndSettle(button("Save"));
-  expect(plain(notice())).toContain("The surfaces changed, so 1 criterion is out of date. Run the analysis again in Carve.");
+  expect(plain(notice())).toContain("The surfaces changed, so 1 criterion is out of date. Run the analysis again in Envelope.");
   await switchMode("design");
   await switchMode("inspect");
   await settle();

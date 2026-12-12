@@ -1,5 +1,5 @@
 // The open project's steps for one criterion, against a fake service: Site holds the site, the project settings the shared settings,
-// and Criteria opens straight on the criterion, which switches the project's surface sets (the Site step's Test surfaces) on and off
+// and Criteria opens straight on the criterion, which switches the project's surface sets (the Site section's Test surfaces) on and off
 // through its own routes. The last tests are of what the
 // Criteria step shows, the list or the editor of one criterion: how it opens, what it keeps, and what leads to a criterion's settings.
 import { act } from "react";
@@ -31,10 +31,10 @@ const setNamesIn = (box: HTMLElement) => [...box.querySelectorAll(".input-file-n
 const field = (setting: string) => container().querySelector(`[data-setting="${setting}"]`);
 const stepTitles = () => [...container().querySelectorAll(".step-title")].map((title) => title.textContent);
 
-test("Inputs' sections come before Carve's steps, Criteria and Envelope; the shared settings are behind the Settings button", async () => {
+test("Inputs' sections come before Envelope's steps, Criteria and Result; the shared settings are behind the Settings button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(stepTitles()).toEqual(["Location", "Site", "Base image", "Distant features", "Criteria", "Envelope"]);
+  expect(stepTitles()).toEqual(["Location", "Site", "Base image", "Distant features", "Criteria", "Result"]);
   expect(settingsButton().textContent).toBe("Settings");
 });
 
@@ -71,7 +71,7 @@ test("one criterion shows its row in the list, with the switch on and no drag ha
   expect(surfaceSetSwitches()).toEqual([["surfaces.obj", true]]);
   expect(buttonIn(pinnedBar(), "Build envelope")).toBeDefined();
   expect(stepRow("Criteria").querySelector(".step-summary")).toBeNull();               // open, no setting to fix
-  openStep("Envelope");
+  openStep("Result");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61 % kept");
 });
 
@@ -154,7 +154,7 @@ test("an earlier project shows its test surfaces in the criterion", async () => 
   openPanelSection("Test surfaces");
   expect(surfaceSetSwitches()).toEqual([["roofs.ply", true], ["windows.ply", true]]);
   expect(setSwitches().querySelector(".input-file-detail")!.textContent).toBe("20 triangles");
-  for (const title of ["Site", "Criteria", "Envelope"]) {
+  for (const title of ["Site", "Criteria", "Result"]) {
     expect(stepRow(title).querySelector(".step-mark-done"), title).not.toBeNull();
   }
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);      // the 3D view still draws them

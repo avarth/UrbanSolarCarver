@@ -1,4 +1,4 @@
-// The Inputs / Carve / Develop / Simulate / Outputs switch of the top bar: Inputs holds the site's files and the location, Carve is the
+// The Inputs / Envelope / Develop / Simulate / Outputs switch of the top bar: Inputs holds the site's files and the location, Envelope is the
 // pipeline (the steps beside the 3D view), Develop and Outputs have a panel of their own (the massing; every file to take away), Simulate
 // gives the view the whole window (the studies). The check of the geometry ("inspect", the orientation of the test surfaces) is part of
 // Inputs: opened from its Check geometry, it has no button, and Inputs stays pressed while it is shown; pressing Inputs leaves it

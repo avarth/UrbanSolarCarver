@@ -2,10 +2,10 @@ import { expect, test } from "vitest";
 import { renderForTest } from "../viewer_overlays/render_for_test";
 import { WorkspaceModeSwitch } from "./WorkspaceModeSwitch";
 
-test("the workspaces read Inputs, Carve, Develop, Simulate, Outputs, the one in use pressed", () => {
+test("the workspaces read Inputs, Envelope, Develop, Simulate, Outputs, the one in use pressed", () => {
   const rendered = renderForTest(<WorkspaceModeSwitch mode="develop" onChange={() => {}} />);
   const buttons = [...rendered.container.querySelectorAll("button")];
-  expect(buttons.map((button) => button.textContent)).toEqual(["Inputs", "Carve", "Develop", "Simulate", "Outputs"]);
+  expect(buttons.map((button) => button.textContent)).toEqual(["Inputs", "Envelope", "Develop", "Simulate", "Outputs"]);
   expect(buttons.filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent)).toEqual(["Develop"]);
   rendered.unmount();
 });

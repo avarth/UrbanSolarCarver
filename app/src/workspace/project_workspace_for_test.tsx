@@ -345,7 +345,7 @@ export class FakeService {
       return json<CriterionEntry>(this.criterionNow());
     }
     if (method === "GET" && path === "/inputs/test_surfaces") return json<InputFileInfo[]>(this.storedSetsWithUsers());
-    // The Site step's Test surfaces box: a set uploaded to the project (used by nothing yet), or removed unless criterion 1 uses it
+    // The Site section's Test surfaces box: a set uploaded to the project (used by nothing yet), or removed unless criterion 1 uses it
     if (method === "POST" && path === "/inputs/test_surfaces") {
       await holdReply(this.uploadsAnswerWhen);
       const fileName = ((init!.body as FormData).get("file") as File).name;
@@ -752,7 +752,7 @@ export async function openWorkspace(
         <span ref={setSettingsSlot} className="top-bar-settings-slot" />
         <ProjectWorkspace token="token" project={opened} schema={schema} modes={modes} criterionKeys={CRITERION_KEYS} warmUpState="ready" runs={runs}
                           mode={mode} onServiceProblem={(error) => reportedServiceProblems.push(error)} onShowProjects={() => {}} onInspectUnsavedChange={leaving.onUnsavedChange}
-                          onInspectTurnsReady={leaving.onTurnsReady} onGoToCarve={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")} onGoToInputs={() => leaving.leave(() => setMode("inputs"))}
+                          onInspectTurnsReady={leaving.onTurnsReady} onGoToEnvelope={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")} onGoToInputs={() => leaving.leave(() => setMode("inputs"))}
                           onGoToOutputs={() => leaving.leave(() => setMode("outputs"))} onModeFixesChange={(fixes) => { lastModeFixes = fixes; }}
                           settingsButtonSlot={settingsSlot} {...steps} />
         {leaving.dialog}
@@ -785,13 +785,13 @@ export function stepRow(title: string): HTMLElement {
 /** Whether the step titled *title* is open, as its header button tells a screen reader (aria-expanded). */
 export const stepIsOpen = (title: string) => stepRow(title).querySelector(".step-header")!.getAttribute("aria-expanded") === "true";
 
-// The rows of Inputs' sections and of Carve's steps: opening one goes to its mode first, as the user would, and a row found open there
+// The rows of Inputs' sections and of Envelope's steps: opening one goes to its mode first, as the user would, and a row found open there
 // is left open (a press would close it).
 const INPUTS_SECTION_TITLES = ["Location", "Site", "Base image", "Distant features"];
-const CARVE_STEP_TITLES = ["Criteria", "Envelope"];
+const ENVELOPE_STEP_TITLES = ["Criteria", "Result"];
 
 export function openStep(title: string) {
-  const holder: WorkspaceMode | null = INPUTS_SECTION_TITLES.includes(title) ? "inputs" : CARVE_STEP_TITLES.includes(title) ? "design" : null;
+  const holder: WorkspaceMode | null = INPUTS_SECTION_TITLES.includes(title) ? "inputs" : ENVELOPE_STEP_TITLES.includes(title) ? "design" : null;
   if (holder !== null && heldMode !== holder) {
     act(() => changeMode!(holder));
     if (stepIsOpen(title)) return;
@@ -799,7 +799,7 @@ export function openStep(title: string) {
   act(() => stepRow(title).querySelector<HTMLButtonElement>(".step-header")!.click());
 }
 
-/** The Test surfaces box of the Site step: the project's surface sets (SurfaceSetsBox); undefined while the step is closed. */
+/** The Test surfaces box of the Site section: the project's surface sets (SurfaceSetsBox); undefined while the step is closed. */
 export const surfaceSetsBox = () => [...stepRow("Site").querySelectorAll<HTMLElement>(".input-box")]
   .find((box) => box.querySelector(".input-box-title")?.textContent === "Test surfaces");
 
@@ -884,7 +884,7 @@ export function openPanelSection(title: string) {
 }
 
 /** The bar pinned under the steps: Run analysis and Build envelope and massing in Criteria. */
-/** The pinned bar under Carve's steps (Inputs' panel has one of its own for a failed save). */
+/** The pinned bar under Envelope's steps (Inputs' panel has one of its own for a failed save). */
 export const pinnedBar = () => container().querySelector<HTMLElement>(".steps-panel .step-pinned-action")!;
 
 /** Presses Run analysis, pinned under the Criteria step (the window is closed and the step opened first when they are not). */

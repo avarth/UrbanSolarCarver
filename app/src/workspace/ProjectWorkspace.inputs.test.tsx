@@ -1,5 +1,5 @@
-// The Inputs workspace (design/workspace-modes.md, "Inputs"): its sections, the Site files moved from Carve, the links that lead
-// there from Carve, and the steps reported for a rename.
+// The Inputs workspace (design/workspace-modes.md, "Inputs"): its sections, the Site files that were in Carve before, the links that lead
+// there from Envelope, and the steps reported for a rename.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
@@ -28,7 +28,7 @@ function emptyProject() {
   return { ...detail, inputs: { ...detail.inputs, max_volume: [], test_surfaces: [] }, joined_bounds: null };
 }
 
-test("Inputs shows its four sections with Site open, and Carve's steps are Criteria and Envelope", async () => {
+test("Inputs shows its four sections with Site open, and Envelope's steps are Criteria and Result", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   expect(inputsPanel().getAttribute("aria-label")).toBe("Inputs");
   expect(inputsPanel().hidden).toBe(false);
@@ -39,7 +39,7 @@ test("Inputs shows its four sections with Site open, and Carve's steps are Crite
   await settle();
   expect(inputsPanel().hidden).toBe(true);
   expect(carvePanel().hidden).toBe(false);
-  expect(rowTitles(carvePanel())).toEqual(["Criteria", "Envelope"]);
+  expect(rowTitles(carvePanel())).toEqual(["Criteria", "Result"]);
   expect(stepIsOpen("Criteria")).toBe(true);
 });
 

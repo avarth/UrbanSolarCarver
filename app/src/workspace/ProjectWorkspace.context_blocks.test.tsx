@@ -1,5 +1,5 @@
 // Drawn context blocks in the workspace (design/context-blocks.md): read from the service, drawn in the Context layer with the
-// context files, drawn and edited in the Site step with the site editor, saved whole.
+// context files, drawn and edited in the Site section with the site editor, saved whole.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
@@ -59,11 +59,11 @@ test("the blocks are surroundings to pick test surfaces on: Pick is offered with
   expect(bar.querySelector<HTMLButtonElement>('button[type="submit"]')!.textContent).toBe("Use 1 face");
 });
 
-// --- Drawing and editing in the Site step
+// --- Drawing and editing in the Site section
 
 const panel = () => container().querySelector(".workspace-panel")!;
 const editor = () => container().querySelector(".site-editor");
-/** The Context box of the Site step (its Draw, not the Sites box's). */
+/** The Context box of the Site section (its Draw, not the Sites box's). */
 const contextBox = () => [...panel().querySelectorAll<HTMLElement>(".input-box")].find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Context")!;
 const rows = () => [...panel().querySelectorAll<HTMLElement>(".context-block-row")];
 const heightOf = (row: Element) => row.querySelector<HTMLInputElement>(".site-row-height")!;

@@ -719,24 +719,24 @@ const modeButton = (name: string) => buttonNamed(name, modeSwitch()!);
 const workspaceMode = () => page().querySelector(".fake-workspace")!.getAttribute("data-mode");
 const modePressed = () => [...modeSwitch()!.querySelectorAll("button")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]);
 
-test("the Inputs | Carve | Develop | Simulate | Outputs switch shows only with an open project and sets the workspace's mode; the check keeps Inputs pressed", async () => {
+test("the Inputs | Envelope | Develop | Simulate | Outputs switch shows only with an open project and sets the workspace's mode; the check keeps Inputs pressed", async () => {
   const service = new FakeService();
   await renderApp(service);
   expect(modeSwitch()).toBeNull();
   await openPlot7();
   expect(modeSwitch()!.getAttribute("role")).toBe("group");
   expect(modeSwitch()!.getAttribute("aria-label")).toBe("Workspace mode");
-  expect(modePressed()).toEqual([["Inputs", "true"], ["Carve", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
+  expect(modePressed()).toEqual([["Inputs", "true"], ["Envelope", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
   expect(workspaceMode()).toBe("inputs");
   click(modeButton("Simulate"));
   expect(workspaceMode()).toBe("simulate");
-  expect(modePressed()).toEqual([["Inputs", "false"], ["Carve", "false"], ["Develop", "false"], ["Simulate", "true"], ["Outputs", "false"]]);
+  expect(modePressed()).toEqual([["Inputs", "false"], ["Envelope", "false"], ["Develop", "false"], ["Simulate", "true"], ["Outputs", "false"]]);
   act(() => workspaceInspect.goToInspect!());                     // Check geometry in Inputs
   expect(workspaceMode()).toBe("inspect");
-  expect(modePressed()).toEqual([["Inputs", "true"], ["Carve", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
+  expect(modePressed()).toEqual([["Inputs", "true"], ["Envelope", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
   click(modeButton("Outputs"));
   expect(workspaceMode()).toBe("outputs");
-  expect(modePressed()).toEqual([["Inputs", "false"], ["Carve", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "true"]]);
+  expect(modePressed()).toEqual([["Inputs", "false"], ["Envelope", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "true"]]);
   click(buttonNamed("Urban Solar Carver"));
   await settle();
   expect(modeSwitch()).toBeNull();
@@ -751,7 +751,7 @@ test("another project opens in Inputs, whatever mode the last one was left in", 
   await settle();
   await openPlot7();
   expect(workspaceMode()).toBe("inputs");
-  expect(modePressed()).toEqual([["Inputs", "true"], ["Carve", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
+  expect(modePressed()).toEqual([["Inputs", "true"], ["Envelope", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
 });
 
 test("the mode survives renaming the project", async () => {
@@ -765,7 +765,7 @@ test("the mode survives renaming the project", async () => {
   await settle();
   expect(workspaceMounts).toEqual(["Plot 7", "Plot 8"]);
   expect(workspaceMode()).toBe("simulate");
-  expect(modePressed()).toEqual([["Inputs", "false"], ["Carve", "false"], ["Develop", "false"], ["Simulate", "true"], ["Outputs", "false"]]);
+  expect(modePressed()).toEqual([["Inputs", "false"], ["Envelope", "false"], ["Develop", "false"], ["Simulate", "true"], ["Outputs", "false"]]);
 });
 
 test("a reset of the open project to its example opens it in Inputs, as a project opens", async () => {
@@ -778,7 +778,7 @@ test("a reset of the open project to its example opens it in Inputs, as a projec
   await settle();
   expect(workspaceMounts).toEqual(["Plot 7", "Plot 7"]);
   expect(workspaceMode()).toBe("inputs");
-  expect(modePressed()).toEqual([["Inputs", "true"], ["Carve", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
+  expect(modePressed()).toEqual([["Inputs", "true"], ["Envelope", "false"], ["Develop", "false"], ["Simulate", "false"], ["Outputs", "false"]]);
 });
 
 // Back to projects from Inspect: App wraps the product-name button in the same leave as the mode switch (UnsavedTurnsDialog).
@@ -794,7 +794,7 @@ async function inspectWithTurnsNotSaved() {
   expect(workspaceMode()).toBe("inspect");
 }
 
-test("from the check with turns not saved, the Inputs and Carve buttons ask first, and leave on Discard (Review Focus 3)", async () => {
+test("from the check with turns not saved, the Inputs and Envelope buttons ask first, and leave on Discard (Review Focus 3)", async () => {
   const service = new FakeService();
   await renderApp(service);
   await inspectWithTurnsNotSaved();
@@ -807,7 +807,7 @@ test("from the check with turns not saved, the Inputs and Carve buttons ask firs
   expect(workspaceMode()).toBe("inputs");
   act(() => workspaceInspect.goToInspect!());
   act(() => workspaceInspect.reportUnsaved!(true));
-  click(modeButton("Carve"));
+  click(modeButton("Envelope"));
   await settle();
   expect(unsavedTurnsDialog()).not.toBeNull();
   await act(async () => click(buttonNamed("Discard", unsavedTurnsDialog()!)));

@@ -1,4 +1,4 @@
-// Outputs (design/workspace-modes.md, stage 1): the workspace that holds every file to take away and the mesh format. Carve has no
+// Outputs (design/workspace-modes.md, stage 1): the workspace that holds every file to take away and the mesh format. Envelope has no
 // Export step and Develop no download list; Files in Outputs, a format setting to fix and a format run's warnings lead there.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -19,7 +19,7 @@ beforeEach(startWorkspaceTest);
 afterEach(endWorkspaceTest);
 
 const BOTH_BUILT: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
-/** The titles of Carve's step rows. */
+/** The titles of Envelope's step rows. */
 const stepTitles = () => [...container().querySelectorAll(".workspace-panel:not([hidden]) .step-title")].map((title) => title.textContent);
 /** The files Outputs offers, by their button's text. */
 const downloadLabels = () => [...container().querySelectorAll(".outputs-panel .download-list li button")].map((button) => button.textContent);
@@ -43,12 +43,12 @@ const openDevelopMassing = async () => {
 /** The input of the mesh format field that takes the focus (its first choice). */
 const meshFormatField = () => container().querySelector('[data-setting="final_mesh_format"] input');
 
-test("Carve has no Export step and Develop no downloads; Outputs lists the envelope's and the massing's files with the settings and the project", async () => {
+test("Envelope has no Export step and Develop no downloads; Outputs lists the envelope's and the massing's files with the settings and the project", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
   switchMode("design");
-  expect(stepTitles()).toEqual(["Criteria", "Envelope"]);
+  expect(stepTitles()).toEqual(["Criteria", "Result"]);
   expect(outputsPanel()).toBeNull();
   switchMode("develop");
   expect(container().querySelector(".develop-panel .download-list")).toBeNull();
@@ -78,7 +78,7 @@ test("with neither part built Outputs says why and still offers the mesh format;
   expect(downloadLabels()).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
 });
 
-test("Outputs draws the envelope with the context, terrain and base image, and no Carve panel", async () => {
+test("Outputs draws the envelope with the context, terrain and base image, and no Envelope panel", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: MASSING };      // the fake serves an OBJ envelope
   await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "obj" }));
@@ -178,8 +178,8 @@ test("Files in Outputs, in Envelope once the envelope is built and in Develop on
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   service.platesFile = PLATES;
   await openWorkspace(service, project(BOTH_BUILT));
-  openStep("Envelope");
-  act(() => buttonIn(stepRow("Envelope"), "Files in Outputs").click());
+  openStep("Result");
+  act(() => buttonIn(stepRow("Result"), "Files in Outputs").click());
   expect(pressedMode()).toBe("outputs");
   switchMode("develop");
   await settle();
@@ -192,8 +192,8 @@ test("before a build, Envelope offers no Files in Outputs", async () => {
   const carvedOnly: Record<PipelineStage, StageState> = { ...BOTH_BUILT, exporting: "missing", massing: "missing" };
   service = new FakeService(carvedOnly, CARVING);
   await openWorkspace(service, project(carvedOnly));
-  openStep("Envelope");
-  expect(buttonIn(stepRow("Envelope"), "Files in Outputs")).toBeUndefined();
+  openStep("Result");
+  expect(buttonIn(stepRow("Result"), "Files in Outputs")).toBeUndefined();
 });
 
 test("a mesh format error marks Outputs on the switch, and the reason in Criteria's pinned bar opens Outputs on the format field", async () => {
@@ -206,7 +206,7 @@ test("a mesh format error marks Outputs on the switch, and the reason in Criteri
   await chooseMeshFormat("obj");
   expect(modeFixes()).toEqual({ inputs: 0, outputs: 1 });
   expect(outputsPanel()!.querySelector('[data-setting="final_mesh_format"] .setting-error')).not.toBeNull();
-  switchMode("design");                         // Carve opens on Criteria
+  switchMode("design");                         // Envelope opens on Criteria
   // The analysis is current, so the pinned bar holds Build envelope, with the reason the setting gives
   expect(reasonOf(buttonIn(pinnedBar(), "Build envelope"))).toBe("Fix the mesh file format in Outputs to run the analysis");
   act(() => buttonIn(pinnedBar(), "Open Outputs").click());
@@ -215,7 +215,7 @@ test("a mesh format error marks Outputs on the switch, and the reason in Criteri
   expect(document.activeElement).toBe(meshFormatField());
 });
 
-test("the warnings of a run started by a format change are shown in Outputs, not on a Carve step", async () => {
+test("the warnings of a run started by a format change are shown in Outputs, not on an Envelope step", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
@@ -227,7 +227,7 @@ test("the warnings of a run started by a format change are shown in Outputs, not
   await settle();
   expect(outputsPanel()!.textContent).toContain("Warnings2 faces dropped");         // the format run's own feedback, under the format
   switchMode("design");
-  for (const title of ["Site", "Criteria", "Envelope"]) expect(stepRow(title).querySelector(".step-summary")?.textContent ?? "", title).not.toContain("warning");
+  for (const title of ["Site", "Criteria", "Result"]) expect(stepRow(title).querySelector(".step-summary")?.textContent ?? "", title).not.toContain("warning");
 });
 
 test("a format change the service refuses to save says so in Outputs, with Save again", async () => {
@@ -249,7 +249,7 @@ test("in a project with nothing run, Outputs says to build the envelope and noth
   expect(outputsPanel()!.textContent).not.toContain("Settings changed");
 });
 
-test("a Go to link in a format run's failure, shown in Outputs, switches to Carve and focuses the setting", async () => {
+test("a Go to link in a format run's failure, shown in Outputs, switches to Envelope and focuses the setting", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
@@ -268,8 +268,8 @@ test("Files in Outputs moves the keyboard focus to the Outputs heading", async (
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT));
-  openStep("Envelope");
-  act(() => buttonIn(stepRow("Envelope"), "Files in Outputs").click());
+  openStep("Result");
+  act(() => buttonIn(stepRow("Result"), "Files in Outputs").click());
   await settle();
   expect(document.activeElement).toBe(outputsPanel()!.querySelector(".outputs-title"));
 });

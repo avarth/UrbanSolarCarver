@@ -1,4 +1,4 @@
-// The sites and the context blocks as the Site step edits them. A site as the input (design/site-input.md): the tile that chooses
+// The sites and the context blocks as the Site section edits them. A site as the input (design/site-input.md): the tile that chooses
 // between a maximum volume file and drawn sites, the site box, the site editor and picker in the 3D view, holes (design/site-holes.md),
 // outlines imported from DXF and OBJ files and placed on the terrain (design/site-import.md). Drawn context blocks
 // (design/context-blocks.md): Draw block, the list under the context files and the block editor. One of the two tools at a time: a site
@@ -45,7 +45,7 @@ interface SiteEditingOptions {
   terrain: BufferGeometry | null;
   /** Why the inputs cannot change now (a run in progress); null when they can. */
   disabledReason: string | null;
-  /** Inputs is open in Carve and no run stops the tools: the site and block tools are shown in the view. */
+  /** The Site section is open in Inputs and no run stops the tools: the site and block tools are shown in the view. */
   toolsOpen: boolean;
   /** The maximum volume was carved by an earlier project (carving_chain): the tile that chooses the input is not offered. */
   carvedFurther: boolean;
@@ -67,7 +67,7 @@ export interface SiteEditing {
   hasTerrain: boolean;
   /** The level a new outline is drawn at, in the coordinates of the sites. */
   siteLevel: number;
-  /** The Site step's maximum volume box: the tile before any content, the site box once drawn sites are the input; else absent. */
+  /** The Site section's maximum volume box: the tile before any content, the site box once drawn sites are the input; else absent. */
   maxVolumeBox: ReactNode;
   /** Under a maximum volume file's box: the link to switch to drawn sites. */
   maxVolumeFooter: ReactNode;
@@ -269,7 +269,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
     if (site.original) void changeSite(index, withRings(site, [site.original.points, ...(site.original.holes ?? [])]));
   };
 
-  // The Site step's boxes
+  // The Site section's boxes
   const maxVolumeBox = siteInput.source === null ? undefined : choosingInput ? (
     <InputChoice disabledReason={disabledReason} onChooseMaxVolume={() => setMaxVolumeChosen(true)}
                  onChooseSite={() => { void siteInput.setSource("sites"); }} />

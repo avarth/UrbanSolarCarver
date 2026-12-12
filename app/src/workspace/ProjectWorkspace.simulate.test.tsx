@@ -1,4 +1,4 @@
-// The Carve | Simulate mode of the open workspace: Simulate hides the steps and gives the view the whole window; Design brings
+// The Envelope | Simulate mode of the open workspace: Simulate hides the steps and gives the view the whole window; Design brings
 // them back as they were. The switch itself, and what the page does with the mode around opening and renaming, are in App.test.tsx.
 // Then the studies panel over the view in Simulate: the studies of the project, Add study, a study's popover and Run (the simulation
 // is a run of the run loop, one job at a time with the runs of Design).
@@ -27,7 +27,7 @@ vi.mock("../viewer/scene", async (importOriginal) => ({
 beforeEach(startWorkspaceTest);
 afterEach(endWorkspaceTest);
 
-// Carve's steps (Inputs' sections are in a panel of their own)
+// Envelope's steps (Inputs' sections are in a panel of their own)
 const panel = () => container().querySelector<HTMLElement>(".steps-panel")!;
 const stepsScroller = () => container().querySelector<HTMLElement>(".steps-panel .step-list")!;
 const openStepTitle = () => container().querySelector('.steps-panel .step-header[aria-expanded="true"] .step-title')?.textContent;
@@ -306,7 +306,7 @@ test("the study surfaces offer the surroundings, greyed without their files, and
   expect(studyLine("Sky view factor")).toBe("Out of date");
 });
 
-test("a study accounts for one geometry, waits for one Carve has not built, and simulates its faces with a switch", async () => {
+test("a study accounts for one geometry, waits for one Envelope has not built, and simulates its faces with a switch", async () => {
   await openSimulate(undefined, (service) => {
     service.summary = BUILT_ENVELOPE;
     service.studies = [study("1", "sky_view", ["facades.obj"], "current")];
@@ -397,13 +397,13 @@ test("a location typed in Inputs reads the studies again, so Sun hours no longer
   expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
 });
 
-test("a study's spacing follows Carve until typed, and Follow Carve takes it back", async () => {
+test("a study's spacing follows the carving until typed, and Follow the carving takes it back", async () => {
   await openSimulate(undefined, (service) => { service.studies = [study("1", "sky_view", ["facades.obj"], "current")]; });
   await openStudySettings("Sky view factor");
   const spacing = () => studyPopover()!.querySelector<HTMLInputElement>(".study-spacing input")!;
   expect(spacing().value).toBe("");
   expect(spacing().placeholder).toBe("0.5");               // half the voxel size of 1 m
-  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Follows Carve");
+  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Follows the carving");
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(spacing(), "2");
     spacing().dispatchEvent(new Event("input", { bubbles: true }));
@@ -826,7 +826,7 @@ test("the sun tool opens from the toolbar: the sun path, the sun at a moment and
   expect(FakeViewerScene.latest!.layers.get("sun_study") ?? null).toBeNull();
 });
 
-test("the sun tool is in Carve too, and stays open across the workspaces", async () => {
+test("the sun tool is in Envelope too, and stays open across the workspaces", async () => {
   await openSunPanel();
   await switchMode("design");
   await settle();

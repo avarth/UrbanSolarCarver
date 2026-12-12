@@ -27,7 +27,7 @@ interface SimulateViewProps {
   /** The project has surroundings files, and a terrain file: a study can sample them (the ground around the site without a terrain). */
   hasSurroundings: boolean;
   hasTerrain: boolean;
-  /** Carve has built the envelope, the massing: a study can account for them. */
+  /** Envelope has built the envelope, Develop the massing: a study can account for them. */
   envelopeBuilt: boolean;
   massingBuilt: boolean;
   /** Whether the project has a base height: a study can then stand its base volume. */

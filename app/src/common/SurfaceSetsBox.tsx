@@ -1,4 +1,4 @@
-// The project's test surfaces as surface sets (design/test-surfaces-on-context.md): the Test surfaces box of the Site step lists every
+// The project's test surfaces as surface sets (design/test-surfaces-on-context.md): the Test surfaces box of the Site section lists every
 // set, uploaded or picked on the surroundings, with the criteria and studies that use it. Add files uploads sets, From surroundings
 // opens picking in the view; a set's menu renames it and, for a picked set, edits its picks. A set in use cannot be removed: it is
 // switched off in its criteria and studies first (user, 2026-11-09). A set that criteria pick as a target of their Views is removed after

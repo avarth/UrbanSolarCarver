@@ -1,4 +1,4 @@
-// The prompt to check face directions in Inspect (InspectPrompt): under the Site step's test surfaces box once a test surface file is
+// The prompt to check face directions in Inspect (InspectPrompt): under the Site section's test surfaces box once a test surface file is
 // imported in a project that has not answered it. Open Inspect opens Inspect with the file selected; Not now closes it. Either answer
 // is sent to the service (POST inspect-prompt-answered), so the prompt is shown once per project.
 import { act } from "react";

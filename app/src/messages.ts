@@ -94,7 +94,7 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { inputs: "Inputs", design: "Carve", develop: "Develop", simulate: "Simulate", outputs: "Outputs" },
+  workspaceModes: { inputs: "Inputs", design: "Envelope", develop: "Develop", simulate: "Simulate", outputs: "Outputs" },
   // A mode of the switch that holds settings to fix, as a screen reader hears it: "Outputs, 1 setting to fix"
   modeWithFixes: (modeName: string, count: number) => `${modeName}, ${messages.settingsToFix(count)}`,
 
@@ -136,7 +136,7 @@ export const messages = {
   studyStands: { none: "Nothing", max_volume: "Maximum volume", base_volume: "Base volume", envelope: "Envelope", massing: "Massing" } as Record<string, string>,
   studyAccountFor: "Account for",
   studyAccountForHint: "What stands on the site and blocks; the context and the terrain always block",
-  buildGeometryFirst: { envelope: "Build the envelope in Carve", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
+  buildGeometryFirst: { envelope: "Build the envelope first, in Envelope", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
   studySimulate: "Simulate",
   studySimulateGeometryHint: "Test points on its facades and roofs: how much the building itself gets",
   nothingToSimulate: "Nothing stands on the site",
@@ -144,15 +144,15 @@ export const messages = {
   studyQuick: "Quick count",
   studyQuickHint: "On: counts the sun on every n-th day of the period, at most about 240 sun positions, in about a second. Off: counts every hour of every day",
   resultQuick: (step: number) => `Quick count: the sun on every ${ordinalOf(step)} day`,
-  studyNoTestSurfaceFiles: "The project has no test surface files yet: add them to a criterion in Carve.",
+  studyNoTestSurfaceFiles: "The project has no test surface files yet: add them in Inputs.",
   studyStandWaiting: (stand: string, reason: string) => `${stand} (${String(reason).replace(/^./, (first) => first.toLowerCase())})`,
   // In the line of a study's row: "the massing, facades.obj, the context".
   studyStandInLine: { max_volume: "the maximum volume", base_volume: "the base volume", envelope: "the envelope", massing: "the massing" } as Record<string, string>,
   studySpacing: "Spacing (m)",
-  studySpacingFromCarve: (spacing: string) => `${spacing}, from Carve`,
+  studySpacingFromCarving: (spacing: string) => `${spacing}, from the carving`,
   studySpacingHint: "Distance between test points, in metres. Follows the carving's spacing until you type one",
-  studySpacingFollowsCarve: "Follows Carve",
-  studySpacingReset: "Follow Carve",
+  studySpacingFollowsCarving: "Follows the carving",
+  studySpacingReset: "Follow the carving",
   duplicateStudy: "Duplicate study",
   // Colouring by the value (the default), or by each point's share of what it receives with nothing built on the plot (the no-build
   // value: the surroundings and terrain still block), between the two ends of the colour range.
@@ -234,9 +234,9 @@ export const messages = {
   inspectRestoreUnderWay: "A restore is under way.",
   // A save or restore changed a test surface file that an analysis read.
   analysisOutOfDateAfterSave: (criteria: number) => (criteria === 1
-    ? "The surfaces changed, so 1 criterion is out of date. Run the analysis again in Carve."
-    : `The surfaces changed, so ${groupedDigits(criteria)} criteria are out of date. Run the analysis again in Carve.`),
-  goToCarve: "Go to Carve",
+    ? "The surfaces changed, so 1 criterion is out of date. Run the analysis again in Envelope."
+    : `The surfaces changed, so ${groupedDigits(criteria)} criteria are out of date. Run the analysis again in Envelope.`),
+  goToEnvelope: "Go to Envelope",
   newProject: "New project",
   newProjectLead: "Start empty and add your own files.",
   projectNameLabel: "Project name",
@@ -294,7 +294,7 @@ export const messages = {
   // The steps and their summary lines (4.1)
   stepTitles: {
     criteria: "Criteria",
-    envelope_and_massing: "Envelope",
+    envelope_and_massing: "Result",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
   inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>

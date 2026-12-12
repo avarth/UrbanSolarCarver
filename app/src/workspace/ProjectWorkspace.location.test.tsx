@@ -161,7 +161,7 @@ test("the weather box names Sun hours among the modes that need a weather file o
   expect(inputsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Solar energy and Solar heating.");
 });
 
-test("a weather file replaced while the location comes from it draws Carve's sun path again, at the new file's place", async () => {
+test("a weather file replaced while the location comes from it draws Envelope's sun path again, at the new file's place", async () => {
   const service = await openWithLocationFromFile();
   service.sunPath = { days: [{ date: "12-21", day_path: [[0, 1, 0], [0, 0, 1]], period_path: [], markers: [] }] };
   await settle();

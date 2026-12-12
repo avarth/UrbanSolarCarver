@@ -339,7 +339,7 @@ test("with several criteria the build buttons name the criterion whose analysis 
   expect(pinnedBuild.disabled).toBe(true);
   expect(reasonOf(pinnedBuild)).toBe("Run the analysis for Spring sun on windows first");
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);
-  openStep("Envelope");
+  openStep("Result");
   expect(reasonOf(buttonIn(buildPart("Envelope"), "Build envelope"))).toBe("Run the analysis for Spring sun on windows first");
   await switchMode("develop");          // the massing is built in Develop, and waits the same
   await settle();
@@ -453,14 +453,14 @@ test("with one criterion the line after a carving update names none", async () =
   expect(updatedLine()).toBe("Carving updated.");
 });
 
-// The view's Out of date stamp in Carve offers the run the pinned bar offers; it starts the same run.
+// The view's Out of date stamp in Envelope offers the run the pinned bar offers; it starts the same run.
 
 const viewStamp = () => container().querySelector<HTMLElement>(".viewer-out-of-date");
 const stampButton = () => viewStamp()?.querySelector<HTMLButtonElement>("button.viewer-stamp-action") ?? null;
 /** The kept voxels of criterion 1 are drawn, so a carving out of date is shown dimmed, with the stamp. */
 const withScorePoints = (chain: { scorePointsOf: Record<string, ArrayBuffer> }) => { chain.scorePointsOf = { 1: packScorePoints([0, 1, 2, 3], [1, 0, 1, 1]) }; };
 
-test("in Carve the Out of date stamp offers Update carving when only the carving is out of date, and starts that run", async () => {
+test("in Envelope the Out of date stamp offers Update carving when only the carving is out of date, and starts that run", async () => {
   await openChain([FACADES], { 1: THRESHOLD_OUT_OF_DATE }, withScorePoints);
   expect(viewStamp()!.textContent).toContain("Out of date");
   expect(stampButton()!.textContent).toBe("Update carving");
@@ -490,7 +490,7 @@ test("with the carving updating itself, a change shows Updating at once: no Out 
   expect(chainService.runsStarted).toEqual([["thresholding"]]);
 });
 
-test("in Carve the Out of date stamp offers Run analysis when the analysis is out of date, and starts it", async () => {
+test("in Envelope the Out of date stamp offers Run analysis when the analysis is out of date, and starts it", async () => {
   await openChain([FACADES], { 1: OUT_OF_DATE }, withScorePoints);
   expect(stampButton()!.textContent).toBe("Run analysis");
   chainService.runCriterionStages = { 1: ["preprocessing", "thresholding"] };

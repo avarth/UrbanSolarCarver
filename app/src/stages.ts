@@ -1,6 +1,6 @@
-// The names of the steps of Carve, of the sections of Inputs and of the four pipeline stages, and the states a stage and a step row can be in.
+// The names of the steps of Envelope, of the sections of Inputs and of the four pipeline stages, and the states a stage and a step row can be in.
 
-/** The steps of Carve (spec 7.1): the criteria, then the envelope; the inputs are in Inputs, the files to take away in Outputs. */
+/** The steps of Envelope (spec 7.1): the criteria, then the envelope; the inputs are in Inputs, the files to take away in Outputs. */
 export type StepName = "criteria" | "envelope_and_massing";
 /** The sections of the Inputs workspace (design/workspace-modes.md, "Inputs"), in the order of its panel. */
 export type InputsSection = "location" | "site" | "base_image" | "distant_features";
