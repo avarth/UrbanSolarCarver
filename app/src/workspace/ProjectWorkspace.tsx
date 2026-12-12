@@ -343,6 +343,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
+    else if (place === "outputs") return;                  // Outputs is a workspace of its own: reached in Task 3 of the Outputs plan
     else if (place !== "develop") openTheStep(place);      // a Develop setting is fixed in the Develop workspace's panel
   };
 
@@ -621,7 +622,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     ...resultSteps.content,
   };
   const summaryOf = (name: StepName) => {
-    const warnings = resultSteps.warningsOfStep[name];
+    const warnings = resultSteps.warningsOf[name];
     const summary = name === "criteria" && modeToChoose ? messages.chooseModeSummary : stepSummary(name, viewState);
     return warnings === undefined ? summary : messages.summaryWithWarnings(summary, messages.warningCount(warnings));
   };
@@ -636,7 +637,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     feedbackWhenNotUsable: (
       <>
         {resultSteps.feedbackWhenNotUsable[name]}
-        {(name === "envelope_and_massing" || name === "export") && (
+        {name === "envelope_and_massing" && (
           <SettingsToFix step={name} form={form} onChange={changeSettings} disabledReason={inputsDisabledReason} />
         )}
       </>

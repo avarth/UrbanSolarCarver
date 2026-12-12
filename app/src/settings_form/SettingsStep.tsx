@@ -74,12 +74,15 @@ export function placeOfSetting(name: string, criterionKeys: ReadonlySet<string>)
   const formStep = SETTING_PRESENTATIONS[shownName]?.step;
   if (formStep === undefined) return null;
   if (formStep === "settings") return criterionKeys.has(shownName) ? "criteria" : "project_settings";
+  if (formStep === "export") return "outputs";        // the form's Export part (setting_presentation.json) is drawn in Outputs
   return formStep === "carving" ? "criteria" : formStep;
 }
 
 /** The name of a place in the run's reasons: the step's title, or Settings for the project settings window. */
 export function placeTitleOf(place: SettingPlace): string {
-  return place === "project_settings" ? messages.projectSettingsPlace : place === "develop" ? messages.developTitle : messages.stepTitles[place];
+  if (place === "project_settings") return messages.projectSettingsPlace;
+  if (place === "develop") return messages.developTitle;
+  return place === "outputs" ? messages.workspaceModes.outputs : messages.stepTitles[place];
 }
 
 /**

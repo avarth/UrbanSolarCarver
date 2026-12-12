@@ -108,12 +108,6 @@ function envelopeAndMassingSummary(state: ProjectViewState): string {
 }
 
 /** "Envelope ready" once the envelope is built, "Out of date" while it is; the massing's files are in Develop. */
-function exportSummary(state: ProjectViewState): string {
-  const { exporting } = state.stages;
-  if (exporting === "out_of_date") return messages.outOfDateSummary;
-  return exporting === "missing" ? messages.notBuiltYet : messages.envelopeReady;
-}
-
 /** The summary of a step's row: "1 volume, weather", "North 0°, 1 m voxels", "Sun hours, 61 % kept" ... */
 export function stepSummary(step: StepName, state: ProjectViewState): string {
   if (settingsToFixIn(step, state) > 0) return messages.settingsToFix(settingsToFixIn(step, state));
@@ -124,8 +118,6 @@ export function stepSummary(step: StepName, state: ProjectViewState): string {
       return criteriaSummary(state);
     case "envelope_and_massing":
       return envelopeAndMassingSummary(state);
-    case "export":
-      return exportSummary(state);
   }
 }
 
@@ -139,7 +131,6 @@ export function stepMark(step: StepName, state: ProjectViewState): StepMark {
     case "criteria":
       return thresholding === "current" ? "done" : "none";
     case "envelope_and_massing":
-    case "export":
       return exporting === "current" ? "done" : "none";      // the massing is built in Develop
   }
 }
@@ -152,9 +143,6 @@ export function stepNotUsableYet(step: StepName, state: ProjectViewState): strin
   switch (step) {
     case "envelope_and_massing":
       return state.stages.thresholding === "missing" ? messages.envelopeNeedsAnalysis : null;
-    case "export":
-      // Usable with either part built: the mesh format it holds applies to the massing too (whose downloads are in Develop)
-      return state.stages.exporting === "missing" && state.stages.massing === "missing" ? messages.exportNeedsBuild : null;
     default:
       return null;
   }

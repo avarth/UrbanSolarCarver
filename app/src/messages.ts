@@ -286,7 +286,6 @@ export const messages = {
     inputs: "Site",
     criteria: "Criteria",
     envelope_and_massing: "Envelope",
-    export: "Export",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
   inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
@@ -404,7 +403,6 @@ export const messages = {
   notBuiltYet: "Not built yet",
   // What exists of the two parts of Envelope and massing (R2 5): "Envelope built, massing not built".
   envelopePartStates: { current: "Envelope built", out_of_date: "Envelope out of date", missing: "Envelope not built" },
-  envelopeReady: "Envelope ready",
   carvingNeedsAnalysis: "Run the analysis to see the carving",
   envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope",
   exportNeedsBuild: "Build the envelope to export it",

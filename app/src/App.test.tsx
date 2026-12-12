@@ -546,7 +546,7 @@ test("renaming the open project keeps the open step; opening a project and reset
   const service = new FakeService();
   await renderApp(service);
   await openPlot7();
-  act(() => workspaceSteps.report!({ open: "export", view: "export" }));
+  act(() => workspaceSteps.report!({ open: "envelope_and_massing", view: "envelope_and_massing" }));
   await chooseFromTopBarMenu("Reset to the example");
   await act(async () => click(buttonNamed("Reset project", dialog())));
   await settle();

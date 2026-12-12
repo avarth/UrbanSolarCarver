@@ -42,14 +42,17 @@ import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
 import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
 import { useThresholdUpdates } from "./use_threshold_updates";
 
-/** The step whose summary counts the warnings of a run started by each button (a simulation's are Simulate's). */
-const STEP_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, StepName> = {
+/** Where the warnings of a run are counted: a step of Carve or Outputs (a format change). */
+export type WarningsPlace = StepName | "outputs";
+
+/** The place that counts the warnings of a run started by each button (a simulation's are Simulate's). */
+const PLACE_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, WarningsPlace> = {
   carving_run_analysis: "criteria",
   carving_update: "criteria",
   build: "envelope_and_massing",
   build_envelope: "envelope_and_massing",
   build_massing: "envelope_and_massing",
-  export_format: "export",
+  export_format: "outputs",
 };
 
 export interface ResultStepsContext extends CriteriaOfResults {
@@ -104,8 +107,8 @@ export interface ResultSteps {
   reloadFeatureNames: () => void;
   /** The criteria whose thresholding the last run did and whose new numbers are not in yet: their cards say Running. */
   criteriaAwaitingNumbers: ReadonlySet<string>;
-  /** The warnings of the project's last run, by the step that started it. */
-  warningsOfStep: Partial<Record<StepName, number>>;
+  /** The warnings of the project's last run, by the place that started it (a Carve step, or Outputs for a format change). */
+  warningsOf: Partial<Record<WarningsPlace, number>>;
   /** The progress and outcome shown under a button. */
   feedback: (origin: RunOrigin) => ReactNode;
   /** How the last run a step started ended, for a step that cannot be used now (a cancelled first analysis). */
@@ -320,9 +323,9 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                                       massingOutside: massingBuilt ? results.massingOutside : null, massingRoom: massingBuilt ? results.massingRoom : null,
                                       massingReceived: massingBuilt ? results.massingReceived : null };
   const unreadableNotes = unreadableLayerNotes(viewerResults);
-  const warningsOfStep: Partial<Record<StepName, number>> = {};
+  const warningsOf: Partial<Record<WarningsPlace, number>> = {};
   if (record !== null && record.origin !== "simulate" && record.state.final !== null && record.state.issues.length > 0) {
-    warningsOfStep[STEP_OF_ORIGIN[record.origin]] = record.state.issues.length;
+    warningsOf[PLACE_OF_ORIGIN[record.origin]] = record.state.issues.length;
   }
 
   return {
@@ -352,7 +355,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     results,
     reloadFeatureNames: () => void fetchResults((["summary", "viewSquares"] as const).filter((name) => results[name] !== null)),
     criteriaAwaitingNumbers,
-    warningsOfStep,
+    warningsOf,
     feedback,
     feedbackWhenNotUsable: {
       envelope_and_massing: <>{feedback("build")}{feedback("build_envelope")}</>,
