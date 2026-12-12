@@ -1,4 +1,4 @@
-// The Site step (UX 5.2, spec 7.1; named Inputs until design/new-project-setup.md): one box per input, in this order: the context
+// The Site section (UX 5.2, spec 7.1; named Inputs until design/new-project-setup.md): one box per input, in this order: the context
 // (optional), the project's test surfaces as surface sets (SurfaceSetsBox), which the criteria and studies choose among, the terrain
 // (optional), and the sites or the maximum volume. Each has "Import" (picker, or drop the files onto the box) and a remove button
 // per file; under the boxes the size of all inputs together and the warning when it does not look like metres. The boxes are

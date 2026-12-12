@@ -161,7 +161,7 @@ def test_a_study_on_a_geometry_carve_has_not_built_waits_for_it_and_the_others_s
     on_envelope = add_study(store, "p", geometry="envelope")
     on_massing = add_study(store, "p", geometry="massing")
     on_max_volume = add_study(store, "p")
-    assert state_of(store, "p", on_envelope) == ("refused", "Build the envelope in Carve")
+    assert state_of(store, "p", on_envelope) == ("refused", "Build the envelope first, in Envelope")
     assert state_of(store, "p", on_massing) == ("refused", "Build the massing in Develop")
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
     assert [request.out_dir.rsplit("\\", 1)[-1].rsplit("/", 1)[-1] for request in engine.requests] == [on_max_volume]
@@ -291,7 +291,7 @@ def test_a_sun_hours_study_with_neither_a_location_nor_a_weather_file_asks_for_t
     _client, worker, _engine = service
     store = worker.store
     sun_hours = add_study(store, "p", metric="sun_hours")
-    assert state_of(store, "p", sun_hours) == ("refused", "Set the location in Settings")
+    assert state_of(store, "p", sun_hours) == ("refused", "Set the location in Inputs")
     store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     assert state_of(store, "p", sun_hours) == ("not_run", None)
 

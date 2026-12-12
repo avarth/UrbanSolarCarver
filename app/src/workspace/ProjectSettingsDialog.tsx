@@ -1,7 +1,8 @@
 // The project settings (UX 5.4, 11): the analysis settings every criterion shares, those that are not criterion keys (GET
-// criterion-keys): north, the surroundings switch, the voxel size with the grid budget line under it, and, folded, the rays per batch.
-// The Settings button in the top bar opens the window, in every workspace of an open project; its tooltip gives North and the voxel
-// size, and it carries the "!" of a step row while a shared setting is to fix (settingsToFixByPlace). The window is the frame of the
+// criterion-keys) and not the location: the surroundings switch, the voxel size with the grid budget line under it, and, folded, the
+// rays per batch; the location, north and the weather file are in Inputs (design/workspace-modes.md). The Settings button in the top
+// bar opens the window, in every workspace of an open project; its tooltip gives the voxel size, and it carries the "!" of a step row
+// while a setting of the window is to fix (settingsToFixByPlace). The window is the frame of the
 // project dialogs, with × and Done; each change is saved as the form saves (no Apply), and while a run is in progress the fields
 // wait and say why. A setting whose inputs the project has no files for (Account for context blocking without surroundings or
 // terrain) is greyed out with the reason. Run analysis is in the Criteria step; its reason names Settings when a setting here is to
@@ -10,9 +11,7 @@ import { createPortal } from "react-dom";
 import type { ReactNode, Ref } from "react";
 import { messages } from "../messages";
 import type { FormState } from "../settings_form/form_state";
-import type { SettingFieldExtras } from "../settings_form/SettingField";
-import { SETTING_PRESENTATIONS } from "../settings_form/presentation";
-import { SettingsStep } from "../settings_form/SettingsStep";
+import { placeOfSetting, SettingsStep } from "../settings_form/SettingsStep";
 import { DialogFrame } from "../common/dialogs";
 import "../theme/panels.css";
 
@@ -27,7 +26,7 @@ function GearIcon() {
 }
 
 interface ProjectSettingsButtonProps {
-  /** "North 10°, 0.5 m voxels" (projectSettingsSummary). */
+  /** "0.5 m voxels" (projectSettingsSummary). */
   summary: string;
   /** The shared settings to fix: the button shows "!" and names the count. */
   settingsToFix: number;
@@ -46,13 +45,10 @@ export function ProjectSettingsButton({ summary, settingsToFix, open, onOpen, bu
   );
 }
 
-/** Whether the setting is drawn in the window's first column, the Location group's. */
-const isInLocationColumn = (name: string) => SETTING_PRESENTATIONS[name]?.group === "Location";
-
 interface ProjectSettingsDialogProps {
-  /** The two forms as one (useBothForms): the window draws the shared settings of it. */
+  /** The two forms as one (useBothForms): the window draws the shared settings of it that are not the location's. */
   form: FormState;
-  /** The messages of the shared settings' last save that name no setting. */
+  /** The messages of the shared settings' last save that name no setting (Inputs' Location shows them too). */
   stepErrors: readonly string[];
   criterionKeys: ReadonlySet<string>;
   onChange: (values: Record<string, unknown>) => void;
@@ -65,33 +61,20 @@ interface ProjectSettingsDialogProps {
   contentRef?: Ref<HTMLDivElement>;
   /** The Heights group (HeightsSettings), drawn after the shared settings. */
   heights?: ReactNode;
-  /** The weather file's box, first in the Location group (design/new-project-setup.md). */
-  weather?: ReactNode;
-  /** What the Location group adds to its fields (LocationLead). */
-  fieldExtras?: Readonly<Record<string, SettingFieldExtras>>;
   /** The Carving group: whether the carving reruns as its settings change. */
   carving?: ReactNode;
 }
 
-export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChange, disabledReason, inputRoles, onClose, contentRef, heights, weather, fieldExtras, carving }: ProjectSettingsDialogProps) {
+export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChange, disabledReason, inputRoles, onClose, contentRef, heights, carving }: ProjectSettingsDialogProps) {
   // Drawn into the page's body, as the typical building's window: inside the panel its backdrop could not cover the view's overlays.
+  // One column: the detail and the context, then the carving and the heights.
   return createPortal(
-    <DialogFrame title={messages.projectSettingsTitle} busy={false} onClose={onClose} closeLabel={messages.closeProjectSettings} titleTakesFocus
-                 className="project-dialog-settings">
-      <div ref={contentRef} className="project-settings project-settings-columns">
-        {/* Two columns from 720 px, one under it: the location on the left; the detail, context, carving and heights on the right. */}
-        <div className="project-settings-column" data-column="location">
-          <SettingsStep form={form} stepErrors={stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles}
-                        withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name) && isInLocationColumn(name)}
-                        groupLeads={weather === undefined ? undefined : { Location: weather }} fieldExtras={fieldExtras} />
-        </div>
-        <div className="project-settings-column" data-column="rest">
-          <SettingsStep form={form} stepErrors={[]} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles} showsDisabledReason={false}
-                        withoutInputs="disabled" settingShown={(name) => !criterionKeys.has(name) && !isInLocationColumn(name)} groupOrder={["Detail", "Context"]}
-                        fieldExtras={fieldExtras} />
-          {carving}
-          {heights}
-        </div>
+    <DialogFrame title={messages.projectSettingsTitle} busy={false} onClose={onClose} closeLabel={messages.closeProjectSettings} titleTakesFocus>
+      <div ref={contentRef} className="project-settings">
+        <SettingsStep form={form} stepErrors={stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles} withoutInputs="disabled"
+                      settingShown={(name) => placeOfSetting(name, criterionKeys) === "project_settings"} groupOrder={["Detail", "Context"]} />
+        {carving}
+        {heights}
       </div>
       <div className="project-dialog-buttons">
         <button type="button" className="primary-button" onClick={onClose}>{messages.done}</button>

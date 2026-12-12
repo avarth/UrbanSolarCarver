@@ -26,7 +26,7 @@ export interface ProjectViewInputs {
   active: CriterionEntry[];
   /** A project whose maximum volume is made from its sites: how many and their plan area; null otherwise. */
   sites?: { count: number; area: number } | null;
-  /** The context blocks drawn in the Site step. */
+  /** The context blocks drawn in the Site section. */
   drawnBlocks?: number;
 }
 

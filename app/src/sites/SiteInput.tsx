@@ -1,4 +1,4 @@
-// The maximum volume input of Carve › Inputs when it is chosen between a maximum volume and a site (design/site-input.md): the two
+// The maximum volume input of Inputs › Site when it is chosen between a maximum volume and a site (design/site-input.md): the two
 // tiles before either has content, the Site card (a row per site with its name, height, area and elevations, Draw site), and the
 // link that switches the input, which asks first when the input has content. The sites themselves are drawn and edited in the view
 // (SiteEditor.tsx).

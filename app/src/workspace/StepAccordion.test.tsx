@@ -9,7 +9,8 @@ afterEach(() => {
   rendered = null;
 });
 
-const STEPS: AccordionStep[] = [
+// Any names: the accordion is the same for Envelope's steps, Inputs' sections and Develop's.
+const STEPS: AccordionStep<string>[] = [
   { name: "inputs", title: "Inputs", summary: "1 volume, weather", mark: "done", notUsableYet: null, content: <p>inputs content</p> },
   { name: "criteria", title: "Criteria", summary: "1 setting to fix", mark: "error", notUsableYet: null, content: <p>criteria content</p> },
   { name: "envelope_and_massing", title: "Envelope and massing", summary: "Not built yet", mark: "none", notUsableYet: "Run the analysis in Criteria before building the envelope and massing",

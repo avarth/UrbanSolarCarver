@@ -10,7 +10,7 @@ export const BUILD_STAGES: PipelineStage[] = ["exporting"];     // Build envelop
 // format change runs the envelope's.
 export const ENVELOPE_STAGES: PipelineStage[] = ["exporting"];
 export const MASSING_STAGES: PipelineStage[] = ["massing"];
-// A mesh format change rebuilds every part that exists: the envelope (Carve) and the massing (Develop).
+// A mesh format change rebuilds every part that exists: the envelope (Envelope) and the massing (Develop).
 export const FORMAT_STAGES: PipelineStage[] = ["exporting", "massing"];
 export const PIPELINE_STAGES: readonly PipelineStage[] = ["preprocessing", "thresholding", "exporting", "massing"];
 /** The stages each criterion runs on its own; exporting and massing read the whole chain. */

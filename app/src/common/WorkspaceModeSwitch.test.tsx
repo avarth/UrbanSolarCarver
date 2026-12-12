@@ -2,11 +2,21 @@ import { expect, test } from "vitest";
 import { renderForTest } from "../viewer_overlays/render_for_test";
 import { WorkspaceModeSwitch } from "./WorkspaceModeSwitch";
 
-test("the workspaces read Carve, Develop, Simulate, Inspect, Outputs, the one in use pressed", () => {
+test("the workspaces read Inputs, Envelope, Develop, Simulate, Outputs, the one in use pressed", () => {
   const rendered = renderForTest(<WorkspaceModeSwitch mode="develop" onChange={() => {}} />);
   const buttons = [...rendered.container.querySelectorAll("button")];
-  expect(buttons.map((button) => button.textContent)).toEqual(["Carve", "Develop", "Simulate", "Inspect", "Outputs"]);
+  expect(buttons.map((button) => button.textContent)).toEqual(["Inputs", "Envelope", "Develop", "Simulate", "Outputs"]);
   expect(buttons.filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent)).toEqual(["Develop"]);
+  rendered.unmount();
+});
+
+test("the check of the geometry is part of Inputs: Inputs is pressed, and pressing it asks to change mode", () => {
+  const changes: string[] = [];
+  const rendered = renderForTest(<WorkspaceModeSwitch mode="inspect" onChange={(mode) => changes.push(mode)} />);
+  const buttons = [...rendered.container.querySelectorAll("button")];
+  expect(buttons.filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent)).toEqual(["Inputs"]);
+  buttons[0].click();
+  expect(changes).toEqual(["inputs"]);
   rendered.unmount();
 });
 

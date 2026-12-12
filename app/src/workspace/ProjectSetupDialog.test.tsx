@@ -4,8 +4,9 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { press } from "../viewer_overlays/render_for_test";
 import {
-  buttonIn, container, endWorkspaceTest, FakeService, NO_LOCATION, NOTHING_RUN, openWorkspace, project, settle, startWorkspaceTest, stepIsOpen,
+  buttonIn, container, endWorkspaceTest, FakeService, NO_LOCATION, NOTHING_RUN, openWorkspace, pressedMode, project, settle, startWorkspaceTest, stepIsOpen,
 } from "./project_workspace_for_test";
+import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
@@ -27,9 +28,9 @@ const pageCount = () => setup()!.querySelector(".project-setup-count")!.textCont
 const setupButton = (text: string) => buttonIn(setup()!, text);
 const editor = () => container().querySelector(".site-editor");
 
-async function openWithSetup(service: FakeService) {
+async function openWithSetup(service: FakeService, mode: WorkspaceMode = "inputs") {
   const onSetupClosed = vi.fn();
-  await openWorkspace(service, newProject(), { startsWithSetup: true, onSetupClosed });
+  await openWorkspace(service, newProject(), { startsWithSetup: true, onSetupClosed }, { mode });
   return onSetupClosed;
 }
 
@@ -95,9 +96,9 @@ test("with Maximum volume the heights page has no max height, and nothing is sav
   expect(heights.querySelector('[data-setting="max_height"]')).toBeNull();
 });
 
-test("Start closes the window and tells so; with Sites the Site step is open with drawing on", async () => {
+test("Start closes the window and tells so; with Sites Inputs shows the Site section with drawing on", async () => {
   const service = new FakeService(NOTHING_RUN, null);
-  const onSetupClosed = await openWithSetup(service);
+  const onSetupClosed = await openWithSetup(service, "design");
   act(() => setupButton("Next").click());
   act(() => setupButton("SitesDraw the site boundaries in the view and give each a height").click());
   await settle();
@@ -105,6 +106,7 @@ test("Start closes the window and tells so; with Sites the Site step is open wit
   await settle();
   expect(setup()).toBeNull();
   expect(onSetupClosed).toHaveBeenCalledTimes(1);
+  expect(pressedMode()).toBe("inputs");
   expect(stepIsOpen("Site")).toBe(true);
   expect(editor()!.textContent).toContain("Drawing Site 1");
 });

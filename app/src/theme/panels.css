@@ -387,12 +387,6 @@
 
 /* The project settings window (ProjectSettingsDialog): its line on what the settings apply to, then the settings. */
 .project-settings { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
-/* The window of Settings is wider than the other project dialogs, with its groups in two columns from 720 px of window. */
-.project-dialog-settings { width: min(760px, 100%); }
-.project-settings-column { display: flex; flex-direction: column; min-width: 0; }
-@media (min-width: 720px) {
-  .project-settings-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: calc(var(--space-unit) * 6); }
-}
 /* The setup of a new project: the page count above, Skip setup at the left of Back and Next */
 .project-setup-count { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .project-setup-buttons { align-items: center; }
@@ -431,6 +425,10 @@
 
 .input-box-removed { margin: 0; font-size: var(--text-secondary); }
 .inputs-removed { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+/* Base image and Distant features in Inputs (InputsDoors): the file or the features, then the button that opens their panel */
+.inputs-door { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--space-unit) * 2); }
+.inputs-door-line { margin: 0; }
+.inputs-door-list { margin: 0; padding-left: calc(var(--space-unit) * 4); }
 .input-box-drop-hint { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
 .input-add {

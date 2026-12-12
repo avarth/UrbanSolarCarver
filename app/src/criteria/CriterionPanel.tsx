@@ -42,7 +42,7 @@ export interface CriterionPanelProps extends PanelSections {
   surfaceSets: InputFileInfo[];
   /** Switches a set on or off for the criterion; resolves with the reason it could not, or null. */
   onToggleTestSurface: (fileName: string, on: boolean) => Promise<string | null>;
-  /** Opens the Site step, where the sets are added. */
+  /** Opens the Site section, where the sets are added. */
   onOpenSite: () => void;
   /** The settings the panel shows: the criterion's, with the shared ones they are read with. */
   form: FormState;

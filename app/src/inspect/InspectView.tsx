@@ -15,22 +15,24 @@ interface InspectViewProps {
   saveDisabledReason: string | null;
   /** The notice of input files changed in the project folder or missing from it, at the top of the Geometries panel. */
   notice?: ReactNode;
+  /** Back to inputs, at the top of the Geometries panel: the check is opened from Inputs, and leaves to it. */
+  onBack: () => void;
 }
 
-/** After a save or restore that made analyses out of date: says so, with the way back to Carve, where the analysis runs. */
-export function AnalysisOutOfDateNotice({ criteria, onGoToCarve }: { criteria: number; onGoToCarve?: () => void }) {
+/** After a save or restore that made analyses out of date: says so, with the way to Envelope, where the analysis runs. */
+export function AnalysisOutOfDateNotice({ criteria, onGoToEnvelope }: { criteria: number; onGoToEnvelope?: () => void }) {
   return (
     <div className="input-changes-notice" role="status">
       <p>{messages.analysisOutOfDateAfterSave(criteria)}</p>
-      {onGoToCarve !== undefined && <button type="button" className="secondary-button" onClick={onGoToCarve}>{messages.goToCarve}</button>}
+      {onGoToEnvelope !== undefined && <button type="button" className="secondary-button" onClick={onGoToEnvelope}>{messages.goToEnvelope}</button>}
     </div>
   );
 }
 
-export function InspectView({ inspection, origin, saveDisabledReason, notice }: InspectViewProps) {
+export function InspectView({ inspection, origin, saveDisabledReason, notice, onBack }: InspectViewProps) {
   return (
     <div className="inspect-view" data-covers-view-left>
-      <FilesPanel inspection={inspection} origin={origin} saveDisabledReason={saveDisabledReason} notice={notice} />
+      <FilesPanel inspection={inspection} origin={origin} saveDisabledReason={saveDisabledReason} notice={notice} onBack={onBack} />
     </div>
   );
 }

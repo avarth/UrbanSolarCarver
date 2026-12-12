@@ -1,0 +1,229 @@
+// The Inputs workspace (design/workspace-modes.md, "Inputs"): its sections, the Site files that were in Carve before, the links that lead
+// there from Envelope, and the steps reported for a rename.
+import { act } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { FakeViewerScene } from "../viewer/fake_scene_for_test";
+import {
+  buttonIn, container, endWorkspaceTest, FakeService, inputsWeatherBox, locationSection, modeFixes, NOTHING_RUN, openLocation, openWorkspace, pressedMode,
+  openStep, pressRunAnalysis, project, settingsButton, settle, showCriterionEditor, startWorkspaceTest, stepIsOpen, stepRow, surfaceSetsBox, switchMode, typeAndLeave,
+  unmountWorkspace, waitForTheSave,
+} from "./project_workspace_for_test";
+import type { WorkspaceSteps } from "./ProjectWorkspace";
+
+vi.mock("../viewer/scene", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
+}));
+
+beforeEach(startWorkspaceTest);
+afterEach(endWorkspaceTest);
+
+const inputsPanel = () => container().querySelector<HTMLElement>(".inputs-panel")!;
+const carvePanel = () => container().querySelector<HTMLElement>(".workspace-panel.steps-panel")!;
+const rowTitles = (panel: HTMLElement) => [...panel.querySelectorAll(".step-title")].map((title) => title.textContent);
+const editor = () => container().querySelector(".site-editor");
+
+/** A project with no maximum volume and no test surfaces yet. */
+function emptyProject() {
+  const detail = project(NOTHING_RUN);
+  return { ...detail, inputs: { ...detail.inputs, max_volume: [], test_surfaces: [] }, joined_bounds: null };
+}
+
+test("Inputs shows its four sections with Site open, and Envelope's steps are Criteria and Result", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  expect(inputsPanel().getAttribute("aria-label")).toBe("Inputs");
+  expect(inputsPanel().hidden).toBe(false);
+  expect(rowTitles(inputsPanel())).toEqual(["Location", "Site", "Base image", "Distant features"]);
+  expect(stepIsOpen("Site")).toBe(true);
+  expect(inputsPanel().querySelector(".inputs-step")).not.toBeNull();
+  switchMode("design");
+  await settle();
+  expect(inputsPanel().hidden).toBe(true);
+  expect(carvePanel().hidden).toBe(false);
+  expect(rowTitles(carvePanel())).toEqual(["Criteria", "Result"]);
+  expect(stepIsOpen("Criteria")).toBe(true);
+});
+
+test("a criterion's Open Inputs, with no test surfaces in the project, switches to Inputs with Site open", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), emptyProject(), {}, { mode: "design" });
+  showCriterionEditor();
+  await settle();
+  act(() => buttonIn(container().querySelector(".criterion-panel")!, "Open Inputs").click());
+  await settle();
+  expect(pressedMode()).toBe("inputs");
+  expect(stepIsOpen("Site")).toBe(true);
+});
+
+test("the empty view's Import switches to Inputs and focuses the first box's Import", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), emptyProject(), {}, { mode: "design" });
+  act(() => buttonIn(container().querySelector(".viewer-empty-state")!, "Import").click());
+  await settle();
+  expect(pressedMode()).toBe("inputs");
+  expect(document.activeElement).toBe(inputsPanel().querySelector(".inputs-step .input-add"));
+});
+
+test("drawing a site ends when another section opens or the mode changes", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  await openWorkspace(service, emptyProject());
+  const sitesBox = () => [...inputsPanel().querySelectorAll<HTMLElement>(".input-box")].find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Sites")!;
+  act(() => buttonIn(sitesBox(), "Draw").click());
+  await settle();
+  expect(editor()!.textContent).toContain("Drawing Site 1");
+  act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[0].click());     // Location
+  await settle();
+  expect(editor()).toBeNull();
+  act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[1].click());     // Site again
+  act(() => buttonIn(sitesBox(), "Draw").click());
+  await settle();
+  expect(editor()).not.toBeNull();
+  switchMode("design");
+  await settle();
+  expect(editor()).toBeNull();
+});
+
+test("the steps reported keep Inputs' open section, and a workspace made again with them opens it", async () => {
+  const reported = vi.fn<(steps: WorkspaceSteps) => void>();
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN), { onStepsChange: reported });
+  act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[0].click());     // Location
+  await settle();
+  const steps = reported.mock.lastCall![0];
+  expect(steps.inputsOpen).toBe("location");
+  unmountWorkspace();
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN), { startSteps: steps });
+  expect(stepIsOpen("Location")).toBe(true);
+  expect(stepIsOpen("Site")).toBe(false);
+});
+
+test("pointing a set's row in Inputs draws it in the view", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  await settle();
+  act(() => surfaceSetsBox()!.querySelector<HTMLButtonElement>(".input-file-row button")!.focus());
+  await settle();
+  expect(FakeViewerScene.latest!.layers.get("set_highlight")).toBeDefined();
+});
+
+// --- Location, with the weather file (moved from the Settings window)
+
+const TYPED_LOCATION = { site_location: { latitude: 40.52, longitude: 22.97, time_zone: 2, source: "typed" as const, time_zone_origin: "typed" as const },
+                         weather_distance_km: null, weather_time_zone: null };
+/** A project with a typed location and no weather file: its location's fields can be typed in. */
+function typedLocationProject() {
+  const detail = project(NOTHING_RUN);
+  return { ...detail, inputs: { ...detail.inputs, weather: [] }, weather_location: null, weather_latitude: null, ...TYPED_LOCATION };
+}
+const locationField = (name: string) => locationSection().querySelector<HTMLElement>(`[data-setting="${name}"]`);
+
+test("Location in Inputs holds the weather box and the coordinates, and a typed latitude is saved as in Settings", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, typedLocationProject());
+  openLocation();
+  const shown = [...locationSection().querySelectorAll<HTMLElement>(".step-content [data-setting]")].map((element) => element.dataset.setting);
+  expect(shown[0]).toBe("weather_file");                                              // the weather box first
+  expect(inputsWeatherBox()).not.toBeNull();
+  const row = locationSection().querySelector(".setting-row")!;
+  expect([...row.children].map((child) => (child as HTMLElement).dataset.setting)).toEqual(["latitude", "longitude", "time_zone"]);
+  expect(locationField("north_deg")).not.toBeNull();
+  expect(locationField("voxel_size")).toBeNull();                                     // the shared numbers stay in Settings
+  typeAndLeave(locationField("latitude")!.querySelector<HTMLInputElement>("input")!, "41");
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)).toMatchObject({ latitude: 41 });
+});
+
+test("a run in progress makes the location fields, the weather box and the boxes of Site wait, with the reason (Review Focus 1)", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), typedLocationProject());
+  await pressRunAnalysis();
+  openLocation();
+  expect(locationSection().textContent).toContain("A run is in progress");
+  for (const name of ["latitude", "longitude", "time_zone"]) expect(locationField(name)!.querySelector<HTMLInputElement>("input")!.disabled, name).toBe(true);
+  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.disabled).toBe(true);
+  act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[1].click());     // Site
+  for (const add of inputsPanel().querySelectorAll<HTMLButtonElement>(".inputs-step .input-add")) expect(add.disabled).toBe(true);
+});
+
+test("the Inputs button counts a location setting to fix and Settings does not", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.configErrorsOf = (values) => ("latitude" in values ? [{ field: "latitude", message: "Not a latitude this version reads" }] : null);
+  await openWorkspace(service, typedLocationProject());
+  openLocation();
+  typeAndLeave(locationField("latitude")!.querySelector<HTMLInputElement>("input")!, "41");      // refused by the service
+  await waitForTheSave();
+  await settle();
+  expect(modeFixes().inputs).toBe(1);
+  expect(settingsButton().querySelector(".step-mark-error")).toBeNull();
+});
+
+// --- Base image and Distant features: what the project has, and the door to the panel that edits it
+
+const baseImageToolbarButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']")!;
+const summaryOf = (title: string) => stepRow(title).querySelector(".step-summary")?.textContent ?? null;
+
+test("Base image in Inputs names the image and opens the toolbar's panel", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  expect(summaryOf("Base image")).toBe("No base image");
+  openStep("Base image");
+  expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("No base image");
+  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("false");
+  act(() => buttonIn(stepRow("Base image"), "Open the base image panel").click());
+  await settle();
+  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("true");       // the toolbar's panel, the same one
+  expect(container().querySelector(".base-image-box")).not.toBeNull();
+  unmountWorkspace();
+  const withImage = new FakeService(NOTHING_RUN, null);
+  withImage.baseImage = { file_name: "plan.png", width_px: 1201, height_px: 833, alignment: null, opacity: 0.7, version: "1" };
+  await openWorkspace(withImage, project(NOTHING_RUN));
+  await settle();
+  expect(summaryOf("Base image")).toBe("plan.png");
+  expect(stepRow("Base image").querySelector(".step-mark-done")).not.toBeNull();
+  openStep("Base image");
+  expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("plan.png");
+});
+
+test("Distant features in Inputs lists them and opens the painting pane", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false },
+                          { id: 2, name: "Hills", colour: "#6aa84f", squares: [], blocks_sun_and_sky: true }];
+  await openWorkspace(service, project(NOTHING_RUN));
+  await settle();
+  expect(summaryOf("Distant features")).toBe("2 features");
+  expect(stepRow("Distant features").querySelector(".step-mark-done")).not.toBeNull();
+  openStep("Distant features");
+  expect([...stepRow("Distant features").querySelectorAll(".step-content li")].map((item) => item.textContent)).toEqual(["Sea", "Hills"]);
+  expect(container().querySelector(".view-features-pane")).toBeNull();
+  act(() => buttonIn(stepRow("Distant features"), "Draw features").click());
+  await settle();
+  expect(container().querySelector(".view-features-pane")).not.toBeNull();
+});
+
+test("Distant features without any says so, and Draw features is there to start", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  await settle();
+  expect(summaryOf("Distant features")).toBe("No distant features yet");
+  openStep("Distant features");
+  expect(stepRow("Distant features").querySelector(".step-content")!.textContent).toContain("No distant features yet");
+  expect(buttonIn(stepRow("Distant features"), "Draw features")).toBeDefined();
+});
+
+// --- The check of the geometry, from Inputs
+
+test("Check geometry in Inputs opens the check with the whole window, the Inputs panel hidden", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  const check = buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry");
+  expect(check.className).toBe("secondary-button");
+  act(() => check.click());
+  await settle();
+  expect(pressedMode()).toBe("inspect");
+  expect(inputsPanel().hidden).toBe(true);
+  expect(container().querySelector(".files-panel")).not.toBeNull();
+});
+
+test("Check geometry moves the keyboard focus to Back to inputs, and Back to inputs moves it back to Check geometry", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  act(() => buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry").click());
+  await settle();
+  expect(document.activeElement?.textContent).toBe("Back to inputs");
+  act(() => (document.activeElement as HTMLButtonElement).click());
+  await settle();
+  expect(pressedMode()).toBe("inputs");
+  expect(document.activeElement).toBe(buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry"));
+});

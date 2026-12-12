@@ -345,7 +345,7 @@ export class FakeService {
       return json<CriterionEntry>(this.criterionNow());
     }
     if (method === "GET" && path === "/inputs/test_surfaces") return json<InputFileInfo[]>(this.storedSetsWithUsers());
-    // The Site step's Test surfaces box: a set uploaded to the project (used by nothing yet), or removed unless criterion 1 uses it
+    // The Site section's Test surfaces box: a set uploaded to the project (used by nothing yet), or removed unless criterion 1 uses it
     if (method === "POST" && path === "/inputs/test_surfaces") {
       await holdReply(this.uploadsAnswerWhen);
       const fileName = ((init!.body as FormData).get("file") as File).name;
@@ -643,7 +643,7 @@ export class FakeService {
 
 /** The service's reasons for a turn and a restore refused because the file changed in the project folder. */
 export const FILE_CHANGED_SINCE_TURNED = "The file changed in the project folder since its surfaces were turned, so nothing was saved.";
-export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder since Inspect read it, so nothing was restored.";
+export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder since the check of the geometry read it, so nothing was restored.";
 
 /** Criterion 1 of the project "p", with *settings* (the mode and its settings), as the service replies with it. */
 export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"], viewFeatureIds?: number[],
@@ -727,7 +727,7 @@ export const reportedServiceProblems: unknown[] = [];
 export async function openWorkspace(
   service: FakeService, opened: ProjectDetail,
   steps: Pick<ComponentProps<typeof ProjectWorkspace>, "startSteps" | "onStepsChange" | "onSettingsSaverReady" | "startsWithSetup" | "onSetupClosed"> = {},
-  { schema = SCHEMA, modes = MODES }: { schema?: typeof SCHEMA; modes?: ModeInfo[] } = {},
+  { schema = SCHEMA, modes = MODES, mode: startMode = "inputs" }: { schema?: typeof SCHEMA; modes?: ModeInfo[]; mode?: WorkspaceMode } = {},
 ) {
   vi.stubGlobal("fetch", vi.fn(service.answer));
   service.modes = modes;
@@ -740,7 +740,7 @@ export async function openWorkspace(
   service.storedTestSurfaces = opened.inputs.test_surfaces ?? [];
   function Page() {
     const runs = useRunLoop("token", () => {});
-    const [mode, setMode] = useState<WorkspaceMode>("design");
+    const [mode, setMode] = useState<WorkspaceMode>(startMode);   // a project opens in Inputs, as in the app
     // As the app's switch: leaving Inspect with turns not saved asks first (UnsavedTurnsDialog).
     const leaving = useLeavingInspect(mode, runs.activeRun?.project === opened.name ? "A run is in progress" : null);
     changeMode = (next) => leaving.leave(() => setMode(next));
@@ -752,7 +752,7 @@ export async function openWorkspace(
         <span ref={setSettingsSlot} className="top-bar-settings-slot" />
         <ProjectWorkspace token="token" project={opened} schema={schema} modes={modes} criterionKeys={CRITERION_KEYS} warmUpState="ready" runs={runs}
                           mode={mode} onServiceProblem={(error) => reportedServiceProblems.push(error)} onShowProjects={() => {}} onInspectUnsavedChange={leaving.onUnsavedChange}
-                          onInspectTurnsReady={leaving.onTurnsReady} onGoToCarve={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")}
+                          onInspectTurnsReady={leaving.onTurnsReady} onGoToEnvelope={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")} onGoToInputs={() => leaving.leave(() => setMode("inputs"))}
                           onGoToOutputs={() => leaving.leave(() => setMode("outputs"))} onModeFixesChange={(fixes) => { lastModeFixes = fixes; }}
                           settingsButtonSlot={settingsSlot} {...steps} />
         {leaving.dialog}
@@ -766,7 +766,7 @@ export async function openWorkspace(
 let changeMode: ((mode: WorkspaceMode) => void) | null = null;
 /** Switches the open workspace between its modes, as the top bar's switch does (leaving Inspect may ask first). */
 export const switchMode = (mode: WorkspaceMode) => act(() => changeMode!(mode));
-let heldMode: WorkspaceMode = "design";
+let heldMode: WorkspaceMode = "inputs";
 /** The mode the host holds, as the top bar's switch would show it pressed. */
 export const pressedMode = () => heldMode;
 let lastModeFixes: Partial<Record<WorkspaceMode, number>> = {};
@@ -785,11 +785,21 @@ export function stepRow(title: string): HTMLElement {
 /** Whether the step titled *title* is open, as its header button tells a screen reader (aria-expanded). */
 export const stepIsOpen = (title: string) => stepRow(title).querySelector(".step-header")!.getAttribute("aria-expanded") === "true";
 
+// The rows of Inputs' sections and of Envelope's steps: opening one goes to its mode first, as the user would, and a row found open there
+// is left open (a press would close it).
+const INPUTS_SECTION_TITLES = ["Location", "Site", "Base image", "Distant features"];
+const ENVELOPE_STEP_TITLES = ["Criteria", "Result"];
+
 export function openStep(title: string) {
+  const holder: WorkspaceMode | null = INPUTS_SECTION_TITLES.includes(title) ? "inputs" : ENVELOPE_STEP_TITLES.includes(title) ? "design" : null;
+  if (holder !== null && heldMode !== holder) {
+    act(() => changeMode!(holder));
+    if (stepIsOpen(title)) return;
+  }
   act(() => stepRow(title).querySelector<HTMLButtonElement>(".step-header")!.click());
 }
 
-/** The Test surfaces box of the Site step: the project's surface sets (SurfaceSetsBox); undefined while the step is closed. */
+/** The Test surfaces box of the Site section: the project's surface sets (SurfaceSetsBox); undefined while the step is closed. */
 export const surfaceSetsBox = () => [...stepRow("Site").querySelectorAll<HTMLElement>(".input-box")]
   .find((box) => box.querySelector(".input-box-title")?.textContent === "Test surfaces");
 
@@ -814,17 +824,26 @@ export function closeProjectSettings() {
   if (dialog !== null) act(() => [...dialog.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Done")!.click());
 }
 
-/** The weather file's box in the project settings window, first in Location; null while the window is closed. */
-export const settingsWeatherBox = () => projectSettings()?.querySelector<HTMLElement>('[data-setting="weather_file"] .input-box') ?? null;
+/** Opens Inputs' Location section, in Inputs (nothing pressed when it is open there already). */
+export function openLocation() {
+  if (heldMode !== "inputs" || !stepIsOpen("Location")) openStep("Location");
+}
 
-/** Adds a weather file with the box in the project settings window, as a user does, and closes the window again. */
-export async function addWeatherFileInSettings() {
-  openProjectSettings();
-  const weatherPicker = settingsWeatherBox()!.querySelector<HTMLInputElement>('input[type="file"][accept=".epw"]')!;
+/** Inputs' Location section: the weather file's box and the location's fields; its content is drawn while it is open. */
+export const locationSection = () => stepRow("Location");
+
+/** The weather file's box, first in Inputs' Location; null while the section is closed. */
+export const inputsWeatherBox = () => locationSection().querySelector<HTMLElement>('[data-setting="weather_file"] .input-box');
+
+/** Adds a weather file with the box in Inputs' Location, as a user does, and goes back to the mode the test was in. */
+export async function addWeatherFileInInputs() {
+  const modeBefore = heldMode;
+  openLocation();
+  const weatherPicker = inputsWeatherBox()!.querySelector<HTMLInputElement>('input[type="file"][accept=".epw"]')!;
   Object.defineProperty(weatherPicker, "files", { value: [new File(["LOCATION"], "weather.epw")], configurable: true });
   act(() => weatherPicker.dispatchEvent(new Event("change", { bubbles: true })));
   await settle();
-  closeProjectSettings();
+  if (heldMode !== modeBefore) act(() => changeMode!(modeBefore));
 }
 
 /**
@@ -865,7 +884,8 @@ export function openPanelSection(title: string) {
 }
 
 /** The bar pinned under the steps: Run analysis and Build envelope and massing in Criteria. */
-export const pinnedBar = () => container().querySelector<HTMLElement>(".step-pinned-action")!;
+/** The pinned bar under Envelope's steps (Inputs' panel has one of its own for a failed save). */
+export const pinnedBar = () => container().querySelector<HTMLElement>(".steps-panel .step-pinned-action")!;
 
 /** Presses Run analysis, pinned under the Criteria step (the window is closed and the step opened first when they are not). */
 export async function pressRunAnalysis() {

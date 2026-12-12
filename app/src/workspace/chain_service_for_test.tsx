@@ -95,7 +95,7 @@ export class ChainService extends FakeService {
       const stages = PIPELINE_STAGES.filter((stage) => ofCriteria.includes(stage) || (produce.includes(stage) && (stage === "exporting" || stage === "massing")));
       return json<StartRunReply>({ status: "started", run_id: `r${this.runsStarted.length}`, stages, criterion_stages: this.runCriterionStages! });
     }
-    // A set uploaded in the Site step under the name of a stored one replaces it, in every criterion that uses it
+    // A set uploaded in the Site section under the name of a stored one replaces it, in every criterion that uses it
     if (method === "POST" && path === "/inputs/test_surfaces") {
       const name = ((init!.body as FormData).get("file") as File).name;
       for (const user of this.entries.filter((candidate) => candidate.test_surface_files?.includes(name))) this.criterionStages[user.id] = OUT_OF_DATE;

@@ -1,4 +1,4 @@
-// The step list of the left panel (UX 4, 4.1; Carve's steps, and Develop's with names of its own): one step open at a time, every row with its state mark, its title and, while
+// The step list of the left panel (UX 4, 4.1; Envelope's steps, and Develop's with names of its own): one step open at a time, every row with its state mark, its title and, while
 // closed, its one-line summary. Steps never lock: a step that cannot be used yet says why when opened. The summary of a step
 // with a setting to fix stays visible while it is open. The open step's run button is pinned under the list.
 import { useId, type ReactNode } from "react";

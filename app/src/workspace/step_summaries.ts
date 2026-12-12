@@ -4,7 +4,7 @@ import type { SiteLocationReply } from "../api_client/client";
 import { messages } from "../messages";
 import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { plainModeName } from "../modes";
-import type { PipelineStage, SettingPlace, StageState, StepMark, StepName } from "../stages";
+import type { InputsSection, PipelineStage, SettingPlace, StageState, StepMark, StepName } from "../stages";
 
 export interface ProjectViewState {
   maxVolumeFiles: number;
@@ -13,7 +13,7 @@ export interface ProjectViewState {
   hasWeatherFile: boolean;
   /** The files of the optional existing surroundings and terrain; absent: none. */
   contextFiles?: number;
-  /** The context blocks drawn in the Site step, kept in the project and joined into the context. */
+  /** The context blocks drawn in the Site section, kept in the project and joined into the context. */
   drawnBlocks?: number;
   terrainFiles?: number;
   /** The mode of the criterion. */
@@ -63,17 +63,16 @@ function coordinatesText({ latitude, longitude }: SiteLocationReply): string {
   return messages.locationSummaryCoordinates(Math.abs(latitude).toFixed(2), latitude >= 0, Math.abs(longitude).toFixed(2), longitude >= 0);
 }
 
-/** The location in the settings line: typed coordinates, the weather file's place, or "Location not set". */
+/** The location in Inputs' Location row: typed coordinates, the weather file's place, or "Location not set". */
 function locationSummary({ location, place }: SiteSummary): string {
   if (location === null) return messages.locationNotSet;
   if (location.source === "typed") return coordinatesText(location);
   return messages.locationSummaryFromWeatherFile(place ?? coordinatesText(location));
 }
 
-/** The project settings in a line, for the Settings button's tooltip: "40.60° N, 22.95° E. North 10°, 0.5 m voxels", or with the
- * location from the weather file "Thessaloniki, GRC (weather file). North ...", or "Location not set. North ...". */
-export function projectSettingsSummary(state: Pick<ProjectViewState, "northDegrees" | "voxelSize">, site: SiteSummary = { location: null, place: null }): string {
-  return messages.projectSettingsSummary(locationSummary(site), formattedNumber(state.northDegrees), messages.voxelsOfSize(withUnit(formattedNumber(state.voxelSize), "m")));
+/** The project settings in a line, for the Settings button's tooltip: "0.5 m voxels" (the location and north are in Inputs). */
+export function projectSettingsSummary(state: Pick<ProjectViewState, "voxelSize">): string {
+  return messages.voxelsOfSize(withUnit(formattedNumber(state.voxelSize), "m"));
 }
 
 function carvingSummary(state: ProjectViewState): string {
@@ -108,12 +107,10 @@ function envelopeAndMassingSummary(state: ProjectViewState): string {
 }
 
 /** "Envelope ready" once the envelope is built, "Out of date" while it is; the massing's files are in Develop. */
-/** The summary of a step's row: "1 volume, weather", "North 0°, 1 m voxels", "Sun hours, 61 % kept" ... */
+/** The summary of a step's row: "Sun hours, 61 % kept", "Not built yet" ... */
 export function stepSummary(step: StepName, state: ProjectViewState): string {
   if (settingsToFixIn(step, state) > 0) return messages.settingsToFix(settingsToFixIn(step, state));
   switch (step) {
-    case "inputs":
-      return inputsSummary(state);
     case "criteria":
       return criteriaSummary(state);
     case "envelope_and_massing":
@@ -126,8 +123,6 @@ export function stepMark(step: StepName, state: ProjectViewState): StepMark {
   const { thresholding, exporting } = state.stages;
   if (settingsToFixIn(step, state) > 0) return "error";
   switch (step) {
-    case "inputs":
-      return (state.sites ? state.sites.count : state.maxVolumeFiles) > 0 ? "done" : "none";
     case "criteria":
       return thresholding === "current" ? "done" : "none";
     case "envelope_and_massing":
@@ -145,5 +140,48 @@ export function stepNotUsableYet(step: StepName, state: ProjectViewState): strin
       return state.stages.thresholding === "missing" ? messages.envelopeNeedsAnalysis : null;
     default:
       return null;
+  }
+}
+
+/** What the rows of Inputs read besides the view state: the site's location, the base image's file and the distant features. */
+export interface InputsExtras {
+  site: SiteSummary;
+  /** The base image's file name; null without one. */
+  baseImageName: string | null;
+  featureCount: number;
+}
+
+/**
+ * The summary of a section's row in Inputs: the location, or the count of its settings to fix; "1 volume, 2 context files" for Site;
+ * the base image's file name; the count of the distant features. Base image and Distant features say when there is none.
+ */
+export function inputsSectionSummary(section: InputsSection, state: ProjectViewState, extras: InputsExtras): string {
+  switch (section) {
+    case "location": {
+      const toFix = settingsToFixIn("inputs", state);
+      return toFix > 0 ? messages.settingsToFix(toFix) : locationSummary(extras.site);
+    }
+    case "site":
+      return inputsSummary(state);
+    case "base_image":
+      return extras.baseImageName ?? messages.baseImageNone;
+    case "distant_features":
+      return extras.featureCount > 0 ? messages.featureCount(extras.featureCount) : messages.distantFeaturesNone;
+  }
+}
+
+/** A section's mark in Inputs: Location has an error with a setting to fix and is done with a location; Site is done once the
+ * maximum volume or a site is there; Base image with an image, Distant features with one feature or more. */
+export function inputsSectionMark(section: InputsSection, state: ProjectViewState, extras: InputsExtras): StepMark {
+  switch (section) {
+    case "location":
+      if (settingsToFixIn("inputs", state) > 0) return "error";
+      return extras.site.location !== null ? "done" : "none";
+    case "site":
+      return (state.sites ? state.sites.count : state.maxVolumeFiles) > 0 ? "done" : "none";
+    case "base_image":
+      return extras.baseImageName !== null ? "done" : "none";
+    case "distant_features":
+      return extras.featureCount > 0 ? "done" : "none";
   }
 }

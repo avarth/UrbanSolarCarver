@@ -98,10 +98,11 @@ interface ViewBandOptions {
 }
 
 /**
- * The band of the main view. A Views criterion's band, in Carve, Develop and Inspect, has its picked features as they are now and, once
+ * The band of the main view. A Views criterion's band, in Envelope, Develop and Inspect, has its picked features as they are now and, once
  * it is carved, the squares of its run with the share of each still seen (stillSeenBandOf), which the layers menu offers to show in
  * their place. Besides that:
- * - in Carve, a criterion of any other mode but the angle rule (tilted_plane) has the features ticked "Blocks sun and sky", which block
+ * - in Envelope and in Inputs (as in the Site step before Inputs was a workspace), a criterion of any other mode but the angle rule
+ *   (tilted_plane) has the features ticked "Blocks sun and sky", which block
  *   sun and sky in its run, and the project's other features with squares, fainter (*ofObstacles*: the pointer says they do not
  *   block); the angle rule has no band;
  * - in Simulate the band holds those ticked features and, fainter, the others, whatever the shown criterion's mode (a Views one too),
@@ -116,7 +117,8 @@ export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesO
   const showsViews = mode === "view" && workspaceMode !== "simulate" && !looksAtTargets;
   const hasObstacles = viewFeatures.features.some(({ blocks_sun_and_sky, squares = [] }) => blocks_sun_and_sky && squares.length > 0);
   // Obstacles count only when a feature is ticked and has squares, so the eye height is not searched for when no band results.
-  const obstaclesApply = workspaceMode === "design" ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" || mode !== "view";
+  const carveRule = workspaceMode === "design" || workspaceMode === "inputs";
+  const obstaclesApply = carveRule ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" || mode !== "view";
   const showsObstacles = hasObstacles && obstaclesApply;
   const startsHidden = showsObstacles && (workspaceMode === "develop" || workspaceMode === "inspect");
   const bandWanted = showsViews || showsObstacles || viewFeaturesOpen;

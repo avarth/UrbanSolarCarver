@@ -94,7 +94,7 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect", outputs: "Outputs" },
+  workspaceModes: { inputs: "Inputs", design: "Envelope", develop: "Develop", simulate: "Simulate", outputs: "Outputs" },
   // A mode of the switch that holds settings to fix, as a screen reader hears it: "Outputs, 1 setting to fix"
   modeWithFixes: (modeName: string, count: number) => `${modeName}, ${messages.settingsToFix(count)}`,
 
@@ -105,12 +105,12 @@ export const messages = {
   addStudy: "Add study",
   addStudyMenuTitle: "New study",
   likeCriterion: (criterionName: string) => `Same as ${criterionName}`,
-  metricNeedsWeatherFile: "Add a weather file in Settings",
+  metricNeedsWeatherFile: "Add a weather file in Inputs",
   // A metric that reads only the sun positions (Sun hours) asks for the location, which a typed one or a weather file gives
-  metricNeedsLocation: "Set the location in Settings",
+  metricNeedsLocation: "Set the location in Inputs",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
-    `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Settings)`,
+    `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Inputs)`,
   runStudies: "Run",
   studySettingsOf: (studyName: string) => `${studyName} settings`,
   studyName: "Name",
@@ -126,7 +126,7 @@ export const messages = {
                            ground: "A flat disc on the compass circle, at the foot of the maximum volume" } as Record<string, string>,
   // The same in the line of a study's row: "the massing, facades.obj, the context".
   studySurfacesFromInLine: { context: "the context", terrain: "the terrain", ground: "the ground" } as Record<string, string>,
-  studyNeedsSurroundingsFiles: "The project has no context files: add them in Site",
+  studyNeedsSurroundingsFiles: "The project has no context files: add them in Inputs",
   useFileOfProject: "Use a file of the project",
   deleteStudy: "Delete study",
   closeStudySettings: "Close",
@@ -136,7 +136,7 @@ export const messages = {
   studyStands: { none: "Nothing", max_volume: "Maximum volume", base_volume: "Base volume", envelope: "Envelope", massing: "Massing" } as Record<string, string>,
   studyAccountFor: "Account for",
   studyAccountForHint: "What stands on the site and blocks; the context and the terrain always block",
-  buildGeometryFirst: { envelope: "Build the envelope in Carve", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
+  buildGeometryFirst: { envelope: "Build the envelope first, in Envelope", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
   studySimulate: "Simulate",
   studySimulateGeometryHint: "Test points on its facades and roofs: how much the building itself gets",
   nothingToSimulate: "Nothing stands on the site",
@@ -144,15 +144,15 @@ export const messages = {
   studyQuick: "Quick count",
   studyQuickHint: "On: counts the sun on every n-th day of the period, at most about 240 sun positions, in about a second. Off: counts every hour of every day",
   resultQuick: (step: number) => `Quick count: the sun on every ${ordinalOf(step)} day`,
-  studyNoTestSurfaceFiles: "The project has no test surface files yet: add them to a criterion in Carve.",
+  studyNoTestSurfaceFiles: "The project has no test surface files yet: add them in Inputs.",
   studyStandWaiting: (stand: string, reason: string) => `${stand} (${String(reason).replace(/^./, (first) => first.toLowerCase())})`,
   // In the line of a study's row: "the massing, facades.obj, the context".
   studyStandInLine: { max_volume: "the maximum volume", base_volume: "the base volume", envelope: "the envelope", massing: "the massing" } as Record<string, string>,
   studySpacing: "Spacing (m)",
-  studySpacingFromCarve: (spacing: string) => `${spacing}, from Carve`,
+  studySpacingFromCarving: (spacing: string) => `${spacing}, from the carving`,
   studySpacingHint: "Distance between test points, in metres. Follows the carving's spacing until you type one",
-  studySpacingFollowsCarve: "Follows Carve",
-  studySpacingReset: "Follow Carve",
+  studySpacingFollowsCarving: "Follows the carving",
+  studySpacingReset: "Follow the carving",
   duplicateStudy: "Duplicate study",
   // Colouring by the value (the default), or by each point's share of what it receives with nothing built on the plot (the no-build
   // value: the surroundings and terrain still block), between the two ends of the colour range.
@@ -194,7 +194,10 @@ export const messages = {
   // The prompt under the test surfaces box after the project's first test surface file is imported (InspectPrompt)
   inspectPromptText: (fileName: string) =>
     `Check which way the surfaces of ${fileName} face before a run. A surface that faces the wrong way is not protected.`,
-  inspectPromptOpen: "Open Inspect",
+  inspectPromptOpen: "Check geometry",
+  // The way into the check of the geometry, pinned under Inputs' sections, and the way back, at the top of the Geometries panel
+  checkGeometry: "Check geometry",
+  backToInputs: "Back to inputs",
   inspectPromptNotNow: "Not now",
   inspectReadingFiles: "Reading the files…",       // until the first reply: a large context file takes seconds
   inspectSurfaces: (count: number) => `Surfaces: ${groupedDigits(count)}`,
@@ -225,15 +228,15 @@ export const messages = {
   pickedNotFlippable: "Picked on the context: each face looks toward where it was clicked from. To flip one, pick it again from the other side.",
   drawnNotFlippable: "Drawn on the ground: it faces up.",
   stagedTurnsDropped: "The file changed, so its unsaved flips were discarded.",
-  saveTurnsBeforeLeaving: "Save the flipped surfaces before leaving Inspect?",
+  saveTurnsBeforeLeaving: "Save the flipped surfaces before leaving the check?",
   stayInInspect: "Stay",
   inspectSaveUnderWay: "A save is under way.",
   inspectRestoreUnderWay: "A restore is under way.",
   // A save or restore changed a test surface file that an analysis read.
   analysisOutOfDateAfterSave: (criteria: number) => (criteria === 1
-    ? "The surfaces changed, so 1 criterion is out of date. Run the analysis again in Carve."
-    : `The surfaces changed, so ${groupedDigits(criteria)} criteria are out of date. Run the analysis again in Carve.`),
-  goToCarve: "Go to Carve",
+    ? "The surfaces changed, so 1 criterion is out of date. Run the analysis again in Envelope."
+    : `The surfaces changed, so ${groupedDigits(criteria)} criteria are out of date. Run the analysis again in Envelope.`),
+  goToEnvelope: "Go to Envelope",
   newProject: "New project",
   newProjectLead: "Start empty and add your own files.",
   projectNameLabel: "Project name",
@@ -281,11 +284,17 @@ export const messages = {
   requestDidNotReachEngine: "The request did not reach the USC engine. Check that it is still running, then try again.",
   requestRefusedWithoutReason: (status: number) => `The USC engine refused the request and gave no reason (status ${status}). Try again.`,
 
+  // The sections of the Inputs workspace (design/workspace-modes.md, "Inputs")
+  inputsSectionTitles: { location: "Location", site: "Site", base_image: "Base image", distant_features: "Distant features" },
+  // Base image and Distant features in Inputs: what the project has, and the door to the panel that edits it
+  baseImageNone: "No base image",
+  openBaseImagePanel: "Open the base image panel",
+  distantFeaturesNone: "No distant features yet",
+  featureCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "feature" : "features"}`,
   // The steps and their summary lines (4.1)
   stepTitles: {
-    inputs: "Site",
     criteria: "Criteria",
-    envelope_and_massing: "Envelope",
+    envelope_and_massing: "Result",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
   inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
@@ -294,10 +303,7 @@ export const messages = {
     (blockCount > 0 ? `, ${blockCount} ${blockCount === 1 ? "drawn block" : "drawn blocks"}` : "") +
     (hasTerrain ? ", terrain" : ""),
   maxVolumeMissing: "Maximum volume missing",
-  // The project settings, in the Settings button's tooltip: "40.60° N, 22.95° E. North 10°, 0.5 m voxels"
-  projectSettingsSummary: (locationText: string, northText: string, voxelsText: string) =>
-    `${locationText}. North ${northText}°, ${voxelsText}`,
-  // The site's location in that line: coordinates (a weather file with no place gives them too), the file's place, or none
+  // The site's location in Inputs' Location row: coordinates (a weather file with no place gives them too), the file's place, or none
   locationSummaryCoordinates: (latitudeText: string, northern: boolean, longitudeText: string, eastern: boolean) =>
     `${latitudeText}° ${northern ? "N" : "S"}, ${longitudeText}° ${eastern ? "E" : "W"}`,
   locationSummaryFromWeatherFile: (placeOrCoordinates: string) => `${placeOrCoordinates} (weather file)`,
@@ -316,7 +322,7 @@ export const messages = {
   setupLocationLine: "Type the site's latitude and longitude, or add a weather file: the modes that count the sun need one of them. "
     + "North turns the site to the compass.",
   setupSiteTitle: "The site",
-  setupSiteLine: "How you define the largest volume that may be built. You can switch later in the Site step.",
+  setupSiteLine: "How you define the largest volume that may be built. You can switch later in Inputs.",
   setupHeightsLine: "You can change them later in Settings.",
   setupBack: "Back",
   setupNext: "Next",
@@ -324,7 +330,7 @@ export const messages = {
   skipSetup: "Skip setup",
   openProjectSettings: "Open settings",
   // A setting that needs the surroundings or the terrain, shown greyed out in the window without them
-  needsSurroundingsOrTerrain: "Add context or terrain in Site to use this.",
+  needsSurroundingsOrTerrain: "Add context or terrain in Inputs to use this.",
   siteMissing: "Site missing",
   // A project that uses its sites: "2 sites, 3,450 m², terrain"
   sitesInputsSummary: (siteCount: number, area: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
@@ -415,7 +421,7 @@ export const messages = {
   weatherFileTitle: "Weather file",
   // The muted line under the title of a box (design/new-project-setup.md, section 5)
   optionalInput: "Optional",
-  weatherAlsoInSettings: "Also in Settings",
+  weatherAlsoInInputs: "Also in Inputs",
   maxVolumeHint: "The largest building you would allow, as one or more closed meshes.",
   testSurfacesHint: "The surfaces whose sun or sky the carving protects, such as neighbouring facades.",
   contextHint: "Existing urban context, such as current buildings and trees that stay in place.",
@@ -546,8 +552,8 @@ export const messages = {
   surfaceSetsHint: "Windows, facades or roofs whose sun or sky the carving protects, as files or as faces picked on the context.",
   usedBy: (names: string) => `Used by ${names}`,
   surfaceSetInUse: (names: string) => `Used by ${names}: switch it off there to remove it`,
-  noSurfaceSets: "The project has no test surfaces yet. Import files or pick them on the context in the Site step.",
-  openSiteStep: "Open the Site step",
+  noSurfaceSets: "The project has no test surfaces yet. Import files or pick them on the context in Inputs.",
+  openInputs: "Open Inputs",
   useSurfaceSet: (name: string) => `Use ${name}`,
   picksLost: (count: number) => `${count} picked ${count === 1 ? "face is" : "faces are"} gone from the context`,
   importSitesTitle: (fileName: string) => `Import sites from ${fileName}`,
@@ -560,7 +566,7 @@ export const messages = {
   importSitesButton: (count: number) => `Import ${count} ${count === 1 ? "site" : "sites"}`,
   placeOnTerrain: "Place on terrain",
   placeOnTerrainHint: "Each vertex takes the height of the terrain below it.",
-  placeOnTerrainNeedsTerrain: "Add terrain in the Site step to use this",
+  placeOnTerrainNeedsTerrain: "Add terrain in Inputs to use this",
   placedOffTerrain: (count: number) => `${count} ${count === 1 ? "vertex has" : "vertices have"} no terrain under ${count === 1 ? "it" : "them"} and kept ${count === 1 ? "its" : "their"} elevation.`,
   siteDropHint: "You can also drag a DXF or OBJ file of closed polylines onto this box.",
   siteEmptyHint: "Draw the site boundary in the 3D view, then click its vertices to set their elevations.",
@@ -691,12 +697,12 @@ export const messages = {
   noInputsYet: "Add a maximum volume to start",
   addFiles: "Import",
   orTryAnExample: "or try an example",
-  weatherFileNeeded: "Add a weather file in Settings to run this mode",
+  weatherFileNeeded: "Add a weather file in Inputs to run this mode",
   // A criterion that is on has a mode that needs a weather file (with several criteria the shown one is named too)
-  weatherFileNeededFor: (criterionName: string) => `Add a weather file in Settings to run ${criterionName}`,
+  weatherFileNeededFor: (criterionName: string) => `Add a weather file in Inputs to run ${criterionName}`,
   // A criterion that is on reads only the sun's position (Sun hours): a typed location serves as well as a weather file
-  locationNeeded: "Set the location in Settings to run this mode",
-  locationNeededFor: (criterionName: string) => `Set the location in Settings to run ${criterionName}`,
+  locationNeeded: "Set the location in Inputs to run this mode",
+  locationNeededFor: (criterionName: string) => `Set the location in Inputs to run ${criterionName}`,
   fixSettingToRun: (settingLabel: string) => `Fix the ${inSentence(settingLabel)} to run the analysis`,
   fixSettingInStepToRun: (settingLabel: string, stepTitle: string) => `Fix the ${inSentence(settingLabel)} in ${stepTitle} to run the analysis`,
   // A setting of the shown criterion, with several criteria
@@ -1318,7 +1324,7 @@ export const messages = {
   legend: "Legend",
   // Simulate's sun tool (the Sun panel) and the hours in shade on the view.
   sunToolTitle: "Sun",
-  sunToolNoLocation: "Set the location or add a weather file in Settings to see the sun: the location gives the sun's path.",
+  sunToolNoLocation: "Set the location or add a weather file in Inputs to see the sun: the location gives the sun's path.",
   sunToolDay: "Day",
   sunToolClock: "Clock",
   sunToolTimeBases: { standard: "Local standard time", solar: "Local solar time", daylight_saving: "Local daylight saving time" } as Record<string, string>,
@@ -1448,7 +1454,7 @@ export const messages = {
   calculating: "Calculating, about 10 s",
   calculationProgress: "Calculation progress",
   // Why Calculate waits: one sentence without a final period, as the run buttons' reasons.
-  calculateNeedsWeatherFile: "Add a weather file in Settings to calculate the typical building",
+  calculateNeedsWeatherFile: "Add a weather file in Inputs to calculate the typical building",
   calculateWaitsForValues: "Fix the values marked above to calculate",
   typicalBuildingOutOfDate: "The building or the weather file changed since this was calculated.",
   // The chart of each hour: benefit minus harm (benefit alone when the criterion does not count harm), sun-down hours grey.

@@ -279,7 +279,7 @@ export interface ViewerPaneProps {
   /** How far the run under way is, 0 to 1; null without a run. */
   runProgress?: number | null;
   /**
-   * Whether the sky dome shown is the analysis' (Carve), whose choice to hide it is remembered on this computer and applies; false
+   * Whether the sky dome shown is the analysis' (Envelope), whose choice to hide it is remembered on this computer and applies; false
    * for Simulate's study dome, which neither reads nor writes that choice. Absent: true.
    */
   skyDomeChoiceRemembered?: boolean;
@@ -304,7 +304,7 @@ export interface ViewerPaneProps {
   study?: StudyView | null;
   /** The study selected in Simulate is out of date: the stamp shows, whether or not its values are drawn. */
   studyOutOfDate?: boolean;
-  /** On the Out of date stamp, under its line: the run that brings the results up to date (Carve only); null for none. */
+  /** On the Out of date stamp, under its line: the run that brings the results up to date (Envelope only); null for none. */
   stampAction?: ReactNode;
   /** The envelope is drawn see-through even without the building massing (Simulate's envelope). */
   envelopeSeeThrough?: boolean;

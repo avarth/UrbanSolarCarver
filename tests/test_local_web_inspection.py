@@ -600,7 +600,7 @@ def test_an_stl_with_odd_coordinates_is_saved(store):
 # ---- Final fixes: the version of the file a save or a restore was made on, the cache ----
 
 CHANGED_SINCE_TURNED = "The file changed in the project folder since its surfaces were turned, so nothing was saved."
-CHANGED_SINCE_READ = "The file changed in the project folder since Inspect read it, so nothing was restored."
+CHANGED_SINCE_READ = "The file changed in the project folder since the check of the geometry read it, so nothing was restored."
 
 
 def test_the_summary_names_the_version_of_each_file(store_with_files):

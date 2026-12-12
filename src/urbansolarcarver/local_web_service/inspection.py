@@ -59,7 +59,7 @@ class StoredFileChanged(ProjectError):
 
 
 CHANGED_SINCE_TURNED = "The file changed in the project folder since its surfaces were turned, so nothing was saved."
-CHANGED_SINCE_READ = "The file changed in the project folder since Inspect read it, so nothing was restored."
+CHANGED_SINCE_READ = "The file changed in the project folder since the check of the geometry read it, so nothing was restored."
 
 
 @dataclass(frozen=True)

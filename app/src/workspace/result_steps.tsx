@@ -42,7 +42,7 @@ import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
 import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
 import { useThresholdUpdates } from "./use_threshold_updates";
 
-/** Where the warnings of a run are counted: a step of Carve or Outputs (a format change). */
+/** Where the warnings of a run are counted: a step of Envelope or Outputs (a format change). */
 export type WarningsPlace = StepName | "outputs";
 
 /** The place that counts the warnings of a run started by each button (a simulation's are Simulate's). */
@@ -102,7 +102,7 @@ export interface ResultSteps {
   /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
   pinnedAction: Partial<Record<StepName, ReactNode>>;
   viewer: Pick<ViewerPaneProps, "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent" | "testSurfacesCut">;
-  /** On the view's Out of date stamp in Carve: the run the pinned bar offers (Update carving or Run analysis), never a study; null
+  /** On the view's Out of date stamp in Envelope: the run the pinned bar offers (Update carving or Run analysis), never a study; null
    *  when none is needed or one is running. */
   stampAction: ReactNode;
   results: RunResults;
@@ -111,7 +111,7 @@ export interface ResultSteps {
   reloadFeatureNames: () => void;
   /** The criteria whose thresholding the last run did and whose new numbers are not in yet: their cards say Running. */
   criteriaAwaitingNumbers: ReadonlySet<string>;
-  /** The warnings of the project's last run, by the place that started it (a Carve step, or Outputs for a format change). */
+  /** The warnings of the project's last run, by the place that started it (an Envelope step, or Outputs for a format change). */
   warningsOf: Partial<Record<WarningsPlace, number>>;
   /** The progress and outcome shown under a button. */
   feedback: (origin: RunOrigin) => ReactNode;

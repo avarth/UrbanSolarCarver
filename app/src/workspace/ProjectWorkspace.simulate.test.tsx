@@ -1,4 +1,4 @@
-// The Carve | Simulate mode of the open workspace: Simulate hides the steps and gives the view the whole window; Design brings
+// The Envelope | Simulate mode of the open workspace: Simulate hides the steps and gives the view the whole window; Design brings
 // them back as they were. The switch itself, and what the page does with the mode around opening and renaming, are in App.test.tsx.
 // Then the studies panel over the view in Simulate: the studies of the project, Add study, a study's popover and Run (the simulation
 // is a run of the run loop, one job at a time with the runs of Design).
@@ -13,7 +13,7 @@ import { studyPaletteColour } from "../viewer/study_palettes";
 import { press } from "../viewer_overlays/render_for_test";
 import {
   CARVING, ENVELOPE, NOTHING_RUN, NO_LOCATION, FakeService, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf,
-  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, waitForTheSave,
+  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, waitForTheSave,
 } from "./project_workspace_for_test";
 import {
   addStudyButton, addStudyMenuItems, chooseAddStudy, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
@@ -27,9 +27,10 @@ vi.mock("../viewer/scene", async (importOriginal) => ({
 beforeEach(startWorkspaceTest);
 afterEach(endWorkspaceTest);
 
-const panel = () => container().querySelector<HTMLElement>(".workspace-panel")!;
-const stepsScroller = () => container().querySelector<HTMLElement>(".step-list")!;
-const openStepTitle = () => container().querySelector('.step-header[aria-expanded="true"] .step-title')?.textContent;
+// Envelope's steps (Inputs' sections are in a panel of their own)
+const panel = () => container().querySelector<HTMLElement>(".steps-panel")!;
+const stepsScroller = () => container().querySelector<HTMLElement>(".steps-panel .step-list")!;
+const openStepTitle = () => container().querySelector('.steps-panel .step-header[aria-expanded="true"] .step-title')?.textContent;
 
 /** jsdom does not lay out, so scrollTop does nothing there: a settable one stands in, which a browser clears when the element is hidden. */
 function makeScrollable(element: HTMLElement) {
@@ -61,7 +62,7 @@ test("Simulate hides the steps and Design shows them again with the same step op
 });
 
 test("a scroll event that comes while the steps are hidden does not replace the scroll they had", async () => {
-  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN), {}, { mode: "design" });
   makeScrollable(stepsScroller());
   scrollTo(stepsScroller(), 80);
   await switchMode("simulate");
@@ -128,8 +129,8 @@ test("Add study lists the criteria first as Like <name>, then the metrics, Sun h
   const items = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')];
   const [sunHours, solarEnergy] = [items[1], items[2]];
   const reasonOf = (item: HTMLButtonElement) => document.getElementById(item.getAttribute("aria-describedby")!)!.textContent;
-  expect(reasonOf(sunHours)).toBe("Set the location in Settings");           // Sun hours reads only the sun's position: a location serves
-  expect(reasonOf(solarEnergy)).toBe("Add a weather file in Settings");
+  expect(reasonOf(sunHours)).toBe("Set the location in Inputs");           // Sun hours reads only the sun's position: a location serves
+  expect(reasonOf(solarEnergy)).toBe("Add a weather file in Inputs");
   await act(async () => sunHours.click());       // a disabled item adds nothing
   expect(simulateService.requests).not.toContain("POST /studies");
 });
@@ -139,7 +140,7 @@ test("with a typed location and no weather file Add study offers Sun hours, and 
   act(() => addStudyButton().click());
   expect(addStudyMenuItems().filter((item) => item.disabled).map((item) => item.label)).toEqual(["Solar energy", "Useful solar gains"]);
   const solarEnergy = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')][2];
-  expect(document.getElementById(solarEnergy.getAttribute("aria-describedby")!)!.textContent).toBe("Add a weather file in Settings");
+  expect(document.getElementById(solarEnergy.getAttribute("aria-describedby")!)!.textContent).toBe("Add a weather file in Inputs");
   expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
 });
 
@@ -305,7 +306,7 @@ test("the study surfaces offer the surroundings, greyed without their files, and
   expect(studyLine("Sky view factor")).toBe("Out of date");
 });
 
-test("a study accounts for one geometry, waits for one Carve has not built, and simulates its faces with a switch", async () => {
+test("a study accounts for one geometry, waits for one Envelope has not built, and simulates its faces with a switch", async () => {
   await openSimulate(undefined, (service) => {
     service.summary = BUILT_ENVELOPE;
     service.studies = [study("1", "sky_view", ["facades.obj"], "current")];
@@ -379,30 +380,39 @@ test("a change of the heights in Settings reads the studies again, so a study on
   expect(studyRow("Sky view factor").textContent).toContain("Set a base height in Settings");
 });
 
-test("a location typed in Settings while in Simulate reads the studies again, so Sun hours no longer waits for it", async () => {
+test("a study's metric list names Inputs for what a metric lacks, without a weather file", async () => {
+  await openSimulate(undefined, (service) => { service.hasWeatherFile = false; service.studies = [study("1", "sky_view", ["facades.obj"], "current")]; });
+  await openStudySettings("Sky view factor");
+  const options = [...studyPopover()!.querySelectorAll<HTMLOptionElement>("select:not(.study-account-for) option")].filter((option) => option.disabled);
+  expect(options.map((option) => option.textContent)).toEqual([
+    "Sun hours, needs the location (Inputs)", "Solar energy, needs a weather file (Inputs)", "Useful solar gains, needs a weather file (Inputs)",
+  ]);
+});
+
+test("a location typed in Inputs reads the studies again, so Sun hours no longer waits for it in Simulate", async () => {
   await openSimulate(undefined, (service) => { service.hasWeatherFile = false; });
   const readsBefore = simulateService.count("GET /studies");
   simulateService.hasTypedLocation = true;          // the studies route's answer once the location is saved
-  openProjectSettings();
+  openLocation();
   await settle();
-  await typeIn(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="latitude"] input')!, "40.52");
-  await typeIn(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="longitude"] input')!, "22.97");
-  closeProjectSettings();
+  await typeIn(locationSection().querySelector<HTMLInputElement>('[data-setting="latitude"] input')!, "40.52");
+  await typeIn(locationSection().querySelector<HTMLInputElement>('[data-setting="longitude"] input')!, "22.97");
   await waitForTheSave();
   await settle();
   expect(simulateService.count("GET /studies")).toBeGreaterThan(readsBefore);
+  await switchMode("simulate");
   act(() => addStudyButton().click());
   expect(addStudyMenuItems().find((item) => item.label === "Sun hours")!.disabled).toBe(false);
   expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
 });
 
-test("a study's spacing follows Carve until typed, and Follow Carve takes it back", async () => {
+test("a study's spacing follows the carving until typed, and Follow the carving takes it back", async () => {
   await openSimulate(undefined, (service) => { service.studies = [study("1", "sky_view", ["facades.obj"], "current")]; });
   await openStudySettings("Sky view factor");
   const spacing = () => studyPopover()!.querySelector<HTMLInputElement>(".study-spacing input")!;
   expect(spacing().value).toBe("");
   expect(spacing().placeholder).toBe("0.5");               // half the voxel size of 1 m
-  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Follows Carve");
+  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Follows the carving");
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(spacing(), "2");
     spacing().dispatchEvent(new Event("input", { bubbles: true }));
@@ -825,7 +835,7 @@ test("the sun tool opens from the toolbar: the sun path, the sun at a moment and
   expect(FakeViewerScene.latest!.layers.get("sun_study") ?? null).toBeNull();
 });
 
-test("the sun tool is in Carve too, and stays open across the workspaces", async () => {
+test("the sun tool is in Envelope too, and stays open across the workspaces", async () => {
   await openSunPanel();
   await switchMode("design");
   await settle();
@@ -848,7 +858,7 @@ test("the clock of the Sun panel is local standard, local solar or local dayligh
 
 test("with neither a location nor a weather file the Sun panel says one is needed and reads nothing", async () => {
   await openSunPanel((service) => { service.hasWeatherFile = false; });
-  expect(sunPanel().textContent).toContain("Set the location or add a weather file in Settings to see the sun");
+  expect(sunPanel().textContent).toContain("Set the location or add a weather file in Inputs to see the sun");
   expect(simulateService.requests.some((request) => request.includes("/sun-"))).toBe(false);
 });
 

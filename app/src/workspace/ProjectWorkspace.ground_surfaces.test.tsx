@@ -1,4 +1,4 @@
-// Test surfaces drawn on the ground (design/test-surfaces-on-ground.md): Draw in the Site step's Test surfaces box draws an outline
+// Test surfaces drawn on the ground (design/test-surfaces-on-ground.md): Draw in the Site section's Test surfaces box draws an outline
 // with the site editor, saved at once as a surface set; Edit outline in its menu edits it, each change saved, with Undo in the session.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";

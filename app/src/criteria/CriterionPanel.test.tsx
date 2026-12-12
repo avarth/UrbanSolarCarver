@@ -78,11 +78,11 @@ test("a switch of the panel switches the set on or off for the criterion", async
   expect(onToggleTestSurface).toHaveBeenCalledExactlyOnceWith("roofs.ply", true);
 });
 
-test("without any set in the project the panel links to the Site step", () => {
+test("without any set in the project the panel links to Inputs", () => {
   const onOpenSite = vi.fn();
   rendered = renderForTest(<CriterionPanel {...panelProps({ testSurfaces: [], surfaceSets: [], onOpenSite })} />);
   expect(find(".surface-set-note")!.textContent).toContain("The project has no test surfaces yet.");
-  click([...rendered.container.querySelectorAll("button")].find((button) => button.textContent === "Open the Site step")!);
+  click([...rendered.container.querySelectorAll("button")].find((button) => button.textContent === "Open Inputs")!);
   expect(onOpenSite).toHaveBeenCalledOnce();
 });
 
@@ -207,7 +207,7 @@ test("inside the sections the test surfaces are switches named by their sets, un
   const switches = find('.panel-section[data-section="test_surfaces"] .surface-set-switches')!;
   expect(switches.querySelector("h3, h4")).toBeNull();
   expect([...switches.querySelectorAll('[role="switch"]')].map((input) => input.getAttribute("aria-label"))).toEqual(["Use roofs.ply", "Use windows.ply"]);
-  expect(find(".input-box")).toBeNull();                              // nothing is uploaded here: the sets are added in the Site step
+  expect(find(".input-box")).toBeNull();                              // nothing is uploaded here: the sets are added in the Site section
   click(sectionHeader("settings"));
   const groupTitles = [...rendered.container.querySelectorAll(".panel-section .setting-group-title")];
   expect(groupTitles.length).toBeGreaterThan(0);

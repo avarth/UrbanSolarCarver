@@ -2,7 +2,7 @@
 // project makes a project, so the weather file, which lives in Settings, is asked for once. Three pages: Location (the weather file
 // and north, the same group as in Settings), the site's way in (sites drawn in the view, or a maximum volume file), and the heights
 // (the Heights group; the max height only for sites). Each change is saved as it is made, as in Settings; nothing is required.
-// Start closes the window and the workspace opens the Site step on the way chosen; Skip setup, × and Escape close it at any page
+// Start closes the window and the workspace opens the Site section on the way chosen; Skip setup, × and Escape close it at any page
 // and keep what was set. Examples and opened projects do not show it.
 import { useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";

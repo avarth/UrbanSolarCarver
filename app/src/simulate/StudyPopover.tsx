@@ -27,7 +27,7 @@ interface StudyPopoverProps {
   hasSurroundings: boolean;
   /** The project has a terrain file: the study can sample it, and the ground around the site is not offered. */
   hasTerrain: boolean;
-  /** Carve has built the envelope, the massing: a study can account for them. */
+  /** Envelope has built the envelope, Develop the massing: a study can account for them. */
   envelopeBuilt: boolean;
   massingBuilt: boolean;
   /** Whether the project has a base height, whose base volume a study can stand (design/base-height.md). */
@@ -153,8 +153,8 @@ function MoreSettings({ metric, settings, carvingSpacing, disabled, onChange }: 
   );
 }
 
-/** The test point spacing: the study's own, or the carving's while it has none ("0.5, from Carve"). Typing a number gives the study its
- *  own; Follows Carve takes it away again. */
+/** The test point spacing: the study's own, or the carving's while it has none ("0.5, from the carving"). Typing a number gives the study
+ *  its own; Follow the carving takes it away again. */
 function SpacingField({ own, carving, disabled, onChange }: { own: number | null; carving: number; disabled: boolean;
                                                               onChange: (spacing: number | null) => void }) {
   const [typed, setTyped] = useState<string | null>(null);
@@ -173,7 +173,7 @@ function SpacingField({ own, carving, disabled, onChange }: { own: number | null
                placeholder={formattedNumber(carving)} aria-describedby={hintId} disabled={disabled}
                onChange={(event) => setTyped(event.target.value)} onBlur={save} onKeyDown={(event) => { if (event.key === "Enter") save(); }} />
         {own === null
-          ? <span id={hintId} className="study-spacing-note">{messages.studySpacingFollowsCarve}</span>
+          ? <span id={hintId} className="study-spacing-note">{messages.studySpacingFollowsCarving}</span>
           : <button id={hintId} type="button" className="link-button study-spacing-reset" disabled={disabled} onClick={() => onChange(null)}>{messages.studySpacingReset}</button>}
       </span>
     </div>
@@ -191,7 +191,7 @@ function SwitchRow({ label, hint, checked, disabled, onChange }: { label: string
   );
 }
 
-/** What the study accounts for on the plot (a select of four; the envelope and the massing wait until Carve built them), and one list of
+/** What the study accounts for on the plot (a select of four; the envelope and the massing wait until Envelope and Develop built them), and one list of
  *  switches for what it simulates: that geometry's faces, the context (waiting for the project's surroundings files), the terrain when the
  *  project has one or the ground when it has none, then each test surface file the project stores. A source or file the study samples is
  *  shown and can be turned off even when its file has gone. */

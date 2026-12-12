@@ -12,7 +12,7 @@ import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
   CARVED, FILE_CHANGED_SINCE_READ, FILE_CHANGED_SINCE_TURNED, NOTHING_RUN, FakeService, buttonIn, container, endWorkspaceTest, openWorkspace,
-  packedInspectGeometry, pressRunAnalysis, project, reasonOf, settle, startWorkspaceTest, switchMode,
+  packedInspectGeometry, pressedMode, pressRunAnalysis, project, reasonOf, settle, startWorkspaceTest, switchMode,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -66,7 +66,7 @@ const turnedLine = (fileName: string) => plain(fileRow(fileName).querySelector("
 const summaryLines = () => [...filesPanel().querySelectorAll(".inspect-summary p")].map(plain);
 const button = (label: string) => buttonIn(filesPanel(), label);
 const dialog = () => container().querySelector<HTMLElement>('[role="dialog"]');
-const stepsPanel = () => container().querySelector<HTMLElement>(".workspace-panel")!;
+const stepsPanel = () => container().querySelector<HTMLElement>(".steps-panel")!;
 
 async function clickAndSettle(target: HTMLButtonElement) {
   await act(async () => target.click());
@@ -185,7 +185,7 @@ test("Save sends the turned surfaces once, then asks for the stage status, the s
   expect(service.turnRequests).toHaveLength(1);
 });
 
-test("a save that puts an analysis out of date says so, with the way to Carve; a new visit to Inspect does not", async () => {
+test("a save that puts an analysis out of date says so, with the way to Envelope; a new visit to Inspect does not", async () => {
   const notice = () => filesPanel().querySelector(".input-changes-notice");
   const service = await openInspect(async () => {}, FILES, CARVED);
   expect(notice()).toBeNull();
@@ -194,7 +194,7 @@ test("a save that puts an analysis out of date says so, with the way to Carve; a
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);
   await clickAndSettle(button("Save"));
-  expect(plain(notice())).toContain("The surfaces changed, so 1 criterion is out of date. Run the analysis again in Carve.");
+  expect(plain(notice())).toContain("The surfaces changed, so 1 criterion is out of date. Run the analysis again in Envelope.");
   await switchMode("design");
   await switchMode("inspect");
   await settle();
@@ -233,7 +233,7 @@ test("leaving Inspect while a save is under way asks, says the save is under way
   expect(button("Restore original")).toBeUndefined();
 
   await switchMode("design");
-  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving Inspect?");
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving the check?");
   expect(dialog()!.textContent).toContain("A save is under way.");
   expect(stepsPanel().hidden).toBe(true);
   await release();
@@ -380,6 +380,21 @@ test("during a run of the project the surfaces can be turned but Save is disable
   expect(button("Save").disabled).toBe(false);
 });
 
+test("Back to inputs leaves the check, asking first with turns not saved (Review Focus 3)", async () => {
+  await openInspect();
+  await selectFile("facades.obj");
+  await clickAndSettle(button("Flip mode"));
+  clickTriangle("facades.obj", 2);
+  await clickAndSettle(buttonIn(container().querySelector<HTMLElement>(".files-panel")!, "Back to inputs"));
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving the check?");
+  expect(pressedMode()).toBe("inspect");
+  await clickAndSettle(buttonIn(dialog()!, "Discard"));
+  expect(pressedMode()).toBe("inputs");
+  expect(container().querySelector(".files-panel")).toBeNull();
+  expect(container().querySelector<HTMLElement>(".inputs-panel")!.hidden).toBe(false);
+  expect(document.activeElement?.textContent).toBe("Check geometry");      // the focus returns where the check was opened
+});
+
 test("leaving Inspect with turns not saved asks first: Stay keeps Inspect, Discard leaves without a request, Save saves then leaves", async () => {
   const service = await openInspect();
   await selectFile("facades.obj");
@@ -387,7 +402,7 @@ test("leaving Inspect with turns not saved asks first: Stay keeps Inspect, Disca
   clickTriangle("facades.obj", 2);
 
   await switchMode("design");
-  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving Inspect?");
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving the check?");
   expect(stepsPanel().hidden).toBe(true);
   await clickAndSettle(buttonIn(dialog()!, "Stay"));
   expect(dialog()).toBeNull();
@@ -585,7 +600,7 @@ test("leaving Inspect for Outputs with turns not saved asks first, as for any wo
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);
   await switchMode("outputs");
-  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving Inspect?");
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving the check?");
   expect(container().querySelector(".outputs-panel")).toBeNull();
   await clickAndSettle(buttonIn(dialog()!, "Discard"));
   expect(dialog()).toBeNull();

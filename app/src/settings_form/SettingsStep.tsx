@@ -65,23 +65,28 @@ export interface RunAnalysisConditions {
 }
 
 /**
- * The place that draws a setting's field: the project settings window for a shared analysis setting, Criteria for a criterion's, the
- * mode and the carving, Envelope and massing and Export for theirs; null for a name the form does not show.
+ * The place that draws a setting's field: Inputs for the location and north (the Location group, with the weather file), the project
+ * settings window for the other shared analysis settings, Criteria for a criterion's, the mode and the carving, Envelope and massing
+ * and Export for theirs; null for a name the form does not show.
  */
 export function placeOfSetting(name: string, criterionKeys: ReadonlySet<string>): SettingPlace | null {
   if (name === "mode") return "criteria";
   const shownName = fieldSettingOf(name);
   const formStep = SETTING_PRESENTATIONS[shownName]?.step;
   if (formStep === undefined) return null;
-  if (formStep === "settings") return criterionKeys.has(shownName) ? "criteria" : "project_settings";
+  if (formStep === "settings") {
+    if (criterionKeys.has(shownName)) return "criteria";
+    return SETTING_PRESENTATIONS[shownName].group === "Location" ? "inputs" : "project_settings";
+  }
   if (formStep === "export") return "outputs";        // the form's Export part (setting_presentation.json) is drawn in Outputs
   return formStep === "carving" ? "criteria" : formStep;
 }
 
-/** The name of a place in the run's reasons: the step's title, or Settings for the project settings window. */
+/** The name of a place in the run's reasons: the step's title, the mode's name, or Settings for the project settings window. */
 export function placeTitleOf(place: SettingPlace): string {
   if (place === "project_settings") return messages.projectSettingsPlace;
   if (place === "develop") return messages.developTitle;
+  if (place === "inputs") return messages.workspaceModes.inputs;
   return place === "outputs" ? messages.workspaceModes.outputs : messages.stepTitles[place];
 }
 
@@ -122,19 +127,19 @@ export function runAnalysisBlockOf(conditions: RunAnalysisConditions): RunAnalys
   if (conditions.otherCriterionWithoutTestSurfaces != null) {
     return { reason: messages.addTestSurfacesOfCriterionToRun(conditions.otherCriterionWithoutTestSurfaces), settingsElsewhere: null, criterionElsewhere: true };
   }
-  // The weather file is in the project settings: the reason leads there (Open settings)
-  const inSettings = (reason: string): RunAnalysisBlock => ({ reason, settingsElsewhere: "project_settings" });
+  // The weather file and the location are in Inputs: the reason leads there (Open Inputs)
+  const inInputs = (reason: string): RunAnalysisBlock => ({ reason, settingsElsewhere: "inputs" });
   const hasLocation = conditions.hasLocation ?? conditions.hasWeatherFile;
   if (conditions.modeNeedsWeatherFile && conditions.modeSunPositionOnly === true && !hasLocation) {
-    return inSettings(criterionName === null ? messages.locationNeeded : messages.locationNeededFor(criterionName));
+    return inInputs(criterionName === null ? messages.locationNeeded : messages.locationNeededFor(criterionName));
   }
   if (conditions.modeNeedsWeatherFile && conditions.modeSunPositionOnly !== true && !conditions.hasWeatherFile) {
-    return inSettings(criterionName === null ? messages.weatherFileNeeded : messages.weatherFileNeededFor(criterionName));
+    return inInputs(criterionName === null ? messages.weatherFileNeeded : messages.weatherFileNeededFor(criterionName));
   }
   const otherNeedingWeatherFile = conditions.otherCriterionNeedingWeatherFile;
   if (otherNeedingWeatherFile != null) {
-    if (conditions.otherCriterionSunPositionOnly === true && !hasLocation) return inSettings(messages.locationNeededFor(otherNeedingWeatherFile));
-    if (conditions.otherCriterionSunPositionOnly !== true && !conditions.hasWeatherFile) return inSettings(messages.weatherFileNeededFor(otherNeedingWeatherFile));
+    if (conditions.otherCriterionSunPositionOnly === true && !hasLocation) return inInputs(messages.locationNeededFor(otherNeedingWeatherFile));
+    if (conditions.otherCriterionSunPositionOnly !== true && !conditions.hasWeatherFile) return inInputs(messages.weatherFileNeededFor(otherNeedingWeatherFile));
   }
   const firstFieldWithError = Object.keys(form.fieldErrors)[0];
   if (firstFieldWithError !== undefined) {

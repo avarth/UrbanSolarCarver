@@ -1445,7 +1445,7 @@ class ProjectStore:
     def _keep_weather_files_location(self, name: str, project_folder: Path, project_json: ProjectJson) -> None:
         """Before the weather file is removed: when the site's location comes from it (config.yaml holds none typed), write the file's
         latitude, longitude and time zone as the typed location, with *project_json*, its time zone marked as the file's (it
-        follows a new longitude in Settings, as one copied by the switch does). Nothing changes when a location is typed or the
+        follows a new longitude in Inputs, as one copied by the switch does). Nothing changes when a location is typed or the
         file has no usable LOCATION line.
 
         A typed time zone is a whole number of quarter hours (the engine refuses others), so the file's is rounded to the nearest

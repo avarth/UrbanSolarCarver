@@ -45,6 +45,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
   downloads; **Files in Outputs** in Envelope and in Develop leads there. A mesh format the last save refused marks Outputs on the switch
   with a red "!", and **Open Outputs** in Criteria's pinned bar goes there with the focus on the format.
 
+- **Inputs and Envelope.** The switch in the header reads Inputs | Envelope | Develop | Simulate | Outputs, and a project opens in
+  Inputs. Inputs has four sections: **Location** (the weather file, latitude, longitude, time zone and north, moved out of the Settings
+  window), **Site** (the files and drawings of the site, until now Carve's Site step), **Base image** and **Distant features** (each with
+  its name or count and the button that opens its panel). **Check geometry**, under the sections, opens the check of the geometry, which
+  was the Inspect mode; **Back to inputs** returns from it, and the switch keeps Inputs pressed meanwhile. Carve is now **Envelope**, with
+  two steps, **Criteria** and **Result** (until now Envelope). The Settings window keeps the voxel size, the rays, the context switch, the
+  carving and the heights. The messages that sent you to Settings for the location, or to Carve for the test surfaces, now name Inputs.
+
 - **Layers: one row per surface set.** The Layers entry **Test surfaces** is now **Surface sets**, with a row for each set of the project
   in place of a row for each criterion, and the separate **View targets** entry is gone: a view target is a set, with its row, and the
   **Targets | Still seen** switch sits under Surface sets. The selected criterion decides how the sets are drawn, in the Carve steps

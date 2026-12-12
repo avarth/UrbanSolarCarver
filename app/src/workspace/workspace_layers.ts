@@ -1,19 +1,17 @@
-// The layers the 3D view of an open project shows by default (UX 8.2): for each step of Carve, for Simulate by the geometry the
-// selected study stands on, for Develop and for Inspect; and the steps that draw the maximum volume solid rather than as a ghost.
+// The layers the 3D view of an open project shows by default (UX 8.2): for Inputs, for each step of Envelope, for Simulate by the geometry
+// the selected study stands on, for Develop, for Inspect and for Outputs.
 // ProjectWorkspace picks among them for the workspace and step shown; the Layers menu changes what is shown from there.
 import type { StepName } from "../stages";
 import type { LayerName } from "../viewer/scene";
 import type { StudyStand } from "../viewer/study_values";
 
-/** The steps of Carve that draw the maximum volume solid; the others draw it as a ghost. */
-export const STEPS_WITH_SOLID_MAX_VOLUME: readonly StepName[] = ["inputs"];
-
-// The layers each step shows by default (UX 8.2); the later steps add their result layers. The carved voxels start hidden, as
+// The layers Inputs shows by default, the maximum volume solid (Envelope's steps draw it as a ghost): the inputs, no result.
+export const LAYERS_SHOWN_IN_INPUTS: readonly LayerName[] = ["max_volume", "test_surfaces", "context", "terrain", "base_image"];
+// The layers each step of Envelope shows by default (UX 8.2); the later step adds its result layers. The carved voxels start hidden, as
 // they cover the kept ones; the Layers menu shows them. Criteria shows what the Mode and Carving steps showed together, the maximum
 // volume as a ghost. Envelope and massing shows the base volume (only listed with a base height), so the built mass reads against
 // the level below which nothing is carved.
 export const LAYERS_SHOWN_IN_STEP: Record<StepName, readonly LayerName[]> = {
-  inputs: ["max_volume", "test_surfaces", "context", "terrain", "base_image"],
   criteria: ["max_volume", "test_surfaces", "context", "terrain", "base_image", "sun_path", "kept_voxels", "sky_dome"],
   envelope_and_massing: ["base_volume", "test_surfaces", "context", "terrain", "base_image", "envelope"],
 };

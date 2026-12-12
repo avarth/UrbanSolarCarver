@@ -1,5 +1,5 @@
 // Test surfaces picked on the surroundings (design/test-surfaces-on-context.md), and the renaming of a surface set. Picking starts in
-// the Site step's Test surfaces box (Pick from surroundings, or Edit picks of a picked set) and ends when the step is not shown any
+// the Site section's Test surfaces box (Pick from surroundings, or Edit picks of a picked set) and ends when the step is not shown any
 // more. Use makes a surface set (or adds to one, or saves an edit), which no criterion uses until it is switched on there; the stored
 // files, the test surfaces drawn and the stage status are read again. The picker itself is ContextPicker, drawn over the 3D view.
 import { useState, type ReactNode } from "react";
@@ -10,7 +10,7 @@ import type { Point3 } from "../viewer/local_origin";
 import type { ViewerScene } from "../viewer/scene";
 import { ContextPicker, type PickTarget, type SurfacePick } from "../viewer_overlays/ContextPicker";
 
-/** Picking test surfaces on the surroundings, from the Site step. */
+/** Picking test surfaces on the surroundings, from the Site section. */
 interface PickingState {
   /** Edit picks: the set edited, with its name and picks. */
   editing?: { file: string; name: string; picks: SurfacePick[] };
@@ -24,7 +24,7 @@ const PICKING_COLOUR = "#4477aa";
 interface SurfacePickingOptions {
   /** The stored test surface files (surface sets). */
   testSurfaceFiles: readonly InputFileInfo[];
-  /** The Site step is shown in Carve: picking ends otherwise. */
+  /** The Site section is shown in Inputs: picking ends otherwise. */
   applies: boolean;
   /** The surroundings' geometry as the view draws it (context files and drawn blocks), whose faces are picked; null: no picker. */
   context: BufferGeometry | null;

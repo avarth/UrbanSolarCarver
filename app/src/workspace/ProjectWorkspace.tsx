@@ -1,5 +1,5 @@
-// An open project (UX 4, spec 7.1): the step accordion in the left panel (Inputs, Criteria, Envelope and massing, Export) and the 3D
-// view beside it. It holds what the steps share: the input files and their meshes (use_input_files.ts), the criteria (useCriteria)
+// An open project (UX 4, spec 7.1): in Inputs, the sections of the inputs in the left panel (Location, Site, Base image, Distant features);
+// in Envelope, the step accordion (Criteria, Result); the 3D view beside either. It holds what the steps share: the input files and their meshes (use_input_files.ts), the criteria (useCriteria)
 // and their cards' requests, the two settings forms (the shared settings, shown in the project settings window that the Settings
 // button in the top bar opens, ProjectSettingsDialog, and the selected criterion's, shown in its panel; the steps read them as one),
 // the stage status the step summaries read
@@ -11,7 +11,7 @@
 // view, which draws the orientation of the test surfaces (use_inspection.ts); turns not saved are reported to the app, which asks
 // before Inspect is left. The project's typical building (use_typical_building.ts) is read once the shown criterion counts its hours
 // by it (Energy-weighted, in Solar heating).
-// The parts of the Site step have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
+// The parts of the Site section have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
 // picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts). So have the base image under the model
 // (use_base_image.ts, a panel of the view toolbar) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
 // (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting to focus
@@ -56,12 +56,12 @@ import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole, type RemoveInputFile } from "../common/InputBox";
 import { useResultSteps } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
-import { SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
+import { placeOfSetting, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { StepAccordion, type AccordionStep } from "./StepAccordion";
-import { projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary } from "./step_summaries";
+import { inputsSectionMark, inputsSectionSummary, projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary, type InputsExtras } from "./step_summaries";
 import { plainModeName } from "../modes";
-import { STEP_NAMES, type SettingPlace, type StepName } from "../stages";
+import { INPUTS_SECTIONS, STEP_NAMES, type InputsSection, type SettingPlace, type StepName } from "../stages";
 import { analysisPeriodOf, useSunPathOfStoredPeriod } from "../steps/sun_path_request";
 import { useInputFiles } from "./use_input_files";
 import { planBoundsOf, useBaseImage } from "./use_base_image";
@@ -73,6 +73,7 @@ import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
 import { useViewFeaturesEditor } from "../view_features/use_view_features_editor";
 import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
+import { BaseImageSection, DistantFeaturesSection } from "../steps/InputsDoors";
 import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
@@ -93,14 +94,17 @@ import { useSurfacePicking } from "./use_surface_picking";
 import { useViewTargets } from "./use_view_targets";
 import { useViewBand, useWorkspaceViewFeatures } from "./use_workspace_view_features";
 import {
-  LAYERS_SHOWN_IN_DEVELOP, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_OUTPUTS, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP, STEPS_WITH_SOLID_MAX_VOLUME,
+  LAYERS_SHOWN_IN_DEVELOP, LAYERS_SHOWN_IN_INPUTS, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_OUTPUTS, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP,
 } from "./workspace_layers";
 
 // The id the service gives the first criterion of a project (a new one's, or an earlier version's made a chain of one).
 const FIRST_CRITERION_ID = "1";
 
 interface ProjectWorkspaceProps {
-  /** Design: the steps beside the 3D view. Simulate and Inspect: the steps are hidden and the view has the whole window. */
+  /**
+   * Inputs: its sections beside the 3D view. Design (Envelope): the steps beside it. Develop and Outputs: a panel of their own. Simulate and
+   * Inspect: the view has the whole window.
+   */
   mode: WorkspaceMode;
   token: string;
   project: ProjectDetail;
@@ -119,7 +123,7 @@ interface ProjectWorkspaceProps {
    * waits for the input files under way, then saves or drops.
    */
   onSettingsSaverReady?: (saver: OpenProjectSettingsSaver | null) => void;
-  /** The steps to open with (the workspace made again for a renamed project); absent: Site. */
+  /** The steps and the Inputs section to open with (the workspace made again for a renamed project); absent: Criteria and Site. */
   startSteps?: WorkspaceSteps;
   /** A project Create project has just made: the setup window opens over it (design/new-project-setup.md). */
   startsWithSetup?: boolean;
@@ -134,10 +138,13 @@ interface ProjectWorkspaceProps {
   onInspectUnsavedChange?: (unsaved: boolean) => void;
   /** Given what saves, drops and waits for the turns not saved once the workspace is open, and null when it closes. */
   onInspectTurnsReady?: (turns: InspectTurns | null) => void;
-  /** Goes from Inspect to Carve, as the switch in the header does. */
-  onGoToCarve?: () => void;
-  /** Goes to Inspect, as the switch in the header does (the prompt after the first test surface file); absent: no prompt. */
+  /** Goes to Envelope, as the switch in the header does (from the check of the geometry, or a link shown in Outputs). */
+  onGoToEnvelope?: () => void;
+  /** Opens the check of the geometry ("inspect"): Inputs' Check geometry, and the prompt after the first test surface file; absent:
+   * neither is shown. */
   onGoToInspect?: () => void;
+  /** Goes to Inputs, as the switch in the header does (a link to the site's files, or to a location setting to fix). */
+  onGoToInputs: () => void;
   /** Goes to Outputs, as the switch in the header does (a mesh format to fix, Files in Outputs). */
   onGoToOutputs: () => void;
   /** Tells the header's switch how many settings to fix each mode holds, as they change. */
@@ -154,6 +161,8 @@ export interface WorkspaceSteps {
   open: StepName | null;
   view: StepName;
   criteria?: { shows: CriteriaShows; criterionId: string };
+  /** The section open in Inputs (null when all are closed); absent: Site. */
+  inputsOpen?: InputsSection | null;
 }
 
 /** The settings saver of the open project, as the app uses it around a rename, reset or delete of that project. */
@@ -166,8 +175,10 @@ export interface OpenProjectSettingsSaver {
   waitForInputChanges: () => Promise<void>;
 }
 
-/** What a reason that leads to the weather file focuses in Settings: its box (data-setting). */
+/** What a reason that leads to the weather file focuses in Inputs' Location: its box (data-setting). */
 const WEATHER_SETTING = "weather_file";
+/** The settings of the Location group, drawn in Inputs' Location and in the setup: the coordinates, the time zone and north. */
+const isInLocationGroup = (name: string) => name === "north_deg" || isLocationSetting(name);
 // The one setting of the Outputs workspace: the run's reason that names it leads there (Open Outputs)
 const MESH_FORMAT_SETTING = "final_mesh_format";
 const NO_STEP_ERRORS: readonly string[] = [];
@@ -240,8 +251,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
     tellSettingsSaver(true);
     return () => tellSettingsSaver(false);
   }, []);
-  const [openStep, setOpenStep] = useState<StepName | null>(props.startSteps?.open ?? "inputs");
-  const [viewStep, setViewStep] = useState<StepName>(props.startSteps?.view ?? "inputs");
+  const [openStep, setOpenStep] = useState<StepName | null>(props.startSteps?.open ?? "criteria");
+  const [viewStep, setViewStep] = useState<StepName>(props.startSteps?.view ?? "criteria");
+  // The section open in the Inputs panel; Site at first, where the files are added.
+  const [inputsOpen, setInputsOpen] = useState<InputsSection | null>(props.startSteps?.inputsOpen === undefined ? "site" : props.startSteps.inputsOpen);
   // What the Criteria step shows, the list or the editor of the selected criterion. Null until the step first opens: a project with one
   // criterion then opens on its editor, one with several on the list (criteria_shows.ts). From then on it is kept while the project
   // stays open (also in the steps reported for a renamed project), whatever opens the step. The criterion reported is the selected one,
@@ -249,9 +262,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const [criteriaShows, setCriteriaShows] = useState<CriteriaShows | null>(props.startSteps?.criteria?.shows ?? null);
   const reportSteps = useEffectEvent((steps: WorkspaceSteps) => props.onStepsChange?.(steps));
   useEffect(() => reportSteps({
-    open: openStep, view: viewStep, ...(criteriaShows === null ? {} : { criteria: { shows: criteriaShows, criterionId: criteria.selectedId } }),
-  }), [openStep, viewStep, criteriaShows, criteria.selectedId]);
+    open: openStep, view: viewStep, ...(criteriaShows === null ? {} : { criteria: { shows: criteriaShows, criterionId: criteria.selectedId } }), inputsOpen,
+  }), [openStep, viewStep, criteriaShows, criteria.selectedId, inputsOpen]);
   const panel = useRef<HTMLElement>(null);
+  const inputsPanel = useRef<HTMLElement>(null);
   const outputsPanel = useRef<HTMLElement>(null);
   // Files in Outputs leaves a panel that hides or goes away: the focus follows to the Outputs heading, not to the page's start.
   const outputsTitle = useRef<HTMLHeadingElement>(null);
@@ -265,6 +279,20 @@ function OpenProject(props: ProjectWorkspaceProps) {
   }, [outputsTitleFocusRequest]);
   // In Simulate the panel is hidden, not unmounted (Design then finds its open step, folds and forms as left); its scroll is kept.
   const keepScroll = useKeptScroll(panel, props.mode === "design");
+  const keepInputsScroll = useKeptScroll(inputsPanel, props.mode === "inputs");
+  // Back to inputs leaves the check, whose panel goes away: once Inputs shows again (after the question about turns not saved, if
+  // any), the focus goes back to Check geometry, where the check was opened.
+  const checkGeometryButton = useRef<HTMLButtonElement>(null);
+  const focusCheckGeometryOnReturn = useRef(false);
+  const backToInputsFromCheck = () => {
+    focusCheckGeometryOnReturn.current = true;
+    props.onGoToInputs();
+  };
+  useEffect(() => {
+    if (props.mode !== "inputs" || !focusCheckGeometryOnReturn.current) return;
+    focusCheckGeometryOnReturn.current = false;
+    checkGeometryButton.current?.focus();
+  }, [props.mode]);
   const [addFilesRequest, setAddFilesRequest] = useState(0);
   // The project settings window, opened from the Settings button or from a reason or link that names one of its settings.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -294,9 +322,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The bounds of the maximum volume and the test surfaces loaded so far: the sun path and the sky dome are drawn around them (R2 2)
   const inputsBounds = useMemo(() => boundsOf([maxVolume, testSurfaces]), [maxVolume, testSurfaces]);
   // The criterion whose use of the surface sets the 3D view shows (design/geometry-visibility.md, "How a set is drawn"): the shown one
-  // in Carve's steps after Site and in Develop; none in the Site step, Simulate and Inspect, where every set is drawn alike, with no
-  // view targets and no cut.
-  const criterionInQuestion = (props.mode === "design" && viewStep !== "inputs") || props.mode === "develop" ? criterion : null;
+  // in Envelope's steps and in Develop; none in Inputs, Simulate, Inspect and Outputs, where every set is drawn alike, with no view targets
+  // and no cut.
+  const criterionInQuestion = props.mode === "design" || props.mode === "develop" ? criterion : null;
   const { surfaceSets, setSurfaceSetsShown, pointedSet, pointSurfaceSet } = useSurfaceSetDrawing(files.test_surfaces, criterionInQuestion, testSurfacesMesh.byFile);
   const sceneSphere = useMemo(() => (inputsBounds === null ? null : sceneHemisphere(inputsBounds)), [inputsBounds]);
   const northDegrees = Number(shownValue(form, "north_deg") ?? 0);
@@ -358,12 +386,18 @@ function OpenProject(props: ProjectWorkspaceProps) {
     setOpenStep(step);
     if (step !== null) setViewStep(step);
   };
+  // A link to the inputs (a criterion's Open Inputs, the empty view's Add files, Start in the setup) opens Inputs on its section.
+  const goToInputs = (section: InputsSection) => {
+    props.onGoToInputs();
+    setInputsOpen(section);
+  };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
+    else if (place === "inputs") goToInputs("location");    // the location is set in the Inputs workspace's panel
     else if (place === "outputs") props.onGoToOutputs();   // the mesh format is fixed in the Outputs workspace's panel
     else if (place !== "develop") {                        // a Develop setting is fixed in the Develop workspace's panel
-      // A link shown outside Carve (a format run's failure, in Outputs) goes back to Carve, where the step is
-      if (props.mode !== "design") props.onGoToCarve?.();
+      // A link shown outside Envelope (a format run's failure, in Outputs) goes back to Envelope, where the step is
+      if (props.mode !== "design") props.onGoToEnvelope?.();
       openTheStep(place);
     }
   };
@@ -371,8 +405,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // A setting to focus, in the criterion's editor or the project settings window, and the criterion panel's open sections, kept here
   // so they outlast the Criteria step while it is closed (not stored).
   const { settingToFocus, setSettingToFocus, focusSettingInPanel, panelSections } = useSettingToFocus({
-    panel, outputsPanel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
-    openOutputs: props.onGoToOutputs,
+    panel, inputsPanel, outputsPanel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
+    openInputs: () => goToInputs("location"), openOutputs: props.onGoToOutputs,
   });
 
   // Either button of the notice ends it; the focus, on a button that goes away, moves to the period the notice was about.
@@ -415,8 +449,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
     form, currentForm, dispatch, flushSave, changeAndSave, isWeightedMode: modeInfo?.score_kind === "weighted_sum", stages: shownStages,
     refreshStageStatus, runs, runBlocker: workspaceCriteria.runBlocker, everyCriterionCarved, projectRunActive: runActive, origin, openStep: openTheStep,
     carvingUpdatesItself, onGoToOutputs: goToOutputsFromLink,
-    // A reason that names a setting of the project settings leads there: the window opens on that field. A reason that names another
-    // criterion without test surfaces leads to that criterion, its Test surfaces section open.
+    // A reason that names a setting of the project settings leads there: the window opens on that field; one that names the location or
+    // the weather file leads to Inputs' Location. A reason that names another criterion without test surfaces leads to that criterion,
+    // its Test surfaces section open.
     runBlockerAction: workspaceCriteria.runBlockerCriterion !== null ? (
       <button type="button" className="link-button run-button-reason-action" onClick={() => {
         const blocking = workspaceCriteria.runBlockerCriterion;
@@ -428,16 +463,21 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <button type="button" className="link-button run-button-reason-action" onClick={() => focusSettingInPanel(MESH_FORMAT_SETTING)}>
         {messages.openOutputs}
       </button>
+    ) : workspaceCriteria.runBlockerPlace === "inputs" ? (
+      <button type="button" className="link-button run-button-reason-action" onClick={() => {
+        const firstOfLocation = Object.keys(sharedForm.form.fieldErrors).find((name) => placeOfSetting(name, criterionKeys) === "inputs");
+        if (firstOfLocation !== undefined) focusSettingInPanel(fieldSettingOf(firstOfLocation));
+        else {
+          goToInputs("location");
+          // Sun hours asks for the location (its first field), the other weather modes for the weather file
+          setSettingToFocus({ name: modeSunPositionOnly && !hasLocation ? LOCATION_SETTINGS[0] : WEATHER_SETTING });
+        }
+      }}>{messages.openInputs}</button>
     ) : workspaceCriteria.runBlockerPlace === "project_settings" && (
       <button type="button" className="link-button run-button-reason-action" onClick={() => {
-        const firstShared = Object.keys(sharedForm.form.fieldErrors)[0];
+        const firstShared = Object.keys(sharedForm.form.fieldErrors).find((name) => placeOfSetting(name, criterionKeys) === "project_settings");
         if (firstShared !== undefined) focusSettingInPanel(fieldSettingOf(firstShared));
-        else {
-          setSettingsOpen(true);
-          // Sun hours asks for the location (its first field), the other weather modes for the weather file
-          if (modeSunPositionOnly && !hasLocation) setSettingToFocus({ name: LOCATION_SETTINGS[0] });
-          else if (!hasWeatherFile) setSettingToFocus({ name: WEATHER_SETTING });
-        }
+        else setSettingsOpen(true);
       }}>{messages.openProjectSettings}</button>
     ),
     goToSetting: workspaceCriteria.goToSetting,
@@ -467,10 +507,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
     drawnBlocks: contextBlocks.blocks.length,
     sites: siteInput.source === "sites" ? { count: siteInput.sites.length, area: siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) } : null,
   });
-  // The header's switch marks a mode that holds settings to fix: today only Outputs (the mesh format) is a mode with settings of its own.
+  // The header's switch marks a mode that holds settings to fix: Inputs (the location) and Outputs (the mesh format) have settings of
+  // their own.
+  const inputsToFix = settingsToFixIn("inputs", viewState);
   const outputsToFix = settingsToFixIn("outputs", viewState);
-  const reportModeFixes = useEffectEvent((count: number) => props.onModeFixesChange?.({ outputs: count }));
-  useEffect(() => reportModeFixes(outputsToFix), [outputsToFix]);
+  const reportModeFixes = useEffectEvent((fixes: Partial<Record<WorkspaceMode, number>>) => props.onModeFixesChange?.(fixes));
+  useEffect(() => reportModeFixes({ inputs: inputsToFix, outputs: outputsToFix }), [inputsToFix, outputsToFix]);
 
   // The modes the weather file is needed for: Sun hours, which reads only the sun's position, not once the project has a location.
   const modesNeedingWeatherFile = modes.filter((mode) => mode.needs_epw && !(mode.sun_position_only && hasLocation));
@@ -479,16 +521,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} weatherNeeded showsDisabledReason={false} />
   );
-  // The weather file in the Location group of Settings (design/new-project-setup.md)
-  const settingsWeatherBox = (
+  // The weather file in the Location group, in Inputs and in the setup (design/new-project-setup.md)
+  const locationWeatherBox = (
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} showsDisabledReason={false} />
   );
   const changeSettings = (values: Record<string, unknown>) => dispatch({ type: "values_changed", values });
   // The Location group: the weather file, its distance and the switch first, the typed location's rules on its fields. The setup
-  // window and Settings draw the same group.
+  // window and Inputs' Location draw the same group.
   const locationGroup = useLocationGroup({
-    form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: settingsWeatherBox,
+    form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: locationWeatherBox,
     disabled: inputsDisabledReason !== null, onChange: changeSettings,
   });
   // The source, the file's values and the distance depend on the saved location (the service derives them): asked again when it changes.
@@ -524,10 +566,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
       return reportServiceProblem(error, onServiceProblem) ? null : failureTextOf(error);
     }
   };
-  // The site tools work while Inputs is open in Carve; a run in progress stops them. The block tools too, whatever the maximum
-  // volume is made from.
-  const inputsToolsOpen = props.mode === "design" && openStep === "inputs" && inputsDisabledReason === null;
-  // The sites and the drawn context blocks, as the Site step edits them
+  // The site tools work while the Site section of Inputs is open; a run in progress stops them. The block tools too, whatever the
+  // maximum volume is made from.
+  const siteSectionShown = props.mode === "inputs" && inputsOpen === "site";
+  const inputsToolsOpen = siteSectionShown && inputsDisabledReason === null;
+  // The sites and the drawn context blocks, as the Site section edits them
   const {
     siteTool, setSiteTool, blockTool, setBlockTool, usesSites, maxVolumeChosen, setMaxVolumeChosen, siteLevel,
     maxVolumeBox, maxVolumeFooter, drawBlockButton, contextBlocksList, importDialog, blockEditor, siteEditor, sitePicker,
@@ -546,11 +589,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   });
   if (ground.tool !== null && (!inputsToolsOpen || siteTool !== null || blockTool !== null
     || (ground.editedFile !== null && !files.test_surfaces.some((file) => file.name === ground.editedFile)))) ground.end();
-  // Test surfaces picked on the surroundings: picking starts in the Site step's Test surfaces box and ends when the step is not shown
-  // any more. The surroundings picked on are the context files and the drawn blocks, the geometry the view draws (the service finds
+  // Test surfaces picked on the surroundings: picking starts in the Site section's Test surfaces box and ends when the section is not
+  // shown any more. The surroundings picked on are the context files and the drawn blocks, the geometry the view draws (the service finds
   // a pick in the joined context, which holds both).
   const surfacePicking = useSurfacePicking({
-    testSurfaceFiles: files.test_surfaces, applies: props.mode === "design" && openStep === "inputs", context: contextGeometry, origin,
+    testSurfaceFiles: files.test_surfaces, applies: siteSectionShown, context: contextGeometry, origin,
     onStart: () => ground.end(), reloadStoredFiles: testSurfaceCalls.reloadStoredFiles, reloadRoles, refreshStageStatus,
   });
   const startGround = (tool: GroundTool) => {
@@ -607,10 +650,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const testSurfacesBox = (
     <>
     <SurfaceSetsBox files={files.test_surfaces} onAddFiles={addFiles} onRemoveFile={removeSurfaceSet} targetedBy={criteriaTargeting} disabledReason={inputsDisabledReason}
-                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasContext && props.mode === "design" ? surfacePicking.startPicking : undefined}
+                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasContext && props.mode === "inputs" ? surfacePicking.startPicking : undefined}
                     onRenameSet={surfacePicking.renameSet} onEditPicks={(fileName) => { void surfacePicking.editPicks(fileName); }}
-                    onDraw={props.mode === "design" ? () => startGround({ kind: "draw" }) : undefined}
-                    onEditOutline={props.mode === "design" ? (fileName) => startGround({ kind: "edit", file: fileName }) : undefined} />
+                    onDraw={props.mode === "inputs" ? () => startGround({ kind: "draw" }) : undefined}
+                    onEditOutline={props.mode === "inputs" ? (fileName) => startGround({ kind: "edit", file: fileName }) : undefined} />
     {inspectPrompt.prompt(files.test_surfaces)}
     </>
   );
@@ -619,20 +662,31 @@ function OpenProject(props: ProjectWorkspaceProps) {
     if (baseImage.alignment === null) return;
     sharedForm.dispatch({ type: "values_changed", values: { north_deg: northSettingFromImage(baseImage.alignment) } });
   };
-  const stepContent: Record<StepName, ReactNode> = {
-    inputs: (
+  const inputsSectionContent: Record<InputsSection, ReactNode> = {
+    // The messages of the shared settings' save that name no setting are shown here and in the Settings window: a change made in
+    // either can bring them (the location or the weather file wanted, a setting of another criterion).
+    location: (
+      <SettingsStep form={form} stepErrors={sharedForm.form.stepErrors} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
+                    inputRoles={inputRolesWithFiles} withoutInputs="disabled" settingShown={isInLocationGroup}
+                    groupLeads={{ Location: <div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div> }} fieldExtras={locationGroup.fieldExtras} />
+    ),
+    site: (
       <InputsStep files={files} inputsBounds={inputsBounds} onAddFiles={addFiles} testSurfacesBox={testSurfacesBox}
                   onRemoveFile={removeFile} disabledReason={inputsDisabledReason} maxVolumeNote={carvedByNote(project.carving_chain ?? [])}
                   maxVolumeBox={maxVolumeBox} maxVolumeFooter={maxVolumeFooter} removedFiles={removedFiles}
                   contextExtraAction={drawBlockButton} contextFooter={contextBlocksList}
                   drawingProblems={{ max_volume: maxVolumeMesh.drawingProblems, context: contextMesh.drawingProblems, terrain: terrainMesh.drawingProblems }} />
     ),
+    base_image: <BaseImageSection fileName={baseImage.info?.file_name ?? null} onOpenPanel={() => setBaseImagePanelOpen(true)} />,
+    distant_features: <DistantFeaturesSection features={viewFeatures.features} onDraw={() => openViewFeatures()} />,
+  };
+  const stepContent: Record<StepName, ReactNode> = {
     criteria: (
       <CriteriaStep list={cards.list} load={selection.load} chainLine={cards.chainLine} shows={criteriaShows ?? firstCriteriaShows(criteriaCount)} onShowsChange={setCriteriaShows}
                     firstMode={modeToChoose ? <FirstMode onChoose={chooseFirstMode} disabledReason={inputsDisabledReason} /> : null}
                     panelProblem={workspaceCriteria.panelProblem} panel={
         <CriterionPanel key={criterionId} {...panelSections} testSurfaces={criterionTestSurfaces} criterionOn={criterionOn} testSurfaceDrawingProblems={testSurfacesMesh.drawingProblems}
-                        surfaceSets={files.test_surfaces} onOpenSite={() => openTheStep("inputs")}
+                        surfaceSets={files.test_surfaces} onOpenSite={() => goToInputs("site")}
                         onToggleTestSurface={(fileName, on) => (on ? testSurfaceCalls.use(fileName) : testSurfaceCalls.remove(fileName))} form={form}
                         stepErrors={criterionForm.form.stepErrors} criterionKeys={criterionKeys}
                         onChange={changeSettings} disabledReason={inputsDisabledReason}
@@ -674,23 +728,48 @@ function OpenProject(props: ProjectWorkspaceProps) {
     ),
   }));
 
+  // The sections of Inputs, each with its mark and summary as Envelope's steps have; none waits for anything.
+  const inputsExtras: InputsExtras = {
+    site: { location: siteLocation, place: hasWeatherFile ? weather.location : null },
+    baseImageName: baseImage.info?.file_name ?? null,
+    featureCount: viewFeatures.features.length,
+  };
+  const inputsSections: AccordionStep<InputsSection>[] = INPUTS_SECTIONS.map((section) => ({
+    name: section,
+    title: messages.inputsSectionTitles[section],
+    summary: inputsSectionSummary(section, viewState, inputsExtras),
+    mark: inputsSectionMark(section, viewState, inputsExtras),
+    notUsableYet: null,
+    content: inputsSectionContent[section],
+  }));
+
   const pinnedActions: Partial<Record<StepName, ReactNode>> = resultSteps.pinnedAction;
   const openStepUsable = openStep !== null && stepNotUsableYet(openStep, viewState) === null;
   const openStepAction = openStep !== null && openStepUsable ? (pinnedActions[openStep] ?? null) : null;
   // A save that failed without field errors leaves the form showing values the service did not store: said whichever step is open.
   const saveFailureText = saveFailureTextOf(form.saveFailure);
   const saveFailureNotice = saveFailureText === null ? null : <SaveFailureNotice text={saveFailureText} onSaveAgain={() => void flushSave()} />;
+  // Under Inputs' sections: a failed save, said whichever section is open, and the way into the check of the geometry (the orientation
+  // of the test surfaces), which gives the view the whole window.
+  const inputsPinnedAction = (
+    <>
+      {saveFailureNotice}
+      {props.onGoToInspect !== undefined && (
+        <button ref={checkGeometryButton} type="button" className="secondary-button" onClick={props.onGoToInspect}>{messages.checkGeometry}</button>
+      )}
+    </>
+  );
 
-  // The empty view's "Import" leads to the Inputs step, where each role has its own box: the focus goes to the first one's button.
+  // The empty view's "Add files" leads to the Site section of Inputs, where each role has its own box: the focus goes to the first one's button.
   useEffect(() => {
-    if (addFilesRequest > 0) panel.current?.querySelector<HTMLButtonElement>(".inputs-step .input-add")?.focus();
+    if (addFilesRequest > 0) inputsPanel.current?.querySelector<HTMLButtonElement>(".inputs-step .input-add")?.focus();
   }, [addFilesRequest]);
-  // Shown in Design only: its "Import" leads to the Inputs step, which Simulate hides.
+  // Shown in Inputs and Envelope: its "Add files" leads to the Site section.
   const hasNoMeshInputs = files.max_volume.length === 0 && files.test_surfaces.length === 0 && siteInput.sites.length === 0 && siteInput.source !== "sites";
   const emptyViewContent = hasNoMeshInputs && (
     <div className="viewer-empty-state">
       <p>{messages.noInputsYet}</p>
-      <button type="button" className="primary-button" onClick={() => { openTheStep("inputs"); setAddFilesRequest((count) => count + 1); }}>
+      <button type="button" className="primary-button" onClick={() => { goToInputs("site"); setAddFilesRequest((count) => count + 1); }}>
         {messages.addFiles}
       </button>
       <button type="button" className="link-button" onClick={props.onShowProjects}>{messages.orTryAnExample}</button>
@@ -734,39 +813,40 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const inspectNotice = (
     <>
       {inputChangesNotice}
-      {surfacesChanged && criteriaOutOfDate > 0 && <AnalysisOutOfDateNotice criteria={criteriaOutOfDate} onGoToCarve={props.onGoToCarve} />}
+      {surfacesChanged && criteriaOutOfDate > 0 && <AnalysisOutOfDateNotice criteria={criteriaOutOfDate} onGoToEnvelope={props.onGoToEnvelope} />}
     </>
   );
   // Inspect draws the inputs as Design does, the orientation of the test surfaces in place of the test surfaces, and no results.
   const inspectViewer = {
-    overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} />,
+    overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} onBack={backToInputsFromCheck} />,
     dimmedLayers: [],
   };
-  // Develop has a left panel of its own, in steps as Carve's, and draws the massing with Design's results.
+  // Develop has a left panel of its own, in steps as Envelope's, and draws the massing with Design's results.
   const developing = props.mode === "develop";
   const developPanel = developing && resultSteps.develop({
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
     terrain: files.terrain.length > 0,
   });
-  // The cut of a view criterion's test surfaces belongs to its carving rule in Carve: Simulate and Develop draw them whole. Develop
+  // The cut of a view criterion's test surfaces belongs to its carving rule in Envelope: Simulate and Develop draw them whole. Develop
   // keeps Design's dimmed layers, so an out-of-date massing (with its room, received floors and cut by the envelope) is drawn dimmed.
   const developViewer = { overlayContent: null, massingLegend: true, testSurfacesCut: null };
   // Outputs has a panel of its own too: the mesh format and every file to take away, with the envelope in the view.
   const outputting = props.mode === "outputs";
   const outputsViewer = { overlayContent: null, testSurfacesCut: null };
-  const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
+  const shownByDefault = props.mode === "inputs" ? LAYERS_SHOWN_IN_INPUTS : simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? LAYERS_SHOWN_IN_DEVELOP : outputting ? LAYERS_SHOWN_IN_OUTPUTS : LAYERS_SHOWN_IN_STEP[viewStep];
+  // The maximum volume is solid in Inputs, and in Simulate under a study that stands on it; a ghost elsewhere.
+  const maxVolumeSolid = props.mode === "inputs" || (simulating && studyView.geometry !== "none");
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
-    <ProjectSettingsButton summary={projectSettingsSummary(viewState, { location: siteLocation, place: hasWeatherFile ? weather.location : null })} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
+    <ProjectSettingsButton summary={projectSettingsSummary(viewState)} settingsToFix={settingsToFixIn("project_settings", viewState)} open={settingsOpen}
                            onOpen={() => setSettingsOpen(true)} buttonRef={settingsButton} />,
     props.settingsButtonSlot,
   );
   const settingsDialog = settingsOpen && (
-    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={locationGroup.onChange}
+    <ProjectSettingsDialog form={form} stepErrors={sharedForm.form.stepErrors} criterionKeys={criterionKeys} onChange={changeSettings}
                            disabledReason={inputsDisabledReason} inputRoles={inputRolesWithFiles} onClose={closeSettings} contentRef={settingsContent}
-                           weather={<div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div>} fieldExtras={locationGroup.fieldExtras}
                            carving={<CarvingUpdatesGroup on={carvingUpdatesItself} onChange={changeCarvingUpdates} />}
                            heights={siteInput.source === null ? undefined : (
                              <HeightsSettings fromSites={siteInput.source === "sites"} heights={siteInput.heights} onChange={siteInput.setHeights}
@@ -774,7 +854,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                            )} />
   );
 
-  // The setup of a new project: the Location group as in Settings, the way in, the heights; Start opens the Site step on the way chosen
+  // The setup of a new project: the Location group as in Settings, the way in, the heights; Start opens the Site section on the way chosen
   const setupWay = usesSites ? "sites" : maxVolumeChosen ? "mesh" : null;
   const closeSetup = () => {
     setSetupOpen(false);
@@ -784,7 +864,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <ProjectSetupDialog way={setupWay} disabledReason={inputsDisabledReason}
                         location={(
                           <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
-                                        settingShown={(name) => name === "north_deg" || isLocationSetting(name)} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
+                                        settingShown={isInLocationGroup} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
                         )}
                         onChooseWay={(way) => {
                           if (way === "sites") void siteInput.setSource("sites");
@@ -800,7 +880,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                         onSkip={closeSetup}
                         onStart={(way) => {
                           closeSetup();
-                          openTheStep("inputs");
+                          goToInputs("site");
                           if (way === "sites" && inputsDisabledReason === null) setSiteTool({ kind: "draw" });
                         }} />
   );
@@ -814,6 +894,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {settingsDialog}
       {setupDialog}
       {importDialog}
+      <aside ref={inputsPanel} className="workspace-panel inputs-panel" aria-label={messages.workspaceModes.inputs} hidden={props.mode !== "inputs"}
+             onScrollCapture={keepInputsScroll}>
+        {inputChangesNotice}
+        <StepAccordion steps={inputsSections} openStep={inputsOpen} onOpenStep={setInputsOpen} pinnedAction={inputsPinnedAction} />
+      </aside>
       {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       {outputting && (
         <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
@@ -822,7 +907,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
           {resultSteps.outputs}
         </aside>
       )}
-      <aside ref={panel} className="workspace-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
+      <aside ref={panel} className="workspace-panel steps-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
         {inputChangesNotice}
         <StepAccordion steps={steps} openStep={openStep} onOpenStep={openTheStep}
                        pinnedAction={saveFailureNotice === null && openStepAction === null ? null : <>{saveFailureNotice}{openStepAction}</>} />
@@ -834,9 +919,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
-                    maxVolumeAppearance={!inspecting && !developing && (simulating ? studyView.geometry !== "none" : STEPS_WITH_SOLID_MAX_VOLUME.includes(viewStep)) ? "solid" : "ghost"}
+                    maxVolumeAppearance={maxVolumeSolid ? "solid" : "ghost"}
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}
-                    centreContent={props.mode === "design" && emptyViewContent} localOrigin={origin} mode={form.mode}
+                    centreContent={(props.mode === "inputs" || props.mode === "design") && emptyViewContent} localOrigin={origin} mode={form.mode}
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}

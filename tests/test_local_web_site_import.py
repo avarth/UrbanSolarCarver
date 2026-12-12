@@ -95,7 +95,9 @@ def _terrain_bytes() -> bytes:
 
 def test_terrain_heights_are_the_top_of_the_terrain_under_each_point(client_with_inputs):
     client = client_with_inputs
-    assert client.post("/api/projects/p/terrain-heights", json={"points": [[0, 0]]}).status_code == 404     # no terrain yet
+    no_terrain = client.post("/api/projects/p/terrain-heights", json={"points": [[0, 0]]})
+    assert no_terrain.status_code == 404                                                                     # no terrain yet
+    assert no_terrain.json()["detail"] == "The project has no terrain: add it in Inputs to place sites on it."
     assert upload(client, "p", "terrain", ("ground.ply", _terrain_bytes())).status_code == 200
     reply = client.post("/api/projects/p/terrain-heights", json={"points": [[0, 0], [50, 20], [500, 0]]})
     assert reply.status_code == 200, reply.text

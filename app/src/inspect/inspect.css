@@ -49,6 +49,8 @@
   overflow-y: auto;
 }
 .files-panel-body p { margin: 0; }
+/* Back to inputs, first in the body: the check is part of Inputs */
+.files-panel-back { align-self: flex-start; }
 .files-panel-problem { color: var(--colour-error); font-size: var(--text-secondary); }
 
 .inspect-arrows { display: flex; align-items: center; gap: var(--space-unit); }

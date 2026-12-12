@@ -2829,7 +2829,7 @@ export interface components {
         };
         /**
          * SiteLocationReply
-         * @description The site's location that sets the sun, and where it comes from: typed in Settings (config.yaml holds the three values) or the
+         * @description The site's location that sets the sun, and where it comes from: typed in Inputs (config.yaml holds the three values) or the
          *     weather file's LOCATION line (config.yaml holds none and the project has a file).
          */
         SiteLocationReply: {
@@ -4237,7 +4237,7 @@ export interface operations {
                     "application/json": components["schemas"]["SunChart"];
                 };
             };
-            /** @description The project has no location: set it in Settings or add a weather file to see the sun. */
+            /** @description The project has no location: set it in Inputs or add a weather file to see the sun. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4290,7 +4290,7 @@ export interface operations {
                     "application/json": components["schemas"]["SunPositions"];
                 };
             };
-            /** @description The project has no location: set it in Settings or add a weather file to see the sun. */
+            /** @description The project has no location: set it in Inputs or add a weather file to see the sun. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -2,7 +2,7 @@
 // location and the notice about a new weather file or a site in the other hemisphere, the local origin the meshes are drawn around, the meshes themselves
 // (input_meshes.ts), and the requests that add or remove a file. The uploads and removals under way are followed, so the app can
 // wait for them before a rename, reset or delete of the project. A removed file is kept under inputs/removed/ of the project
-// folder: the last removal can be undone until the next upload or removal, and the Site step says how many are kept.
+// folder: the last removal can be undone until the next upload or removal, and the Site section says how many are kept.
 import { useEffect, useRef, useState } from "react";
 import {
   addInput, contextBlocksMeshUrl, failureTextOf, getContextBlocks, getInputFiles, getProject, getRemovedInputs, baseVolumeUrl, getSites, joinedMaxVolumeUrl,

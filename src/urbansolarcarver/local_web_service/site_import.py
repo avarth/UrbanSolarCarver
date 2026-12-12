@@ -160,7 +160,7 @@ def terrain_heights(store, name: str, points: list[list[float]]) -> TerrainHeigh
     where it meets none. ProjectError(404) without terrain."""
     path = store.open(name) / JOINED_FOLDER / "terrain.ply"
     if not path.is_file():
-        raise ProjectError("The project has no terrain: add it in the Site step to place sites on it.", status_code=404)
+        raise ProjectError("The project has no terrain: add it in Inputs to place sites on it.", status_code=404)
     terrain = trimesh.load(str(path), force="mesh")
     xy = np.asarray(points, dtype=float)
     top = float(terrain.bounds[1][2]) + 1.0
