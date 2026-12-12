@@ -603,7 +603,7 @@ export const turnSurfaces = (token: string, project: string, fileName: string, s
 export const restoreOriginal = (token: string, project: string, fileName: string, version: string) =>
   requestJson<InspectedFile>(token, `${testSurfaceInspectPath(project, fileName)}/restore`, "POST", { version });
 
-/** A turn or a restore refused because the file changed in the project folder since Inspect read it (409, stored_file_changed). */
+/** A turn or a restore refused because the file changed in the project folder since the check read it (409, stored_file_changed). */
 export function isStoredFileChanged(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409 && typeof error.body === "object" && error.body !== null
     && (error.body as { stored_file_changed?: unknown }).stored_file_changed === true;

@@ -643,7 +643,7 @@ export class FakeService {
 
 /** The service's reasons for a turn and a restore refused because the file changed in the project folder. */
 export const FILE_CHANGED_SINCE_TURNED = "The file changed in the project folder since its surfaces were turned, so nothing was saved.";
-export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder since Inspect read it, so nothing was restored.";
+export const FILE_CHANGED_SINCE_READ = "The file changed in the project folder since the check of the geometry read it, so nothing was restored.";
 
 /** Criterion 1 of the project "p", with *settings* (the mode and its settings), as the service replies with it. */
 export function criterionEntry(settings: Record<string, unknown>, testSurfaceFiles: string[] = ["surfaces.obj"], viewFeatureIds?: number[],

@@ -1,18 +1,18 @@
-# Inspect
+# Checking the geometry
 
-A test surface is read from one side only. A carving and a Simulate study see the side its normal points to: a surface that faces into a building, or a roof that faces down, sees nothing, so the criterion barely protects it and nothing else in the app says so. **Inspect** shows which way every test surface faces, lets you turn the ones that face the wrong way by clicking them, and gives a short summary of every input mesh file.
+A test surface is read from one side only. A carving and a Simulate study see the side its normal points to: a surface that faces into a building, or a roof that faces down, sees nothing, so the criterion barely protects it and nothing else in the app says so. **The check of the geometry** shows which way every test surface faces, lets you turn the ones that face the wrong way by clicking them, and gives a short summary of every input mesh file.
 
-Inspect is a workspace beside the pipeline, like [Simulate](simulate.md). It runs no engine step, changes no criterion or setting and makes nothing out of date by itself. Only **Save** and **Restore original** change a file, and only when you press them.
+The check of the geometry is part of [Inputs](ui.md#inputs): **Check geometry**, pinned under its sections, opens it (it was a mode of its own, Inspect, in earlier versions). It runs no engine step, changes no criterion or setting and makes nothing out of date by itself. Only **Save** and **Restore original** change a file, and only when you press them.
 
-USC does not decide which way a surface should face. Only you know whether a surface is a roof for PV, a facade, or a soffit that faces down on purpose. Inspect shows the orientation and leaves the choice to you.
+USC does not decide which way a surface should face. Only you know whether a surface is a roof for PV, a facade, or a soffit that faces down on purpose. The check shows the orientation and leaves the choice to you.
 
-## Carve, Simulate and Inspect
+## Opening and leaving the check
 
-The switch **Carve | Develop | Simulate | Inspect | Outputs** in the header, next to the project name, changes the workspace. Inspect hides the steps and gives the 3D view the whole window. Switching away keeps Carve's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in every workspace; Inspect adds one layer, **Surface orientation**.
+The check hides the Inputs panel and gives the 3D view the whole window; the Inputs button of the switch **Inputs | Envelope | Develop | Simulate | Outputs** stays pressed. **Back to inputs**, at the top of the Geometries panel, and the Inputs button return to the section you left; another mode of the switch leaves for that mode. Leaving keeps Envelope's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in every workspace; the check adds one layer, **Surface orientation**.
 
-Inspect works while a run of the project is going. Only Save and Restore original wait for it to end, as uploads do.
+The check works while a run of the project is going. Only Save and Restore original wait for it to end, as uploads do.
 
-The first time a test surface file is imported into a project, a prompt under the Site step's **Test surfaces** box asks to check which way its surfaces face before a run. **Open Inspect** opens Inspect with that file selected; **Not now** closes the prompt. Either answer is kept in the project (`project.json`, `inspect_prompt_answered`), so the prompt is shown once per project. Drawn and picked sets do not bring it, and neither do files of the other roles: only a test surface is read from one side.
+The first time a test surface file is imported into a project, a prompt under the Site section's **Test surfaces** box asks to check which way its surfaces face before a run. **Check geometry** opens the check with that file selected; **Not now** closes the prompt. Either answer is kept in the project (`project.json`, `inspect_prompt_answered`), so the prompt is shown once per project. Drawn and picked sets do not bring it, and neither do files of the other roles: only a test surface is read from one side.
 
 ## The Geometries panel
 
@@ -27,11 +27,11 @@ Pressing a row selects the file. The view frames it, in the part of the view the
   sampling applies (`surface_sampling.skip_reasons`, the same function the run calls for each surface): a surface whose faces turn more than 5° from its mean normal and leave its
   plane by more than 0.1 mm is not flat, so a sliver a few micrometres high on a flat face does not count. A surface too small for
   the grid is known only after a run, since it depends on each criterion's grid step; the **Skipped test surfaces** layer reports
-  it ([ui](ui.md)). Inspect does not repair a surface: split it into flat faces in the modelling tool.
+  it ([ui](ui.md)). The check does not repair a surface: split it into flat faces in the modelling tool.
 
 An earlier version also counted closed bodies. It was dropped: CAD exports (Rhino's OBJ, for one) keep a corner per face, with that face's normal, so faces share no edges and every face counted as an open body (Allatini's maximum volume: 0 of 24). The voxelizer does not depend on it either: it fills by ray crossings along three axes with a two-of-three vote, so a missing floor or a T-junction does not change the voxels.
 
-The summary is worked out when Inspect asks for it, not at upload, and it is kept until the file changes. The first time, a large file takes seconds to read, and the panel says **Reading the files…** until the list is there. The test surface and maximum volume files are read as the engine's loader reads them, with their normals made consistent, so the triangles you see are the ones the engine uses. The surroundings and terrain files are read as stored, without that step, as the engine reads them too: nothing reads their orientation, and fixing it takes seconds on a large mesh.
+The summary is worked out when the check asks for it, not at upload, and it is kept until the file changes. The first time, a large file takes seconds to read, and the panel says **Reading the files…** until the list is there. The test surface and maximum volume files are read as the engine's loader reads them, with their normals made consistent, so the triangles you see are the ones the engine uses. The surroundings and terrain files are read as stored, without that step, as the engine reads them too: nothing reads their orientation, and fixing it takes seconds on a large mesh.
 
 ## What the colours and face normals mean
 
@@ -39,7 +39,7 @@ Test surfaces are drawn two-sided. The side the normal points to has the test su
 
 The **Face normals** box in the panel draws one normal per surface, an arrow from its centre along its normal, 0.3 times the square root of its area long, between 1 m and 10 m. One per surface rather than per triangle keeps a large file readable. The normals do not take clicks. A surface you have turned and not saved is drawn, and its normal points, the new way.
 
-The maximum volume is drawn see-through, and the surroundings and the terrain grey, as in Carve. Their orientation is not drawn: nothing reads the orientation of the surroundings and terrain, and the loader turns the closed bodies of the maximum volume outward by itself.
+The maximum volume is drawn see-through, and the surroundings and the terrain grey, as in Envelope. Their orientation is not drawn: nothing reads the orientation of the surroundings and terrain, and the loader turns the closed bodies of the maximum volume outward by itself.
 
 ## Surfaces, and why a click turns a whole surface
 
@@ -47,7 +47,7 @@ A **surface** is a set of triangles joined by shared edges, as the engine's load
 
 For the same reason a test surface file that is **closed as a whole** cannot be flipped. The loader turns every closed body outward, so its surfaces would come back the way they were. Such a file shows **This file is closed as a whole, so its surfaces cannot be flipped.** and its Flip mode and Flip all buttons are off.
 
-A set made in the app is not flipped either. A set picked on the context is built again from its picks whenever the context files change, and each face looks toward where it was clicked from, so a flip saved in Inspect would be undone at the next change. Its row says **Picked on the context: each face looks toward where it was clicked from. To turn one, pick it again from the other side.** A set drawn on the ground is built again from its outline and always faces up; its row says **Drawn on the ground: it faces up.** Inspect still draws both, so a picked face that looks the wrong way shows orange.
+A set made in the app is not flipped either. A set picked on the context is built again from its picks whenever the context files change, and each face looks toward where it was clicked from, so a flip saved in the check would be undone at the next change. Its row says **Picked on the context: each face looks toward where it was clicked from. To turn one, pick it again from the other side.** A set drawn on the ground is built again from its outline and always faces up; its row says **Drawn on the ground: it faces up.** The check still draws both, so a picked face that looks the wrong way shows orange.
 
 ## Flipping
 
@@ -75,16 +75,16 @@ The service then reads the written file back with the engine's loader and compar
 Save has the effects of uploading the file again through the app:
 
 - The joined files of the criteria and studies that list the file are built again.
-- Those criteria and studies go out of date, and the criteria after them have to carve again. A run traces the file again. When a criterion that had been analysed goes out of date, the panel says how many and offers **Go to Carve**.
+- Those criteria and studies go out of date, and the criteria after them have to carve again. A run traces the file again. When a criterion that had been analysed goes out of date, the panel says how many and offers **Go to Envelope**.
 - The file's record in `project.json` is renewed. There is no "changed in the project folder" notice, since you made the change in the app.
 
 Save and Restore original are not available while a run of the project is going. The panel says so beside the buttons.
 
 ### A file that changed in the project folder
 
-Turns are staged on the version of the file Inspect read, and Save sends that version with them. Before it writes anything, the service builds the files changed in the project folder into the project, as when the window comes back to the front, and compares the file stored now with that version. If you replaced the file by hand meanwhile, even with one that has as many triangles and surfaces and the same bounds, Save writes nothing and says **The file changed in the project folder since its surfaces were turned, so nothing was saved.** Its staged turns are dropped, since the surfaces of the new version are numbered anew, and Inspect reads the files again. Restore original does the same with **The file changed in the project folder since Inspect read it, so nothing was restored.**, so it never puts an older original over a file you replaced. The kept original of a file replaced by hand is dropped (below), and the file has a "changed in the project folder" notice as any file replaced by hand.
+Turns are staged on the version of the file the check read, and Save sends that version with them. Before it writes anything, the service builds the files changed in the project folder into the project, as when the window comes back to the front, and compares the file stored now with that version. If you replaced the file by hand meanwhile, even with one that has as many triangles and surfaces and the same bounds, Save writes nothing and says **The file changed in the project folder since its surfaces were turned, so nothing was saved.** Its staged turns are dropped, since the surfaces of the new version are numbered anew, and the check reads the files again. Restore original does the same with **The file changed in the project folder since the check of the geometry read it, so nothing was restored.**, so it never puts an older original over a file you replaced. The kept original of a file replaced by hand is dropped (below), and the file has a "changed in the project folder" notice as any file replaced by hand.
 
-Inspect also reads the files again when the stage status finds a file changed in the project folder, for example when the window comes back to the front, so turns staged on a replaced file are dropped before you press Save.
+The check also reads the files again when the stage status finds a file changed in the project folder, for example when the window comes back to the front, so turns staged on a replaced file are dropped before you press Save.
 
 ### Restore original
 
@@ -92,9 +92,9 @@ Before the first save of a file, the file as it was is kept in the project folde
 
 The kept original is dropped when you upload a file with the same name, when you remove the file in the app, and when you replace the file by hand in the project folder. After that the stored file is the only version, and Restore original is not offered.
 
-### Leaving Inspect with turns not saved
+### Leaving the check with turns not saved
 
-Switching to Carve or Simulate, closing the project, or choosing **Rename** or **Reset to the example** in the project menu (both open the project afresh) while a file has staged turns, or while a save or restore is under way, asks **Save the flipped surfaces before leaving Inspect?** with three answers: **Save** (writes every file with turns, then leaves), **Discard** (drops them and leaves) and **Stay**. While a save is under way the dialog says **A save is under way.**, and **A restore is under way.** while only a restore is; Save and Discard wait for it, and when it is written with nothing left to save the dialog leaves by itself. If a save is refused, the one under way included, for example because a run is going or the file changed in the project folder, the dialog stays open with the reason, so a failed save is never left unseen in another workspace.
+Pressing **Back to inputs** or a mode of the switch (Inputs included), closing the project, or choosing **Rename** or **Reset to the example** in the project menu (both open the project afresh) while a file has staged turns, or while a save or restore is under way, asks **Save the flipped surfaces before leaving the check?** with three answers: **Save** (writes every file with turns, then leaves), **Discard** (drops them and leaves) and **Stay**. While a save is under way the dialog says **A save is under way.**, and **A restore is under way.** while only a restore is; Save and Discard wait for it, and when it is written with nothing left to save the dialog leaves by itself. If a save is refused, the one under way included, for example because a run is going or the file changed in the project folder, the dialog stays open with the reason, so a failed save is never left unseen in another workspace.
 
 A save or restore of a test surface file goes ahead when another stored file cannot be read, for example a context file still being copied or broken; only trouble with the file being saved refuses it.
 
@@ -125,7 +125,7 @@ them.", "No surface faces into the context." or "There is no context to face int
 the error colour. **Flip these** stages them as flips, added to the flips staged already; Save or Discard as for any
 turn. A surface staged to turn is no longer drawn in the error colour, and once all are staged the row says so. A set picked on
 the context or drawn on the ground gets the sentence but no button, since it cannot be flipped. The result is about the file as
-stored: it goes when Inspect reads the files again (after a save, a restore, or a file changed), and the button comes back.
+stored: it goes when the check reads the files again (after a save, a restore, or a file changed), and the button comes back.
 
 ## Where the service keeps things
 
@@ -141,6 +141,6 @@ The service computes all of this in `local_web_service/inspection.py`, with trim
 
 Each file of the summary has a `version`, the sha256 of its bytes. A turn or a restore names it, and both first build the files changed in the project folder into the project. The service keeps the summary of each file it read, and for a test surface file its triangles and their surfaces, up to 32 files and 5 million kept triangles, the least recently used leaving first.
 
-## Not in Inspect
+## Not in the check
 
-Inspect does not change axes, units, mirroring, heights or coordinates: those are fixed in the modelling program ([Preparing geometry](getting-started/preparing-geometry.md)). Besides the summary and the surfaces a run leaves out, it checks one thing, and only when you ask: test surfaces facing into the context, which a run cannot trust and which a flip fixes. Overlapping bodies, surfaces inside a mass and the columns the context takes are valid modelling choices and are not checked. It does not inspect the envelope, the massing or the joined files.
+The check does not change axes, units, mirroring, heights or coordinates: those are fixed in the modelling program ([Preparing geometry](getting-started/preparing-geometry.md)). Besides the summary and the surfaces a run leaves out, it checks one thing, and only when you ask: test surfaces facing into the context, which a run cannot trust and which a flip fixes. Overlapping bodies, surfaces inside a mass and the columns the context takes are valid modelling choices and are not checked. It does not inspect the envelope, the massing or the joined files.

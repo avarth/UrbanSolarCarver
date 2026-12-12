@@ -35,7 +35,7 @@ nav:
     - Preparing Geometry: getting-started/preparing-geometry.md
   - Browser UI: ui.md
   - Simulate: simulate.md
-  - Inspect: inspect.md
+  - Checking the geometry: inspect.md
   - Carving Modes: modes.md
   - Chained carvings: criteria.md
   - Floor-plate massing: massing.md
