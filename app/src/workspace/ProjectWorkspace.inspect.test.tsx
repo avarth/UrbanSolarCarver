@@ -578,3 +578,16 @@ test("the result goes when the inspection is read again after a save, and the bu
   expect(facingLine()).toBeNull();
   expect(hasButton("Find surfaces facing into the context")).toBe(true);
 });
+
+test("leaving Inspect for Outputs with turns not saved asks first, as for any workspace; Discard opens Outputs", async () => {
+  await openInspect();
+  await selectFile("facades.obj");
+  await clickAndSettle(button("Flip mode"));
+  clickTriangle("facades.obj", 2);
+  await switchMode("outputs");
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving Inspect?");
+  expect(container().querySelector(".outputs-panel")).toBeNull();
+  await clickAndSettle(buttonIn(dialog()!, "Discard"));
+  expect(dialog()).toBeNull();
+  expect(container().querySelector(".outputs-panel")).not.toBeNull();
+});

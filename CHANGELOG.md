@@ -39,6 +39,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Outputs, a workspace for every file to take away.** The switch in the header reads Carve | Develop | Simulate | Inspect | Outputs.
+  Outputs holds the mesh file format and the downloads of both parts: the carved envelope, the massing and its data, the settings
+  (`config.yaml`) and the whole project as a zip. Carve's Export step is gone (Carve has Site, Criteria and Envelope), and Develop lists no
+  downloads; **Files in Outputs** in Envelope and in Develop leads there. A mesh format the last save refused marks Outputs on the switch
+  with a red "!", and **Open Outputs** in Criteria's pinned bar goes there with the focus on the format.
+
 - **Layers: one row per surface set.** The Layers entry **Test surfaces** is now **Surface sets**, with a row for each set of the project
   in place of a row for each criterion, and the separate **View targets** entry is gone: a view target is a set, with its row, and the
   **Targets | Still seen** switch sits under Surface sets. The selected criterion decides how the sets are drawn, in the Carve steps
