@@ -5,7 +5,7 @@
 // for a test surface file, its surfaces. The selected test surface file's row has Flip mode and Flip all; a file with turns not saved
 // says how many, with Save and Discard; a file whose original is kept offers Restore original. Save and Restore wait while a run of
 // the project goes on, as uploads do. Face normals, at the top, draws one normal per surface.
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { InspectedFile } from "../api_client/client";
 import { messages } from "../messages";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
@@ -171,6 +171,10 @@ function FileRow({ file, inspection, saveDisabledReason }: { file: InspectedFile
 
 export function FilesPanel({ inspection, origin, saveDisabledReason, notice, onBack }: FilesPanelProps) {
   const [open, setOpen] = useState(true);
+  // The panel is drawn when the check opens, from Check geometry in Inputs' panel, which hides: the focus follows to Back to inputs
+  // (the panel starts open), not to the page's start.
+  const backButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => backButton.current?.focus(), []);
   const bodyId = useId();
   const titleId = useId();
   const files = inspection.reply?.files ?? [];
@@ -190,7 +194,7 @@ export function FilesPanel({ inspection, origin, saveDisabledReason, notice, onB
       </div>
       {open && (
         <div id={bodyId} className="files-panel-body">
-          <button type="button" className="link-button files-panel-back" onClick={onBack}>{messages.backToInputs}</button>
+          <button ref={backButton} type="button" className="link-button files-panel-back" onClick={onBack}>{messages.backToInputs}</button>
           {notice}
           {inspection.problem !== null && <p className="files-panel-problem" role="alert">{inspection.problem}</p>}
           {inspection.reply === null && inspection.problem === null && <p className="files-panel-reading" role="status">{messages.inspectReadingFiles}</p>}

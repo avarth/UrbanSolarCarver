@@ -280,6 +280,19 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // In Simulate the panel is hidden, not unmounted (Design then finds its open step, folds and forms as left); its scroll is kept.
   const keepScroll = useKeptScroll(panel, props.mode === "design");
   const keepInputsScroll = useKeptScroll(inputsPanel, props.mode === "inputs");
+  // Back to inputs leaves the check, whose panel goes away: once Inputs shows again (after the question about turns not saved, if
+  // any), the focus goes back to Check geometry, where the check was opened.
+  const checkGeometryButton = useRef<HTMLButtonElement>(null);
+  const focusCheckGeometryOnReturn = useRef(false);
+  const backToInputsFromCheck = () => {
+    focusCheckGeometryOnReturn.current = true;
+    props.onGoToInputs();
+  };
+  useEffect(() => {
+    if (props.mode !== "inputs" || !focusCheckGeometryOnReturn.current) return;
+    focusCheckGeometryOnReturn.current = false;
+    checkGeometryButton.current?.focus();
+  }, [props.mode]);
   const [addFilesRequest, setAddFilesRequest] = useState(0);
   // The project settings window, opened from the Settings button or from a reason or link that names one of its settings.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -742,7 +755,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <>
       {saveFailureNotice}
       {props.onGoToInspect !== undefined && (
-        <button type="button" className="secondary-button" onClick={props.onGoToInspect}>{messages.checkGeometry}</button>
+        <button ref={checkGeometryButton} type="button" className="secondary-button" onClick={props.onGoToInspect}>{messages.checkGeometry}</button>
       )}
     </>
   );
@@ -805,7 +818,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   );
   // Inspect draws the inputs as Design does, the orientation of the test surfaces in place of the test surfaces, and no results.
   const inspectViewer = {
-    overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} onBack={props.onGoToInputs} />,
+    overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} onBack={backToInputsFromCheck} />,
     dimmedLayers: [],
   };
   // Develop has a left panel of its own, in steps as Envelope's, and draws the massing with Design's results.

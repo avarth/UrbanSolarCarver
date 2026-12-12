@@ -52,8 +52,8 @@ ADD_SOURCE_FILE = {"context": "Add context", "terrain": "Add a terrain"}
 ADD_WEATHER_FILE = "Add a weather file"
 # A metric that reads only the sun positions asks for the location, which a typed one or the file gives.
 SET_LOCATION = "Set the location in Inputs"
-# A study on the envelope or the massing waits until Carve has built it.
-BUILD_ENVELOPE = "Build the envelope in Carve"
+# A study on the envelope or the massing waits until Envelope (or Develop) has built it.
+BUILD_ENVELOPE = "Build the envelope first, in Envelope"
 BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
 # A study that traces the base volume waits for a base height (design/base-height.md).

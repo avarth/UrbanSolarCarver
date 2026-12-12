@@ -380,6 +380,15 @@ test("a change of the heights in Settings reads the studies again, so a study on
   expect(studyRow("Sky view factor").textContent).toContain("Set a base height in Settings");
 });
 
+test("a study's metric list names Inputs for what a metric lacks, without a weather file", async () => {
+  await openSimulate(undefined, (service) => { service.hasWeatherFile = false; service.studies = [study("1", "sky_view", ["facades.obj"], "current")]; });
+  await openStudySettings("Sky view factor");
+  const options = [...studyPopover()!.querySelectorAll<HTMLOptionElement>("select:not(.study-account-for) option")].filter((option) => option.disabled);
+  expect(options.map((option) => option.textContent)).toEqual([
+    "Sun hours, needs the location (Inputs)", "Solar energy, needs a weather file (Inputs)", "Useful solar gains, needs a weather file (Inputs)",
+  ]);
+});
+
 test("a location typed in Inputs reads the studies again, so Sun hours no longer waits for it in Simulate", async () => {
   await openSimulate(undefined, (service) => { service.hasWeatherFile = false; });
   const readsBefore = simulateService.count("GET /studies");

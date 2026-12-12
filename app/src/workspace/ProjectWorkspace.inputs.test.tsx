@@ -216,3 +216,14 @@ test("Check geometry in Inputs opens the check with the whole window, the Inputs
   expect(inputsPanel().hidden).toBe(true);
   expect(container().querySelector(".files-panel")).not.toBeNull();
 });
+
+test("Check geometry moves the keyboard focus to Back to inputs, and Back to inputs moves it back to Check geometry", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  act(() => buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry").click());
+  await settle();
+  expect(document.activeElement?.textContent).toBe("Back to inputs");
+  act(() => (document.activeElement as HTMLButtonElement).click());
+  await settle();
+  expect(pressedMode()).toBe("inputs");
+  expect(document.activeElement).toBe(buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry"));
+});

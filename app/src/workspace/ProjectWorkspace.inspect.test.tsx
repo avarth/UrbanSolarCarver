@@ -392,6 +392,7 @@ test("Back to inputs leaves the check, asking first with turns not saved (Review
   expect(pressedMode()).toBe("inputs");
   expect(container().querySelector(".files-panel")).toBeNull();
   expect(container().querySelector<HTMLElement>(".inputs-panel")!.hidden).toBe(false);
+  expect(document.activeElement?.textContent).toBe("Check geometry");      // the focus returns where the check was opened
 });
 
 test("leaving Inspect with turns not saved asks first: Stay keeps Inspect, Discard leaves without a request, Save saves then leaves", async () => {

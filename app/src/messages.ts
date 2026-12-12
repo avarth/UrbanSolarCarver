@@ -110,7 +110,7 @@ export const messages = {
   metricNeedsLocation: "Set the location in Inputs",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
-    `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Settings)`,
+    `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Inputs)`,
   runStudies: "Run",
   studySettingsOf: (studyName: string) => `${studyName} settings`,
   studyName: "Name",
