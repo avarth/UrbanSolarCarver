@@ -205,7 +205,7 @@ export interface TestSurfacesPart {
 }
 
 /** The opacity of a faint part of the test surfaces layer. */
-export const FAINT_SET_OPACITY = 0.3;
+export const FAINT_SET_OPACITY = 0.55;
 const FAINT_RENDER_ORDER = -1;       // below the filled parts (0), so they draw over it where the two lie on one face
 
 /**

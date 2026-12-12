@@ -4,7 +4,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, SURROUNDING_LAYERS, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
-  storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
+  storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY,
   skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, viewTargetsLayer, type BandFeature, type ViewTargetPart, type ViewTargetShade,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
@@ -154,14 +154,14 @@ test("the test surfaces layer has one mesh per part in the part's colour, all at
 });
 
 test("a faint part is see-through grey, drawn behind the filled parts and casting no shadow", () => {
-  document.documentElement.style.setProperty("--colour-test-surface-unused", "#6b767c");
-  document.documentElement.style.setProperty("--colour-test-surface-unused-on-dark", "#9aa8b0");
+  document.documentElement.style.setProperty("--colour-test-surface-unused", "#56606a");
+  document.documentElement.style.setProperty("--colour-test-surface-unused-on-dark", "#7d8a92");
   const geometry = new THREE.BoxGeometry(1, 1, 0.1);
   const layer = testSurfacesLayer([{ name: "used", colour: "#4477aa", geometry }, { name: "unused", colour: null, faint: true, geometry }]);
   const [filled, faint] = layer.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[];
   expect(faint.name).toBe("unused");
-  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#6b767c").getHexString());
-  expect([faint.material.opacity, faint.material.depthWrite]).toEqual([0.3, false]);
+  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#56606a").getHexString());
+  expect([faint.material.opacity, faint.material.depthWrite]).toEqual([FAINT_SET_OPACITY, false]);
   expect(faint.renderOrder).toBeLessThan(filled.renderOrder);
   // Drawn after the opaque used part, it must lose the depth test against it, yet still win against a context face
   expect(faint.material.polygonOffsetFactor).toBeGreaterThan(filled.material.polygonOffsetFactor);
@@ -171,18 +171,18 @@ test("a faint part is see-through grey, drawn behind the filled parts and castin
   expect(isSolidMesh(faint)).toBe(false);
   expect(isSolidMesh(filled)).toBe(true);
   layer.userData.applyTheme("dark");
-  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#9aa8b0").getHexString());
+  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#7d8a92").getHexString());
   expect(filled.material.color.getHexString()).toBe("4477aa");
 });
 
-test("a faint part dims with its layer and returns to 0.3 when the layer is not dimmed", () => {
+test("a faint part dims with its layer and returns to its opacity when the layer is not dimmed", () => {
   const geometry = new THREE.BoxGeometry(1, 1, 0.1);
   const layer = testSurfacesLayer([{ name: "unused", colour: null, faint: true, geometry }]);
   const material = (layer.children[0] as THREE.Mesh).material as THREE.MeshLambertMaterial;
   applyLayerAppearance(layer, 0.35, 1);
-  expect(material.opacity).toBeCloseTo(0.3 * 0.35, 6);
+  expect(material.opacity).toBeCloseTo(FAINT_SET_OPACITY * 0.35, 6);
   applyLayerAppearance(layer, 1, 0);
-  expect(material.opacity).toBeCloseTo(0.3, 6);
+  expect(material.opacity).toBeCloseTo(FAINT_SET_OPACITY, 6);
 });
 
 test("the cut clips the used part only; a faint part on the same face stays whole", () => {

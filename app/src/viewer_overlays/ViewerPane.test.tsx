@@ -294,7 +294,7 @@ const setRows = () => [...rendered!.container.querySelectorAll<HTMLLIElement>(".
 const setMarks = () => setRows().map((row) => row.querySelector<HTMLElement>(".viewer-set-mark"));
 const entryInput = () => menuEntries()[0].querySelector("input")!;
 const inputsChecked = () => menuEntries().map((item) => item.querySelector("input")!.checked);
-const GREY = "#6b767c", ACCENT = "#2f5d7c";
+const GREY = "#56606a", ACCENT = "#2f5d7c";
 function setColourTokens() {
   document.documentElement.style.setProperty("--colour-test-surface-unused", GREY);
   document.documentElement.style.setProperty("--colour-accent", ACCENT);
@@ -309,7 +309,7 @@ test("the sets a criterion uses are filled in its colour, the others faint; with
   expect(setMarks().map((mark) => mark!.className)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-outlined",
                                                              "viewer-set-mark viewer-set-mark-faint"]);
   expect([setMarks()[0]!.style.backgroundColor, setMarks()[1]!.style.borderColor, setMarks()[2]!.style.backgroundColor])
-    .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "rgb(107, 118, 124)"]);
+    .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "rgb(86, 96, 106)"]);
   expect(setRows().map((row) => row.querySelector("label")!.title)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views"]);
   rendered.rerender(<ViewerPane {...surfaceSetsView(setsOf(null))} />);
   expect(surfaceMeshes()).toEqual([{ name: "plain", colour: hexOf(ACCENT), opacity: 1 }]);

@@ -253,7 +253,7 @@ test("a set's row shows its mark by kind and colour, and its use on hover", () =
   const parts = [
     { id: "daylight.obj", label: "daylight", mark: { kind: "filled" as const, colour: "#4477aa" }, title: "daylight: test surface of Views", visible: true },
     { id: "church.obj", label: "church", mark: { kind: "outlined" as const, colour: "#4477aa" }, title: "church: view target of Views", visible: true },
-    { id: "pv.obj", label: "pv", mark: { kind: "faint" as const, colour: "#6b767c" }, title: "pv: not used by Views", visible: true },
+    { id: "pv.obj", label: "pv", mark: { kind: "faint" as const, colour: "#56606a" }, title: "pv: not used by Views", visible: true },
     { id: "roofs.obj", label: "roofs", mark: null, title: "roofs", visible: true },
   ];
   rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts }]));
@@ -263,7 +263,7 @@ test("a set's row shows its mark by kind and colour, and its use on hover", () =
   expect(marks.map((mark) => mark?.className ?? null)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-outlined",
                                                                 "viewer-set-mark viewer-set-mark-faint", null]);
   expect([marks[0]!.style.backgroundColor, marks[1]!.style.borderColor, marks[1]!.style.backgroundColor, marks[2]!.style.backgroundColor])
-    .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "", "rgb(107, 118, 124)"]);
+    .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "", "rgb(86, 96, 106)"]);
   expect(marks[0]!.getAttribute("aria-hidden")).toBe("true");
   expect(rows.map((row) => row.querySelector("label")!.title)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views", "roofs"]);
   expect(rows.map((row) => row.textContent)).toEqual(["daylight", "church", "pv", "roofs"]);
