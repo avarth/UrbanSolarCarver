@@ -31,10 +31,10 @@ const setNamesIn = (box: HTMLElement) => [...box.querySelectorAll(".input-file-n
 const field = (setting: string) => container().querySelector(`[data-setting="${setting}"]`);
 const stepTitles = () => [...container().querySelectorAll(".step-title")].map((title) => title.textContent);
 
-test("the steps are Site, Criteria, Envelope and massing and Export; the shared settings are behind the Settings button", async () => {
+test("the steps are Site, Criteria and Envelope; the shared settings are behind the Settings button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(stepTitles()).toEqual(["Site", "Criteria", "Envelope", "Export"]);
+  expect(stepTitles()).toEqual(["Site", "Criteria", "Envelope"]);
   expect(settingsButton().textContent).toBe("Settings");
 });
 
@@ -153,7 +153,7 @@ test("an earlier project shows its test surfaces in the criterion", async () => 
   openPanelSection("Test surfaces");
   expect(surfaceSetSwitches()).toEqual([["roofs.ply", true], ["windows.ply", true]]);
   expect(setSwitches().querySelector(".input-file-detail")!.textContent).toBe("20 triangles");
-  for (const title of ["Site", "Criteria", "Envelope", "Export"]) {
+  for (const title of ["Site", "Criteria", "Envelope"]) {
     expect(stepRow(title).querySelector(".step-mark-done"), title).not.toBeNull();
   }
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);      // the 3D view still draws them

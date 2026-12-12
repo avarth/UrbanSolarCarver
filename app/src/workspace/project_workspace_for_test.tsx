@@ -744,6 +744,7 @@ export async function openWorkspace(
     // As the app's switch: leaving Inspect with turns not saved asks first (UnsavedTurnsDialog).
     const leaving = useLeavingInspect(mode, runs.activeRun?.project === opened.name ? "A run is in progress" : null);
     changeMode = (next) => leaving.leave(() => setMode(next));
+    heldMode = mode;
     // The top bar's place for the Settings button, as the app keeps it.
     const [settingsSlot, setSettingsSlot] = useState<HTMLSpanElement | null>(null);
     return (
@@ -752,6 +753,7 @@ export async function openWorkspace(
         <ProjectWorkspace token="token" project={opened} schema={schema} modes={modes} criterionKeys={CRITERION_KEYS} warmUpState="ready" runs={runs}
                           mode={mode} onServiceProblem={(error) => reportedServiceProblems.push(error)} onShowProjects={() => {}} onInspectUnsavedChange={leaving.onUnsavedChange}
                           onInspectTurnsReady={leaving.onTurnsReady} onGoToCarve={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")}
+                          onGoToOutputs={() => leaving.leave(() => setMode("outputs"))} onModeFixesChange={(fixes) => { lastModeFixes = fixes; }}
                           settingsButtonSlot={settingsSlot} {...steps} />
         {leaving.dialog}
       </>
@@ -762,8 +764,14 @@ export async function openWorkspace(
 }
 
 let changeMode: ((mode: WorkspaceMode) => void) | null = null;
-/** Switches the open workspace between Design, Simulate and Inspect, as the top bar's switch does (leaving Inspect may ask first). */
+/** Switches the open workspace between its modes, as the top bar's switch does (leaving Inspect may ask first). */
 export const switchMode = (mode: WorkspaceMode) => act(() => changeMode!(mode));
+let heldMode: WorkspaceMode = "design";
+/** The mode the host holds, as the top bar's switch would show it pressed. */
+export const pressedMode = () => heldMode;
+let lastModeFixes: Partial<Record<WorkspaceMode, number>> = {};
+/** The settings to fix by mode that the workspace last reported, as the top bar's switch marks them. */
+export const modeFixes = () => lastModeFixes;
 
 export const container = () => rendered!.container;
 export const dimmedLayers = () => [...FakeViewerScene.latest!.dimmed].sort();

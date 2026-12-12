@@ -90,7 +90,9 @@ export interface ResultStepsContext extends CriteriaOfResults {
 }
 
 export interface ResultSteps {
-  content: Record<"envelope_and_massing" | "export", ReactNode>;
+  content: Record<"envelope_and_massing", ReactNode>;
+  /** The Outputs workspace's panel: the mesh format and every file to take away, the envelope's and the massing's (design/workspace-modes.md). */
+  outputs: ReactNode;
   /** The Develop workspace's panel (DevelopView), given the drawn sites (null for a mesh maximum volume) and whether there is a terrain. */
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
@@ -295,26 +297,24 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                               envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope")} buildFeedback={feedback("build")}
                               hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)} />
     ),
-    export: (
-      <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)} formatRunReason={formatRunReason}
-                  onFormatChange={(format) => void changeMeshFormat(format)}
-                  downloads={exportDownloads({ project, meshFormat, envelopeFile: results.summary?.envelope?.mesh_file ?? null, envelope: stages.exporting,
-                                               massingFile: null, massing: "missing",      // the massing's downloads are in Develop
-                                               stagesBeingRebuilt: stagesStillToFinish })}
-                  onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem} />
-    ),
   };
-
-  // Develop: the massing's settings, its build, its figures and storeys, and its downloads.
-  const massingDownloads = exportDownloads({ project, meshFormat, envelopeFile: null, envelope: "missing",
+  // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
+  const nothingBuilt = stages.exporting === "missing" && stages.massing === "missing";
+  const outputs = (
+    <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)} formatRunReason={formatRunReason}
+                onFormatChange={(format) => void changeMeshFormat(format)} note={nothingBuilt ? messages.exportNeedsBuild : null}
+                downloads={exportDownloads({ project, meshFormat, envelopeFile: results.summary?.envelope?.mesh_file ?? null, envelope: stages.exporting,
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,
-                                             stagesBeingRebuilt: stagesStillToFinish })
-    .filter((file) => file.fileName.startsWith(`${project} massing`));
+                                             stagesBeingRebuilt: stagesStillToFinish })}
+                onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem} />
+  );
+
+  // Develop: the massing's settings, its build, its figures and storeys; its files are in Outputs.
   const develop = ({ sites, terrain }: { sites: SiteOfDevelop[] | null; terrain: boolean }) => (
     <DevelopView form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
                  buildButton={buildButton(messages.buildMassing, MASSING_STAGES, "build_massing")}
                  platesFile={massingBuilt ? results.platesFile : null} outOfDate={stages.massing === "out_of_date"}
-                 downloads={massingDownloads} onDownload={download} sites={sites} terrain={terrain}
+                 sites={sites} terrain={terrain}
                  onPickStep={(allocation) => void pickStep(allocation)} pickBlocker={buildBlocker} />
   );
 
@@ -330,6 +330,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
 
   return {
     content,
+    outputs,
     develop,
     carvingRule,
     pinnedAction: { criteria: criteriaRunBar },

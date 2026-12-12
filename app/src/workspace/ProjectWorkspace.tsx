@@ -93,7 +93,7 @@ import { useSurfacePicking } from "./use_surface_picking";
 import { useViewTargets } from "./use_view_targets";
 import { useViewBand, useWorkspaceViewFeatures } from "./use_workspace_view_features";
 import {
-  LAYERS_SHOWN_IN_DEVELOP, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP, STEPS_WITH_SOLID_MAX_VOLUME,
+  LAYERS_SHOWN_IN_DEVELOP, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_OUTPUTS, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP, STEPS_WITH_SOLID_MAX_VOLUME,
 } from "./workspace_layers";
 
 // The id the service gives the first criterion of a project (a new one's, or an earlier version's made a chain of one).
@@ -138,6 +138,10 @@ interface ProjectWorkspaceProps {
   onGoToCarve?: () => void;
   /** Goes to Inspect, as the switch in the header does (the prompt after the first test surface file); absent: no prompt. */
   onGoToInspect?: () => void;
+  /** Goes to Outputs, as the switch in the header does (a mesh format to fix, Files in Outputs). */
+  onGoToOutputs: () => void;
+  /** Tells the header's switch how many settings to fix each mode holds, as they change. */
+  onModeFixesChange?: (fixes: Partial<Record<WorkspaceMode, number>>) => void;
   /** The place in the top bar where the Settings button is drawn; null or absent: no button (the window still opens from a run's reason). */
   settingsButtonSlot?: HTMLElement | null;
 }
@@ -343,7 +347,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
-    else if (place === "outputs") return;                  // Outputs is a workspace of its own: reached in Task 3 of the Outputs plan
+    else if (place === "outputs") props.onGoToOutputs();   // the mesh format is fixed in the Outputs workspace's panel
     else if (place !== "develop") openTheStep(place);      // a Develop setting is fixed in the Develop workspace's panel
   };
 
@@ -441,6 +445,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
     drawnBlocks: contextBlocks.blocks.length,
     sites: siteInput.source === "sites" ? { count: siteInput.sites.length, area: siteInput.sites.reduce((sum, site) => sum + siteArea(site), 0) } : null,
   });
+  // The header's switch marks a mode that holds settings to fix: today only Outputs (the mesh format) is a mode with settings of its own.
+  const outputsToFix = settingsToFixIn("outputs", viewState);
+  const reportModeFixes = useEffectEvent((count: number) => props.onModeFixesChange?.({ outputs: count }));
+  useEffect(() => reportModeFixes(outputsToFix), [outputsToFix]);
 
   // The modes the weather file is needed for: Sun hours, which reads only the sun's position, not once the project has a location.
   const modesNeedingWeatherFile = modes.filter((mode) => mode.needs_epw && !(mode.sun_position_only && hasLocation));
@@ -721,8 +729,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The cut of a view criterion's test surfaces belongs to its carving rule in Carve: Simulate and Develop draw them whole. Develop
   // keeps Design's dimmed layers, so an out-of-date massing (with its room, received floors and cut by the envelope) is drawn dimmed.
   const developViewer = { overlayContent: null, massingLegend: true, testSurfacesCut: null };
+  // Outputs has a panel of its own too: the mesh format and every file to take away, with the envelope in the view.
+  const outputting = props.mode === "outputs";
+  const outputsViewer = { overlayContent: null, testSurfacesCut: null };
   const shownByDefault = simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
-    : developing ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_STEP[viewStep];
+    : developing ? LAYERS_SHOWN_IN_DEVELOP : outputting ? LAYERS_SHOWN_IN_OUTPUTS : LAYERS_SHOWN_IN_STEP[viewStep];
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
@@ -782,6 +793,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {setupDialog}
       {importDialog}
       {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
+      {outputting && (
+        <aside className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
+          <h2 className="outputs-title">{messages.workspaceModes.outputs}</h2>
+          {resultSteps.outputs}
+        </aside>
+      )}
       <aside ref={panel} className="workspace-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
         {inputChangesNotice}
         <StepAccordion steps={steps} openStep={openStep} onOpenStep={openTheStep}
@@ -800,7 +817,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
-                    {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})}
+                    {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})} {...(outputting ? outputsViewer : {})}
                     {...(viewFeaturesOpen && (simulating || inspecting) ? { overlayContent: null } : {})}
                     sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting}
                     leftPane={viewFeaturesOpen && (

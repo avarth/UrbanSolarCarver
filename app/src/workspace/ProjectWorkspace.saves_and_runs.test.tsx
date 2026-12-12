@@ -314,7 +314,7 @@ test("a stored grid over the budget marks the Settings button, and Run analysis 
   await openWorkspace(service, { ...project(NOTHING_RUN, { voxel_size: 0.05 }), grid_plan: overBudget });
   expect(settingsButton().getAttribute("aria-label")).toBe("Settings, 1 setting to fix");
   expect(settingsButton().querySelector(".step-mark-error")).not.toBeNull();
-  for (const title of ["Site", "Criteria", "Envelope", "Export"]) expect(stepRow(title).querySelector(".step-mark-error"), title).toBeNull();
+  for (const title of ["Site", "Criteria", "Envelope"]) expect(stepRow(title).querySelector(".step-mark-error"), title).toBeNull();
   openStep("Criteria");
   const run = buttonIn(pinnedBar(), "Run analysis");
   expect(run.disabled).toBe(true);
@@ -494,28 +494,6 @@ test("while the carving is locked, Build envelope, the Build envelope of Criteri
   expect(service.count("POST /runs")).toBe(0);
 });
 
-test("while the carving is locked, a mesh format change is stored but builds nothing, and Export says why (M10)", async () => {
-  const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
-  service = new FakeService(built, CARVING);
-  await openWorkspace(service, project(built, { final_mesh_format: "ply" }));
-  const lockReason = "Settings changed: run the analysis again before building";
-  const formatField = () => container().querySelector('[data-setting="final_mesh_format"]')!;
-  openStep("Export");
-  expect(formatField().textContent).not.toContain(lockReason);
-
-  openProjectSettings();
-  service.stages = { preprocessing: "out_of_date", thresholding: "out_of_date", exporting: "out_of_date", massing: "out_of_date" };
-  type(voxelSizeField(), "2");
-  await waitForTheSave();
-  await settle();
-  closeProjectSettings();
-  expect(formatField().textContent).toContain(lockReason);
-  await act(async () => formatField().querySelector<HTMLInputElement>('input[value="obj"]')!.click());
-  await settle();
-  expect(service.savedValues.at(-1)).toEqual({ final_mesh_format: "obj", voxel_size: 2 });
-  expect(service.count("POST /runs")).toBe(0);                  // a run would start with the analysis
-});
-
 test("the Build envelope of Criteria opens the step, builds the envelope, shows its run at the top of the step and blocks its button", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
@@ -551,8 +529,8 @@ test("a workspace made again for a renamed project opens with the steps it had o
   expect(stepIsOpen("Site")).toBe(false);
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
   expect(FakeViewerScene.latest!.visibleLayers.has("max_volume")).toBe(true);         // the layers of Criteria, the maximum volume as a ghost
-  openStep("Export");
-  expect(stepsReported).toHaveBeenLastCalledWith({ open: "export", view: "export", criteria: { shows: "editor", criterionId: "1" } });      // the one criterion's editor
+  openStep("Envelope");
+  expect(stepsReported).toHaveBeenLastCalledWith({ open: "envelope_and_massing", view: "envelope_and_massing", criteria: { shows: "editor", criterionId: "1" } });      // the one criterion's editor
   expect(FakeViewerScene.latest!.visibleLayers.has("max_volume")).toBe(false);
 });
 

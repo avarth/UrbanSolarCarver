@@ -112,12 +112,15 @@ interface ExportStepProps {
   formatFeedback: ReactNode;
   /** Why the last download failed, in the service's words; null when it did not. */
   downloadProblem: string | null;
+  /** A line above the format: in Outputs, that nothing is built yet; null or absent: none. */
+  note?: string | null;
 }
 
-export function ExportStep({ form, downloads, disabledReason, formatRunReason, onFormatChange, onDownload, formatFeedback, downloadProblem }: ExportStepProps) {
+export function ExportStep({ form, downloads, disabledReason, formatRunReason, onFormatChange, onDownload, formatFeedback, downloadProblem, note = null }: ExportStepProps) {
   const reasonId = useId();
   return (
     <div className="export-step">
+      {note !== null && <p className="step-reason">{note}</p>}
       {disabledReason !== null && <p id={reasonId} className="step-reason">{disabledReason}</p>}
       <SettingField view={settingView("final_mesh_format", form.mode)} form={form} disabled={disabledReason !== null}
                     extras={formatRunReason === null ? undefined : { notes: [formatRunReason] }}

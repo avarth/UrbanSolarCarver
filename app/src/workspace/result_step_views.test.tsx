@@ -207,7 +207,7 @@ function envelopeAndMassingProps(overrides: Partial<EnvelopeAndMassingStepProps>
 function developProps(overrides: Partial<DevelopViewProps> = {}): DevelopViewProps {
   return {
     form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, buildButton: <button type="button">Build massing</button>,
-    platesFile: PLATES, outOfDate: false, downloads: [], onDownload: vi.fn(), sites: null, terrain: false, onPickStep: vi.fn(), pickBlocker: null,
+    platesFile: PLATES, outOfDate: false, sites: null, terrain: false, onPickStep: vi.fn(), pickBlocker: null,
     ...overrides,
   };
 }
@@ -289,7 +289,7 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
   }
 });
 
-test("the Export downloads in the format chosen, out-of-date files labelled", () => {
+test("the Outputs downloads in the format chosen, out-of-date files labelled", () => {
   const downloads = exportDownloads({ project: "my project", meshFormat: "glb", envelopeFile: "export.glb", envelope: "out_of_date",
                                       massingFile: "plates.glb", massing: "current" });
   expect(downloads.map((download) => [download.label, download.fileName, download.outOfDate, download.note])).toEqual([
@@ -304,14 +304,14 @@ test("the Export downloads in the format chosen, out-of-date files labelled", ()
   expect(downloads[3].address).toBe("/api/projects/my%20project/config.yaml");
 });
 
-test("Export offers each file once its stage exists: the envelope without the massing, the massing without the envelope (R2 5)", () => {
+test("Outputs offers each file once its stage exists: the envelope without the massing, the massing without the envelope (R2 5)", () => {
   const labelsWith = (envelope: "current" | "missing", massing: "current" | "missing") =>
     exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope, massingFile: "plates.ply", massing }).map((download) => download.label);
   expect(labelsWith("current", "missing")).toEqual(["Carved envelope (PLY)", "Settings (config.yaml)", "Whole project (zip)"]);
   expect(labelsWith("missing", "current")).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
 });
 
-test("Export offers the massing file that was built, under its own format, when the format chosen since was not built yet", () => {
+test("Outputs offers the massing file that was built, under its own format, when the format chosen since was not built yet", () => {
   // PLY was chosen after the massing was built as OBJ: the OBJ on disk is what can be downloaded until the next massing build.
   const [massing] = exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "missing", massingFile: "plates.obj", massing: "out_of_date" });
   expect([massing.label, massing.address, massing.fileName, massing.outOfDate, massing.note])
@@ -321,7 +321,7 @@ test("Export offers the massing file that was built, under its own format, when 
     .toEqual(["Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
 });
 
-test("Export offers the envelope file that was built, under its own format, when the format chosen since was not built yet", () => {
+test("Outputs offers the envelope file that was built, under its own format, when the format chosen since was not built yet", () => {
   // OBJ was chosen while Carving was locked: stored, not built; the PLY on disk is what can be downloaded.
   const [envelope] = exportDownloads({ project: "p", meshFormat: "obj", envelopeFile: "export.ply", envelope: "out_of_date", massingFile: null, massing: "missing" });
   expect([envelope.label, envelope.address, envelope.fileName, envelope.outOfDate, envelope.note])
