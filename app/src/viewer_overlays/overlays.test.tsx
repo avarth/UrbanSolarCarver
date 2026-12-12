@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { messages } from "../messages";
+import { surfaceSetDrawingOf } from "../steps/surface_set_drawing";
 import { pretendTheBrowserHasNoWebGl } from "../viewer/fake_scene_for_test";
 import { AxisGizmo } from "./AxisGizmo";
 import { Compass } from "./Compass";
@@ -189,7 +190,7 @@ test("the layers menu lists the layers that exist, with the missing-result note 
                           { name: "envelope", available: false, visible: false }]} />);
   click(rendered.container.querySelector("button")!);
   const text = rendered.container.textContent;
-  expect(text).toContain("Kept voxels, coloured by score");
+  expect(text).toContain("Kept voxels");
   expect(text).toContain("No result for this stage: the last run stopped before it");
   expect(text).not.toContain("Massing");
   expect(rendered.container.querySelector("input[type='range']")).not.toBeNull();
@@ -231,16 +232,15 @@ test("the base image row has an opacity slider from 0 to 100 that reports a frac
   expect(onBaseImageOpacityChange).toHaveBeenCalledWith(0.45);
 });
 
-test("a layers menu entry with parts lists a check box and a swatch for each, and reports a part's change with its id", () => {
+test("a layers menu entry with parts lists a check box for each, and reports a part's change with its id", () => {
   const onVisibleChange = vi.fn(), onPartVisibleChange = vi.fn();
   rendered = renderForTest(
     <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onPartVisibleChange={onPartVisibleChange} onSkyDomeOpacityChange={() => {}}
                 entries={[{ name: "test_surfaces", available: true, visible: true,
-                            parts: [{ id: "a", label: "Winter sun", colour: "#4477aa", visible: true }, { id: "b", label: "Spring sun (off)", colour: "#ee6677", visible: false }] }]} />);
+                            parts: [{ id: "a", label: "daylight", mark: null, title: "daylight", visible: true }, { id: "b", label: "pv", mark: null, title: "pv", visible: false }] }]} />);
   click(rendered.container.querySelector("button")!);
   const [parent, first, second] = [...rendered.container.querySelectorAll<HTMLLIElement>(".viewer-layers-panel li")];
-  expect([first.textContent, second.textContent]).toEqual(["Winter sun", "Spring sun (off)"]);
-  expect([first, second].map((item) => item.querySelector<HTMLElement>(".viewer-criterion-swatch")!.style.backgroundColor)).toEqual(["rgb(68, 119, 170)", "rgb(238, 102, 119)"]);
+  expect([first, second].map((item) => item.querySelector("label")!.textContent)).toEqual(["daylight", "pv"]);
   expect([first, second].map((item) => item.querySelector("input")!.checked)).toEqual([true, false]);
   expect(parent.contains(first)).toBe(true);          // the parts are a list inside the entry
   click(second.querySelector("input")!);
@@ -249,29 +249,55 @@ test("a layers menu entry with parts lists a check box and a swatch for each, an
   expect(onVisibleChange).toHaveBeenCalledWith("test_surfaces", false);
 });
 
+test("a set's row shows its mark by kind and colour, and its use on hover", () => {
+  const parts = [
+    { id: "daylight.obj", label: "daylight", mark: { kind: "filled" as const, colour: "#4477aa" }, title: "daylight: test surface of Views", visible: true },
+    { id: "church.obj", label: "church", mark: { kind: "hatched" as const, colour: "#4477aa" }, title: "church: view target of Views", visible: true },
+    { id: "pv.obj", label: "pv", mark: { kind: "faint" as const, colour: "#56606a" }, title: "pv: not used by Views", visible: true },
+    { id: "roofs.obj", label: "roofs", mark: null, title: "roofs", visible: true },
+  ];
+  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts }]));
+  click(rendered.container.querySelector("button")!);
+  const rows = [...rendered.container.querySelectorAll<HTMLLIElement>(".viewer-layer-parts li")];
+  const marks = rows.map((row) => row.querySelector<HTMLElement>(".viewer-set-mark"));
+  expect(marks.map((mark) => mark?.className ?? null)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-hatched",
+                                                                "viewer-set-mark viewer-set-mark-faint", null]);
+  expect([marks[0]!.style.backgroundColor, marks[1]!.style.borderColor, marks[1]!.style.backgroundColor, marks[2]!.style.backgroundColor])
+    .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "", "rgb(86, 96, 106)"]);
+  expect(marks[1]!.style.backgroundImage).toContain("repeating-linear-gradient(135deg");     // a view target's mark is hatched, as the view draws it
+  expect(marks[0]!.getAttribute("aria-hidden")).toBe("true");
+  expect(rows.map((row) => row.querySelector("label")!.title)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views", "roofs"]);
+  expect(rows.map((row) => row.querySelector("label")!.textContent)).toEqual(["daylight", "church", "pv", "roofs"]);
+  // The use is also the check box's accessible description, as the mark is hidden from a screen reader
+  const described = (row: Element) => document.getElementById(row.querySelector("input")!.getAttribute("aria-describedby")!)?.textContent;
+  expect(rows.map(described)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views", "roofs"]);
+});
+
 const NO_CHANGE = () => {};
 const menuWith = (entries: Parameters<typeof LayersMenu>[0]["entries"], changes: Partial<Parameters<typeof LayersMenu>[0]> = {}) =>
   <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={NO_CHANGE} onVisibleChange={NO_CHANGE}
               onSkyDomeOpacityChange={NO_CHANGE} entries={entries} {...changes} />;
-const TWO_CRITERIA = [{ id: "a", label: "Daylight on alatini_testSrfs_daylight", colour: "#4477aa", visible: true },
-                      { id: "b", label: "Solar energy on alatini_testSrfs_pv", colour: "#ee6677", visible: false }];
+const TWO_SETS = [{ id: "a", label: "alatini_testSrfs_daylight", mark: { kind: "filled" as const, colour: "#4477aa" }, title: "alatini_testSrfs_daylight: test surface of Views", visible: true },
+                  { id: "b", label: "alatini_testSrfs_pv", mark: null, title: "alatini_testSrfs_pv", visible: false }];
 
 test("every name in the layers menu keeps to one line, the whole name on hover", () => {
-  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_CRITERIA }, { name: "context", available: true, visible: true }]));
+  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_SETS }, { name: "context", available: true, visible: true }]));
   click(rendered.container.querySelector("button")!);
   const names = [...rendered.container.querySelectorAll<HTMLElement>(".viewer-layer-name")];
-  expect(names.map((name) => [name.textContent, name.title])).toEqual([
-    ["Test surfaces", "Test surfaces"], ["Daylight on alatini_testSrfs_daylight", "Daylight on alatini_testSrfs_daylight"],
-    ["Solar energy on alatini_testSrfs_pv", "Solar energy on alatini_testSrfs_pv"], ["Context", "Context"]]);
+  // A set's row shows its whole name in its tooltip, with its use
+  const hoverText = (name: HTMLElement) => name.title || name.closest("label")!.title;
+  expect(names.map((name) => [name.textContent, hoverText(name)])).toEqual([
+    ["Surface sets", "Surface sets"], ["alatini_testSrfs_daylight", "alatini_testSrfs_daylight: test surface of Views"],
+    ["alatini_testSrfs_pv", "alatini_testSrfs_pv"], ["Context", "Context"]]);
   const css = readFileSync("src/viewer_overlays/overlays.css", "utf8");
   expect(css).toMatch(/\.viewer-layer-name {[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/);
 });
 
-test("the criteria under Test surfaces fold under a button beside the row, open at first", () => {
-  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_CRITERIA }]));
+test("the sets under Surface sets fold under a button beside the row, open at first", () => {
+  rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_SETS }]));
   click(rendered.container.querySelector("button")!);
   const fold = rendered.container.querySelector<HTMLButtonElement>(".viewer-layer-fold")!;
-  expect(fold.getAttribute("aria-label")).toBe("Criteria of Test surfaces");
+  expect(fold.getAttribute("aria-label")).toBe("Surface sets, one by one");
   expect(fold.getAttribute("aria-expanded")).toBe("true");
   expect(rendered.container.querySelectorAll(".viewer-layer-parts li")).toHaveLength(2);
   click(fold);
@@ -330,7 +356,7 @@ test("the overlay styles take every colour from the tokens and keep the toolbar 
 });
 
 const EMPTY_VIEW: ViewerPaneProps = {
-  maxVolume: null, testSurfaces: [], sunPath: null, hemisphere: null, maxVolumeAppearance: "solid", shownByDefault: [], northDegrees: 0,
+  maxVolume: null, surfaceSets: surfaceSetDrawingOf([], null, new Set(), {}), sunPath: null, hemisphere: null, maxVolumeAppearance: "solid", shownByDefault: [], northDegrees: 0,
   framingRequest: 0, centreContent: null,
 };
 

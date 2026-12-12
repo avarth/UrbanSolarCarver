@@ -147,6 +147,10 @@
 .viewer-layers-panel .viewer-layer-parts { margin: 0; padding: 0 0 0 24px; list-style: none; }
 .viewer-layers-panel .viewer-layer-parts li { padding-top: 2px; }
 .viewer-layers-panel .viewer-layer-parts label { font-size: var(--text-secondary); }
+/* A set's mark: filled or hatched in the criterion's colour (as the view draws the set), or a smaller square of the faint grey, in a 12 px slot so the names line up */
+.viewer-set-mark { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 2px; }
+.viewer-set-mark-hatched { border: 1px solid; }
+.viewer-set-mark-faint { width: 8px; height: 8px; margin: 0 2px; }
 .viewer-layers-panel input[type="range"] { flex: 0 0 72px; width: 72px; margin: 0; accent-color: var(--colour-accent); }
 .viewer-layers-panel .viewer-band-shading { margin: 4px 0 0 24px; }
 .viewer-layers-panel .viewer-band-shading button:not([aria-pressed="true"]) { background: transparent; color: inherit; }

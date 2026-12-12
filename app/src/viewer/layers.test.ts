@@ -1,13 +1,15 @@
+import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, SURROUNDING_LAYERS, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
-  storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline,
+  storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY, HATCH_LINE_PIXELS, HATCH_PERIOD_PIXELS,
   skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, viewTargetsLayer, type BandFeature, type ViewTargetPart, type ViewTargetShade,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
+import { isSolidMesh } from "./sun_shading";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
 import { studyValuesOf } from "./study_values_for_test";
 import { cividis, colourToken } from "./colour_scales";
@@ -150,6 +152,48 @@ test("the test surfaces layer has one mesh per part in the part's colour, all at
   expect(["1", "2"].map((name) => materialOf(name).color.getHexString())).toEqual(["4477aa", "228833"]);      // a criterion's colour stays
   expect(materialOf("3").color.getHexString()).toBe("00ffff");
   expect(testSurfacesLayer([]).children).toHaveLength(0);
+});
+
+test("a faint part is see-through grey, drawn behind the filled parts and casting no shadow", () => {
+  document.documentElement.style.setProperty("--colour-test-surface-unused", "#56606a");
+  document.documentElement.style.setProperty("--colour-test-surface-unused-on-dark", "#7d8a92");
+  const geometry = new THREE.BoxGeometry(1, 1, 0.1);
+  const layer = testSurfacesLayer([{ name: "used", colour: "#4477aa", geometry }, { name: "unused", colour: null, faint: true, geometry }]);
+  const [filled, faint] = layer.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[];
+  expect(faint.name).toBe("unused");
+  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#56606a").getHexString());
+  expect([faint.material.opacity, faint.material.depthWrite]).toEqual([FAINT_SET_OPACITY, false]);
+  expect(faint.renderOrder).toBeLessThan(filled.renderOrder);
+  // Drawn after the opaque used part, it must lose the depth test against it, yet still win against a context face
+  expect(faint.material.polygonOffsetFactor).toBeGreaterThan(filled.material.polygonOffsetFactor);
+  expect(faint.material.polygonOffsetUnits).toBeGreaterThan(filled.material.polygonOffsetUnits);
+  expect(faint.material.polygonOffsetFactor).toBeLessThan(0);
+  expect(faint.material.polygonOffsetUnits).toBeLessThan(0);
+  expect(isSolidMesh(faint)).toBe(false);
+  expect(isSolidMesh(filled)).toBe(true);
+  layer.userData.applyTheme("dark");
+  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#7d8a92").getHexString());
+  expect(filled.material.color.getHexString()).toBe("4477aa");
+});
+
+test("a faint part dims with its layer and returns to its opacity when the layer is not dimmed", () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 0.1);
+  const layer = testSurfacesLayer([{ name: "unused", colour: null, faint: true, geometry }]);
+  const material = (layer.children[0] as THREE.Mesh).material as THREE.MeshLambertMaterial;
+  applyLayerAppearance(layer, 0.35, 1);
+  expect(material.opacity).toBeCloseTo(FAINT_SET_OPACITY * 0.35, 6);
+  applyLayerAppearance(layer, 1, 0);
+  expect(material.opacity).toBeCloseTo(FAINT_SET_OPACITY, 6);
+});
+
+test("the cut clips the used part only; a faint part on the same face stays whole", () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const layer = testSurfacesLayer([{ name: "used", colour: "#4477aa", geometry }, { name: "unused", colour: null, faint: true, geometry }]);
+  layer.userData.cutAt({ part: "used", z: 0.5 });
+  const twins = layer.children.filter((child) => (child as THREE.Mesh).geometry === geometry && child.name === "");
+  expect(twins).toHaveLength(1);
+  expect(((layer.getObjectByName("unused") as THREE.Mesh).material as THREE.Material).clippingPlanes).toBeNull();
+  expect(((layer.getObjectByName("used") as THREE.Mesh).material as THREE.Material).clippingPlanes).toHaveLength(1);
 });
 
 test("test surfaces are drawn in front of a context or maximum volume face they lie on, instead of flickering through it", () => {
@@ -837,23 +881,37 @@ test("the base image is a surrounding layer: a wide image does not set the frami
 const NBSP = " ";
 const CRIMSON = "#c0392b";
 /** A wall 10 m wide and 4 m high in the plane y = 0, two triangles: its outline is its four sides. */
-const wallPart = (name = "Church"): ViewTargetPart => ({ name, colour: CRIMSON, geometry: new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2) });
+const wallPart = (name = "Church", file = "church.ply"): ViewTargetPart => ({ name, file, colour: CRIMSON, geometry: new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2) });
 const unitQuad = (x: number): number[][] => [[x, 0, 0], [x + 1, 0, 0], [x + 1, 0, 1], [x, 0, 1]];
-const SHADES: ViewTargetShade[] = [{ name: "Church", quads: [unitQuad(0), unitQuad(1), unitQuad(2)], shares: [0.8, null, 0.2] }];
+const SHADES: ViewTargetShade[] = [{ name: "Church", file: "church.ply", quads: [unitQuad(0), unitQuad(1), unitQuad(2)], shares: [0.8, null, 0.2] }];
 const ray = (origin: Point3, direction: Point3) => ({ origin, direction });
 const towardsWall = (x: number, z: number) => ray([x, -5, z], [0, 1, 0]);
 
-test("without results the targets are outlines in the criterion's colour: the edges of each target, no filled face", () => {
+test("without results the targets are outlines in the criterion's colour, the edges of each target, and their faces hatched in it", () => {
   setBandColourTokens();
   const layer = viewTargetsLayer([wallPart(), { ...wallPart("Tower"), colour: CRIMSON }], {});
   const lines = layer.children.filter((child): child is THREE.LineSegments => child instanceof THREE.LineSegments);
   expect(lines).toHaveLength(2);
   expect(lines.map((line) => line.geometry.getAttribute("position").count / 2)).toEqual([4, 4]);       // the four sides, not the diagonal
-  const material = lines[0].material as THREE.LineBasicMaterial;
-  expect(material.color.getHexString()).toBe(new THREE.Color(CRIMSON).getHexString());
-  const fills = layer.children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh && child.material.visible !== false);
-  expect(fills).toHaveLength(0);
+  expect((lines[0].material as THREE.LineBasicMaterial).color.getHexString()).toBe(new THREE.Color(CRIMSON).getHexString());
+  const hatches = featureMeshes(layer);
+  expect(hatches.map((mesh) => mesh.name)).toEqual(["view_target_hatch_Church", "view_target_hatch_Tower"]);
+  const hatch = hatches[0].material as THREE.MeshBasicMaterial;
+  expect(hatch.color.getHexString()).toBe(new THREE.Color(CRIMSON).getHexString());
+  expect([hatch.side, hatch.depthWrite, hatch.polygonOffsetFactor < 0]).toEqual([THREE.DoubleSide, false, true]);
+  expect(isSolidMesh(hatches[0])).toBe(false);
   expect(viewTargetsLayer([], {}).children).toHaveLength(0);
+});
+
+test("the hatch keeps only diagonal lines of the face, spaced on the screen, and still dims with its layer", () => {
+  const layer = viewTargetsLayer([wallPart()], {});
+  const material = featureMeshes(layer)[0].material as THREE.MeshBasicMaterial;
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "void main() {\n#include <color_fragment>\n#include <opaque_fragment>\n}" };
+  material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+  expect(shader.fragmentShader).toContain(`mod(gl_FragCoord.x + gl_FragCoord.y, ${HATCH_PERIOD_PIXELS.toFixed(1)}) >= ${HATCH_LINE_PIXELS.toFixed(1)}) discard;`);
+  expect(shader.fragmentShader).toContain("layerDesaturation");
+  applyLayerAppearance(layer, 0.35, 1);
+  expect(material.opacity).toBeCloseTo(0.35);
 });
 
 test("pointing at a target before a run says Target and its name; beside it, nothing", () => {
@@ -861,6 +919,22 @@ test("pointing at a target before a run says Target and its name; beside it, not
   const hover = layerHooks(layer).hoverLabelAt!;
   expect(hover(towardsWall(1, 0.5))).toBe("View target: Church");
   expect(hover(towardsWall(20, 0.5))).toBeNull();
+});
+
+test("with patches, a target with none keeps its outline", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart(), wallPart("Tower", "tower.obj")], { shades: SHADES });
+  expect(layer.children.filter((child) => child instanceof THREE.LineSegments)).toHaveLength(1);
+  expect(layer.children.some((child) => child.name === "view_target_Church")).toBe(true);
+  const hover = layerHooks(layer).hoverLabelAt!;
+  expect(hover(towardsWall(1, 0.5))).toBe("View target: Tower");
+});
+
+test("while a patch carries no file the outlines of all targets are left out, as they were before the sets had files", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart(), wallPart("Tower", "tower.obj")], { shades: [{ ...SHADES[0], file: null }] });
+  expect(layer.children.filter((child) => child instanceof THREE.LineSegments)).toHaveLength(0);
+  expect(layer.children.some((child) => child.name === "view_target_Church")).toBe(true);
 });
 
 test("with results each target is drawn as patches on the cividis ramp, one quad a patch, and no outline", () => {
@@ -914,4 +988,20 @@ test("a target no test point sees on an empty site is one faint patch mesh and s
   expect(featureMeshes(layer).map((mesh) => mesh.name)).toEqual(["view_unseen_patches"]);
   expect(quadsOf(featureMeshes(layer)[0])).toBe(3);
   expect(layerHooks(layer).hoverLabelAt!(towardsWall(0.5, 0.5))).toBe("No test point sees this part on an empty site");
+});
+
+test("the faint grey of an unused set over the context differs from the cut's grey by at least 40 in R+G+B, in both themes", () => {
+  const css = readFileSync("src/theme/tokens.css", "utf8");
+  const rgbOf = (name: string): number[] => {
+    const hex = new RegExp(`--colour-${name}:\\s*#([0-9a-fA-F]{6})`).exec(css)![1];
+    return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  };
+  const context = rgbOf("context");
+  const cut = rgbOf("test-surface-not-counted");
+  for (const faintToken of ["test-surface-unused", "test-surface-unused-on-dark"]) {
+    const faint = rgbOf(faintToken);
+    const blended = faint.map((value, i) => FAINT_SET_OPACITY * value + (1 - FAINT_SET_OPACITY) * context[i]);
+    const difference = blended.reduce((sum, value, i) => sum + Math.abs(value - cut[i]), 0);
+    expect(difference).toBeGreaterThanOrEqual(40);
+  }
 });

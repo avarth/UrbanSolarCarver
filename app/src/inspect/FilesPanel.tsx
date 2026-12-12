@@ -197,7 +197,8 @@ export function FilesPanel({ inspection, origin, saveDisabledReason, notice }: F
           </label>
           {roles.map((role) => (
             <section key={role} className="inspect-role">
-              <h3 className="inspect-role-title">{messages.layerNames[role]}</h3>
+              {/* The test surface files keep the Site box's title; the 3D view's layer of them is named Surface sets */}
+              <h3 className="inspect-role-title">{role === TEST_SURFACES_ROLE ? messages.testSurfacesTitle : messages.layerNames[role]}</h3>
               <ul className="inspect-file-list">
                 {files.filter((file) => file.role === role).map((file) => (
                   <FileRow key={file.file_name} file={file} inspection={inspection} saveDisabledReason={saveDisabledReason} />

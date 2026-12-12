@@ -25,7 +25,7 @@ import { patchCorners } from "../viewer/study_values_decoder";
 import {
   buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer,
   skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline,
-  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type ViewTargetPart, type ViewTargetShade, type VolumeOutline,
+  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type TestSurfacesPart, type ViewTargetPart, type ViewTargetShade, type VolumeOutline,
 } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Point3 } from "../viewer/local_origin";
@@ -40,7 +40,7 @@ import type { SunStudyView } from "../viewer/sun_study";
 import { useAppTheme } from "../theme/app_theme";
 import { AxisGizmo } from "./AxisGizmo";
 import { Compass } from "./Compass";
-import { LayersMenu, type LayersMenuEntry } from "./LayersMenu";
+import { LayersMenu, type LayersMenuEntry, type LayersMenuPart } from "./LayersMenu";
 import { Legend, type LegendContent } from "./Legend";
 import { ScaleBar } from "./ScaleBar";
 import { useKeyedValue } from "../hooks/use_keyed_value";
@@ -162,21 +162,38 @@ export interface CriterionSwatch {
   colour: string;       // "#RRGGBB"
 }
 
-/** The test surfaces of one criterion: drawn in its colour, listed under "Test surfaces" in the layers menu when there are two or more. */
-export interface TestSurfaceGroup {
-  id: string;
+// The surface sets as the criterion in question uses them, which steps/surface_set_drawing.ts works out.
+/** How the criterion in question uses a set. "plain": there is no criterion in question. */
+export type SetUse = "test_surface" | "view_target" | "unused" | "plain";
+
+export interface SurfaceSetRow {
+  file: string;
+  /** The name the app shows for the set. */
   name: string;
-  colour: string | null;        // "#RRGGBB"; null: the accent colour (a project that lists no criteria)
-  off: boolean;                 // the criterion is switched off: its entry says so
-  shown: boolean;               // its entry is checked
-  geometry: THREE.BufferGeometry | null;      // the files drawn in its colour; null when it has none, or is not shown
+  use: SetUse;
+  shown: boolean;
+}
+
+export interface SurfaceSetsDrawing {
+  /** The sets, in the order of the sets given. */
+  rows: SurfaceSetRow[];
+  /** The criterion in question; null when there is none. */
+  criterion: { id: string; name: string; colour: string } | null;
+  /** The shown test surfaces of the criterion, joined. */
+  used: THREE.BufferGeometry | null;
+  /** The shown sets the criterion does not use, joined. */
+  unused: THREE.BufferGeometry | null;
+  /** Every shown set, joined, when there is no criterion in question. */
+  plain: THREE.BufferGeometry | null;
+  /** The shown view targets of the criterion, in the order of the sets given. */
+  targetFiles: string[];
 }
 
 /**
- * The targets of the shown Views criterion, drawn in the layer "Targets": its *parts* (the meshes of the sets it picks, in the criterion's
- * colour) as outlines and, with the criterion's carving, its *shades* (the patches of each target and the share of each still seen), which
- * the layers menu offers to show in their place, as for the features' squares. *criterionId*: the criterion shown, whose choice between the
- * two is kept apart from the others'.
+ * The targets of the shown Views criterion, drawn in the slot "view_targets", shown and hidden with the Surface sets entry: its *parts*
+ * (the meshes of the sets it picks that are ticked, in the criterion's colour) as outlines and, with the criterion's carving, its *shades*
+ * (the patches of each target and the share of each still seen), which the Surface sets entry offers to show in their place, as for the
+ * features' squares. *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'.
  */
 export interface ViewTargets {
   parts: ViewTargetPart[];
@@ -208,10 +225,10 @@ export interface ViewerPaneProps {
   maxVolume: THREE.BufferGeometry | null;
   /** The part of the maximum volume below the base heights: drawn solid, the rest dotted (design/base-height.md). */
   baseVolume?: THREE.BufferGeometry | null;
-  /** The test surfaces by criterion, in chain order; a project without criteria has one group without a colour. */
-  testSurfaces: readonly TestSurfaceGroup[];
-  /** The groups whose entries were checked or unchecked in the layers menu (the pane does not keep which are shown). */
-  onTestSurfacesShownChange?: (groupIds: readonly string[], shown: boolean) => void;
+  /** The project's surface sets, each with how the criterion in question uses it, and the ticked ones joined by use (one row each in Layers). */
+  surfaceSets: SurfaceSetsDrawing;
+  /** The sets whose rows were ticked or unticked in the layers menu, by file (the pane does not keep which are shown). */
+  onSurfaceSetsShownChange?: (files: readonly string[], shown: boolean) => void;
   /** The criteria that are on, for the colours and names of the carved-by-criterion layer. */
   criteria?: readonly CriterionSwatch[];
   /** The existing surroundings and the terrain, when the project has them. */
@@ -296,13 +313,13 @@ export interface ViewerPaneProps {
    */
   viewBand?: { features: BandFeature[]; unpicked?: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[];
                shades?: Map<string, number | null>; criterionId?: string; startsHidden?: boolean; ofObstacles?: boolean } | null;
-  /** The targets of the shown Views criterion (the layer "Targets"); null: none. */
+  /** The targets of the shown Views criterion; null: none. */
   viewTargets?: ViewTargets | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
   sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
   /**
    * The test surfaces of one criterion cut at an elevation (local coordinates, m): in its colour at and above, grey below, for a view
-   * criterion that counts its test points from a height; null: none cut.
+   * criterion that counts its test points from a height; applied while that criterion is the one in question; null: none cut.
    */
   testSurfacesCut?: { groupId: string; z: number } | null;
   /**
@@ -344,7 +361,7 @@ export function browserHasWebGl(): boolean {
   return context !== null;
 }
 
-export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestSurfacesShownChange, criteria = NO_CRITERIA, context = null, terrain = null, sunPath, hemisphere,
+export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfaceSetsShownChange, criteria = NO_CRITERIA, context = null, terrain = null, sunPath, hemisphere,
                              maxVolumeAppearance, shownByDefault,
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
@@ -413,20 +430,29 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const hasBaseVolume = baseVolume !== null;
   const maxVolumeObject = useMemo(() => scene && maxVolume && maxVolumeLayer(maxVolume.clone(), maxVolumeAppearance), [scene, maxVolume, maxVolumeAppearance]);
   const baseVolumeObject = useMemo(() => scene && baseVolume && baseVolumeLayer(baseVolume.clone(), maxVolumeAppearance), [scene, baseVolume, maxVolumeAppearance]);
+  // The ticked sets in one layer (design/geometry-visibility.md, "How a set is drawn"): the test surfaces of the criterion in question
+  // filled in its colour ("used"), the sets it does not use faint ("unused"), and with no criterion in question every set in the accent
+  // colour ("plain"). Its view targets are the view targets' layer.
+  const { used: usedSets, unused: unusedSets, plain: plainSets } = surfaceSets;
+  const criterionInQuestion = surfaceSets.criterion;
+  const criterionColour = criterionInQuestion?.colour ?? null;
   const testSurfacesObject = useMemo(() => {
     if (scene === null) return null;
-    const parts = testSurfaces.flatMap(({ id, colour, shown, geometry }) => (shown && geometry !== null ? [{ name: id, colour, geometry: geometry.clone() }] : []));
+    const parts: TestSurfacesPart[] = [];
+    if (usedSets !== null) parts.push({ name: "used", colour: criterionColour, geometry: usedSets.clone() });
+    if (unusedSets !== null) parts.push({ name: "unused", colour: null, geometry: unusedSets.clone(), faint: true });
+    if (plainSets !== null) parts.push({ name: "plain", colour: null, geometry: plainSets.clone() });
     return parts.length > 0 ? testSurfacesLayer(parts) : null;
-  }, [scene, testSurfaces]);
-  // The cut moves in place (two clipping planes), so it follows the height's slider as it is dragged without making the layer again.
-  const cutGroup = testSurfacesCut?.groupId ?? null;
-  const cutZ = testSurfacesCut?.z ?? null;
-  const testSurfacesCutShown = cutGroup !== null && testSurfaces.some(({ id, shown, geometry }) => id === cutGroup && shown && geometry !== null);
+  }, [scene, usedSets, unusedSets, plainSets, criterionColour]);
+  // The cut moves in place (two clipping planes), so it follows the height's slider as it is dragged without making the layer again. It
+  // applies to the criterion in question's test surfaces only.
+  const cutZ = testSurfacesCut !== null && criterionInQuestion !== null && testSurfacesCut.groupId === criterionInQuestion.id ? testSurfacesCut.z : null;
+  const testSurfacesCutShown = cutZ !== null && usedSets !== null;
   useEffect(() => {
     if (testSurfacesObject === null) return;
-    layerHooks(testSurfacesObject).cutAt?.(cutGroup === null || cutZ === null ? null : { part: cutGroup, z: cutZ });
+    layerHooks(testSurfacesObject).cutAt?.(cutZ === null ? null : { part: "used", z: cutZ });
     scene?.redraw();
-  }, [scene, testSurfacesObject, cutGroup, cutZ]);
+  }, [scene, testSurfacesObject, cutZ]);
   const contextObject = useMemo(() => scene && context && contextLayer(context.clone()), [scene, context]);
   const terrainObject = useMemo(() => scene && terrain && terrainLayer(terrain.clone()), [scene, terrain]);
   // The band as it is painted, with its grid and the grey picture of what the eye sees of these layers; null while not painting
@@ -462,7 +488,6 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // hidden where it would be the solid
   const shownAtFirst = (name: LayerName) => {
     if (name === "view_features") return viewBand?.startsHidden !== true;
-    if (name === "view_targets") return true;
     if (name === "base_volume") return shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume");
     if (name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid") return false;
     return shownByDefault.includes(name);
@@ -494,9 +519,10 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const bandShades = stillSeenShown ? viewBand!.shades : undefined;
   const fainterIds = useMemo(() => (stillSeenShown ? undefined : viewBand?.unpicked?.map(({ id }) => id)), [viewBand, stillSeenShown]);
   const targetsShades = targetsStillSeenShown ? viewTargets!.shades : undefined;
-  const targetsListed = viewTargets !== null && viewTargets.parts.length > 0;
-  const viewTargetsObject = useMemo(() => (scene && targetsListed && viewTargets ? viewTargetsLayer(viewTargets.parts, { shades: targetsShades }) : null),
-                                    [scene, targetsListed, viewTargets, targetsShades]);
+  // Drawn while a ticked target is there, or under Still seen a patch (of a file gone from the project, which has no row of its own)
+  const targetsDrawn = viewTargets !== null && (viewTargets.parts.length > 0 || (targetsShades !== undefined && targetsShades.length > 0));
+  const viewTargetsObject = useMemo(() => (scene && targetsDrawn && viewTargets ? viewTargetsLayer(viewTargets.parts, { shades: targetsShades }) : null),
+                                    [scene, targetsDrawn, viewTargets, targetsShades]);
   // The layer is listed while a feature of the project or the run has squares, so the switch stays reachable when the set shown has none
   // (the features emptied after a run, or a run without squares); it then draws nothing.
   const hasSquares = (features: readonly BandFeature[] | undefined) => features?.some(({ squares }) => squares.length > 0) ?? false;
@@ -535,10 +561,11 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
                                  [scene, sunChart, hemisphere, sunVector]);
   const sunShadows = sunStudy?.shadows ?? false;
 
-  // The layers in the order of the layers menu. *listed*: the menu lists the layer (a layer whose criteria are all hidden stays listed,
-  // so they can be shown again; in Inspect the orientation layer takes the test surfaces' place, which are hidden). A slot keeps its
-  // dimmed state when its layer is replaced, so new data of a layer still out of date stays dimmed. The band is a result only while it
-  // shows what is still seen.
+  // The layers in the order of the layers menu. *listed*: the menu lists the layer (the surface sets are listed while the project has a
+  // set, all unticked included, so they can be shown again; in Inspect the orientation layer takes their place, and they are hidden). The
+  // view targets are not listed: they are sets, shown and hidden with the Surface sets entry. A slot keeps its dimmed state when its
+  // layer is replaced, so new data of a layer still out of date stays dimmed. The band is a result only while it shows what is still seen.
+  const targetsShown = targetsDrawn && !inspecting && isVisible("test_surfaces") && surfaceSets.rows.some((row) => row.shown);
   const isDimmed = (name: LayerName) => (dimmedLayers.includes(name) && (RESULT_LAYERS.includes(name) || (name === "view_features" && stillSeenShown) || (name === "view_targets" && targetsStillSeenShown)))
     || (painting?.fade === true && (name === "context" || name === "terrain"));
   const layer = (name: LayerName, listed: boolean, object: THREE.Object3D | null, visible: boolean | null = listed ? isVisible(name) : null) => ({
@@ -547,8 +574,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   const layers = [
     layer("max_volume", maxVolume !== null, maxVolumeObject),
     layer("base_volume", baseVolume !== null, baseVolumeObject),
-    layer("test_surfaces", !inspecting && testSurfaces.some(({ geometry, shown }) => geometry !== null || !shown), testSurfacesObject,
-          inspecting ? false : undefined),
+    layer("test_surfaces", !inspecting && surfaceSets.rows.length > 0, testSurfacesObject, inspecting ? false : undefined),
     layer("skipped_surfaces", skippedSurfaces !== null, skippedSurfacesObject),
     layer("context", context !== null, contextObject),
     layer("terrain", terrain !== null, terrainObject),
@@ -559,7 +585,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     layer("sun_path", sunPath !== null && hemisphere !== null, sunPathObject),
     layer("sky_dome", skyDome !== null && hemisphere !== null, skyDomeObject),
     layer("view_features", bandDrawn, isPainting ? paintingBand : viewBandObject),
-    layer("view_targets", targetsListed, viewTargetsObject),
+    layer("view_targets", false, viewTargetsObject, targetsShown),
     layer("envelope", envelope !== null, envelopeObject),
     layer("building_massing", massing !== null, massingObject),
     layer("massing_room", massingRoom !== null, massingRoomObject),
@@ -596,7 +622,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     const { bearing, altitude } = squareRanges(square);
     return messages.viewBandSquareLabel(name, bearing[0], bearing[1], altitude[0], altitude[1]);
   };
-  const targetsTextAt = (ray: PointerRay): string | null => (viewTargetsObject === null || !isVisible("view_targets") ? null
+  const targetsTextAt = (ray: PointerRay): string | null => (viewTargetsObject === null || !targetsShown ? null
     : layerHooks(viewTargetsObject).hoverLabelAt?.(ray) ?? null);
   const pointedAt = useEffectEvent((ray: PointerRay | null) => {
     scene?.setPointerText(ray === null ? null : bandTextAt(ray) ?? targetsTextAt(ray));
@@ -604,7 +630,6 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
   // A change of the features, of North, of what the band shows or of the layer's visibility clears the text, which would else stay until
   // the pointer moves.
   const bandShown = !isPainting && bandDrawn && isVisible("view_features");
-  const targetsShown = targetsListed && isVisible("view_targets");
   useEffect(() => {
     if (!scene || !(bandShown || targetsShown)) return;
     const stop = scene.onPointerRay((ray) => pointedAt(ray));
@@ -644,25 +669,32 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
     if (framingRequest > 0) scene?.frameAll();
   }, [scene, framingRequest]);
 
-  // With two or more criteria the test surfaces have an entry for each. The layer's own check box works as the others' do (a change of
-  // step brings back the step's choice) and is checked while the layer is shown with any criterion, half checked while some are not;
-  // which criteria are shown is kept apart (*testSurfaces*), so hiding the layer does not change it.
-  const testSurfaceParts = testSurfaces.length < 2 ? undefined : testSurfaces.map(({ id, name, colour, off, shown }) =>
-    ({ id, label: messages.testSurfacesOfCriterion(name, off), colour, visible: isVisible("test_surfaces") && shown }));
+  // The surface sets have a row each, from one set up, marked by how the criterion in question uses it. The entry's own check box works
+  // as the others' do (a change of step brings back the step's choice) and is checked while the layer is shown with any set ticked, half
+  // checked while some are not; which sets are ticked is kept apart (*surfaceSets*), so hiding the layer does not change it.
+  const setRowsShown = isVisible("test_surfaces");
+  const markOf = (use: SetUse): LayersMenuPart["mark"] => {
+    if (use === "plain" || criterionInQuestion === null) return null;
+    if (use === "unused") return { kind: "faint", colour: colourToken(theme === "dark" ? "test-surface-unused-on-dark" : "test-surface-unused") };
+    return { kind: use === "test_surface" ? "filled" : "hatched", colour: criterionInQuestion.colour };
+  };
+  const setParts: LayersMenuPart[] = surfaceSets.rows.map(({ file, name, use, shown: ticked }) =>
+    ({ id: file, label: name, mark: markOf(use), title: messages.surfaceSetUse(name, use, criterionInQuestion?.name ?? null), visible: setRowsShown && ticked }));
   // While painting, the rows whose layers the painting decides cannot be changed, and say why
   const lockedNote = (name: LayerName) => (!isPainting || PAINTING_SHOWS[name] === undefined ? undefined
     : name === "view_features" ? messages.viewFeaturesLayerNote : messages.hiddenWhilePainting);
   const entries: LayersMenuEntry[] = [
-    ...present.map((name) => (name === "test_surfaces" && testSurfaceParts
-      ? { name, available: true, visible: testSurfaceParts.some((part) => part.visible), partlyVisible: testSurfaceParts.some((part) => part.visible)
-          && !testSurfaceParts.every((part) => part.visible), parts: testSurfaceParts, note: testSurfacesCutShown ? messages.testSurfacesNotCounted : undefined }
+    ...present.map((name) => (name === "test_surfaces"
+      ? { name, available: true, visible: setParts.some((part) => part.visible), partlyVisible: setParts.some((part) => part.visible)
+          && !setParts.every((part) => part.visible), parts: setParts, note: testSurfacesCutShown ? messages.testSurfacesNotCounted : undefined,
+          stillSeen: targetsStillSeenOffered ? targetsStillSeenShown : undefined }
       : { name, available: true, visible: isVisible(name), note: name === "skipped_surfaces" && skippedSurfaces !== null ? skippedSurfacesLine(skippedSurfaces)
-          : name === "test_surfaces" && testSurfacesCutShown ? messages.testSurfacesNotCounted
           : name === "view_features" ? messages.viewFeaturesLayerNote : undefined,
-          stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : name === "view_targets" && targetsStillSeenOffered ? targetsStillSeenShown : undefined,
+          stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : undefined,
           locked: lockedNote(name) })),
     ...missingLayers.filter((name) => !present.includes(name)).map((name) => ({ name, available: false, visible: false, note: missingLayerNotes?.[name] })),
   ];
+  const allSetFiles = surfaceSets.rows.map(({ file }) => file);
   const changeVisible = (name: LayerName, visible: boolean) => {
     if (lockedNote(name) !== undefined) return;
     setVisibleByChoice((choices) => ({ ...choices, [name]: visible }));
@@ -670,18 +702,21 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
       rememberSkyDomeHidden(!visible);
       setSkyDomeHidden(!visible);
     }
-    // Shown again with every criterion hidden by its own entry: nothing would appear, so they are all shown
-    if (visible && name === "test_surfaces" && testSurfaceParts && !testSurfaces.some((group) => group.shown)) onTestSurfacesShownChange?.(testSurfaces.map(({ id }) => id), true);
+    // Shown again with every set unticked: nothing would appear, so they are all ticked
+    if (visible && name === "test_surfaces" && !surfaceSets.rows.some((row) => row.shown)) onSurfaceSetsShownChange?.(allSetFiles, true);
   };
-  const changePartVisible = (_name: LayerName, id: string, visible: boolean) => {
-    if (visible && !isVisible("test_surfaces")) {
-      setVisibleByChoice((choices) => ({ ...choices, test_surfaces: true }));
-      // Every entry showed as unchecked and none was hidden by choice: showing one criterion shows that one alone
-      if (testSurfaces.every((group) => group.shown)) onTestSurfacesShownChange?.(testSurfaces.filter((group) => group.id !== id).map((group) => group.id), false);
+  const changePartVisible = (_name: LayerName, file: string, visible: boolean) => {
+    if (setRowsShown) {
+      onSurfaceSetsShownChange?.([file], visible);
+      return;
     }
-    onTestSurfacesShownChange?.([id], visible);
+    // Every row showed as unticked: ticking one shows the layer with that set alone, whatever was unticked before, so any set is seen
+    // alone in two clicks (the entry off, then its row)
+    setVisibleByChoice((choices) => ({ ...choices, test_surfaces: true }));
+    onSurfaceSetsShownChange?.(allSetFiles.filter((other) => other !== file), false);
+    onSurfaceSetsShownChange?.([file], true);
   };
-  const shown = (name: LayerName) => present.includes(name) && isVisible(name);
+  const shown = (name: LayerName) => (name === "view_targets" ? targetsShown : present.includes(name) && isVisible(name));
   const legend: LegendContent = {
     sunPath: shown("sun_path") && sunPath ? sunPathLegend(sunPath.path) : undefined,
     keptVoxels: shown("kept_voxels") && scorePoints && carving
@@ -694,7 +729,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, testSurfaces, onTestS
           lowestWeight: Math.min(...skyDome.weights),
           highestWeight: Math.max(...skyDome.weights) }
       : undefined,
-    viewStillSeen: (shown("view_features") && stillSeenShown) || (shown("view_targets") && targetsStillSeenShown),
+    viewStillSeen: (shown("view_features") && stillSeenShown) || (targetsShown && targetsStillSeenShown),
     carvedByCriterion: shown("carved_by_criterion") && carvedByCriterion
       ? { criteria: carvedByCriterion.criterionIds.flatMap((id) => criteria.filter((entry) => entry.id === id).map(({ name, colour }) => ({ name, colour }))),
           thinningStep: carvedVoxelsOfCriteria?.thinningStep ?? 1 }

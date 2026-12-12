@@ -548,7 +548,6 @@ export const messages = {
   surfaceSetInUse: (names: string) => `Used by ${names}: switch it off there to remove it`,
   noSurfaceSets: "The project has no test surfaces yet. Import files or pick them on the context in the Site step.",
   openSiteStep: "Open the Site step",
-  unusedSurfaceSets: "Test surfaces no criterion uses",
   useSurfaceSet: (name: string) => `Use ${name}`,
   picksLost: (count: number) => `${count} picked ${count === 1 ? "face is" : "faces are"} gone from the context`,
   importSitesTitle: (fileName: string) => `Import sites from ${fileName}`,
@@ -1221,12 +1220,12 @@ export const messages = {
   layerNames: {
     max_volume: "Maximum volume",
     base_volume: "Base volume",
-    test_surfaces: "Test surfaces",
+    test_surfaces: "Surface sets",
     skipped_surfaces: "Skipped test surfaces",
     context: "Context",
     terrain: "Terrain",
     base_image: "Base image",
-    kept_voxels: "Kept voxels, coloured by score",
+    kept_voxels: "Kept voxels",
     carved_voxels: "Carved voxels",
     carved_by_criterion: "Carved voxels, by criterion",
     sun_path: "Sun path",
@@ -1244,8 +1243,12 @@ export const messages = {
     inspect_surfaces: "Surface orientation",
     sun_study: "Sun path of the year",
   },
-  // The entry of a criterion under "Test surfaces" in the layers menu (two or more criteria): its name, marked when it is switched off.
-  testSurfacesOfCriterion: (criterionName: string, off: boolean) => (off ? `${criterionName} (off)` : criterionName),
+  // The tooltip and accessible description of a set's row under "Surface sets" in the layers menu: how the criterion in question uses the
+  // set (SetUse of viewer_overlays/ViewerPane.tsx, which this top-level file does not import); with none, the set's name.
+  surfaceSetUse: (setName: string, use: "test_surface" | "view_target" | "unused" | "plain", criterionName: string | null) => (
+    use === "plain" || criterionName === null ? setName
+      : use === "test_surface" ? `${setName}: test surface of ${criterionName}`
+        : use === "view_target" ? `${setName}: view target of ${criterionName}` : `${setName}: not used by ${criterionName}`),
   carvedByCriterionMissing: "Shows once every criterion that is on has run.",
   noResultForStage: "No result for this stage: the last run stopped before it",
   skyDomeUnreadable: "The sky dome of this run could not be read: its file may be damaged. To write it again, change any setting and run the analysis.",
@@ -1260,7 +1263,7 @@ export const messages = {
   layers: "Layers",
   skyDomeTransparency: "Transparency",
   baseImageOpacity: "Opacity",
-  layerPartsFold: (layer: string) => `Criteria of ${layer}`,     // the button that folds the criteria under a layer
+  layerPartsFold: (layer: string) => `${layer}, one by one`,     // the button that folds the rows under a layer (the sets under Surface sets)
   layerAbout: (layer: string) => `About ${layer}`,               // the (i) that shows a layer's note
   voxelCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "voxel" : "voxels"}`,
   storeyCount: (count: number) => `${count} ${count === 1 ? "storey" : "storeys"}`,
@@ -1289,7 +1292,7 @@ export const messages = {
   keptVoxelsNote: (cutoff: string) => `Kept voxels. Carved voxels score above ${cutoff}.`,
   // A view criterion on the rule Whole view: the voxels carry the height of the highest test point they block, not a score.
   keptVoxelsHeightTitle: "Highest test point each voxel blocks, m",
-  // Under the test surfaces in the layers menu while a view criterion counts its test points from a height.
+  // Under the surface sets in the layers menu while a view criterion counts its test points from a height.
   testSurfacesNotCounted: "Grey parts are not counted",
   keptVoxelsHeightNote: (height: string) => `Kept voxels. Carved voxels block a test point at ${height} or higher.`,
   keptVoxelsSingleValue: (valueWithUnit: string) => `All kept voxels: ${valueWithUnit}`,

@@ -4,6 +4,7 @@ import { act } from "react";
 import type * as THREE from "three";
 import { Box3 } from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { RunSummary } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import type { PipelineStage, StageState } from "../stages";
 import * as skyline from "../viewer/skyline";
@@ -761,40 +762,102 @@ test("a set that is a test surface of the criterion is still refused with its us
   expect(remove.title).toContain("Used by view: switch it off there to remove it");
 });
 
-// The targets of the shown criterion in the main 3D view (use_view_targets.ts)
+// The targets of the shown criterion in the main 3D view (use_view_targets.ts): sets under the Layers menu's Surface sets entry, drawn
+// after the Site step only.
 const targetsLayer = () => (FakeViewerScene.latest!.layers.get("view_targets") ?? null) as THREE.Group | null;
-const carvedTargetProject = (lookAt: "features" | "targets") => {
-  const opened = project(CARVED, { mode: "view" });
+const carvedTargetProject = (lookAt: "features" | "targets", settings: Record<string, unknown> = {}) => {
+  const opened = project(CARVED, { mode: "view", ...settings });
   return { ...opened, inputs: { ...opened.inputs, test_surfaces: targetSets },
            criteria: [{ ...opened.criteria![0], view_look_at: lookAt, view_target_files: ["church.obj"] }] };
 };
 const CHURCH_RUN = { targets: [{ file: "church.obj", name: "church.obj", quads: [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [[1, 0, 0], [2, 0, 0], [2, 0, 1], [1, 0, 1]]],
                                   still_seen: [0.5, null] }] };
+/** The Surface sets entry of the open Layers menu, a set's row under it and the entry's switch Targets | Still seen. */
+const surfaceSetsEntry = () => [...container().querySelectorAll<HTMLElement>(".viewer-layers-panel > li")]
+  .find((item) => item.querySelector(".viewer-layer-row label")!.textContent === "Surface sets")!;
+const setRow = (file: string) => [...surfaceSetsEntry().querySelectorAll<HTMLElement>(".viewer-layer-parts li")]
+  .find((row) => row.querySelector(".viewer-layer-name")!.textContent === file)!;
+const targetsShading = (label: string) => [...surfaceSetsEntry().querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")].find((button) => button.textContent === label);
 
 test("a criterion that looks at targets draws them as outlines in the main view and not the band of distant features", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, targetProject("targets", ["church.obj"]));
+  openStep("Criteria");
+  await settle();
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
   expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  openLayersMenu();
+  expect(setRow("church.obj").querySelector(".viewer-set-mark-hatched")).not.toBeNull();
+  expect(setRow("church.obj").querySelector("label")!.title).toBe("church.obj: view target of view");
 });
 
 test("a criterion that looks at distant features draws no targets, whatever picks it keeps", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, targetProject("features", ["church.obj"]));
+  openStep("Criteria");
+  await settle();
   expect(targetsLayer()).toBeNull();
+  openLayersMenu();
+  expect(setRow("church.obj").querySelector("label")!.title).toBe("church.obj: not used by view");        // drawn as a set it does not use
 });
 
 test("a carved criterion that looks at targets offers Targets | Still seen, which draws the patches of its run and the legend", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewTargets = CHURCH_RUN;
   await openWorkspace(service, carvedTargetProject("targets"));
+  openStep("Criteria");
+  await settle();
   expect(service.requests.some((made) => made.startsWith("GET /run/view-targets"))).toBe(true);
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
   openLayersMenu();
-  expect(shadingButton("Targets")!.getAttribute("aria-pressed")).toBe("true");
-  click(shadingButton("Still seen")!);
+  expect(targetsShading("Targets")!.getAttribute("aria-pressed")).toBe("true");
+  click(targetsShading("Still seen")!);
   await settle();
   expect(targetsLayer()!.children.map((child) => child.name)).toEqual(["view_target_church.obj", "view_unseen_patches"]);
   expect(container().querySelector(".viewer-legend")!.textContent).toContain("View still seen");
+});
+
+test("in the Site step a criterion looking at targets draws no outlines, no switch and no cut", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewTargets = CHURCH_RUN;
+  // Its test points counted from 5 m above the lowest: the Criteria step cuts its test surfaces there
+  service.summary = { ...service.summary, criteria: [{ id: "1", carving: CARVING, view_targets: { points_top_m: 30, points_lowest_z: 0 } }] as unknown as RunSummary["criteria"] };
+  await openWorkspace(service, carvedTargetProject("targets", { view_from_height_m: 5 }));
+  openStep("Criteria");
+  await settle();
+  expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
+  openLayersMenu();
+  expect(targetsShading("Still seen")).toBeDefined();
+  expect(surfaceSetsEntry().querySelector('[aria-label="About Surface sets"]')!.getAttribute("title")).toBe("Grey parts are not counted");
+  openLayersMenu();
+  openStep("Site");
+  await settle();
+  expect(targetsLayer()).toBeNull();
+  openLayersMenu();
+  expect(targetsShading("Still seen")).toBeUndefined();
+  expect(surfaceSetsEntry().querySelector('[aria-label="About Surface sets"]')).toBeNull();
+  expect(setRow("church.obj").querySelector("label")!.title).toBe("church.obj");
+});
+
+test("unticking a target set hides its outline and its patches", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewTargets = CHURCH_RUN;
+  await openWorkspace(service, carvedTargetProject("targets"));
+  openStep("Criteria");
+  await settle();
+  openLayersMenu();
+  click(setRow("church.obj").querySelector("input")!);
+  await settle();
+  expect(targetsLayer()).toBeNull();
+  click(setRow("church.obj").querySelector("input")!);
+  await settle();
+  expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
+  click(targetsShading("Still seen")!);
+  await settle();
+  expect(targetsLayer()!.children.map((child) => child.name)).toEqual(["view_target_church.obj", "view_unseen_patches"]);
+  click(setRow("church.obj").querySelector("input")!);
+  await settle();
+  expect(targetsLayer()).toBeNull();
+  expect(targetsShading("Still seen")!.getAttribute("aria-pressed")).toBe("true");        // the switch stays, for when the set is ticked again
 });

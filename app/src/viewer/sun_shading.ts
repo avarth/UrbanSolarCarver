@@ -28,7 +28,7 @@ export interface SunShadingHost {
 
 /** Whether *object* is a solid mesh that casts and catches shadows (not a fat line, which three draws as a mesh). */
 export function isSolidMesh(object: THREE.Object3D): object is THREE.Mesh {
-  return (object as THREE.Mesh).isMesh === true && !(object instanceof LineSegments2);
+  return (object as THREE.Mesh).isMesh === true && !(object instanceof LineSegments2) && object.userData.castsNoShadow !== true;
 }
 
 export class SunShading {
