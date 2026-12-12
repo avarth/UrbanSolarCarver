@@ -195,3 +195,14 @@ export function addStyleSheetForTest(path: string): () => void {
   document.head.appendChild(style);
   return () => style.remove();
 }
+
+/**
+ * The pointer moves from *from* onto *to* (null: from or to outside the page). React reads its pointer enter and leave from pointerout and
+ * pointerover with their related target.
+ */
+export function movePointer(from: Element | null, to: Element | null): void {
+  act(() => {
+    from?.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: to }));
+    to?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: from }));
+  });
+}

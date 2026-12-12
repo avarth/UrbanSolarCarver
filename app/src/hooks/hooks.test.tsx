@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { act, useState } from "react";
 import { afterEach, expect, test } from "vitest";
-import { renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { movePointer, renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { rowPointingHandlers, usePointedRow } from "./row_pointing";
 import { useChangedDuringRender } from "./use_changed_during_render";
 import { useKeyedValue } from "./use_keyed_value";
 import { useLatest } from "./use_latest";
@@ -67,4 +68,48 @@ test("the latest value is there for a callback made in an earlier render", () =>
   rendered = renderForTest(<Probe name="first" />);
   rendered.rerender(<Probe name="second" />);
   expect(readLater!()).toBe("second");
+});
+
+test("a row reports being pointed at on pointer enter and focus, and not when focus moves inside it", () => {
+  const reports: boolean[] = [];
+  rendered = renderForTest(
+    <div>
+      <div className="row" {...rowPointingHandlers((pointed) => reports.push(pointed))}><button>first</button><button>second</button></div>
+      <button>outside</button>
+    </div>);
+  const row = rendered.container.querySelector(".row")!;
+  const [first, second, outside] = [...rendered.container.querySelectorAll("button")];
+  movePointer(null, row);
+  movePointer(row, null);
+  expect(reports).toEqual([true, false]);
+  act(() => first.focus());
+  act(() => second.focus());
+  expect(reports).toEqual([true, false, true]);
+  act(() => outside.focus());
+  expect(reports).toEqual([true, false, true, false]);
+});
+
+test("a list reports the row it points at, leaves only the row it reported, and clears it when it closes", () => {
+  const reports: [string, boolean][] = [];
+  function List() {
+    const pointRow = usePointedRow<string>((row, pointed) => reports.push([row, pointed]));
+    return (
+      <div>
+        {["a", "b"].map((row) => <div key={row} className={row} {...pointRow(row, row)}><button>{row}</button></div>)}
+        <button>outside</button>
+      </div>);
+  }
+  rendered = renderForTest(<List />);
+  const [a, b] = [".a", ".b"].map((selector) => rendered!.container.querySelector(selector)!);
+  movePointer(null, a);
+  movePointer(a, b);
+  expect(reports).toEqual([["a", true], ["a", false], ["b", true]]);
+  // Focus leaving a, while the pointer is on b, does not take b away
+  act(() => a.querySelector("button")!.focus());
+  movePointer(null, b);
+  act(() => rendered!.container.querySelector<HTMLButtonElement>("div > button")!.focus());
+  expect(reports.at(-1)).toEqual(["b", true]);
+  rendered.unmount();
+  rendered = null;
+  expect(reports.at(-1)).toEqual(["b", false]);
 });

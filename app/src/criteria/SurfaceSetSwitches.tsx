@@ -3,10 +3,13 @@
 // (SurfaceSetsBox); without any the section says so, with a link there. A Views criterion's list of targets is the same list under its
 // own hint and switch label (ViewTargetPicks). A set can be blocked: its switch cannot be turned on and the reason is under its name.
 // A blocked set that is on already (a target ticked as a test surface while the criterion looked at distant features) can still be
-// turned off, so the conflict the run refuses can be undone from either list.
-import { useState } from "react";
+// turned off, so the conflict the run refuses can be undone from either list. Pointing at a set's row draws the set in the 3D view
+// (surface_set_pointing.ts).
+import { useContext, useState } from "react";
 import type { InputFileInfo } from "../api_client/client";
+import { SurfaceSetPointingContext } from "../common/surface_set_pointing";
 import { protectsHintOf } from "../common/SurfaceSetsBox";
+import { usePointedRow } from "../hooks/row_pointing";
 import { messages } from "../messages";
 import { WarningIcon } from "../settings_form/SettingField";
 import "../theme/panels.css";
@@ -37,6 +40,8 @@ interface SurfaceSetSwitchesProps {
 export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, disabledReason, drawingProblems = [], hint, switchLabel = messages.useSurfaceSet,
                                     blockedSets = {} }: SurfaceSetSwitchesProps) {
   const [problem, setProblem] = useState<string | null>(null);
+  const pointSurfaceSet = useContext(SurfaceSetPointingContext);
+  const pointRow = usePointedRow<string>((file, pointed) => pointSurfaceSet?.(pointed ? file : null));
   const toggle = async (fileName: string, on: boolean) => {
     setProblem(null);
     setProblem(await onToggle(fileName, on));
@@ -56,7 +61,7 @@ export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, d
             const on = chosen.includes(set.name);
             const blocked = blockedSets[set.name] !== undefined;
             return (
-              <label key={set.name} className="surface-set-row" title={set.shown_name !== set.name ? set.name : undefined}>
+              <label key={set.name} className="surface-set-row" title={set.shown_name !== set.name ? set.name : undefined} {...pointRow(set.name, set.name)}>
                 <span className="surface-set-label">
                   <span className="input-file-name">{name}</span>
                   <span className="input-file-detail">{messages.triangleCount(set.triangle_count)}</span>

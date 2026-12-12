@@ -3,8 +3,10 @@
 // (while view features are painted): its check box shows the state and cannot be changed. Kept small (design/layers-panel-compact.md):
 // every name on one line, cut with "..." and whole on hover; the sets under Surface sets fold under a button, each marked by how the
 // criterion in question uses it (design/geometry-visibility.md, "The Layers menu"); a layer's note sits behind an (i); the list scrolls
-// inside the room the right-hand column of the view leaves it over the legend.
+// inside the room the right-hand column of the view leaves it over the legend. Pointing at a set's row says so (onPartPointed), for the
+// view to draw the set (design/surface-set-hover.md).
 import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { usePointedRow } from "../hooks/row_pointing";
 import { messages } from "../messages";
 import { LAYER_NAMES } from "../viewer/layers";
 import type { LayerName, ViewportTheme } from "../viewer/scene";
@@ -53,6 +55,8 @@ interface LayersMenuProps {
   theme: ViewportTheme;
   onVisibleChange: (name: LayerName, visible: boolean) => void;
   onPartVisibleChange?: (name: LayerName, partId: string, visible: boolean) => void;
+  /** The pointer or the focus entered the row of a part (its id), or left it (null). */
+  onPartPointed?: (name: LayerName, partId: string | null) => void;
   onSkyDomeOpacityChange: (opacity: number) => void;
   onBaseImageOpacityChange: (opacity: number) => void;
   /** The switch Features | Still seen on the band's row, or Targets | Still seen on the Surface sets row, was pressed. */
@@ -72,8 +76,10 @@ const toggled = (layers: ReadonlySet<LayerName>, name: LayerName): ReadonlySet<L
   return next;
 };
 
-export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, onVisibleChange, onPartVisibleChange, onSkyDomeOpacityChange, onBaseImageOpacityChange, onStillSeenChange }: LayersMenuProps) {
+export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, onVisibleChange, onPartVisibleChange, onPartPointed, onSkyDomeOpacityChange, onBaseImageOpacityChange,
+                             onStillSeenChange }: LayersMenuProps) {
   const [open, setOpen] = useState(false);
+  const pointPart = usePointedRow<{ layer: LayerName; partId: string }>(({ layer, partId }, pointed) => onPartPointed?.(layer, pointed ? partId : null));
   // The layers whose rows are folded away, and those whose note is shown: neither is remembered once the view goes
   const [folded, setFolded] = useState<ReadonlySet<LayerName>>(NO_LAYERS);
   const [notesShown, setNotesShown] = useState<ReadonlySet<LayerName>>(NO_LAYERS);
@@ -125,7 +131,7 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
                 {partsShown && (
                   <ul className="viewer-layer-parts" aria-label={name}>
                     {entry.parts!.map((part) => (
-                      <li key={part.id}>
+                      <li key={part.id} {...pointPart(`${entry.name}/${part.id}`, { layer: entry.name, partId: part.id })}>
                         <label title={part.title}>
                           <input type="checkbox" checked={part.visible} aria-describedby={`${panelId}-set-${part.id}`} onChange={(event) => onPartVisibleChange?.(entry.name, part.id, event.target.checked)} />
                           {part.mark !== null && (
