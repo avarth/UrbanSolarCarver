@@ -30,11 +30,11 @@ export function viewTargetsOf({ lookAt, criterionId, colour, files, sets, byFile
   if (lookAt !== "targets") return null;
   const parts = files.filter((file) => Object.hasOwn(byFile, file)).map((file) => {
     const set = sets.find((candidate) => candidate.name === file);
-    return { name: set?.shown_name ?? file, colour, geometry: byFile[file] };
+    return { name: set?.shown_name ?? file, file, colour, geometry: byFile[file] };
   });
   if (parts.length === 0) return null;
-  const shades = result?.targets.map(({ name, quads, still_seen }) => ({
-    name, quads: quads.map((quad) => quad.map(([x, y, z]) => [x - origin[0], y - origin[1], z - origin[2]])), shares: still_seen,
+  const shades = result?.targets.map(({ file, name, quads, still_seen }) => ({
+    name, file: file ?? "", quads: quads.map((quad) => quad.map(([x, y, z]) => [x - origin[0], y - origin[1], z - origin[2]])), shares: still_seen,
   }));
   return { parts, criterionId, ...(shades === undefined ? {} : { shades }) };
 }

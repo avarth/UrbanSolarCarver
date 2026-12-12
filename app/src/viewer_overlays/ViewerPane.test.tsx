@@ -1008,9 +1008,9 @@ test("stepPanelInset is how far the step panel lies over the view, 0 when it is 
 // The targets of a Views criterion (design/view-targets.md, "App") -------------------------------------------------------------------
 
 const targetWall = () => new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2);        // in the plane y = 0, 10 m wide
-const CHURCH = () => ({ name: "Church", colour: "#c0392b", geometry: targetWall() });
+const CHURCH = () => ({ name: "Church", file: "church.ply", colour: "#c0392b", geometry: targetWall() });
 const unitPatch = (x: number) => [[x, 0, 0], [x + 1, 0, 0], [x + 1, 0, 1], [x, 0, 1]];
-const CHURCH_SHADES = [{ name: "Church", quads: [unitPatch(0), unitPatch(1)], shares: [0.8, null] }];
+const CHURCH_SHADES = [{ name: "Church", file: "church.ply", quads: [unitPatch(0), unitPatch(1)], shares: [0.8, null] }];
 const towardsTheWall = (x: number) => ({ origin: [x, -5, 0.5] as [number, number, number], direction: [0, 1, 0] as [number, number, number] });
 
 function viewWithTargets(viewTargets: ViewerPaneProps["viewTargets"]): ViewerPaneProps {

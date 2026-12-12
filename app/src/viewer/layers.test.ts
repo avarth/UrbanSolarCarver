@@ -8,6 +8,7 @@ import {
   skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, viewTargetsLayer, type BandFeature, type ViewTargetPart, type ViewTargetShade,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
+import { isSolidMesh } from "./sun_shading";
 import { decodeStudyValues, patchCorners } from "./study_values_decoder";
 import { studyValuesOf } from "./study_values_for_test";
 import { cividis, colourToken } from "./colour_scales";
@@ -150,6 +151,33 @@ test("the test surfaces layer has one mesh per part in the part's colour, all at
   expect(["1", "2"].map((name) => materialOf(name).color.getHexString())).toEqual(["4477aa", "228833"]);      // a criterion's colour stays
   expect(materialOf("3").color.getHexString()).toBe("00ffff");
   expect(testSurfacesLayer([]).children).toHaveLength(0);
+});
+
+test("a faint part is see-through grey, drawn behind the filled parts and casting no shadow", () => {
+  document.documentElement.style.setProperty("--colour-test-surface-unused", "#6b767c");
+  document.documentElement.style.setProperty("--colour-test-surface-unused-on-dark", "#9aa8b0");
+  const geometry = new THREE.BoxGeometry(1, 1, 0.1);
+  const layer = testSurfacesLayer([{ name: "used", colour: "#4477aa", geometry }, { name: "unused", colour: null, faint: true, geometry }]);
+  const [filled, faint] = layer.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[];
+  expect(faint.name).toBe("unused");
+  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#6b767c").getHexString());
+  expect([faint.material.opacity, faint.material.depthWrite]).toEqual([0.3, false]);
+  expect(faint.renderOrder).toBeLessThan(filled.renderOrder);
+  expect(isSolidMesh(faint)).toBe(false);
+  expect(isSolidMesh(filled)).toBe(true);
+  layer.userData.applyTheme("dark");
+  expect(faint.material.color.getHexString()).toBe(new THREE.Color("#9aa8b0").getHexString());
+  expect(filled.material.color.getHexString()).toBe("4477aa");
+});
+
+test("the cut clips the used part only; a faint part on the same face stays whole", () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const layer = testSurfacesLayer([{ name: "used", colour: "#4477aa", geometry }, { name: "unused", colour: null, faint: true, geometry }]);
+  layer.userData.cutAt({ part: "used", z: 0.5 });
+  const twins = layer.children.filter((child) => (child as THREE.Mesh).geometry === geometry && child.name === "");
+  expect(twins).toHaveLength(1);
+  expect(((layer.getObjectByName("unused") as THREE.Mesh).material as THREE.Material).clippingPlanes).toBeNull();
+  expect(((layer.getObjectByName("used") as THREE.Mesh).material as THREE.Material).clippingPlanes).toHaveLength(1);
 });
 
 test("test surfaces are drawn in front of a context or maximum volume face they lie on, instead of flickering through it", () => {
@@ -837,9 +865,9 @@ test("the base image is a surrounding layer: a wide image does not set the frami
 const NBSP = " ";
 const CRIMSON = "#c0392b";
 /** A wall 10 m wide and 4 m high in the plane y = 0, two triangles: its outline is its four sides. */
-const wallPart = (name = "Church"): ViewTargetPart => ({ name, colour: CRIMSON, geometry: new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2) });
+const wallPart = (name = "Church", file = "church.ply"): ViewTargetPart => ({ name, file, colour: CRIMSON, geometry: new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2) });
 const unitQuad = (x: number): number[][] => [[x, 0, 0], [x + 1, 0, 0], [x + 1, 0, 1], [x, 0, 1]];
-const SHADES: ViewTargetShade[] = [{ name: "Church", quads: [unitQuad(0), unitQuad(1), unitQuad(2)], shares: [0.8, null, 0.2] }];
+const SHADES: ViewTargetShade[] = [{ name: "Church", file: "church.ply", quads: [unitQuad(0), unitQuad(1), unitQuad(2)], shares: [0.8, null, 0.2] }];
 const ray = (origin: Point3, direction: Point3) => ({ origin, direction });
 const towardsWall = (x: number, z: number) => ray([x, -5, z], [0, 1, 0]);
 
@@ -861,6 +889,15 @@ test("pointing at a target before a run says Target and its name; beside it, not
   const hover = layerHooks(layer).hoverLabelAt!;
   expect(hover(towardsWall(1, 0.5))).toBe("View target: Church");
   expect(hover(towardsWall(20, 0.5))).toBeNull();
+});
+
+test("with patches, a target with none keeps its outline", () => {
+  setBandColourTokens();
+  const layer = viewTargetsLayer([wallPart(), wallPart("Tower", "tower.obj")], { shades: SHADES });
+  expect(layer.children.filter((child) => child instanceof THREE.LineSegments)).toHaveLength(1);
+  expect(layer.children.some((child) => child.name === "view_target_Church")).toBe(true);
+  const hover = layerHooks(layer).hoverLabelAt!;
+  expect(hover(towardsWall(1, 0.5))).toBe("View target: Tower");
 });
 
 test("with results each target is drawn as patches on the cividis ramp, one quad a patch, and no outline", () => {

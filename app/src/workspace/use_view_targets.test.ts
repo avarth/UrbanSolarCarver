@@ -15,7 +15,8 @@ test("a criterion that looks at features has no targets to draw", () => {
 test("a criterion that looks at targets draws the sets it picks in its colour, in the order of its picks, named by their shown names", () => {
   const targets = viewTargetsOf(BASE)!;
   expect(targets.criterionId).toBe("1");
-  expect(targets.parts).toEqual([{ name: "tower.obj", colour: "#4477aa", geometry: tower }, { name: "Church", colour: "#4477aa", geometry: church }]);
+  expect(targets.parts).toEqual([{ name: "tower.obj", file: "tower.obj", colour: "#4477aa", geometry: tower },
+                                  { name: "Church", file: "church.ply", colour: "#4477aa", geometry: church }]);
   expect(targets.shades).toBeUndefined();
 });
 
@@ -33,7 +34,7 @@ const RESULT: ViewTargetsResult = {
 test("with the run's result the patches come in the layer's frame, the origin taken off, with their shares", () => {
   const { shades } = viewTargetsOf({ ...BASE, result: RESULT, origin: [100, 200, 5] })!;
   expect(shades).toEqual([
-    { name: "Church", quads: [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], shares: [0.4] },
-    { name: "tower.obj", quads: [[[10, 0, 0], [11, 0, 0], [11, 0, 1], [10, 0, 1]]], shares: [null] },
+    { name: "Church", file: "church.ply", quads: [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], shares: [0.4] },
+    { name: "tower.obj", file: "tower.obj", quads: [[[10, 0, 0], [11, 0, 0], [11, 0, 1], [10, 0, 1]]], shares: [null] },
   ]);
 });

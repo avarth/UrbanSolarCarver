@@ -200,7 +200,13 @@ export interface TestSurfacesPart {
   name: string;
   colour: string | null;
   geometry: THREE.BufferGeometry;
+  /** A set the criterion does not use: drawn in grey at FAINT_SET_OPACITY, behind the filled parts, and casting no shadow. */
+  faint?: boolean;
 }
+
+/** The opacity of a faint part of the test surfaces layer. */
+export const FAINT_SET_OPACITY = 0.3;
+const FAINT_RENDER_ORDER = -1;       // below the filled parts (0), so they draw over it where the two lie on one face
 
 /**
  * The test surfaces, one mesh per part at full strength in the part's colour. A part without a colour takes the accent colour, a
@@ -208,7 +214,8 @@ export interface TestSurfacesPart {
  * on the maximum volume, so they are pulled forward in depth to draw over that face instead of flickering through it.
  * One part can be cut at a height (cutAt, a view criterion counting its test points from a height): the part's mesh is clipped to keep
  * what is at and above the plane, and a grey twin sharing its geometry, made at its first cut, is clipped to keep what is below. Moving
- * the cut moves the two planes and draws again, with no new geometry, so it follows a slider as it is dragged.
+ * the cut moves the two planes and draws again, with no new geometry, so it follows a slider as it is dragged. A faint part is neither
+ * cut nor given a twin, and it follows the theme with its own grey.
  */
 export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Object3D {
   const layer = new THREE.Group();
@@ -217,7 +224,18 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
   const below = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);      // keeps z <= the cut
   type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   const cuttable: { name: string; surfaces: Surfaces; notCounted: Surfaces | null }[] = [];
-  for (const { name, colour, geometry } of parts) {
+  const faintMaterials: THREE.MeshLambertMaterial[] = [];
+  for (const { name, colour, geometry, faint } of parts) {
+    if (faint === true) {
+      const material = solidMaterial(colourToken("test-surface-unused"), FAINT_SET_OPACITY, THREE.DoubleSide, true);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.renderOrder = FAINT_RENDER_ORDER;
+      mesh.userData.castsNoShadow = true;
+      faintMaterials.push(material);
+      layer.add(mesh);
+      continue;
+    }
     const material = solidMaterial(colour ?? colourToken("accent"), 1, THREE.DoubleSide, true);
     const surfaces = new THREE.Mesh(geometry, material);
     surfaces.name = name;
@@ -237,7 +255,10 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
     return twin;
   };
   const hooks = layerHooks(layer);
-  hooks.applyTheme = (theme: ViewportTheme) => accentMaterials.forEach((material) => material.color.set(colourToken(theme === "dark" ? "test-surface-on-dark" : "accent")));
+  hooks.applyTheme = (theme: ViewportTheme) => {
+    accentMaterials.forEach((material) => material.color.set(colourToken(theme === "dark" ? "test-surface-on-dark" : "accent")));
+    faintMaterials.forEach((material) => material.color.set(colourToken(theme === "dark" ? "test-surface-unused-on-dark" : "test-surface-unused")));
+  };
   hooks.cutAt = (cut: TestSurfacesCut | null) => {
     above.constant = cut === null ? 0 : -cut.z;
     below.constant = cut === null ? 0 : cut.z;
@@ -1060,6 +1081,8 @@ export function viewBandLayer(features: readonly BandFeature[], band: ViewBand, 
 /** A target before a run: the mesh of its surface set, the set's shown name, and the colour of the criterion looking at it ("#RRGGBB"). */
 export interface ViewTargetPart {
   name: string;
+  /** The stored file name of the set, which tells which part has patches among the shades. */
+  file: string;
   colour: string;
   geometry: THREE.BufferGeometry;
 }
@@ -1070,6 +1093,8 @@ export interface ViewTargetPart {
  */
 export interface ViewTargetShade {
   name: string;
+  /** The stored file name of the set the patches belong to; "" when the service names none. */
+  file: string;
   quads: number[][][];
   shares: (number | null)[];
 }
@@ -1085,7 +1110,7 @@ function targetQuadPositions(quads: readonly number[][][]): number[] {
 }
 
 /**
- * The targets of the shown Views criterion. Without results each target is an outline, the edges of its faces, in the criterion's
+ * The targets of the shown Views criterion. Without results (and for a target whose file has none among the results) each target is an outline, the edges of its faces, in the criterion's
  * colour and drawn over the surface it lies on, with no fill, so a target and a test surface look different. With results (*shades*)
  * each target is its patches in see-through squares coloured by the share still seen, on the ramp of the band's squares; a patch no test
  * point sees on an empty site is left out of its target's mesh for one faint mesh of its own, "view_unseen_patches". The hook
@@ -1095,16 +1120,18 @@ export function viewTargetsLayer(parts: readonly ViewTargetPart[], options: View
   const layer = new THREE.Group();
   const pickable: { mesh: THREE.Mesh; labelOfQuad: (quad: number) => string }[] = [];
   const themed: ((theme: ViewportTheme) => void)[] = [];
-  if (options.shades === undefined) {
-    for (const { name, colour, geometry } of parts) {
-      const material = layerMaterial(new THREE.LineBasicMaterial({ color: colour, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
-      layer.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, FEATURE_EDGE_DEGREES), material));
-      // The surface itself is not drawn: it only answers the pointer
-      const surface = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
-      layer.add(surface);
-      pickable.push({ mesh: surface, labelOfQuad: () => messages.viewTargetLabel(name) });
-    }
-  } else {
+  const shadedFiles = new Set(options.shades?.map(({ file }) => file));
+  // Without results every target is an outline; with them, a target none of the patches belong to keeps its outline
+  for (const { name, file, colour, geometry } of parts) {
+    if (options.shades !== undefined && shadedFiles.has(file)) continue;
+    const material = layerMaterial(new THREE.LineBasicMaterial({ color: colour, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+    layer.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, FEATURE_EDGE_DEGREES), material));
+    // The surface itself is not drawn: it only answers the pointer
+    const surface = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    layer.add(surface);
+    pickable.push({ mesh: surface, labelOfQuad: () => messages.viewTargetLabel(name) });
+  }
+  if (options.shades !== undefined) {
     const unseen: number[][][] = [];
     for (const { name, quads, shares } of options.shades) {
       unseen.push(...quads.filter((_, index) => shares[index] === null));

@@ -22,6 +22,12 @@ test("a mesh is solid and a fat line, which three draws as a mesh, is not", () =
   expect(isSolidMesh(new THREE.Group())).toBe(false);
 });
 
+test("a mesh marked as casting no shadow is not solid", () => {
+  const faint = new THREE.Mesh();
+  faint.userData.castsNoShadow = true;
+  expect(isSolidMesh(faint)).toBe(false);
+});
+
 test("while the sun casts shadows the fixed light is off, the sky light low and the meshes cast and catch; off again restores them", () => {
   const mesh = new THREE.Mesh();
   const { host, renderer } = hostWith(mesh);

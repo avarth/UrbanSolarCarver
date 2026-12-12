@@ -67,6 +67,9 @@
   --colour-terrain: #cfc8b8;
   /* A view criterion's test surfaces below the height it counts from: a grey darker than the context, so it reads on a context facade */
   --colour-test-surface-not-counted: #7d878c;
+  /* A surface set the shown criterion does not use, drawn at 0.3 opacity: a mid grey that still shows over the context and terrain, and on the dark viewport a lighter one */
+  --colour-test-surface-unused: #6b767c;
+  --colour-test-surface-unused-on-dark: #9aa8b0;
 
   /* Simulate: a study's points below its target, a muted mauve apart from the greys of the surroundings, terrain and volumes */
   --colour-below-target: #8e7b88;
