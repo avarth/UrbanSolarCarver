@@ -788,7 +788,7 @@ test("a criterion that looks at targets draws them as outlines in the main view 
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
   expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
   openLayersMenu();
-  expect(setRow("church.obj").querySelector(".viewer-set-mark-outlined")).not.toBeNull();
+  expect(setRow("church.obj").querySelector(".viewer-set-mark-hatched")).not.toBeNull();
   expect(setRow("church.obj").querySelector("label")!.title).toBe("church.obj: view target of view");
 });
 

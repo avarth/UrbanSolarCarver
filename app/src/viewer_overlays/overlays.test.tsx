@@ -190,7 +190,7 @@ test("the layers menu lists the layers that exist, with the missing-result note 
                           { name: "envelope", available: false, visible: false }]} />);
   click(rendered.container.querySelector("button")!);
   const text = rendered.container.textContent;
-  expect(text).toContain("Kept voxels, coloured by score");
+  expect(text).toContain("Kept voxels");
   expect(text).toContain("No result for this stage: the last run stopped before it");
   expect(text).not.toContain("Massing");
   expect(rendered.container.querySelector("input[type='range']")).not.toBeNull();
@@ -252,7 +252,7 @@ test("a layers menu entry with parts lists a check box for each, and reports a p
 test("a set's row shows its mark by kind and colour, and its use on hover", () => {
   const parts = [
     { id: "daylight.obj", label: "daylight", mark: { kind: "filled" as const, colour: "#4477aa" }, title: "daylight: test surface of Views", visible: true },
-    { id: "church.obj", label: "church", mark: { kind: "outlined" as const, colour: "#4477aa" }, title: "church: view target of Views", visible: true },
+    { id: "church.obj", label: "church", mark: { kind: "hatched" as const, colour: "#4477aa" }, title: "church: view target of Views", visible: true },
     { id: "pv.obj", label: "pv", mark: { kind: "faint" as const, colour: "#56606a" }, title: "pv: not used by Views", visible: true },
     { id: "roofs.obj", label: "roofs", mark: null, title: "roofs", visible: true },
   ];
@@ -260,10 +260,11 @@ test("a set's row shows its mark by kind and colour, and its use on hover", () =
   click(rendered.container.querySelector("button")!);
   const rows = [...rendered.container.querySelectorAll<HTMLLIElement>(".viewer-layer-parts li")];
   const marks = rows.map((row) => row.querySelector<HTMLElement>(".viewer-set-mark"));
-  expect(marks.map((mark) => mark?.className ?? null)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-outlined",
+  expect(marks.map((mark) => mark?.className ?? null)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-hatched",
                                                                 "viewer-set-mark viewer-set-mark-faint", null]);
   expect([marks[0]!.style.backgroundColor, marks[1]!.style.borderColor, marks[1]!.style.backgroundColor, marks[2]!.style.backgroundColor])
     .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "", "rgb(86, 96, 106)"]);
+  expect(marks[1]!.style.backgroundImage).toContain("repeating-linear-gradient(135deg");     // a view target's mark is hatched, as the view draws it
   expect(marks[0]!.getAttribute("aria-hidden")).toBe("true");
   expect(rows.map((row) => row.querySelector("label")!.title)).toEqual(["daylight: test surface of Views", "church: view target of Views", "pv: not used by Views", "roofs"]);
   expect(rows.map((row) => row.querySelector("label")!.textContent)).toEqual(["daylight", "church", "pv", "roofs"]);

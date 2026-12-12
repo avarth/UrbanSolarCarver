@@ -306,7 +306,7 @@ test("the sets a criterion uses are filled in its colour, the others faint; with
   // daylight is the criterion's test surface, church its view target (drawn by the view targets), pv a set it does not use
   expect(surfaceMeshes()).toEqual([{ name: "used", colour: hexOf("#4477aa"), opacity: 1 }, { name: "unused", colour: hexOf(GREY), opacity: FAINT_SET_OPACITY }]);
   openLayersMenu();
-  expect(setMarks().map((mark) => mark!.className)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-outlined",
+  expect(setMarks().map((mark) => mark!.className)).toEqual(["viewer-set-mark viewer-set-mark-filled", "viewer-set-mark viewer-set-mark-hatched",
                                                              "viewer-set-mark viewer-set-mark-faint"]);
   expect([setMarks()[0]!.style.backgroundColor, setMarks()[1]!.style.borderColor, setMarks()[2]!.style.backgroundColor])
     .toEqual(["rgb(68, 119, 170)", "rgb(68, 119, 170)", "rgb(86, 96, 106)"]);

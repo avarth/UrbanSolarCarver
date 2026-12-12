@@ -1225,7 +1225,7 @@ export const messages = {
     context: "Context",
     terrain: "Terrain",
     base_image: "Base image",
-    kept_voxels: "Kept voxels, coloured by score",
+    kept_voxels: "Kept voxels",
     carved_voxels: "Carved voxels",
     carved_by_criterion: "Carved voxels, by criterion",
     sun_path: "Sun path",

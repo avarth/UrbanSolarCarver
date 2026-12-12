@@ -64,8 +64,8 @@ test("the accessible name lists the layers on screen with their counts and state
   expect(describeView([])).toBe("3D view, empty.");
   expect(describeView([
     { label: "Maximum volume", detail: null, dimmed: false },
-    { label: "Kept voxels, coloured by score", detail: "16 126 voxels", dimmed: true },
-  ])).toBe("3D view showing: Maximum volume; Kept voxels, coloured by score, 16 126 voxels, out of date.");
+    { label: "Kept voxels", detail: "16 126 voxels", dimmed: true },
+  ])).toBe("3D view showing: Maximum volume; Kept voxels, 16 126 voxels, out of date.");
 });
 
 test("the ground aid button cycles off, ground grid, compass ring, and back to off", () => {

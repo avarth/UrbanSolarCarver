@@ -38,10 +38,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Layers: one row per surface set.** The Layers entry **Test surfaces** is now **Surface sets**, with a row for each set of the project
   in place of a row for each criterion, and the separate **View targets** entry is gone: a view target is a set, with its row, and the
   **Targets | Still seen** switch sits under Surface sets. The selected criterion decides how the sets are drawn, in the Carve steps
-  after Site and in Develop: its test surfaces filled in its colour, its view targets outlined, every other set faint grey and
+  after Site and in Develop: its test surfaces filled in its colour, its view targets outlined and hatched, every other set faint grey and
   see-through; a mark before each name and its tooltip say which. In the Site step and in Simulate every set is filled in the accent
   colour. Any set is seen alone in two clicks, and Develop and Export start with the sets off. In Allatini (5 criteria, 3 sets), selecting
-  Views no longer leaves rows that are ticked and draw nothing. No result, config or project file changes.
+  Views no longer leaves rows that are ticked and draw nothing. The layer **Kept voxels, coloured by score** is now **Kept voxels**.
+  No result, config or project file changes.
 - **Distant features are painted in the main view.** The window **Distant features** with its own 3D view is replaced by a pane at the
   left of the main view (under the compass, 320 px): the list, the panel of the active feature, the tools with one status line,
   and folded the eye height and By numbers. The main view draws the band in any step or mode while the pane is open, frames it

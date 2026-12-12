@@ -36,10 +36,10 @@ export interface LayersMenuPart {
   id: string;
   label: string;
   /**
-   * The square before the name: filled or outlined in *colour* (a test surface or a view target of the criterion in question), or a
+   * The square before the name: filled or hatched in *colour* (a test surface or a view target of the criterion in question), or a
    * small square of the faint grey (a set it does not use); null: none.
    */
-  mark: { kind: "filled" | "outlined" | "faint"; colour: string } | null;
+  mark: { kind: "filled" | "hatched" | "faint"; colour: string } | null;
   /** The row's tooltip: the whole name, and how the criterion in question uses the set. */
   title: string;
   visible: boolean;
@@ -58,6 +58,12 @@ interface LayersMenuProps {
   /** The switch Features | Still seen on the band's row, or Targets | Still seen on the Surface sets row, was pressed. */
   onStillSeenChange?: (stillSeen: boolean) => void;
 }
+
+/** A view target's mark: diagonal lines in *colour* inside a thin square of it, as the view hatches the target. */
+const hatchedMarkStyle = (colour: string) => ({
+  borderColor: colour,
+  backgroundImage: `repeating-linear-gradient(135deg, ${colour} 0 1.5px, transparent 1.5px 3.5px)`,
+});
 
 const NO_LAYERS: ReadonlySet<LayerName> = new Set();
 const toggled = (layers: ReadonlySet<LayerName>, name: LayerName): ReadonlySet<LayerName> => {
@@ -124,7 +130,7 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
                           <input type="checkbox" checked={part.visible} aria-describedby={`${panelId}-set-${part.id}`} onChange={(event) => onPartVisibleChange?.(entry.name, part.id, event.target.checked)} />
                           {part.mark !== null && (
                             <span className={`viewer-set-mark viewer-set-mark-${part.mark.kind}`} aria-hidden="true"
-                                  style={part.mark.kind === "outlined" ? { borderColor: part.mark.colour } : { background: part.mark.colour }} />
+                                  style={part.mark.kind === "hatched" ? hatchedMarkStyle(part.mark.colour) : { background: part.mark.colour }} />
                           )}
                           <span className="viewer-layer-name">{part.label}</span>
                         </label>

@@ -5,7 +5,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, SURROUNDING_LAYERS, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
-  storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY,
+  storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY, HATCH_LINE_PIXELS, HATCH_PERIOD_PIXELS,
   skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, viewTargetsLayer, type BandFeature, type ViewTargetPart, type ViewTargetShade,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
@@ -887,17 +887,31 @@ const SHADES: ViewTargetShade[] = [{ name: "Church", file: "church.ply", quads: 
 const ray = (origin: Point3, direction: Point3) => ({ origin, direction });
 const towardsWall = (x: number, z: number) => ray([x, -5, z], [0, 1, 0]);
 
-test("without results the targets are outlines in the criterion's colour: the edges of each target, no filled face", () => {
+test("without results the targets are outlines in the criterion's colour, the edges of each target, and their faces hatched in it", () => {
   setBandColourTokens();
   const layer = viewTargetsLayer([wallPart(), { ...wallPart("Tower"), colour: CRIMSON }], {});
   const lines = layer.children.filter((child): child is THREE.LineSegments => child instanceof THREE.LineSegments);
   expect(lines).toHaveLength(2);
   expect(lines.map((line) => line.geometry.getAttribute("position").count / 2)).toEqual([4, 4]);       // the four sides, not the diagonal
-  const material = lines[0].material as THREE.LineBasicMaterial;
-  expect(material.color.getHexString()).toBe(new THREE.Color(CRIMSON).getHexString());
-  const fills = layer.children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh && child.material.visible !== false);
-  expect(fills).toHaveLength(0);
+  expect((lines[0].material as THREE.LineBasicMaterial).color.getHexString()).toBe(new THREE.Color(CRIMSON).getHexString());
+  const hatches = featureMeshes(layer);
+  expect(hatches.map((mesh) => mesh.name)).toEqual(["view_target_hatch_Church", "view_target_hatch_Tower"]);
+  const hatch = hatches[0].material as THREE.MeshBasicMaterial;
+  expect(hatch.color.getHexString()).toBe(new THREE.Color(CRIMSON).getHexString());
+  expect([hatch.side, hatch.depthWrite, hatch.polygonOffsetFactor < 0]).toEqual([THREE.DoubleSide, false, true]);
+  expect(isSolidMesh(hatches[0])).toBe(false);
   expect(viewTargetsLayer([], {}).children).toHaveLength(0);
+});
+
+test("the hatch keeps only diagonal lines of the face, spaced on the screen, and still dims with its layer", () => {
+  const layer = viewTargetsLayer([wallPart()], {});
+  const material = featureMeshes(layer)[0].material as THREE.MeshBasicMaterial;
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "void main() {\n#include <color_fragment>\n#include <opaque_fragment>\n}" };
+  material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+  expect(shader.fragmentShader).toContain(`mod(gl_FragCoord.x + gl_FragCoord.y, ${HATCH_PERIOD_PIXELS.toFixed(1)}) >= ${HATCH_LINE_PIXELS.toFixed(1)}) discard;`);
+  expect(shader.fragmentShader).toContain("layerDesaturation");
+  applyLayerAppearance(layer, 0.35, 1);
+  expect(material.opacity).toBeCloseTo(0.35);
 });
 
 test("pointing at a target before a run says Target and its name; beside it, nothing", () => {

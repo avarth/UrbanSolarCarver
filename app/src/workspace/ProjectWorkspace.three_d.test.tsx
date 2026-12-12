@@ -333,10 +333,10 @@ test("Develop starts with the sets off, view targets included", async () => {
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(false);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(false);
   expect(surfaceSetEntries()).toMatchObject({ checked: false, rows: [{ label: "facades.obj", checked: false }, { label: "windows.obj", checked: false }] });
-  // Shown, they are drawn as the criterion uses them: its test surface filled, its view target outlined
+  // Shown, they are drawn as the criterion uses them: its test surface filled, its view target hatched
   clickSurfaceSetEntry("Surface sets");
   expect(drawnSets()).toEqual({ used: 3, unused: null, plain: null });
   expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(true);
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
-  expect(marks()).toEqual(["filled", "outlined"]);
+  expect(marks()).toEqual(["filled", "hatched"]);
 });

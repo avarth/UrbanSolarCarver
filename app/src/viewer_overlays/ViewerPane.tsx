@@ -676,7 +676,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   const markOf = (use: SetUse): LayersMenuPart["mark"] => {
     if (use === "plain" || criterionInQuestion === null) return null;
     if (use === "unused") return { kind: "faint", colour: colourToken(theme === "dark" ? "test-surface-unused-on-dark" : "test-surface-unused") };
-    return { kind: use === "test_surface" ? "filled" : "outlined", colour: criterionInQuestion.colour };
+    return { kind: use === "test_surface" ? "filled" : "hatched", colour: criterionInQuestion.colour };
   };
   const setParts: LayersMenuPart[] = surfaceSets.rows.map(({ file, name, use, shown: ticked }) =>
     ({ id: file, label: name, mark: markOf(use), title: messages.surfaceSetUse(name, use, criterionInQuestion?.name ?? null), visible: setRowsShown && ticked }));

@@ -1108,6 +1108,31 @@ export interface ViewTargetsOptions {
   shades?: readonly ViewTargetShade[];
 }
 
+// The hatch of a view target: diagonal lines on the screen, so they keep their spacing at any distance (user, 2026-12-12: outlines alone
+// were too weak)
+export const HATCH_PERIOD_PIXELS = 7;        // from one line to the next, measured along the screen's x
+export const HATCH_LINE_PIXELS = 2;          // the width of a line, the same way
+
+/**
+ * A see-through hatch in *colour*: the surface is drawn only on diagonal lines across the screen and left out between them. It is pulled
+ * forward in depth as the test surfaces are, to draw over the facade the target lies on.
+ */
+function hatchMaterial(colour: string): THREE.MeshBasicMaterial {
+  const material = layerMaterial(new THREE.MeshBasicMaterial({ color: colour, side: THREE.DoubleSide, polygonOffset: true,
+                                                               polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  material.depthWrite = false;
+  material.userData.hatch = true;
+  const pixelRatio = typeof window === "undefined" ? 1 : window.devicePixelRatio;
+  const dimming = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    dimming.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("void main() {",
+      `void main() {\n  if (mod(gl_FragCoord.x + gl_FragCoord.y, ${(HATCH_PERIOD_PIXELS * pixelRatio).toFixed(1)}) >= ${(HATCH_LINE_PIXELS * pixelRatio).toFixed(1)}) discard;`);
+  };
+  material.customProgramCacheKey = () => `view_target_hatch_${pixelRatio}`;
+  return material;
+}
+
 /** The positions of *quads* (four corners each) as two triangles a quad: the triangle i / 2 of a hit is the quad i. */
 function targetQuadPositions(quads: readonly number[][][]): number[] {
   return quads.flatMap(([a, b, c, d]) => [...a, ...b, ...c, ...a, ...c, ...d]);
@@ -1115,7 +1140,7 @@ function targetQuadPositions(quads: readonly number[][][]): number[] {
 
 /**
  * The targets of the shown Views criterion. Without results (and for a target whose file has none among the results) each target is an outline, the edges of its faces, in the criterion's
- * colour and drawn over the surface it lies on, with no fill, so a target and a test surface look different. With results (*shades*)
+ * colour and drawn over the surface it lies on, and its faces hatched in that colour, so a target and a filled test surface look different. With results (*shades*)
  * each target is its patches in see-through squares coloured by the share still seen, on the ramp of the band's squares; a patch no test
  * point sees on an empty site is left out of its target's mesh for one faint mesh of its own, "view_unseen_patches". The hook
  * hoverLabelAt names what a ray meets first: "View target: <name>" for an outline's surface, the share for a patch.
@@ -1132,8 +1157,10 @@ export function viewTargetsLayer(parts: readonly ViewTargetPart[], options: View
     if (options.shades !== undefined && (unnamedShades || shadedFiles.has(file))) continue;
     const material = layerMaterial(new THREE.LineBasicMaterial({ color: colour, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
     layer.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, FEATURE_EDGE_DEGREES), material));
-    // The surface itself is not drawn: it only answers the pointer
-    const surface = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    // The surface is hatched, so it reads as a target and not as a test surface, which is filled; it also answers the pointer
+    const surface = new THREE.Mesh(geometry, hatchMaterial(colour));
+    surface.name = `view_target_hatch_${name}`;
+    surface.userData.castsNoShadow = true;      // the shadow pass would draw it whole, without the gaps
     layer.add(surface);
     pickable.push({ mesh: surface, labelOfQuad: () => messages.viewTargetLabel(name) });
   }
