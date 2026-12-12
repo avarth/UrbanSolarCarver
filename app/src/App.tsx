@@ -161,6 +161,8 @@ export function App() {
   const [workspaceStartSteps, setWorkspaceStartSteps] = useState<WorkspaceSteps | undefined>(undefined);
   // Design or Simulate: kept here, like the steps, so that a renamed project (its workspace made again) stays in the mode it was in.
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("design");
+  // The settings to fix each mode holds, as the open workspace reports them: the switch marks those modes.
+  const [modeFixes, setModeFixes] = useState<Partial<Record<WorkspaceMode, number>>>({});
   // The open project was deleted from the top bar: the start screen then takes the focus on its heading.
   const [focusStartScreenHeading, setFocusStartScreenHeading] = useState(false);
   const openProjectSettings = useRef<OpenProjectSettingsSaver | null>(null);
@@ -375,7 +377,7 @@ export function App() {
                            runActive={runActiveFor(openProject.name)} actions={projectActions} placement="top_bar"
                            beforeChange={leavingInspect.leave} />
               <span ref={setSettingsButtonSlot} className="top-bar-settings-slot" />
-              <WorkspaceModeSwitch mode={workspaceMode} onChange={(mode) => {
+              <WorkspaceModeSwitch mode={workspaceMode} settingsToFix={modeFixes} onChange={(mode) => {
                 if (mode !== workspaceMode) leavingInspect.leave(() => setWorkspaceMode(mode));
               }} />
             </>
@@ -403,6 +405,7 @@ export function App() {
                             startSteps={workspaceStartSteps} onStepsChange={(steps) => { openWorkspaceSteps.current = steps; }}
                             onInspectUnsavedChange={leavingInspect.onUnsavedChange} onInspectTurnsReady={leavingInspect.onTurnsReady}
                             onGoToCarve={() => leavingInspect.leave(() => setWorkspaceMode("design"))} onGoToInspect={() => setWorkspaceMode("inspect")}
+                            onGoToOutputs={() => leavingInspect.leave(() => setWorkspaceMode("outputs"))} onModeFixesChange={setModeFixes}
                             settingsButtonSlot={settingsButtonSlot}
                             startsWithSetup={newProjectSetup} onSetupClosed={() => setNewProjectSetup(false)} />
         )}

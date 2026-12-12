@@ -1,4 +1,4 @@
-// The open project as a whole, against a fake service: what the 3D view and Export draw and offer from the stages, the run
+// The open project as a whole, against a fake service: what the 3D view and the steps draw and offer from the stages, the run
 // summary and the stored settings, as the unit tests of each cannot show them together.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -6,10 +6,9 @@ import * as THREE from "three";
 import type { ProjectDetail } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
-import type { PipelineStage, StageState } from "../stages";
 import {
-  CARVED, CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, buildPart, buttonIn, container, endWorkspaceTest, openStep, openProjectSettings, projectSettings,
-  openWorkspace, project, reasonOf, settle, startWorkspaceTest, switchMode, type, waitForTheSave,
+  CARVED, CARVING, ENVELOPE, FakeService, NOTHING_RUN, buildPart, buttonIn, container, endWorkspaceTest, openStep, openProjectSettings, projectSettings,
+  openWorkspace, project, settle, startWorkspaceTest, switchMode, type,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -27,18 +26,6 @@ test("the sun path, the sky dome and the compass ring are sized to the maximum v
   await openWorkspace(service, project(NOTHING_RUN));
   // The scene runs from 0 to 10 m along x and 0 to 1 m along y: centred at (5, 0.5) on the ground, 1.5 x 10 m wide
   expect(FakeViewerScene.latest!.sceneHemisphere).toEqual({ centre: [5, 0.5, 0], radius: 7.5 });
-});
-
-test("the 3D view and Export use the envelope file that was built, not a format stored since without a build", async () => {
-  const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "out_of_date", massing: "missing" };
-  service = new FakeService(built, CARVING);
-  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: null };          // export.ply on disk
-  await openWorkspace(service, project(built, { final_mesh_format: "obj" }));                  // OBJ stored while Carving was locked
-  const envelopeRequests = service.requests.filter((request) => request.includes("/run/files/exporting/"));
-  expect(envelopeRequests).toEqual(["GET /run/files/exporting/export.ply"]);
-  openStep("Export");
-  const envelopeDownload = container().querySelector(".download-list li")!;
-  expect(envelopeDownload.textContent).toBe("Carved envelope (PLY)Out of dateBuilt as PLY; the next envelope build writes OBJ.");
 });
 
 test("a project carved further with an earlier version keeps its note on the maximum volume", async () => {
@@ -136,51 +123,3 @@ test("a finished envelope stage draws the envelope file the run summary names an
   expect(buildPart("Envelope").querySelector(".number-tile-value")!.textContent).toBe("3 900 m³");
 });
 
-const chooseMeshFormat = async (format: string) => {
-  await act(async () => container().querySelector<HTMLInputElement>(`[data-setting="final_mesh_format"] input[value="${format}"]`)!.click());
-  await waitForTheSave();
-  await settle();
-};
-const downloadButton = (label: string) => buttonIn(container().querySelector(".download-list")!, label);
-
-test("a format change rebuilds both parts that exist; while it runs their old files wait: the run removes them, so a download would find none", async () => {
-  const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
-  service = new FakeService(built, CARVING);
-  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
-  await openWorkspace(service, project(built, { final_mesh_format: "ply" }));
-  openStep("Export");
-  expect(downloadButton("Carved envelope (PLY)").disabled).toBe(false);
-  await chooseMeshFormat("obj");
-  expect(service.runsStarted).toEqual([["exporting", "massing"]]);
-  const run = FakeWebSocket.opened[0];
-  run.send({ type: "stage_progress", stage: "exporting", done: 0, total: 1 });
-  await settle();
-  expect(downloadButton("Carved envelope (PLY)").disabled).toBe(true);
-  expect(reasonOf(downloadButton("Carved envelope (PLY)"))).toBe("A run is in progress");
-  expect(downloadButton("Massing (PLY)")).toBeUndefined();         // the massing's downloads are in Develop
-  service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: { ...MASSING, export_mesh_file: "plates.obj" } };
-  run.send({ type: "run_finished", stages: ["exporting", "massing"], files: [] });
-  await settle();
-  expect(downloadButton("Carved envelope (OBJ)").disabled).toBe(false);
-  expect(container().querySelector(".download-list .download-note")).toBeNull();     // every file is in the format chosen
-});
-
-test("a format change with only the envelope built rebuilds the envelope", async () => {
-  const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "missing" };
-  service = new FakeService(built, CARVING);
-  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: null };
-  await openWorkspace(service, project(built, { final_mesh_format: "ply" }));
-  openStep("Export");
-  await chooseMeshFormat("stl");
-  expect(service.runsStarted).toEqual([["exporting"]]);
-});
-
-test("a format change with only the massing built rebuilds the massing", async () => {
-  const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "missing", massing: "current" };
-  service = new FakeService(built, CARVING);
-  service.summary = { carving: CARVING, envelope: null, massing: MASSING };
-  await openWorkspace(service, project(built, { final_mesh_format: "ply" }));
-  openStep("Export");
-  await chooseMeshFormat("glb");
-  expect(service.runsStarted).toEqual([["massing"]]);
-});

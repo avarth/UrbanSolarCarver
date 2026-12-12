@@ -94,7 +94,9 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect" },
+  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect", outputs: "Outputs" },
+  // A mode of the switch that holds settings to fix, as a screen reader hears it: "Outputs, 1 setting to fix"
+  modeWithFixes: (modeName: string, count: number) => `${modeName}, ${messages.settingsToFix(count)}`,
 
   // Simulate: the studies panel over the 3D view, a study's popover and Run (simulate design, sections 3, 4 and 7)
   studiesTitle: "Studies",
@@ -284,7 +286,6 @@ export const messages = {
     inputs: "Site",
     criteria: "Criteria",
     envelope_and_massing: "Envelope",
-    export: "Export",
   },
   // The site's files (the test surfaces belong to the criteria, the weather file to Settings): "1 volume, 2 surroundings files, terrain".
   inputsSummary: (volumeCount: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
@@ -402,7 +403,6 @@ export const messages = {
   notBuiltYet: "Not built yet",
   // What exists of the two parts of Envelope and massing (R2 5): "Envelope built, massing not built".
   envelopePartStates: { current: "Envelope built", out_of_date: "Envelope out of date", missing: "Envelope not built" },
-  envelopeReady: "Envelope ready",
   carvingNeedsAnalysis: "Run the analysis to see the carving",
   envelopeNeedsAnalysis: "Run the analysis in Criteria before building the envelope",
   exportNeedsBuild: "Build the envelope to export it",
@@ -986,6 +986,10 @@ export const messages = {
   // Under a part built from a carving or from settings of its own that changed since (R2 5).
   outOfDateForSettings: "Out of date for the current settings",
   openRunReport: "Open the run report",
+  // The line in Envelope and Develop once their part is built: every file to take away is in the Outputs workspace
+  filesInOutputs: "Files in Outputs",
+  // The run's reason names the mesh format, held in Outputs: the button that goes there, on that field
+  openOutputs: "Open Outputs",
   runReportTitle: "Run report",
   closePanel: "Close",
 

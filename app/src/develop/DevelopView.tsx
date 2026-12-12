@@ -13,7 +13,6 @@ import { shownValue, type FormState } from "../settings_form/form_state";
 import { settingsForStep, type SettingGroupView } from "../settings_form/presentation";
 import { SettingGroup } from "../settings_form/SettingGroup";
 import type { PlatesFile } from "../steps/EnvelopeAndMassingStep";
-import type { ExportDownload } from "../steps/ExportStep";
 import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
 import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
@@ -59,9 +58,6 @@ export interface DevelopViewProps {
   platesFile: (PlatesFile & { development?: Development }) | null;
   /** The massing was built from settings or a carving that changed since. */
   outOfDate: boolean;
-  /** The massing's downloads (its mesh and its data). */
-  downloads: ExportDownload[];
-  onDownload: (download: ExportDownload) => void;
   /** The drawn sites while the maximum volume comes from them; null for a mesh maximum volume (the plot area is its own setting). */
   sites: SiteOfDevelop[] | null;
   terrain: boolean;
@@ -69,6 +65,8 @@ export interface DevelopViewProps {
   onPickStep: (allocation: number) => void;
   /** Why a build waits (a run, an analysis out of date); null when the massing can be built. */
   pickBlocker: string | null;
+  /** Goes to the Outputs workspace, where the massing's files are (Files in Outputs, once it is built). */
+  onGoToOutputs: () => void;
 }
 
 /** A column's name and, under it, its unit a line each; GFA says what it stands for in its tooltip. */
@@ -257,14 +255,7 @@ export function DevelopView(props: DevelopViewProps) {
                   {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
                 </>
               )}
-              <ul className="download-list">
-                {props.downloads.map((download) => (
-                  <li key={download.label}>
-                    <button type="button" className="link-button" disabled={download.waitsForRun} onClick={() => props.onDownload(download)}>{download.label}</button>
-                    {download.outOfDate && <span className="out-of-date-tag">{messages.outOfDateFile}</span>}
-                  </li>
-                ))}
-              </ul>
+              <button type="button" className="link-button" onClick={props.onGoToOutputs}>{messages.filesInOutputs}</button>
             </section>
           )}
         </>

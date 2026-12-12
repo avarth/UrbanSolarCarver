@@ -6,7 +6,7 @@ Simulate is a workspace beside the pipeline. It changes no criterion, no shared 
 
 ## Carve and Simulate
 
-The switch **Carve | Simulate | Inspect** in the header, next to the project name, changes the workspace. Simulate hides the steps and gives the 3D view the whole window. Carve shows the step you left, with its folds and scroll position. The Layers menu and the viewer tools are the same in all three. The context and the terrain are drawn in Simulate; the test surfaces of criteria and of other studies are not, only those of the selected study.
+The switch **Carve | Develop | Simulate | Inspect | Outputs** in the header, next to the project name, changes the workspace. Simulate hides the steps and gives the 3D view the whole window. Carve shows the step you left, with its folds and scroll position. The Layers menu and the viewer tools are the same in every workspace. The context and the terrain are drawn in Simulate; the test surfaces of criteria and of other studies are not, only those of the selected study.
 
 The **Sky dome** layer (Layers menu, off at first) is the selected study's, not Carve's: each of the 145 sky patches coloured by the value it carried in the study's last run, the solar energy of the period from that patch for Solar energy and Useful solar gains (kWh/m²), its weight of the overcast sky, the night sky cooling or the sky for the three sky metrics. It changes with the study selected and is dimmed with it when the study is out of date. A sun hours study traces sun positions, not patches, so it has no dome; nor has a result run before the patch values were kept: the Layers menu then lists the Sky dome without a check box and says to run the study again.
 

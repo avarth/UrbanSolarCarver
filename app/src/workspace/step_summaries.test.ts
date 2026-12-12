@@ -39,8 +39,8 @@ function stateWith(overrides: StateOverrides): ProjectViewState {
   };
 }
 
-test("the steps are inputs (titled Site), Criteria, Envelope and massing and Export", () => {
-  expect(STEP_NAMES).toEqual(["inputs", "criteria", "envelope_and_massing", "export"]);
+test("the steps are inputs (titled Site), Criteria and Envelope: the files to take away are in Outputs", () => {
+  expect(STEP_NAMES).toEqual(["inputs", "criteria", "envelope_and_massing"]);
 });
 
 test("closed steps summarise their state in the UX spec's words", () => {
@@ -103,12 +103,8 @@ test("the criteria summary of several criteria reads as the sequence of the acti
   expect(stepSummary("criteria", withChain({}))).toBe("Not run yet");
 });
 
-test("the envelope and export summaries follow the envelope's stage: the massing is built and downloaded in Develop", () => {
+test("the envelope summary before any build", () => {
   expect(stepSummary("envelope_and_massing", stateWith({}))).toBe("Not built yet");
-  expect(stepSummary("export", stateWith({ stages: { exporting: "current", massing: "missing" } }))).toBe("Envelope ready");
-  expect(stepSummary("export", stateWith({ stages: { exporting: "current", massing: "out_of_date" } }))).toBe("Envelope ready");
-  expect(stepSummary("export", stateWith({ stages: { exporting: "out_of_date", massing: "current" } }))).toBe("Out of date");
-  expect(stepSummary("export", stateWith({ stages: { massing: "current" } }))).toBe("Not built yet");
 });
 
 test("the envelope summary says whether the envelope is built, whatever the massing (built in Develop)", () => {
@@ -118,12 +114,6 @@ test("the envelope summary says whether the envelope is built, whatever the mass
   expect(summaryOf("current", "out_of_date")).toBe("Envelope built");
   expect(summaryOf("missing", "current")).toBe("Not built yet");
   expect(summaryOf("out_of_date", "current")).toBe("Out of date");
-});
-
-test("Export can be used once a part is built: its mesh format applies to the massing too", () => {
-  expect(stepNotUsableYet("export", stateWith({}))).toBe("Build the envelope to export it");
-  expect(stepNotUsableYet("export", stateWith({ stages: { massing: "current" } }))).toBeNull();
-  expect(stepNotUsableYet("export", stateWith({ stages: { exporting: "current" } }))).toBeNull();
 });
 
 test("Criteria can always be used, as it holds the mode and Run analysis; Envelope waits for an analysis", () => {
@@ -138,7 +128,6 @@ test("each step's mark: done, a setting to fix, or nothing yet", () => {
   expect(stepMark("criteria", stateWith({ stages: { preprocessing: "current", thresholding: "current" } }))).toBe("done");
   expect(stepMark("criteria", stateWith({ stages: { thresholding: "out_of_date" } }))).toBe("none");
   expect(stepMark("envelope_and_massing", stateWith({ stages: { exporting: "current", massing: "missing" } }))).toBe("done");
-  expect(stepMark("export", stateWith({ stages: { exporting: "current", massing: "out_of_date" } }))).toBe("done");
   expect(stepMark("envelope_and_massing", stateWith({ stages: { exporting: "out_of_date", massing: "current" } }))).toBe("none");
 });
 
@@ -149,8 +138,7 @@ test("a setting to fix is counted and marked on the step that holds it", () => {
   expect(stepMark("criteria", state)).toBe("error");
   expect(stepSummary("envelope_and_massing", state)).toBe("2 settings to fix");
   expect(stepMark("envelope_and_massing", state)).toBe("error");
-  expect(stepMark("export", stateWith({ settingsToFix: { export: 1 } }))).toBe("error");
-  expect(stepSummary("export", stateWith({ settingsToFix: { export: 1 } }))).toBe("1 setting to fix");
+  expect(settingsToFixIn("outputs", stateWith({ settingsToFix: { outputs: 1 } }))).toBe(1);      // marked on the mode switch, not a step
 });
 
 test("the inputs summary counts the context files and names the terrain when there are some", () => {

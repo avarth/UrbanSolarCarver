@@ -112,7 +112,7 @@ test("a current massing has no such line", async () => {
 const tableRows = () => [...panel().querySelectorAll(".develop-results-table tbody tr")].map((row) =>
   [...row.children].map((cell) => cell.textContent!.replace(/\s/g, " ")));
 
-test("a built massing shows a status line, one table of its figures, its storeys and its downloads, and the view draws it", async () => {
+test("a built massing shows a status line, one table of its figures and its storeys, and the view draws it; its files are in Outputs", async () => {
   await openDevelop();
   expect(panel().querySelector("details.develop-floors")!.hasAttribute("open")).toBe(false);     // built: the floors fold away
   const meter = panel().querySelector(".develop-meter")!;                 // the floor area against FAR, drawn
@@ -135,7 +135,7 @@ test("a built massing shows a status line, one table of its figures, its storeys
   expect(storeys.querySelector(".develop-storey-head")!.textContent).toBe("StoreyGFA as % of FAR");
   expect([...storeys.querySelectorAll(".develop-chart-row")].map((row) =>
     [row.querySelector(".develop-chart-label")!.textContent, row.querySelector(".develop-chart-figure")!.textContent])).toEqual([["2", "43 %"], ["1", "57 %"]]);
-  expect([...panel().querySelectorAll(".download-list button")].map((button) => button.textContent)).toEqual(["Massing (PLY)", "Massing data (JSON)"]);
+  expect(panel().querySelector(".download-list")).toBeNull();
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("building_massing");
 });
 

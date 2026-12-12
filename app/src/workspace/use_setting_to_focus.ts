@@ -8,13 +8,16 @@ import { sectionOfSetting } from "../criteria/section_summaries";
 import { placeOfSetting } from "../settings_form/SettingsStep";
 
 interface SettingToFocusOptions {
-  /** The left panel and the project settings window's content, searched for the setting's field. */
+  /** The left panel, the Outputs panel and the project settings window's content, searched for the setting's field. */
   panel: RefObject<HTMLElement | null>;
+  outputsPanel: RefObject<HTMLElement | null>;
   settingsContent: RefObject<HTMLDivElement | null>;
   criterionKeys: ReadonlySet<string>;
   /** Shows the selected criterion's editor in the Criteria step. */
   showCriterionEditor: () => void;
   openProjectSettings: () => void;
+  /** Switches to the Outputs workspace, which holds the mesh format. */
+  openOutputs: () => void;
 }
 
 export interface SettingToFocus {
@@ -26,26 +29,30 @@ export interface SettingToFocus {
   panelSections: PanelSections;
 }
 
-export function useSettingToFocus({ panel, settingsContent, criterionKeys, showCriterionEditor, openProjectSettings }: SettingToFocusOptions): SettingToFocus {
+export function useSettingToFocus(
+  { panel, outputsPanel, settingsContent, criterionKeys, showCriterionEditor, openProjectSettings, openOutputs }: SettingToFocusOptions,
+): SettingToFocus {
   const [settingToFocus, setSettingToFocus] = useState<{ name: string } | null>(null);
   const focusSettingInPanel = (settingName: string) => {
     const place = placeOfSetting(settingName, criterionKeys);
     if (place === "criteria") showCriterionEditor();
     if (place === "project_settings") openProjectSettings();
+    if (place === "outputs") openOutputs();
     setSettingToFocus({ name: settingName });
   };
   useEffect(() => {
     if (settingToFocus === null) return;
     // The input the field's label targets: the number field of a slider, the balance temperature's number of the balance widget.
     const selector = `[data-setting="${settingToFocus.name}"]`;
-    const field = settingsContent.current?.querySelector<HTMLElement>(selector) ?? panel.current?.querySelector<HTMLElement>(selector);
+    const field = settingsContent.current?.querySelector<HTMLElement>(selector) ?? panel.current?.querySelector<HTMLElement>(selector)
+      ?? outputsPanel.current?.querySelector<HTMLElement>(selector);
     const labelled = field?.dataset.inputId === undefined ? null : document.getElementById(field.dataset.inputId);
     // A field's input, or a box's button (the weather file's Add files)
     (labelled ?? field?.querySelector<HTMLElement>(":is(input:not([type=file]), select)") ?? field?.querySelector<HTMLElement>("button"))?.focus();
     // The request is done: held, it would open the fold of a group drawn later that holds the same setting (SettingGroup), once.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- only after the focus, which needs the fields drawn: one render more per link
     setSettingToFocus(null);
-  }, [settingToFocus, panel, settingsContent]);
+  }, [settingToFocus, panel, outputsPanel, settingsContent]);
   // The criterion panel's open sections. A setting of the panel to focus opens the section that holds it first, in the same render.
   const openSectionRequest = useMemo(() => (settingToFocus === null || placeOfSetting(settingToFocus.name, criterionKeys) !== "criteria" ? null
     : { section: sectionOfSetting(settingToFocus.name) }), [settingToFocus, criterionKeys]);

@@ -2,10 +2,20 @@ import { expect, test } from "vitest";
 import { renderForTest } from "../viewer_overlays/render_for_test";
 import { WorkspaceModeSwitch } from "./WorkspaceModeSwitch";
 
-test("the workspaces read Carve, Develop, Simulate, Inspect, the one in use pressed", () => {
+test("the workspaces read Carve, Develop, Simulate, Inspect, Outputs, the one in use pressed", () => {
   const rendered = renderForTest(<WorkspaceModeSwitch mode="develop" onChange={() => {}} />);
   const buttons = [...rendered.container.querySelectorAll("button")];
-  expect(buttons.map((button) => button.textContent)).toEqual(["Carve", "Develop", "Simulate", "Inspect"]);
+  expect(buttons.map((button) => button.textContent)).toEqual(["Carve", "Develop", "Simulate", "Inspect", "Outputs"]);
   expect(buttons.filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent)).toEqual(["Develop"]);
+  rendered.unmount();
+});
+
+test("a mode with settings to fix shows the red mark and says how many; the others do not", () => {
+  const rendered = renderForTest(<WorkspaceModeSwitch mode="design" onChange={() => {}} settingsToFix={{ outputs: 1, develop: 0 }} />);
+  const outputs = [...rendered.container.querySelectorAll("button")].find((button) => button.textContent!.startsWith("Outputs"))!;
+  expect(outputs.querySelector(".step-mark-error")!.textContent).toBe("!");
+  expect(outputs.getAttribute("aria-label")).toBe("Outputs, 1 setting to fix");
+  expect(rendered.container.querySelectorAll(".step-mark-error")).toHaveLength(1);
+  expect([...rendered.container.querySelectorAll("button")].filter((button) => button.hasAttribute("aria-label"))).toEqual([outputs]);
   rendered.unmount();
 });

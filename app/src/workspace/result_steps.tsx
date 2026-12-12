@@ -42,14 +42,17 @@ import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
 import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
 import { useThresholdUpdates } from "./use_threshold_updates";
 
-/** The step whose summary counts the warnings of a run started by each button (a simulation's are Simulate's). */
-const STEP_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, StepName> = {
+/** Where the warnings of a run are counted: a step of Carve or Outputs (a format change). */
+export type WarningsPlace = StepName | "outputs";
+
+/** The place that counts the warnings of a run started by each button (a simulation's are Simulate's). */
+const PLACE_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, WarningsPlace> = {
   carving_run_analysis: "criteria",
   carving_update: "criteria",
   build: "envelope_and_massing",
   build_envelope: "envelope_and_massing",
   build_massing: "envelope_and_massing",
-  export_format: "export",
+  export_format: "outputs",
 };
 
 export interface ResultStepsContext extends CriteriaOfResults {
@@ -79,6 +82,8 @@ export interface ResultStepsContext extends CriteriaOfResults {
   everyCriterionCarved: boolean;
   /** The project's choice: the carving reruns as its settings change (Settings > Carving, project.json). */
   carvingUpdatesItself: boolean;
+  /** Goes to the Outputs workspace (Files in Outputs, in Envelope and Develop). */
+  onGoToOutputs: () => void;
   /** A run of this project is starting or in progress: the service refuses to save its settings. */
   projectRunActive: boolean;
   origin: Point3;
@@ -87,7 +92,9 @@ export interface ResultStepsContext extends CriteriaOfResults {
 }
 
 export interface ResultSteps {
-  content: Record<"envelope_and_massing" | "export", ReactNode>;
+  content: Record<"envelope_and_massing", ReactNode>;
+  /** The Outputs workspace's panel: the mesh format and every file to take away, the envelope's and the massing's (design/workspace-modes.md). */
+  outputs: ReactNode;
   /** The Develop workspace's panel (DevelopView), given the drawn sites (null for a mesh maximum volume) and whether there is a terrain. */
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
@@ -104,8 +111,8 @@ export interface ResultSteps {
   reloadFeatureNames: () => void;
   /** The criteria whose thresholding the last run did and whose new numbers are not in yet: their cards say Running. */
   criteriaAwaitingNumbers: ReadonlySet<string>;
-  /** The warnings of the project's last run, by the step that started it. */
-  warningsOfStep: Partial<Record<StepName, number>>;
+  /** The warnings of the project's last run, by the place that started it (a Carve step, or Outputs for a format change). */
+  warningsOf: Partial<Record<WarningsPlace, number>>;
   /** The progress and outcome shown under a button. */
   feedback: (origin: RunOrigin) => ReactNode;
   /** How the last run a step started ended, for a step that cannot be used now (a cancelled first analysis). */
@@ -290,29 +297,30 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       <EnvelopeAndMassingStep form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
                               envelope={envelopeBuilt ? results.summary?.envelope ?? null : null} envelopeOutOfDate={stages.exporting === "out_of_date"}
                               envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope")} buildFeedback={feedback("build")}
-                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)} />
-    ),
-    export: (
-      <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)} formatRunReason={formatRunReason}
-                  onFormatChange={(format) => void changeMeshFormat(format)}
-                  downloads={exportDownloads({ project, meshFormat, envelopeFile: results.summary?.envelope?.mesh_file ?? null, envelope: stages.exporting,
-                                               massingFile: null, massing: "missing",      // the massing's downloads are in Develop
-                                               stagesBeingRebuilt: stagesStillToFinish })}
-                  onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem} />
+                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)}
+                              onGoToOutputs={context.onGoToOutputs} />
     ),
   };
-
-  // Develop: the massing's settings, its build, its figures and storeys, and its downloads.
-  const massingDownloads = exportDownloads({ project, meshFormat, envelopeFile: null, envelope: "missing",
+  // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
+  const nothingBuilt = stages.exporting === "missing" && stages.massing === "missing";
+  const outputs = (
+    <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)}
+                // With nothing built a format change rebuilds nothing, so the lock's reason does not apply
+                formatRunReason={nothingBuilt ? null : formatRunReason}
+                onFormatChange={(format) => void changeMeshFormat(format)} note={nothingBuilt ? messages.exportNeedsBuild : null}
+                downloads={exportDownloads({ project, meshFormat, envelopeFile: results.summary?.envelope?.mesh_file ?? null, envelope: stages.exporting,
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,
-                                             stagesBeingRebuilt: stagesStillToFinish })
-    .filter((file) => file.fileName.startsWith(`${project} massing`));
+                                             stagesBeingRebuilt: stagesStillToFinish })}
+                onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem} />
+  );
+
+  // Develop: the massing's settings, its build, its figures and storeys; its files are in Outputs.
   const develop = ({ sites, terrain }: { sites: SiteOfDevelop[] | null; terrain: boolean }) => (
     <DevelopView form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
                  buildButton={buildButton(messages.buildMassing, MASSING_STAGES, "build_massing")}
                  platesFile={massingBuilt ? results.platesFile : null} outOfDate={stages.massing === "out_of_date"}
-                 downloads={massingDownloads} onDownload={download} sites={sites} terrain={terrain}
-                 onPickStep={(allocation) => void pickStep(allocation)} pickBlocker={buildBlocker} />
+                 sites={sites} terrain={terrain}
+                 onPickStep={(allocation) => void pickStep(allocation)} pickBlocker={buildBlocker} onGoToOutputs={context.onGoToOutputs} />
   );
 
   // The 3D view follows the step: a part written by a run that then failed is not drawn, as its stage is not recorded.
@@ -320,13 +328,14 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                                       massingOutside: massingBuilt ? results.massingOutside : null, massingRoom: massingBuilt ? results.massingRoom : null,
                                       massingReceived: massingBuilt ? results.massingReceived : null };
   const unreadableNotes = unreadableLayerNotes(viewerResults);
-  const warningsOfStep: Partial<Record<StepName, number>> = {};
+  const warningsOf: Partial<Record<WarningsPlace, number>> = {};
   if (record !== null && record.origin !== "simulate" && record.state.final !== null && record.state.issues.length > 0) {
-    warningsOfStep[STEP_OF_ORIGIN[record.origin]] = record.state.issues.length;
+    warningsOf[PLACE_OF_ORIGIN[record.origin]] = record.state.issues.length;
   }
 
   return {
     content,
+    outputs,
     develop,
     carvingRule,
     pinnedAction: { criteria: criteriaRunBar },
@@ -352,7 +361,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     results,
     reloadFeatureNames: () => void fetchResults((["summary", "viewSquares"] as const).filter((name) => results[name] !== null)),
     criteriaAwaitingNumbers,
-    warningsOfStep,
+    warningsOf,
     feedback,
     feedbackWhenNotUsable: {
       envelope_and_massing: <>{feedback("build")}{feedback("build_envelope")}</>,

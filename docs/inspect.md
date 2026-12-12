@@ -8,7 +8,7 @@ USC does not decide which way a surface should face. Only you know whether a sur
 
 ## Carve, Simulate and Inspect
 
-The switch **Carve | Simulate | Inspect** in the header, next to the project name, changes the workspace. Inspect hides the steps and gives the 3D view the whole window. Switching away keeps Carve's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in all three; Inspect adds one layer, **Surface orientation**.
+The switch **Carve | Develop | Simulate | Inspect | Outputs** in the header, next to the project name, changes the workspace. Inspect hides the steps and gives the 3D view the whole window. Switching away keeps Carve's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in every workspace; Inspect adds one layer, **Surface orientation**.
 
 Inspect works while a run of the project is going. Only Save and Restore original wait for it to end, as uploads do.
 

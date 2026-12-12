@@ -7,7 +7,7 @@ import { gridLineOf, roughDuration } from "./SettingField";
 import { click, renderForTest, type, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { SaveOutcome } from "./form_state";
 import {
-  runAnalysisAfterSaving, runAnalysisBlocker, runAnalysisBlockOf, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix, settingsToFixByPlace, settingsToFixCount,
+  placeOfSetting, placeTitleOf, runAnalysisAfterSaving, runAnalysisBlocker, runAnalysisBlockOf, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix, settingsToFixByPlace, settingsToFixCount,
   type RunAnalysisConditions,
 } from "./SettingsStep";
 
@@ -297,4 +297,11 @@ test("after a run the grid line gives the time its scoring took, and a rough tim
   expect(gridLineOf(form({ ...halfTheVoxelSize, ...lastRun })))
     .toBe("124 voxels per side, 1 906 624 in total. The last analysis took 4.8 s to score; at this size, about 38 s");
   expect([roughDuration(0.2), roughDuration(38.4), roughDuration(250), roughDuration(5400)]).toEqual(["1 s", "38 s", "4 min", "1.5 h"]);
+});
+
+test("the mesh format is fixed in Outputs, and a format error counts there", () => {
+  expect(placeOfSetting("final_mesh_format", CRITERION_KEYS)).toBe("outputs");
+  expect(placeTitleOf("outputs")).toBe("Outputs");
+  expect(settingsToFixByPlace(rejected([{ field: "final_mesh_format", message: "Input should be 'ply' or 'obj'" }]), form(), CRITERION_KEYS))
+    .toEqual({ outputs: 1 });
 });

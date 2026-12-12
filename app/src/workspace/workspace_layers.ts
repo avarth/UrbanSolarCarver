@@ -16,8 +16,9 @@ export const LAYERS_SHOWN_IN_STEP: Record<StepName, readonly LayerName[]> = {
   inputs: ["max_volume", "test_surfaces", "context", "terrain", "base_image"],
   criteria: ["max_volume", "test_surfaces", "context", "terrain", "base_image", "sun_path", "kept_voxels", "sky_dome"],
   envelope_and_massing: ["base_volume", "test_surfaces", "context", "terrain", "base_image", "envelope"],
-  export: ["context", "terrain", "base_image", "envelope"],
 };
+// The layers Outputs shows by default: the envelope it offers, with the surroundings (the Export step's layers before Outputs).
+export const LAYERS_SHOWN_IN_OUTPUTS: readonly LayerName[] = ["context", "terrain", "base_image", "envelope"];
 // The layers Simulate shows by default, for each geometry its study values are shown on.
 export const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> = {
   none: ["max_volume", "context", "terrain", "base_image", "study_values"],     // the maximum volume as a ghost, so the site still reads
