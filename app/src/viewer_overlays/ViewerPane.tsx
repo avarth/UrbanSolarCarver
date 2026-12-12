@@ -243,7 +243,7 @@ export interface ViewerPaneProps {
   surfaceSets: SurfaceSetsDrawing;
   /** The sets whose rows were ticked or unticked in the layers menu, by file (the pane does not keep which are shown). */
   onSurfaceSetsShownChange?: (files: readonly string[], shown: boolean) => void;
-  /** The set whose row is pointed at in a list: drawn in ink whatever its tick (design/surface-set-hover.md); null when none is. */
+  /** The set whose row is pointed at in a list: drawn in magenta whatever its tick (design/surface-set-hover.md); null when none is. */
   pointedSet?: PointedSet | null;
   /** The pointer or the focus entered a set's row in the layers menu (its file), or left it (null). */
   onSurfaceSetPointed?: (file: string | null) => void;
@@ -469,7 +469,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
     if (plain !== null) parts.push({ name: "plain", colour: null, geometry: plain.clone(), labels: labelsOf(joinedFiles.plain) });
     return parts.length > 0 ? testSurfacesLayer(parts) : null;
   }, [scene, surfaceSets]);
-  // The set whose row is pointed at, in ink over the rest, in its own slot so that the test surfaces layer and its cut stay as they are
+  // The set whose row is pointed at, in magenta over the rest, in its own slot so that the test surfaces layer and its cut stay as they are
   const pointedGeometry = pointedSet?.geometry ?? null;
   const setHighlightObject = useMemo(() => scene && pointedGeometry && setHighlightLayer(pointedGeometry.clone()), [scene, pointedGeometry]);
   // The cut moves in place (two clipping planes), so it follows the height's slider as it is dragged without making the layer again. It

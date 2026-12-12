@@ -344,7 +344,7 @@ test("Develop starts with the sets off, view targets included", async () => {
 
 // The set whose row is pointed at --------------------------------------------------------------------------------------------
 
-/** The vertices of the set drawn in ink in the view; null when none is. */
+/** The vertices of the set drawn in magenta in the view; null when none is. */
 const highlightedVertices = () => {
   const fill = layer("set_highlight")?.getObjectByName("set_highlight_fill") as THREE.Mesh | undefined;
   return fill?.geometry.getAttribute("position").count ?? null;

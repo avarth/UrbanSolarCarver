@@ -315,25 +315,30 @@ export function nearestMeshDistance(objects: readonly THREE.Object3D[], { origin
 /** The opacity of the faces of the set whose row is pointed at. */
 export const SET_HIGHLIGHT_OPACITY = 0.5;
 
+/** The magenta of the set whose row is pointed at, for *theme*. */
+function setHighlightColour(theme: ViewportTheme): string {
+  return colourToken(theme === "dark" ? "set-highlight-on-dark" : "set-highlight");
+}
+
 /**
- * The surface set whose row is pointed at in a list: its faces in the viewport's ink at SET_HIGHLIGHT_OPACITY, pulled in front as the
- * test surfaces are, and its feature edges in ink over everything, so the set shows behind a building too. It casts no shadow.
+ * The surface set whose row is pointed at in a list: its faces in magenta at SET_HIGHLIGHT_OPACITY, pulled in front as the test
+ * surfaces are, and its feature edges in magenta over everything, so the set shows behind a building too. It casts no shadow.
  */
 export function setHighlightLayer(geometry: THREE.BufferGeometry): THREE.Object3D {
   const layer = new THREE.Group();
-  const fillMaterial = layerMaterial(new THREE.MeshBasicMaterial({ color: inkColour("light"), side: THREE.DoubleSide, depthWrite: false,
+  const fillMaterial = layerMaterial(new THREE.MeshBasicMaterial({ color: setHighlightColour("light"), side: THREE.DoubleSide, depthWrite: false,
                                                                    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), SET_HIGHLIGHT_OPACITY);
   const fill = new THREE.Mesh(geometry, fillMaterial);
   fill.name = "set_highlight_fill";
   fill.userData.castsNoShadow = true;
-  const edgeMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), depthTest: false, depthWrite: false, transparent: true }));
+  const edgeMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: setHighlightColour("light"), depthTest: false, depthWrite: false, transparent: true }));
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, FEATURE_EDGE_DEGREES), edgeMaterial);
   edges.name = "set_highlight_edges";
   edges.renderOrder = 10;                   // over the test surfaces, the context and the volumes
   layer.add(fill, edges);
   layerHooks(layer).applyTheme = (theme: ViewportTheme) => {
-    fillMaterial.color.set(inkColour(theme));
-    edgeMaterial.color.set(inkColour(theme));
+    fillMaterial.color.set(setHighlightColour(theme));
+    edgeMaterial.color.set(setHighlightColour(theme));
   };
   return layer;
 }

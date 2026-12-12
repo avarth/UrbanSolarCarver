@@ -1008,12 +1008,13 @@ test("the faint grey of an unused set over the context differs from the cut's gr
 
 // The set under the pointer ---------------------------------------------------------------------------------------------------
 
-test("the highlight of a set is its faces in ink at half strength and its edges over everything", () => {
+test("the highlight of a set is its faces in magenta at half strength and its edges over everything", () => {
   setBandColourTokens();
+  for (const [name, colour] of [["set-highlight", "#c2187a"], ["set-highlight-on-dark", "#ff4fa3"]]) document.documentElement.style.setProperty(`--colour-${name}`, colour);
   const layer = setHighlightLayer(new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2));
   const fill = layer.getObjectByName("set_highlight_fill") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   const edges = layer.getObjectByName("set_highlight_edges") as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
-  expect(fill.material.color.getHexString()).toBe("1f2a30");
+  expect(fill.material.color.getHexString()).toBe("c2187a");
   expect(fill.material.opacity).toBe(SET_HIGHLIGHT_OPACITY);
   expect(SET_HIGHLIGHT_OPACITY).toBe(0.5);
   expect([fill.material.polygonOffsetFactor, fill.material.polygonOffsetUnits]).toEqual([-2, -8]);
@@ -1022,10 +1023,18 @@ test("the highlight of a set is its faces in ink at half strength and its edges 
   expect(isSolidMesh(fill)).toBe(false);
   expect(edges.material.depthTest).toBe(false);
   expect(edges.renderOrder).toBe(10);
-  expect(edges.material.color.getHexString()).toBe("1f2a30");
+  expect(edges.material.color.getHexString()).toBe("c2187a");
   layerHooks(layer).applyTheme!("dark");
-  expect(fill.material.color.getHexString()).toBe("e6ecee");
-  expect(edges.material.color.getHexString()).toBe("e6ecee");
+  expect(fill.material.color.getHexString()).toBe("ff4fa3");
+  expect(edges.material.color.getHexString()).toBe("ff4fa3");
+  layerHooks(layer).applyTheme!("light");
+  expect(edges.material.color.getHexString()).toBe("c2187a");
+});
+
+test("the highlight's magenta has a token for each viewport", () => {
+  const css = readFileSync("src/theme/tokens.css", "utf8");
+  const token = (name: string) => new RegExp(`--colour-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)?.[1].toLowerCase();
+  expect([token("set-highlight"), token("set-highlight-on-dark")]).toEqual(["#c2187a", "#ff4fa3"]);
 });
 
 test("set_highlight is a slot of its own, after the square under the pointer", () => {
