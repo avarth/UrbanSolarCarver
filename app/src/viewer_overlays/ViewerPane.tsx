@@ -174,6 +174,18 @@ export interface SurfaceSetRow {
   shown: boolean;
 }
 
+/** A set joined in one of the drawing's geometries, with how many of its triangles are the set's. */
+export interface JoinedFile {
+  file: string;
+  triangles: number;
+}
+
+/** The set whose row is pointed at in a list, with its mesh. */
+export interface PointedSet {
+  file: string;
+  geometry: THREE.BufferGeometry;
+}
+
 export interface SurfaceSetsDrawing {
   /** The sets, in the order of the sets given. */
   rows: SurfaceSetRow[];
@@ -187,6 +199,8 @@ export interface SurfaceSetsDrawing {
   plain: THREE.BufferGeometry | null;
   /** The shown view targets of the criterion, in the order of the sets given. */
   targetFiles: string[];
+  /** The sets joined in used, unused and plain, in the order they were joined; a set without a mesh is not among them. */
+  joinedFiles: { used: JoinedFile[]; unused: JoinedFile[]; plain: JoinedFile[] };
 }
 
 /**
