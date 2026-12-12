@@ -1193,6 +1193,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.io.load_view_targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        load_view_targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.io.load_meshes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1469,6 +1480,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.io.load_view_targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        load_view_targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.io.load_meshes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1727,8 +1749,9 @@ axes and a double in the file's JSON, moves it back, so readers place the vertic
             <td>
               <div class="doc-md-description">
                 <p>If the max-volume or test-surface mesh is missing, a context or
-terrain path is given and its file is missing, or the EPW file is
-missing for a mode that needs one.</p>
+terrain path is given and its file is missing, a view target's file
+is missing (in the view mode), or the EPW file is missing for a mode
+that needs one.</p>
               </div>
             </td>
           </tr>
@@ -1745,6 +1768,25 @@ missing for a mode that needs one.</p>
           </tr>
       </tbody>
     </table>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="urbansolarcarver.io.load_view_targets" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">load_view_targets</span><span class="p">(</span><span class="n">settings</span><span class="p">)</span></code>
+
+<a href="#urbansolarcarver.io.load_view_targets" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The meshes of the view targets, in the order of <code>settings.view_targets</code>, read like a test surface file.</p>
+<p>Raises InputError naming <code>view_targets</code> and the target when its file is missing, unreadable or has no faces.</p>
 
 
     </div>

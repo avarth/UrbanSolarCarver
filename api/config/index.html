@@ -1398,6 +1398,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.pydantic_schemas.ViewTarget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ViewTarget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.pydantic_schemas.SkyObstacle" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1965,6 +1976,17 @@
     <span class="md-ellipsis">
       
         ViewRegion
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#urbansolarcarver.pydantic_schemas.ViewTarget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ViewTarget
       
     </span>
   </a>
@@ -3226,6 +3248,56 @@ sight line it has to the view regions.</p>
 
 
         <p>A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees).</p>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="urbansolarcarver.pydantic_schemas.ViewTarget" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <code>ViewTarget</code>
+
+
+<a href="#urbansolarcarver.pydantic_schemas.ViewTarget" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+        <p>A surface the view mode keeps in sight, given as geometry: a name and a surface file read like a test surface file.</p>
+<p>Sight lines run from the test points to samples on its faces and end there. The file is loaded, and refused when it
+has no faces, at the start of preprocessing.</p>
 
 
 

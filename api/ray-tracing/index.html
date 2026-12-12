@@ -2002,7 +2002,7 @@ direction (the patch centre).</p>
 
 
 <h3 id="urbansolarcarver.ray_tracing.trace_and_score_dda" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">trace_and_score_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">point_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">surface_normals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">max_values</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">point_values</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">trace_and_score_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">point_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">surface_normals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">max_values</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">point_values</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ray_lengths</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.ray_tracing.trace_and_score_dda" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2334,6 +2334,24 @@ point's height above the lowest test point).</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ray_lengths</code>
+            </td>
+            <td>
+                  <code>(<span title="torch.Tensor">Tensor</span>, <span title="shape">shape</span>(<span title="R">R</span>))</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>float32 length of each ray, in meters: ray <code>r</code> is traced to
+<code>ray_lengths[r]</code> instead of <em>ray_length</em> (a sight line that ends
+at its target).  Only with <code>max_values</code> and without <em>sub_rays</em>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -2360,7 +2378,9 @@ is given without <code>point_ids</code>, or if <code>occupancy</code> is given
 without <code>surface_normals</code>, or <em>sub_rays</em> or <em>incidence</em> without
 <code>surface_normals</code>, or <em>skip</em> of another length, or if only one
 of <code>max_values</code> and <code>point_values</code> is given, either without
-<code>point_ids</code>, or <code>max_values</code> is not a contiguous float32 tensor.</p>
+<code>point_ids</code>, or <code>max_values</code> is not a contiguous float32 tensor,
+or <em>ray_lengths</em> is given without <code>max_values</code>, with <em>sub_rays</em>
+or with another length than R.</p>
               </div>
             </td>
           </tr>
@@ -2376,7 +2396,7 @@ of <code>max_values</code> and <code>point_values</code> is given, either withou
 
 
 <h3 id="urbansolarcarver.ray_tracing.trace_point_access_dda" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">trace_point_access_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">access</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">surface_normals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">trace_point_access_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">access</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">surface_normals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ray_lengths</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.ray_tracing.trace_point_access_dda" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2519,6 +2539,23 @@ traced and adds to neither the accessible nor the blocked weight.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ray_lengths</code>
+            </td>
+            <td>
+                  <code>(<span title="torch.Tensor">Tensor</span>, <span title="shape">shape</span>(<span title="R">R</span>))</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>As in :func:<code>trace_and_score_dda</code>: ray <code>r</code> is traced to
+<code>ray_lengths[r]</code>, so an occupied voxel beyond it does not block.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -2539,8 +2576,9 @@ traced and adds to neither the accessible nor the blocked weight.</p>
             <td>
               <div class="doc-md-description">
                 <p>If <code>access</code> is not a contiguous float64 tensor of even length,
-<em>incidence</em> is given without <code>surface_normals</code>, or <em>skip</em> has
-another length or dtype.</p>
+<em>incidence</em> is given without <code>surface_normals</code>, <em>skip</em> has
+another length or dtype, or <em>ray_lengths</em> is given with <em>sub_rays</em>
+or with another length than R.</p>
               </div>
             </td>
           </tr>
@@ -2556,7 +2594,7 @@ another length or dtype.</p>
 
 
 <h3 id="urbansolarcarver.ray_tracing.trace_min_bin_dda" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">trace_min_bin_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">out</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">bin_of_voxel</span><span class="p">,</span> <span class="n">bin_count</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">surface_normals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cell_count</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">trace_min_bin_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">patch_ids</span><span class="p">,</span> <span class="n">patch_weights</span><span class="p">,</span> <span class="n">out</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">bin_of_voxel</span><span class="p">,</span> <span class="n">bin_count</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">surface_normals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">incidence</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cell_count</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">ray_lengths</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.ray_tracing.trace_min_bin_dda" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2651,6 +2689,23 @@ below <em>bin_count</em>.</p>
                   <code>0</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ray_lengths</code>
+            </td>
+            <td>
+                  <code>(<span title="torch.Tensor">Tensor</span>, <span title="shape">shape</span>(<span title="R">R</span>))</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>As in :func:<code>trace_and_score_dda</code>: ray <code>r</code> is traced to
+<code>ray_lengths[r]</code>, so a voxel beyond it does not count.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -2672,8 +2727,9 @@ below <em>bin_count</em>.</p>
               <div class="doc-md-description">
                 <p>If <code>out</code> is not a contiguous float64 tensor of more than
 <code>bin_count + 1 + cell_count</code> entries, <em>bin_of_voxel</em> is not int32,
-<em>incidence</em> is given without <code>surface_normals</code>, or <em>skip</em> has
-another length or dtype.</p>
+<em>incidence</em> is given without <code>surface_normals</code>, <em>skip</em> has
+another length or dtype, or <em>ray_lengths</em> is given with <em>sub_rays</em>
+or with another length than R.</p>
               </div>
             </td>
           </tr>
@@ -2819,7 +2875,7 @@ without <code>surface_normals</code>.</p>
 
 
 <h3 id="urbansolarcarver.ray_tracing.follow_mass_behind_skin_dda" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">follow_mass_behind_skin_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">surface_normals</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">patch_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">follow_mass_behind_skin_dda</span><span class="p">(</span><span class="n">min_corner</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">resolution</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">ray_dirs</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">surface_normals</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">patch_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">sub_rays</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skip</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ray_lengths</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.ray_tracing.follow_mass_behind_skin_dda" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -3062,6 +3118,23 @@ traced with.  <em>patch_ids</em> is required with <em>sub_rays</em>.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ray_lengths</code>
+            </td>
+            <td>
+                  <code><span title="optional">optional</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>As in :func:<code>trace_and_score_dda</code>; pass the ones the scores were
+traced with.  <em>patch_ids</em> is required with <em>sub_rays</em>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -3104,7 +3177,8 @@ traced with.  <em>patch_ids</em> is required with <em>sub_rays</em>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <em>values</em> is not int32 or float32.</p>
+                <p>If <em>values</em> is not int32 or float32, or <em>ray_lengths</em> is given with
+<em>sub_rays</em> or with another length than R.</p>
               </div>
             </td>
           </tr>
@@ -3120,7 +3194,7 @@ traced with.  <em>patch_ids</em> is required with <em>sub_rays</em>.</p>
 
 
 <h3 id="urbansolarcarver.ray_tracing.mesh_blocks_rays" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">mesh_blocks_rays</span><span class="p">(</span><span class="n">blocking</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">directions</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">surface_normals</span><span class="p">,</span> <span class="n">max_t</span><span class="p">,</span> <span class="n">origin_offset</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">min_hit</span><span class="o">=</span><span class="mf">0.001</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">mesh_blocks_rays</span><span class="p">(</span><span class="n">blocking</span><span class="p">,</span> <span class="n">origins</span><span class="p">,</span> <span class="n">directions</span><span class="p">,</span> <span class="n">point_ids</span><span class="p">,</span> <span class="n">surface_normals</span><span class="p">,</span> <span class="n">max_t</span><span class="p">,</span> <span class="n">origin_offset</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">min_hit</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">ray_lengths</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.ray_tracing.mesh_blocks_rays" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -3224,6 +3298,23 @@ traced with.  <em>patch_ids</em> is required with <em>sub_rays</em>.</p>
                 <em>required</em>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ray_lengths</code>
+            </td>
+            <td>
+                  <code>(<span title="torch.Tensor">Tensor</span>, <span title="shape">shape</span>(<span title="R">R</span>))</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>float32 length of each ray, in meters from its moved start: ray
+<code>r</code> is tested to <code>ray_lengths[r]</code> instead of <em>max_t</em>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -3244,6 +3335,29 @@ traced with.  <em>patch_ids</em> is required with <em>sub_rays</em>.</p>
             <td>
               <div class="doc-md-description">
                 <p>(R,) bool on the device of <em>origins</em>, True where the ray is blocked.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <em>ray_lengths</em> has another length than R.</p>
               </div>
             </td>
           </tr>

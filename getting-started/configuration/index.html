@@ -1797,6 +1797,11 @@
 <td>The regions of the view to keep, required: each has a <code>name</code>, an <code>outline</code> of <code>[bearing, altitude]</code> corners in degrees (bearing clockwise from north), or <code>outlines</code>, a list of such outlines (a cell belongs to the region when its centre lies inside any of them), and optionally <code>starts_at_m</code>, <code>level_m</code> and <code>colour</code> (<a href="../../modes/#view">details</a>)</td>
 </tr>
 <tr>
+<td><code>view_targets</code></td>
+<td><code>view</code></td>
+<td>Nearby surfaces to keep in view instead of <code>view_regions</code> (a criterion has one or the other): a list of <code>{name, path}</code>, <code>path</code> a surface file read like a test surface file (relative to the config's folder), names different. The sight lines end 1 cm in front of the faces, so the normals must face the test points. A target takes no space and is not removed from the maximum volume (<a href="../../modes/#view-targets-nearby-things-given-as-geometry">details</a>)</td>
+</tr>
+<tr>
 <td><code>view_from_height_m</code></td>
 <td><code>view</code></td>
 <td>Height in metres above the lowest test point of the criterion from which every test point keeps every sight line to the regions (at least 0, default 0); used by the <code>view_from_height</code> threshold, the mode's default. Score smoothing is never applied under it, and the slope limit is off unless <code>max_slope_deg</code> is set (<a href="../../modes/#view">details</a>)</td>

@@ -4302,7 +4302,8 @@ allocated).</p>
 <code>patch_weights.npy</code>
     Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
 <code>view_measure.npz</code>
-    The view mode only: the view cells, the test points and the grid in
+    The view mode only: the view cells (or the target samples and the
+    local frame's world position), the test points and the grid in
     the local frame, and the parts the carver traced with their skip
     masks (<code>view_measure.ViewMeasure</code>), so thresholding can measure
     the view kept without a mesh.
@@ -4707,7 +4708,11 @@ first or only criterion, which decides among all occupied voxels.</p>
     included) and altitudes (<code>altitude_low_deg</code>,
     <code>altitude_high_deg</code>) in degrees, its region (<code>region_of_cell</code>),
     its open weight on an empty site (<code>open_empty</code>) and through the
-    final mask (<code>open_now</code>), and the run's <code>north_deg</code>.
+    final mask (<code>open_now</code>), and the run's <code>north_deg</code>; <code>kind</code> is
+    "cells". A run that looks at targets writes <code>kind</code> "targets" and,
+    per target sample, its <code>points</code> and <code>normals</code> (S, 3), its drawing
+    square <code>quads</code> (S, 4, 3), both in world coordinates, its target
+    (<code>target_of_sample</code>) and <code>open_empty</code> and <code>open_now</code>.
 <code>manifest.json</code>
     <code>ThresholdingManifest</code> recording a random <code>run_id</code> (new on every
     run), the mask path, the path of <code>scores_compared_with_cutoff.npy</code>,

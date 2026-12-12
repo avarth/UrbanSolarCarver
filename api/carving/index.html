@@ -1889,6 +1889,18 @@ The RayDrop counts the obstacles' share apart, and the context's figures
 count only what the obstacles left.  The view mode never takes obstacles.</p>
 </details>
 
+<details class="view-targets" open>
+  <summary>View targets</summary>
+  <p>With <code>view_targets</code> (view_targets.target_samples) the view mode traces
+rays as given from each test point to the samples on the targets, each ray
+with its own length (it ends 1 cm before the target).  Its context test
+keeps every ray and marks the blocked ones in a skip mask, as the sub-rays
+of the view cells are marked, so a part built again finds them; the
+context and terrain (<code>blocking_mesh</code>) and the criterion's own targets
+(<code>target_blocking_mesh</code>, a target hides its own back) are tested, each
+only up to the ray's end, and the RayDrop counts the two apart.</p>
+</details>
+
 <details class="coordinate/scale-conventions" open>
   <summary>Coordinate/scale conventions</summary>
   <p><code>grid_origin</code> is the world-space min corner for grid index [0,0,0].
@@ -2551,7 +2563,7 @@ dropped before the context test and before counting; keyword only.</p>
 
 
 <h3 id="urbansolarcarver.carving.carve_with_sky_patch_rays" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sky_patch_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">view_cells</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">obstacles</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_sky_patch_rays</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">hoys</span><span class="p">,</span> <span class="n">return_rays</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">point_weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">view_cells</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">obstacles</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">view_targets</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">target_blocking_mesh</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.carving.carve_with_sky_patch_rays" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -2578,6 +2590,13 @@ sub-ray that goes down to its region's level closer than the region's
 "starts at" distance lands on land and is dropped like one the context
 blocks; once any region has a start, every part is tested, even
 without <em>blocking_mesh</em>.</p>
+<p>With <em>view_targets</em> (the view mode looking at targets) the rays go from
+each test point to each sample on the targets (<code>view_targets.
+target_ray_set</code>), as given, each ending 1 cm before its target.  The
+samples are traced in parts of at most <code>VIEW_RAYS_PER_PART</code> rays,
+none spanning two targets.  The context test keeps every ray and marks
+in a skip mask those <em>blocking_mesh</em> or <em>target_blocking_mesh</em> block,
+each tested up to the ray's end only; the RayDrop adds up over the parts.</p>
 <p>Procedure:
   1. Take the 145 Tregenza patch directions.
   2. Cast a ray from each sample point toward every patch on the outward
@@ -2862,6 +2881,42 @@ before scoring.  The view mode never takes them; keyword only.</p>
                   <code>None</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>view_targets</code>
+            </td>
+            <td>
+                  <code><span title="urbansolarcarver.view_targets.TargetSamples">TargetSamples</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The samples on the targets, for the view mode in place of
+<em>view_cells</em>; <em>hoys</em> and the weight settings are then not read, and
+<code>settings.ray_length</code> does not cut a target ray; keyword only.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>target_blocking_mesh</code>
+            </td>
+            <td>
+                  <code><span title="urbansolarcarver.context_geometry.BlockingMesh">BlockingMesh</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The criterion's targets, which block its own target rays (a target
+hides its own back) whatever <em>blocking_mesh</em> holds; only with
+<em>view_targets</em>; keyword only.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -2887,16 +2942,21 @@ before scoring.  The view mode never takes them; keyword only.</p>
 - raw_voxel_scores (X<em>Y</em>Z,): accumulated weights per voxel (float32).
 - patch_weights (P,): weight per Tregenza sky patch, or per view cell.
 - ray_drop: the RayDrop of <em>obstacles</em>, <em>blocking_mesh</em> and the
-  ground rule of the view regions, or None when none applies.
-- view_parts: the cell range of each part, or None without <em>view_cells</em>.
+  ground rule of the view regions, or None when none applies; with
+  <em>view_targets</em>, of <em>blocking_mesh</em> and <em>target_blocking_mesh</em>
+  (<code>rays_blocked_by_targets</code> and <code>weight_blocked_by_targets</code>
+  count what the targets blocked of the rest).
+- view_parts: the cell range of each part (the sample range with
+  <em>view_targets</em>), or None without either.
 - view_skip_bits: per part, the packed skip mask of its sub-rays
-  (None when nothing was tested), or None without <em>view_cells</em>.
-- view_sub_rays: per part, the number of its sub-rays, or None
-  without <em>view_cells</em>.
+  (of its rays with <em>view_targets</em>), None when nothing was tested;
+  None without either.
+- view_sub_rays: per part, the number of its sub-rays (of its rays
+  with <em>view_targets</em>), or None without either.
 - view_heights (X<em>Y</em>Z,): per voxel, the height above the lowest
   sample point of the highest one whose sight line crosses it
   (<code>VIEW_HEIGHT_NONE</code> where none does), traced with the scores
-  under the same rules, or None without <em>view_cells</em>.</p>
+  under the same rules, or None without either.</p>
               </div>
             </td>
           </tr>
@@ -2919,8 +2979,10 @@ before scoring.  The view mode never takes them; keyword only.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If <em>point_weights</em> does not have one entry per sample point, or if
-both <em>view_cells</em> and <em>obstacles</em> are given.</p>
+                <p>If <em>point_weights</em> does not have one entry per sample point, if
+both <em>view_cells</em> and <em>view_targets</em> are given (or neither in the
+view mode), if <em>obstacles</em> come with either, or if
+<em>target_blocking_mesh</em> comes without <em>view_targets</em>.</p>
               </div>
             </td>
           </tr>
