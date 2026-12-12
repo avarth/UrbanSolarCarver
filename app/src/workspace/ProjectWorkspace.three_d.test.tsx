@@ -1,16 +1,18 @@
 // The 3D view of a project with several criteria, against a fake service of a chain: the carved-by-criterion layer (asked for only
-// when every criterion that is on has run), the state after the selected criterion, and the test surfaces of each criterion.
+// when every criterion that is on has run), the state after the selected criterion, and the surface sets as the criterion in question uses them.
 import { act } from "react";
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
+import { FAINT_SET_OPACITY } from "../viewer/layers";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { packCarvedByCriterion, packScorePoints } from "../viewer/packed_results_for_test";
 import {
-  CURRENT, FACADES, ROOFS, WINDOWS, card, deleteCriterion, openChain, select, service, type ChainService, type CriterionStages,
+  CURRENT, FACADES, ROOFS, WINDOWS, card, criterion, deleteCriterion, openChain, select, service, type ChainService, type CriterionStages,
 } from "./chain_service_for_test";
 import {
-  CARVED, TRIANGLE_OBJ, buttonIn, container, endWorkspaceTest, openStep, pressRunAnalysis, settle, startWorkspaceTest, stepRow, thresholdField, typeAndLeave,
+  CARVED, TRIANGLE_OBJ, container, endWorkspaceTest, openStep, pressRunAnalysis, settle, startWorkspaceTest, surfaceSetsBox, switchMode, thresholdField,
+  togglePanelSection, typeAndLeave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -200,28 +202,34 @@ test("selecting a card shows the state after that criterion in the kept voxels, 
   expect([countOf("kept_voxels"), carvedOf().count]).toEqual([3, 1]);
 });
 
-// The mesh of the test surfaces layer that draws criterion *id*'s files (the layer has one per criterion, named by its id).
-const partOf = (id: string) => (layer("test_surfaces") as THREE.Group | null)?.children.find((child) => child.name === id) as THREE.Mesh | undefined;
-const verticesOf = (id: string) => partOf(id)?.geometry.getAttribute("position").count ?? null;
-const colourOf = (id: string) => (partOf(id)!.material as THREE.MeshLambertMaterial).color.getHexString();
-const opacityOf = (id: string) => (partOf(id)!.material as THREE.Material).opacity;
+// The surface sets in the 3D view (design/geometry-visibility.md): the meshes of the test surfaces layer are the criterion in question's
+// test surfaces ("used"), the sets it does not use ("unused", faint) and, with no criterion in question, every set ("plain").
+const partOf = (name: string) => (layer("test_surfaces") as THREE.Group | null)?.children.find((child) => child.name === name) as THREE.Mesh | undefined;
+const verticesOf = (name: string) => partOf(name)?.geometry.getAttribute("position").count ?? null;
+const drawnSets = () => ({ used: verticesOf("used"), unused: verticesOf("unused"), plain: verticesOf("plain") });
+const colourOf = (name: string) => (partOf(name)!.material as THREE.MeshLambertMaterial).color.getHexString();
+const opacityOf = (name: string) => (partOf(name)!.material as THREE.Material).opacity;
 const hex = (colour: string) => new THREE.Color(colour).getHexString();
+const targetsLayer = () => (FakeViewerScene.latest!.layers.get("view_targets") ?? null) as THREE.Group | null;
 
-/** The Test surfaces entry of the Layers menu and the entries under it, as the open menu shows them. */
-function testSurfaceEntries() {
+/** The Surface sets entry of the Layers menu and its rows, as the open menu shows them. */
+function surfaceSetEntries() {
   act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
-  const items = [...container().querySelectorAll<HTMLElement>(".viewer-layers-panel li")];
-  const parent = items.find((item) => item.querySelector("label")!.textContent!.startsWith("Test surfaces"))!;
-  const parts = items.filter((item) => item !== parent && parent.contains(item));
-  const read = (item: HTMLElement) => ({ label: item.querySelector("label")!.textContent, checked: item.querySelector("input")!.checked,
-                                         swatch: item.querySelector("label")!.querySelector<HTMLElement>(".viewer-criterion-swatch")?.style.backgroundColor ?? null });
-  const entries = { parent: read(parent), parts: parts.map(read), mixed: parent.querySelector("input")!.indeterminate };
+  const items = [...container().querySelectorAll<HTMLElement>(".viewer-layers-panel > li")];
+  const parent = items.find((item) => item.querySelector(".viewer-layer-row label")!.textContent === "Surface sets")!;
+  const rows = [...parent.querySelectorAll<HTMLElement>(".viewer-layer-parts li")].map((row) => ({
+    label: row.querySelector("label")!.textContent, checked: row.querySelector("input")!.checked,
+    mark: row.querySelector(".viewer-set-mark")?.className.replace("viewer-set-mark viewer-set-mark-", "") ?? null, title: row.querySelector("label")!.title,
+  }));
+  const entries = { checked: parent.querySelector("input")!.checked, rows };
   act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
   return entries;
 }
+const ticks = () => surfaceSetEntries().rows.map((row) => row.checked);
+const marks = () => surfaceSetEntries().rows.map((row) => row.mark);
 
-/** Clicks the check box of the entry with this label (the Test surfaces entry or one under it) in the Layers menu. */
-function clickTestSurfaceEntry(label: string) {
+/** Clicks the check box of the Surface sets entry or of a set's row (by its label) in the Layers menu. */
+function clickSurfaceSetEntry(label: string) {
   act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
   const input = [...container().querySelectorAll<HTMLLabelElement>(".viewer-layers-panel label")].find((candidate) => candidate.textContent === label)!.querySelector("input")!;
   act(() => input.click());
@@ -233,185 +241,102 @@ function twoFiles(chain: ChainService) {
   chain.inputFileContents["/inputs/test_surfaces/windows.obj"] = TWO_TRIANGLES_OBJ;
 }
 
-test("each criterion's test surfaces are drawn in its colour, all at full strength, whichever criterion is selected", async () => {
+test("in the Site step every set is plain; in the Criteria step the selected criterion's sets are filled and the others faint", async () => {
   await openChain([FACADES, WINDOWS], undefined, twoFiles);
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, 6]);
-  expect([colourOf("1"), colourOf("2")]).toEqual([hex("#4477aa"), hex("#ee6677")]);
-  expect([opacityOf("1"), opacityOf("2")]).toEqual([1, 1]);
-  expect((layer("test_surfaces") as THREE.Group).children).toHaveLength(2);       // nothing else: no faded copy of the criteria that are not selected
-  await select("Spring sun on windows");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, 6]);
-  expect([colourOf("1"), colourOf("2")]).toEqual([hex("#4477aa"), hex("#ee6677")]);
-  expect(service.count("GET /inputs/test_surfaces/facades.obj")).toBe(1);   // each file is loaded once, however the selection moves
+  expect(drawnSets()).toEqual({ used: 3, unused: 6, plain: null });
+  expect([colourOf("used"), opacityOf("used"), opacityOf("unused")]).toEqual([hex("#4477aa"), 1, FAINT_SET_OPACITY]);
+  expect(surfaceSetEntries()).toEqual({ checked: true, rows: [
+    { label: "facades.obj", checked: true, mark: "filled", title: "facades.obj: test surface of Winter sun on facades" },
+    { label: "windows.obj", checked: true, mark: "faint", title: "windows.obj: not used by Winter sun on facades" },
+  ] });
+  openStep("Site");
+  await settle();
+  expect(drawnSets()).toEqual({ used: null, unused: null, plain: 9 });
+  expect(surfaceSetEntries().rows).toEqual([
+    { label: "facades.obj", checked: true, mark: null, title: "facades.obj" }, { label: "windows.obj", checked: true, mark: null, title: "windows.obj" },
+  ]);
+  expect(service.count("GET /inputs/test_surfaces/facades.obj")).toBe(1);   // each file is loaded once, whatever the step
   expect(service.count("GET /inputs/test_surfaces/windows.obj")).toBe(1);
 });
 
-test("the Layers menu has a Test surfaces entry with one check box and swatch per criterion, in chain order, all checked", async () => {
-  await openChain([FACADES, WINDOWS, ROOFS], undefined, twoFiles);
-  const { parent, parts } = testSurfaceEntries();
-  expect(parent).toEqual({ label: "Test surfaces", checked: true, swatch: null });
-  expect(parts).toEqual([
-    { label: "Winter sun on facades", checked: true, swatch: "rgb(68, 119, 170)" },
-    { label: "Spring sun on windows", checked: true, swatch: "rgb(238, 102, 119)" },
-    { label: "Daylight on roofs", checked: true, swatch: "rgb(34, 136, 51)" },
-  ]);
-});
-
-test("unchecking a criterion's entry hides only its test surfaces, and selecting another criterion changes nothing about what is shown", async () => {
+test("selecting another criterion recolours the sets and keeps the ticks", async () => {
   await openChain([FACADES, WINDOWS], undefined, twoFiles);
-  clickTestSurfaceEntry("Spring sun on windows");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);
-  expect(testSurfaceEntries().parts.map((part) => part.checked)).toEqual([true, false]);
-  expect(testSurfaceEntries().parent.checked).toBe(true);
+  clickSurfaceSetEntry("windows.obj");
+  expect(drawnSets()).toEqual({ used: 3, unused: null, plain: null });
   await select("Spring sun on windows");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);
-  await select("Winter sun on facades");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);
-  clickTestSurfaceEntry("Spring sun on windows");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, 6]);
-  clickTestSurfaceEntry("Winter sun on facades");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([null, 6]);
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
+  expect(drawnSets()).toEqual({ used: null, unused: 3, plain: null });        // facades.obj faint, windows.obj still unticked
+  expect([ticks(), marks()]).toEqual([[true, false], ["faint", "filled"]]);
+  clickSurfaceSetEntry("windows.obj");
+  expect(drawnSets()).toEqual({ used: 6, unused: 3, plain: null });
+  expect(colourOf("used")).toBe(hex("#ee6677"));
 });
 
-test("the Test surfaces check box hides the layer and shows it again with the criteria the user had not hidden", async () => {
-  await openChain([FACADES, WINDOWS], undefined, twoFiles);
-  clickTestSurfaceEntry("Spring sun on windows");
-  clickTestSurfaceEntry("Test surfaces");
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(false);
-  expect(testSurfaceEntries().parts.map((part) => part.checked)).toEqual([false, false]);
-  clickTestSurfaceEntry("Test surfaces");
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  expect(testSurfaceEntries().parts.map((part) => part.checked)).toEqual([true, false]);       // windows stays hidden by its own entry
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);
-});
-
-test("the Test surfaces check box is half checked while one of the criteria is hidden", async () => {
-  await openChain([FACADES, WINDOWS], undefined, twoFiles);
-  expect(testSurfaceEntries().mixed).toBe(false);
-  clickTestSurfaceEntry("Spring sun on windows");
-  expect([testSurfaceEntries().parent.checked, testSurfaceEntries().mixed]).toEqual([true, true]);
-  clickTestSurfaceEntry("Spring sun on windows");
-  expect(testSurfaceEntries().mixed).toBe(false);
-});
-
-test("hiding the layer is the step's choice, not the criteria's: another step brings back the layer with the criteria not hidden by choice", async () => {
-  await openChain([FACADES, WINDOWS], undefined, twoFiles);
-  clickTestSurfaceEntry("Spring sun on windows");
-  clickTestSurfaceEntry("Test surfaces");
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(false);
-  openStep("Site");
-  await settle();
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);
-  expect(testSurfaceEntries().parts.map((part) => part.checked)).toEqual([true, false]);
-});
-
-test("checking a criterion's entry while the layer is hidden shows it alone when none was hidden by choice, else the layer as the choices stand", async () => {
-  await openChain([FACADES, WINDOWS, { ...ROOFS, test_surface_files: [] }], undefined, twoFiles);
-  clickTestSurfaceEntry("Test surfaces");
-  clickTestSurfaceEntry("Spring sun on windows");
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  expect(testSurfaceEntries().parts.map((part) => part.checked)).toEqual([false, true, false]);
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([null, 6]);
-  clickTestSurfaceEntry("Test surfaces");                                  // hides the layer; the entries of the criteria stay as they are
-  clickTestSurfaceEntry("Winter sun on facades");
-  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  expect(testSurfaceEntries().parts.map((part) => part.checked)).toEqual([true, true, false]);        // windows stays shown and roofs hidden: the layer is shown as the choices stand
-});
-
-test("the choice of criteria shown is kept when another step opens", async () => {
-  await openChain([FACADES, WINDOWS], undefined, twoFiles);
-  clickTestSurfaceEntry("Spring sun on windows");
-  openStep("Site");
-  await settle();
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);
-  expect(testSurfaceEntries().parts.map((part) => part.checked)).toEqual([true, false]);
-});
-
-test("selecting a criterion that moves no file to another criterion does not draw the test surfaces again", async () => {
-  // ProjectWorkspace keys the drawing on what the groups hold, so a click on a card does not rebuild the meshes of a large site.
+test("the sets are not drawn again while what they show stays the same", async () => {
   await openChain([FACADES, WINDOWS], undefined, twoFiles);
   const drawn = layer("test_surfaces");
-  await select("Spring sun on windows");
-  await select("Winter sun on facades");
-  expect(layer("test_surfaces")).toBe(drawn);
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, 6]);
-});
-
-test("a file that several criteria list is drawn once: in the selected criterion's colour, else in the first visible owner's", async () => {
-  await openChain([FACADES, { ...WINDOWS, test_surface_files: ["windows.obj", "facades.obj"] }], undefined, twoFiles);
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, 6]);             // criterion 1 is selected: facades.obj is its
   const setLayer = vi.spyOn(FakeViewerScene.latest!, "setLayer");
+  togglePanelSection("Settings");                                            // the workspace renders again, the sets as they were
+  togglePanelSection("Settings");
+  expect(setLayer.mock.calls.filter(([name]) => name === "test_surfaces")).toHaveLength(0);
+  expect(layer("test_surfaces")).toBe(drawn);
+});
+
+test("a set seen alone stays alone when another criterion is selected or another step opens", async () => {
+  await openChain([FACADES, WINDOWS], undefined, twoFiles);
+  clickSurfaceSetEntry("Surface sets");
+  clickSurfaceSetEntry("windows.obj");                                       // the entry off, then a row: that set alone
+  expect(ticks()).toEqual([false, true]);
+  expect(drawnSets()).toEqual({ used: null, unused: 6, plain: null });
   await select("Spring sun on windows");
-  expect(setLayer.mock.calls.filter(([name]) => name === "test_surfaces")).toHaveLength(1);       // the shared file moves: drawn again
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([null, 9]);          // criterion 2 takes the shared facades.obj
-  clickTestSurfaceEntry("Spring sun on windows");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);          // hidden: the file is the first other owner's
-  clickTestSurfaceEntry("Winter sun on facades");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([null, null]);       // every owner hidden: not drawn
-  expect(testSurfaceEntries().parent.checked).toBe(false);
-  expect(FakeViewerScene.latest!.layers.get("test_surfaces") ?? null).toBeNull();
+  expect(ticks()).toEqual([false, true]);
+  expect(drawnSets()).toEqual({ used: 6, unused: null, plain: null });
+  openStep("Site");
+  await settle();
+  expect(ticks()).toEqual([false, true]);
+  expect(drawnSets()).toEqual({ used: null, unused: null, plain: 6 });
 });
 
-test("with one criterion the menu has a single Test surfaces entry, drawn in that criterion's colour", async () => {
-  await openChain([FACADES], undefined, twoFiles);
-  expect(verticesOf("1")).toBe(3);
-  expect((layer("test_surfaces") as THREE.Group).children).toHaveLength(1);
-  expect(colourOf("1")).toBe(hex("#4477aa"));
-  const { parent, parts } = testSurfaceEntries();
-  expect([parent.label, parent.checked, parts]).toEqual(["Test surfaces", true, []]);
-});
-
-test("a stored set no criterion uses is drawn too, under its own entry without a colour", async () => {
+test("a removed hidden set leaves no tick behind: a new set under the same file name starts shown", async () => {
   await openChain([FACADES], undefined, twoFiles, ["windows.obj"]);
-  expect([verticesOf("1"), verticesOf("unused_sets")]).toEqual([3, 6]);
-  expect((layer("test_surfaces") as THREE.Group).children).toHaveLength(2);
-  expect(testSurfaceEntries().parts).toEqual([
-    { label: "Winter sun on facades", checked: true, swatch: "rgb(68, 119, 170)" },
-    { label: "Test surfaces no criterion uses", checked: true, swatch: null },
-  ]);
+  clickSurfaceSetEntry("windows.obj");
+  openStep("Site");
+  await settle();
+  expect(ticks()).toEqual([true, false]);
+  await act(async () => surfaceSetsBox()!.querySelector<HTMLButtonElement>('[aria-label="Remove windows.obj"]')!.click());
+  await settle();
+  expect(surfaceSetEntries().rows.map((row) => row.label)).toEqual(["facades.obj"]);
+  const drop = new Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, "dataTransfer", { value: { files: [new File([TWO_TRIANGLES_OBJ], "windows.obj")] } });
+  await act(async () => surfaceSetsBox()!.dispatchEvent(drop));
+  await settle();
+  expect(surfaceSetEntries().rows.map((row) => [row.label, row.checked])).toEqual([["facades.obj", true], ["windows.obj", true]]);
+  expect(drawnSets()).toEqual({ used: null, unused: null, plain: 9 });
 });
 
-test("a criterion that is switched off keeps its entry, marked as off, and its test surfaces stay", async () => {
+test("a criterion that is switched off, when selected, shows its sets as any other", async () => {
   await openChain([FACADES, WINDOWS], undefined, twoFiles);
   await bypass("Spring sun on windows");
-  expect(testSurfaceEntries().parts.map((part) => part.label)).toEqual(["Winter sun on facades", "Spring sun on windows (off)"]);
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, 6]);
-});
-
-test("a criterion that lists no files has an entry and draws nothing; the other criterion's files are still shown", async () => {
-  await openChain([FACADES, { ...WINDOWS, test_surface_files: [] }], undefined, twoFiles);
+  expect(drawnSets()).toEqual({ used: 3, unused: 6, plain: null });         // not selected: it changes nothing
   await select("Spring sun on windows");
-  expect([verticesOf("1"), verticesOf("2")]).toEqual([3, null]);
+  expect(drawnSets()).toEqual({ used: 6, unused: 3, plain: null });
+  expect(colourOf("used")).toBe(hex("#ee6677"));
+  expect(marks()).toEqual(["faint", "filled"]);
+});
+
+test("Develop starts with the sets off, view targets included", async () => {
+  const views = { ...criterion("1", "Views", { mode: "view" }, ["facades.obj"]), view_look_at: "targets" as const, view_target_files: ["windows.obj"] };
+  await openChain([views], undefined, twoFiles, ["windows.obj"]);
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
-  expect(testSurfaceEntries().parts.map((part) => part.label)).toEqual(["Winter sun on facades", "Spring sun on windows"]);
-});
-
-test("a criterion that was hidden and then deleted leaves nothing behind: one added afterwards (the service numbers it again) is shown", async () => {
-  await openChain([FACADES, WINDOWS, { ...ROOFS, test_surface_files: [] }], undefined, twoFiles);
-  clickTestSurfaceEntry("Daylight on roofs");
-  await deleteCriterion("Daylight on roofs");
-  act(() => buttonIn(stepRow("Criteria"), "Add criterion").click());
-  await act(async () => [...container().querySelectorAll<HTMLElement>('.add-criterion [role="menuitem"]')]
-    .find((item) => item.querySelector(".mode-menu-name")!.textContent === "Daylight")!.click());
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(true);
+  await switchMode("develop");
   await settle();
-  expect(service.entries.map((entry) => entry.id)).toEqual(["1", "2", "3"]);       // the id of the deleted criterion again
-  expect(testSurfaceEntries().parts).toEqual([
-    { label: "Winter sun on facades", checked: true, swatch: "rgb(68, 119, 170)" },
-    { label: "Spring sun on windows", checked: true, swatch: "rgb(238, 102, 119)" },
-    { label: "Daylight", checked: true, swatch: "rgb(34, 136, 51)" },
-  ]);
-});
-
-test("deleting a criterion takes it from the menu; the files only it used stay, drawn as sets no criterion uses", async () => {
-  await openChain([FACADES, WINDOWS, { ...ROOFS, test_surface_files: ["facades.obj"] }], undefined, twoFiles);
-  expect([verticesOf("1"), verticesOf("2"), verticesOf("3")]).toEqual([3, 6, null]);
-  await deleteCriterion("Spring sun on windows");
-  expect([verticesOf("1"), verticesOf("2"), verticesOf("3")]).toEqual([3, null, null]);       // facades.obj, which criteria 1 and 3 use, is drawn once
-  expect(verticesOf("unused_sets")).toBe(6);                                                    // windows.obj stays in the project
-  expect(testSurfaceEntries().parts.map((part) => part.label)).toEqual(["Winter sun on facades", "Daylight on roofs", "Test surfaces no criterion uses"]);
-  await deleteCriterion("Daylight on roofs");
-  expect(verticesOf("1")).toBe(3);
-  expect(testSurfaceEntries().parts.map((part) => part.label)).toEqual(["Winter sun on facades", "Test surfaces no criterion uses"]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(false);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(false);
+  expect(surfaceSetEntries()).toMatchObject({ checked: false, rows: [{ label: "facades.obj", checked: false }, { label: "windows.obj", checked: false }] });
+  // Shown, they are drawn as the criterion uses them: its test surface filled, its view target outlined
+  clickSurfaceSetEntry("Surface sets");
+  expect(drawnSets()).toEqual({ used: 3, unused: null, plain: null });
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(true);
+  expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
+  expect(marks()).toEqual(["filled", "outlined"]);
 });

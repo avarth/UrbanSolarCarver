@@ -18,7 +18,6 @@ import type { RunSummary, SkippedSurfaces, SkyDome } from "../api_client/client"
 import type { Alignment } from "../base_image/alignment";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
-import type { SetUse, SurfaceSetsDrawing } from "../steps/surface_set_drawing";
 import { carvedVoxelsByCriterion, type CarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
 import { colourToken } from "../viewer/colour_scales";
 import type { StudyView } from "../viewer/study_values";
@@ -161,6 +160,33 @@ export interface CriterionSwatch {
   id: string;
   name: string;
   colour: string;       // "#RRGGBB"
+}
+
+// The surface sets as the criterion in question uses them, which steps/surface_set_drawing.ts works out.
+/** How the criterion in question uses a set. "plain": there is no criterion in question. */
+export type SetUse = "test_surface" | "view_target" | "unused" | "plain";
+
+export interface SurfaceSetRow {
+  file: string;
+  /** The name the app shows for the set. */
+  name: string;
+  use: SetUse;
+  shown: boolean;
+}
+
+export interface SurfaceSetsDrawing {
+  /** The sets, in the order of the sets given. */
+  rows: SurfaceSetRow[];
+  /** The criterion in question; null when there is none. */
+  criterion: { id: string; name: string; colour: string } | null;
+  /** The shown test surfaces of the criterion, joined. */
+  used: THREE.BufferGeometry | null;
+  /** The shown sets the criterion does not use, joined. */
+  unused: THREE.BufferGeometry | null;
+  /** Every shown set, joined, when there is no criterion in question. */
+  plain: THREE.BufferGeometry | null;
+  /** The shown view targets of the criterion, in the order of the sets given. */
+  targetFiles: string[];
 }
 
 /**

@@ -2,7 +2,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
 import type { CriterionEntry, InputFileInfo, SkyDome } from "../api_client/client";
-import { surfaceSetDrawingOf, type SurfaceSetsDrawing } from "../steps/surface_set_drawing";
+import { surfaceSetDrawingOf } from "../steps/surface_set_drawing";
 import { decodeCarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
 import { cividis } from "../viewer/colour_scales";
 import { packCarvedByCriterion } from "../viewer/packed_results_for_test";
@@ -11,7 +11,7 @@ import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene
 import { click, renderForTest, type RenderedOverlay } from "./render_for_test";
 import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
-import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, stepPanelInset, ViewerPane, type InspectView, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
+import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, stepPanelInset, ViewerPane, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
 import type { BandPainting } from "../view_features/painting";
 import { BandPainter } from "../view_features/use_band_painting";
 

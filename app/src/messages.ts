@@ -2,7 +2,6 @@
 // Texts that the engine writes (a file that cannot be read, why Warp cannot run, the message of a failed run) are shown as the
 // engine gives them and have no entry here. A unit follows its number after a no-break space (\u00a0), as in format_numbers.ts.
 import { formattedNumber, formatPercent, groupedDigits, withUnit } from "./format_numbers";
-import type { SetUse } from "./steps/surface_set_drawing";
 
 // The words for an input role inside a sentence.
 const INPUT_ROLE_WORDS: Record<string, string> = {
@@ -1245,7 +1244,8 @@ export const messages = {
     sun_study: "Sun path of the year",
   },
   // The tooltip of a set's row under "Surface sets" in the layers menu: how the criterion in question uses it; with none, the set's name.
-  surfaceSetUse: (setName: string, use: SetUse, criterionName: string | null) => (
+  // How the criterion in question uses a set (SetUse of viewer_overlays/ViewerPane.tsx, which this top-level file does not import).
+  surfaceSetUse: (setName: string, use: "test_surface" | "view_target" | "unused" | "plain", criterionName: string | null) => (
     use === "plain" || criterionName === null ? setName
       : use === "test_surface" ? `${setName}: test surface of ${criterionName}`
         : use === "view_target" ? `${setName}: view target of ${criterionName}` : `${setName}: not used by ${criterionName}`),

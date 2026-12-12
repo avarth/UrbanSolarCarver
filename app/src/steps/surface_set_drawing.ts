@@ -2,33 +2,8 @@
 // "Design" and "How a set is drawn"): one row per set, and the shown sets joined by use.
 import type * as THREE from "three";
 import type { CriterionEntry, InputFileInfo } from "../api_client/client";
+import type { SetUse, SurfaceSetRow, SurfaceSetsDrawing } from "../viewer_overlays/ViewerPane";
 import { joinedGeometryOf } from "./input_meshes";
-
-/** How the criterion in question uses a set. "plain": there is no criterion in question. */
-export type SetUse = "test_surface" | "view_target" | "unused" | "plain";
-
-export interface SurfaceSetRow {
-  file: string;
-  /** The name the app shows for the set. */
-  name: string;
-  use: SetUse;
-  shown: boolean;
-}
-
-export interface SurfaceSetsDrawing {
-  /** The sets, in the order of the sets given. */
-  rows: SurfaceSetRow[];
-  /** The criterion in question; null when there is none. */
-  criterion: { id: string; name: string; colour: string } | null;
-  /** The shown test surfaces of the criterion, joined. */
-  used: THREE.BufferGeometry | null;
-  /** The shown sets the criterion does not use, joined. */
-  unused: THREE.BufferGeometry | null;
-  /** Every shown set, joined, when there is no criterion in question. */
-  plain: THREE.BufferGeometry | null;
-  /** The shown view targets of the criterion, in the order of the sets given. */
-  targetFiles: string[];
-}
 
 /** The view targets *criterion* looks at: none unless it is a Views criterion looking at targets (the picks of the other kind are
  * kept in the entry, to restore when it switches back, but nothing uses them). */

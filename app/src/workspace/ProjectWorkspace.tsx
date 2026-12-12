@@ -75,7 +75,7 @@ import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
 import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
-import { useTestSurfaceDrawing } from "./use_test_surface_drawing";
+import { useSurfaceSetDrawing } from "./use_surface_set_drawing";
 import { useWorkspaceInspection } from "./use_workspace_inspection";
 import { useKeptScroll } from "./use_kept_scroll";
 import { useStageStatus } from "./use_stage_status";
@@ -275,7 +275,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const maxVolume = maxVolumeMesh.geometry, testSurfaces = testSurfacesMesh.geometry;
   // The bounds of the maximum volume and the test surfaces loaded so far: the sun path and the sky dome are drawn around them (R2 2)
   const inputsBounds = useMemo(() => boundsOf([maxVolume, testSurfaces]), [maxVolume, testSurfaces]);
-  const { testSurfaceGroups, setTestSurfacesShown } = useTestSurfaceDrawing(criteria.criteria, criterion, testSurfacesMesh, testSurfaces);
+  // The criterion whose use of the surface sets the 3D view shows (design/geometry-visibility.md, "How a set is drawn"): the shown one
+  // in Carve's steps after Site and in Develop; none in the Site step, Simulate and Inspect, where every set is drawn alike, with no
+  // view targets and no cut.
+  const criterionInQuestion = (props.mode === "design" && viewStep !== "inputs") || props.mode === "develop" ? criterion : null;
+  const { surfaceSets, setSurfaceSetsShown } = useSurfaceSetDrawing(files.test_surfaces, criterionInQuestion, testSurfacesMesh.byFile);
   const sceneSphere = useMemo(() => (inputsBounds === null ? null : sceneHemisphere(inputsBounds)), [inputsBounds]);
   const northDegrees = Number(shownValue(form, "north_deg") ?? 0);
   // The user's own map or plan under the model (design/base-image.md), first placed on the plan of the maximum volume's bounds
@@ -424,9 +428,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
     mode: form.mode, workspaceMode: props.mode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
     viewSquares: resultSteps.results.viewSquares, criterionId,
   });
+  // Its targets are drawn while it is the criterion in question, those whose sets are ticked.
   const targetsDrawn = useViewTargets({
-    lookAt: looksAtTargets ? "targets" : "features", criterionId, colour: criterion?.colour ?? "", files: viewTargets.files, sets: files.test_surfaces,
-    byFile: testSurfacesMesh.byFile, result: resultSteps.results.viewTargets, origin,
+    lookAt: looksAtTargets && criterionInQuestion !== null ? "targets" : "features", criterionId, colour: criterion?.colour ?? "", files: viewTargets.files,
+    shownFiles: surfaceSets.targetFiles, sets: files.test_surfaces, byFile: testSurfacesMesh.byFile, result: resultSteps.results.viewTargets, origin,
   });
   const viewState = projectViewStateOf({
     files, form, sharedForm: sharedForm.form, criterionForm: criterionForm.form, criterionKeys, northDegrees, stages: shownStages,
@@ -780,7 +785,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                        pinnedAction={saveFailureNotice === null && openStepAction === null ? null : <>{saveFailureNotice}{openStepAction}</>} />
       </aside>
       <section className="workspace-view">
-        <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} testSurfaces={testSurfaceGroups} onTestSurfacesShownChange={setTestSurfacesShown}
+        <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
@@ -789,6 +794,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}
                     centreContent={props.mode === "design" && emptyViewContent} localOrigin={origin} mode={form.mode}
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
+                    {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
                     {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})}
                     {...(viewFeaturesOpen && (simulating || inspecting) ? { overlayContent: null } : {})}
