@@ -180,7 +180,7 @@ test("Carve: a refused Use is said in the bar, which stays open with its picks",
   expect(service.requests.filter((request) => request.startsWith("PUT /criteria/"))).toEqual([]);
 });
 
-test("Carve: Cancel closes the picker and sends nothing; picking ends when the Site step closes, or the mode leaves Carve", async () => {
+test("Inputs: Cancel closes the picker and sends nothing; picking ends when the Site section closes, or the mode leaves Inputs", async () => {
   await openCarve([FACADES, WINDOWS]);
   await press(pickButton()!);
   clickFace(0, [0.5, 0.25, 0]);
@@ -189,11 +189,11 @@ test("Carve: Cancel closes the picker and sends nothing; picking ends when the S
   expect(service.pickedSetRequests).toEqual([]);
   await press(pickButton()!);
   expect(bar()).not.toBeNull();
-  openStep("Criteria");
+  openStep("Location");
   expect(stepIsOpen("Site")).toBe(false);
   expect(bar()).toBeNull();
   openStep("Site");
-  expect(bar()).toBeNull();                       // it does not come back with the step
+  expect(bar()).toBeNull();                       // it does not come back with the section
   await press(pickButton()!);
   expect(bar()).not.toBeNull();
   await switchMode("simulate");

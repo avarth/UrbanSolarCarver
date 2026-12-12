@@ -4,7 +4,7 @@ import type { SiteLocationReply } from "../api_client/client";
 import { messages } from "../messages";
 import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { plainModeName } from "../modes";
-import type { PipelineStage, SettingPlace, StageState, StepMark, StepName } from "../stages";
+import type { InputsSection, PipelineStage, SettingPlace, StageState, StepMark, StepName } from "../stages";
 
 export interface ProjectViewState {
   maxVolumeFiles: number;
@@ -108,12 +108,10 @@ function envelopeAndMassingSummary(state: ProjectViewState): string {
 }
 
 /** "Envelope ready" once the envelope is built, "Out of date" while it is; the massing's files are in Develop. */
-/** The summary of a step's row: "1 volume, weather", "North 0°, 1 m voxels", "Sun hours, 61 % kept" ... */
+/** The summary of a step's row: "Sun hours, 61 % kept", "Not built yet" ... */
 export function stepSummary(step: StepName, state: ProjectViewState): string {
   if (settingsToFixIn(step, state) > 0) return messages.settingsToFix(settingsToFixIn(step, state));
   switch (step) {
-    case "inputs":
-      return inputsSummary(state);
     case "criteria":
       return criteriaSummary(state);
     case "envelope_and_massing":
@@ -126,8 +124,6 @@ export function stepMark(step: StepName, state: ProjectViewState): StepMark {
   const { thresholding, exporting } = state.stages;
   if (settingsToFixIn(step, state) > 0) return "error";
   switch (step) {
-    case "inputs":
-      return (state.sites ? state.sites.count : state.maxVolumeFiles) > 0 ? "done" : "none";
     case "criteria":
       return thresholding === "current" ? "done" : "none";
     case "envelope_and_massing":
@@ -145,5 +141,33 @@ export function stepNotUsableYet(step: StepName, state: ProjectViewState): strin
       return state.stages.thresholding === "missing" ? messages.envelopeNeedsAnalysis : null;
     default:
       return null;
+  }
+}
+
+/** What the rows of Inputs read besides the view state: the site's location, the base image's file and the distant features. */
+export interface InputsExtras {
+  site: SiteSummary;
+  /** The base image's file name; null without one. */
+  baseImageName: string | null;
+  featureCount: number;
+}
+
+/** The summary of a section's row in Inputs: "1 volume, 2 context files" for Site. */
+export function inputsSectionSummary(section: InputsSection, state: ProjectViewState, _extras: InputsExtras): string {
+  switch (section) {
+    case "site":
+      return inputsSummary(state);
+    default:
+      return "";
+  }
+}
+
+/** A section's mark in Inputs: Site is done once the maximum volume or a site is there. */
+export function inputsSectionMark(section: InputsSection, state: ProjectViewState, _extras: InputsExtras): StepMark {
+  switch (section) {
+    case "site":
+      return (state.sites ? state.sites.count : state.maxVolumeFiles) > 0 ? "done" : "none";
+    default:
+      return "none";
   }
 }

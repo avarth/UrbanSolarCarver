@@ -56,7 +56,7 @@ test("a settings change saves; Run analysis starts a run; its events finish it; 
   expect(stepRow("Criteria").textContent).toContain("Shade allowed per voxel");     // the carving rule, no longer waiting
   expect(stepRow("Criteria").textContent).not.toContain("Run the analysis to see the carving");
   expect(dimmedCarvingLayers()).toEqual([]);
-  openStep("Site");
+  openStep("Envelope");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% kept");
 });
 
@@ -130,6 +130,7 @@ test("a rejected criterion setting marks its field", async () => {
 test("a new project shows the mode tiles in place of its criterion; a tile sets the mode, says so to the service and opens the editor", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, { ...project(NOTHING_RUN, { voxel_size: 2 }), mode_to_choose: true });
+  openStep("Envelope");                                                    // Criteria, closed, shows its summary
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Choose a mode");
   openStep("Criteria");
   expect(container().querySelector(".first-mode-title")!.textContent).toBe("Choose a mode for the first criterion");
@@ -234,7 +235,7 @@ test("a page opened during a run it does not follow: Run analysis answered with 
   service.everythingUpToDate = true;
   // Opened while the run had removed the records of the stages it rewrote: the envelope and the massing were still current.
   await openWorkspace(service, project({ ...built, preprocessing: "missing", thresholding: "missing" }));
-  openStep("Site");
+  openStep("Envelope");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, Not run yet");
 
   const requestsBefore = service.requests.length;
@@ -245,7 +246,7 @@ test("a page opened during a run it does not follow: Run analysis answered with 
   expect(service.requests.slice(requestsBefore).filter((request) => request.startsWith("GET /run/"))
     .map((request) => request.split("?")[0]).sort())
     .toEqual(["GET /run/score-points", "GET /run/skipped-surfaces", "GET /run/sky-patches", "GET /run/summary", "GET /run/view-squares", "GET /run/view-targets"]);
-  openStep("Site");
+  openStep("Envelope");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% kept");
   openStep("Criteria");
   expect(stepRow("Criteria").textContent).not.toContain("Run the analysis to see the carving");
@@ -524,13 +525,12 @@ test("the Build envelope of Criteria opens the step, builds the envelope, shows 
 test("a workspace made again for a renamed project opens with the steps it had open, and says when they change", async () => {
   service = new FakeService(CARVED, CARVING);
   const stepsReported = vi.fn();
-  await openWorkspace(service, project(CARVED), { startSteps: { open: "criteria", view: "criteria" }, onStepsChange: stepsReported });
+  await openWorkspace(service, project(CARVED), { startSteps: { open: "criteria", view: "criteria" }, onStepsChange: stepsReported }, { mode: "design" });
   expect(stepIsOpen("Criteria")).toBe(true);
-  expect(stepIsOpen("Site")).toBe(false);
   expect(FakeViewerScene.latest!.visibleLayers.has("test_surfaces")).toBe(true);
   expect(FakeViewerScene.latest!.visibleLayers.has("max_volume")).toBe(true);         // the layers of Criteria, the maximum volume as a ghost
   openStep("Envelope");
-  expect(stepsReported).toHaveBeenLastCalledWith({ open: "envelope_and_massing", view: "envelope_and_massing", criteria: { shows: "editor", criterionId: "1" } });      // the one criterion's editor
+  expect(stepsReported).toHaveBeenLastCalledWith({ open: "envelope_and_massing", view: "envelope_and_massing", criteria: { shows: "editor", criterionId: "1" }, inputsOpen: "site" });      // the one criterion's editor
   expect(FakeViewerScene.latest!.visibleLayers.has("max_volume")).toBe(false);
 });
 

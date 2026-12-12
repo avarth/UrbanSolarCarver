@@ -198,7 +198,7 @@ test("without terrain a site's Place on terrain waits, with the reason", async (
   await openWith(service);
   const item = menuItem(0, "Place on terrain")!;
   expect(item.getAttribute("aria-disabled")).toBe("true");
-  expect(reasonOf(item)).toBe("Add terrain in the Site step to use this");
+  expect(reasonOf(item)).toBe("Add terrain in Inputs to use this");
   await chooseInMenu(0, "Place on terrain");
   expect(service.terrainRequests).toHaveLength(0);
   expect(service.savedSites).toHaveLength(0);

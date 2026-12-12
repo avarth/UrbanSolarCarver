@@ -221,7 +221,7 @@ test("a setting whose inputs are missing is left out, or greyed out with the rea
   rendered.rerender(<SettingsStep form={form()} onChange={() => {}} disabledReason={null} settingShown={shared} withoutInputs="disabled" />);
   const contextSwitch = rendered.container.querySelector<HTMLElement>('[data-setting="context_blocks_rays"]')!;
   expect(contextSwitch.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
-  expect(contextSwitch.querySelector(".setting-note")!.textContent).toBe("Add context or terrain in Site to use this.");
+  expect(contextSwitch.querySelector(".setting-note")!.textContent).toBe("Add context or terrain in Inputs to use this.");
   rendered.rerender(<SettingsStep form={form()} onChange={() => {}} disabledReason={null} settingShown={shared} withoutInputs="disabled" inputRoles={["context"]} />);
   expect(rendered.container.querySelector<HTMLInputElement>('[data-setting="context_blocks_rays"] input')!.disabled).toBe(false);
   expect(rendered.container.querySelector('[data-setting="context_blocks_rays"] .setting-note')).toBeNull();

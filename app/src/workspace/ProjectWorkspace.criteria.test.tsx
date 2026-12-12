@@ -11,7 +11,7 @@ import type { PipelineStage, StageState } from "../stages";
 import { FACADES, ROOFS, WINDOWS, deleteCriterion, openChain, select, service as chainService } from "./chain_service_for_test";
 import {
   CARVED, CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, TRIANGLE_OBJ, addWeatherFileInSettings, buttonIn, container, criterionEntry, endWorkspaceTest, openStep, closeProjectSettings, openProjectSettings, projectSettings, settingsButton,
-  openPanelSection, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf, settle, showCriterionCards, showCriterionEditor, startWorkspaceTest, stepIsOpen, stepRow, type,
+  openPanelSection, openWorkspace, pinnedBar, pressedMode, pressRunAnalysis, project, reasonOf, settle, showCriterionCards, showCriterionEditor, startWorkspaceTest, stepIsOpen, stepRow, type,
   surfaceSetSwitches, surfaceSetsBox, unmountWorkspace, voxelSizeField,
 } from "./project_workspace_for_test";
 
@@ -31,10 +31,10 @@ const setNamesIn = (box: HTMLElement) => [...box.querySelectorAll(".input-file-n
 const field = (setting: string) => container().querySelector(`[data-setting="${setting}"]`);
 const stepTitles = () => [...container().querySelectorAll(".step-title")].map((title) => title.textContent);
 
-test("the steps are Site, Criteria and Envelope; the shared settings are behind the Settings button", async () => {
+test("Inputs' sections come before Carve's steps, Criteria and Envelope; the shared settings are behind the Settings button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(stepTitles()).toEqual(["Site", "Criteria", "Envelope"]);
+  expect(stepTitles()).toEqual(["Location", "Site", "Base image", "Distant features", "Criteria", "Envelope"]);
   expect(settingsButton().textContent).toBe("Settings");
 });
 
@@ -71,11 +71,11 @@ test("one criterion shows its row in the list, with the switch on and no drag ha
   expect(surfaceSetSwitches()).toEqual([["surfaces.obj", true]]);
   expect(buttonIn(pinnedBar(), "Build envelope")).toBeDefined();
   expect(stepRow("Criteria").querySelector(".step-summary")).toBeNull();               // open, no setting to fix
-  openStep("Site");
+  openStep("Envelope");
   expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61 % kept");
 });
 
-test("the criteria step pins the build, and Run analysis while the analysis is out of date; Site has neither", async () => {
+test("the criteria step pins the build, and Run analysis while the analysis is out of date; Inputs has neither", async () => {
   service = new FakeService(CARVED, CARVING);
   await openWorkspace(service, project(CARVED));
   openStep("Criteria");
@@ -86,8 +86,9 @@ test("the criteria step pins the build, and Run analysis while the analysis is o
   await settle();
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);
   openStep("Site");
-  expect(buttonIn(container(), "Run analysis")).toBeUndefined();                                                   // only for Criteria
-  expect(buttonIn(container(), "Build envelope")).toBeUndefined();
+  const inputsPanel = container().querySelector<HTMLElement>(".inputs-panel")!;
+  expect(buttonIn(inputsPanel, "Run analysis")).toBeUndefined();                                                  // only for Criteria
+  expect(buttonIn(inputsPanel, "Build envelope")).toBeUndefined();
 });
 
 test("build waits in the pinned bar until every criterion is carved", async () => {
@@ -192,7 +193,7 @@ test("the project settings show only shared settings, and no run button", async 
   expect(field("voxel_size")).toBeNull();
 });
 
-test("a criterion of a project without test surfaces says where to add them, and its link opens the Site step", async () => {
+test("a criterion of a project without test surfaces says where to add them, and its link opens Inputs on Site", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, { ...project(NOTHING_RUN, { mode: "daylight" }), inputs: { ...project(NOTHING_RUN).inputs, test_surfaces: [] },
                                  criteria: [criterionEntry({ mode: "daylight" }, [])] });
@@ -202,7 +203,8 @@ test("a criterion of a project without test surfaces says where to add them, and
   const runButton = buttonIn(pinnedBar(), "Run analysis");
   expect(runButton.disabled).toBe(true);
   expect(reasonOf(runButton)).toBe("Choose test surfaces to run the analysis");
-  act(() => buttonIn(setSwitches(), "Open the Site step").click());
+  act(() => buttonIn(setSwitches(), "Open Inputs").click());
+  expect(pressedMode()).toBe("inputs");
   expect(stepIsOpen("Site")).toBe(true);
   expect(surfaceSetsBox()!.classList.contains("input-box-empty")).toBe(true);
 });
@@ -386,12 +388,10 @@ test("the workspace made again after a rename opens on the same criterion, in th
   await openChain([FACADES, WINDOWS], undefined, () => {}, [], (opened) => opened,
                   { startSteps: { open: "criteria", view: "criteria", criteria: { shows: "editor", criterionId: "2" } }, onStepsChange: stepsReported });
   await settle();
-  openStep("Criteria");                                  // openChain pressed the open step shut
-  await settle();
   expect(editorName()).toBe("Spring sun on windows");
   expect(listShown()).toBe(false);
   expect(container().querySelector(".criterion-panel")).not.toBeNull();       // its settings are in
-  expect(stepsReported).toHaveBeenLastCalledWith({ open: "criteria", view: "criteria", criteria: { shows: "editor", criterionId: "2" } });
+  expect(stepsReported).toHaveBeenLastCalledWith({ open: "criteria", view: "criteria", criteria: { shows: "editor", criterionId: "2" }, inputsOpen: "site" });
 });
 
 test("the steps reported name the criterion pressed while its settings are on their way, so a rename then reopens on it", async () => {

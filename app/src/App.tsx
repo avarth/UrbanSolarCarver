@@ -156,11 +156,12 @@ export function App() {
   const [openProjectResets, setOpenProjectResets] = useState(0);
   // A project Create project has just made opens with its setup window, until that closes (design/new-project-setup.md)
   const [newProjectSetup, setNewProjectSetup] = useState(false);
-  // The workspace is made again for a renamed project too, and then opens with the steps it had open; otherwise with Inputs.
+  // The workspace is made again for a renamed project too, and then opens with the steps and the Inputs section it had open.
   const openWorkspaceSteps = useRef<WorkspaceSteps | undefined>(undefined);
   const [workspaceStartSteps, setWorkspaceStartSteps] = useState<WorkspaceSteps | undefined>(undefined);
-  // Design or Simulate: kept here, like the steps, so that a renamed project (its workspace made again) stays in the mode it was in.
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("design");
+  // The workspace's mode: kept here, like the steps, so that a renamed project (its workspace made again) stays in the mode it was in.
+  // A project opens in Inputs, where the work starts.
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("inputs");
   // The settings to fix each mode holds, as the open workspace reports them: the switch marks those modes.
   const [modeFixes, setModeFixes] = useState<Partial<Record<WorkspaceMode, number>>>({});
   // The open project was deleted from the top bar: the start screen then takes the focus on its heading.
@@ -254,7 +255,7 @@ export function App() {
       setOpenProject(await request);
       setNewProjectSetup(withSetup);
       setWorkspaceStartSteps(undefined);
-      setWorkspaceMode("design");
+      setWorkspaceMode("inputs");
       setFocusStartScreenHeading(false);
       return null;
     } catch (error) {
@@ -329,7 +330,7 @@ export function App() {
         if (!isOpenProject(name)) return readStartScreenLists();
         setOpenProject(reset);
         setWorkspaceStartSteps(undefined);
-        setWorkspaceMode("design");
+        setWorkspaceMode("inputs");
         setOpenProjectResets((resets) => resets + 1);
       });
     },
@@ -405,6 +406,7 @@ export function App() {
                             startSteps={workspaceStartSteps} onStepsChange={(steps) => { openWorkspaceSteps.current = steps; }}
                             onInspectUnsavedChange={leavingInspect.onUnsavedChange} onInspectTurnsReady={leavingInspect.onTurnsReady}
                             onGoToCarve={() => leavingInspect.leave(() => setWorkspaceMode("design"))} onGoToInspect={() => setWorkspaceMode("inspect")}
+                            onGoToInputs={() => leavingInspect.leave(() => setWorkspaceMode("inputs"))}
                             onGoToOutputs={() => leavingInspect.leave(() => setWorkspaceMode("outputs"))} onModeFixesChange={setModeFixes}
                             settingsButtonSlot={settingsButtonSlot}
                             startsWithSetup={newProjectSetup} onSetupClosed={() => setNewProjectSetup(false)} />

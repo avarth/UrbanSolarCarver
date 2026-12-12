@@ -66,7 +66,7 @@ const turnedLine = (fileName: string) => plain(fileRow(fileName).querySelector("
 const summaryLines = () => [...filesPanel().querySelectorAll(".inspect-summary p")].map(plain);
 const button = (label: string) => buttonIn(filesPanel(), label);
 const dialog = () => container().querySelector<HTMLElement>('[role="dialog"]');
-const stepsPanel = () => container().querySelector<HTMLElement>(".workspace-panel")!;
+const stepsPanel = () => container().querySelector<HTMLElement>(".steps-panel")!;
 
 async function clickAndSettle(target: HTMLButtonElement) {
   await act(async () => target.click());

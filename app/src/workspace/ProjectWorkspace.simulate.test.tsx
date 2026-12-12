@@ -27,9 +27,10 @@ vi.mock("../viewer/scene", async (importOriginal) => ({
 beforeEach(startWorkspaceTest);
 afterEach(endWorkspaceTest);
 
-const panel = () => container().querySelector<HTMLElement>(".workspace-panel")!;
-const stepsScroller = () => container().querySelector<HTMLElement>(".step-list")!;
-const openStepTitle = () => container().querySelector('.step-header[aria-expanded="true"] .step-title')?.textContent;
+// Carve's steps (Inputs' sections are in a panel of their own)
+const panel = () => container().querySelector<HTMLElement>(".steps-panel")!;
+const stepsScroller = () => container().querySelector<HTMLElement>(".steps-panel .step-list")!;
+const openStepTitle = () => container().querySelector('.steps-panel .step-header[aria-expanded="true"] .step-title')?.textContent;
 
 /** jsdom does not lay out, so scrollTop does nothing there: a settable one stands in, which a browser clears when the element is hidden. */
 function makeScrollable(element: HTMLElement) {
@@ -61,7 +62,7 @@ test("Simulate hides the steps and Design shows them again with the same step op
 });
 
 test("a scroll event that comes while the steps are hidden does not replace the scroll they had", async () => {
-  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN), {}, { mode: "design" });
   makeScrollable(stepsScroller());
   scrollTo(stepsScroller(), 80);
   await switchMode("simulate");

@@ -52,7 +52,7 @@ export function SurfaceSetSwitches({ sets, chosen, mode, onToggle, onOpenSite, d
       {sets.length === 0 ? (
         <p className="surface-set-note">
           {messages.noSurfaceSets}{" "}
-          <button type="button" className="link-button" onClick={onOpenSite}>{messages.openSiteStep}</button>
+          <button type="button" className="link-button" onClick={onOpenSite}>{messages.openInputs}</button>
         </p>
       ) : (
         <div className="surface-set-list">

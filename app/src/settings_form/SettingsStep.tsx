@@ -82,6 +82,7 @@ export function placeOfSetting(name: string, criterionKeys: ReadonlySet<string>)
 export function placeTitleOf(place: SettingPlace): string {
   if (place === "project_settings") return messages.projectSettingsPlace;
   if (place === "develop") return messages.developTitle;
+  if (place === "inputs") return messages.workspaceModes.inputs;
   return place === "outputs" ? messages.workspaceModes.outputs : messages.stepTitles[place];
 }
 

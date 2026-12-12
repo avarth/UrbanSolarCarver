@@ -94,7 +94,7 @@ export const messages = {
   switchToDarkTheme: "Switch to the dark theme",
   switchToLightTheme: "Switch to the light theme",
   workspaceModeLabel: "Workspace mode",
-  workspaceModes: { design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect", outputs: "Outputs" },
+  workspaceModes: { inputs: "Inputs", design: "Carve", develop: "Develop", simulate: "Simulate", inspect: "Inspect", outputs: "Outputs" },
   // A mode of the switch that holds settings to fix, as a screen reader hears it: "Outputs, 1 setting to fix"
   modeWithFixes: (modeName: string, count: number) => `${modeName}, ${messages.settingsToFix(count)}`,
 
@@ -126,7 +126,7 @@ export const messages = {
                            ground: "A flat disc on the compass circle, at the foot of the maximum volume" } as Record<string, string>,
   // The same in the line of a study's row: "the massing, facades.obj, the context".
   studySurfacesFromInLine: { context: "the context", terrain: "the terrain", ground: "the ground" } as Record<string, string>,
-  studyNeedsSurroundingsFiles: "The project has no context files: add them in Site",
+  studyNeedsSurroundingsFiles: "The project has no context files: add them in Inputs",
   useFileOfProject: "Use a file of the project",
   deleteStudy: "Delete study",
   closeStudySettings: "Close",
@@ -281,9 +281,10 @@ export const messages = {
   requestDidNotReachEngine: "The request did not reach the USC engine. Check that it is still running, then try again.",
   requestRefusedWithoutReason: (status: number) => `The USC engine refused the request and gave no reason (status ${status}). Try again.`,
 
+  // The sections of the Inputs workspace (design/workspace-modes.md, "Inputs")
+  inputsSectionTitles: { location: "Location", site: "Site", base_image: "Base image", distant_features: "Distant features" },
   // The steps and their summary lines (4.1)
   stepTitles: {
-    inputs: "Site",
     criteria: "Criteria",
     envelope_and_massing: "Envelope",
   },
@@ -316,7 +317,7 @@ export const messages = {
   setupLocationLine: "Type the site's latitude and longitude, or add a weather file: the modes that count the sun need one of them. "
     + "North turns the site to the compass.",
   setupSiteTitle: "The site",
-  setupSiteLine: "How you define the largest volume that may be built. You can switch later in the Site step.",
+  setupSiteLine: "How you define the largest volume that may be built. You can switch later in Inputs.",
   setupHeightsLine: "You can change them later in Settings.",
   setupBack: "Back",
   setupNext: "Next",
@@ -324,7 +325,7 @@ export const messages = {
   skipSetup: "Skip setup",
   openProjectSettings: "Open settings",
   // A setting that needs the surroundings or the terrain, shown greyed out in the window without them
-  needsSurroundingsOrTerrain: "Add context or terrain in Site to use this.",
+  needsSurroundingsOrTerrain: "Add context or terrain in Inputs to use this.",
   siteMissing: "Site missing",
   // A project that uses its sites: "2 sites, 3,450 m², terrain"
   sitesInputsSummary: (siteCount: number, area: number, contextCount = 0, hasTerrain = false, blockCount = 0) =>
@@ -546,8 +547,8 @@ export const messages = {
   surfaceSetsHint: "Windows, facades or roofs whose sun or sky the carving protects, as files or as faces picked on the context.",
   usedBy: (names: string) => `Used by ${names}`,
   surfaceSetInUse: (names: string) => `Used by ${names}: switch it off there to remove it`,
-  noSurfaceSets: "The project has no test surfaces yet. Import files or pick them on the context in the Site step.",
-  openSiteStep: "Open the Site step",
+  noSurfaceSets: "The project has no test surfaces yet. Import files or pick them on the context in Inputs.",
+  openInputs: "Open Inputs",
   useSurfaceSet: (name: string) => `Use ${name}`,
   picksLost: (count: number) => `${count} picked ${count === 1 ? "face is" : "faces are"} gone from the context`,
   importSitesTitle: (fileName: string) => `Import sites from ${fileName}`,
@@ -560,7 +561,7 @@ export const messages = {
   importSitesButton: (count: number) => `Import ${count} ${count === 1 ? "site" : "sites"}`,
   placeOnTerrain: "Place on terrain",
   placeOnTerrainHint: "Each vertex takes the height of the terrain below it.",
-  placeOnTerrainNeedsTerrain: "Add terrain in the Site step to use this",
+  placeOnTerrainNeedsTerrain: "Add terrain in Inputs to use this",
   placedOffTerrain: (count: number) => `${count} ${count === 1 ? "vertex has" : "vertices have"} no terrain under ${count === 1 ? "it" : "them"} and kept ${count === 1 ? "its" : "their"} elevation.`,
   siteDropHint: "You can also drag a DXF or OBJ file of closed polylines onto this box.",
   siteEmptyHint: "Draw the site boundary in the 3D view, then click its vertices to set their elevations.",

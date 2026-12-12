@@ -53,7 +53,7 @@ test("the groups are in two columns, the location on the left, and the latitude,
 test("the context switch is greyed out with the reason until the project has context or terrain", () => {
   renderDialog();
   expect(field("context_blocks_rays")!.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
-  expect(field("context_blocks_rays")!.textContent).toContain("Add context or terrain in Site to use this.");
+  expect(field("context_blocks_rays")!.textContent).toContain("Add context or terrain in Inputs to use this.");
   rendered!.unmount();
   renderDialog({ inputRoles: ["terrain"] });
   expect(field("context_blocks_rays")!.querySelector<HTMLInputElement>("input")!.disabled).toBe(false);

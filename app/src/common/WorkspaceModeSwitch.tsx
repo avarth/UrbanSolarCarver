@@ -4,9 +4,9 @@
 // shows the red mark of a step row, and its name says how many (design/workspace-modes.md, "Marks on the mode switch").
 import { messages } from "../messages";
 
-export type WorkspaceMode = "design" | "develop" | "simulate" | "inspect" | "outputs";
+export type WorkspaceMode = "inputs" | "design" | "develop" | "simulate" | "inspect" | "outputs";
 
-const MODES: WorkspaceMode[] = ["design", "develop", "simulate", "inspect", "outputs"];
+const MODES: WorkspaceMode[] = ["inputs", "design", "develop", "simulate", "inspect", "outputs"];
 
 interface WorkspaceModeSwitchProps {
   mode: WorkspaceMode;

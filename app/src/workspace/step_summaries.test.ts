@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary, type ProjectViewState } from "./step_summaries";
+import {
+  inputsSectionMark, inputsSectionSummary, projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary, type InputsExtras, type ProjectViewState,
+} from "./step_summaries";
+
+// Nothing known of the location, the base image or the distant features: the Site row does not read them.
+const NO_EXTRAS: InputsExtras = { site: { location: null, place: null }, baseImageName: null, featureCount: 0 };
 import { STEP_NAMES, type PipelineStage, type SettingPlace, type StageState } from "../stages";
 import { distinctNames } from "./workspace_view_state";
 
@@ -40,20 +45,20 @@ function stateWith(overrides: StateOverrides): ProjectViewState {
 }
 
 test("the steps are inputs (titled Site), Criteria and Envelope: the files to take away are in Outputs", () => {
-  expect(STEP_NAMES).toEqual(["inputs", "criteria", "envelope_and_massing"]);
+  expect(STEP_NAMES).toEqual(["criteria", "envelope_and_massing"]);
 });
 
 test("closed steps summarise their state in the UX spec's words", () => {
-  expect(stepSummary("inputs", stateWith({ maxVolume: 1, weather: true }))).toBe("1 volume");     // the weather file is in Settings
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, weather: true }), NO_EXTRAS)).toBe("1 volume");     // the weather file is in Settings
   expect(stepSummary("envelope_and_massing", stateWith({ totalFloorArea: 4820, storeys: 7, stages: { exporting: "current", massing: "current" } })))
     .toBe("Envelope built");
   expect(stepSummary("envelope_and_massing", stateWith({ stages: { exporting: "out_of_date", massing: "out_of_date" } }))).toBe("Out of date");
 });
 
 test("the inputs summary counts the site's files per role and names a missing maximum volume", () => {
-  expect(stepSummary("inputs", stateWith({ maxVolume: 2 }))).toBe("2 volumes");
-  expect(stepSummary("inputs", stateWith({ maxVolume: 0 }))).toBe("Maximum volume missing");
-  expect(stepSummary("inputs", stateWith({ maxVolume: 0, weather: true }))).toBe("Maximum volume missing");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 2 }), NO_EXTRAS)).toBe("2 volumes");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 0 }), NO_EXTRAS)).toBe("Maximum volume missing");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 0, weather: true }), NO_EXTRAS)).toBe("Maximum volume missing");
 });
 
 const THESSALONIKI = { latitude: 40.5965, longitude: 22.9519, time_zone: 2, time_zone_origin: "typed" as const };
@@ -123,8 +128,8 @@ test("Criteria can always be used, as it holds the mode and Run analysis; Envelo
 });
 
 test("each step's mark: done, a setting to fix, or nothing yet", () => {
-  expect(stepMark("inputs", stateWith({}))).toBe("done");
-  expect(stepMark("inputs", stateWith({ maxVolume: 0 }))).toBe("none");
+  expect(inputsSectionMark("site", stateWith({}), NO_EXTRAS)).toBe("done");
+  expect(inputsSectionMark("site", stateWith({ maxVolume: 0 }), NO_EXTRAS)).toBe("none");
   expect(stepMark("criteria", stateWith({ stages: { preprocessing: "current", thresholding: "current" } }))).toBe("done");
   expect(stepMark("criteria", stateWith({ stages: { thresholding: "out_of_date" } }))).toBe("none");
   expect(stepMark("envelope_and_massing", stateWith({ stages: { exporting: "current", massing: "missing" } }))).toBe("done");
@@ -142,17 +147,17 @@ test("a setting to fix is counted and marked on the step that holds it", () => {
 });
 
 test("the inputs summary counts the context files and names the terrain when there are some", () => {
-  expect(stepSummary("inputs", stateWith({ maxVolume: 1, context: 3 }))).toBe("1 volume, 3 context files");
-  expect(stepSummary("inputs", stateWith({ maxVolume: 1, context: 1, terrain: 1, weather: true }))).toBe("1 volume, 1 context file, terrain");
-  expect(stepSummary("inputs", stateWith({ maxVolume: 1, terrain: 2 }))).toBe("1 volume, terrain");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, context: 3 }), NO_EXTRAS)).toBe("1 volume, 3 context files");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, context: 1, terrain: 1, weather: true }), NO_EXTRAS)).toBe("1 volume, 1 context file, terrain");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, terrain: 2 }), NO_EXTRAS)).toBe("1 volume, terrain");
 });
 
 test("the inputs summary counts the drawn blocks beside the context files, with sites or with files", () => {
-  expect(stepSummary("inputs", stateWith({ maxVolume: 1, context: 2, blocks: 3 }))).toBe("1 volume, 2 context files, 3 drawn blocks");
-  expect(stepSummary("inputs", stateWith({ maxVolume: 1, blocks: 1, terrain: 1 }))).toBe("1 volume, 1 drawn block, terrain");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, context: 2, blocks: 3 }), NO_EXTRAS)).toBe("1 volume, 2 context files, 3 drawn blocks");
+  expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, blocks: 1, terrain: 1 }), NO_EXTRAS)).toBe("1 volume, 1 drawn block, terrain");
   const withSites = { ...stateWith({ blocks: 2, context: 1 }), sites: { count: 1, area: 800 } };
-  expect(stepSummary("inputs", withSites)).toBe("1 site, 800 m², 1 context file, 2 drawn blocks");
-  expect(stepSummary("inputs", { ...withSites, contextFiles: 0, drawnBlocks: 2 })).toBe("1 site, 800 m², 2 drawn blocks");
+  expect(inputsSectionSummary("site", withSites, NO_EXTRAS)).toBe("1 site, 800 m², 1 context file, 2 drawn blocks");
+  expect(inputsSectionSummary("site", { ...withSites, contextFiles: 0, drawnBlocks: 2 }, NO_EXTRAS)).toBe("1 site, 800 m², 2 drawn blocks");
 });
 
 test("criteria the user did not name read by their mode in the summary, by their whole name when two share a mode, numbered when that is shared too", () => {

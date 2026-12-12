@@ -78,11 +78,11 @@ test("a switch of the panel switches the set on or off for the criterion", async
   expect(onToggleTestSurface).toHaveBeenCalledExactlyOnceWith("roofs.ply", true);
 });
 
-test("without any set in the project the panel links to the Site step", () => {
+test("without any set in the project the panel links to Inputs", () => {
   const onOpenSite = vi.fn();
   rendered = renderForTest(<CriterionPanel {...panelProps({ testSurfaces: [], surfaceSets: [], onOpenSite })} />);
   expect(find(".surface-set-note")!.textContent).toContain("The project has no test surfaces yet.");
-  click([...rendered.container.querySelectorAll("button")].find((button) => button.textContent === "Open the Site step")!);
+  click([...rendered.container.querySelectorAll("button")].find((button) => button.textContent === "Open Inputs")!);
   expect(onOpenSite).toHaveBeenCalledOnce();
 });
 

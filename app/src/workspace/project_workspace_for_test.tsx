@@ -727,7 +727,7 @@ export const reportedServiceProblems: unknown[] = [];
 export async function openWorkspace(
   service: FakeService, opened: ProjectDetail,
   steps: Pick<ComponentProps<typeof ProjectWorkspace>, "startSteps" | "onStepsChange" | "onSettingsSaverReady" | "startsWithSetup" | "onSetupClosed"> = {},
-  { schema = SCHEMA, modes = MODES }: { schema?: typeof SCHEMA; modes?: ModeInfo[] } = {},
+  { schema = SCHEMA, modes = MODES, mode: startMode = "inputs" }: { schema?: typeof SCHEMA; modes?: ModeInfo[]; mode?: WorkspaceMode } = {},
 ) {
   vi.stubGlobal("fetch", vi.fn(service.answer));
   service.modes = modes;
@@ -740,7 +740,7 @@ export async function openWorkspace(
   service.storedTestSurfaces = opened.inputs.test_surfaces ?? [];
   function Page() {
     const runs = useRunLoop("token", () => {});
-    const [mode, setMode] = useState<WorkspaceMode>("design");
+    const [mode, setMode] = useState<WorkspaceMode>(startMode);   // a project opens in Inputs, as in the app
     // As the app's switch: leaving Inspect with turns not saved asks first (UnsavedTurnsDialog).
     const leaving = useLeavingInspect(mode, runs.activeRun?.project === opened.name ? "A run is in progress" : null);
     changeMode = (next) => leaving.leave(() => setMode(next));
@@ -752,7 +752,7 @@ export async function openWorkspace(
         <span ref={setSettingsSlot} className="top-bar-settings-slot" />
         <ProjectWorkspace token="token" project={opened} schema={schema} modes={modes} criterionKeys={CRITERION_KEYS} warmUpState="ready" runs={runs}
                           mode={mode} onServiceProblem={(error) => reportedServiceProblems.push(error)} onShowProjects={() => {}} onInspectUnsavedChange={leaving.onUnsavedChange}
-                          onInspectTurnsReady={leaving.onTurnsReady} onGoToCarve={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")}
+                          onInspectTurnsReady={leaving.onTurnsReady} onGoToCarve={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")} onGoToInputs={() => leaving.leave(() => setMode("inputs"))}
                           onGoToOutputs={() => leaving.leave(() => setMode("outputs"))} onModeFixesChange={(fixes) => { lastModeFixes = fixes; }}
                           settingsButtonSlot={settingsSlot} {...steps} />
         {leaving.dialog}
@@ -766,7 +766,7 @@ export async function openWorkspace(
 let changeMode: ((mode: WorkspaceMode) => void) | null = null;
 /** Switches the open workspace between its modes, as the top bar's switch does (leaving Inspect may ask first). */
 export const switchMode = (mode: WorkspaceMode) => act(() => changeMode!(mode));
-let heldMode: WorkspaceMode = "design";
+let heldMode: WorkspaceMode = "inputs";
 /** The mode the host holds, as the top bar's switch would show it pressed. */
 export const pressedMode = () => heldMode;
 let lastModeFixes: Partial<Record<WorkspaceMode, number>> = {};
@@ -785,7 +785,17 @@ export function stepRow(title: string): HTMLElement {
 /** Whether the step titled *title* is open, as its header button tells a screen reader (aria-expanded). */
 export const stepIsOpen = (title: string) => stepRow(title).querySelector(".step-header")!.getAttribute("aria-expanded") === "true";
 
+// The rows of Inputs' sections and of Carve's steps: opening one goes to its mode first, as the user would, and a row found open there
+// is left open (a press would close it).
+const INPUTS_SECTION_TITLES = ["Location", "Site", "Base image", "Distant features"];
+const CARVE_STEP_TITLES = ["Criteria", "Envelope"];
+
 export function openStep(title: string) {
+  const holder: WorkspaceMode | null = INPUTS_SECTION_TITLES.includes(title) ? "inputs" : CARVE_STEP_TITLES.includes(title) ? "design" : null;
+  if (holder !== null && heldMode !== holder) {
+    act(() => changeMode!(holder));
+    if (stepIsOpen(title)) return;
+  }
   act(() => stepRow(title).querySelector<HTMLButtonElement>(".step-header")!.click());
 }
 
@@ -865,7 +875,8 @@ export function openPanelSection(title: string) {
 }
 
 /** The bar pinned under the steps: Run analysis and Build envelope and massing in Criteria. */
-export const pinnedBar = () => container().querySelector<HTMLElement>(".step-pinned-action")!;
+/** The pinned bar under Carve's steps (Inputs' panel has one of its own for a failed save). */
+export const pinnedBar = () => container().querySelector<HTMLElement>(".steps-panel .step-pinned-action")!;
 
 /** Presses Run analysis, pinned under the Criteria step (the window is closed and the step opened first when they are not). */
 export async function pressRunAnalysis() {

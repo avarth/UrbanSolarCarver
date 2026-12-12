@@ -47,7 +47,8 @@ test("Carve has no Export step and Develop no downloads; Outputs lists the envel
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
-  expect(stepTitles()).toEqual(["Site", "Criteria", "Envelope"]);
+  switchMode("design");
+  expect(stepTitles()).toEqual(["Criteria", "Envelope"]);
   expect(outputsPanel()).toBeNull();
   switchMode("develop");
   expect(container().querySelector(".develop-panel .download-list")).toBeNull();
@@ -205,8 +206,7 @@ test("a mesh format error marks Outputs on the switch, and the reason in Criteri
   await chooseMeshFormat("obj");
   expect(modeFixes()).toEqual({ outputs: 1 });
   expect(outputsPanel()!.querySelector('[data-setting="final_mesh_format"] .setting-error')).not.toBeNull();
-  switchMode("design");
-  openStep("Criteria");
+  switchMode("design");                         // Carve opens on Criteria
   // The analysis is current, so the pinned bar holds Build envelope, with the reason the setting gives
   expect(reasonOf(buttonIn(pinnedBar(), "Build envelope"))).toBe("Fix the mesh file format in Outputs to run the analysis");
   act(() => buttonIn(pinnedBar(), "Open Outputs").click());

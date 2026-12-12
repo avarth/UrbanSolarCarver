@@ -378,13 +378,13 @@ test("pointing at a set's row in the Site box, a criterion's Test surfaces or th
   expect(highlightedVertices()).toBeNull();
 });
 
-test("closing the step whose row was pointed at clears the highlight", async () => {
+test("closing the section whose row was pointed at clears the highlight", async () => {
   await openChain([FACADES, WINDOWS], undefined, twoFiles);
   openStep("Site");
   await settle();
   movePointer(null, surfaceSetsBox()!.querySelectorAll<HTMLElement>(".input-file-row")[0]);
   expect(highlightedVertices()).toBe(3);
-  openStep("Criteria");
+  openStep("Location");
   await settle();
   expect(surfaceSetsBox() ?? null).toBeNull();
   expect(highlightedVertices()).toBeNull();

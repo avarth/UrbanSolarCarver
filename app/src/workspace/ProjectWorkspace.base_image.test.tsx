@@ -8,7 +8,7 @@ import { startingAlignment } from "../base_image/alignment";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   buttonIn, closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project,
-  projectSettings, reportedServiceProblems, settle, startWorkspaceTest, typeAndLeave, waitForTheSave,
+  projectSettings, reportedServiceProblems, settle, startWorkspaceTest, stepRow, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -321,7 +321,7 @@ test("the Site step has no Base image box; the toolbar's Base image button opens
   const service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   expect([...container().querySelectorAll(".input-box-title")].map((title) => title.textContent)).not.toContain("Base image");
-  expect(container().querySelector(".workspace-panel")!.textContent).not.toContain("Base image");
+  expect(stepRow("Site").textContent).not.toContain("Base image");
   expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
   expect(container().querySelector(".base-image-box")).toBeNull();
   await act(async () => { baseImageButton()!.click(); });
