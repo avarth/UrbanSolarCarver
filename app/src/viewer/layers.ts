@@ -23,12 +23,12 @@ import { landingOf, squareQuad, type ViewBand } from "./view_band";
 import { GRID, squareRanges, type Square } from "./view_squares";
 
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "base_image" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
-  "sky_dome" | "view_features" | "view_targets" | "view_stroke" | "view_pointer" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
+  "sky_dome" | "view_features" | "view_targets" | "view_stroke" | "view_pointer" | "set_highlight" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
 /** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "base_image", "kept_voxels", "carved_voxels", "carved_by_criterion",
-  "sun_path", "sky_dome", "view_features", "view_targets", "view_stroke", "view_pointer", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
+  "sun_path", "sky_dome", "view_features", "view_targets", "view_stroke", "view_pointer", "set_highlight", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
 
 /** The layers that can reach far beyond the site (a city model, a terrain kilometres wide): the camera frames the rest. */
 export const SURROUNDING_LAYERS: readonly LayerName[] = ["context", "terrain", "base_image"];
@@ -195,6 +195,12 @@ export function baseVolumeLayer(geometry: THREE.BufferGeometry, appearance: MaxV
   return solidWithEdges(geometry, ghost ? GHOST_OPACITY : 1, ghost ? GHOST_EDGE_OPACITY : SOFT_EDGE_OPACITY).group;
 }
 
+/** A surface set joined in a part: the text that names it at the pointer, and how many triangles of the part are its own. */
+export interface SetLabel {
+  label: string;
+  triangles: number;
+}
+
 /** The test surfaces of one criterion (*name* is its id): their *colour* ("#RRGGBB"), or null for the accent colour. */
 export interface TestSurfacesPart {
   name: string;
@@ -202,6 +208,8 @@ export interface TestSurfacesPart {
   geometry: THREE.BufferGeometry;
   /** A set the criterion does not use: drawn in grey at FAINT_SET_OPACITY, behind the filled parts, and casting no shadow. */
   faint?: boolean;
+  /** The sets joined in *geometry*, in the order they were joined, so that pointing at a triangle names its set. */
+  labels?: readonly SetLabel[];
 }
 
 /** The opacity of a faint part of the test surfaces layer. */
@@ -216,6 +224,7 @@ const FAINT_RENDER_ORDER = -1;       // below the filled parts (0), so they draw
  * what is at and above the plane, and a grey twin sharing its geometry, made at its first cut, is clipped to keep what is below. Moving
  * the cut moves the two planes and draws again, with no new geometry, so it follows a slider as it is dragged. A faint part is neither
  * cut nor given a twin, and it follows the theme with its own grey.
+ * The hook hoverLabelAt names the set of the triangle a ray meets first, among the parts that carry labels.
  */
 export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Object3D {
   const layer = new THREE.Group();
@@ -225,7 +234,8 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
   type Surfaces = THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   const cuttable: { name: string; surfaces: Surfaces; notCounted: Surfaces | null }[] = [];
   const faintMaterials: THREE.MeshLambertMaterial[] = [];
-  for (const { name, colour, geometry, faint } of parts) {
+  const labelled: { mesh: THREE.Mesh; labels: readonly SetLabel[] }[] = [];
+  for (const { name, colour, geometry, faint, labels } of parts) {
     if (faint === true) {
       const material = solidMaterial(colourToken("test-surface-unused"), FAINT_SET_OPACITY, THREE.DoubleSide, true);
       // A see-through part is drawn after the opaque ones, whatever its renderOrder, so only depth keeps it under a used set on the same
@@ -238,6 +248,7 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
       mesh.userData.castsNoShadow = true;
       faintMaterials.push(material);
       layer.add(mesh);
+      if (labels !== undefined) labelled.push({ mesh, labels });
       continue;
     }
     const material = solidMaterial(colour ?? colourToken("accent"), 1, THREE.DoubleSide, true);
@@ -246,6 +257,7 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
     if (colour === null) accentMaterials.push(material);
     cuttable.push({ name, surfaces, notCounted: null });
     layer.add(surfaces);
+    if (labels !== undefined) labelled.push({ mesh: surfaces, labels });
   }
   // The grey twin of a part, drawn as the part is (dimmed with it when the layer is out of date).
   const notCountedTwin = (surfaces: Surfaces): Surfaces => {
@@ -272,6 +284,49 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
       if (isCut && part.notCounted === null) part.notCounted = notCountedTwin(part.surfaces);
       if (part.notCounted !== null) part.notCounted.visible = isCut;
     }
+  };
+  hooks.hoverLabelAt = ({ origin, direction }) => {
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
+    const hit = raycaster.intersectObjects(labelled.map(({ mesh }) => mesh), false)[0];
+    if (hit === undefined) return null;
+    const { labels } = labelled.find(({ mesh }) => mesh === hit.object)!;
+    return labelOfTriangle(labels, Math.floor(hit.faceIndex ?? 0));
+  };
+  return layer;
+}
+
+/** The label of the set that owns *triangle* of a joined part: the sets' triangles follow one another in the order of *labels*. */
+function labelOfTriangle(labels: readonly SetLabel[], triangle: number): string | null {
+  let end = 0;
+  for (const { label, triangles } of labels) {
+    end += triangles;
+    if (triangle < end) return label;
+  }
+  return null;
+}
+
+/** The opacity of the faces of the set whose row is pointed at. */
+export const SET_HIGHLIGHT_OPACITY = 0.5;
+
+/**
+ * The surface set whose row is pointed at in a list: its faces in the viewport's ink at SET_HIGHLIGHT_OPACITY, pulled in front as the
+ * test surfaces are, and its feature edges in ink over everything, so the set shows behind a building too. It casts no shadow.
+ */
+export function setHighlightLayer(geometry: THREE.BufferGeometry): THREE.Object3D {
+  const layer = new THREE.Group();
+  const fillMaterial = layerMaterial(new THREE.MeshBasicMaterial({ color: inkColour("light"), side: THREE.DoubleSide, depthWrite: false,
+                                                                   polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), SET_HIGHLIGHT_OPACITY);
+  const fill = new THREE.Mesh(geometry, fillMaterial);
+  fill.name = "set_highlight_fill";
+  fill.userData.castsNoShadow = true;
+  const edgeMaterial = layerMaterial(new THREE.LineBasicMaterial({ color: inkColour("light"), depthTest: false, depthWrite: false, transparent: true }));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, FEATURE_EDGE_DEGREES), edgeMaterial);
+  edges.name = "set_highlight_edges";
+  edges.renderOrder = 10;                   // over the test surfaces, the context and the volumes
+  layer.add(fill, edges);
+  layerHooks(layer).applyTheme = (theme: ViewportTheme) => {
+    fillMaterial.color.set(inkColour(theme));
+    edgeMaterial.color.set(inkColour(theme));
   };
   return layer;
 }
