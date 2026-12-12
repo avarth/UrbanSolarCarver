@@ -228,6 +228,10 @@ export function testSurfacesLayer(parts: readonly TestSurfacesPart[]): THREE.Obj
   for (const { name, colour, geometry, faint } of parts) {
     if (faint === true) {
       const material = solidMaterial(colourToken("test-surface-unused"), FAINT_SET_OPACITY, THREE.DoubleSide, true);
+      // A see-through part is drawn after the opaque ones, whatever its renderOrder, so only depth keeps it under a used set on the same
+      // face: its pull toward the camera is half that of a used part, still in front of the context, which has none.
+      material.polygonOffsetFactor = -1;
+      material.polygonOffsetUnits = -4;
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = name;
       mesh.renderOrder = FAINT_RENDER_ORDER;
