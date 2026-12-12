@@ -304,7 +304,9 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
   const nothingBuilt = stages.exporting === "missing" && stages.massing === "missing";
   const outputs = (
-    <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)} formatRunReason={formatRunReason}
+    <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)}
+                // With nothing built a format change rebuilds nothing, so the lock's reason does not apply
+                formatRunReason={nothingBuilt ? null : formatRunReason}
                 onFormatChange={(format) => void changeMeshFormat(format)} note={nothingBuilt ? messages.exportNeedsBuild : null}
                 downloads={exportDownloads({ project, meshFormat, envelopeFile: results.summary?.envelope?.mesh_file ?? null, envelope: stages.exporting,
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,

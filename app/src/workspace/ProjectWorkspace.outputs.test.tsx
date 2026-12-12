@@ -6,7 +6,7 @@ import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import type { PipelineStage, StageState } from "../stages";
 import {
-  CARVING, ENVELOPE, FakeService, MASSING, buttonIn, closeProjectSettings, container, endWorkspaceTest, modeFixes, openProjectSettings, openStep,
+  CARVING, ENVELOPE, FakeService, MASSING, NOTHING_RUN, buttonIn, closeProjectSettings, container, endWorkspaceTest, modeFixes, openProjectSettings, openStep,
   openWorkspace, pinnedBar, pressedMode, project, reasonOf, settle, startWorkspaceTest, stepRow, switchMode, type, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -228,4 +228,48 @@ test("the warnings of a run started by a format change are shown in Outputs, not
   expect(outputsPanel()!.textContent).toContain("Warnings2 faces dropped");         // the format run's own feedback, under the format
   switchMode("design");
   for (const title of ["Site", "Criteria", "Envelope"]) expect(stepRow(title).querySelector(".step-summary")?.textContent ?? "", title).not.toContain("warning");
+});
+
+test("a format change the service refuses to save says so in Outputs, with Save again", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  service.refuseSavesWith = 409;
+  await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
+  switchMode("outputs");
+  await chooseMeshFormat("obj");
+  expect(outputsPanel()!.querySelector(".save-failure")!.textContent).toContain("The last change to the settings was not saved.");
+  expect(service.runsStarted).toEqual([]);
+});
+
+test("in a project with nothing run, Outputs says to build the envelope and nothing about changed settings", async () => {
+  service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  switchMode("outputs");
+  expect(outputsPanel()!.textContent).toContain("Build the envelope to export it");
+  expect(outputsPanel()!.textContent).not.toContain("Settings changed");
+});
+
+test("a Go to link in a format run's failure, shown in Outputs, switches to Carve and focuses the setting", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
+  switchMode("outputs");
+  await chooseMeshFormat("obj");
+  FakeWebSocket.opened[0].send({ type: "run_failed", error_type: "ConfigError", message: "invalid",
+                                 field_errors: [{ field: "max_slope_deg", message: "Input should be less than 90" }] });
+  await settle();
+  act(() => buttonIn(outputsPanel()!, "Go to steepest slope of the envelope").click());
+  await settle();
+  expect(pressedMode()).toBe("design");
+  expect(container().querySelector('[data-setting="max_slope_deg"]')!.contains(document.activeElement)).toBe(true);
+});
+
+test("Files in Outputs moves the keyboard focus to the Outputs heading", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  await openWorkspace(service, project(BOTH_BUILT));
+  openStep("Envelope");
+  act(() => buttonIn(stepRow("Envelope"), "Files in Outputs").click());
+  await settle();
+  expect(document.activeElement).toBe(outputsPanel()!.querySelector(".outputs-title"));
 });

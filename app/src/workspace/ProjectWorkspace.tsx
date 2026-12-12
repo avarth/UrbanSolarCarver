@@ -253,6 +253,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
   }), [openStep, viewStep, criteriaShows, criteria.selectedId]);
   const panel = useRef<HTMLElement>(null);
   const outputsPanel = useRef<HTMLElement>(null);
+  // Files in Outputs leaves a panel that hides or goes away: the focus follows to the Outputs heading, not to the page's start.
+  const outputsTitle = useRef<HTMLHeadingElement>(null);
+  const [outputsTitleFocusRequest, setOutputsTitleFocusRequest] = useState(0);
+  const goToOutputsFromLink = () => {
+    props.onGoToOutputs();
+    setOutputsTitleFocusRequest((count) => count + 1);
+  };
+  useEffect(() => {
+    if (outputsTitleFocusRequest > 0) outputsTitle.current?.focus();
+  }, [outputsTitleFocusRequest]);
   // In Simulate the panel is hidden, not unmounted (Design then finds its open step, folds and forms as left); its scroll is kept.
   const keepScroll = useKeptScroll(panel, props.mode === "design");
   const [addFilesRequest, setAddFilesRequest] = useState(0);
@@ -351,7 +361,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
     else if (place === "outputs") props.onGoToOutputs();   // the mesh format is fixed in the Outputs workspace's panel
-    else if (place !== "develop") openTheStep(place);      // a Develop setting is fixed in the Develop workspace's panel
+    else if (place !== "develop") {                        // a Develop setting is fixed in the Develop workspace's panel
+      // A link shown outside Carve (a format run's failure, in Outputs) goes back to Carve, where the step is
+      if (props.mode !== "design") props.onGoToCarve?.();
+      openTheStep(place);
+    }
   };
 
   // A setting to focus, in the criterion's editor or the project settings window, and the criterion panel's open sections, kept here
@@ -400,7 +414,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     criterionId: resultsCriterionId, criterionKeys, viewFeatures: viewFeatures.features,
     form, currentForm, dispatch, flushSave, changeAndSave, isWeightedMode: modeInfo?.score_kind === "weighted_sum", stages: shownStages,
     refreshStageStatus, runs, runBlocker: workspaceCriteria.runBlocker, everyCriterionCarved, projectRunActive: runActive, origin, openStep: openTheStep,
-    carvingUpdatesItself, onGoToOutputs: props.onGoToOutputs,
+    carvingUpdatesItself, onGoToOutputs: goToOutputsFromLink,
     // A reason that names a setting of the project settings leads there: the window opens on that field. A reason that names another
     // criterion without test surfaces leads to that criterion, its Test surfaces section open.
     runBlockerAction: workspaceCriteria.runBlockerCriterion !== null ? (
@@ -803,7 +817,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
       {outputting && (
         <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
-          <h2 className="outputs-title">{messages.workspaceModes.outputs}</h2>
+          <h2 ref={outputsTitle} className="outputs-title" tabIndex={-1}>{messages.workspaceModes.outputs}</h2>
+          {saveFailureNotice}
           {resultSteps.outputs}
         </aside>
       )}

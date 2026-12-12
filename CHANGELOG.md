@@ -50,7 +50,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   **Targets | Still seen** switch sits under Surface sets. The selected criterion decides how the sets are drawn, in the Carve steps
   after Site and in Develop: its test surfaces filled in its colour, its view targets outlined and hatched, every other set faint grey and
   see-through; a mark before each name and its tooltip say which. In the Site step and in Simulate every set is filled in the accent
-  colour. Any set is seen alone in two clicks, and Develop and Export start with the sets off. In Allatini (5 criteria, 3 sets), selecting
+  colour. Any set is seen alone in two clicks, and Develop and Outputs start with the sets off. In Allatini (5 criteria, 3 sets), selecting
   Views no longer leaves rows that are ticked and draw nothing. The layer **Kept voxels, coloured by score** is now **Kept voxels**.
   No result, config or project file changes.
 - **Distant features are painted in the main view.** The window **Distant features** with its own 3D view is replaced by a pane at the
