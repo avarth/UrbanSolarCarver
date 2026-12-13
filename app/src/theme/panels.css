@@ -427,11 +427,6 @@
 
 .input-box-removed { margin: 0; font-size: var(--text-secondary); }
 .inputs-removed { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-/* Base image and Distant features in Inputs (InputsDoors): the file or the features, then the button that opens their panel */
-.inputs-door { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--space-unit) * 2); }
-.inputs-door-head { display: flex; align-items: center; gap: var(--space-unit); }
-.inputs-door-line { margin: 0; }
-.inputs-door-list { margin: 0; padding-left: calc(var(--space-unit) * 4); }
 .input-box-drop-hint { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
 .input-add {

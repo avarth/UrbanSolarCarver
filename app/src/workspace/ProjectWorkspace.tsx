@@ -73,7 +73,6 @@ import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
 import { useViewFeaturesEditor } from "../view_features/use_view_features_editor";
 import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
-import { DistantFeaturesSection } from "../steps/InputsDoors";
 import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
@@ -421,13 +420,14 @@ function OpenProject(props: ProjectWorkspaceProps) {
     focusSettingInPanel(fieldSettingOf(ANALYSIS_PERIOD_FIELDS[0]));
   };
 
-  // The project's view features, read once here: the pane shows them, and the criteria's panels tick them. Whether the pane is open and
-  // which feature is active are kept here for the same reason.
+  // The project's view features, read once here: Inputs' Distant features section shows them, and the criteria's panels tick them.
+  // Which feature is active is kept here for the same reason; the section is open while Inputs shows it.
   const {
-    viewFeaturePicks, viewFeatures, viewFeaturesOpen, setViewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
+    viewFeaturePicks, viewFeatures, viewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
     pickedFeatures, bandActiveId, reloadFeatureNamesRef,
   } = useWorkspaceViewFeatures({
     criteria, followed: followedInputChange, refreshStageStatus, onFeaturesSaved: () => void studies.refresh(), criterionId, storedPicks: criterion?.view_feature_ids ?? [],
+    open: props.mode === "inputs" && inputsOpen === "distant_features", onOpen: () => goToInputs("distant_features"),
   });
 
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.
@@ -687,7 +687,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
                     onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} />
     ),
-    distant_features: <DistantFeaturesSection features={viewFeatures.features} onDraw={() => openViewFeatures()} />,
+    distant_features: <ViewFeaturesPane {...viewFeaturesEditor.pane} criteria={criteria.criteria} />,
   };
   const stepContent: Record<StepName, ReactNode> = {
     criteria: (
@@ -795,7 +795,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
   const sunStudy = useSunStudy({ active: true, location: siteLocation });
-  const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
+  const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => toggleInputsSection("distant_features") };
   const baseImageToolButton = { open: baseImageSectionShown, onToggle: () => toggleInputsSection("base_image") };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
@@ -929,11 +929,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
                     {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})} {...(outputting ? outputsViewer : {})}
-                    {...(viewFeaturesOpen && (simulating || inspecting) ? { overlayContent: null } : {})}
-                    sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting}
-                    leftPane={viewFeaturesOpen && (
-                      <ViewFeaturesPane {...viewFeaturesEditor.pane} criteria={criteria.criteria} onClose={() => setViewFeaturesOpen(false)} />
-                    )} />
+                    sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting} />
       </section>
     </div>
     </SettingToFocusContext.Provider>

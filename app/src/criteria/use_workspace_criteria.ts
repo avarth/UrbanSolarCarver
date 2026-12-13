@@ -173,8 +173,8 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
   // A failed run's link to the setting it names: the place that holds the setting opens and the focus goes to its field. A setting
   // of the criterion the run named is focused in that criterion's panel, selected first, with the run's errors marked there again.
   const goToSetting: GoToSetting = (settingName, criterionId = null, featureName) => {
-    // The view features are not a setting of the form: the link opens their window, on the feature the run is about; without one the
-    // criterion's tick list is shown too, so its picks can be seen next to the window.
+    // The view features are not a setting of the form. A link about one feature opens Inputs' Distant features section on it; one about
+    // the criterion's picks ("Pick at least one distant feature.") shows the criterion's tick list in Envelope.
     if (settingName === VIEW_FEATURES_SETTING) {
       if (featureName !== undefined) {
         source.openViewFeatures(featureName);
@@ -182,11 +182,8 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
       }
       source.openPlace("criteria");
       const known = criterionId !== null && criteria.criteria.some((entry) => entry.id === criterionId);
-      if (known && criterionId !== source.shownCriterionId) selection.showCriterion(criterionId, () => source.openViewFeatures());
-      else {
-        source.onShowCriterion();
-        source.openViewFeatures();
-      }
+      if (known && criterionId !== source.shownCriterionId) selection.showCriterion(criterionId);
+      else source.onShowCriterion();
       return;
     }
     const step = placeOfSetting(settingName, criterionKeys);

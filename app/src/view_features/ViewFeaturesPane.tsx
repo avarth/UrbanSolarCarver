@@ -1,12 +1,14 @@
-// The pane "View features": a floating pane at the left of the main view, under the compass, where the project's view features are made,
-// whichever Views criterion keeps them in view; the main view paints them (use_view_features_editor.ts gives both this pane and that
-// painting). Top to bottom: the title and its close button, the list, the panel of the active feature, the tools (PaintTools) with their
-// status line and the note on the grey picture, then folded: the eye height and the form that fills squares by numbers.
+// The Distant features section of Inputs (design/inputs-panels.md), where the project's view features are made, whichever Views
+// criterion keeps them in view; the main view paints them (use_view_features_editor.ts gives both this section and that painting). Top
+// to bottom: how many features there are with an (i) that says what they are, the list, the panel of the active feature, the tools
+// (PaintTools) with their status line and the note on the grey picture, then folded: the eye height and the form that fills squares by
+// numbers.
 // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo while the pointer or the focus is in the pane and the focus is not in a text field, or
 // while a painting tool is on and the pointer is in the view (*viewTakesKeys*); otherwise they go where they went before.
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
 import { messages } from "../messages";
+import { SettingTooltip } from "../settings_form/SettingTooltip";
 import type { Square } from "../viewer/view_squares";
 import { ByNumbers } from "./ByNumbers";
 import { EyeHeightField, metresText } from "./EyeHeightField";
@@ -47,12 +49,11 @@ const typesText = (element: Element | null) => element instanceof HTMLTextAreaEl
   || (element instanceof HTMLInputElement && !FIELDS_THAT_TYPE_NOT.has(element.type)) || (element instanceof HTMLElement && element.isContentEditable);
 
 export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, disabledReason, onSelect, onAdd, onChangeFeature, onDelete, tools, eye, byNumbers,
-  viewTakesKeys, criteria, onClose }: ViewFeaturesPaneProps & {
+  viewTakesKeys, criteria }: ViewFeaturesPaneProps & {
   /** The project's criteria, to name those that keep a feature in view. */
   criteria: readonly { id: string; name: string; view_feature_ids?: number[] }[];
-  onClose: () => void;
 }) {
-  const body = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   // Where the focus goes once a delete has taken its row: the feature that follows, or the button that adds one.
   const focusAfterDelete = useRef<number | "add" | null>(null);
   useEffect(() => {
@@ -86,12 +87,12 @@ export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, d
 
   const active = shown.find((feature) => feature.id === activeId) ?? null;
   return (
-    <aside ref={body} className="view-features-pane" aria-label={messages.viewFeaturesTitle} data-covers-view-left
-           onPointerEnter={() => { pointerInside.current = true; }} onPointerLeave={() => { pointerInside.current = false; }}>
-      <header className="view-features-pane-head">
-        <h2>{messages.viewFeaturesTitle}</h2>
-        <button type="button" className="view-features-pane-close" aria-label={messages.closePanel} title={messages.closePanel} onClick={onClose}>×</button>
-      </header>
+    <div ref={body} className="view-features-section"
+         onPointerEnter={() => { pointerInside.current = true; }} onPointerLeave={() => { pointerInside.current = false; }}>
+      <div className="view-features-head">
+        <p className="view-features-count">{shown.length === 0 ? messages.distantFeaturesNone : messages.featureCount(shown.length)}</p>
+        <SettingTooltip settingLabel={messages.viewFeaturesTitle} help={messages.distantFeaturesHelp} />
+      </div>
       <FeatureList features={shown} activeId={active?.id ?? null} onSelect={onSelect} onAdd={onAdd} disabled={!loaded || disabledReason !== null}
                    disabledReason={disabledReason} />
       {problem !== null && <p className="setting-error view-features-problem" role="alert">{problem}</p>}
@@ -120,6 +121,6 @@ export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, d
         <ByNumbers featureName={active?.name ?? null} disabled={byNumbers.disabled} disabledReason={disabledReason} onFill={byNumbers.onFill}
                    onClear={byNumbers.onClear} heading={false} />
       </details>
-    </aside>
+    </div>
   );
 }

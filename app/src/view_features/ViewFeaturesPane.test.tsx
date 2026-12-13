@@ -84,11 +84,10 @@ interface HostProps {
   disabledReason?: string | null;
   otherToolOn?: boolean;
   endOtherTools?: () => void;
-  onClose?: () => void;
 }
 
 function Host({ criteria = CRITERIA, startsOn = null, maxVolume = null, context = null, terrain = null, disabledReason = null, otherToolOn = false,
-  endOtherTools = () => {}, onClose = () => {} }: HostProps) {
+  endOtherTools = () => {} }: HostProps) {
   const features = useViewFeatures("t", "p");
   const [activeId, setActiveId] = useState<number | null>(startsOn);
   const editor = useViewFeaturesEditor({
@@ -98,7 +97,7 @@ function Host({ criteria = CRITERIA, startsOn = null, maxVolume = null, context 
   lastPainting = editor.painting;
   return (
     <>
-      <ViewFeaturesPane {...editor.pane} criteria={criteria} onClose={onClose} />
+      <ViewFeaturesPane {...editor.pane} criteria={criteria} />
       {editor.painting !== null && <View painting={editor.painting} />}
     </>
   );
@@ -163,18 +162,17 @@ test("the list shows each feature's colour, name and number of squares, the acti
   expect(rows[0].querySelector<HTMLElement>(".feature-swatch")!.style.background).toBe("rgb(61, 133, 198)");
 });
 
-test("the pane has a title and a button that closes it, and lies over the view's left side", async () => {
-  const onClose = vi.fn();
+test("the section has no title or close button of its own (Inputs names it); its first row counts the features, with an (i)", async () => {
   service = new FakeFeatures([sea]);
   vi.stubGlobal("fetch", vi.fn(service.answer));
-  rendered = renderForTest(<Host onClose={onClose} />);
+  rendered = renderForTest(<Host />);
   await settle();
-  const pane = rendered.container.querySelector<HTMLElement>(".view-features-pane")!;
-  expect(pane.getAttribute("aria-label")).toBe("Distant features");
-  expect(pane.hasAttribute("data-covers-view-left")).toBe(true);
-  expect(pane.querySelector("h2")!.textContent).toBe("Distant features");
-  click(byRole(pane, "button", "Close"));
-  expect(onClose).toHaveBeenCalledTimes(1);
+  const section = rendered.container.querySelector<HTMLElement>(".view-features-section")!;
+  expect(section.querySelector("h2")).toBeNull();
+  expect(section.hasAttribute("data-covers-view-left")).toBe(false);
+  expect(section.querySelector("button[aria-label=Close]")).toBeNull();
+  expect(section.querySelector(".view-features-count")!.textContent).toBe("1 feature");
+  expect(section.querySelector(".view-features-head [aria-label='About distant features']")).not.toBeNull();
 });
 
 test("Add feature gives the next free name and the first unused colour, saves, and makes it the active one", async () => {
@@ -377,7 +375,7 @@ test("the only feature deleted leaves the focus on Add feature", async () => {
   click(byRole(container, "button", "Delete feature"));
   await settle();
   expect(rowNames(container)).toEqual([]);
-  expect(container.textContent).toContain("No features yet");
+  expect(container.querySelector(".view-features-count")!.textContent).toBe("No distant features yet");
   expect(document.activeElement).toBe(byRole(container, "button", "Add feature"));
 });
 
@@ -817,10 +815,10 @@ test("a By numbers Fill is a step of undo too, and a refused save brings the sto
   expect(byRole<HTMLButtonElement>(container, "button", "Redo").disabled).toBe(true);
 });
 
-test("closing the pane during a stroke saves nothing", async () => {
+test("closing the section during a stroke saves nothing", async () => {
   function Closable() {
     const [shown, setShown] = useState(true);
-    return shown ? <Host startsOn={2} maxVolume={MAX_VOLUME} onClose={() => setShown(false)} /> : null;
+    return <><button type="button" onClick={() => setShown(false)}>Hide</button>{shown && <Host startsOn={2} maxVolume={MAX_VOLUME} />}</>;
   }
   service = new FakeFeatures([sea, hills]);
   vi.stubGlobal("fetch", vi.fn(service.answer));
@@ -829,8 +827,8 @@ test("closing the pane during a stroke saves nothing", async () => {
   tool(rendered.container, "Paint");
   down([20, 15]);
   move([21, 15]);
-  click(byRole(rendered.container, "button", "Close"));
-  expect(rendered.container.querySelector(".view-features-pane")).toBeNull();
+  click(byRole(rendered.container, "button", "Hide"));
+  expect(rendered.container.querySelector(".view-features-section")).toBeNull();
   await settle();
   expect(service.saved).toHaveLength(0);
   expect(scene().toolHoldsLeftButton).toBe(false);
@@ -1083,7 +1081,7 @@ test("Ctrl+Z undoes a stroke with the pointer in the view only while a painting 
 
 test("Eye height and By numbers start folded; the folded Eye height row shows the height", async () => {
   const container = await openToPaint([sea], 1);
-  const folds = [...container.querySelectorAll<HTMLDetailsElement>(".view-features-pane details")];
+  const folds = [...container.querySelectorAll<HTMLDetailsElement>(".view-features-section details")];
   expect(folds.map((fold) => [fold.querySelector("summary")!.textContent, fold.open])).toEqual([["Eye height: 10 m", false], ["By numbers", false]]);
   typeAndLeave(box(container, "Visually offset drawn geometries"), "4.5");
   await settle();

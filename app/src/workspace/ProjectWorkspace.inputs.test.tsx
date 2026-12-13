@@ -178,7 +178,7 @@ test("Base image in Inputs names the image in its summary and holds the panel, w
   expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("plan.png");
 });
 
-test("Distant features in Inputs lists them and opens the painting pane", async () => {
+test("Distant features in Inputs counts them in its summary and holds the painting pane's list and tools", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false },
                           { id: 2, name: "Hills", colour: "#6aa84f", squares: [], blocks_sun_and_sky: true }];
@@ -187,20 +187,18 @@ test("Distant features in Inputs lists them and opens the painting pane", async 
   expect(summaryOf("Distant features")).toBe("2 features");
   expect(stepRow("Distant features").querySelector(".step-mark-done")).not.toBeNull();
   openStep("Distant features");
-  expect([...stepRow("Distant features").querySelectorAll(".step-content li")].map((item) => item.textContent)).toEqual(["Sea", "Hills"]);
-  expect(container().querySelector(".view-features-pane")).toBeNull();
-  act(() => buttonIn(stepRow("Distant features"), "Draw features").click());
   await settle();
-  expect(container().querySelector(".view-features-pane")).not.toBeNull();
+  expect([...stepRow("Distant features").querySelectorAll(".feature-row-name")].map((item) => item.textContent)).toEqual(["Sea", "Hills"]);
+  expect(buttonIn(stepRow("Distant features"), "Paint")).toBeDefined();
 });
 
-test("Distant features without any says so, and Draw features is there to start", async () => {
+test("Distant features without any says so, and Add feature is there to start", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   await settle();
   expect(summaryOf("Distant features")).toBe("No distant features yet");
   openStep("Distant features");
   expect(stepRow("Distant features").querySelector(".step-content")!.textContent).toContain("No distant features yet");
-  expect(buttonIn(stepRow("Distant features"), "Draw features")).toBeDefined();
+  expect(buttonIn(stepRow("Distant features"), "Add feature")).toBeDefined();
 });
 
 // --- The check of the geometry, from Inputs

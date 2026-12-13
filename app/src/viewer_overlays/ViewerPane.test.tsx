@@ -12,7 +12,7 @@ import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene
 import { click, movePointer, renderForTest, type RenderedOverlay } from "./render_for_test";
 import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
-import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, stepPanelInset, ViewerPane, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
+import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, ViewerPane, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
 import type { BandPainting } from "../view_features/painting";
 import { BandPainter } from "../view_features/use_band_painting";
 
@@ -969,29 +969,6 @@ test("the layers menu and the legend share the right-hand column of the view, th
   const column = rendered.container.querySelector(".viewer-pane > .viewer-right-column")!;
   expect([...column.children].map((child) => child.classList.contains("viewer-layers-menu") ? "menu" : child.classList.contains("viewer-legend") ? "legend" : "other"))
     .toEqual(["menu", "legend"]);
-});
-
-test("the left pane is drawn in the view", () => {
-  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} leftPane={<aside className="test-left-pane">pane</aside>} />);
-  expect(rendered.container.querySelector(".viewer-pane .test-left-pane")).not.toBeNull();
-});
-
-test("stepPanelInset is how far the step panel lies over the view, 0 when it is beside it", () => {
-  const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 800, width: right - left, height: 800, x: left, y: 0, toJSON() {} }) as DOMRect;
-  const view = document.createElement("div"), stepPanel = document.createElement("div"), floating = document.createElement("div");
-  stepPanel.className = "workspace-panel";
-  floating.setAttribute("data-covers-view-left", "");
-  document.body.append(view, stepPanel, floating);
-  try {
-    view.getBoundingClientRect = () => rect(340, 1440);
-    stepPanel.getBoundingClientRect = () => rect(0, 340);
-    floating.getBoundingClientRect = () => rect(352, 672);              // the pane itself is not counted
-    expect(stepPanelInset(view)).toBe(0);
-    view.getBoundingClientRect = () => rect(0, 1000);
-    expect(stepPanelInset(view)).toBe(340);
-  } finally {
-    view.remove(); stepPanel.remove(); floating.remove();
-  }
 });
 
 // The targets of a Views criterion (design/view-targets.md, "App"; design/geometry-visibility.md, "View targets after a run") -------

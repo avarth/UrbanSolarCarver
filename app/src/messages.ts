@@ -1477,7 +1477,7 @@ export const messages = {
   viewFeaturesTitle: "Distant features",
   // The band of the picked features in the main 3D view (the layer "View features")
   viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
-  // The sky dome and the sun path stand on the band's circle: hidden while the pane View features is open
+  // The sky dome and the sun path stand on the band's circle: hidden while the Distant features section of Inputs is open
   hiddenWhilePainting: "Hidden while painting distant features",
   viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
@@ -1504,7 +1504,6 @@ export const messages = {
   viewFeatureRowLabel: (name: string, squares: number, blocks = false) =>
     `${name}, ${squares} ${squares === 1 ? "square" : "squares"}${blocks ? ", blocks sun and sky" : ""}`,
   viewFeatureSquareCount: (squares: number) => `${squares} ${squares === 1 ? "square" : "squares"}`,
-  noViewFeatures: "No features yet",
   viewFeatureName: "Name",
   viewFeatureColour: "Colour",
   viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,

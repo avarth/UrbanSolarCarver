@@ -1,5 +1,5 @@
-// The project's view features as the open project holds them (design: view protection): read once here, as the View features pane
-// shows them and the criteria's panels tick them; whether the pane is open and which feature is active in it; and the band the main
+// The project's view features as the open project holds them (design: view protection): read once here, as the Distant features section
+// shows them and the criteria's panels tick them; which feature is active in Inputs' Distant features section; and the band the main
 // view draws them on (useViewBand). After each save the criteria are read again (a deleted feature has left their picks) and so is
 // the stage status (a criterion whose picked feature changed is out of date), and so are the studies (a tick of "Blocks sun and sky"
 // changes their settings); the studies are read again after every save, whatever it changed. A save that renamed, recoloured or deleted a feature
@@ -30,26 +30,30 @@ interface WorkspaceViewFeaturesOptions {
   /** The shown criterion and the features it has stored as picked: the band draws its picks. */
   criterionId: string;
   storedPicks: readonly number[];
+  /** Inputs shows the Distant features section, where the features are painted. */
+  open: boolean;
+  /** Opens Inputs at the Distant features section. */
+  onOpen: () => void;
 }
 
 export interface WorkspaceViewFeatures {
   viewFeaturePicks: ViewFeaturePicksHook;
   viewFeatures: ViewFeaturesHook;
+  /** Inputs shows the Distant features section (the *open* given). */
   viewFeaturesOpen: boolean;
-  setViewFeaturesOpen: (open: boolean | ((open: boolean) => boolean)) => void;
   activeViewFeatureId: number | null;
   setActiveViewFeatureId: (id: number | null) => void;
-  /** Opens the pane, on the feature called *featureName* when the project has one (a link from a run's warning names it). */
+  /** Opens the section, on the feature called *featureName* when the project has one (a link from a run's warning names it). */
   openViewFeatures: (featureName?: string) => void;
   /** The features the shown criterion picks, the same array while the ids are the same. */
   pickedFeatures: readonly number[];
-  /** The feature drawn stronger on the band: the one active in the open pane; absent while the pane is closed. */
+  /** The feature drawn stronger on the band: the one active in the open section; absent while it is closed. */
   bandActiveId: number | undefined;
   /** The result steps' fetch of the names of a run's regions, called after a save that renamed, recoloured or deleted a feature. */
   reloadFeatureNamesRef: RefObject<() => void>;
 }
 
-export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatus, onFeaturesSaved, criterionId, storedPicks }: WorkspaceViewFeaturesOptions): WorkspaceViewFeatures {
+export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatus, onFeaturesSaved, criterionId, storedPicks, open, onOpen }: WorkspaceViewFeaturesOptions): WorkspaceViewFeatures {
   const { token, project } = useProjectSession();
   const viewFeaturePicks = useViewFeaturePicks({ criteria, followed, refreshStageStatus });
   const reloadFeatureNamesRef = useRef<() => void>(() => {});
@@ -58,20 +62,20 @@ export function useWorkspaceViewFeatures({ criteria, followed, refreshStageStatu
     onFeaturesSaved();
     if (namesOrColoursChanged(before, after)) reloadFeatureNamesRef.current();
   });
-  const [viewFeaturesOpen, setViewFeaturesOpen] = useState(false);
+  const viewFeaturesOpen = open;
   const [activeViewFeatureId, setActiveViewFeatureId] = useState<number | null>(null);
   const openViewFeatures = (featureName?: string) => {
     const named = featureName === undefined ? undefined : viewFeatures.features.find((feature) => feature.name === featureName);
     if (named !== undefined) setActiveViewFeatureId(named.id);
-    setViewFeaturesOpen(true);
+    onOpen();
   };
   // The main view draws the features of the project on a band standing on the compass ring (the eye above its centre): those the shown
-  // Views criterion picks, the one active in the open pane stronger, and the others fainter.
+  // Views criterion picks, the one active in the open section stronger, and the others fainter.
   const pickedFeatureIds = viewFeaturePicks.picksOf(criterionId, storedPicks);
   const pickedFeatures = useKeyedValue(pickedFeatureIds, pickedFeatureIds.join(","));
   const bandActiveId = viewFeaturesOpen ? (activeViewFeatureId ?? viewFeatures.features[0]?.id) : undefined;
   return {
-    viewFeaturePicks, viewFeatures, viewFeaturesOpen, setViewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
+    viewFeaturePicks, viewFeatures, viewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
     pickedFeatures, bandActiveId, reloadFeatureNamesRef,
   };
 }

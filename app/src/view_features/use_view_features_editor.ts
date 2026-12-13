@@ -1,4 +1,4 @@
-// The editing of the view features while the pane "View features" is open: what the pane shows and does, and what the main view paints
+// The editing of the view features while Inputs shows the Distant features section: what the section shows and does, and what the main view paints
 // (a ViewPainting, which ViewerPane draws with BandPainter). The features are the hook's (ProjectWorkspace holds it once).
 //
 // A stroke is shown as a draft while the button is down and saved once on release. Undo and redo (the buttons, and the keys the pane
