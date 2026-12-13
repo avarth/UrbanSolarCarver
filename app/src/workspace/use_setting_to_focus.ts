@@ -52,8 +52,8 @@ export function useSettingToFocus(
     const field = settingsContent.current?.querySelector<HTMLElement>(selector) ?? panel.current?.querySelector<HTMLElement>(selector)
       ?? inputsPanel.current?.querySelector<HTMLElement>(selector) ?? outputsPanel.current?.querySelector<HTMLElement>(selector);
     const labelled = field?.dataset.inputId === undefined ? null : document.getElementById(field.dataset.inputId);
-    // A field's input, or a box's button (the weather file's Add files)
-    (labelled ?? field?.querySelector<HTMLElement>(":is(input:not([type=file]), select)") ?? field?.querySelector<HTMLElement>("button"))?.focus();
+    // A field's input, or a box's button (the weather file's Import), not the (i) beside its title
+    (labelled ?? field?.querySelector<HTMLElement>(":is(input:not([type=file]), select)") ?? field?.querySelector<HTMLElement>("button:not(.setting-info)"))?.focus();
     // The request is done: held, it would open the fold of a group drawn later that holds the same setting (SettingGroup), once.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- only after the focus, which needs the fields drawn: one render more per link
     setSettingToFocus(null);

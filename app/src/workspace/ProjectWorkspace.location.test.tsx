@@ -130,7 +130,7 @@ test("Solar heating's Open Inputs switches to Inputs, opens Location and focuses
   await settle();
   expect(pressedMode()).toBe("inputs");
   expect(stepIsOpen("Location")).toBe(true);
-  expect(document.activeElement).toBe(inputsWeatherBox()!.querySelector(".input-box-title-row button"));
+  expect(document.activeElement).toBe(inputsWeatherBox()!.querySelector(".input-box-title-row button:not(.setting-info)"));
 });
 
 test("a weather file added after that leaves the location typed, and the switch can be turned on", async () => {

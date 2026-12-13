@@ -44,8 +44,8 @@ test("a new project offers the two inputs; Sites makes the maximum volume from t
   expect(service.siteSource).toBe("sites");
   const sitesCard = [...panel().querySelectorAll<HTMLElement>(".input-box")].find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Sites")!;
   expect(sitesCard.querySelector(".input-box-title-row h3")!.textContent).toBe("Sites");
-  expect(sitesCard.querySelector(".input-box-title-row button")!.textContent).toBe("Draw");
-  expect([...sitesCard.querySelectorAll(".input-box-title-row button")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
+  expect(sitesCard.querySelector(".input-box-title-row button:not(.setting-info)")!.textContent).toBe("Draw");
+  expect([...sitesCard.querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
   expect(sitesCard.querySelector(".input-box-required")).toBeNull();
   expect(panel().textContent).toContain("Draw the site boundary in the 3D view");
   expect(panel().textContent).toContain("Use a maximum volume instead");

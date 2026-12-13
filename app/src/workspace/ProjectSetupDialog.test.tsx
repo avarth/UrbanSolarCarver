@@ -48,7 +48,7 @@ test("page 1 has the location's fields, the weather file's box and north; Next a
   await openWithSetup(new FakeService(NOTHING_RUN, null));
   const weather = setup()!.querySelector<HTMLElement>(".input-box")!;
   expect(weather.querySelector("h3")!.textContent).toBe("Weather file");
-  expect(weather.querySelector(".input-box-title-row button")!.textContent).toBe("Import");
+  expect(weather.querySelector(".input-box-title-row button:not(.setting-info)")!.textContent).toBe("Import");
   expect(setup()!.querySelector('[data-setting="north_deg"]')).not.toBeNull();
   // The location: its three fields, free to type without a weather file, and no switch to take it from one
   for (const name of ["latitude", "longitude", "time_zone"]) expect(setup()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!.disabled).toBe(false);

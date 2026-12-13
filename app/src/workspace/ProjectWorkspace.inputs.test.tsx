@@ -136,7 +136,7 @@ test("a run in progress makes the location fields, the weather box and the boxes
   openLocation();
   expect(locationSection().textContent).toContain("A run is in progress");
   for (const name of ["latitude", "longitude", "time_zone"]) expect(locationField(name)!.querySelector<HTMLInputElement>("input")!.disabled, name).toBe(true);
-  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.disabled).toBe(true);
+  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row .input-add")!.disabled).toBe(true);
   act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[1].click());     // Site
   for (const add of inputsPanel().querySelectorAll<HTMLButtonElement>(".inputs-step .input-add")) expect(add.disabled).toBe(true);
 });
@@ -226,4 +226,45 @@ test("Check geometry moves the keyboard focus to Back to inputs, and Back to inp
   await settle();
   expect(pressedMode()).toBe("inputs");
   expect(document.activeElement).toBe(buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry"));
+});
+
+// --- The descriptions of Inputs' boxes, in an (i) beside each name
+
+/** The help of the (i) named "About <label>" (the label in sentence case) in the element: the tooltip shown once it is pressed. */
+function helpOf(element: HTMLElement, label: string): string | null {
+  const info = element.querySelector<HTMLButtonElement>(`[aria-label="About ${label}"]`);
+  if (info === null) return null;
+  act(() => info.click());
+  const help = document.getElementById(info.getAttribute("aria-describedby")!)!.querySelector(".setting-tooltip-help")!.textContent;
+  act(() => info.click());
+  return help;
+}
+
+test("each box of Site keeps its description in an (i) beside its name, also once it has files", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));       // with a maximum volume and test surfaces
+  const site = stepRow("Site");
+  expect(helpOf(site, "context")).toBe("Existing urban context, such as current buildings and trees that stay in place.");
+  expect(helpOf(site, "test surfaces")).toBe("Windows, facades or roofs whose sun or sky the carving protects, as files or as faces picked on the context.");
+  expect(helpOf(site, "terrain")).toBe("The ground. It blocks sun and sky; the site stays buildable above it.");
+  expect(helpOf(site, "maximum volume")).toBe("The largest building you would allow, as one or more closed meshes.");
+  openLocation();
+  await settle();
+  expect(helpOf(locationSection(), "weather file")).not.toBeNull();
+});
+
+test("the Sites box keeps its description in an (i) beside its name once sites are drawn", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  service.sites = [{ name: "Site 1", points: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], height: 30 }];
+  await openWorkspace(service, project(NOTHING_RUN));
+  expect(helpOf(stepRow("Site"), "sites")).toBe("The sites, each with the height a building may reach.");
+});
+
+test("the Base image and Distant features sections say what they are in an (i)", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  openStep("Base image");
+  expect(helpOf(stepRow("Base image"), "base image")).toBe("A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.");
+  openStep("Distant features");
+  expect(helpOf(stepRow("Distant features"), "distant features"))
+    .toBe("Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.");
 });

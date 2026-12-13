@@ -290,6 +290,7 @@ export const messages = {
   baseImageNone: "No base image",
   openBaseImagePanel: "Open the base image panel",
   distantFeaturesNone: "No distant features yet",
+  distantFeaturesHelp: "Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.",
   featureCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "feature" : "features"}`,
   // The steps and their summary lines (4.1)
   stepTitles: {

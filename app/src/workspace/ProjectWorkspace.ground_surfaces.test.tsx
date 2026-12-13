@@ -22,7 +22,7 @@ const SQUARE = { points: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], holes
 
 const box = () => surfaceSetsBox()!;
 const editor = () => container().querySelector<HTMLElement>(".site-editor");
-const titleButtons = () => [...box().querySelectorAll(".input-box-title-row button")].map((button) => button.textContent);
+const titleButtons = () => [...box().querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent);
 /** Clicks the fake top view at the plan point (x, y) in metres (10 pixels a metre about pixel (400, 300)). */
 const clickAt = async (x: number, y: number) => {
   act(() => { FakeViewerScene.latest!.clickView(400 + x * 10, 300 - y * 10); });
