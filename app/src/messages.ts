@@ -288,7 +288,6 @@ export const messages = {
   inputsSectionTitles: { location: "Location", site: "Site", base_image: "Base image", distant_features: "Distant features" },
   // Base image and Distant features in Inputs: what the project has, and the door to the panel that edits it
   baseImageNone: "No base image",
-  openBaseImagePanel: "Open the base image panel",
   distantFeaturesNone: "No distant features yet",
   distantFeaturesHelp: "Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.",
   featureCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "feature" : "features"}`,
@@ -452,7 +451,6 @@ export const messages = {
   // The Base image panel opened from the view's toolbar (design/base-image.md): the user's own map or plan under the model, and its numbers
   baseImageTitle: "Base image",
   baseImageButtonHint: "A map or plan of the site under the model",
-  baseImageClose: "Close the base image panel",
   baseImageHint: "A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.",
   baseImageAdd: "Add",
   baseImageReplace: "Replace",

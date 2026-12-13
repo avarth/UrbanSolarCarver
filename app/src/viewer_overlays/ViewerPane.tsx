@@ -314,8 +314,8 @@ export interface ViewerPaneProps {
   sunStudy?: SunStudyView | null;
   /** The sun tool's button in the toolbar and, while open, its panel under it; null: no sun tool (no project open). */
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
-  /** The base image's button and panel, in every workspace; the panel lies under the sun's in the same column. */
-  baseImageTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
+  /** The base image's button, in every workspace: it opens Inputs at the Base image section, where the image is placed. */
+  baseImageTool?: { open: boolean; onToggle: () => void } | null;
   /** The toolbar's button that opens and closes the pane of the view features (ProjectWorkspace gives it as leftPane); null: no button. */
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /**
@@ -808,13 +808,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
       <ViewToolbar theme={theme} groundAid={groundAid} onFrameAll={() => scene?.frameAll()} onTopView={() => scene?.viewTop()}
                    onGroundAidChange={setGroundAid} sunTool={sunTool === null ? null : { open: sunTool.open, onToggle: sunTool.onToggle }}
                    viewFeaturesTool={viewFeaturesTool}
-                   baseImageTool={baseImageTool === null ? null : { open: baseImageTool.open, onToggle: baseImageTool.onToggle }} />
-      {(sunTool?.open === true || baseImageTool?.open === true) && (
-        <div className="viewer-tool-panels">
-          {sunTool?.open === true && sunTool.panel}
-          {baseImageTool?.open === true && baseImageTool.panel}
-        </div>
-      )}
+                   baseImageTool={baseImageTool} />
+      {sunTool?.open === true && <div className="viewer-tool-panels">{sunTool.panel}</div>}
       {/* The layers menu over the legend in one column, so the menu's list scrolls in the room the legend leaves it */}
       <div className="viewer-right-column">
         {entries.length > 0 && (

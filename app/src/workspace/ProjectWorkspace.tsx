@@ -73,7 +73,7 @@ import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
 import { useViewFeaturesEditor } from "../view_features/use_view_features_editor";
 import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
-import { BaseImageSection, DistantFeaturesSection } from "../steps/InputsDoors";
+import { DistantFeaturesSection } from "../steps/InputsDoors";
 import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
@@ -391,6 +391,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
     props.onGoToInputs();
     setInputsOpen(section);
   };
+  // A toolbar button of a section (Base image, Distant features): it opens Inputs at the section, or closes the section when Inputs
+  // already shows it.
+  const toggleInputsSection = (section: InputsSection) => {
+    if (props.mode === "inputs" && inputsOpen === section) setInputsOpen(null);
+    else goToInputs(section);
+  };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
     else if (place === "inputs") goToInputs("location");    // the location is set in the Inputs workspace's panel
@@ -612,17 +618,17 @@ function OpenProject(props: ProjectWorkspaceProps) {
     surfacePicking.cancelPicking();
     ground.end();
   };
-  const [baseImagePanelOpen, setBaseImagePanelOpen] = useState(false);
+  const baseImageSectionShown = props.mode === "inputs" && inputsOpen === "base_image";
   const viewFeaturesEditor = useViewFeaturesEditor({
     features: viewFeatures, activeId: activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null, onActivate: setActiveViewFeatureId,
     geometry: { maxVolume, context: contextGeometry, terrain: terrainMesh.geometry }, north: northDegrees, hemisphere: sceneSphere,
     defaultEyeHeightM: defaultEyeHeight, disabledReason: inputsDisabledReason, open: viewFeaturesOpen,
     otherToolOn, endOtherTools,
   });
-  // The tools that align the base image in the view, which work while its panel is open (in every workspace) and no run is active: one
+  // The tools that align the base image in the view, which work while Inputs shows the Base image section and no run is active: one
   // tool of the view at a time with the ones above
   const baseImageTool = useBaseImageTool({
-    baseImage, open: baseImagePanelOpen && inputsDisabledReason === null, origin, northDeg: northDegrees,
+    baseImage, open: baseImageSectionShown && inputsDisabledReason === null, origin, northDeg: northDegrees,
     otherToolOn: otherToolOn || viewFeaturesEditor.toolOn,
     endOtherTools: () => {
       endOtherTools();
@@ -677,7 +683,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
                   contextExtraAction={drawBlockButton} contextFooter={contextBlocksList}
                   drawingProblems={{ max_volume: maxVolumeMesh.drawingProblems, context: contextMesh.drawingProblems, terrain: terrainMesh.drawingProblems }} />
     ),
-    base_image: <BaseImageSection fileName={baseImage.info?.file_name ?? null} onOpenPanel={() => setBaseImagePanelOpen(true)} />,
+    base_image: (
+      <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
+                    onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} />
+    ),
     distant_features: <DistantFeaturesSection features={viewFeatures.features} onDraw={() => openViewFeatures()} />,
   };
   const stepContent: Record<StepName, ReactNode> = {
@@ -787,13 +796,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   });
   const sunStudy = useSunStudy({ active: true, location: siteLocation });
   const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
-  const baseImageToolPanel = {
-    open: baseImagePanelOpen, onToggle: () => setBaseImagePanelOpen((open) => !open),
-    panel: (
-      <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
-                    onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} onClose={() => setBaseImagePanelOpen(false)} />
-    ),
-  };
+  const baseImageToolButton = { open: baseImageSectionShown, onToggle: () => toggleInputsSection("base_image") };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
@@ -915,7 +918,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     pointedSet={pointedSet} onSurfaceSetPointed={pointSurfaceSet}
-                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
+                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolButton} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}

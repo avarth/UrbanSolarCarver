@@ -158,16 +158,15 @@ test("the Inputs button counts a location setting to fix and Settings does not",
 const baseImageToolbarButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']")!;
 const summaryOf = (title: string) => stepRow(title).querySelector(".step-summary")?.textContent ?? null;
 
-test("Base image in Inputs names the image and opens the toolbar's panel", async () => {
+test("Base image in Inputs names the image in its summary and holds the panel, which the toolbar's button shows open", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   expect(summaryOf("Base image")).toBe("No base image");
-  openStep("Base image");
-  expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("No base image");
   expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("false");
-  act(() => buttonIn(stepRow("Base image"), "Open the base image panel").click());
+  openStep("Base image");
   await settle();
-  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("true");       // the toolbar's panel, the same one
-  expect(container().querySelector(".base-image-box")).not.toBeNull();
+  expect(buttonIn(stepRow("Base image"), "Add")).toBeDefined();                  // the panel's own empty state
+  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("true");
+  expect(stepRow("Base image").querySelector(".base-image-box")).not.toBeNull();
   unmountWorkspace();
   const withImage = new FakeService(NOTHING_RUN, null);
   withImage.baseImage = { file_name: "plan.png", width_px: 1201, height_px: 833, alignment: null, opacity: 0.7, version: "1" };

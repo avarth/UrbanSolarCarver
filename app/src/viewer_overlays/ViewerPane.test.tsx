@@ -610,12 +610,12 @@ function viewWithBand(mode: string, features = [SEA]): ViewerPaneProps {
   return { ...viewWithSkyDome(mode), results: NO_VIEWER_RESULTS, shownByDefault: [], viewBand: { features, band: BAND } };
 }
 
-test("the sun's and the base image's panels share one column, the sun's first, and each toolbar button shows whether its panel is open", () => {
+test("the sun's panel lies in the tool column; the base image's button shows whether its section is open and draws no panel", () => {
   const toggled: string[] = [];
   const tools = (sunOpen: boolean, imageOpen: boolean): ViewerPaneProps => ({
     ...viewWithBand("view"),
     sunTool: { open: sunOpen, onToggle: () => toggled.push("sun"), panel: <p className="test-sun-panel">sun</p> },
-    baseImageTool: { open: imageOpen, onToggle: () => toggled.push("image"), panel: <p className="test-image-panel">image</p> },
+    baseImageTool: { open: imageOpen, onToggle: () => toggled.push("image") },
   });
   rendered = renderForTest(<ViewerPane {...tools(false, false)} />);
   const imageButton = () => rendered!.container.querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']")!;
@@ -628,7 +628,7 @@ test("the sun's and the base image's panels share one column, the sun's first, a
   expect(imageButton().getAttribute("aria-pressed")).toBe("true");
   rendered.rerender(<ViewerPane {...tools(true, true)} />);
   const column = rendered.container.querySelector(".viewer-tool-panels")!;
-  expect([...column.children].map((child) => child.className)).toEqual(["test-sun-panel", "test-image-panel"]);
+  expect([...column.children].map((child) => child.className)).toEqual(["test-sun-panel"]);
 });
 
 test("the band layer is set whenever the band has squares, whatever the mode, listed in the layers menu with its note, and not set without squares", () => {

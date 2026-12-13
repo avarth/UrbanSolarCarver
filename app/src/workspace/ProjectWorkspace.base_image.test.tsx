@@ -7,7 +7,7 @@ import type { BaseImageInfo } from "../api_client/client";
 import { startingAlignment } from "../base_image/alignment";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  buttonIn, container, endWorkspaceTest, FakeService, NOTHING_RUN, openWorkspace, project,
+  buttonIn, container, endWorkspaceTest, FakeService, NOTHING_RUN, openStep, openWorkspace, pressedMode, project, stepIsOpen, switchMode,
   locationSection, openLocation, reportedServiceProblems, settle, startWorkspaceTest, stepRow, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -37,7 +37,7 @@ const STORED: BaseImageInfo = {
 
 const baseImageButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']");
 
-/** Opens the workspace and the Base image panel from the view toolbar's button. */
+/** Opens the workspace and Inputs' Base image section from the view toolbar's button. */
 async function openWithPanel(...args: Parameters<typeof openWorkspace>) {
   await openWorkspace(...args);
   await act(async () => { baseImageButton()!.click(); });
@@ -87,6 +87,7 @@ test("changing north afterwards leaves the image where it is: only its Rotate re
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBe(plane);
   expect(plane.position.toArray()).toEqual(position.toArray());
   expect(plane.rotation.z).toBe(rotation);
+  openStep("Base image");                                    // Location closed it: one section of Inputs at a time
   expect(field("Rotate")!.value).toBe("-30");
   expect(service.savedBaseImageAlignments).toEqual([STARTING]);
 });
@@ -269,7 +270,7 @@ test("a kept result the service refuses puts the image back and says why in the 
   expect(button("Undo").disabled).toBe(true);
 });
 
-test("starting the site tool ends the base image tool", async () => {
+test("the alignment tools work only while the Base image section is shown: opening Site ends them and Site's Draw works", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
   service.siteSource = "sites";
@@ -278,6 +279,9 @@ test("starting the site tool ends the base image tool", async () => {
   await act(async () => { button("Scale").click(); });
   await settle();
   expect(aligner()).not.toBeNull();
+  openStep("Site");
+  await settle();
+  expect(aligner()).toBeNull();
   const sitesBox = [...container().querySelectorAll<HTMLElement>(".input-box")]
     .find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Sites")!;
   await act(async () => { buttonIn(sitesBox, "Draw").click(); });
@@ -316,60 +320,43 @@ test("Change north keeps north below 360: a stored turn of -0.001 gives north 0"
   expect(service.sharedSettings.north_deg).toBe(0);
 });
 
-test("the Site step has no Base image box; the toolbar's Base image button opens and closes the panel", async () => {
+test("the Base image section holds the panel: file, placement and tools, with no floating panel", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWorkspace(service, project(NOTHING_RUN));
+  openStep("Base image");
+  await settle();
+  expect(stepRow("Base image").querySelector(".base-image-box")).not.toBeNull();
+  expect(stepRow("Base image").querySelector("input[aria-label='Centre X']")).not.toBeNull();
+  expect(container().querySelector(".viewer-tool-panels .base-image-box")).toBeNull();
+  expect(container().querySelector(".base-image-close")).toBeNull();
+  expect(aligner()).toBeNull();                                  // opening the section starts no tool
+});
+
+test("the toolbar's Base image button opens Inputs at Base image from Envelope, and closes the section when pressed", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
-  expect([...container().querySelectorAll(".input-box-title")].map((title) => title.textContent)).not.toContain("Base image");
-  expect(stepRow("Site").textContent).not.toContain("Base image");
+  switchMode("design");
   expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
-  expect(container().querySelector(".base-image-box")).toBeNull();
   await act(async () => { baseImageButton()!.click(); });
+  expect(pressedMode()).toBe("inputs");
+  expect(stepIsOpen("Base image")).toBe(true);
   expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("true");
-  expect(baseImageBox()).not.toBeNull();
-  expect(container().querySelector(".viewer-tool-panels .base-image-box")).not.toBeNull();
-  expect(aligner()).toBeNull();                                  // opening the panel starts no tool
-  await act(async () => { baseImageBox().querySelector<HTMLButtonElement>("button[aria-label='Close the base image panel']")!.click(); });
-  expect(container().querySelector(".base-image-box")).toBeNull();
+  await act(async () => { baseImageButton()!.click(); });
+  expect(stepIsOpen("Base image")).toBe(false);
+  expect(pressedMode()).toBe("inputs");
   expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
 });
 
-test("the panel and its tools work in another step, and closing the panel ends the tool", async () => {
+test("leaving Inputs ends the base image tool, and the button reads not pressed in Envelope", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
-  await openWithPanel(service, project(NOTHING_RUN), { startSteps: { open: "criteria", view: "criteria" } });
-  await act(async () => { button("Scale").click(); });
-  await settle();
-  expect(aligner()).not.toBeNull();
-  await act(async () => { baseImageBox().querySelector<HTMLButtonElement>("button[aria-label='Close the base image panel']")!.click(); });
-  await settle();
-  expect(aligner()).toBeNull();
-});
-
-const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Distant features']")!;
-const paneButton = (label: string) => [...container().querySelectorAll<HTMLButtonElement>(".view-features-pane button")].find((candidate) => candidate.textContent === label)!;
-const contextBox = () => [...container().querySelectorAll<HTMLElement>(".workspace-panel .input-box")]
-  .find((box) => box.querySelector(".input-box-title-row h3")?.textContent === "Context")!;
-
-test("Paint in the Distant features pane ends the base image tool and the block tool; starting the block tool sets the pane back to Look around", async () => {
-  const service = new FakeService(NOTHING_RUN, null);
-  service.baseImage = STORED;
-  service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false }];
   await openWithPanel(service, project(NOTHING_RUN));
   await act(async () => { button("Scale").click(); });
   await settle();
   expect(aligner()).not.toBeNull();
-  await act(async () => { viewFeaturesButton().click(); });
-  await settle();
-  await act(async () => { paneButton("Paint").click(); });
+  switchMode("design");
   await settle();
   expect(aligner()).toBeNull();
-  expect(FakeViewerScene.latest!.toolHoldsLeftButton).toBe(true);
-  await act(async () => { buttonIn(contextBox(), "Draw").click(); });
-  await settle();
-  expect(container().querySelector(".site-editor")!.textContent).toContain("Drawing Block 1");
-  expect(paneButton("Look around").getAttribute("aria-pressed")).toBe("true");
-  await act(async () => { paneButton("Paint").click(); });
-  await settle();
-  expect(container().querySelector(".site-editor")).toBeNull();
-  expect(paneButton("Paint").getAttribute("aria-pressed")).toBe("true");
+  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
 });
