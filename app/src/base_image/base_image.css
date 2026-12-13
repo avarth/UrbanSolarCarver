@@ -7,7 +7,7 @@
 .base-image-head { display: flex; align-items: center; gap: var(--space-unit); }
 .base-image-add { display: flex; }
 .base-image-file { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); }
-.base-image-numbers { display: flex; flex-direction: column; gap: var(--space-unit); }     /* one a row: the panel is 300 px wide */
+.base-image-numbers { display: flex; flex-direction: column; gap: var(--space-unit); }     /* one a row: the side panel is narrow */
 .base-image-number { display: flex; align-items: center; gap: var(--space-unit); }
 .base-image-number-label { min-width: 4.5em; }
 .base-image-number input { box-sizing: content-box; max-width: 100%; min-width: 0; font: inherit; text-align: right; }     /* the width is in characters, set by the field */

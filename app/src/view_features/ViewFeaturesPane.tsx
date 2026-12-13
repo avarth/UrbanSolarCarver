@@ -90,7 +90,8 @@ export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, d
     <div ref={body} className="view-features-section"
          onPointerEnter={() => { pointerInside.current = true; }} onPointerLeave={() => { pointerInside.current = false; }}>
       <div className="view-features-head">
-        <p className="view-features-count">{shown.length === 0 ? messages.distantFeaturesNone : messages.featureCount(shown.length)}</p>
+        {/* Not before the features are read: it does not say there are none before it knows */}
+        {loaded && <p className="view-features-count">{shown.length === 0 ? messages.distantFeaturesNone : messages.featureCount(shown.length)}</p>}
         <SettingTooltip settingLabel={messages.viewFeaturesTitle} help={messages.distantFeaturesHelp} />
       </div>
       <FeatureList features={shown} activeId={active?.id ?? null} onSelect={onSelect} onAdd={onAdd} disabled={!loaded || disabledReason !== null}

@@ -1,4 +1,4 @@
-// The Base image panel: the file, its size, the numbers (Rotate shown against north, Width beside Scale), the
+// The Base image section of Inputs: the file, its size, the numbers (Rotate shown against north, Width beside Scale), the
 // refusals of numbers that cannot place the image, and the removal's Undo. The state is a fake BaseImageState built here.
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";

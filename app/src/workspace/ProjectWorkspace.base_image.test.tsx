@@ -360,3 +360,20 @@ test("leaving Inputs ends the base image tool, and the button reads not pressed 
   expect(aligner()).toBeNull();
   expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
 });
+
+test("a finished Move is kept, as by Apply, when the user opens another section of Inputs", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
+  await openWithPanel(service, project(NOTHING_RUN));
+  const plane = FakeViewerScene.latest!.layers.get("base_image")!;
+  await act(async () => { button("Move").click(); });
+  await settle();
+  await clickAt(40, 25);
+  await clickAt(10, 10);
+  expect(service.savedBaseImageAlignments).toEqual([]);
+  openStep("Site");
+  await settle();
+  expect(aligner()).toBeNull();
+  expect(service.savedBaseImageAlignments).toEqual([{ centre_x: 10, centre_y: 10, metres_per_pixel: 0.1, turn_deg: 0 }]);
+  expect(plane.position.toArray()).toEqual([10, 10, 0]);
+});

@@ -458,6 +458,7 @@ test("while the features are not read, Add feature, Fill and Clear wait and noth
   await settle();
   const container = rendered.container;
   expect(container.querySelector("[role=alert]")!.textContent).toBe("The distant features could not be loaded.");
+  expect(container.querySelector(".view-features-count")).toBeNull();     // it does not say there are none before it knows
   for (const label of ["Add feature", "Fill", "Clear"]) expect(byRole<HTMLButtonElement>(container, "button", label).disabled).toBe(true);
   click(byRole(container, "button", "Add feature"));
   click(byRole(container, "button", "Fill"));
@@ -468,6 +469,7 @@ test("while the features are not read, Add feature, Fill and Clear wait and noth
   click(byRole(container, "button", "Try again"));
   await settle();
   expect(rowNames(container)).toEqual(["Sea"]);
+  expect(container.querySelector(".view-features-count")!.textContent).toBe("1 feature");
   expect(container.querySelector("[role=alert]")).toBeNull();
   expect(container.textContent).not.toContain("Try again");
   expect(byRole<HTMLButtonElement>(container, "button", "Add feature").disabled).toBe(false);

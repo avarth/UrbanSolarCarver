@@ -292,6 +292,14 @@ function OpenProject(props: ProjectWorkspaceProps) {
     focusCheckGeometryOnReturn.current = false;
     checkGeometryButton.current?.focus();
   }, [props.mode]);
+  // Draw features and a run's link to a feature lie in Envelope's panel, which hides as Inputs opens: the focus follows to the active
+  // feature's row in the Distant features section (to Add feature while there is none), not to the page's start.
+  const [featuresFocusRequest, setFeaturesFocusRequest] = useState(0);
+  useEffect(() => {
+    if (featuresFocusRequest === 0) return;
+    const section = inputsPanel.current?.querySelector(".view-features-section");
+    (section?.querySelector<HTMLElement>(".feature-row[aria-current=true]") ?? section?.querySelector<HTMLElement>("[data-add-feature]"))?.focus();
+  }, [featuresFocusRequest]);
   const [addFilesRequest, setAddFilesRequest] = useState(0);
   // The project settings window, opened from the Settings button or from a reason or link that names one of its settings.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -427,7 +435,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
     pickedFeatures, bandActiveId, reloadFeatureNamesRef,
   } = useWorkspaceViewFeatures({
     criteria, followed: followedInputChange, refreshStageStatus, onFeaturesSaved: () => void studies.refresh(), criterionId, storedPicks: criterion?.view_feature_ids ?? [],
-    open: props.mode === "inputs" && inputsOpen === "distant_features", onOpen: () => goToInputs("distant_features"),
+    open: props.mode === "inputs" && inputsOpen === "distant_features",
+    onOpen: () => {
+      goToInputs("distant_features");
+      setFeaturesFocusRequest((count) => count + 1);
+    },
   });
 
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.
@@ -608,7 +620,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     surfacePicking.cancelPicking();
     ground.start(tool);
   };
-  // The editing of the view features while their pane is open: the main view paints them. Its painting tools are tools of the view too:
+  // The editing of the view features while Inputs shows their section: the main view paints them. Its painting tools are tools of the view too:
   // choosing one ends the site, block, ground and base image tools and picking on the surroundings (the base image tool ends as another
   // tool is on), and starting any of those sets it back to Look around.
   const otherToolOn = siteTool !== null || blockTool !== null || ground.tool !== null || surfacePicking.pickerTool !== null;

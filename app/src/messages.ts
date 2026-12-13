@@ -286,7 +286,7 @@ export const messages = {
 
   // The sections of the Inputs workspace (design/workspace-modes.md, "Inputs")
   inputsSectionTitles: { location: "Location", site: "Site", base_image: "Base image", distant_features: "Distant features" },
-  // Base image and Distant features in Inputs: what the project has, and the door to the panel that edits it
+  // Base image and Distant features in Inputs: what the project has, shown in the section that edits it
   baseImageNone: "No base image",
   distantFeaturesNone: "No distant features yet",
   distantFeaturesHelp: "Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.",
@@ -448,7 +448,7 @@ export const messages = {
   // A file the service accepted (the engine reads it) that the 3D view cannot draw, said in its box as fileProblem(name, reason)
   meshCannotBeDrawn: "The 3D view cannot read this file, so it is not drawn. Runs still use it.",
   meshTypeCannotBeShown: (extension: string) => `Meshes of type '${extension}' cannot be shown.`,
-  // The Base image panel opened from the view's toolbar (design/base-image.md): the user's own map or plan under the model, and its numbers
+  // The Base image section of Inputs, also opened from the view's toolbar (design/base-image.md): the user's own map or plan under the model, and its numbers
   baseImageTitle: "Base image",
   baseImageButtonHint: "A map or plan of the site under the model",
   baseImageHint: "A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.",

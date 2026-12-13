@@ -140,6 +140,8 @@ test("a Views criterion's Draw features switches to Inputs and opens Distant fea
   expect(pressedMode()).toBe("inputs");
   expect(stepIsOpen("Distant features")).toBe(true);
   expect(featuresPane()).not.toBeNull();
+  // The button goes away with Envelope's panel: the focus follows to the active feature's row, not to the page's start
+  expect(document.activeElement).toBe(featuresPane()!.querySelector(".feature-row[aria-current=true]"));
 });
 
 test("a feature deleted in the pane leaves the tick list, and the workspace reads the criteria and the stage status again", async () => {
@@ -207,6 +209,7 @@ test("a run stopped for a feature too small to hold a direction cell says so and
   expect(pressedMode()).toBe("inputs");
   expect(stepIsOpen("Distant features")).toBe(true);
   expect(activeRow()).toBe("Hills");
+  expect(document.activeElement!.querySelector(".feature-row-name")!.textContent).toBe("Hills");
 });
 
 test("a warning about the ground of one feature opens the pane with that feature active", async () => {
@@ -970,4 +973,40 @@ test("Ctrl+Z with the focus in a Site field does not undo painting", async () =>
   act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); });
   await settle();
   expect(service.savedViewFeatures).toHaveLength(1);
+});
+
+test("after a switch to Envelope with the pointer resting over the hidden section, Ctrl+Z does not undo painting", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await paintOn(service);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(40, 10)));
+  act(() => scene.pressPointer(true, rayToBand(40, 10)));
+  act(() => scene.pressPointer(false, rayToBand(40, 10)));
+  await settle();
+  expect(service.savedViewFeatures).toHaveLength(1);
+  act(() => { featuresPane()!.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })); });
+  switchMode("design");
+  await settle();
+  container().querySelector<HTMLElement>(".workspace-panel.steps-panel button")!.focus();
+  act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); });
+  await settle();
+  expect(service.savedViewFeatures).toHaveLength(1);
+});
+
+test("a run that starts mid-stroke gives the stroke up, and the tools and Add wait with the reason", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await paintOn(service);
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(rayToBand(40, 10)));
+  act(() => scene.pressPointer(true, rayToBand(40, 10)));
+  act(() => scene.sendPointerRay(rayToBand(60, 10)));
+  await pressRunAnalysis();
+  expect(service.runsStarted).toHaveLength(1);
+  act(() => scene.pressPointer(false, rayToBand(60, 10)));
+  await settle();
+  expect(service.savedViewFeatures).toHaveLength(0);
+  for (const label of ["Paint", "Add feature"]) {
+    expect(sectionButton(label).disabled, label).toBe(true);
+    expect(sectionButton(label).title, label).toBe("A run is in progress");
+  }
 });
