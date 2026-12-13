@@ -4,7 +4,7 @@
 // (design/context-blocks.md): Draw block, the list under the context files and the block editor. One of the two tools at a time: a site
 // tool started ends the block tool, and the reverse. The test surfaces drawn on the ground share the editor (use_ground_surfaces.ts);
 // the workspace chooses which tool the view shows.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { BufferGeometry } from "three";
 import { failureTextOf, readOutlines, reportServiceProblem, terrainHeights, type OutlinesReply } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
@@ -14,8 +14,9 @@ import { ImportSitesDialog } from "../sites/ImportSitesDialog";
 import { SiteEditor, SitePicker, type SiteTool } from "../sites/SiteEditor";
 import { InputChoice, SiteBox, SwitchInputLink } from "../sites/SiteInput";
 import { drawingLevel } from "../sites/site_drawing";
+import { siteVolumeGeometry } from "../sites/site_volume";
 import {
-  allPoints, elevationRange, holesOf, nextSiteName, ringsOf, siteRise, withRings, type Site, type SitePoint,
+  allPoints, elevationRange, holesOf, maxHeightOf, nextSiteName, ringsOf, siteRise, withRings, type Site, type SitePoint,
 } from "../sites/site_geometry";
 import { boundsOf } from "../steps/input_meshes";
 import type { Point3 } from "../viewer/local_origin";
@@ -81,6 +82,9 @@ export interface SiteEditing {
   blockEditor: ((scene: ViewerScene) => ReactNode) | null;
   siteEditor: ((scene: ViewerScene) => ReactNode) | null;
   sitePicker: ((scene: ViewerScene) => ReactNode) | null;
+  /** The site or block whose row is pointed at, as the view draws it (design/site-block-hover.md), in local coordinates; null when no
+   *  row is, or when it is the one being edited (the editor shows it). */
+  pointedShape: BufferGeometry | null;
 }
 
 export function useSiteEditing({ siteInput, contextBlocks, files, origin, contextGeometry, terrain, disabledReason, toolsOpen, carvedFurther, onImported }: SiteEditingOptions): SiteEditing {
@@ -269,6 +273,20 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
     if (site.original) void changeSite(index, withRings(site, [site.original.points, ...(site.original.holes ?? [])]));
   };
 
+  // The site or block whose row is pointed at: its volume, unless it is the one being edited
+  const [pointedRow, setPointedRow] = useState<{ list: "site" | "block"; index: number } | null>(null);
+  const pointedShape = useMemo(() => {
+    if (pointedRow === null) return null;
+    const tool = pointedRow.list === "site" ? siteTool : blockTool;
+    if (tool !== null && tool.kind !== "draw" && tool.index === pointedRow.index) return null;
+    const shape = pointedRow.list === "site" ? siteInput.sites[pointedRow.index] : contextBlocks.blocks[pointedRow.index];
+    if (shape === undefined) return null;
+    const height = pointedRow.list === "site" ? maxHeightOf(shape, siteInput.heights) : shape.height;
+    return siteVolumeGeometry(shape, height, origin);
+  }, [pointedRow, siteTool, blockTool, siteInput.sites, siteInput.heights, contextBlocks.blocks, origin]);
+  const pointSite = (index: number | null) => setPointedRow(index === null ? null : { list: "site", index });
+  const pointBlock = (index: number | null) => setPointedRow(index === null ? null : { list: "block", index });
+
   // The Site section's boxes
   const maxVolumeBox = siteInput.source === null ? undefined : choosingInput ? (
     <InputChoice disabledReason={disabledReason} onChooseMaxVolume={() => setMaxVolumeChosen(true)}
@@ -278,7 +296,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
              onDraw={() => setSiteTool({ kind: "draw" })} onEdit={(index) => setSiteTool({ kind: "edit", index })}
              onChangeSite={changeSite} onDeleteSite={deleteSite} onImport={importOutlines} onPlaceOnTerrain={(index) => { void placeSiteOnTerrain(index); }}
              onRestoreOriginal={restoreOriginal} hasTerrain={hasTerrain} note={siteNote} overlaps={siteInput.overlaps}
-             onMakeHole={makeHoleOf} onDeleteHole={deleteHole}
+             onMakeHole={makeHoleOf} onDeleteHole={deleteHole} onPointed={pointSite}
              onSwitch={() => { setSiteTool(null); setMaxVolumeChosen(true); void siteInput.setSource("mesh"); }} />
   ) : undefined;
   const maxVolumeFooter = siteInput.source === "mesh" && !choosingInput ? (
@@ -297,7 +315,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
                        onEdit={(index) => startBlockTool({ kind: "edit", index })} onChange={changeBlock} onRemove={removeBlock}
                        onDrawHole={(index) => startBlockTool({ kind: "draw_hole", index })}
                        onPlaceOnTerrain={(index) => { void placeBlockOnTerrain(index); }}
-                       canUndo={contextBlocks.canUndo} onUndo={contextBlocks.undo} />
+                       canUndo={contextBlocks.canUndo} onUndo={contextBlocks.undo} onPointed={pointBlock} />
   );
   const importDialog = importing !== null && (
     <ImportSitesDialog found={importing.found} names={importedNames(importing.found)} hasTerrain={hasTerrain} busy={importing.busy} onImport={(placeOnTerrain) => { void finishImport(placeOnTerrain); }}
@@ -331,6 +349,6 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
 
   return {
     siteTool, setSiteTool, blockTool, setBlockTool, usesSites, maxVolumeChosen, setMaxVolumeChosen, hasTerrain, siteLevel,
-    maxVolumeBox, maxVolumeFooter, drawBlockButton, contextBlocksList, importDialog, blockEditor, siteEditor, sitePicker,
+    maxVolumeBox, maxVolumeFooter, drawBlockButton, contextBlocksList, importDialog, blockEditor, siteEditor, sitePicker, pointedShape,
   };
 }

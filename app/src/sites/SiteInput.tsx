@@ -5,6 +5,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
 import { ActionMenu } from "../common/ActionMenu";
 import { DialogButtons, DialogFrame } from "../common/dialogs";
+import { usePointedRow, type RowPointingHandlers } from "../hooks/row_pointing";
 import { messages } from "../messages";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { Subheading } from "../settings_form/Subheading";
@@ -98,6 +99,8 @@ interface SiteBoxProps {
   hasTerrain: boolean;
   /** The service's reason the last change was refused. */
   refusal: string | null;
+  /** The site whose row the pointer or the keyboard focus is in, which the view draws (design/site-block-hover.md); null: none. */
+  onPointed: (index: number | null) => void;
   /** What the last import or Place on terrain said ("2 vertices have no terrain under them ..."), or why an import failed. */
   note?: { text: string; warning: boolean } | null;
   /** The pairs of sites that overlap (design/site-holes.md): a line each under the table, and a warning sign on their rows. */
@@ -113,7 +116,8 @@ interface SiteBoxProps {
  * name, the heights set per site, the menu), and at its foot the link back to a maximum volume. */
 export function SiteBox({ sites, heights, tool, onDraw, onEdit, onChangeSite, onDeleteSite, onSwitch, onImport, onPlaceOnTerrain,
                           onRestoreOriginal, hasTerrain, refusal, note = null, overlaps = [], onMakeHole = () => {},
-                          onDeleteHole = () => {}, disabledReason }: SiteBoxProps) {
+                          onDeleteHole = () => {}, disabledReason, onPointed }: SiteBoxProps) {
+  const pointing = usePointedRow<number>((index, pointed) => onPointed(pointed ? index : null));
   // Overlaps whose sites are not (or no longer) in the list are left out: the list shown may be ahead of the service's reply
   const shownOverlaps = overlaps.filter((overlap) => sites[overlap.first] && sites[overlap.second] && overlap.first !== overlap.second);
   const overlapping = new Set(shownOverlaps.flatMap((overlap) => [overlap.first, overlap.second]));
@@ -164,7 +168,7 @@ export function SiteBox({ sites, heights, tool, onDraw, onEdit, onChangeSite, on
           <ul ref={siteList} className="site-list">
             {sites.map((site, index) => (
               <Fragment key={`${index}-${site.name}`}>
-              <SiteRow site={site} heights={heights} perSite={perSite} overlaps={overlapping.has(index)}
+              <SiteRow site={site} heights={heights} perSite={perSite} overlaps={overlapping.has(index)} pointing={pointing(String(index), index)}
                        outerName={outerOf(index) === null ? null : sites[outerOf(index)!].name}
                        editing={tool?.kind === "edit" && tool.index === index} renaming={renaming === index}
                        disabledReason={disabledReason} onRenamed={(name) => {
@@ -231,12 +235,14 @@ interface SiteRowProps {
   overlaps: boolean;
   /** The site it lies wholly inside, offered in Make a hole of; null when none. */
   outerName: string | null;
+  /** Tells the box when the pointer or the keyboard focus enters or leaves the row. */
+  pointing: RowPointingHandlers;
 }
 
 /** One line per site; its area (less its holes, with their count) and elevations are in the name's tooltip, and under the name while
  * the site is edited. */
 function SiteRow({ site, heights, perSite, editing, renaming, disabledReason, onRenamed, onHeight, onBase, onChoose, hasTerrain, overlaps,
-                   outerName }: SiteRowProps) {
+                   outerName, pointing }: SiteRowProps) {
   const [typedProblems, setTypedProblems] = useState<string[]>([]);
   // A typed height is checked as the site would be with it; a problem keeps it unsaved and is shown in the row
   const check = (changed: Site) => {
@@ -253,7 +259,7 @@ function SiteRow({ site, heights, perSite, editing, renaming, disabledReason, on
     if (editing) row.current?.scrollIntoView?.({ block: "nearest" });
   }, [editing]);
   return (
-    <li ref={row} className={`site-row${editing ? " site-row-editing" : ""}`}>
+    <li ref={row} className={`site-row${editing ? " site-row-editing" : ""}`} {...pointing}>
       <span className="site-row-name" title={`${site.name}: ${details}. ${messages.doubleClickToRename}`}
             onDoubleClick={() => { if (!renaming && !disabled) onChoose("rename"); }}>
         {renaming ? (

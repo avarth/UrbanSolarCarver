@@ -9,6 +9,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A site or block shown from its row.** Pointing at a site's row in the Sites box, or a drawn block's row in the Context box, draws
+  its volume in the view in the magenta of a pointed surface set, until the pointer or the focus leaves the row.
+
 - **A surface set shown while its row is pointed at.** Pointing at a set's row in the Site step's Test surfaces box, in a criterion's Test
   surfaces or view target list, or under **Surface sets** in the Layers menu, or moving the focus into the row with the keyboard, draws the set in the 3D view
   in magenta, its faces at half strength and its edges over everything, whatever its tick. A set can be found this way before any

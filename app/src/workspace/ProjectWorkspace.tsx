@@ -591,7 +591,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The sites and the drawn context blocks, as the Site section edits them
   const {
     siteTool, setSiteTool, blockTool, setBlockTool, usesSites, maxVolumeChosen, setMaxVolumeChosen, siteLevel,
-    maxVolumeBox, maxVolumeFooter, drawBlockButton, contextBlocksList, importDialog, blockEditor, siteEditor, sitePicker,
+    maxVolumeBox, maxVolumeFooter, drawBlockButton, contextBlocksList, importDialog, blockEditor, siteEditor, sitePicker, pointedShape,
   } = useSiteEditing({
     siteInput, contextBlocks, files, origin, contextGeometry, terrain: terrainMesh.geometry, disabledReason: inputsDisabledReason,
     toolsOpen: inputsToolsOpen, carvedFurther: (project.carving_chain ?? []).length > 0, onImported: frameAllInputs,
@@ -929,7 +929,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       </aside>
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
-                    pointedSet={pointedSet} onSurfaceSetPointed={pointSurfaceSet}
+                    pointedSet={pointedSet} pointedShape={pointedShape} onSurfaceSetPointed={pointSurfaceSet}
                     sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolButton} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}

@@ -308,3 +308,58 @@ test("a click inside both a site and a block edits the smaller of the two", asyn
   await clickAt(315, 15);                         // the large block only
   expect(editor()!.textContent).toContain("Editing Large block");
 });
+
+// --- A site or block shown while its row is pointed at (design/site-block-hover.md)
+
+/** The size [x, y, z] of the shape the view highlights, in metres; null while nothing is highlighted. */
+function highlightedSize(): number[] | null {
+  const layer = FakeViewerScene.latest!.layers.get("set_highlight") ?? null;
+  if (layer === null) return null;
+  const fill = layer.getObjectByName("set_highlight_fill") as THREE.Mesh;
+  fill.geometry.computeBoundingBox();
+  return fill.geometry.boundingBox!.getSize(new THREE.Vector3()).toArray().map((size) => Math.round(size * 1000) / 1000);
+}
+const siteRows = () => [...panel().querySelectorAll<HTMLElement>(".site-row:not(.context-block-row)")];
+const pointerEnter = (row: HTMLElement) => act(() => { row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
+const pointerLeave = (row: HTMLElement) => act(() => { row.dispatchEvent(new PointerEvent("pointerout", { bubbles: true })); });
+
+test("pointing at a site's row draws that site in the view up to its max height, and leaving the row removes it", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  service.sites = [{ name: "Site 1", points: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], height: 30 },
+                   { name: "Site 2", points: [[30, 0, 1], [36, 0, 1], [36, 4, 2], [30, 4, 1]], height: 15 }];
+  await openWorkspace(service, newProject());
+  expect(highlightedSize()).toBeNull();
+  pointerEnter(siteRows()[1]);
+  expect(highlightedSize()).toEqual([6, 4, 15]);
+  pointerLeave(siteRows()[1]);
+  expect(highlightedSize()).toBeNull();
+});
+
+test("pointing at a block's row, or moving the keyboard focus into it, draws that block in the view up to its height", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.contextBlocks = [{ ...BLOCK, holes: [] }];
+  await openWorkspace(service, project(NOTHING_RUN));
+  if (!stepIsOpen("Site")) openStep("Site");
+  pointerEnter(rows()[0]);
+  expect(highlightedSize()).toEqual([10, 10, 12]);
+  pointerLeave(rows()[0]);
+  expect(highlightedSize()).toBeNull();
+  act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" })); });     // the focus moves by the keyboard
+  act(() => rows()[0].querySelector<HTMLInputElement>(".site-row-height")!.focus());
+  expect(highlightedSize()).toEqual([10, 10, 12]);
+});
+
+test("the site being edited is not drawn when its row is pointed at: the editor shows it", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  service.sites = [{ name: "Site 1", points: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], height: 30 }];
+  await openWorkspace(service, newProject());
+  const menu = siteRows()[0].querySelector<HTMLButtonElement>(".action-menu-button")!;
+  act(() => menu.click());
+  const edit = [...container().querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "Edit outline")!;
+  act(() => edit.click());
+  await settle();
+  pointerEnter(siteRows()[0]);
+  expect(highlightedSize()).toBeNull();
+});

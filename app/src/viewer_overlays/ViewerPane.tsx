@@ -240,6 +240,8 @@ export interface ViewerPaneProps {
   onSurfaceSetsShownChange?: (files: readonly string[], shown: boolean) => void;
   /** The set whose row is pointed at in a list: drawn in magenta whatever its tick (design/surface-set-hover.md); null when none is. */
   pointedSet?: PointedSet | null;
+  /** The site or block whose row is pointed at, drawn in the same magenta (design/site-block-hover.md); null when none is. */
+  pointedShape?: THREE.BufferGeometry | null;
   /** The pointer or the focus entered a set's row in the layers menu (its file), or left it (null). */
   onSurfaceSetPointed?: (file: string | null) => void;
   /** The criteria that are on, for the colours and names of the carved-by-criterion layer. */
@@ -374,7 +376,7 @@ export function browserHasWebGl(): boolean {
   return context !== null;
 }
 
-export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfaceSetsShownChange, pointedSet = null, onSurfaceSetPointed, criteria = NO_CRITERIA, context = null, terrain = null, sunPath, hemisphere,
+export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfaceSetsShownChange, pointedSet = null, pointedShape = null, onSurfaceSetPointed, criteria = NO_CRITERIA, context = null, terrain = null, sunPath, hemisphere,
                              maxVolumeAppearance, shownByDefault,
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
@@ -456,8 +458,9 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
     if (plain !== null) parts.push({ name: "plain", colour: null, geometry: plain.clone(), labels: labelsOf(joinedFiles.plain) });
     return parts.length > 0 ? testSurfacesLayer(parts) : null;
   }, [scene, surfaceSets]);
-  // The set whose row is pointed at, in magenta over the rest, in its own slot so that the test surfaces layer and its cut stay as they are
-  const pointedGeometry = pointedSet?.geometry ?? null;
+  // The set, site or block whose row is pointed at, in magenta over the rest, in its own slot so that the test surfaces layer and its cut
+  // stay as they are; one row is pointed at a time
+  const pointedGeometry = pointedSet?.geometry ?? pointedShape;
   const setHighlightObject = useMemo(() => scene && pointedGeometry && setHighlightLayer(pointedGeometry.clone()), [scene, pointedGeometry]);
   // The cut moves in place (two clipping planes), so it follows the height's slider as it is dragged without making the layer again. It
   // applies to the criterion in question's test surfaces only.
