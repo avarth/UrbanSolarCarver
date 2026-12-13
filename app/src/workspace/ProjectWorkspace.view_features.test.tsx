@@ -56,7 +56,7 @@ test("the Distant features section holds the list, the tools and the folds, with
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
   const scene = FakeViewerScene.latest!;
-  expect(scene.layers.get("view_features") ?? null).toBeNull();
+  expect(scene.visibleLayers.has("view_features")).toBe(false);                             // the band on request, switched off
   openStep("Distant features");
   await settle();
   expect(featuresPane()!.closest(".inputs-panel")).not.toBeNull();
@@ -68,7 +68,8 @@ test("the Distant features section holds the list, the tools and the folds, with
   openStep("Site");
   await settle();
   expect(featuresPane()).toBeNull();
-  expect(scene.layers.get("view_features") ?? null).toBeNull();
+  expect(scene.layers.get("view_features")!.getObjectByName("band_grid")).toBeUndefined();   // the painting band is gone
+  expect(scene.visibleLayers.has("view_features")).toBe(false);
 });
 
 test("the pane is closed when a project opens", async () => {
@@ -393,7 +394,7 @@ test("the main view draws the features the shown Views criterion picks on a band
 const TICKED_SEA = { ...SEA, blocks_sun_and_sky: true };
 const UNTICKED_HILLS = { ...HILLS, blocks_sun_and_sky: false };
 
-test("a Sun hours criterion's band draws the ticked features and, fainter, the others, and none when none is ticked", async () => {
+test("a Sun hours criterion's band draws the ticked features and, fainter, the others, and when none is ticked the band on request", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
   await openWorkspace(service, project(CARVED));
@@ -404,15 +405,35 @@ test("a Sun hours criterion's band draws the ticked features and, fainter, the o
   const untickedService = new FakeService(CARVED, CARVING);
   untickedService.viewFeatures = [SEA, UNTICKED_HILLS];
   await openWorkspace(untickedService, project(CARVED));
-  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
+  const [sea, hills] = bandOpacities();
+  expect(hills).toBe(sea);
 });
 
-test("with no ticked feature, a Sun hours criterion does not look for the band's default eye height", async () => {
+test("a criterion without a band of its own offers the project's painted features in Backdrop, switched off, all at full strength", async () => {
   const service = new FakeService(CARVED, CARVING);
-  service.viewFeatures = [SEA, UNTICKED_HILLS];
+  service.viewFeatures = [SEA, UNTICKED_HILLS];                                   // none blocks sun and sky: a Sun hours criterion has no band of its own
+  await openWorkspace(service, project(CARVED));
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
+  const [sea, hills] = bandOpacities();
+  expect(hills).toBe(sea);                                                       // no criterion picks them: none is fainter
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
+  openBackdrop();
+  const row = [...container().querySelectorAll(".viewer-backdrop-panel li")].find((item) => item.textContent?.startsWith("Distant features"))!;
+  const shown = row.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+  expect([shown.disabled, shown.checked]).toEqual([false, false]);
+  expect(row.textContent).not.toContain("No painted distant features yet");
+  click(shown);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
+});
+
+test("without painted squares there is no band, and its default eye height is not looked for", async () => {
+  const service = new FakeService(CARVED, CARVING);
+  service.viewFeatures = [{ ...SEA, squares: [] }, { ...UNTICKED_HILLS, squares: [] }];
   vi.mocked(skyline.defaultEyeHeightM).mockClear();
   await openWorkspace(service, project(CARVED));
   expect(skyline.defaultEyeHeightM).not.toHaveBeenCalled();
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
 });
 
 test("in Develop and Inspect a Views criterion still has its band, shown, and a Sun hours criterion has the ticked feature, switched off", async () => {
@@ -439,16 +460,18 @@ test("in Develop and Inspect a Views criterion still has its band, shown, and a 
     await openWorkspace(untickedService, project(CARVED));
     await switchMode(workspace);
     await settle();
-    expect(FakeViewerScene.latest!.layersWithObjects(), workspace).not.toContain("view_features");
+    expect(bandMeshes().map((mesh) => mesh.name), workspace).toEqual(["view_feature_2"]);              // the band on request
+    expect(FakeViewerScene.latest!.visibleLayers.has("view_features"), workspace).toBe(false);
     unmountWorkspace();
   }
 });
 
-test("an angle rule (tilted_plane) criterion has no obstacle band", async () => {
+test("an angle rule (tilted_plane) criterion has no obstacle band: its features are the band on request, switched off", async () => {
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [TICKED_SEA];
   await openWorkspace(service, project(CARVED, { mode: "tilted_plane" }));
-  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
 });
 
 test("a Views criterion's band keeps its picked and unpicked features whether or not they are ticked", async () => {
@@ -463,7 +486,7 @@ test("in Simulate the ticked feature is drawn, and the other fainter, whatever t
   const service = new FakeService(CARVED, CARVING);
   service.viewFeatures = [TICKED_SEA, UNTICKED_HILLS];
   await openWorkspace(service, project(CARVED, { mode: "tilted_plane" }));
-  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);          // the band on request
   await switchMode("simulate");
   await settle();
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
@@ -793,14 +816,14 @@ const setRow = (file: string) => [...surfaceSetsEntry().querySelectorAll<HTMLEle
   .find((row) => row.querySelector(".viewer-layer-name")!.textContent === file)!;
 const targetsShading = (label: string) => [...surfaceSetsEntry().querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")].find((button) => button.textContent === label);
 
-test("a criterion that looks at targets draws them as outlines in the main view and not the band of distant features", async () => {
+test("a criterion that looks at targets draws them as outlines in the main view, and the band of distant features only on request", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, targetProject("targets", ["church.obj"]));
   openStep("Criteria");
   await settle();
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
-  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
   openLayersMenu();
   expect(setRow("church.obj").querySelector(".viewer-set-mark-hatched")).not.toBeNull();
   expect(setRow("church.obj").querySelector("label")!.title).toBe("church.obj: view target of view");

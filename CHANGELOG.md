@@ -46,6 +46,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
   row each for the base image, the sky dome and the distant features: a check box to show or hide it, a Transparency slider (0 to 100 %)
   for the base image and the sky dome, and for the distant features their note and the Features | Still seen switch. A row with nothing to
   show is greyed and says why. These three rows and their sliders are no longer in the Layers menu; the sections are opened in Inputs.
+  The painted distant features can now be shown in any view: where a criterion draws no band of its own (another mode with no feature
+  ticked Blocks sun and sky, the angle rule, view targets), the band holds every painted feature at full strength, switched off until ticked.
 
 - **Outputs, a workspace for every file to take away.** The switch in the header reads Carve | Develop | Simulate | Inspect | Outputs.
   Outputs holds the mesh file format and the downloads of both parts: the carved envelope, the massing and its data, the settings

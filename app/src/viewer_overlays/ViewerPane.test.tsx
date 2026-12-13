@@ -667,7 +667,7 @@ test("without a sky dome its row says there is none in this view; without square
   expect(backdropBox("Sky dome").disabled).toBe(true);
   expect(backdropRow("Sky dome").textContent).toContain("No sky dome in this view.");
   expect(backdropBox("Distant features").disabled).toBe(true);
-  expect(backdropRow("Distant features").textContent).toContain("No distant features yet: draw them in Inputs, Distant features.");
+  expect(backdropRow("Distant features").textContent).toContain("No painted distant features yet: paint them in Inputs, Distant features.");
 });
 
 test("the band layer is set whenever the band has squares, whatever the mode, listed in Backdrop with its note, and not set without squares", () => {
