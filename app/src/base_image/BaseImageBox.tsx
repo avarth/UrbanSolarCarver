@@ -1,13 +1,14 @@
-// The Base image panel (design/base-image.md, 3 and 4.1), opened by the view toolbar's Base image button in every workspace and
-// lying under the sun's panel: the user's own map or plan under the model. Without an
+// The Base image section of Inputs (design/base-image.md, 3 and 4.1; design/inputs-panels.md), which the view toolbar's Base image
+// button opens from every workspace: the user's own map or plan under the model. Its first row has an (i) that says what it is. Without an
 // image it offers Add; with one it shows the file's name and size in pixels, Replace and Remove, the numbers that place it
 // (Centre X and Y in metres, Scale in metres per pixel with the image's width in metres beside it, Rotate in degrees against north),
 // each committed on Enter or on leaving the field, the tools that align it in the view (the open one shown pressed), Reset, Undo and
 // Redo. A number that cannot place the image, or a change the service refuses, is said under them.
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { messages } from "../messages";
 import { formattedNumber, groupedDigits } from "../format_numbers";
 import { ProblemLine } from "../common/dialogs";
+import { SettingTooltip } from "../settings_form/SettingTooltip";
 import type { BaseImageState } from "../workspace/use_base_image";
 import { normalisedTurn, northSettingFromImage, shownTurn, typedNumber, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
 import type { AlignToolKind } from "./align_tool";
@@ -33,8 +34,6 @@ interface BaseImageBoxProps {
   onStartTool: (tool: AlignToolKind) => void;
   /** Sets north so that the image's top points north (design/base-image.md, 5). */
   onUseImageNorth: () => void;
-  /** Closes the panel (the × of its header). */
-  onClose: () => void;
 }
 
 const TOOLS: AlignToolKind[] = ["match", "scale", "turn", "move"];
@@ -50,8 +49,7 @@ function metresText(metres: number): string {
   return Number(text) === 0 ? (0).toFixed(PLAN_DECIMALS) : text;     // -0.001 is "0.00", not "-0.00"
 }
 
-export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool, onUseImageNorth, onClose }: BaseImageBoxProps) {
-  const titleId = useId();
+export function BaseImageBox({ state, northDeg, disabledReason, activeTool = null, onStartTool, onUseImageNorth }: BaseImageBoxProps) {
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -90,22 +88,17 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
       {info === null ? messages.baseImageAdd : messages.baseImageReplace}
     </button>
   );
+  const about = <SettingTooltip settingLabel={messages.baseImageTitle} help={messages.baseImageHint} />;
   return (
-    <section className="base-image-box" aria-labelledby={titleId}>
+    <div className="base-image-box">
       <input ref={picker} type="file" hidden accept={IMAGE_FILE_TYPES}
              onChange={(event) => { chosen(event.target.files); event.target.value = ""; }} />
-      <div className="base-image-header">
-        <h2 id={titleId} className="base-image-title">{messages.baseImageTitle}</h2>
-        <button type="button" className="base-image-close" aria-label={messages.baseImageClose} title={messages.baseImageClose} onClick={onClose}>
-          <span aria-hidden="true">×</span>
-        </button>
-      </div>
-      {info === null && <p className="input-box-hint">{messages.baseImageHint}</p>}
+      {info === null && <div className="base-image-head"><p className="input-box-hint">{messages.baseImageHint}</p>{about}</div>}
       {info === null && <div className="base-image-add">{addButton}</div>}
       {info !== null && (
         <div className="base-image-file">
           <div>
-            <div className="input-file-name">{info.file_name}</div>
+            <div className="base-image-head"><div className="input-file-name">{info.file_name}</div>{about}</div>
             <div className="input-file-detail">{shownSize !== null && messages.baseImagePixelSize(groupedDigits(shownSize.width), groupedDigits(shownSize.height))}</div>
           </div>
           <span className="site-box-actions">
@@ -161,7 +154,7 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
       <ProblemLine problem={state.decodeProblem} />
       <ProblemLine problem={problem} />
       {disabledReason !== null && <p className="input-box-reason">{disabledReason}</p>}
-    </section>
+    </div>
   );
 }
 

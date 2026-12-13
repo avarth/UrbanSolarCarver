@@ -136,7 +136,7 @@ test("a run in progress makes the location fields, the weather box and the boxes
   openLocation();
   expect(locationSection().textContent).toContain("A run is in progress");
   for (const name of ["latitude", "longitude", "time_zone"]) expect(locationField(name)!.querySelector<HTMLInputElement>("input")!.disabled, name).toBe(true);
-  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.disabled).toBe(true);
+  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row .input-add")!.disabled).toBe(true);
   act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[1].click());     // Site
   for (const add of inputsPanel().querySelectorAll<HTMLButtonElement>(".inputs-step .input-add")) expect(add.disabled).toBe(true);
 });
@@ -158,16 +158,15 @@ test("the Inputs button counts a location setting to fix and Settings does not",
 const baseImageToolbarButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']")!;
 const summaryOf = (title: string) => stepRow(title).querySelector(".step-summary")?.textContent ?? null;
 
-test("Base image in Inputs names the image and opens the toolbar's panel", async () => {
+test("Base image in Inputs names the image in its summary and holds the panel, which the toolbar's button shows open", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   expect(summaryOf("Base image")).toBe("No base image");
-  openStep("Base image");
-  expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("No base image");
   expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("false");
-  act(() => buttonIn(stepRow("Base image"), "Open the base image panel").click());
+  openStep("Base image");
   await settle();
-  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("true");       // the toolbar's panel, the same one
-  expect(container().querySelector(".base-image-box")).not.toBeNull();
+  expect(buttonIn(stepRow("Base image"), "Add")).toBeDefined();                  // the panel's own empty state
+  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("true");
+  expect(stepRow("Base image").querySelector(".base-image-box")).not.toBeNull();
   unmountWorkspace();
   const withImage = new FakeService(NOTHING_RUN, null);
   withImage.baseImage = { file_name: "plan.png", width_px: 1201, height_px: 833, alignment: null, opacity: 0.7, version: "1" };
@@ -179,7 +178,7 @@ test("Base image in Inputs names the image and opens the toolbar's panel", async
   expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("plan.png");
 });
 
-test("Distant features in Inputs lists them and opens the painting pane", async () => {
+test("Distant features in Inputs counts them in its summary and holds the painting pane's list and tools", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false },
                           { id: 2, name: "Hills", colour: "#6aa84f", squares: [], blocks_sun_and_sky: true }];
@@ -188,20 +187,18 @@ test("Distant features in Inputs lists them and opens the painting pane", async 
   expect(summaryOf("Distant features")).toBe("2 features");
   expect(stepRow("Distant features").querySelector(".step-mark-done")).not.toBeNull();
   openStep("Distant features");
-  expect([...stepRow("Distant features").querySelectorAll(".step-content li")].map((item) => item.textContent)).toEqual(["Sea", "Hills"]);
-  expect(container().querySelector(".view-features-pane")).toBeNull();
-  act(() => buttonIn(stepRow("Distant features"), "Draw features").click());
   await settle();
-  expect(container().querySelector(".view-features-pane")).not.toBeNull();
+  expect([...stepRow("Distant features").querySelectorAll(".feature-row-name")].map((item) => item.textContent)).toEqual(["Sea", "Hills"]);
+  expect(buttonIn(stepRow("Distant features"), "Paint")).toBeDefined();
 });
 
-test("Distant features without any says so, and Draw features is there to start", async () => {
+test("Distant features without any says so, and Add feature is there to start", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   await settle();
   expect(summaryOf("Distant features")).toBe("No distant features yet");
   openStep("Distant features");
   expect(stepRow("Distant features").querySelector(".step-content")!.textContent).toContain("No distant features yet");
-  expect(buttonIn(stepRow("Distant features"), "Draw features")).toBeDefined();
+  expect(buttonIn(stepRow("Distant features"), "Add feature")).toBeDefined();
 });
 
 // --- The check of the geometry, from Inputs
@@ -226,4 +223,45 @@ test("Check geometry moves the keyboard focus to Back to inputs, and Back to inp
   await settle();
   expect(pressedMode()).toBe("inputs");
   expect(document.activeElement).toBe(buttonIn(inputsPanel().querySelector<HTMLElement>(".step-pinned-action")!, "Check geometry"));
+});
+
+// --- The descriptions of Inputs' boxes, in an (i) beside each name
+
+/** The help of the (i) named "About <label>" (the label in sentence case) in the element: the tooltip shown once it is pressed. */
+function helpOf(element: HTMLElement, label: string): string | null {
+  const info = element.querySelector<HTMLButtonElement>(`[aria-label="About ${label}"]`);
+  if (info === null) return null;
+  act(() => info.click());
+  const help = document.getElementById(info.getAttribute("aria-describedby")!)!.querySelector(".setting-tooltip-help")!.textContent;
+  act(() => info.click());
+  return help;
+}
+
+test("each box of Site keeps its description in an (i) beside its name, also once it has files", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));       // with a maximum volume and test surfaces
+  const site = stepRow("Site");
+  expect(helpOf(site, "context")).toBe("Existing urban context, such as current buildings and trees that stay in place.");
+  expect(helpOf(site, "test surfaces")).toBe("Windows, facades or roofs whose sun or sky the carving protects, as files or as faces picked on the context.");
+  expect(helpOf(site, "terrain")).toBe("The ground. It blocks sun and sky; the site stays buildable above it.");
+  expect(helpOf(site, "maximum volume")).toBe("The largest building you would allow, as one or more closed meshes.");
+  openLocation();
+  await settle();
+  expect(helpOf(locationSection(), "weather file")).not.toBeNull();
+});
+
+test("the Sites box keeps its description in an (i) beside its name once sites are drawn", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  service.sites = [{ name: "Site 1", points: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], height: 30 }];
+  await openWorkspace(service, project(NOTHING_RUN));
+  expect(helpOf(stepRow("Site"), "sites")).toBe("The sites, each with the height a building may reach.");
+});
+
+test("the Base image and Distant features sections say what they are in an (i)", async () => {
+  await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
+  openStep("Base image");
+  expect(helpOf(stepRow("Base image"), "base image")).toBe("A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.");
+  openStep("Distant features");
+  expect(helpOf(stepRow("Distant features"), "distant features"))
+    .toBe("Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.");
 });

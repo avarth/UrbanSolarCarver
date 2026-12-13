@@ -85,12 +85,12 @@ async function chooseFromSetMenu(setName: string, item: string) {
 
 test("Pick is in the Site step's Test surfaces box only while the project has surroundings (context files here; drawn blocks in the blocks tests)", async () => {
   await openCarve([FACADES], { withSurroundings: false });
-  expect([...box().querySelectorAll(".input-box-title-row button")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
+  expect([...box().querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
   expect(pickButton()).toBeNull();
   endWorkspaceTest();
   startWorkspaceTest();
   await openCarve([FACADES]);
-  expect([...box().querySelectorAll(".input-box-title-row button")].map((button) => button.textContent)).toEqual(["Draw", "Pick", "Import"]);
+  expect([...box().querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent)).toEqual(["Draw", "Pick", "Import"]);
   expect(bar()).toBeNull();
   // The criterion's panel offers no picking: only its switches
   openStep("Criteria");

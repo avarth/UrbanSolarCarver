@@ -1,5 +1,5 @@
 // A Views criterion's tick list of the project's view features: one tick per feature (its colour, name and number of squares), the
-// line that says when no picked feature has squares, and the button that opens the window where features are drawn. The features and what to do with a tick come from the workspace.
+// line that says when no picked feature has squares, and the button that opens Inputs at Distant features, where features are drawn. The features and what to do with a tick come from the workspace.
 import { useId } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
 import { messages } from "../messages";
@@ -12,7 +12,7 @@ export interface ViewFeaturePicksProps {
   picked: readonly number[];
   /** Saves the picks: the ids of the ticked features in the order of *features*. */
   onPick: (ids: number[]) => void;
-  /** Opens the window where features are drawn. */
+  /** Opens Inputs at Distant features, where features are drawn. */
   onDraw: () => void;
   /** The ticks cannot be changed now (a run is in progress); the button still opens the window. */
   disabled: boolean;

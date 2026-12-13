@@ -118,7 +118,7 @@ function newProject() {
 test("Draw in the Context box draws a block in a project whose maximum volume comes from files; it is saved 10 m high and its height field takes the focus", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
-  expect([...contextBox().querySelectorAll(".input-box-title-row button")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
+  expect([...contextBox().querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
   const saved = await drawSquare(service);
   expect(saved).toEqual([{ name: "Block 1", points: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], height: 10 }]);
   expect(rows().map(nameOf)).toEqual(["Block 1"]);

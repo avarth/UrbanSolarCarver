@@ -65,15 +65,10 @@ function insetOf(view: HTMLElement, selector: string): number {
 
 /**
  * How many pixels of *view*'s left side a panel lies over: a floating panel marked data-covers-view-left (Simulate's studies, Inspect's
- * files, the pane View features), or the step panel when a narrow window lays it over the view.
+ * files), or the step panel when a narrow window lays it over the view.
  */
 export function leftInsetOf(view: HTMLElement): number {
   return insetOf(view, PANELS_COVERING_VIEW);
-}
-
-/** How many pixels of *view*'s left side the step panel lies over (a narrow window lays it over the view): the left pane is placed after it. */
-export function stepPanelInset(view: HTMLElement): number {
-  return insetOf(view, ".workspace-panel");
 }
 
 /**
@@ -226,7 +221,7 @@ export interface InspectView {
 }
 
 /**
- * The view features being painted (the pane View features is open). *painter* gives the element that draws and works the band in the
+ * The view features being painted (Inputs shows the Distant features section). *painter* gives the element that draws and works the band in the
  * scene (view_features/use_band_painting.ts) and tells the band to put in the slot "view_features"; *skylineSources* are the layers the
  * band's grey picture shows (the maximum volume, the context, the terrain).
  */
@@ -314,14 +309,14 @@ export interface ViewerPaneProps {
   sunStudy?: SunStudyView | null;
   /** The sun tool's button in the toolbar and, while open, its panel under it; null: no sun tool (no project open). */
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
-  /** The base image's button and panel, in every workspace; the panel lies under the sun's in the same column. */
-  baseImageTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
-  /** The toolbar's button that opens and closes the pane of the view features (ProjectWorkspace gives it as leftPane); null: no button. */
+  /** The base image's button, in every workspace: it opens Inputs at the Base image section, where the image is placed. */
+  baseImageTool?: { open: boolean; onToggle: () => void } | null;
+  /** The toolbar's button of the distant features: it opens Inputs at the Distant features section, or closes it; null: no button. */
   viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /**
    * The features drawn on the band round the model (the layer "View features"): those the shown Views criterion picks or, for the
    * other modes and in Simulate, those ticked "Blocks sun and sky"; the pane draws the band whenever it has squares, and the workspace
-   * decides what it holds (useViewBand). The one active in the pane of the features, if it is open, drawn stronger, and the project's other features
+   * decides what it holds (useViewBand). The one active in the Distant features section, if it is open, drawn stronger, and the project's other features
    * (*unpicked*) at about a third of the strength; null: none. With the criterion's carving,
    * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
    * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.
@@ -341,14 +336,12 @@ export interface ViewerPaneProps {
    */
   testSurfacesCut?: { groupId: string; z: number } | null;
   /**
-   * The view features being painted (the pane View features is open): the band is drawn with its grid and grey picture whatever the mode
+   * The view features being painted (Inputs shows the Distant features section): the band is drawn with its grid and grey picture whatever the mode
    * (by the painter), its Layers row shown and locked, without Still seen; the sky dome and the sun path, which stand on the band's
    * circle, hidden and locked; the context and the terrain dimmed while *fade*. The choices of the Layers menu are kept, and come back
    * when the painting ends. Null or absent: not painting.
    */
   painting?: ViewPainting | null;
-  /** The pane at the left of the view, under the compass (the pane View features); placed beside the step panel when that lies over the view. */
-  leftPane?: ReactNode;
 }
 
 const NO_CAMERA: CameraState = { yawDegrees: 0, elevationDegrees: 90, metresPerPixel: 0 };
@@ -388,7 +381,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, baseImageTool = null, viewFeaturesTool = null,
                              viewBand = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
-                             painting = null, leftPane = null }: ViewerPaneProps) {
+                             painting = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -423,13 +416,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
     }
     const stopListening = viewer.onCameraChange(setCamera);
     viewer.setLeftInsetSource(() => leftInsetOf(container.current!));
-    // The left pane stands after the step panel when that lies over the view (a narrow window)
-    const placeLeftPane = () => container.current!.parentElement?.style.setProperty("--left-pane-offset", `${stepPanelInset(container.current!)}px`);
-    placeLeftPane();
-    const stopWatchingPanels = watchPanelsCoveringView(container.current!, () => {
-      viewer.fitPictureToPanels();
-      placeLeftPane();
-    });
+    const stopWatchingPanels = watchPanelsCoveringView(container.current!, () => viewer.fitPictureToPanels());
     setScene(viewer);
     return () => {
       stopWatchingPanels();
@@ -794,7 +781,6 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
           <p className="viewer-unavailable" role="status">{messages.viewerNeedsWebGl}</p>
           {centreContent}
         </div>
-        {leftPane}
         {overlay}
       </div>
     );
@@ -804,17 +790,11 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
       <div ref={container} className="viewer-canvas" />
       {progressBar}
       <Compass yawDegrees={camera.yawDegrees} northDegrees={northDegrees} theme={theme} onViewTop={() => scene?.viewTop()} />
-      {leftPane}
       <ViewToolbar theme={theme} groundAid={groundAid} onFrameAll={() => scene?.frameAll()} onTopView={() => scene?.viewTop()}
                    onGroundAidChange={setGroundAid} sunTool={sunTool === null ? null : { open: sunTool.open, onToggle: sunTool.onToggle }}
                    viewFeaturesTool={viewFeaturesTool}
-                   baseImageTool={baseImageTool === null ? null : { open: baseImageTool.open, onToggle: baseImageTool.onToggle }} />
-      {(sunTool?.open === true || baseImageTool?.open === true) && (
-        <div className="viewer-tool-panels">
-          {sunTool?.open === true && sunTool.panel}
-          {baseImageTool?.open === true && baseImageTool.panel}
-        </div>
-      )}
+                   baseImageTool={baseImageTool} />
+      {sunTool?.open === true && <div className="viewer-tool-panels">{sunTool.panel}</div>}
       {/* The layers menu over the legend in one column, so the menu's list scrolls in the room the legend leaves it */}
       <div className="viewer-right-column">
         {entries.length > 0 && (

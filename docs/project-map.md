@@ -64,7 +64,7 @@ and from the layers below, not from a layer above and not from another folder of
 |---|---|---|
 | 1. Page | `App.tsx`, `main.tsx` | the top bar with the device status, then the start screen or the open project |
 | 2. Workspace | `workspace/` | the start screen, the open project with its top bar and step list, the project dialogs, the result steps that put the screens together |
-| 3. Screens | `steps/`, `criteria/`, `simulate/`, `inspect/`, `view_features/` | the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect; the floating window of the project's distant features (the list, the panel, the tools and the 3D view of the band) |
+| 3. Screens | `steps/`, `criteria/`, `simulate/`, `inspect/`, `view_features/` | the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect; the Distant features section of Inputs (the list, the panel, the tools and the 3D view of the band) |
 | 4. Shared parts | `common/` | what several screens use: the dialog frame, the floating window, menus, the input box, the run's state and progress, the test-surfaces box |
 | 5. Settings | `settings_form/` | the settings fields and their state, the analysis settings (SettingsStep), the cold period |
 | 6. Over the 3D view | `viewer_overlays/` | the view pane, legends, compass, layers menu |

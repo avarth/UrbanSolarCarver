@@ -286,10 +286,10 @@ export const messages = {
 
   // The sections of the Inputs workspace (design/workspace-modes.md, "Inputs")
   inputsSectionTitles: { location: "Location", site: "Site", base_image: "Base image", distant_features: "Distant features" },
-  // Base image and Distant features in Inputs: what the project has, and the door to the panel that edits it
+  // Base image and Distant features in Inputs: what the project has, shown in the section that edits it
   baseImageNone: "No base image",
-  openBaseImagePanel: "Open the base image panel",
   distantFeaturesNone: "No distant features yet",
+  distantFeaturesHelp: "Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.",
   featureCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "feature" : "features"}`,
   // The steps and their summary lines (4.1)
   stepTitles: {
@@ -448,10 +448,9 @@ export const messages = {
   // A file the service accepted (the engine reads it) that the 3D view cannot draw, said in its box as fileProblem(name, reason)
   meshCannotBeDrawn: "The 3D view cannot read this file, so it is not drawn. Runs still use it.",
   meshTypeCannotBeShown: (extension: string) => `Meshes of type '${extension}' cannot be shown.`,
-  // The Base image panel opened from the view's toolbar (design/base-image.md): the user's own map or plan under the model, and its numbers
+  // The Base image section of Inputs, also opened from the view's toolbar (design/base-image.md): the user's own map or plan under the model, and its numbers
   baseImageTitle: "Base image",
   baseImageButtonHint: "A map or plan of the site under the model",
-  baseImageClose: "Close the base image panel",
   baseImageHint: "A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.",
   baseImageAdd: "Add",
   baseImageReplace: "Replace",
@@ -1478,7 +1477,7 @@ export const messages = {
   viewFeaturesTitle: "Distant features",
   // The band of the picked features in the main 3D view (the layer "View features")
   viewFeaturesLayerNote: "Features are directions, drawn on a band around the model. They are not places in the model.",
-  // The sky dome and the sun path stand on the band's circle: hidden while the pane View features is open
+  // The sky dome and the sun path stand on the band's circle: hidden while the Distant features section of Inputs is open
   hiddenWhilePainting: "Hidden while painting distant features",
   viewBandSquareLabel: (name: string, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
     `${name}, bearing ${bearingFrom} to ${bearingTo}, altitude ${altitudeFrom} to ${altitudeTo}`,
@@ -1505,7 +1504,6 @@ export const messages = {
   viewFeatureRowLabel: (name: string, squares: number, blocks = false) =>
     `${name}, ${squares} ${squares === 1 ? "square" : "squares"}${blocks ? ", blocks sun and sky" : ""}`,
   viewFeatureSquareCount: (squares: number) => `${squares} ${squares === 1 ? "square" : "squares"}`,
-  noViewFeatures: "No features yet",
   viewFeatureName: "Name",
   viewFeatureColour: "Colour",
   viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,

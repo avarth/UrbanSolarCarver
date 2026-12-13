@@ -341,7 +341,7 @@ test("without a location Run analysis names Inputs, with a button that opens Loc
   await settle();
   expect(pressedMode()).toBe("inputs");
   expect(document.activeElement).toBe(locationSection().querySelector('[data-setting="latitude"] input'));
-  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button")!.textContent).toBe("Import");
+  expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row button:not(.setting-info)")!.textContent).toBe("Import");
   await addWeatherFileInInputs();
   switchMode("design");
   expect(buttonIn(pinnedBar(), "Run analysis").disabled).toBe(false);

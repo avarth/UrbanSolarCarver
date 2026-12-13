@@ -1,5 +1,5 @@
-// The band of the view features as it is painted, in a given scene (the main view's: ViewerPane calls this while the pane View features is
-// open). It makes the band: the wall with every feature's squares, the active one stronger, and near the pointer its grid, its horizon
+// The band of the view features as it is painted, in a given scene (the main view's: ViewerPane calls this while the Distant features
+// section of Inputs is open). It makes the band: the wall with every feature's squares, the active one stronger, and near the pointer its grid, its horizon
 // line and a grey picture of what the eye in the middle of the site sees (viewer/skyline.ts). The caller puts that object in the scene's
 // "view_features" slot, which it owns (BandPainter, the element ViewerPane draws while painting, tells it the band); this hook sets the slots "view_stroke" (the stroke in progress: what it will really do) and
 // "view_pointer" (the square under the pointer with its sight line), and the scene's text at the pointer (pointerLine). It works the

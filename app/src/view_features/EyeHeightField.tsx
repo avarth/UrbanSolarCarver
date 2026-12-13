@@ -1,4 +1,4 @@
-// The eye height of the pane "View features": how high above the base of the maximum volume the band and its grey picture are seen from.
+// The eye height in the Distant features section of Inputs: how high above the base of the maximum volume the band and its grey picture are seen from.
 // It shows the workspace's default while none is saved (shown, not saved); a typed height is saved with the features when the field is
 // left, an emptied field goes back to the default. A line under it says it is only for this drawing.
 import { useId, useState } from "react";

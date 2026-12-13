@@ -386,7 +386,7 @@ view_regions:
 
 **Use case**: sight lines from windows and facades that look toward the sea, a skyline or a landmark. A test surface facing up sees only what lies above the horizon, and from its own plane, not from eye height.
 
-**In the app**, the regions are distant features painted as squares on a band around the model in the window Distant features, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as `view_regions`; see [A Views criterion](ui.md#a-views-criterion).
+**In the app**, the regions are distant features painted as squares on a band around the model in the Distant features section of Inputs, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as `view_regions`; see [A Views criterion](ui.md#a-views-criterion).
 
 **Key parameters**: `view_regions`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
 

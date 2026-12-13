@@ -1,4 +1,4 @@
-// The Base image panel: the file, its size, the numbers (Rotate shown against north, Width beside Scale), the
+// The Base image section of Inputs: the file, its size, the numbers (Rotate shown against north, Width beside Scale), the
 // refusals of numbers that cannot place the image, and the removal's Undo. The state is a fake BaseImageState built here.
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -29,8 +29,8 @@ afterEach(() => {
   rendered = null;
 });
 
-function show(state: BaseImageState, onUseImageNorth: () => void = () => {}, northDeg = NORTH, onClose: () => void = () => {}) {
-  const element = <BaseImageBox state={state} northDeg={northDeg} disabledReason={null} onStartTool={() => {}} onUseImageNorth={onUseImageNorth} onClose={onClose} />;
+function show(state: BaseImageState, onUseImageNorth: () => void = () => {}, northDeg = NORTH) {
+  const element = <BaseImageBox state={state} northDeg={northDeg} disabledReason={null} onStartTool={() => {}} onUseImageNorth={onUseImageNorth} />;
   if (rendered === null) rendered = renderForTest(element);
   else rendered.rerender(element);
   return rendered.container;
@@ -61,12 +61,11 @@ test("shows file name, size and the numbers, the rotation against north", () => 
   for (const tool of ["Match two points", "Scale", "Rotate", "Move", "Reset", "Undo", "Redo"]) expect(button(box, tool)).not.toBeNull();
 });
 
-test("the header names the panel and its close button closes it", () => {
-  const onClose = vi.fn();
-  const box = show(fakeState(), () => {}, NORTH, onClose);
-  expect(box.querySelector("h2")!.textContent).toBe("Base image");
-  click(box.querySelector("button[aria-label='Close the base image panel']")!);
-  expect(onClose).toHaveBeenCalledTimes(1);
+test("the box has no header or close button of its own (its section names it), and its first row has the (i)", () => {
+  const box = show(fakeState());
+  expect(box.querySelector("h2")).toBeNull();
+  expect(box.querySelector("button[aria-label='Close the base image panel']")).toBeNull();
+  expect(box.querySelector(".base-image-head [aria-label='About base image']")).not.toBeNull();
 });
 
 test("a value shown with grouped digits can be edited and committed", async () => {

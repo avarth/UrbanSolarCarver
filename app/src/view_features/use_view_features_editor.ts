@@ -1,4 +1,4 @@
-// The editing of the view features while the pane "View features" is open: what the pane shows and does, and what the main view paints
+// The editing of the view features while Inputs shows the Distant features section: what the section shows and does, and what the main view paints
 // (a ViewPainting, which ViewerPane draws with BandPainter). The features are the hook's (ProjectWorkspace holds it once).
 //
 // A stroke is shown as a draft while the button is down and saved once on release. Undo and redo (the buttons, and the keys the pane
@@ -11,7 +11,7 @@
 // when the pane opens and is not saved.
 //
 // The painting tools share the main view with the site, block, ground and base image tools: choosing one of them calls *endOtherTools*,
-// and another tool turned on (*otherToolOn*) sets Look around again. So does a run starting (*disabledReason*), and the pane opening.
+// and another tool turned on (*otherToolOn*) sets Look around again. So does a run starting (*disabledReason*), and the section opening.
 // While a run is in progress every control that would save is off and says why: the service refuses a save then.
 import { createElement, useMemo, useState } from "react";
 import type { BufferGeometry } from "three";
@@ -53,7 +53,7 @@ export interface ViewFeaturesEditorOptions {
   otherToolOn: boolean;
   /** Called when a painting tool starts: ends the site, block, ground and base image tools and picking on the surroundings. */
   endOtherTools: () => void;
-  /** Whether the pane is open: closed, there is no painting and the tool is Look around; opened, the steps of undo start again. */
+  /** Whether Inputs shows the Distant features section: hidden, there is no painting and the tool is Look around; opened, the steps of undo start again. */
   open: boolean;
 }
 
@@ -145,8 +145,9 @@ export function useViewFeaturesEditor({ features, activeId, onActivate, geometry
   // wall, another feature is selected, or a step is undone or redone
   const [leftNote, setLeftNote] = useState<string | null>(null);
   useChangedDuringRender(stored?.id ?? null, () => setLeftNote(null));
+  // Only while the section is shown: hidden in another mode it stays mounted, and its keys must not undo what is not on screen
   const undo = () => {
-    if (frozen) return;
+    if (frozen || !open) return;
     const step = steps.undo();
     if (step === null) return;
     stepped();
@@ -154,7 +155,7 @@ export function useViewFeaturesEditor({ features, activeId, onActivate, geometry
     replace(restoreSquares(list, step.before));
   };
   const redo = () => {
-    if (frozen) return;
+    if (frozen || !open) return;
     const step = steps.redo();
     if (step === null) return;
     stepped();

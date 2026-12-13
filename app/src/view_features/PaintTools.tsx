@@ -1,4 +1,4 @@
-// The tools of the pane "View features": the row of toggle buttons (Look around, Paint, Erase, Box), the check boxes "Fade
+// The tools of the Distant features section of Inputs: the row of toggle buttons (Look around, Paint, Erase, Box), the check boxes "Fade
 // surroundings" and "Include below the horizon" (the pane keeps their state), undo and redo, the status line under them, and
 // usePainting, which works the chosen tool from the main view's scene. While a tool is on, the left button works it and the right button
 // orbits (ViewerScene.setToolHoldsLeftButton). Paint, Erase and Box find the square by their own ray test: where the ray leaves the band,

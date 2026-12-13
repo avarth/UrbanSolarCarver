@@ -8,6 +8,7 @@ import { ApiError, failureTextOf, type InputFileInfo } from "../api_client/clien
 import { usePointedRow } from "../hooks/row_pointing";
 import { listedWithAnd, messages } from "../messages";
 import { WarningIcon } from "../settings_form/SettingField";
+import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { Subheading } from "../settings_form/Subheading";
 import "../theme/panels.css";
 import { LastRemovalContext, type LastRemoval } from "./last_removal";
@@ -175,7 +176,13 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
                onChange={(event) => { void add(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
       )}
       <div className="input-box-title-row">
-        {!titleHidden && <Subheading id={titleId} className="input-box-title">{shownTitle}</Subheading>}
+        {!titleHidden && (
+          // The description stays in the (i) once the box has files, when the hint under the title is gone
+          <span className="input-box-heading">
+            <Subheading id={titleId} className="input-box-title">{shownTitle}</Subheading>
+            {hint !== undefined && hint !== "" && <SettingTooltip settingLabel={shownTitle} help={hint} />}
+          </span>
+        )}
         {extraAction === null ? addButton : <span className="site-box-actions">{extraAction}{addButton}</span>}
       </div>
       {subtitle !== null && <p className="input-box-subtitle">{subtitle}</p>}

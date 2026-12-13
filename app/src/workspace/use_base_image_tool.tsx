@@ -1,10 +1,11 @@
 // The alignment tool of the base image open in the view (design/base-image.md, 4.2): which one, starting it (the open tool's button
 // closes it again), Apply, and the aligner the view shows. One tool of the view at a time: starting an alignment tool ends the site, block and ground tools and
-// picking on the surroundings, and any of those ends it, as do closing the Base image panel and a run. Apply saves the alignment as one
-// step of Undo and closes the tool; a refused save keeps it open with the reason. A finished tool (its result shown on the image) is
-// kept, as by Apply, when another tool starts or its own button closes it, so the tools refine one another; only Cancel and Esc drop it. What a model click snaps to is gathered once per
+// picking on the surroundings, and any of those ends it, as do leaving Inputs' Base image section and a run. Apply saves the alignment as
+// one step of Undo and closes the tool; a refused save keeps it open with the reason. A finished tool (its result shown on the image) is
+// kept, as by Apply, when another tool starts, its own button closes it or the section is left, so the tools refine one another; only
+// Cancel and Esc drop it. What a model click snaps to is gathered once per
 // change of the maximum volume, the context, the sites and the blocks, and only while a tool is open.
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type * as THREE from "three";
 import type { Alignment } from "../base_image/alignment";
 import type { AlignToolKind } from "../base_image/align_tool";
@@ -17,7 +18,7 @@ import type { BaseImageState } from "./use_base_image";
 
 interface BaseImageToolOptions {
   baseImage: BaseImageState;
-  /** Whether the tools of the view work now: the Base image panel open (in any workspace), no run in progress. */
+  /** Whether the tools of the view work now: Inputs shows the Base image section and no run is in progress. */
   open: boolean;
   /** A site, block or ground tool, or picking on the surroundings, is on: it ends the alignment tool. */
   otherToolOn: boolean;
@@ -45,13 +46,20 @@ export function useBaseImageTool({ baseImage, open, otherToolOn, endOtherTools, 
   // Counts the tools started and closed, so the answer to an Apply comes to nothing once its tool is closed or another one started
   const toolRun = useRef(0);
   const { alignment, size, preview, showPreview } = baseImage;
+  // A finished result when the tools stopped working (the section left, a run started): kept, as by Apply, by the effect below
+  const [keptOnLeaving, setKeptOnLeaving] = useState<Alignment | null>(null);
 
   if (kind !== null && (!open || otherToolOn || alignment === null || size === null)) {
+    if (!open && !applying && preview !== null && alignment !== null) setKeptOnLeaving(preview);
     setKind(null);
     setRefusal(null);
     setApplying(false);
     showPreview(null);
   }
+
+  useEffect(() => {
+    if (keptOnLeaving !== null) void baseImage.apply(keptOnLeaving);
+  }, [keptOnLeaving]);   // eslint-disable-line react-hooks/exhaustive-deps -- once per result kept; baseImage is a new object every render
 
   const close = () => {
     toolRun.current += 1;

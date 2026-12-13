@@ -6,6 +6,7 @@ import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type 
 import { ActionMenu } from "../common/ActionMenu";
 import { DialogButtons, DialogFrame } from "../common/dialogs";
 import { messages } from "../messages";
+import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { Subheading } from "../settings_form/Subheading";
 import { WarningIcon } from "../settings_form/SettingField";
 import { formattedNumber } from "../format_numbers";
@@ -141,7 +142,10 @@ export function SiteBox({ sites, heights, tool, onDraw, onEdit, onChangeSite, on
       <input ref={picker} type="file" hidden accept=".dxf,.obj"
              onChange={(event) => { const file = outlineFileOf(event.target.files); event.target.value = ""; if (file) onImport(file); }} />
       <div className="input-box-title-row">
-        <Subheading id={titleId} className="input-box-title">{messages.siteTitle}</Subheading>
+        <span className="input-box-heading">
+          <Subheading id={titleId} className="input-box-title">{messages.siteTitle}</Subheading>
+          <SettingTooltip settingLabel={messages.siteTitle} help={messages.siteHint} />
+        </span>
         <span className="site-box-actions">
           <button type="button" className="input-add" disabled={disabledReason !== null || tool?.kind === "draw"} onClick={onDraw}>{messages.drawSite}</button>
           <button type="button" className="input-add" disabled={disabledReason !== null} onClick={() => picker.current?.click()}>{messages.importSites}</button>

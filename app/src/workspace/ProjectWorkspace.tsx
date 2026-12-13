@@ -73,7 +73,6 @@ import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
 import { useViewFeaturesEditor } from "../view_features/use_view_features_editor";
 import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
-import { BaseImageSection, DistantFeaturesSection } from "../steps/InputsDoors";
 import { siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
@@ -293,6 +292,14 @@ function OpenProject(props: ProjectWorkspaceProps) {
     focusCheckGeometryOnReturn.current = false;
     checkGeometryButton.current?.focus();
   }, [props.mode]);
+  // Draw features and a run's link to a feature lie in Envelope's panel, which hides as Inputs opens: the focus follows to the active
+  // feature's row in the Distant features section (to Add feature while there is none), not to the page's start.
+  const [featuresFocusRequest, setFeaturesFocusRequest] = useState(0);
+  useEffect(() => {
+    if (featuresFocusRequest === 0) return;
+    const section = inputsPanel.current?.querySelector(".view-features-section");
+    (section?.querySelector<HTMLElement>(".feature-row[aria-current=true]") ?? section?.querySelector<HTMLElement>("[data-add-feature]"))?.focus();
+  }, [featuresFocusRequest]);
   const [addFilesRequest, setAddFilesRequest] = useState(0);
   // The project settings window, opened from the Settings button or from a reason or link that names one of its settings.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -391,6 +398,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
     props.onGoToInputs();
     setInputsOpen(section);
   };
+  // A toolbar button of a section (Base image, Distant features): it opens Inputs at the section, or closes the section when Inputs
+  // already shows it.
+  const toggleInputsSection = (section: InputsSection) => {
+    if (props.mode === "inputs" && inputsOpen === section) setInputsOpen(null);
+    else goToInputs(section);
+  };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
     else if (place === "inputs") goToInputs("location");    // the location is set in the Inputs workspace's panel
@@ -415,13 +428,18 @@ function OpenProject(props: ProjectWorkspaceProps) {
     focusSettingInPanel(fieldSettingOf(ANALYSIS_PERIOD_FIELDS[0]));
   };
 
-  // The project's view features, read once here: the pane shows them, and the criteria's panels tick them. Whether the pane is open and
-  // which feature is active are kept here for the same reason.
+  // The project's view features, read once here: Inputs' Distant features section shows them, and the criteria's panels tick them.
+  // Which feature is active is kept here for the same reason; the section is open while Inputs shows it.
   const {
-    viewFeaturePicks, viewFeatures, viewFeaturesOpen, setViewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
+    viewFeaturePicks, viewFeatures, viewFeaturesOpen, activeViewFeatureId, setActiveViewFeatureId, openViewFeatures,
     pickedFeatures, bandActiveId, reloadFeatureNamesRef,
   } = useWorkspaceViewFeatures({
     criteria, followed: followedInputChange, refreshStageStatus, onFeaturesSaved: () => void studies.refresh(), criterionId, storedPicks: criterion?.view_feature_ids ?? [],
+    open: props.mode === "inputs" && inputsOpen === "distant_features",
+    onOpen: () => {
+      goToInputs("distant_features");
+      setFeaturesFocusRequest((count) => count + 1);
+    },
   });
 
   // The criteria's part: the selection, the requests of the cards, why a run cannot start, and what the results and cards read.
@@ -602,7 +620,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     surfacePicking.cancelPicking();
     ground.start(tool);
   };
-  // The editing of the view features while their pane is open: the main view paints them. Its painting tools are tools of the view too:
+  // The editing of the view features while Inputs shows their section: the main view paints them. Its painting tools are tools of the view too:
   // choosing one ends the site, block, ground and base image tools and picking on the surroundings (the base image tool ends as another
   // tool is on), and starting any of those sets it back to Look around.
   const otherToolOn = siteTool !== null || blockTool !== null || ground.tool !== null || surfacePicking.pickerTool !== null;
@@ -612,17 +630,17 @@ function OpenProject(props: ProjectWorkspaceProps) {
     surfacePicking.cancelPicking();
     ground.end();
   };
-  const [baseImagePanelOpen, setBaseImagePanelOpen] = useState(false);
+  const baseImageSectionShown = props.mode === "inputs" && inputsOpen === "base_image";
   const viewFeaturesEditor = useViewFeaturesEditor({
     features: viewFeatures, activeId: activeViewFeatureId ?? viewFeatures.features[0]?.id ?? null, onActivate: setActiveViewFeatureId,
     geometry: { maxVolume, context: contextGeometry, terrain: terrainMesh.geometry }, north: northDegrees, hemisphere: sceneSphere,
     defaultEyeHeightM: defaultEyeHeight, disabledReason: inputsDisabledReason, open: viewFeaturesOpen,
     otherToolOn, endOtherTools,
   });
-  // The tools that align the base image in the view, which work while its panel is open (in every workspace) and no run is active: one
+  // The tools that align the base image in the view, which work while Inputs shows the Base image section and no run is active: one
   // tool of the view at a time with the ones above
   const baseImageTool = useBaseImageTool({
-    baseImage, open: baseImagePanelOpen && inputsDisabledReason === null, origin, northDeg: northDegrees,
+    baseImage, open: baseImageSectionShown && inputsDisabledReason === null, origin, northDeg: northDegrees,
     otherToolOn: otherToolOn || viewFeaturesEditor.toolOn,
     endOtherTools: () => {
       endOtherTools();
@@ -677,8 +695,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
                   contextExtraAction={drawBlockButton} contextFooter={contextBlocksList}
                   drawingProblems={{ max_volume: maxVolumeMesh.drawingProblems, context: contextMesh.drawingProblems, terrain: terrainMesh.drawingProblems }} />
     ),
-    base_image: <BaseImageSection fileName={baseImage.info?.file_name ?? null} onOpenPanel={() => setBaseImagePanelOpen(true)} />,
-    distant_features: <DistantFeaturesSection features={viewFeatures.features} onDraw={() => openViewFeatures()} />,
+    base_image: (
+      <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
+                    onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} />
+    ),
+    distant_features: <ViewFeaturesPane {...viewFeaturesEditor.pane} criteria={criteria.criteria} />,
   };
   const stepContent: Record<StepName, ReactNode> = {
     criteria: (
@@ -786,14 +807,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
   const sunStudy = useSunStudy({ active: true, location: siteLocation });
-  const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => setViewFeaturesOpen((open) => !open) };
-  const baseImageToolPanel = {
-    open: baseImagePanelOpen, onToggle: () => setBaseImagePanelOpen((open) => !open),
-    panel: (
-      <BaseImageBox state={baseImage} northDeg={northDegrees} disabledReason={inputsDisabledReason} activeTool={baseImageTool.kind}
-                    onStartTool={baseImageTool.start} onUseImageNorth={useImageNorth} onClose={() => setBaseImagePanelOpen(false)} />
-    ),
-  };
+  const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => toggleInputsSection("distant_features") };
+  const baseImageToolButton = { open: baseImageSectionShown, onToggle: () => toggleInputsSection("base_image") };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
@@ -915,7 +930,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     pointedSet={pointedSet} onSurfaceSetPointed={pointSurfaceSet}
-                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolPanel} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
+                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolButton} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
@@ -926,11 +941,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
                     {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})} {...(outputting ? outputsViewer : {})}
-                    {...(viewFeaturesOpen && (simulating || inspecting) ? { overlayContent: null } : {})}
-                    sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting}
-                    leftPane={viewFeaturesOpen && (
-                      <ViewFeaturesPane {...viewFeaturesEditor.pane} criteria={criteria.criteria} onClose={() => setViewFeaturesOpen(false)} />
-                    )} />
+                    sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting} />
       </section>
     </div>
     </SettingToFocusContext.Provider>

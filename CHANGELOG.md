@@ -52,6 +52,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
   was the Inspect mode; **Back to inputs** returns from it, and the switch keeps Inputs pressed meanwhile. Carve is now **Envelope**, with
   two steps, **Criteria** and **Result** (until now Envelope). The Settings window keeps the voxel size, the rays, the context switch, the
   carving and the heights. The messages that sent you to Settings for the location, or to Carve for the test surfaces, now name Inputs.
+- **Base image and Distant features in Inputs.** Both are edited in their sections of Inputs' side panel; the floating Base image panel
+  and Distant features pane are gone. The view toolbar's two buttons open Inputs at the section from any mode and close it when pressed
+  again; Draw features and a run's link to one feature do the same. Each box of Inputs keeps its description in an **i** beside its name
+  once it has files.
 
 - **Layers: one row per surface set.** The Layers entry **Test surfaces** is now **Surface sets**, with a row for each set of the project
   in place of a row for each criterion, and the separate **View targets** entry is gone: a view target is a set, with its row, and the

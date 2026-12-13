@@ -18,7 +18,7 @@ interface FeatureListProps {
 export function FeatureList({ features, activeId, onSelect, onAdd, disabled, disabledReason = null }: FeatureListProps) {
   return (
     <div className="feature-list">
-      {features.length === 0 ? (disabled ? null : <p className="feature-list-empty">{messages.noViewFeatures}</p>) : (
+      {features.length > 0 && (
         <ul aria-label={messages.viewFeatureListLabel}>
           {features.map((feature) => {
             const squares = feature.squares?.length ?? 0;

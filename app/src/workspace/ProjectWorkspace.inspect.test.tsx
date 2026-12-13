@@ -120,20 +120,6 @@ test("opening Inspect lists the files by role with triangles and area; a row sel
   expect(scene.framedBoxes.at(-1)).toEqual({ min: [4500000, 0, 0], max: [4500100, 100, 0] });
 });
 
-test("in Inspect the files panel hides while the Distant features pane is open and comes back when it closes", async () => {
-  await openInspect();
-  const viewFeaturesButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="Distant features"]')!;
-  expect(container().querySelector(".inspect-view")).not.toBeNull();
-  await act(async () => { viewFeaturesButton().click(); });
-  await settle();
-  expect(container().querySelector(".workspace-view .view-features-pane")).not.toBeNull();
-  expect(container().querySelector(".inspect-view")).toBeNull();
-  await act(async () => { viewFeaturesButton().click(); });
-  await settle();
-  expect(container().querySelector(".view-features-pane")).toBeNull();
-  expect(container().querySelector(".inspect-view")).not.toBeNull();
-});
-
 test("in flip mode two clicks on a surface turn it and turn it back; Flip all turns every surface; Discard drops the turns", async () => {
   await openInspect();
   await selectFile("facades.obj");
