@@ -638,7 +638,7 @@
   <span class="md-ellipsis">
     
   
-    Inspect
+    Checking the geometry
   
 
     
@@ -1450,7 +1450,7 @@
 
 <h1 id="preparing-geometry">Preparing geometry<a class="headerlink" href="#preparing-geometry" title="Permanent link">&para;</a></h1>
 <p>USC reads geometry made in other programs, such as Rhino, Blender or a GIS. It does not repair it: most problems are fixed
-faster in the program the model came from. This page says what a file should look like before you import it, and what Inspect
+faster in the program the model came from. This page says what a file should look like before you import it, and what the check of the geometry
 checks for you.</p>
 <h2 id="what-each-input-is-for">What each input is for<a class="headerlink" href="#what-each-input-is-for" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1459,17 +1459,17 @@ checks for you.</p>
 <li><strong>Context</strong>: buildings and large trees that stay. They block sun and sky.</li>
 <li><strong>Terrain</strong>: the ground. It blocks sun and sky; the site stays buildable above it.</li>
 </ul>
-<p>The <a href="../../ui/">Site step</a> says more about each box.</p>
+<p>The <a href="../../ui/#site">Site section</a> says more about each box.</p>
 <h2 id="a-file-usc-reads">A file USC reads<a class="headerlink" href="#a-file-usc-reads" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Formats</strong>: PLY, OBJ, STL, GLB or DXF. A file in another format (Rhino, SketchUp, IFC, DWG, STEP, GIS data and others) is
   refused with a message that says what to export instead.</li>
 <li><strong>Units</strong>: metres. A DXF is read in its drawing units (millimetres, centimetres, inches and feet become metres). Other formats
-  hold no units, so a model in millimetres comes in 1,000 times too large; the Site step warns when the overall size does not look
+  hold no units, so a model in millimetres comes in 1,000 times too large; the Site section warns when the overall size does not look
   like metres.</li>
 <li><strong>Axes</strong>: Z up. A GLB is the exception: glTF is Y up, and USC turns it, so export a GLB with the exporter's default axes.</li>
 <li><strong>Coordinates</strong>: metres, near zero or georeferenced in a projected system. Never degrees of longitude and latitude: reproject in
-  a GIS first. Inspect notes coordinates more than 10 km from zero.</li>
+  a GIS first. The check of the geometry notes coordinates more than 10 km from zero.</li>
 <li><strong>One export for the whole model</strong>: files exported from one model in one session line up. Files that come from different
   sources need the same origin and units before you import them.</li>
 </ul>
@@ -1479,12 +1479,12 @@ not change the voxels either.</p>
 <h2 id="test-surfaces">Test surfaces<a class="headerlink" href="#test-surfaces" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Model each surface as a flat face, facing the side where the sun and sky should be read. A surface that is not flat, or has no
-  area, is left out of a run; Inspect says how many and draws them in red.</li>
-<li>Normals often come out the wrong way in an export. Inspect shows the back of a surface in orange, and lets you flip surfaces
+  area, is left out of a run; the check of the geometry says how many and draws them in red.</li>
+<li>Normals often come out the wrong way in an export. The check of the geometry shows the back of a surface in orange, and lets you flip surfaces
   without going back to the modelling program. <strong>Find surfaces facing into the context</strong> finds the surfaces that lie on the
-  context and face into it, which a run cannot trust (<a href="../../inspect/#surfaces-facing-into-the-context">Inspect</a>).</li>
+  context and face into it, which a run cannot trust (<a href="../../inspect/#surfaces-facing-into-the-context">Checking the geometry</a>).</li>
 <li>A surface inside a mass, one standing free, one facing the maximum volume and one facing up (ground under a building, a
-  courtyard floor) are fine: Inspect does not flag them.</li>
+  courtyard floor) are fine: the check does not flag them.</li>
 </ul>
 <h2 id="context-and-terrain">Context and terrain<a class="headerlink" href="#context-and-terrain" title="Permanent link">&para;</a></h2>
 <p>Check the heights of the context before you import it: USC uses them as they are. The direction the context's faces point is not

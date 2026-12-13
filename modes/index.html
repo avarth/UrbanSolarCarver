@@ -525,7 +525,7 @@
   <span class="md-ellipsis">
     
   
-    Inspect
+    Checking the geometry
   
 
     
@@ -2315,7 +2315,7 @@ long side.</p>
 <p><strong>What the forms look like.</strong> Sight lines to a distant horizon are nearly level, so only the lowest part of the volume, at the height of the test points, scores. <code>carve_above</code> then removes what stands above a carved voxel in its column. Without terrain, a view clears whole columns, as a corridor toward the region. With terrain and a thing below the horizon, the forms are height caps: a column may rise up to the sight line over the ground and no higher.</p>
 <p><strong>Views is not a Simulate metric.</strong> A Simulate study made from a view criterion shows the sky view factor.</p>
 <p><strong>Use case</strong>: sight lines from windows and facades that look toward the sea, a skyline or a landmark. A test surface facing up sees only what lies above the horizon, and from its own plane, not from eye height.</p>
-<p><strong>In the app</strong>, the regions are distant features painted as squares on a band around the model in the window Distant features, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as <code>view_regions</code>; see <a href="../ui/#a-views-criterion">A Views criterion</a>.</p>
+<p><strong>In the app</strong>, the regions are distant features painted as squares on a band around the model in the Distant features section of Inputs, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as <code>view_regions</code>; see <a href="../ui/#a-views-criterion">A Views criterion</a>.</p>
 <p><strong>Key parameters</strong>: <code>view_regions</code>, <code>view_from_height_m</code>, <code>view_kept</code>, <code>protect_hidden_views</code></p>
 <h3 id="view-targets-nearby-things-given-as-geometry">View targets: nearby things given as geometry<a class="headerlink" href="#view-targets-nearby-things-given-as-geometry" title="Permanent link">&para;</a></h3>
 <p>A distant feature is a direction. A nearby thing (a church, a monument, a park, a lake seen from above) cannot be one, because its direction changes from one test point to the next. A Views criterion can look at <strong>targets</strong> instead: surfaces given as geometry. Its test points keep sight lines to points on those surfaces, and each sight line ends at the target.</p>
