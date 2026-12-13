@@ -55,7 +55,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Base image and Distant features in Inputs.** Both are edited in their sections of Inputs' side panel; the floating Base image panel
   and Distant features pane are gone. The view toolbar's two buttons open Inputs at the section from any mode and close it when pressed
   again; Draw features and a run's link to one feature do the same. Each box of Inputs keeps its description in an **i** beside its name
-  once it has files.
+  once it has files. Base image now comes before Site, since the image is laid under the model before the sites are drawn over it.
 
 - **Layers: one row per surface set.** The Layers entry **Test surfaces** is now **Surface sets**, with a row for each set of the project
   in place of a row for each criterion, and the separate **View targets** entry is gone: a view target is a set, with its row, and the

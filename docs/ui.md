@@ -91,11 +91,11 @@ Delete and Reset send the project folder to the recycle bin (Windows) or trash (
 
 ## Inputs
 
-A project opens in **Inputs**, a list of four sections on the left with the 3D view on the right, one open at a time as the steps are. Each shows a one-line summary and a mark when it is closed. **Check geometry** is pinned under them.
+A project opens in **Inputs**, a list of four sections on the left with the 3D view on the right, one open at a time as the steps are. Base image comes before Site because the image is laid under the model first and the sites are drawn over it. Each shows a one-line summary and a mark when it is closed. **Check geometry** is pinned under them.
 
 1. **Location** (summary: the place, or "Location not set"): the weather file and where the sun is computed; see [Location](#location).
-2. **Site** (summary: the files of the site, "1 volume, 2 surroundings files, terrain"): the context, the test surfaces, the terrain and the site; see [Site](#site).
-3. **Base image** (summary: the image's file name, or "No base image"): the image's file, the numbers that place it and the tools that align it in the view, which work while the section is open; see [A base image under the model](#a-base-image-under-the-model).
+2. **Base image** (summary: the image's file name, or "No base image"): the image's file, the numbers that place it and the tools that align it in the view, which work while the section is open; see [A base image under the model](#a-base-image-under-the-model).
+3. **Site** (summary: the files of the site, "1 volume, 2 surroundings files, terrain"): the context, the test surfaces, the terrain and the site; see [Site](#site).
 4. **Distant features** (summary: "3 features", or "No distant features yet"): how many there are, their list, the panel of the active feature and the painting tools, which work while the section is open; see [A Views criterion](#a-views-criterion).
 
 A setting of Inputs that has to be fixed puts the red **!** of a step row on its section, and on the Inputs button of the switch, which a screen reader hears as "Inputs, 1 setting to fix".
