@@ -1,7 +1,7 @@
-// The toolbar of UX 8.1, top right of the 3D view and left of the layers menu: frame all, top view, and the ground aid (R2 2:
-// off, ground grid, compass ring in turn, the button showing the one it switches to), kept in this browser's storage. The
-// viewport is light or dark with the app's theme (theme/app_theme.tsx).
-import type { ReactElement } from "react";
+// The toolbar of UX 8.1, top right of the 3D view and left of the layers menu: frame all, top view, the ground aid (R2 2:
+// off, ground grid, compass ring in turn, the button showing the one it switches to, kept in this browser's storage), the sun tool
+// and Backdrop (design/backdrop-menu.md). The viewport is light or dark with the app's theme (theme/app_theme.tsx).
+import type { ReactElement, ReactNode } from "react";
 import { messages } from "../messages";
 import { GROUND_AIDS, nextGroundAid, type GroundAid, type ViewportTheme } from "../viewer/scene";
 import "./overlays.css";
@@ -34,10 +34,8 @@ interface ViewToolbarProps {
   onGroundAidChange: (aid: GroundAid) => void;
   /** The sun tool's toggle, in every workspace: open shows the sun path and the tool's panel; null: no button. */
   sunTool?: { open: boolean; onToggle: () => void } | null;
-  /** The button of the view features' window, in every workspace: open marks it pressed; null: no button. */
-  viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
-  /** The button of the base image's panel, in every workspace: open marks it pressed; null: no button. */
-  baseImageTool?: { open: boolean; onToggle: () => void } | null;
+  /** The Backdrop button and its panel (BackdropMenu), last in the toolbar; absent: none. */
+  backdrop?: ReactNode;
 }
 
 const ICON_PROPS = { width: 20, height: 20, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.6,
@@ -81,29 +79,7 @@ function SunIcon() {
   );
 }
 
-/** The band of squares the view features are painted on: two rows of squares, one of them filled. */
-function ViewFeaturesIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <rect x="2.5" y="5.5" width="15" height="9" />
-      <path d="M7.5 5.5v9M12.5 5.5v9M2.5 10h15" />
-      <rect x="7.5" y="10" width="5" height="4.5" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/** A framed picture: a mountain line and a small sun in a rectangle. */
-function BaseImageIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <rect x="2.5" y="3.5" width="15" height="13" />
-      <path d="M2.5 14l4.5-4.5 3.5 3.5 2.5-2.5 5 5" />
-      <circle cx="13.5" cy="7" r="1.3" />
-    </svg>
-  );
-}
-
-export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundAidChange, sunTool = null, viewFeaturesTool = null, baseImageTool = null }: ViewToolbarProps) {
+export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundAidChange, sunTool = null, backdrop = null }: ViewToolbarProps) {
   const followingGroundAid = nextGroundAid(groundAid);
   const FollowingGroundAidIcon = GROUND_AID_ICONS[followingGroundAid];
   const switchGroundAid = () => {
@@ -124,18 +100,7 @@ export function ViewToolbar({ theme, groundAid, onFrameAll, onTopView, onGroundA
           <SunIcon />
         </button>
       )}
-      {viewFeaturesTool !== null && (
-        <button type="button" className="viewer-view-features-button" aria-label={messages.viewFeaturesTitle} title={messages.viewFeaturesButtonHint}
-                aria-pressed={viewFeaturesTool.open} onClick={viewFeaturesTool.onToggle}>
-          <ViewFeaturesIcon />
-        </button>
-      )}
-      {baseImageTool !== null && (
-        <button type="button" className="viewer-base-image-button" aria-label={messages.baseImageTitle} title={messages.baseImageButtonHint}
-                aria-pressed={baseImageTool.open} onClick={baseImageTool.onToggle}>
-          <BaseImageIcon />
-        </button>
-      )}
+      {backdrop}
     </div>
   );
 }

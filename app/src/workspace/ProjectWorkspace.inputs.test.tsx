@@ -155,17 +155,14 @@ test("the Inputs button counts a location setting to fix and Settings does not",
 
 // --- Base image and Distant features: what the project has, and the door to the panel that edits it
 
-const baseImageToolbarButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']")!;
 const summaryOf = (title: string) => stepRow(title).querySelector(".step-summary")?.textContent ?? null;
 
-test("Base image in Inputs names the image in its summary and holds the panel, which the toolbar's button shows open", async () => {
+test("Base image in Inputs names the image in its summary and holds the panel", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   expect(summaryOf("Base image")).toBe("No base image");
-  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("false");
   openStep("Base image");
   await settle();
   expect(buttonIn(stepRow("Base image"), "Add")).toBeDefined();                  // the panel's own empty state
-  expect(baseImageToolbarButton().getAttribute("aria-pressed")).toBe("true");
   expect(stepRow("Base image").querySelector(".base-image-box")).not.toBeNull();
   unmountWorkspace();
   const withImage = new FakeService(NOTHING_RUN, null);

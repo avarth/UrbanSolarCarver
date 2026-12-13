@@ -6,8 +6,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { BaseImageInfo } from "../api_client/client";
 import { startingAlignment } from "../base_image/alignment";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
+import { type } from "../viewer_overlays/render_for_test";
 import {
-  buttonIn, container, endWorkspaceTest, FakeService, NOTHING_RUN, openStep, openWorkspace, pressedMode, project, stepIsOpen, switchMode,
+  buttonIn, container, endWorkspaceTest, FakeService, NOTHING_RUN, openStep, openWorkspace, pressedMode, project, switchMode,
   locationSection, openLocation, reportedServiceProblems, settle, startWorkspaceTest, stepRow, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -35,12 +36,10 @@ const STORED: BaseImageInfo = {
   alignment: { centre_x: 40, centre_y: 25, metres_per_pixel: 0.1, turn_deg: 0 },
 };
 
-const baseImageButton = () => container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']");
-
-/** Opens the workspace and Inputs' Base image section from the view toolbar's button. */
+/** Opens the workspace and Inputs' Base image section. */
 async function openWithPanel(...args: Parameters<typeof openWorkspace>) {
   await openWorkspace(...args);
-  await act(async () => { baseImageButton()!.click(); });
+  openStep("Base image");
   await settle();
 }
 
@@ -333,22 +332,28 @@ test("the Base image section holds the panel: file, placement and tools, with no
   expect(aligner()).toBeNull();                                  // opening the section starts no tool
 });
 
-test("the toolbar's Base image button opens Inputs at Base image from Envelope, and closes the section when pressed", async () => {
+test("in any mode the toolbar's Backdrop hides and shows the image and sets its transparency, and there is no Base image button", async () => {
   const service = new FakeService(NOTHING_RUN, null);
+  service.baseImage = STORED;
   await openWorkspace(service, project(NOTHING_RUN));
+  await settle();
   switchMode("design");
-  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
-  await act(async () => { baseImageButton()!.click(); });
-  expect(pressedMode()).toBe("inputs");
-  expect(stepIsOpen("Base image")).toBe(true);
-  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("true");
-  await act(async () => { baseImageButton()!.click(); });
-  expect(stepIsOpen("Base image")).toBe(false);
-  expect(pressedMode()).toBe("inputs");
-  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
+  expect(container().querySelector(".viewer-toolbar button[aria-label='Base image']")).toBeNull();
+  await act(async () => { container().querySelector<HTMLButtonElement>(".viewer-backdrop-button")!.click(); });
+  const row = [...container().querySelectorAll(".viewer-backdrop-panel li")].find((item) => item.querySelector(".viewer-layer-name")?.textContent === "Base image")!;
+  const shown = row.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+  const transparency = row.querySelector<HTMLInputElement>("input[type='range']")!;
+  expect([shown.checked, transparency.value]).toEqual([true, "30"]);           // the stored opacity 0.7
+  await act(async () => { shown.click(); });
+  expect(FakeViewerScene.latest!.visibleLayers.has("base_image")).toBe(false);
+  await act(async () => { shown.click(); });
+  expect(FakeViewerScene.latest!.visibleLayers.has("base_image")).toBe(true);
+  type(transparency, "60");
+  expect(transparency.value).toBe("60");
+  expect(pressedMode()).toBe("design");                                          // Backdrop does not open Inputs
 });
 
-test("leaving Inputs ends the base image tool, and the button reads not pressed in Envelope", async () => {
+test("leaving Inputs ends the base image tool", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
   await openWithPanel(service, project(NOTHING_RUN));
@@ -358,7 +363,6 @@ test("leaving Inputs ends the base image tool, and the button reads not pressed 
   switchMode("design");
   await settle();
   expect(aligner()).toBeNull();
-  expect(baseImageButton()!.getAttribute("aria-pressed")).toBe("false");
 });
 
 test("a finished Move is kept, as by Apply, when the user opens another section of Inputs", async () => {

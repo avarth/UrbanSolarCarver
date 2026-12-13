@@ -29,10 +29,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
   patches by what is still seen after it, and titles the results table **View target**. New issues: `view_targets_coarsened`,
   `view_target_in_max_volume`, `view_target_unseen`. The sky modes and distant features are unchanged.
 - **Base image**: a map or plan of your own (PNG or JPEG, at most 8,192 px a side and 100 MB) can lie flat under the model in the 3D view,
-  opened from the **Base image** button in the view toolbar (in every workspace, as a panel under the Sun panel). It starts centred on the maximum volume, 3 times its longest side wide, top to north, and stays where it is when
+  placed in Inputs, **Base image**. It starts centred on the maximum volume, 3 times its longest side wide, top to north, and stays where it is when
   north or the maximum volume changes. Align it with **Match two points**, or with **Scale**, **Rotate** and **Move** one at a time (model points
   snap to corners and edges; each tool shows its result before Apply, and starting the next tool keeps it, so the tools refine one another), or type Centre X and Y, Scale or Width, and Rotate; **Use the image's north** sets north from it; **Reset**, **Undo** and **Redo** step
-  through the changes. Opacity (70% to start) is in Layers. A replacement of the same pixel size keeps the alignment. It changes no result.
+  through the changes. Its transparency (30% to start) is in **Backdrop**. A replacement of the same pixel size keeps the alignment. It changes no result.
 - **Band obstacles**: a distant feature can be ticked **Blocks sun and sky**, for a mountain or a far tower that is too far to model as
   context. Every sun and sky ray in its directions is then dropped in every criterion except Views and the angle rule, and in every
   Simulate column, including "open". The app writes the ticked features as `sky_obstacles` in `config.yaml`, a list of `{name, outlines}`
@@ -41,6 +41,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
   features (when they have squares), and the others fainter, in Carve for the other modes and in Simulate, and in Develop and Inspect as a layer that starts switched off, with a note under the tick for a feature below the horizon or 6 degrees high at most. Without obstacles every score is unchanged.
 
 ### Changed
+
+- **Backdrop in the view toolbar.** One **Backdrop** button replaces the toolbar's Distant features and Base image buttons. Its panel has a
+  row each for the base image, the sky dome and the distant features: a check box to show or hide it, a Transparency slider (0 to 100 %)
+  for the base image and the sky dome, and for the distant features their note and the Features | Still seen switch. A row with nothing to
+  show is greyed and says why. These three rows and their sliders are no longer in the Layers menu; the sections are opened in Inputs.
 
 - **Outputs, a workspace for every file to take away.** The switch in the header reads Carve | Develop | Simulate | Inspect | Outputs.
   Outputs holds the mesh file format and the downloads of both parts: the carved envelope, the massing and its data, the settings

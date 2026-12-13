@@ -206,13 +206,13 @@ describe("the sky dome of a finished run", () => {
     await openWorkspace(service, project(CARVED));
   };
   const skyDomeEntry = async () => {
-    await act(async () => buttonIn(container(), "Layers").click());
-    return [...container().querySelectorAll("li")].find((item) => item.textContent?.startsWith("Sky dome"));
+    await act(async () => container().querySelector<HTMLButtonElement>(".viewer-backdrop-button")!.click());
+    return [...container().querySelectorAll(".viewer-backdrop-panel li")].find((item) => item.textContent?.startsWith("Sky dome"))!;
   };
 
-  test("a run without sky patches lists no Sky dome: nothing is missing", async () => {
+  test("a run without sky patches has no Sky dome to show, and says nothing is missing", async () => {
     await openWithSkyPatches(null);
-    expect(await skyDomeEntry()).toBeUndefined();
+    expect((await skyDomeEntry()).textContent).toBe("Sky domeNo sky dome in this view.");
     expect(reportedServiceProblems).toEqual([]);
   });
 
@@ -226,7 +226,7 @@ describe("the sky dome of a finished run", () => {
   test("access lost while they are read is reported to the app, not as a missing layer", async () => {
     await openWithSkyPatches(401);
     expect(reportedServiceProblems).toHaveLength(1);
-    expect(await skyDomeEntry()).toBeUndefined();
+    expect((await skyDomeEntry()).textContent).toBe("Sky domeNo sky dome in this view.");
   });
 });
 

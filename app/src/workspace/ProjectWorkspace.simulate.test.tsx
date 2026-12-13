@@ -853,8 +853,8 @@ test("a study run before its sky patches were kept lists the Sky dome as missing
     service.studies = [study("1", "sky_view", ["facades.obj"], "current")];
     service.valuesOf = { 1: studyValuesOf({ open: [90, 90], max_volume: [40, 60] }, "%") };       // no skyDomeOf: null
   });
-  await act(async () => buttonIn(container(), "Layers").click());
-  const entry = [...container().querySelectorAll("li")].find((item) => item.textContent?.startsWith("Sky dome"))!;
+  await act(async () => container().querySelector<HTMLButtonElement>(".viewer-backdrop-button")!.click());
+  const entry = [...container().querySelectorAll(".viewer-backdrop-panel li")].find((item) => item.textContent?.startsWith("Sky dome"))!;
   expect(entry.querySelector("input")!.disabled).toBe(true);
   expect(entry.textContent).toContain("Run the study again to see its sky dome");
 });

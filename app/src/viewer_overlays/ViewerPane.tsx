@@ -40,6 +40,7 @@ import type { SunStudyView } from "../viewer/sun_study";
 import { useAppTheme } from "../theme/app_theme";
 import { AxisGizmo } from "./AxisGizmo";
 import { Compass } from "./Compass";
+import { BackdropMenu, type BackdropName, type BackdropRow } from "./BackdropMenu";
 import { LayersMenu, type LayersMenuEntry, type LayersMenuPart } from "./LayersMenu";
 import { Legend, type LegendContent } from "./Legend";
 import { ScaleBar } from "./ScaleBar";
@@ -311,10 +312,6 @@ export interface ViewerPaneProps {
   sunStudy?: SunStudyView | null;
   /** The sun tool's button in the toolbar and, while open, its panel under it; null: no sun tool (no project open). */
   sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
-  /** The base image's button, in every workspace: it opens Inputs at the Base image section, where the image is placed. */
-  baseImageTool?: { open: boolean; onToggle: () => void } | null;
-  /** The toolbar's button of the distant features: it opens Inputs at the Distant features section, or closes it; null: no button. */
-  viewFeaturesTool?: { open: boolean; onToggle: () => void } | null;
   /**
    * The features drawn on the band round the model (the layer "View features"): those the shown Views criterion picks or, for the
    * other modes and in Simulate, those ticked "Blocks sun and sky"; the pane draws the band whenever it has squares, and the workspace
@@ -355,6 +352,8 @@ const NO_BAND_FEATURES: BandFeature[] = [];
 const NO_OPACITY_CHANGE = (): void => {};
 /** How far behind the nearest face of the context or terrain a set may lie and still be named at the pointer: test surfaces lie on context faces. */
 const SURROUNDINGS_TOLERANCE_METRES = 0.05;
+/** The layers of the toolbar's Backdrop, in its order (design/backdrop-menu.md). */
+const BACKDROP_LAYERS: readonly BackdropName[] = ["base_image", "sky_dome", "view_features"];
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
   "massing_room", "massing_received", "massing_outside"];
 const WEBGL_CONTEXT = "webgl2";
@@ -380,7 +379,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
                              maxVolumeAppearance, shownByDefault,
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
-                             analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null, baseImageTool = null, viewFeaturesTool = null,
+                             analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
                              viewBand = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
                              painting = null }: ViewerPaneProps) {
@@ -712,8 +711,26 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // While painting, the rows whose layers the painting decides cannot be changed, and say why
   const lockedNote = (name: LayerName) => (!isPainting || PAINTING_SHOWS[name] === undefined ? undefined
     : name === "view_features" ? messages.viewFeaturesLayerNote : messages.hiddenWhilePainting);
+  // The base image, the sky dome and the distant features are in the toolbar's Backdrop (design/backdrop-menu.md), not in the Layers menu
+  const backdropRows: BackdropRow[] = BACKDROP_LAYERS.map((name) => ({
+    name,
+    visible: isVisible(name),
+    unavailable: present.includes(name) ? null
+      : name === "base_image" ? messages.backdropNoBaseImage
+        : name === "view_features" ? messages.backdropNoDistantFeatures
+          : missingLayers.includes("sky_dome") ? missingLayerNotes?.sky_dome ?? messages.noResultForStage : messages.backdropNoSkyDome,
+    locked: lockedNote(name),
+    opacity: name === "base_image" ? baseImageOpacity : name === "sky_dome" ? skyDomeOpacity : undefined,
+    note: name === "view_features" ? messages.viewFeaturesLayerNote : undefined,
+    stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : undefined,
+  }));
+  const changeBackdropOpacity = (name: BackdropName, opacity: number) => {
+    if (name === "base_image") onBaseImageOpacityChange(opacity);
+    else if (name === "sky_dome") setSkyDomeOpacity(opacity);
+  };
+  const inLayersMenu = (name: LayerName) => !(BACKDROP_LAYERS as readonly LayerName[]).includes(name);
   const entries: LayersMenuEntry[] = [
-    ...present.map((name) => (name === "test_surfaces"
+    ...present.filter(inLayersMenu).map((name) => (name === "test_surfaces"
       ? { name, available: true, visible: setParts.some((part) => part.visible), partlyVisible: setParts.some((part) => part.visible)
           && !setParts.every((part) => part.visible), parts: setParts, note: testSurfacesCutShown ? messages.testSurfacesNotCounted : undefined,
           stillSeen: targetsStillSeenOffered ? targetsStillSeenShown : undefined }
@@ -721,7 +738,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
           : name === "view_features" ? messages.viewFeaturesLayerNote : undefined,
           stillSeen: name === "view_features" && stillSeenOffered ? stillSeenShown : undefined,
           locked: lockedNote(name) })),
-    ...missingLayers.filter((name) => !present.includes(name)).map((name) => ({ name, available: false, visible: false, note: missingLayerNotes?.[name] })),
+    ...missingLayers.filter((name) => !present.includes(name) && inLayersMenu(name)).map((name) => ({ name, available: false, visible: false, note: missingLayerNotes?.[name] })),
   ];
   const allSetFiles = surfaceSets.rows.map(({ file }) => file);
   const changeVisible = (name: LayerName, visible: boolean) => {
@@ -795,14 +812,13 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
       <Compass yawDegrees={camera.yawDegrees} northDegrees={northDegrees} theme={theme} onViewTop={() => scene?.viewTop()} />
       <ViewToolbar theme={theme} groundAid={groundAid} onFrameAll={() => scene?.frameAll()} onTopView={() => scene?.viewTop()}
                    onGroundAidChange={setGroundAid} sunTool={sunTool === null ? null : { open: sunTool.open, onToggle: sunTool.onToggle }}
-                   viewFeaturesTool={viewFeaturesTool}
-                   baseImageTool={baseImageTool} />
+                   backdrop={<BackdropMenu rows={backdropRows} theme={theme} onVisibleChange={changeVisible} onOpacityChange={changeBackdropOpacity}
+                                           onStillSeenChange={chooseStillSeen} />} />
       {sunTool?.open === true && <div className="viewer-tool-panels">{sunTool.panel}</div>}
       {/* The layers menu over the legend in one column, so the menu's list scrolls in the room the legend leaves it */}
       <div className="viewer-right-column">
         {entries.length > 0 && (
-          <LayersMenu entries={entries} skyDomeOpacity={skyDomeOpacity} baseImageOpacity={baseImageOpacity} theme={theme} onSkyDomeOpacityChange={setSkyDomeOpacity}
-                      onBaseImageOpacityChange={onBaseImageOpacityChange}
+          <LayersMenu entries={entries} theme={theme}
                       onVisibleChange={changeVisible} onPartVisibleChange={changePartVisible} onStillSeenChange={chooseStillSeen}
                       onPartPointed={(name, partId) => { if (name === "test_surfaces") onSurfaceSetPointed?.(partId); }} />
         )}

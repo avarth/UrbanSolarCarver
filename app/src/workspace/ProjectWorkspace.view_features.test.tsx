@@ -28,25 +28,24 @@ beforeEach(() => { window.localStorage.clear(); startWorkspaceTest(); });
 afterEach(endWorkspaceTest);
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][], blocks_sun_and_sky: false };
-const toolbarButton = () => container().querySelector<HTMLButtonElement>('.viewer-toolbar button[aria-label="Distant features"]')!;
 const featuresPane = () => container().querySelector<HTMLElement>(".view-features-section");
 
-test("the toolbar's Distant features button opens the section and, pressed again, closes it; the features are read once", async () => {
+test("the Distant features section opens from its header and closes again; the features are read once", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
   expect(featuresPane()).toBeNull();
-  expect(toolbarButton().getAttribute("aria-pressed")).toBe("false");
-  click(toolbarButton());
+  expect(stepIsOpen("Distant features")).toBe(false);
+  openStep("Distant features");
   await settle();
-  expect(toolbarButton().getAttribute("aria-pressed")).toBe("true");
+  expect(stepIsOpen("Distant features")).toBe(true);
   expect(stepIsOpen("Distant features")).toBe(true);
   expect([...featuresPane()!.querySelectorAll(".feature-row-name")].map((row) => row.textContent)).toEqual(["Sea"]);
   expect(service.count("GET /view-features")).toBe(1);
-  click(toolbarButton());
+  openStep("Distant features");
   expect(featuresPane()).toBeNull();
   expect(pressedMode()).toBe("inputs");
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   expect(featuresPane()).not.toBeNull();
   expect(service.count("GET /view-features")).toBe(1);
@@ -58,7 +57,7 @@ test("the Distant features section holds the list, the tools and the folds, with
   await openWorkspace(service, project(NOTHING_RUN));
   const scene = FakeViewerScene.latest!;
   expect(scene.layers.get("view_features") ?? null).toBeNull();
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   expect(featuresPane()!.closest(".inputs-panel")).not.toBeNull();
   expect(container().querySelector(".view-features-pane")).toBeNull();
@@ -76,20 +75,20 @@ test("the pane is closed when a project opens", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   expect(featuresPane()).not.toBeNull();
   unmountWorkspace();
   await openWorkspace(service, project(NOTHING_RUN));
   expect(featuresPane()).toBeNull();
-  expect(toolbarButton().getAttribute("aria-pressed")).toBe("false");
+  expect(stepIsOpen("Distant features")).toBe(false);
 });
 
 test("a feature added in the pane is saved to the project, and the first one is the active one when the pane opens", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   expect(featuresPane()!.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Sea");
   typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
@@ -324,7 +323,7 @@ test("a feature whose squares change puts out of date the criterion that picks i
   const opened = project(CARVED, { mode: "view" });
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
   openStep("Criteria");
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   expect(dimmedCarvingLayers()).toEqual([]);
   await act(async () => { [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
@@ -381,11 +380,11 @@ test("the main view draws the features the shown Views criterion picks on a band
   expect(bandMeshes()).toHaveLength(2);
   const [plainSea, plainHills] = bandOpacities();
   expect(plainSea).toBe(plainHills);
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   const [activeSea, otherHills] = bandOpacities();
   expect(activeSea).toBeGreaterThan(otherHills);
-  click(toolbarButton());                                   // closes the section
+  openStep("Distant features");                                   // closes the section
   await settle();
   expect(bandOpacities()[0]).toBe(bandOpacities()[1]);
 });
@@ -487,7 +486,7 @@ test("a save of the distant features reads the studies again", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   const reads = service.count("GET /studies");
   typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
@@ -512,7 +511,7 @@ async function openViewProjectWithPane(service: FakeService, context: string | n
   const inputs = context === null ? opened.inputs : { ...opened.inputs, context: [{ name: "city.obj", triangle_count: 12 }] };
   if (context !== null) service.inputFileContents["/inputs/context/city.obj"] = context;
   await openWorkspace(service, { ...opened, inputs, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
 }
 
@@ -588,6 +587,7 @@ test("a Views criterion that ticks Sea draws Mountain too, fainter; one that tic
 // What is still seen: the band offers the squares of the shown criterion's run, each with its share still seen.
 const RUN_SQUARES = { features: [{ feature_id: 1, name: "Sea", squares: [[0, 15], [1, 15]] as [number, number][], still_seen: [0.5, null] }] };
 const shadingButton = (label: string) => [...container().querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")].find((button) => button.textContent === label);
+const openBackdrop = () => click(container().querySelector<HTMLButtonElement>(".viewer-backdrop-button")!);
 const openLayersMenu = () => click(container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
 async function openCarvedViewProject(picks: number[]) {
   const service = new FakeService(CARVED, CARVING);
@@ -601,7 +601,7 @@ async function openCarvedViewProject(picks: number[]) {
 test("a carved Views criterion's band starts on its features and offers Still seen, which draws the run's squares with their shares", async () => {
   await openCarvedViewProject([2]);
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_2", "view_feature_1"]);           // the picks now: Hills; then Sea, fainter
-  openLayersMenu();
+  openBackdrop();
   expect(shadingButton("Features")!.getAttribute("aria-pressed")).toBe("true");
   click(shadingButton("Still seen")!);
   await settle();
@@ -612,7 +612,7 @@ test("a carved Views criterion's band starts on its features and offers Still se
 test("with nothing picked, the band draws the project's features faint and offers Still seen, which draws the run's squares only", async () => {
   await openCarvedViewProject([]);
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
-  openLayersMenu();
+  openBackdrop();
   expect(shadingButton("Still seen")).toBeDefined();
   click(shadingButton("Still seen")!);
   await settle();
@@ -648,7 +648,7 @@ test("a rename in the pane reaches the results at once: the table and the tick l
   openPanelSection("Carving rule");
   expect(regionsTable()!.textContent).toContain("Sea");
   expect(tick("Sea").closest("label")!.textContent).not.toContain("level");
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   const summaries = service.count("GET /run/summary"), squares = viewSquaresRequests(service);
   service.summary = summaryNaming("Ocean");
@@ -674,7 +674,7 @@ test("while a run is in progress the pane's controls that save are off and say w
   service.viewFeatures = [SEA];
   const opened = project(analysisOutOfDate, { mode: "view" });
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   const button = (label: string) => [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent === label)!;
   expect(button("Paint").disabled).toBe(false);
@@ -890,27 +890,26 @@ const sectionButton = (label: string) => [...featuresPane()!.querySelectorAll<HT
 async function paintOn(service: FakeService) {
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   click(sectionButton("Paint"));
   await settle();
 }
 
-test("the toolbar's Distant features button opens Inputs at Distant features from Simulate, and Simulate's view is drawn when back", async () => {
+test("Distant features opened from Simulate goes to Inputs, and Simulate's view is drawn when back", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, project(NOTHING_RUN));
   switchMode("simulate");
   await settle();
   expect(container().querySelector(".simulate-view")).not.toBeNull();
-  click(toolbarButton());
+  openStep("Distant features");
   await settle();
   expect(pressedMode()).toBe("inputs");
   expect(stepIsOpen("Distant features")).toBe(true);
   switchMode("simulate");
   await settle();
   expect(container().querySelector(".simulate-view")).not.toBeNull();
-  expect(toolbarButton().getAttribute("aria-pressed")).toBe("false");
 });
 
 test("a stroke painted in the section is saved once on release", async () => {

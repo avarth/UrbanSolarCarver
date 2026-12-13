@@ -13,7 +13,7 @@
 // by it (Energy-weighted, in Solar heating).
 // The parts of the Site section have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
 // picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts). So have the base image under the model
-// (use_base_image.ts, a panel of the view toolbar) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
+// (use_base_image.ts, edited in Inputs, Base image) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
 // (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting to focus
 // (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and the layers shown by default (workspace_layers.ts).
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -397,12 +397,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const goToInputs = (section: InputsSection) => {
     props.onGoToInputs();
     setInputsOpen(section);
-  };
-  // A toolbar button of a section (Base image, Distant features): it opens Inputs at the section, or closes the section when Inputs
-  // already shows it.
-  const toggleInputsSection = (section: InputsSection) => {
-    if (props.mode === "inputs" && inputsOpen === section) setInputsOpen(null);
-    else goToInputs(section);
   };
   const openPlace = (place: SettingPlace) => {
     if (place === "project_settings") setSettingsOpen(true);
@@ -807,8 +801,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
   const sunStudy = useSunStudy({ active: true, location: siteLocation });
-  const viewFeaturesTool = { open: viewFeaturesOpen, onToggle: () => toggleInputsSection("distant_features") };
-  const baseImageToolButton = { open: baseImageSectionShown, onToggle: () => toggleInputsSection("base_image") };
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
@@ -930,7 +922,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     pointedSet={pointedSet} pointedShape={pointedShape} onSurfaceSetPointed={pointSurfaceSet}
-                    sunStudy={sunStudy.view} sunTool={sunTool} baseImageTool={baseImageToolButton} viewFeaturesTool={viewFeaturesTool} viewBand={viewBand} viewTargets={targetsDrawn}
+                    sunStudy={sunStudy.view} sunTool={sunTool} viewBand={viewBand} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}

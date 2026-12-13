@@ -448,9 +448,8 @@ export const messages = {
   // A file the service accepted (the engine reads it) that the 3D view cannot draw, said in its box as fileProblem(name, reason)
   meshCannotBeDrawn: "The 3D view cannot read this file, so it is not drawn. Runs still use it.",
   meshTypeCannotBeShown: (extension: string) => `Meshes of type '${extension}' cannot be shown.`,
-  // The Base image section of Inputs, also opened from the view's toolbar (design/base-image.md): the user's own map or plan under the model, and its numbers
+  // The Base image section of Inputs (design/base-image.md): the user's own map or plan under the model, and its numbers
   baseImageTitle: "Base image",
-  baseImageButtonHint: "A map or plan of the site under the model",
   baseImageHint: "A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.",
   baseImageAdd: "Add",
   baseImageReplace: "Replace",
@@ -1271,8 +1270,13 @@ export const messages = {
   viewerNeedsWebGl: "The 3D view cannot start because this browser cannot use WebGL here, for example over a remote desktop, or when " +
     "the graphics card is blocked. The steps on the left still work. To see the 3D view, open this page in another browser or at the computer itself.",
   layers: "Layers",
-  skyDomeTransparency: "Transparency",
-  baseImageOpacity: "Opacity",
+  // The Backdrop button of the view's toolbar and its panel (design/backdrop-menu.md)
+  backdrop: "Backdrop",
+  backdropHint: "Show or hide the base image, the sky dome and the distant features",
+  backdropTransparency: (layer: string) => `${layer} transparency`,
+  backdropNoBaseImage: "Add a base image in Inputs, Base image.",
+  backdropNoSkyDome: "No sky dome in this view.",
+  backdropNoDistantFeatures: "No distant features yet: draw them in Inputs, Distant features.",
   layerPartsFold: (layer: string) => `${layer}, one by one`,     // the button that folds the rows under a layer (the sets under Surface sets)
   layerAbout: (layer: string) => `About ${layer}`,               // the (i) that shows a layer's note
   voxelCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "voxel" : "voxels"}`,
@@ -1498,7 +1502,6 @@ export const messages = {
   viewTargetStillSeenLabel: (percent: number) => `${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen here`,
   viewTargetNotSeen: "No test point sees this part on an empty site",
   viewTargetShadings: { plain: "Targets", still_seen: "Still seen" },
-  viewFeaturesButtonHint: "Distant features: directions to keep in view, or that block sun and sky",
   viewFeatureListLabel: "Features",
   addViewFeature: "Add feature",
   viewFeatureRowLabel: (name: string, squares: number, blocks = false) =>

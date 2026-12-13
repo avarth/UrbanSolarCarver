@@ -11,7 +11,7 @@ import { ScaleBar } from "./ScaleBar";
 import { ViewerPane, type ViewerPaneProps } from "./ViewerPane";
 import { AppThemeProvider } from "../theme/app_theme";
 import { ViewToolbar, rememberedGroundAid } from "./ViewToolbar";
-import { addStyleSheetForTest, click, movePointer, renderForTest, type, type RenderedOverlay } from "./render_for_test";
+import { addStyleSheetForTest, click, movePointer, renderForTest, type RenderedOverlay } from "./render_for_test";
 
 let rendered: RenderedOverlay | null = null;
 
@@ -182,60 +182,37 @@ test("the remembered ground aid is the ground grid when this browser blocks its 
   }
 });
 
-test("the layers menu lists the layers that exist, with the missing-result note and the sky dome slider", () => {
+test("the layers menu lists the layers that exist, with the missing-result note, and no slider (Backdrop has them)", () => {
   const onVisibleChange = vi.fn();
   rendered = renderForTest(
-    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onSkyDomeOpacityChange={() => {}}
-                entries={[{ name: "kept_voxels", available: true, visible: true }, { name: "sky_dome", available: true, visible: true },
+    <LayersMenu theme="light" onVisibleChange={onVisibleChange}
+                entries={[{ name: "kept_voxels", available: true, visible: true }, { name: "carved_voxels", available: true, visible: true },
                           { name: "envelope", available: false, visible: false }]} />);
   click(rendered.container.querySelector("button")!);
   const text = rendered.container.textContent;
   expect(text).toContain("Kept voxels");
   expect(text).toContain("No result for this stage: the last run stopped before it");
   expect(text).not.toContain("Massing");
-  expect(rendered.container.querySelector("input[type='range']")).not.toBeNull();
+  expect(rendered.container.querySelector("input[type='range']")).toBeNull();
   click(rendered.container.querySelector("input[type='checkbox']")!);
   expect(onVisibleChange).toHaveBeenCalledWith("kept_voxels", false);
 });
 
-test("a locked row shows its state, cannot be changed, says why and offers no Still seen switch or slider", () => {
+test("a locked row shows its state, cannot be changed and says why", () => {
   const onVisibleChange = vi.fn();
   rendered = renderForTest(
-    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onSkyDomeOpacityChange={() => {}}
-                entries={[{ name: "sky_dome", available: true, visible: false, locked: "Hidden while painting distant features" },
-                          { name: "view_features", available: true, visible: true, stillSeen: false, note: "Features are directions", locked: "Drawn while painting" }]} />);
+    <LayersMenu theme="light" onVisibleChange={onVisibleChange}
+                entries={[{ name: "sun_path", available: true, visible: false, locked: "Hidden while painting distant features" }]} />);
   click(rendered.container.querySelector("button")!);
-  const [skyDome, band] = [...rendered.container.querySelectorAll<HTMLInputElement>("input[type='checkbox']")];
-  expect(skyDome.checked).toBe(false);
-  expect(skyDome.disabled).toBe(true);
-  expect(band.checked).toBe(true);
-  expect(band.disabled).toBe(true);
-  const text = rendered.container.textContent;
-  expect(text).toContain("Hidden while painting distant features");
-  expect(text).toContain("Drawn while painting");
-  expect(text).not.toContain("Features are directions");
-  expect(rendered.container.querySelector("input[type='range']")).toBeNull();
-  expect(rendered.container.querySelector(".viewer-band-shading")).toBeNull();
-});
-
-test("the base image row has an opacity slider from 0 to 100 that reports a fraction", () => {
-  const onBaseImageOpacityChange = vi.fn();
-  rendered = renderForTest(
-    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={onBaseImageOpacityChange}
-                onVisibleChange={() => {}} onSkyDomeOpacityChange={() => {}}
-                entries={[{ name: "base_image", available: true, visible: true }]} />);
-  click(rendered.container.querySelector("button")!);
-  expect(rendered.container.textContent).toContain("Base image");
-  const slider = rendered.container.querySelector<HTMLInputElement>("input[type='range']")!;
-  expect([slider.min, slider.max, slider.step, slider.value]).toEqual(["0", "100", "5", "80"]);
-  type(slider, "45");
-  expect(onBaseImageOpacityChange).toHaveBeenCalledWith(0.45);
+  const sunPath = rendered.container.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+  expect([sunPath.checked, sunPath.disabled]).toEqual([false, true]);
+  expect(rendered.container.textContent).toContain("Hidden while painting distant features");
 });
 
 test("a layers menu entry with parts lists a check box for each, and reports a part's change with its id", () => {
   const onVisibleChange = vi.fn(), onPartVisibleChange = vi.fn();
   rendered = renderForTest(
-    <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={() => {}} onVisibleChange={onVisibleChange} onPartVisibleChange={onPartVisibleChange} onSkyDomeOpacityChange={() => {}}
+    <LayersMenu theme="light" onVisibleChange={onVisibleChange} onPartVisibleChange={onPartVisibleChange}
                 entries={[{ name: "test_surfaces", available: true, visible: true,
                             parts: [{ id: "a", label: "daylight", mark: null, title: "daylight", visible: true }, { id: "b", label: "pv", mark: null, title: "pv", visible: false }] }]} />);
   click(rendered.container.querySelector("button")!);
@@ -275,8 +252,7 @@ test("a set's row shows its mark by kind and colour, and its use on hover", () =
 
 const NO_CHANGE = () => {};
 const menuWith = (entries: Parameters<typeof LayersMenu>[0]["entries"], changes: Partial<Parameters<typeof LayersMenu>[0]> = {}) =>
-  <LayersMenu theme="light" skyDomeOpacity={0.6} baseImageOpacity={0.8} onBaseImageOpacityChange={NO_CHANGE} onVisibleChange={NO_CHANGE}
-              onSkyDomeOpacityChange={NO_CHANGE} entries={entries} {...changes} />;
+  <LayersMenu theme="light" onVisibleChange={NO_CHANGE} entries={entries} {...changes} />;
 const TWO_SETS = [{ id: "a", label: "alatini_testSrfs_daylight", mark: { kind: "filled" as const, colour: "#4477aa" }, title: "alatini_testSrfs_daylight: test surface of Views", visible: true },
                   { id: "b", label: "alatini_testSrfs_pv", mark: null, title: "alatini_testSrfs_pv", visible: false }];
 
@@ -333,14 +309,6 @@ test("the (i) keeps its ring and the muted colour over the overlay's plain butto
   }
 });
 
-test("the sky dome and base image sliders sit on their row, named by their label", () => {
-  rendered = renderForTest(menuWith([{ name: "sky_dome", available: true, visible: true }, { name: "base_image", available: true, visible: true }]));
-  click(rendered.container.querySelector("button")!);
-  const sliders = [...rendered.container.querySelectorAll<HTMLInputElement>("input[type='range']")];
-  expect(sliders.map((slider) => [slider.getAttribute("aria-label"), slider.title])).toEqual([["Opacity", "Opacity"], ["Transparency", "Transparency"]]);   // in the layers' order
-  for (const slider of sliders) expect(slider.closest(".viewer-layer-row")!.querySelector("input[type='checkbox']")).not.toBeNull();
-});
-
 test("the layers panel scrolls inside the room the column of the view leaves it", () => {
   const css = readFileSync("src/viewer_overlays/overlays.css", "utf8");
   expect(css).toMatch(/\.viewer-right-column {[^}]*display: flex[^}]*pointer-events: none/);
@@ -352,7 +320,7 @@ test("the layers panel scrolls inside the room the column of the view leaves it"
 test("the overlay styles take every colour from the tokens and keep the toolbar focus outline visible", () => {
   const overlaysCss = readFileSync("src/viewer_overlays/overlays.css", "utf8");
   expect(overlaysCss).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i);
-  expect(overlaysCss).toMatch(/\.viewer-toolbar button {[^}]*outline-offset: -2px/);
+  expect(overlaysCss).toMatch(/\.viewer-toolbar > button, \.viewer-toolbar \.viewer-backdrop-button {[^}]*outline-offset: -2px/);
 });
 
 const EMPTY_VIEW: ViewerPaneProps = {

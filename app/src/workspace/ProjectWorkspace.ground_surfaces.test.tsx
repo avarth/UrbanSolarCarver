@@ -96,7 +96,8 @@ test("after a fill in the Distant features section, Ctrl+Z in the ground editor 
   service.groundOutlines["ground_1.ply"] = SQUARE;
   service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false }];
   await openWith(service, [GROUND_SET]);
-  await press(container().querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Distant features']")!);
+  openStep("Distant features");
+  await settle();
   await press([...container().querySelectorAll<HTMLButtonElement>(".view-features-section button")].find((candidate) => candidate.textContent === "Fill")!);
   const featureSaves = service.savedViewFeatures.length;
   expect(featureSaves).toBeGreaterThan(0);                       // a step the features could undo
