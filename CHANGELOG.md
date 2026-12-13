@@ -9,6 +9,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A site or block shown from its row.** Pointing at a site's row in the Sites box, or a drawn block's row in the Context box, draws
+  its volume in the view in the magenta of a pointed surface set, until the pointer or the focus leaves the row.
+
 - **A surface set shown while its row is pointed at.** Pointing at a set's row in the Site step's Test surfaces box, in a criterion's Test
   surfaces or view target list, or under **Surface sets** in the Layers menu, or moving the focus into the row with the keyboard, draws the set in the 3D view
   in magenta, its faces at half strength and its edges over everything, whatever its tick. A set can be found this way before any
@@ -55,7 +58,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **Base image and Distant features in Inputs.** Both are edited in their sections of Inputs' side panel; the floating Base image panel
   and Distant features pane are gone. The view toolbar's two buttons open Inputs at the section from any mode and close it when pressed
   again; Draw features and a run's link to one feature do the same. Each box of Inputs keeps its description in an **i** beside its name
-  once it has files.
+  once it has files. Base image now comes before Site, since the image is laid under the model before the sites are drawn over it.
 
 - **Layers: one row per surface set.** The Layers entry **Test surfaces** is now **Surface sets**, with a row for each set of the project
   in place of a row for each criterion, and the separate **View targets** entry is gone: a view target is a set, with its row, and the

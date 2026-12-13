@@ -34,7 +34,7 @@ const stepTitles = () => [...container().querySelectorAll(".step-title")].map((t
 test("Inputs' sections come before Envelope's steps, Criteria and Result; the shared settings are behind the Settings button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(stepTitles()).toEqual(["Location", "Site", "Base image", "Distant features", "Criteria", "Result"]);
+  expect(stepTitles()).toEqual(["Location", "Base image", "Site", "Distant features", "Criteria", "Result"]);
   expect(settingsButton().textContent).toBe("Settings");
 });
 

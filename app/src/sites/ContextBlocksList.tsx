@@ -5,6 +5,7 @@
 // reason is shown under the rows, and Undo under them takes back the last change (a block removed by mistake).
 import { useEffect, useRef, useState } from "react";
 import { ActionMenu } from "../common/ActionMenu";
+import { usePointedRow, type RowPointingHandlers } from "../hooks/row_pointing";
 import { formattedNumber } from "../format_numbers";
 import { messages } from "../messages";
 import { useFiveRows } from "./five_rows";
@@ -30,11 +31,14 @@ export interface ContextBlocksListProps {
   /** The last change of the blocks can be taken back (a removal by mistake); Undo shows under the rows while it can. */
   canUndo: boolean;
   onUndo: () => void;
+  /** The block whose row the pointer or the keyboard focus is in, which the view draws (design/site-block-hover.md); null: none. */
+  onPointed: (index: number | null) => void;
 }
 
 export function ContextBlocksList({ blocks, disabledReason, hasTerrain, focusHeightOf, refusal, editing, onEdit, onDrawHole, onChange, onRemove,
-                                    onPlaceOnTerrain, canUndo, onUndo }: ContextBlocksListProps) {
+                                    onPlaceOnTerrain, canUndo, onUndo, onPointed }: ContextBlocksListProps) {
   const list = useFiveRows();
+  const pointing = usePointedRow<number>((index, pointed) => onPointed(pointed ? index : null));
   if (blocks.length === 0 && refusal === null && !canUndo) return null;
   return (
     <div className="context-blocks">
@@ -49,7 +53,7 @@ export function ContextBlocksList({ blocks, disabledReason, hasTerrain, focusHei
             {blocks.map((block, index) => (
               // keyed by its values too: a block changed or put back by a refusal shows its stored name and height afresh
               <BlockRow key={`${index}:${block.name}:${block.height}`} block={block} disabledReason={disabledReason} hasTerrain={hasTerrain}
-                        focusHeight={focusHeightOf === index} editing={editing === index}
+                        focusHeight={focusHeightOf === index} editing={editing === index} pointing={pointing(String(index), index)}
                         onChange={(changed) => onChange(index, changed)}
                         onChoose={(key) => {
                           if (key === "edit") onEdit(index);
@@ -79,9 +83,11 @@ interface BlockRowProps {
   editing: boolean;
   onChange: (block: Site) => Promise<string | null>;
   onChoose: (key: string) => void;
+  /** Tells the list when the pointer or the keyboard focus enters or leaves the row. */
+  pointing: RowPointingHandlers;
 }
 
-function BlockRow({ block, disabledReason, hasTerrain, focusHeight, editing, onChange, onChoose }: BlockRowProps) {
+function BlockRow({ block, disabledReason, hasTerrain, focusHeight, editing, onChange, onChoose, pointing }: BlockRowProps) {
   const disabled = disabledReason !== null;
   const [renaming, setRenaming] = useState(false);
   const [height, setHeight] = useState(formattedNumber(block.height));
@@ -110,7 +116,7 @@ function BlockRow({ block, disabledReason, hasTerrain, focusHeight, editing, onC
     if (value !== block.height) void store({ ...block, height: value });
   };
   return (
-    <li ref={row} className={`site-row context-block-row${editing ? " site-row-editing" : ""}`}>
+    <li ref={row} className={`site-row context-block-row${editing ? " site-row-editing" : ""}`} {...pointing}>
       <span className="site-row-name" title={`${block.name}. ${messages.doubleClickToRename}`}
             onDoubleClick={() => { if (!renaming && !disabled) setRenaming(true); }}>
         {renaming ? (

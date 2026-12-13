@@ -30,13 +30,13 @@ function siteBox(tool: SiteTool | null) {
   return (
     <SiteBox sites={eight("Site")} heights={HEIGHTS as never} tool={tool} onDraw={() => {}} onEdit={() => {}} onChangeSite={async () => null}
              onDeleteSite={() => {}} onSwitch={() => {}} onImport={() => {}} onPlaceOnTerrain={() => {}} onRestoreOriginal={() => {}}
-             hasTerrain={false} refusal={null} disabledReason={null} />
+             hasTerrain={false} refusal={null} disabledReason={null} onPointed={() => {}} />
   );
 }
 function blocksList(editing: number | null) {
   const props: ContextBlocksListProps = {
     blocks: eight("Block"), disabledReason: null, hasTerrain: false, focusHeightOf: null, refusal: null, editing, onEdit: () => {},
-    onDrawHole: () => {}, onChange: async () => null, onRemove: () => {}, onPlaceOnTerrain: () => {}, canUndo: false, onUndo: () => {},
+    onDrawHole: () => {}, onChange: async () => null, onRemove: () => {}, onPlaceOnTerrain: () => {}, canUndo: false, onUndo: () => {}, onPointed: () => {},
   };
   return <ContextBlocksList {...props} />;
 }

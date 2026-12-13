@@ -32,7 +32,7 @@ test("Inputs shows its four sections with Site open, and Envelope's steps are Cr
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));
   expect(inputsPanel().getAttribute("aria-label")).toBe("Inputs");
   expect(inputsPanel().hidden).toBe(false);
-  expect(rowTitles(inputsPanel())).toEqual(["Location", "Site", "Base image", "Distant features"]);
+  expect(rowTitles(inputsPanel())).toEqual(["Location", "Base image", "Site", "Distant features"]);
   expect(stepIsOpen("Site")).toBe(true);
   expect(inputsPanel().querySelector(".inputs-step")).not.toBeNull();
   switchMode("design");
@@ -72,7 +72,7 @@ test("drawing a site ends when another section opens or the mode changes", async
   act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[0].click());     // Location
   await settle();
   expect(editor()).toBeNull();
-  act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[1].click());     // Site again
+  openStep("Site");
   act(() => buttonIn(sitesBox(), "Draw").click());
   await settle();
   expect(editor()).not.toBeNull();
@@ -137,7 +137,7 @@ test("a run in progress makes the location fields, the weather box and the boxes
   expect(locationSection().textContent).toContain("A run is in progress");
   for (const name of ["latitude", "longitude", "time_zone"]) expect(locationField(name)!.querySelector<HTMLInputElement>("input")!.disabled, name).toBe(true);
   expect(inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-title-row .input-add")!.disabled).toBe(true);
-  act(() => inputsPanel().querySelectorAll<HTMLButtonElement>(".step-header")[1].click());     // Site
+  openStep("Site");
   for (const add of inputsPanel().querySelectorAll<HTMLButtonElement>(".inputs-step .input-add")) expect(add.disabled).toBe(true);
 });
 

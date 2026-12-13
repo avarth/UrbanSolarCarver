@@ -787,7 +787,7 @@ export const stepIsOpen = (title: string) => stepRow(title).querySelector(".step
 
 // The rows of Inputs' sections and of Envelope's steps: opening one goes to its mode first, as the user would, and a row found open there
 // is left open (a press would close it).
-const INPUTS_SECTION_TITLES = ["Location", "Site", "Base image", "Distant features"];
+const INPUTS_SECTION_TITLES = ["Location", "Base image", "Site", "Distant features"];
 const ENVELOPE_STEP_TITLES = ["Criteria", "Result"];
 
 export function openStep(title: string) {
