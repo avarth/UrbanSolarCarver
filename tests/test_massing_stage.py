@@ -475,6 +475,17 @@ def test_a_shortfall_the_maximum_volume_cannot_fill_is_written_as_still_short_no
     assert not (res.plates_path.parent / "outside.obj").exists()
 
 
+def test_the_refill_goes_on_past_a_module_that_overshoots_the_target(tmp_path):
+    """A 59 x 10 m bar, module 10: two rows of half-modules, the middle one wide. At 3,338 m2 the trimming leaves three
+    front halves on the top floor that draw nothing (3,150 m2 drawn). Putting the wide back half in again draws 3,340, over
+    the target; the next one draws 3,250, which fits, and must be taken: the form ends within a module of its target."""
+    cfg, thr = _run_upstream(tmp_path, _box([59, 10, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=3.338, plot_area=1000.0, min_plate_dimension=10.0)
+    assert 3338.0 - 100.0 <= res.total_floor_area <= 3338.0 + 1e-6
+    assert _plates(res)["development"]["binding"] == "far"
+
+
 def test_height_limit_drops_upper_floors(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)

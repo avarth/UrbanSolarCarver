@@ -138,7 +138,8 @@ their drawn areas.
 6. **Drawn floor area.** The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
    the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
    removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
-   stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
+   stack is put back only while the footprint stays within the coverage cap. A module that by itself draws more than the
+   target is skipped, and the ones after it are still tried. The result lands within about one module's floor
    area under the target.
 
 ### Rules per site

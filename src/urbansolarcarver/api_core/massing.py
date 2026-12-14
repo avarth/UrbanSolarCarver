@@ -426,7 +426,8 @@ def _summed_development(per_site, settings, footprint_area, z0, floors, bay_area
 def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_area, bay_depth, keep_side, relabel, drawn_area):
     """The floors of *trimmed* brought to the floor area *target* as drawn (*drawn_area*): modules removed (the top of the
     tallest stack) while above it; then the modules trimming *removed* put back in the reverse order, in batches sized to what
-    is missing, while the drawn floor area stays at or under it (the last module of a batch that goes over is taken out again).
+    is missing, while the drawn floor area stays at or under it (the last module of a batch that goes over is taken out again;
+    a module that goes over by itself is skipped and the ones after it are still tried).
     A module put back that the narrow-part pass drops is kept in the mask: a later one beside it may make the part wide enough.
     A module that would start a stack is put back only while the footprint stays within *footprint_cap* (the coverage cap holds,
     also when FAR cannot be reached; the allocation's footprint is a preference the narrow-part pass may have to give way on)."""
@@ -458,6 +459,7 @@ def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_ar
         candidate = mask.copy()
         for cell in batch:
             candidate[cell] = True
+        tried = list(batch)
         candidate_floors = relabel(candidate)
         candidate_area = drawn_area(candidate_floors)
         while candidate_area > target + 1e-6 and batch:
@@ -465,7 +467,10 @@ def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_ar
             candidate_floors = relabel(candidate)
             candidate_area = drawn_area(candidate_floors)
         if not batch:
-            break
+            # Even the first module of the batch draws more than the target: it is left out for good (the area only grows),
+            # and the others are tried again, since a smaller one may still fit.
+            to_put_back = tried[1:] + to_put_back
+            continue
         mask, floors, area = candidate, candidate_floors, candidate_area
     return floors
 
