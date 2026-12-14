@@ -415,7 +415,7 @@ view_targets:
 
 **What blocks a sight line.**
 
-- The terrain, always.
+- The terrain, unless `context_blocks_rays` is off for the whole run (then nothing but the targets blocks a sight line); also with `protect_hidden_views` on.
 - The context, as for distant features: unless `protect_hidden_views` is on, or `context_blocks_rays` is off for the whole run. Each ray is tested only up to its own end, so a building behind the target does not block. The context test stops 2 cm short of the end (1 cm for the end offset, 1 cm for the moved start of the ray), so an obstacle within about 2 cm of the target is not counted.
 - The criterion's own targets, always, also with `protect_hidden_views` on or `context_blocks_rays` off: a target hides its own back, and an imported target that is not in the context does too. A target blocks nothing in the other criteria of a chain.
 - The voxels of the maximum volume score the ray as in every view run, up to the ray's own end: voxels behind the target are not scored and do not block.
