@@ -43,7 +43,7 @@ import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetche
 import { useThresholdUpdates } from "./use_threshold_updates";
 
 /** Where the warnings of a run are counted: a step of Envelope or Outputs (a format change). */
-export type WarningsPlace = StepName | "outputs";
+export type WarningsPlace = StepName | "outputs" | "develop";
 
 /** The place that counts the warnings of a run started by each button (a simulation's are Simulate's). */
 const PLACE_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, WarningsPlace> = {
@@ -51,7 +51,7 @@ const PLACE_OF_ORIGIN: Record<Exclude<RunOrigin, "simulate">, WarningsPlace> = {
   carving_update: "criteria",
   build: "envelope_and_massing",
   build_envelope: "envelope_and_massing",
-  build_massing: "envelope_and_massing",
+  build_massing: "develop",          // shown under Build massing in Develop; no step of Envelope shows or counts them
   export_format: "outputs",
 };
 

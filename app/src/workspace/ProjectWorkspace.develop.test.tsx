@@ -85,6 +85,19 @@ test("the Go to link of a massing warning opens the step and the fold that hold 
   expect(panel().querySelector('[data-setting="min_plate_dimension"]')!.contains(document.activeElement)).toBe(true);
 });
 
+test("a warning of a massing built in Develop is not counted on Envelope's Result step, which does not show it", async () => {
+  await openDevelop();
+  await act(async () => buttonIn(panel(), "Build massing").click());
+  await settle();
+  FakeWebSocket.opened[0].send({ type: "issue", stage: "massing", code: "no_plates_fit", message: "No floor plates fit the envelope." });
+  FakeWebSocket.opened[0].send({ type: "run_finished" });
+  await settle();
+  expect(panel().textContent).toContain("No storey of the massing fits the envelope");
+  await switchMode("design");
+  await settle();
+  expect(container().querySelector(".workspace-panel:not([hidden])")!.textContent).not.toContain("1 warning");
+});
+
 test("on a project never analysed Build massing says to run the analysis, not that settings changed", async () => {
   await openDevelop(NOTHING_RUN);
   const pinned = panel().querySelector(".step-pinned-action")!;

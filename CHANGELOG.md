@@ -97,6 +97,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Envelope's Result step counted a warning it did not show**: after a massing built in Develop ended with a warning, the Result step's
+  row in Envelope read "1 warning" and showed none. The warning is shown under **Build massing** in Develop only, and no longer counted there.
 - **Build massing blamed changed settings on a project never analysed**: Develop's **Build massing** waited with "Settings changed: run
   the analysis again before building" before any analysis had run. It now says "Run the analysis before building", as the build in Criteria does.
 - **"Go to Grid module" did nothing**: the link under a massing warning (no storey fits the envelope), and a link to any other Develop
