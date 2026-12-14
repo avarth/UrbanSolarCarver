@@ -585,3 +585,11 @@ def test_a_cells_file_without_cells_lists_the_regions_of_the_run_with_no_squares
     result = build_view_squares(store, name)
     assert [(feature.feature_id, feature.name, feature.squares, feature.still_seen) for feature in result.features] == [
         (None, "Park", [], []), (None, "Sea", [], [])]
+
+
+def test_sun_path_of_a_site_whose_clock_is_across_the_date_line_from_its_longitude():
+    # Samoa: longitude 172 W on UTC+13. Ladybug's sunrise of such a site is an hour past 23 and its DateTime refuses it.
+    samoa = golden_config(latitude=-13.8, longitude=-172.0, time_zone=13.0)
+    day = sun_path_for_config(samoa).days[0]
+    assert len(day.day_path) > 50 and all(vector[2] >= 0 for vector in day.day_path)
+    assert [marker.hour for marker in day.markers] == [10, 12, 14]

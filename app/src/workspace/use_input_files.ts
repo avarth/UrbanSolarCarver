@@ -10,6 +10,10 @@ import {
   type InputFileInfo, type InputFilesReply, type MaxVolumeSource, type ModeInfo, type ProjectDetail, type SiteLocationReply, type SitesReply,
 } from "../api_client/client";
 import { NO_HEIGHTS, baseHeightOf, heightsOf, type Heights, type Site, type SiteOverlap } from "../sites/site_geometry";
+import { siteRulesAfterSitesChange } from "../sites/site_rules_following";
+
+type SiteRulesByName = Record<string, unknown>;
+interface SitesStep { sites: Site[]; rules: SiteRulesByName | null }
 import { useProjectSession } from "../api_client/project_session";
 import { hemisphereOfLatitude, seasonsOfLatitude, type Hemisphere } from "../settings_form/analysis_period";
 import { shownValue, type FormState, type SettingsForm } from "../settings_form/form_state";
@@ -178,8 +182,9 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   const [sites, setSites] = useState<Site[]>([]);
   const [overlaps, setOverlaps] = useState<SiteOverlap[]>([]);
   const [heights, setHeightsState] = useState<Heights>(NO_HEIGHTS);
-  const [undoStack, setUndoStack] = useState<Site[][]>([]);
-  const [redoStack, setRedoStack] = useState<Site[][]>([]);
+  // A step of the sites' undo: the sites and Develop's rules per site as they were, so an undone deletion brings its rules back
+  const [undoStack, setUndoStack] = useState<SitesStep[]>([]);
+  const [redoStack, setRedoStack] = useState<SitesStep[]>([]);
   const [refusal, setRefusal] = useState<string | null>(null);
   useEffect(() => {
     let stale = false;
@@ -432,12 +437,18 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
     setInputRevisions((current) => ({ ...current, max_volume: current.max_volume + 1 }));
   };
   // A change of the sites: shown at once, then stored; a refusal brings back what was shown before
-  const storeSites = async (next: Site[], previous: Site[]): Promise<string | null> => {
+  const shownSiteRules = () => (shownValue(currentForm(), "site_rules") as SiteRulesByName | null) ?? null;
+  // *rulesOfNext*: the rules that go with *next* (an undo or redo step's); without, the rules follow the change
+  const storeSites = async (next: Site[], previous: Site[], rulesOfNext?: SiteRulesByName | null): Promise<string | null> => {
     setSites(next);
     setRefusal(null);
     try {
       applySitesReply(await followedInputChange(saveSites(token, project.name, next)));
+      // Develop's rules per site are stored by name: they follow a rename and leave with a deleted site (site_rules_following.ts)
+      const rules = shownSiteRules();
+      const followedRules = rulesOfNext !== undefined ? rulesOfNext : siteRulesAfterSitesChange(rules, previous, next);
       if (source === "sites") afterInputsChanged("max_volume");
+      if (followedRules !== rules) sharedForm.dispatch({ type: "values_changed", values: { site_rules: followedRules } });
       return null;
     } catch (error) {
       if (reportServiceProblem(error, onServiceProblem)) return null;
@@ -449,9 +460,10 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   };
   const saveSitesUndoable = async (next: Site[]) => {
     const previous = sites;
+    const previousRules = shownSiteRules();
     const refused = await storeSites(next, previous);
     if (refused === null) {
-      setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), previous]);
+      setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), { sites: previous, rules: previousRules }]);
       setRedoStack([]);
     }
     return refused;
@@ -459,18 +471,18 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
   const undo = () => {
     if (!undoStack.length) return;
     const previous = undoStack[undoStack.length - 1];
-    const current = sites;
+    const current = { sites, rules: shownSiteRules() };
     setUndoStack((stack) => stack.slice(0, -1));
     setRedoStack((stack) => [...stack, current]);
-    void storeSites(previous, current);
+    void storeSites(previous.sites, current.sites, previous.rules);
   };
   const redo = () => {
     if (!redoStack.length) return;
     const next = redoStack[redoStack.length - 1];
-    const current = sites;
+    const current = { sites, rules: shownSiteRules() };
     setRedoStack((stack) => stack.slice(0, -1));
     setUndoStack((stack) => [...stack, current]);
-    void storeSites(next, current);
+    void storeSites(next.sites, current.sites, next.rules);
   };
   // A change of the blocks: shown at once, then stored; a refusal brings back what was shown before
   const storeBlocks = async (next: Site[], previous: Site[]): Promise<string | null> => {

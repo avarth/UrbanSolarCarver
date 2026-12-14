@@ -13,7 +13,7 @@ import { studyPaletteColour } from "../viewer/study_palettes";
 import { press } from "../viewer_overlays/render_for_test";
 import {
   CARVING, ENVELOPE, NOTHING_RUN, NO_LOCATION, FakeService, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf,
-  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, waitForTheSave,
+  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 import {
   addStudyButton, addStudyMenuItems, chooseAddStudy, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
@@ -793,6 +793,21 @@ async function openSunPanel(prepare?: Parameters<typeof openSimulate>[1]) {
   expect(sunButton().getAttribute("aria-pressed")).toBe("false");
   await clickAndSettle(sunButton());
 }
+
+test("the open sun tool reads the sun again when North is changed and saved", async () => {
+  await openSunPanel();
+  const chartReads = () => simulateService.requests.filter((request) => request.startsWith("GET /sun-chart")).length;
+  const dayReads = () => simulateService.requests.filter((request) => request.startsWith("GET /sun-positions")).length;
+  expect([chartReads(), dayReads()]).toEqual([1, 1]);
+  await switchMode("inputs");
+  openLocation();
+  await settle();
+  typeAndLeave(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "30");
+  await waitForTheSave();
+  await settle();
+  expect(simulateService.sharedSettings.north_deg).toBe(30);
+  expect([chartReads(), dayReads()]).toEqual([2, 2]);                                    // the service turns the vectors by the stored North
+});
 
 test("the sun tool opens from the toolbar: the sun path, the sun at a moment and its shadows; no hours in shade", async () => {
   await openSunPanel();

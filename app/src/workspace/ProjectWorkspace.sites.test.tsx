@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   buttonIn, closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project, projectSettings, settle,
-  startWorkspaceTest,
+  startWorkspaceTest, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -241,6 +241,45 @@ test("a double click on a site's name renames it in place", async () => {
   expect(document.activeElement).toBe(field);
   await typeIn(field, "Corner plot");
   expect(service.savedSites.at(-1)![0].name).toBe("Corner plot");
+});
+
+test("a renamed site takes its Develop rules to its new name", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  service.sites = [FLAT_SITE];
+  const detail = project(NOTHING_RUN, { rules_per_site: true, site_rules: { "Site 1": { floor_area_ratio: 3 } } });
+  await openWorkspace(service, { ...detail, inputs: { ...detail.inputs, max_volume: [] }, joined_bounds: null });
+  act(() => { panel().querySelector(".site-row-name")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
+  await settle();
+  await typeIn(container().querySelector<HTMLInputElement>('[aria-label="Name of Site 1"]')!, "Corner plot");
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)!.site_rules).toEqual({ "Corner plot": { floor_area_ratio: 3 } });
+});
+
+test("undoing a site's deletion brings its Develop rules back with it", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  const second = { name: "Site 2", points: [[30, 0, 0], [50, 0, 0], [50, 10, 0]], height: 30 };
+  service.sites = [FLAT_SITE, second];
+  const detail = project(NOTHING_RUN, { rules_per_site: true, site_rules: { "Site 1": { floor_area_ratio: 2 }, "Site 2": { floor_area_ratio: 6 } } });
+  await openWorkspace(service, { ...detail, inputs: { ...detail.inputs, max_volume: [] }, joined_bounds: null });
+  const row = panel().querySelectorAll(".site-row")[1];
+  const menuButton = row.querySelector<HTMLButtonElement>(".action-menu-button")!;
+  act(() => { menuButton.click(); });
+  const remove = [...row.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].find((item) => item.textContent === "Delete")!;
+  await act(async () => { remove.click(); });
+  await settle();
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)!.site_rules).toEqual({ "Site 1": { floor_area_ratio: 2 } });
+  await clickAt(15, 3);                                                                     // the site editor holds the sites' Undo
+  expect(editor()).not.toBeNull();
+  await key("z", { ctrlKey: true });
+  await waitForTheSave();
+  await settle();
+  expect(service.savedSites.at(-1)!.map((site) => site.name)).toEqual(["Site 1", "Site 2"]);
+  expect(service.savedValues.at(-1)!.site_rules).toEqual({ "Site 1": { floor_area_ratio: 2 }, "Site 2": { floor_area_ratio: 6 } });
 });
 
 test("with both heights set for all sites each row is the name and the menu on one line", async () => {

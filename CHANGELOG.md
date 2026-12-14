@@ -97,6 +97,29 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The open Sun tool kept the old North**: changing **North direction** in Inputs while the Sun tool was open left its sun path and
+  shadows turned by the old value until the date changed or the tool was reopened. The sun is now read again when the saved North changes.
+- **The run report stayed over the view in Inputs**: opened in Envelope's Result step, the report panel was still drawn over the 3D view
+  after switching to Inputs, where the drawing tools work. It is hidden there now and back on return to Envelope.
+- **A coordinate pair pasted into a Latitude being typed**: the field kept showing the digits typed before the paste, and typing on
+  overwrote the pasted latitude. The field now shows the pasted value.
+- **Develop did not say that a save failed**: after a save of a Develop setting failed (for example while a run from another tab was
+  going), the panel showed nothing and **Build massing** did nothing when pressed. The panel now shows "The last change to the settings
+  was not saved" with **Save again**, as Inputs, Envelope and Outputs do.
+- **Envelope's Result step counted a warning it did not show**: after a massing built in Develop ended with a warning, the Result step's
+  row in Envelope read "1 warning" and showed none. The warning is shown under **Build massing** in Develop only, and no longer counted there.
+- **Build massing blamed changed settings on a project never analysed**: Develop's **Build massing** waited with "Settings changed: run
+  the analysis again before building" before any analysis had run. It now says "Run the analysis before building", as the build in Criteria does.
+- **"Go to Grid module" did nothing**: the link under a massing warning (no storey fits the envelope), and a link to any other Develop
+  setting, changed nothing. It now opens Develop from any mode, the step and the Floors fold that hold the setting, and puts the cursor in its field.
+- **No sun path for a site across the date line from its clock**: with a typed location such as Samoa (172Β° W on UTC+13) or Tonga, the
+  request for the sun path of a Sun hours period failed and no path was drawn. The day's arc is now drawn for such a site too (without
+  its two ends laid on the horizon).
+- **A renamed site lost its Develop rules, and a new site took a deleted one's**: the rules of each site are stored by its name, and
+  nothing followed a change of the sites. Renaming a site now moves its FAR, coverage, height limit and transfer tick to the new name,
+  and deleting a site drops them, so the next "Site 2" starts from the shared values. Undoing the deletion brings its rules back.
+- **Backdrop's Distant features row ticked with no band drawn**: after hiding and showing the band on a Views criterion, the row stayed
+  ticked on a criterion whose band is drawn only on request, with nothing drawn. The row is now unticked until its band is drawn, and ticking it asks for the band.
 - **Pick ignored the drawn context blocks**: a click on a block picked nothing, and a project with blocks and no context file offered no
   **Pick**. The picker now works on the files and the blocks together, as the view draws them and as the service already looked them up.
 - **Repeated criterion colours**: a criterion's colour came from its id, which is never reused, so criterion 10 of a five-criterion chain

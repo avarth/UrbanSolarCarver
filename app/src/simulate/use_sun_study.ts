@@ -59,11 +59,13 @@ interface SunStudySource {
   active: boolean;
   /** The site's location as the service reports it; null when the project has none. The sun is read again when it changes. */
   location: SiteLocationReply | null;
+  /** The stored North (north_deg): the service turns the sun's vectors by it, so the sun is read again when it changes. */
+  northDegrees: number;
 }
 
-export function useSunStudy({ active, location }: SunStudySource): SunStudyHook {
+export function useSunStudy({ active, location, northDegrees }: SunStudySource): SunStudyHook {
   const hasLocation = location !== null;
-  const placeKey = location === null ? "" : `${location.latitude} ${location.longitude} ${location.time_zone}`;
+  const placeKey = location === null ? "" : `${location.latitude} ${location.longitude} ${location.time_zone} north ${northDegrees}`;
   const { token, project, onServiceProblem } = useProjectSession();
   const [settings, setSettings] = useState<SunStudySettings>(INITIAL_SUN_STUDY);
   const change = (changes: Partial<SunStudySettings>) => setSettings((current) => ({ ...current, ...changes }));

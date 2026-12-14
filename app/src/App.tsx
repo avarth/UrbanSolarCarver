@@ -407,7 +407,8 @@ export function App() {
                             onInspectUnsavedChange={leavingInspect.onUnsavedChange} onInspectTurnsReady={leavingInspect.onTurnsReady}
                             onGoToEnvelope={() => leavingInspect.leave(() => setWorkspaceMode("design"))} onGoToInspect={() => setWorkspaceMode("inspect")}
                             onGoToInputs={() => leavingInspect.leave(() => setWorkspaceMode("inputs"))}
-                            onGoToOutputs={() => leavingInspect.leave(() => setWorkspaceMode("outputs"))} onModeFixesChange={setModeFixes}
+                            onGoToOutputs={() => leavingInspect.leave(() => setWorkspaceMode("outputs"))}
+                            onGoToDevelop={() => leavingInspect.leave(() => setWorkspaceMode("develop"))} onModeFixesChange={setModeFixes}
                             settingsButtonSlot={settingsButtonSlot}
                             startsWithSetup={newProjectSetup} onSetupClosed={() => setNewProjectSetup(false)} />
         )}

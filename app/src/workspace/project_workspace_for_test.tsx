@@ -753,7 +753,7 @@ export async function openWorkspace(
         <ProjectWorkspace token="token" project={opened} schema={schema} modes={modes} criterionKeys={CRITERION_KEYS} warmUpState="ready" runs={runs}
                           mode={mode} onServiceProblem={(error) => reportedServiceProblems.push(error)} onShowProjects={() => {}} onInspectUnsavedChange={leaving.onUnsavedChange}
                           onInspectTurnsReady={leaving.onTurnsReady} onGoToEnvelope={() => leaving.leave(() => setMode("design"))} onGoToInspect={() => setMode("inspect")} onGoToInputs={() => leaving.leave(() => setMode("inputs"))}
-                          onGoToOutputs={() => leaving.leave(() => setMode("outputs"))} onModeFixesChange={(fixes) => { lastModeFixes = fixes; }}
+                          onGoToOutputs={() => leaving.leave(() => setMode("outputs"))} onGoToDevelop={() => leaving.leave(() => setMode("develop"))} onModeFixesChange={(fixes) => { lastModeFixes = fixes; }}
                           settingsButtonSlot={settingsSlot} {...steps} />
         {leaving.dialog}
       </>

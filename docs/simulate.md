@@ -17,7 +17,7 @@ A study is a metric on **study surfaces** over a period. Simulate calls them stu
 **Add study** offers two kinds of entries in one menu:
 
 - **Like *criterion name*** makes a study from a criterion: the metric of its mode (see the table below), its period, the mode settings the metric reads and a copy of its test surface files. No link to the criterion is kept; changing the criterion later does not change the study.
-- A **metric** makes a study with the metric's default period and no test surface files. A metric that needs the weather file is greyed until the project has one.
+- A **metric** makes a study with the metric's default period and no test surface files. A metric that needs the weather file is greyed until the project has one; Sun hours needs only a location, the weather file's or one typed in Inputs.
 
 The popover of a study holds:
 
@@ -50,7 +50,7 @@ Each carving mode has a metric of the same quantity, which "Like *criterion*" ta
 
 | Metric | Unit | Carving mode it matches | Weather file |
 |---|---|---|---|
-| Sun hours | h | Sun hours | needed |
+| Sun hours | h | Sun hours | needed, or a typed location |
 | Solar energy | kWh/m² | Solar energy | needed |
 | Useful solar gains | kWh/m² | Solar heating | needed |
 | Overcast sky component | % | Daylight | not needed |
@@ -90,7 +90,7 @@ A study accounts for one geometry, chosen under **Account for** in its settings 
 
 ## Run
 
-**Run** runs every study that can run. Each study traces its points twice: with the geometry it accounts for, and with nothing built (the no-build values, see below). A study that cannot run says why on its row (nothing to simulate, no surroundings or terrain file for a study that samples them, no maximum volume, its envelope or massing not built, no weather file for a metric that needs one, a setting the engine refuses). One that the engine refuses, for example for too many test points, keeps its message until its inputs change, and the other studies still run. A study whose surfaces give no test point (a surface that is not one flat face is skipped) but whose geometry's faces do runs on the geometry's points, and its warning says so; a study with no test point at all is refused.
+**Run** runs every study that can run. Each study traces its points twice: with the geometry it accounts for, and with nothing built (the no-build values, see below). A study that cannot run says why on its row (nothing to simulate, no surroundings or terrain file for a study that samples them, no maximum volume, its envelope or massing not built, no weather file for a metric that needs one (no location for Sun hours), a setting the engine refuses). One that the engine refuses, for example for too many test points, keeps its message until its inputs change, and the other studies still run. A study whose surfaces give no test point (a surface that is not one flat face is skipped) but whose geometry's faces do runs on the geometry's points, and its warning says so; a study with no test point at all is refused.
 
 There is one job at a time. While a carving run is going, Run shows "A carving run is in progress" and waits; while a simulation is going, Envelope's run buttons say so. Nothing is queued. The progress shows under Run with a Cancel button.
 
@@ -118,7 +118,7 @@ A study that simulates the faces of its geometry has these lines twice: under **
 
 ## Out of date
 
-A result is **out of date** when any of these changed since it was computed: the study's settings (including its metric, its period, the geometry it accounts for, what it simulates and its spacing), its study surface files, the weather file, the context, the terrain, the maximum volume, or the envelope or massing mesh it accounts for (a study on the maximum volume stays current when the envelope is rebuilt). The surface tolerance of the envelope and massing, which follows the voxel size they were built with, counts too. So do the shared settings a study reads: north, the ray length, the test point spacing of the carving for a study that follows it (the voxel size and the grid step) and the rays per patch of the first criterion that is on. A study that samples the ground goes out of date when the compass ring moves (a test surface file reaching further out). Turning a criterion on or off in Envelope can therefore make every study out of date. The result stays on the view in grey, with the **Out of date** stamp at the top of the view, and the row says "Out of date". Nothing reruns by itself: press **Run**. Moving the project folder does not make a result out of date. Changing the target does not either. Files are compared by what they hold, so a change undone (a drawn block, then Undo) or a file added and removed again leaves the result current; a result computed before this release is compared by each file's size and time until it runs again. A file saved over an input file in the project folder counts as a change once the app has found it (see [Replacing a file in the project folder](ui.md#replacing-a-file-in-the-project-folder)).
+A result is **out of date** when any of these changed since it was computed: the study's settings (including its metric, its period, the geometry it accounts for, what it simulates and its spacing), its study surface files, the weather file, the context, the terrain, the maximum volume, or the envelope or massing mesh it accounts for (a study on the maximum volume stays current when the envelope is rebuilt). The surface tolerance of the envelope and massing, which follows the voxel size they were built with, counts too. So do the shared settings a study reads: the site's location (latitude, longitude and time zone, typed or the weather file's), the distant features ticked **Blocks sun and sky**, north, the ray length, the test point spacing of the carving for a study that follows it (the voxel size and the grid step) and the rays per patch of the first criterion that is on. A study that samples the ground goes out of date when the compass ring moves (a test surface file reaching further out). Turning a criterion on or off in Envelope can therefore make every study out of date. The result stays on the view in grey, with the **Out of date** stamp at the top of the view, and the row says "Out of date". Nothing reruns by itself: press **Run**. Moving the project folder does not make a result out of date. Changing the target does not either. Files are compared by what they hold, so a change undone (a drawn block, then Undo) or a file added and removed again leaves the result current; a result computed before this release is compared by each file's size and time until it runs again. A file saved over an input file in the project folder counts as a change once the app has found it (see [Replacing a file in the project folder](ui.md#replacing-a-file-in-the-project-folder)).
 
 ## Where the results are kept
 
@@ -139,12 +139,12 @@ The service routes are under `/projects/{name}/studies` (with `POST /projects/{n
 
 ## The sun tool
 
-The **Sun** button in the view's toolbar (beside Frame all, the top view and the ground aid), in every mode alike, opens the sun tool: the site with the sun as architects study it on a sun path diagram and with shadow drawings. Its panel opens under the toolbar; the button again, or the panel's close button, takes everything of the sun away. It stays open when you change workspace. It needs the project's weather file, whose location gives the sun's course; without one it says so. North is the project's, as in the carving.
+The **Sun** button in the view's toolbar (beside Frame all, the top view and the ground aid), in every mode alike, opens the sun tool: the site with the sun as architects study it on a sun path diagram and with shadow drawings. Its panel opens under the toolbar; the button again, or the panel's close button, takes everything of the sun away. It stays open when you change workspace. It needs the project's location (typed in Inputs, or the weather file's), which gives the sun's course; without one it says so. North is the project's, as in the carving.
 
 - The **sun path** is drawn while the tool is open, on the hemisphere around the scene: the sun's arcs on the March equinox (the September one lies within a fraction of a degree of it) and the two solstices (dashed), a line for each whole hour showing where the sun stands at that hour through the year (labelled at its highest point), the day's arc (bold) and, at a moment, the sun.
 - A switch chooses **Sun path only** or **Shadows at a time**.
 - A moment: a day on a year strip (with 21 Mar, 21 Jun, 21 Sep and 21 Dec as presets) and a time on a day strip, each with one handle, as the criteria panel's strips are drawn (drag the handle or press on the strip; the arrow keys move a day or 5 minutes, Page Up and Page Down a month or an hour). The panel says how high the sun stands and its bearing from north, or that it is below the horizon.
-- **Clock**, at the end: the times are read as the weather file's **local standard time**, **local solar time** (noon when the sun crosses the meridian) or **local daylight saving time** (an hour ahead of standard time on every date, as the engine reads it).
+- **Clock**, at the end: the times are read as the site's **local standard time**, **local solar time** (noon when the sun crosses the meridian) or **local daylight saving time** (an hour ahead of standard time on every date, as the engine reads it).
 
 With **Shadows at a time** the scene is lit by the sun at that moment: the maximum volume, the envelope, the massing, the surroundings and the terrain cast shadows on each other, and on the ground where there is no terrain. The sky light is lowered meanwhile, so the shade reads. The hours of sun over a period are a **Sun hours** study (its **Quick count** gives them in about a second); the view's earlier count of hours in shade is gone.
 

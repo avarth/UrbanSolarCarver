@@ -40,7 +40,7 @@ import type { InspectTurns } from "../inspect/UnsavedTurnsDialog";
 import { useInspectView } from "../inspect/use_inspection";
 import { listedWithAnd, messages } from "../messages";
 import { hemisphereOfLatitude } from "../settings_form/analysis_period";
-import { shownValue, type SaveOutcome } from "../settings_form/form_state";
+import { shownValue, storedValue, type SaveOutcome } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/presentation";
 import type { ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
@@ -146,6 +146,8 @@ interface ProjectWorkspaceProps {
   onGoToInputs: () => void;
   /** Goes to Outputs, as the switch in the header does (a mesh format to fix, Files in Outputs). */
   onGoToOutputs: () => void;
+  /** Switches to the Develop workspace (a link to a massing setting shown in another mode). */
+  onGoToDevelop: () => void;
   /** Tells the header's switch how many settings to fix each mode holds, as they change. */
   onModeFixesChange?: (fixes: Partial<Record<WorkspaceMode, number>>) => void;
   /** The place in the top bar where the Settings button is drawn; null or absent: no button (the window still opens from a run's reason). */
@@ -266,6 +268,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const panel = useRef<HTMLElement>(null);
   const inputsPanel = useRef<HTMLElement>(null);
   const outputsPanel = useRef<HTMLElement>(null);
+  const developPanelElement = useRef<HTMLElement>(null);
   // Files in Outputs leaves a panel that hides or goes away: the focus follows to the Outputs heading, not to the page's start.
   const outputsTitle = useRef<HTMLHeadingElement>(null);
   const [outputsTitleFocusRequest, setOutputsTitleFocusRequest] = useState(0);
@@ -402,7 +405,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
     if (place === "project_settings") setSettingsOpen(true);
     else if (place === "inputs") goToInputs("location");    // the location is set in the Inputs workspace's panel
     else if (place === "outputs") props.onGoToOutputs();   // the mesh format is fixed in the Outputs workspace's panel
-    else if (place !== "develop") {                        // a Develop setting is fixed in the Develop workspace's panel
+    else if (place === "develop") props.onGoToDevelop();   // a massing setting is fixed in the Develop workspace's panel
+    else {
       // A link shown outside Envelope (a format run's failure, in Outputs) goes back to Envelope, where the step is
       if (props.mode !== "design") props.onGoToEnvelope?.();
       openTheStep(place);
@@ -412,8 +416,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // A setting to focus, in the criterion's editor or the project settings window, and the criterion panel's open sections, kept here
   // so they outlast the Criteria step while it is closed (not stored).
   const { settingToFocus, setSettingToFocus, focusSettingInPanel, panelSections } = useSettingToFocus({
-    panel, inputsPanel, outputsPanel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
-    openInputs: () => goToInputs("location"), openOutputs: props.onGoToOutputs,
+    panel, inputsPanel, developPanel: developPanelElement, outputsPanel, settingsContent, criterionKeys, showCriterionEditor: () => setCriteriaShows("editor"), openProjectSettings: () => setSettingsOpen(true),
+    openInputs: () => goToInputs("location"), openOutputs: props.onGoToOutputs, openDevelop: props.onGoToDevelop,
   });
 
   // Either button of the notice ends it; the focus, on a button that goes away, moves to the period the notice was about.
@@ -802,7 +806,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const studyView = useStudyView({
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
-  const sunStudy = useSunStudy({ active: true, location: siteLocation });
+  const sunStudy = useSunStudy({ active: true, location: siteLocation, northDegrees: Number(storedValue(sharedForm.form, "north_deg") ?? 0) });
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
@@ -908,7 +912,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         {inputChangesNotice}
         <StepAccordion steps={inputsSections} openStep={inputsOpen} onOpenStep={setInputsOpen} pinnedAction={inputsPinnedAction} />
       </aside>
-      {developing && <aside className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
+      {developing && <aside ref={developPanelElement} className="workspace-panel develop-panel" aria-label={messages.developTitle}>{saveFailureNotice}{developPanel}</aside>}
       {outputting && (
         <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
           <h2 ref={outputsTitle} className="outputs-title" tabIndex={-1}>{messages.workspaceModes.outputs}</h2>
@@ -934,6 +938,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
                     stampAction={props.mode === "design" ? resultSteps.stampAction : null}
+                    {...(props.mode === "inputs" ? { overlayContent: null } : {})        /* the run report is Envelope's: not over the drawing tools */}
                     {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})} {...(outputting ? outputsViewer : {})}
                     sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting} />
       </section>
