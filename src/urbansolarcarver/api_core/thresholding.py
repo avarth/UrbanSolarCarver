@@ -757,11 +757,14 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             report_issue(
                 "view_kept_not_reached",
                 f"thresholding: the view kept is {100 * most:.1f}% at most, less than the {100 * target:.1f}% asked for. "
-                "The result carves as much as this criterion can.",
+                "The result carves the least that keeps this much.",
             )
-            if candidates.size:
-                chosen_index = 0
-                thr_val = float(candidates[0])
+            if candidates.size and most > kept_without_carving + _VIEW_KEPT_TOLERANCE:
+                # Of the cutoffs that keep the most view, the largest carves least: no voxel is carved that opens nothing.
+                chosen_index = int(np.nonzero(view_kept_at >= most - _VIEW_KEPT_TOLERANCE)[0][-1])
+                thr_val = float(candidates[chosen_index])
+            elif candidates.size:
+                chosen_index = len(candidates) - 1      # carving opens no view: nothing is carved
     elif height_rule:
         # A voxel is kept when its height is below the one asked for: the largest float32 below it is the cutoff of
         # the "kept when at or below" comparison.

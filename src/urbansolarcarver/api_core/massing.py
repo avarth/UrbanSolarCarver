@@ -426,7 +426,8 @@ def _summed_development(per_site, settings, footprint_area, z0, floors, bay_area
 def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_area, bay_depth, keep_side, relabel, drawn_area):
     """The floors of *trimmed* brought to the floor area *target* as drawn (*drawn_area*): modules removed (the top of the
     tallest stack) while above it; then the modules trimming *removed* put back in the reverse order, in batches sized to what
-    is missing, while the drawn floor area stays at or under it (the last module of a batch that goes over is taken out again).
+    is missing, while the drawn floor area stays at or under it (the last module of a batch that goes over is taken out again;
+    a module that goes over by itself is skipped and the ones after it are still tried).
     A module put back that the narrow-part pass drops is kept in the mask: a later one beside it may make the part wide enough.
     A module that would start a stack is put back only while the footprint stays within *footprint_cap* (the coverage cap holds,
     also when FAR cannot be reached; the allocation's footprint is a preference the narrow-part pass may have to give way on)."""
@@ -458,6 +459,7 @@ def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_ar
         candidate = mask.copy()
         for cell in batch:
             candidate[cell] = True
+        tried = list(batch)
         candidate_floors = relabel(candidate)
         candidate_area = drawn_area(candidate_floors)
         while candidate_area > target + 1e-6 and batch:
@@ -465,7 +467,10 @@ def _to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_ar
             candidate_floors = relabel(candidate)
             candidate_area = drawn_area(candidate_floors)
         if not batch:
-            break
+            # Even the first module of the batch draws more than the target: it is left out for good (the area only grows),
+            # and the others are tried again, since a smaller one may still fit.
+            to_put_back = tried[1:] + to_put_back
+            continue
         mask, floors, area = candidate, candidate_floors, candidate_area
     return floors
 
@@ -612,12 +617,15 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             added = grown & ~reached
             cut_area = drawn_modules(site_base, added & ~envelope_kept, "outside")[1]
             added_inside = drawn_modules(site_base, added & envelope_kept, "inside")[1]
-            if cut_area > 0.0:              # a form short by less than a module needs nothing beyond the envelope
+            if cut_area > 0.0:
                 cut = added & ~envelope_kept
-                development["envelope_cut"] = {
-                    "floor_area_m2": cut_area,
-                    "still_short_m2": max(0.0, target - reached_area - cut_area - added_inside),
-                }
+            still_short = max(0.0, target - reached_area - cut_area - added_inside)
+            # With nothing cut it is still written when something other than FAR stops the form (the maximum volume, the
+            # coverage cap or the height limit holds no more) and more than a module is missing: all of that is still short,
+            # and a reader must not take it for cut. A form FAR trimmed landed on whole bays under its target and misses nothing.
+            stopped_short = development["binding"] != "far" and still_short > settings.min_plate_dimension ** 2
+            if cut_area > 0.0 or stopped_short:
+                development["envelope_cut"] = {"floor_area_m2": cut_area, "still_short_m2": still_short}
         return group_floors, development, room, cut
 
     sites = settings.development_sites if settings.rules_per_site else None

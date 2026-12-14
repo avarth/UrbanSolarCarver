@@ -63,7 +63,7 @@ test("an unknown code, or a message whose numbers cannot be read, keeps the engi
 
 const VIEW_MESSAGES = {
   noOpenRays: "thresholding: no test point sees any view region on an empty site, so there is no view to keep. Nothing is carved. A test surface facing up sees no region below the horizon.",
-  notReached: "thresholding: the view kept is 62.3% at most, less than the 75.0% asked for. The result carves as much as this criterion can.",
+  notReached: "thresholding: the view kept is 62.3% at most, less than the 75.0% asked for. The result carves the least that keeps this much.",
   belowHorizon: "preprocessing: view region 'Sea' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
   coarsened: "preprocessing: the view regions would need direction cells 0.25 degrees wide, more than one run traces; they are cut 0.5 degrees wide instead. Sight lines are then farther apart than one voxel at the far side of the site, so the scores can show bands. A larger voxel_size or smaller regions avoid it.",
   unused: "view_kept=0.75 is unused: mode 'view' thresholds with 'carve_fraction'.",
@@ -82,7 +82,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_features",
   });
   expect(of("view_kept_not_reached", VIEW_MESSAGES.notReached)).toEqual({
-    text: "The share of the view you asked for cannot be reached. The result carves as much as this criterion can and 62.3 % of the view is kept.",
+    text: "The share of the view you asked for cannot be reached. The result carves the least that keeps the most view it can: 62.3 % of the view is kept.",
     setting: "view_kept",
   });
   expect(of("view_below_horizon_without_ground", VIEW_MESSAGES.belowHorizon)).toEqual({

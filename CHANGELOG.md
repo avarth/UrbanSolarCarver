@@ -42,6 +42,18 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Views, Share of the view: a share out of reach carves the least for the most view.** When a kept volume on the sight lines
+  made the share unreachable, every scored voxel was carved, also where that opened no view. The result now takes, of the
+  cutoffs that keep the most view attainable, the one that carves least, and carves nothing when carving opens no view.
+  Runs whose share is reached are unchanged.
+- **Massing: a form trimmed by FAR fills closer to its target.** After trimming, modules are put back while the drawn floor
+  area stays at or under the target. The step ended at the first module that went over, also when a smaller one after it
+  fitted: a 59 x 10 m bar with a 10 m module ended 188 m² under a target of 3,338 m², read as short of FAR and, with rules
+  per site, given a transfer. Such a module is now skipped and the rest are tried (3,250 m² in that case). Forms can come
+  out up to about one module larger, never over the target; a massing built before is out of date where this applies.
+- **Develop: a shortfall the envelope did not cause is no longer shown as Cut.** With a FAR above what the uncarved maximum
+  volume holds, `envelope_cut` was null and the meter drew the whole shortfall as red Cut. The massing now writes it with a
+  cut of 0 and the shortfall as `still_short_m2`; the meter shows it as short, and the sites table leaves Cut blank.
 - **A time zone above UTC+12 is refused where a sky matrix is built.** Solar energy and Solar heating (`irradiance`, `benefit`) and the
   Simulate studies of solar energy and useful solar gains took a typed time zone of 12.75, 13 or 14 and then failed in Radiance
   ("Bad time zone") after tracing. The settings are now refused with a message that names `time_zone`. Sun hours still takes up to 14.

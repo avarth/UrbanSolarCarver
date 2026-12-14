@@ -138,7 +138,8 @@ their drawn areas.
 6. **Drawn floor area.** The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
    the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
    removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
-   stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
+   stack is put back only while the footprint stays within the coverage cap. A module that by itself draws more than the
+   target is skipped, and the ones after it are still tried. The result lands within about one module's floor
    area under the target.
 
 ### Rules per site
@@ -175,8 +176,9 @@ Two questions follow the trimmed form, both under the same coverage cap and heig
   floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
   (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
   therefore the shortfall, and nothing when FAR is met. `still_short_m2` is what does not fit even then (the maximum volume,
-  the coverage cap or the height limit stops the growth). Without a shortfall `envelope_cut` is null and no `outside.obj` is
-  written.
+  the coverage cap or the height limit stops the growth). When the envelope cuts nothing but something other than FAR stops the form more than a module short (a FAR above what the uncarved maximum volume holds), `envelope_cut` has a floor area of 0 and the shortfall in
+  `still_short_m2`, and no `outside.obj` is written: the app shows it as short, not as cut. Without a shortfall
+  `envelope_cut` is null and no `outside.obj` is written.
 
 `plates.json` gets a `development` block: the plot area, the maximum volume's footprint, the targets, the full fill's floor area,
 footprint and storeys (its *capacity*, after the height limit), the trimmed footprint, storeys and height, the module, and the
