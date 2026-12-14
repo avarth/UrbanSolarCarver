@@ -117,7 +117,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
   its two ends laid on the horizon).
 - **A renamed site lost its Develop rules, and a new site took a deleted one's**: the rules of each site are stored by its name, and
   nothing followed a change of the sites. Renaming a site now moves its FAR, coverage, height limit and transfer tick to the new name,
-  and deleting a site drops them, so the next "Site 2" starts from the shared values.
+  and deleting a site drops them, so the next "Site 2" starts from the shared values. Undoing the deletion brings its rules back.
 - **Backdrop's Distant features row ticked with no band drawn**: after hiding and showing the band on a Views criterion, the row stayed
   ticked on a criterion whose band is drawn only on request, with nothing drawn. The row is now unticked until its band is drawn, and ticking it asks for the band.
 - **Pick ignored the drawn context blocks**: a click on a block picked nothing, and a project with blocks and no context file offered no
