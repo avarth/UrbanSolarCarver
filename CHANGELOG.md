@@ -97,6 +97,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Build massing blamed changed settings on a project never analysed**: Develop's **Build massing** waited with "Settings changed: run
+  the analysis again before building" before any analysis had run. It now says "Run the analysis before building", as the build in Criteria does.
 - **"Go to Grid module" did nothing**: the link under a massing warning (no storey fits the envelope), and a link to any other Develop
   setting, changed nothing. It now opens Develop from any mode, the step and the Floors fold that hold the setting, and puts the cursor in its field.
 - **No sun path for a site across the date line from its clock**: with a typed location such as Samoa (172Β° W on UTC+13) or Tonga, the

@@ -6,7 +6,7 @@ import type { PipelineStage, StageState } from "../stages";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
-  CARVED, CARVING, FakeService, MASSING, buttonIn, container, dimmedLayers, endWorkspaceTest, openWorkspace, project, settle, startWorkspaceTest, switchMode,
+  CARVED, CARVING, FakeService, MASSING, NOTHING_RUN, buttonIn, container, dimmedLayers, endWorkspaceTest, openWorkspace, project, settle, startWorkspaceTest, switchMode,
   typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -83,6 +83,14 @@ test("the Go to link of a massing warning opens the step and the fold that hold 
   expect(stepHeader("Massing").getAttribute("aria-expanded")).toBe("true");
   expect(floors().open).toBe(true);
   expect(panel().querySelector('[data-setting="min_plate_dimension"]')!.contains(document.activeElement)).toBe(true);
+});
+
+test("on a project never analysed Build massing says to run the analysis, not that settings changed", async () => {
+  await openDevelop(NOTHING_RUN);
+  const pinned = panel().querySelector(".step-pinned-action")!;
+  expect(buttonIn(panel(), "Build massing").disabled).toBe(true);
+  expect(pinned.textContent).toContain("Run the analysis before building");
+  expect(pinned.textContent).not.toContain("Settings changed");
 });
 
 test("floor areas read as a share of what FAR permits until FAR or m² is chosen; the choice is the viewer's, kept in this browser", async () => {

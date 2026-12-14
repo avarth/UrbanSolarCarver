@@ -195,16 +195,16 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
 
   // A build reads the carving of every criterion, so it waits while the analysis of any is out of date: it would run that analysis
   // first, which only Run analysis starts (M10). The first reason that blocks a run comes first, as for Run analysis.
-  const buildWait = chainAnalysisOutOfDate ? context.buildWaitReason ?? messages.buildWaitsForAnalysis : null;
+  // Before any analysis has run nothing changed: the reason says to run it (Develop's Build massing shows it on a new project).
+  const neverAnalysed = stages.preprocessing === "missing";
+  const buildWait = chainAnalysisOutOfDate ? context.buildWaitReason ?? (neverAnalysed ? messages.buildWaitsForFirstAnalysis : messages.buildWaitsForAnalysis) : null;
   const buildBlocker = runBlocker ?? buildWait;
   const buildButton = (label: string, produce: PipelineStage[], origin: RunOrigin) => (
     <RunAnalysisButton blocker={buildBlocker} label={label} feedback={feedback(origin)} onRunAnalysis={() => void startAfterSaving(produce, origin)} />
   );
   // The build pinned in Criteria builds the envelope; its run is shown in the Envelope step, which it opens. It waits with
-  // the reason above, and, as the Criteria step does not offer it before, while no analysis has run or a carving is not current.
-  const neverAnalysed = stages.preprocessing === "missing";
-  const pinnedBuildBlocker = runBlocker ?? (chainAnalysisOutOfDate ? context.buildWaitReason ?? (neverAnalysed ? messages.buildWaitsForFirstAnalysis : messages.buildWaitsForAnalysis)
-    : context.everyCriterionCarved ? null : messages.buildWaitsForCarving);
+  // the reason above, and, as the Criteria step does not offer it before, while a carving is not current.
+  const pinnedBuildBlocker = runBlocker ?? buildWait ?? (context.everyCriterionCarved ? null : messages.buildWaitsForCarving);
 
   // One of the five options of vertical vs spread picked in Develop: saved, then the massing built with it. The engine reuses the
   // other four from the build before, so only the step picked is built.
