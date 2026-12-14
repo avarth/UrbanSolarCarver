@@ -42,6 +42,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Back to inputs is a button under the Geometries panel.** In Check geometry it was a link at the top of the panel; it is now a
+  button of its own, with a back arrow, under the panel, and stays there when the panel is folded.
+
 - **Inputs boxes say what they hold in their (i) only.** An empty box (Context, Test surfaces, Terrain, Maximum volume, Sites, the weather
   file, Base image) no longer repeats its (i) text under its title. The empty Sites box still says how to draw a site.
 

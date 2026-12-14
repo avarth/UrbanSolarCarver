@@ -8,7 +8,7 @@ USC does not decide which way a surface should face. Only you know whether a sur
 
 ## Opening and leaving the check
 
-The check hides the Inputs panel and gives the 3D view the whole window; the Inputs button of the switch **Inputs | Envelope | Develop | Simulate | Outputs** stays pressed. **Back to inputs**, at the top of the Geometries panel, and the Inputs button return to the section you left; another mode of the switch leaves for that mode. Leaving keeps Envelope's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in every workspace; the check adds one layer, **Surface orientation**.
+The check hides the Inputs panel and gives the 3D view the whole window; the Inputs button of the switch **Inputs | Envelope | Develop | Simulate | Outputs** stays pressed. **Back to inputs**, a button under the Geometries panel (there too when the panel is folded), and the Inputs button return to the section you left; another mode of the switch leaves for that mode. Leaving keeps Envelope's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in every workspace; the check adds one layer, **Surface orientation**.
 
 The check works while a run of the project is going. Only Save and Restore original wait for it to end, as uploads do.
 
