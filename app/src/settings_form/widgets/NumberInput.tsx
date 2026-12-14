@@ -102,7 +102,10 @@ export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLab
              else if (value !== valueAtEditStart.current && (valueAtEditStart.current !== null || mayBeEmpty)) onValue(valueAtEditStart.current);
            }}
            onPaste={(event) => {
-             if (onPasteText?.(event.clipboardData.getData("text")) === true) event.preventDefault();
+             if (onPasteText?.(event.clipboardData.getData("text")) !== true) return;
+             // The page took the text (a pair of coordinates): the field shows its new value, not what was typed before the paste
+             event.preventDefault();
+             setTypedText(null);
            }}
            onBlur={() => {
              setTypedText(null);

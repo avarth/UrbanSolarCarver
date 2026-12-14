@@ -345,6 +345,14 @@ test("pasting a pair of coordinates into Latitude saves both", () => {
   expect(fieldInput(container, "longitude").value).toBe("22.9519");
 });
 
+test("a pair pasted into a Latitude being typed replaces what was typed", () => {
+  const saved: Record<string, unknown>[] = [];
+  const container = render({ site: NO_SITE, hasWeatherFile: false, saved });
+  type(fieldInput(container, "latitude"), "4");
+  expect(paste(fieldInput(container, "latitude"), "40.5965, 22.9519")).toBe(true);
+  expect(fieldInput(container, "latitude").value).toBe("40.5965");
+});
+
 test("a pasted text that is not a pair is left to the field", () => {
   const saved: Record<string, unknown>[] = [];
   const container = render({ site: NO_SITE, hasWeatherFile: false, saved });

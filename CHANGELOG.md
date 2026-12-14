@@ -97,6 +97,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A coordinate pair pasted into a Latitude being typed**: the field kept showing the digits typed before the paste, and typing on
+  overwrote the pasted latitude. The field now shows the pasted value.
 - **Develop did not say that a save failed**: after a save of a Develop setting failed (for example while a run from another tab was
   going), the panel showed nothing and **Build massing** did nothing when pressed. The panel now shows "The last change to the settings
   was not saved" with **Save again**, as Inputs, Envelope and Outputs do.
