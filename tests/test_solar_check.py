@@ -942,6 +942,18 @@ def test_check_solar_energy_still_needs_the_weather_file_with_a_typed_location()
         build_check_settings({"metric": "solar_energy", **period, **_LOCATION})
 
 
+@pytest.mark.parametrize("metric", ["solar_energy", "useful_solar_energy"])
+def test_check_refuses_a_time_zone_above_12_where_a_sky_matrix_is_built(metric, example_epw_path):
+    from urbansolarcarver.check_settings import build_check_settings
+    from urbansolarcarver.errors import ConfigError
+    period = dict(start_month=1, start_day=1, start_hour=0, end_month=12, end_day=31, end_hour=23)
+    samoa = {"latitude": -13.8, "longitude": -172.0}
+    build_check_settings({"metric": metric, "epw_path": str(example_epw_path), **period, **samoa, "time_zone": 12.0})
+    with pytest.raises(ConfigError, match="time_zone 13 is above 12"):
+        build_check_settings({"metric": metric, "epw_path": str(example_epw_path), **period, **samoa, "time_zone": 13.0})
+    build_check_settings({"metric": "sun_hours", **period, **samoa, "time_zone": 13.0})
+
+
 def test_settings_digest_leaves_out_an_unset_location():
     from urbansolarcarver.check_settings import build_check_settings, settings_digest
     assert settings_digest(build_check_settings({"metric": "sky_component"})) == DIGEST_BEFORE_THE_LOCATION

@@ -63,9 +63,11 @@ def test_an_outline_across_north_equals_the_same_outline_shifted():
 
 
 def test_overlapping_regions_count_a_cell_once_for_the_first_region():
-    twice = view_cells([RIDGE, dict(RIDGE, name="Again")], 0.0, 1.0)
-    assert len(twice.cells) == len(view_cells([RIDGE], 0.0, 1.0).cells)
-    assert (twice.region_of_cell == 0).all()
+    # The second region covers the first and 10 degrees more: the shared cells are the first's, counted once.
+    wider = {"name": "Wider", "outline": [[80, 0], [140, 0], [140, 6], [80, 6]]}
+    both = view_cells([RIDGE, wider], 0.0, 1.0)
+    assert len(both.cells) == len(view_cells([wider], 0.0, 1.0).cells)
+    assert (both.region_of_cell == 0).sum() == len(view_cells([RIDGE], 0.0, 1.0).cells)
 
 
 def test_a_triangle_keeps_the_cells_whose_centre_lies_inside():
@@ -163,6 +165,16 @@ def test_a_region_holds_no_cell_only_when_all_its_outlines_hold_none():
     view_cells([{"name": "a", "outlines": [LEFT, tiny]}], 0.0, 1.0)          # no error
     with pytest.raises(ValueError, match="holds no cell"):
         view_cells([{"name": "a", "outlines": [tiny]}], 0.0, 1.0)
+
+
+def test_a_region_wholly_inside_an_earlier_region_is_refused_by_name():
+    # Its cells all belong to the earlier region, so it would report no view at all and say nothing.
+    outer = {"name": "Sea", "outline": [[0, 0], [20, 0], [20, 10], [0, 10]]}
+    inner = {"name": "Island", "outline": [[5, 2], [10, 2], [10, 6], [5, 6]]}
+    with pytest.raises(ValueError, match="view region 'Island' lies inside 'Sea'"):
+        view_cells([outer, inner], 0.0, 1.0)
+    cells = view_cells([inner, outer], 0.0, 1.0)            # the other order: each has cells
+    assert set(cells.region_of_cell) == {0, 1}
 
 
 def test_view_region_takes_outline_or_outlines_not_both_and_not_neither():

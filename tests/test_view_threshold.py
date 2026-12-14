@@ -309,7 +309,8 @@ def thresholding_summary(south_preprocessed, tmp_path):
         result = thresholding(pre, scene.config(folder / "run", "view", view_regions=[SOUTH], **values),
                               tmp_path / f"thresholding_{len(list(tmp_path.iterdir()))}")
         summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
-        return dict(summary, issues=[issue.code for issue in result.issues], mask=np.load(result.mask_path))
+        return dict(summary, issues=[issue.code for issue in result.issues], mask=np.load(result.mask_path),
+                    messages={issue.code: issue.message for issue in result.issues})
     return run
 
 
@@ -679,6 +680,33 @@ def test_raising_the_height_never_carves_more(tmp_path):
     assert mask_at_13.sum() == _occupied(tmp_path)
     assert "view_height_above_points" in [issue.code for issue in issues]
     assert view_at_13["counted"] == {"from_m": 13.0, "points": 0, "view_kept": None}
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Keeping the view asked for")
+@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
+def test_a_share_out_of_reach_does_not_say_the_whole_volume_is_removed_beside_a_kept_volume(tmp_path, thresholding_summary):
+    summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.9},
+                                   kept_volume_path=_kept_north_half(tmp_path / "kept"))
+    assert summary["mask"].any() and "everything_carved" in summary["issues"]        # the kept north half stays
+    assert "whole volume" not in summary["messages"]["everything_carved"]
+    assert "every voxel this criterion decides" in summary["messages"]["everything_carved"]
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore")
+def test_a_share_out_of_reach_never_says_the_view_is_already_kept(tmp_path):
+    """A region below the horizon and a kept box up to above the facade's top: every voxel on a sight line is kept, the
+    voxels above score 0, so nothing is carved and the view kept stays 0 %."""
+    low = {"name": "Low", "outline": [[160, -20], [200, -20], [200, 0], [160, 0]]}
+    box = trimesh.creation.box(bounds=[[-8.0, -8.0, -1.0], [8.0, 8.0, 13.5]])
+    (tmp_path / "kept").mkdir()
+    box.export(tmp_path / "kept" / "kept.ply")
+    _, view, issues = _view(tmp_path, view_regions=[low], threshold={"method": "view_kept", "value": 0.9}, score_smoothing=0,
+                            kept_volume_path=tmp_path / "kept" / "kept.ply")
+    codes = [issue.code for issue in issues]
+    assert "view_kept_not_reached" in codes and view["view_kept"] < 0.9
+    assert "nothing_carved" not in codes
 
 
 @pytest.mark.slow

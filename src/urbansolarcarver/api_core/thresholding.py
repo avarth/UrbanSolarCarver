@@ -728,6 +728,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                        "keep. Nothing is carved. A test surface facing up sees no region below the horizon.")
         report_issue("view_no_open_rays", message)
     chosen_index = None         # the candidate whose cutoff is taken
+    share_not_reached = False   # view_kept: no cutoff keeps the share asked for (view_kept_not_reached is reported)
     if no_decision:
         thr_val = 0.0
     elif spec.method == "view_kept":
@@ -751,6 +752,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             chosen_index = int(reaching[-1])
             thr_val = float(candidates[chosen_index])
         else:
+            share_not_reached = True
             most = float(view_kept_at[0]) if candidates.size else kept_without_carving
             report_issue(
                 "view_kept_not_reached",
@@ -794,6 +796,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     mask = masks.by_cutoff
     if no_decision or above_points or no_open_rays:
         pass    # already reported
+    elif share_not_reached and (mask & decide).sum() == decide.sum():
+        pass    # view_kept_not_reached says it: the view is not "already kept"
     elif (mask & decide).sum() == decide.sum():
         if spec.method == "view_kept":
             message = (f"The view asked for is already kept without carving: "
@@ -808,7 +812,11 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     elif not ((masks.final if height_rule else mask) & decide).any():
         # Under the height rule the envelope is what the user gets, after carve-above and the slope limit; the other methods
         # report the cut of the cutoff itself.
-        if spec.method == "view_kept":
+        if spec.method == "view_kept" and mask.any():
+            # Voxels this criterion does not decide (a kept volume, another criterion's) stay
+            message = ("Keeping the view asked for carves every voxel this criterion decides. "
+                       "Only the voxels it does not decide are kept.")
+        elif spec.method == "view_kept":
             message = "Keeping the view asked for removes the whole volume. Every voxel is carved."
         elif height_rule:
             message = (f"Keeping every view from {float(spec.value):g} m up removes the whole volume. "

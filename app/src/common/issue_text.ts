@@ -41,6 +41,7 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
   const n = numbersIn(message);
   switch (code) {
     case "everything_carved":
+      if (message.includes("view asked for carves every voxel this criterion decides")) return { text: words.viewKeptAllDecidedCarved, setting: "view_kept" };
       if (message.includes("view asked for removes")) return { text: words.viewKeptEverythingCarved, setting: "view_kept" };
       if (message.includes("Keeping every view from")) {
         const height = between(message, "Keeping every view from ", " m up");
@@ -140,7 +141,8 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
     case "view_below_horizon_without_ground": {
       const name = between(message, "view region '", "' goes below");
       if (name === null) break;
-      return { text: words.viewBelowHorizonWithoutGround(name), setting: VIEW_FEATURES_SETTING, feature: name };
+      const text = message.includes("the terrain blocks no sight line") ? words.viewBelowHorizonTerrainBlocksNothing(name) : words.viewBelowHorizonWithoutGround(name);
+      return { text, setting: VIEW_FEATURES_SETTING, feature: name };
     }
     case "view_cells_coarsened":
       return { text: words.viewCellsCoarsened, setting: "voxel_size" };

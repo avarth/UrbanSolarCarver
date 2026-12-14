@@ -114,17 +114,20 @@ def _max_volume_footprint(max_volume_mesh) -> list:
     return polygons
 
 
-def _warn_regions_below_the_horizon_without_ground(regions) -> None:
+def _warn_regions_below_the_horizon_without_ground(regions, terrain_blocks_nothing: bool = False) -> None:
     """Report ``view_below_horizon_without_ground`` for each region that goes below the horizon with no "starts at".
 
-    Called only when the run has no terrain: such a region then has nothing
-    to tell its land from what lies beyond it.
+    Called only when no terrain blocks the sight lines (the run has none,
+    or *terrain_blocks_nothing*: ``context_blocks_rays`` is off): such a
+    region then has nothing to tell its land from what lies beyond it.
     """
+    no_ground = ("the terrain blocks no sight line (context_blocks_rays is off)" if terrain_blocks_nothing
+                 else "the run has no terrain")
     for region in regions:
         if region.starts_at_m is None and any(altitude < 0.0 for outline in outlines_of(region) for _bearing, altitude in outline):
             report_issue(
                 "view_below_horizon_without_ground",
-                f"preprocessing: view region '{region.name}' goes below the horizon, but the run has no terrain and "
+                f"preprocessing: view region '{region.name}' goes below the horizon, but {no_ground} and "
                 f"the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
             )
 
@@ -644,8 +647,9 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
                 f"wide, more than one run traces; they are cut {run_cells.cell_deg:.3g} degrees wide instead. Sight "
                 f"lines are then farther apart than one voxel at the far side of the site, so the scores can show "
                 f"bands. A larger voxel_size or smaller regions avoid it.")
-        if terrain_mesh is None:
-            _warn_regions_below_the_horizon_without_ground(settings.view_regions or [])
+        if terrain_mesh is None or not settings.context_blocks_rays:
+            _warn_regions_below_the_horizon_without_ground(
+                settings.view_regions or [], terrain_blocks_nothing=terrain_mesh is not None)
 
     raw_scores, scores_kind, patch_weights, ray_drop, view_traces = _compute_raw_scores_and_ray_drop(
         voxel_grid, origin, extent, resolution, pts, norms, settings, options,
