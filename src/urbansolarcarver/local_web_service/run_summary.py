@@ -379,7 +379,7 @@ def _analysis_period_date_times(config: UserConfig) -> list:
 
 def _sun_path_of_day(config: UserConfig, month: int, day: int, period_date_times: list) -> SunPathDay:
     sunrise_and_sunset_minutes = _sunrise_and_sunset_minutes_of_year(config, month, day)
-    if sunrise_and_sunset_minutes is None:      # polar day or polar night: the calendar day, with no ends on the horizon
+    if sunrise_and_sunset_minutes is None:      # polar day or night, or no sunrise from Ladybug: the calendar day, with no ends on the horizon
         first_minute = _date_times(month, day, 0)[0].moy
         day_path = _sun_vectors(config, _date_times_of_minutes(range(first_minute, first_minute + MINUTES_PER_DAY, DAY_PATH_STEP_MINUTES)),
                                 min_altitude=0.0)
@@ -413,13 +413,19 @@ def _sun_path_of_day(config: UserConfig, month: int, day: int, period_date_times
 
 
 def _sunrise_and_sunset_minutes_of_year(config: UserConfig, month: int, day: int) -> tuple[int, int] | None:
-    """Ladybug's sunrise and sunset of the day as minutes of the year; None on a day the sun does not rise and set.
+    """Ladybug's sunrise and sunset of the day as minutes of the year; None on a day the sun does not rise and set,
+    or when Ladybug cannot give them.
 
     Sunset can fall after midnight, on the next calendar day, which the minute of the year keeps.
     """
     from ladybug.sunpath import Sunpath
     location = ladybug_location(site_of(config), config.epw_path)
-    sunrise_and_sunset = Sunpath.from_location(location).calculate_sunrise_sunset(month, day)
+    try:
+        sunrise_and_sunset = Sunpath.from_location(location).calculate_sunrise_sunset(month, day)
+    except ValueError:
+        # A site whose clock is across the date line from its longitude (Samoa, 172 W on UTC+13): Ladybug works the sunrise out
+        # as an hour past 23 and its DateTime refuses it. The caller then draws the calendar day, which holds the whole arc.
+        return None
     sunrise, sunset = sunrise_and_sunset["sunrise"], sunrise_and_sunset["sunset"]
     if sunrise is None or sunset is None:
         return None

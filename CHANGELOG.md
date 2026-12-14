@@ -97,6 +97,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **No sun path for a site across the date line from its clock**: with a typed location such as Samoa (172Β° W on UTC+13) or Tonga, the
+  request for the sun path of a Sun hours period failed and no path was drawn. The day's arc is now drawn for such a site too (without
+  its two ends laid on the horizon).
 - **A renamed site lost its Develop rules, and a new site took a deleted one's**: the rules of each site are stored by its name, and
   nothing followed a change of the sites. Renaming a site now moves its FAR, coverage, height limit and transfer tick to the new name,
   and deleting a site drops them, so the next "Site 2" starts from the shared values.
