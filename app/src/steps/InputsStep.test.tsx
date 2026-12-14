@@ -40,14 +40,14 @@ function weatherBox(files: typeof WEATHER_FILES, weatherNeeded = false) {
   );
 }
 
-test("empty boxes: dashed, Import in the title row and no badge, the hint, then the drop line", () => {
+test("empty boxes: dashed, Import in the title row and no badge, the description in the (i) only, then the drop line", () => {
   rendered = renderForTest(inputsStep(NO_FILES));
   const maxVolume = boxTitled("Maximum volume");
   expect(maxVolume.classList.contains("input-box-empty")).toBe(true);
   expect(maxVolume.querySelector(".input-box-required")).toBeNull();
   expect(maxVolume.querySelector(".input-box-subtitle")).toBeNull();
   expect(maxVolume.querySelector(".input-box-title-row button:not(.setting-info)")!.textContent).toBe("Import");
-  expect(maxVolume.textContent).toContain("The largest building you would allow, as one or more closed meshes.");
+  expect(maxVolume.textContent).not.toContain("The largest building you would allow");
   expect(maxVolume.querySelector(".input-box-actions")).toBeNull();
   expect(maxVolume.querySelector("p.input-box-drop-hint")!.textContent).toBe("You can also drag files onto this box.");
   expect(rendered.container.textContent).not.toContain("Overall size");
@@ -56,7 +56,7 @@ test("empty boxes: dashed, Import in the title row and no badge, the hint, then 
   const weather = boxTitled("Weather file");
   expect(weather.querySelector(".input-box-required")).toBeNull();
   expect(weather.querySelector(".input-box-title-row button:not(.setting-info)")!.textContent).toBe("Import");
-  expect(weather.textContent).toContain(WEATHER_HINT);
+  expect(weather.textContent).not.toContain(WEATHER_HINT);
   expect(weather.querySelector("p.input-box-drop-hint")!.textContent).toBe("You can also drag the .epw file onto this box.");
 });
 
@@ -137,16 +137,20 @@ test("the Site step holds only the site's geometry: no test surfaces, no weather
   expect(rendered.container.textContent).not.toContain("Weather file");
 });
 
-test("the optional boxes for the context and the terrain follow the maximum volume, with Optional under their titles", () => {
+test("the optional boxes for the context and the terrain follow the maximum volume, with Optional under their titles and their description only in the (i)", () => {
   rendered = renderForTest(inputsStep(NO_FILES));
   const context = boxTitled(CONTEXT_TITLE);
   expect(context.querySelector(".input-box-required")).toBeNull();
   expect(context.querySelector("p.input-box-subtitle")!.textContent).toBe("Optional");
-  expect(context.textContent).toContain("Existing urban context, such as current buildings and trees that stay in place.");
+  expect(context.querySelector(".input-box-hint")).toBeNull();
+  expect(context.textContent).not.toContain("Existing urban context");
+  expect(context.querySelector(".input-box-heading .setting-info")).not.toBeNull();
   const terrain = boxTitled("Terrain");
   expect(terrain.querySelector(".input-box-required")).toBeNull();
   expect(terrain.querySelector("p.input-box-subtitle")!.textContent).toBe("Optional");
-  expect(terrain.textContent).toContain("The ground. It blocks sun and sky; the site stays buildable above it.");
+  expect(terrain.querySelector(".input-box-hint")).toBeNull();
+  expect(terrain.textContent).not.toContain("The ground. It blocks sun and sky");
+  expect(terrain.querySelector(".input-box-heading .setting-info")).not.toBeNull();
   expect(terrain.querySelector(".input-box-title-row button:not(.setting-info)")!.textContent).toBe("Import");
   expect(terrain.querySelector("p.input-box-drop-hint")!.textContent).toBe("You can also drag files onto this box.");
 });

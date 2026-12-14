@@ -366,12 +366,24 @@ test("during a run of the project the surfaces can be turned but Save is disable
   expect(button("Save").disabled).toBe(false);
 });
 
+test("Back to inputs is a button of its own under the Geometries panel, not a link in it, and stays when the panel is folded", async () => {
+  await openInspect();
+  const back = () => container().querySelector<HTMLButtonElement>(".inspect-view > .inspect-back")!;
+  expect(back().textContent).toBe("Back to inputs");
+  expect(back().classList.contains("secondary-button")).toBe(true);
+  expect(back().previousElementSibling!.classList.contains("files-panel")).toBe(true);        // under the panel
+  expect(container().querySelector(".files-panel .link-button")?.textContent).not.toBe("Back to inputs");
+  await clickAndSettle(container().querySelector<HTMLButtonElement>(".files-panel-toggle")!);
+  expect(container().querySelector(".files-panel-collapsed")).not.toBeNull();
+  expect(back()).not.toBeNull();
+});
+
 test("Back to inputs leaves the check, asking first with turns not saved (Review Focus 3)", async () => {
   await openInspect();
   await selectFile("facades.obj");
   await clickAndSettle(button("Flip mode"));
   clickTriangle("facades.obj", 2);
-  await clickAndSettle(buttonIn(container().querySelector<HTMLElement>(".files-panel")!, "Back to inputs"));
+  await clickAndSettle(buttonIn(container().querySelector<HTMLElement>(".inspect-view")!, "Back to inputs"));
   expect(dialog()!.querySelector("h2")!.textContent).toBe("Save the flipped surfaces before leaving the check?");
   expect(pressedMode()).toBe("inspect");
   await clickAndSettle(buttonIn(dialog()!, "Discard"));

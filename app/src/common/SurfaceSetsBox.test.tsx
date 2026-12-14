@@ -33,14 +33,14 @@ function renderBox({ files = [], onAddFiles = async () => [], onRemoveFile = asy
                                            targetedBy={targetedBy} />);
 }
 
-test("an empty box says what test surfaces are, with Import and, given context, Pick", () => {
+test("an empty box says what test surfaces are only in its (i), with Import and, given context, Pick", () => {
   const onPick = vi.fn();
   renderBox({ onPickFromSurroundings: onPick });
   expect(box().getAttribute("aria-labelledby")).not.toBeNull();
   expect(box().querySelector(".input-box-title")!.textContent).toBe("Test surfaces");
   expect(box().classList.contains("input-box-empty")).toBe(true);
-  expect(box().querySelector(".input-box-hint")!.textContent).toBe(
-    "Windows, facades or roofs whose sun or sky the carving protects, as files or as faces picked on the context.");
+  expect(box().querySelector(".input-box-hint")).toBeNull();
+  expect(box().querySelector(".input-box-heading .setting-info")).not.toBeNull();
   expect(box().querySelector(".input-box-drop-hint")!.textContent).toBe("You can also drag files onto this box.");
   const actions = box().querySelector(".input-box-title-row .site-box-actions")!;
   expect([...actions.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Pick", "Import"]);

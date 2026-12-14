@@ -1,5 +1,5 @@
-// The Base image section of Inputs (design/base-image.md, 3 and 4.1; design/inputs-panels.md), which the view toolbar's Base image
-// button opens from every workspace: the user's own map or plan under the model. Its first row has an (i) that says what it is. Without an
+// The Base image section of Inputs (design/base-image.md, 3 and 4.1; design/inputs-panels.md): the user's own map or plan under the
+// model; the view toolbar's Backdrop shows or hides it and sets its transparency (design/backdrop-menu.md). Its first row has an (i) that says what it is. Without an
 // image it offers Add; with one it shows the file's name and size in pixels, Replace and Remove, the numbers that place it
 // (Centre X and Y in metres, Scale in metres per pixel with the image's width in metres beside it, Rotate in degrees against north),
 // each committed on Enter or on leaving the field, the tools that align it in the view (the open one shown pressed), Reset, Undo and
@@ -93,8 +93,7 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
     <div className="base-image-box">
       <input ref={picker} type="file" hidden accept={IMAGE_FILE_TYPES}
              onChange={(event) => { chosen(event.target.files); event.target.value = ""; }} />
-      {info === null && <div className="base-image-head"><p className="input-box-hint">{messages.baseImageHint}</p>{about}</div>}
-      {info === null && <div className="base-image-add">{addButton}</div>}
+      {info === null && <div className="base-image-head">{about}<span className="base-image-add">{addButton}</span></div>}
       {info !== null && (
         <div className="base-image-file">
           <div>

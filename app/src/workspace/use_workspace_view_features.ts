@@ -98,6 +98,8 @@ interface ViewBandOptions {
   bandActiveId: number | undefined;
   /** The squares of the shown criterion's run with the share of each still seen; null before it is carved. */
   viewSquares: ViewSquaresResult | null;
+  /** The user has asked for the band on request (ticked Distant features in Backdrop) since the project opened. */
+  bandRequested: boolean;
   criterionId: string;
 }
 
@@ -113,28 +115,36 @@ interface ViewBandOptions {
  *   since every Simulate study uses them;
  * - in Develop and Inspect a criterion of any mode but Views has the same band as in Simulate, with the layer switched off
  *   until the user switches it on (*startsHidden*): the band is there on request, not in the way of the massing or the surfaces.
- * A Views criterion that looks at targets has no band. Without a maximum volume, or without painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
+ * Anywhere else (a criterion of another mode with no ticked feature, the angle rule, a Views criterion that looks at targets) the band holds
+ * the project's painted features, all at full strength (*onRequest*, design/backdrop-menu.md). That band, and the search for its default
+ * eye height, wait until the user first ticks Distant features in the toolbar's Backdrop (*bandRequested*); until then *bandOffered* says
+ * there is one to ask for. Without a maximum volume, or without painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
 export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
-                              bandActiveId, viewSquares, criterionId }: ViewBandOptions) {
+                              bandActiveId, viewSquares, criterionId, bandRequested }: ViewBandOptions) {
   const showsViews = mode === "view" && workspaceMode !== "simulate" && !looksAtTargets;
   const hasObstacles = viewFeatures.features.some(({ blocks_sun_and_sky, squares = [] }) => blocks_sun_and_sky && squares.length > 0);
   // Obstacles count only when a feature is ticked and has squares, so the eye height is not searched for when no band results.
   const carveRule = workspaceMode === "design" || workspaceMode === "inputs";
   const obstaclesApply = carveRule ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" || mode !== "view";
   const showsObstacles = hasObstacles && obstaclesApply;
-  const startsHidden = showsObstacles && (workspaceMode === "develop" || workspaceMode === "inspect");
-  const bandWanted = showsViews || showsObstacles || viewFeaturesOpen;
+  const hasPaintedFeatures = viewFeatures.features.some(({ squares = [] }) => squares.length > 0);
+  const onRequest = !showsViews && !showsObstacles && hasPaintedFeatures;
+  const bandOffered = onRequest && !bandRequested;
+  const startsHidden = onRequest || (showsObstacles && (workspaceMode === "develop" || workspaceMode === "inspect"));
+  const bandWanted = showsViews || showsObstacles || (onRequest && bandRequested) || viewFeaturesOpen;
   const defaultEyeHeight = useMemo(() => {
     const volume = bandWanted ? boundsOf([maxVolume]) : null;
     if (volume === null || sceneSphere === null) return 0;
     return defaultEyeHeightM(volume, boundsOf([testSurfaces]), (heightM) => eyeIsEnclosed(contextGeometry, eyeOf(sceneSphere, volume, heightM)));
   }, [bandWanted, maxVolume, testSurfaces, contextGeometry, sceneSphere]);
   const viewBand = useMemo(() => {
-    const bounds = showsViews || showsObstacles ? boundsOf([maxVolume]) : null;
+    const bounds = showsViews || showsObstacles || (onRequest && bandRequested) ? boundsOf([maxVolume]) : null;
     const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
-    const features = viewFeatures.features.filter(({ id, blocks_sun_and_sky }) => (showsViews ? pickedFeatures.includes(id) : blocks_sun_and_sky)).map(bandFeatureOf);
+    const drawnFull = ({ id, blocks_sun_and_sky }: { id: number; blocks_sun_and_sky?: boolean }) =>
+      (showsViews ? pickedFeatures.includes(id) : showsObstacles ? blocks_sun_and_sky === true : true);
+    const features = viewFeatures.features.filter(drawnFull).map(bandFeatureOf);
     const fainter = ({ id, blocks_sun_and_sky }: { id: number; blocks_sun_and_sky?: boolean }) => (showsViews ? !pickedFeatures.includes(id) : !blocks_sun_and_sky);
     const unpicked = showsViews || showsObstacles
       ? viewFeatures.features.filter((feature) => fainter(feature) && (feature.squares ?? []).length > 0).map(bandFeatureOf) : [];
@@ -142,7 +152,7 @@ export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesO
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
     if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
     return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
-             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }), ...(startsHidden ? { startsHidden } : {}), ...(showsViews ? {} : { ofObstacles: true }) };
-  }, [showsViews, showsObstacles, startsHidden, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
-  return { defaultEyeHeight, viewBand };
+             ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }), ...(startsHidden ? { startsHidden } : {}), ...(showsObstacles ? { ofObstacles: true } : {}) };
+  }, [showsViews, showsObstacles, onRequest, bandRequested, startsHidden, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
+  return { defaultEyeHeight, viewBand, bandOffered };
 }

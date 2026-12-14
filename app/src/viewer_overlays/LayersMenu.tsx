@@ -49,16 +49,11 @@ export interface LayersMenuPart {
 
 interface LayersMenuProps {
   entries: LayersMenuEntry[];
-  skyDomeOpacity: number;
-  /** The base image's opacity, 0 to 1. */
-  baseImageOpacity: number;
   theme: ViewportTheme;
   onVisibleChange: (name: LayerName, visible: boolean) => void;
   onPartVisibleChange?: (name: LayerName, partId: string, visible: boolean) => void;
   /** The pointer or the focus entered the row of a part (its id), or left it (null). */
   onPartPointed?: (name: LayerName, partId: string | null) => void;
-  onSkyDomeOpacityChange: (opacity: number) => void;
-  onBaseImageOpacityChange: (opacity: number) => void;
   /** The switch Features | Still seen on the band's row, or Targets | Still seen on the Surface sets row, was pressed. */
   onStillSeenChange?: (stillSeen: boolean) => void;
 }
@@ -76,8 +71,7 @@ const toggled = (layers: ReadonlySet<LayerName>, name: LayerName): ReadonlySet<L
   return next;
 };
 
-export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, onVisibleChange, onPartVisibleChange, onPartPointed, onSkyDomeOpacityChange, onBaseImageOpacityChange,
-                             onStillSeenChange }: LayersMenuProps) {
+export function LayersMenu({ entries, theme, onVisibleChange, onPartVisibleChange, onPartPointed, onStillSeenChange }: LayersMenuProps) {
   const [open, setOpen] = useState(false);
   const pointPart = usePointedRow<{ layer: LayerName; partId: string }>(({ layer, partId }, pointed) => onPartPointed?.(layer, pointed ? partId : null));
   // The layers whose rows are folded away, and those whose note is shown: neither is remembered once the view goes
@@ -101,11 +95,6 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
             const hasParts = entry.parts !== undefined && entry.parts.length > 0;
             const partsShown = hasParts && !folded.has(entry.name);
             const about = usable && entry.note !== undefined ? entry.note : null;
-            const slider = !usable ? null : entry.name === "sky_dome"
-              ? { label: messages.skyDomeTransparency, value: Math.round((1 - skyDomeOpacity) * 100), change: (value: number) => onSkyDomeOpacityChange(1 - value / 100) }
-              : entry.name === "base_image"
-                ? { label: messages.baseImageOpacity, value: Math.round(baseImageOpacity * 100), change: (value: number) => onBaseImageOpacityChange(value / 100) }
-                : null;
             return (
               <li key={entry.name}>
                 <div className="viewer-layer-row">
@@ -122,10 +111,6 @@ export function LayersMenu({ entries, skyDomeOpacity, baseImageOpacity, theme, o
                   {hasParts && (
                     <button type="button" className="viewer-layer-fold" aria-label={messages.layerPartsFold(name)} aria-expanded={partsShown}
                             onClick={() => setFolded(toggled(folded, entry.name))}>{partsShown ? "\u25be" : "\u25b8"}</button>
-                  )}
-                  {slider !== null && (
-                    <input type="range" min="0" max="100" step="5" value={slider.value} aria-label={slider.label} title={slider.label}
-                           onChange={(event) => slider.change(Number(event.target.value))} />
                   )}
                 </div>
                 {partsShown && (

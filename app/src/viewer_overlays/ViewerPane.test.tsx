@@ -9,7 +9,7 @@ import { cividis } from "../viewer/colour_scales";
 import { packCarvedByCriterion } from "../viewer/packed_results_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene_for_test";
-import { click, movePointer, renderForTest, type RenderedOverlay } from "./render_for_test";
+import { click, movePointer, renderForTest, type, type RenderedOverlay } from "./render_for_test";
 import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, ViewerPane, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
@@ -161,10 +161,10 @@ test("the sky dome keeps the words of the mode it was analysed in after the mode
 });
 
 test("the sky dome shows after a run; hidden by the user it stays hidden, across steps and later views on this computer, until shown again", () => {
-  const skyDomeEntry = () => rendered!.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!;
+  const skyDomeEntry = () => backdropBox("Sky dome");
   rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} />);
   expect(FakeViewerScene.latest!.visibleLayers.has("sky_dome")).toBe(true);
-  openLayersMenu();
+  openBackdrop();
   click(skyDomeEntry());
   expect(FakeViewerScene.latest!.visibleLayers.has("sky_dome")).toBe(false);
   rendered.rerender(<ViewerPane {...viewWithSkyDome("daylight")} shownByDefault={["sky_dome", "test_surfaces"]} />);      // another step
@@ -172,7 +172,7 @@ test("the sky dome shows after a run; hidden by the user it stays hidden, across
   rendered.unmount();
   rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} />);                                           // a later view
   expect(FakeViewerScene.latest!.visibleLayers.has("sky_dome")).toBe(false);
-  openLayersMenu();
+  openBackdrop();
   click(skyDomeEntry());
   expect(FakeViewerScene.latest!.visibleLayers.has("sky_dome")).toBe(true);
   rendered.unmount();
@@ -181,11 +181,11 @@ test("the sky dome shows after a run; hidden by the user it stays hidden, across
 });
 
 test("Simulate's study dome neither reads nor writes the choice to hide the analysis' sky dome", () => {
-  const skyDomeEntry = () => rendered!.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!;
+  const skyDomeEntry = () => backdropBox("Sky dome");
   window.localStorage.setItem("usc.skyDomeHidden", "true");
   rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} skyDomeChoiceRemembered={false} />);
   expect(FakeViewerScene.latest!.visibleLayers.has("sky_dome")).toBe(true);           // the step shows it: the stored choice is not read
-  openLayersMenu();
+  openBackdrop();
   click(skyDomeEntry());
   click(skyDomeEntry());
   expect(window.localStorage.getItem("usc.skyDomeHidden")).toBe("true");             // nor written
@@ -610,60 +610,113 @@ function viewWithBand(mode: string, features = [SEA]): ViewerPaneProps {
   return { ...viewWithSkyDome(mode), results: NO_VIEWER_RESULTS, shownByDefault: [], viewBand: { features, band: BAND } };
 }
 
-test("the sun's panel lies in the tool column; the base image's button shows whether its section is open and draws no panel", () => {
-  const toggled: string[] = [];
-  const tools = (sunOpen: boolean, imageOpen: boolean): ViewerPaneProps => ({
+test("the sun's panel lies in the tool column", () => {
+  const tools = (sunOpen: boolean): ViewerPaneProps => ({
     ...viewWithBand("view"),
-    sunTool: { open: sunOpen, onToggle: () => toggled.push("sun"), panel: <p className="test-sun-panel">sun</p> },
-    baseImageTool: { open: imageOpen, onToggle: () => toggled.push("image") },
+    sunTool: { open: sunOpen, onToggle: () => {}, panel: <p className="test-sun-panel">sun</p> },
   });
-  rendered = renderForTest(<ViewerPane {...tools(false, false)} />);
-  const imageButton = () => rendered!.container.querySelector<HTMLButtonElement>(".viewer-toolbar button[aria-label='Base image']")!;
+  rendered = renderForTest(<ViewerPane {...tools(false)} />);
   expect(rendered.container.querySelector(".viewer-tool-panels")).toBeNull();
-  expect(imageButton().getAttribute("aria-pressed")).toBe("false");
-  expect(imageButton().title).toBe("A map or plan of the site under the model");
-  click(imageButton());
-  expect(toggled).toEqual(["image"]);
-  rendered.rerender(<ViewerPane {...tools(false, true)} />);
-  expect(imageButton().getAttribute("aria-pressed")).toBe("true");
-  rendered.rerender(<ViewerPane {...tools(true, true)} />);
+  rendered.rerender(<ViewerPane {...tools(true)} />);
   const column = rendered.container.querySelector(".viewer-tool-panels")!;
   expect([...column.children].map((child) => child.className)).toEqual(["test-sun-panel"]);
 });
 
-test("the band layer is set whenever the band has squares, whatever the mode, listed in the layers menu with its note, and not set without squares", () => {
+// --- The toolbar's Backdrop (design/backdrop-menu.md)
+
+const openBackdrop = () => click(rendered!.container.querySelector<HTMLButtonElement>(".viewer-backdrop-button")!);
+/** The row of the Backdrop panel named *name*. */
+const backdropRow = (name: string) => [...rendered!.container.querySelectorAll<HTMLLIElement>(".viewer-backdrop-panel li")]
+  .find((row) => row.querySelector(".viewer-layer-name")?.textContent === name)!;
+const backdropBox = (name: string) => backdropRow(name).querySelector<HTMLInputElement>("input[type='checkbox']")!;
+
+test("the toolbar's Backdrop holds the base image, the sky dome and the distant features, which the Layers menu no longer lists", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} viewBand={{ features: [SEA], band: BAND }} />);
+  const toolbarButtons = [...rendered.container.querySelectorAll(".viewer-toolbar button")].map((button) => button.getAttribute("aria-label"));
+  expect(toolbarButtons).toContain("Backdrop");
+  expect(toolbarButtons).not.toContain("Distant features");
+  expect(toolbarButtons).not.toContain("Base image");
+  // they were its only layers: the Layers menu has nothing to list and is not shown
+  expect(rendered.container.querySelector(".viewer-right-column .viewer-layers-menu")).toBeNull();
+  openBackdrop();
+  expect([backdropBox("Sky dome").checked, backdropBox("Distant features").checked]).toEqual([true, true]);
+  expect(backdropBox("Base image").disabled).toBe(true);
+  expect(backdropRow("Base image").textContent).toContain("Add a base image in Inputs, Base image.");
+  click(backdropBox("Sky dome"));
+  expect(FakeViewerScene.latest!.visibleLayers.has("sky_dome")).toBe(false);
+  click(backdropBox("Distant features"));
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
+});
+
+test("Backdrop's transparency sliders set the base image's opacity and the sky dome's", () => {
+  const onBaseImageOpacityChange = vi.fn();
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} baseImage={new THREE.Mesh()} baseImageOpacity={0.8}
+                                       onBaseImageOpacityChange={onBaseImageOpacityChange} />);
+  openBackdrop();
+  const slider = (name: string) => backdropRow(name).querySelector<HTMLInputElement>("input[type='range']")!;
+  expect(slider("Base image").value).toBe("20");
+  type(slider("Base image"), "35");
+  expect(onBaseImageOpacityChange).toHaveBeenCalledWith(0.65);
+  type(slider("Sky dome"), "50");
+  expect(FakeViewerScene.latest!.skyDomeOpacity).toBe(0.5);
+});
+
+test("without a sky dome its row says there is none in this view; without squares the distant features' row says there are none", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("daylight", [])} />);
+  openBackdrop();
+  expect(backdropBox("Sky dome").disabled).toBe(true);
+  expect(backdropRow("Sky dome").textContent).toContain("No sky dome in this view.");
+  expect(backdropBox("Distant features").disabled).toBe(true);
+  expect(backdropRow("Distant features").textContent).toContain("No painted distant features yet: paint them in Inputs, Distant features.");
+});
+
+test("with no band but one to ask for, Backdrop's Distant features row starts unticked, and ticking it asks for the band and shows it", () => {
+  const requestViewBand = vi.fn();
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} requestViewBand={requestViewBand} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  openBackdrop();
+  expect([backdropBox("Distant features").disabled, backdropBox("Distant features").checked]).toEqual([false, false]);
+  expect(backdropRow("Distant features").textContent).not.toContain("No painted distant features yet");
+  click(backdropBox("Distant features"));
+  expect(requestViewBand).toHaveBeenCalledTimes(1);
+  rendered.rerender(<ViewerPane {...viewWithSkyDome("daylight")} requestViewBand={requestViewBand} viewBand={{ features: [SEA], band: BAND, startsHidden: true }} />);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
+  expect(backdropBox("Distant features").checked).toBe(true);
+});
+
+test("the band layer is set whenever the band has squares, whatever the mode, listed in Backdrop with its note, and not set without squares", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
   const band = FakeViewerScene.latest!.layers.get("view_features")!;
   expect(band.children.map((child) => child.name)).toEqual(["view_feature_1"]);          // the main view: the features alone, no lines, no grey picture
   expect(layerHooks(band).setPointer).toBeUndefined();
-  click(rendered.container.querySelector(".viewer-layers-menu button")!);
-  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Distant features");
-  expect(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-panel .viewer-layer-info")!.title)
+  openBackdrop();
+  expect(backdropBox("Distant features").disabled).toBe(false);
+  expect(backdropRow("Distant features").querySelector<HTMLButtonElement>(".viewer-layer-info")!.title)
     .toBe("Features are directions, drawn on a band around the model. They are not places in the model.");
   rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);                        // the band is drawn whenever it has squares: the workspace decides
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
-  expect(rendered.container.querySelector(".viewer-layers-panel")!.textContent).toContain("Distant features");
+  expect(backdropBox("Distant features").disabled).toBe(false);
   rendered.rerender(<ViewerPane {...viewWithBand("daylight", [])} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
   rendered.rerender(<ViewerPane {...viewWithBand("view", [{ ...SEA, squares: [] }])} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);
 });
 
-test("the layers menu switches the band off", () => {
+test("Backdrop switches the band off", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
-  click(rendered.container.querySelector(".viewer-layers-menu button")!);
-  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  openBackdrop();
+  click(backdropBox("Distant features"));
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
 });
 
-test("a band that starts hidden is listed switched off, and the layers menu switches it on", () => {
+test("a band that starts hidden is listed switched off, and Backdrop switches it on", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("daylight")} viewBand={{ features: [SEA], band: BAND, startsHidden: true }} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(false);
-  click(rendered.container.querySelector(".viewer-layers-menu button")!);
-  const bandSwitch = rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!;
+  openBackdrop();
+  const bandSwitch = backdropBox("Distant features");
   expect(bandSwitch.checked).toBe(false);
   click(bandSwitch);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
@@ -738,11 +791,11 @@ test("the pointer text is cleared when the features change or the layer is hidde
   expect(scene.pointerText).toBeNull();
   act(() => scene.sendPointerRay(ray));
   expect(scene.pointerText).toBe("Ocean, bearing 200 to 202, altitude -4 to -2");
-  click(rendered.container.querySelector(".viewer-layers-menu button")!);
-  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  openBackdrop();
+  click(backdropBox("Distant features"));
   expect(scene.pointerText).toBeNull();
   expect(scene.pointerRayListenerCount()).toBe(0);
-  click(rendered.container.querySelector<HTMLInputElement>(".viewer-layers-panel li input")!);
+  click(backdropBox("Distant features"));
   expect(scene.pointerRayListenerCount()).toBe(1);
   rendered.unmount();
   rendered = null;
@@ -762,9 +815,9 @@ const shadingButtons = () => [...rendered!.container.querySelectorAll<HTMLButton
 const bandMeshes = () => (FakeViewerScene.latest!.layers.get("view_features") as THREE.Group).children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
 const legendText = () => rendered!.container.querySelector(".viewer-legend")?.textContent ?? "";
 
-test("the switch Features | Still seen is on the band's row of the layers menu only with the run's result, and starts on Features", () => {
+test("the switch Features | Still seen is on the band's row of Backdrop only with the run's result, and starts on Features", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
-  openLayersMenu();
+  openBackdrop();
   expect(shadingButtons()).toHaveLength(0);
   rendered.rerender(<ViewerPane {...viewWithStillSeen()} />);
   expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Features", "true"], ["Still seen", "false"]]);
@@ -775,7 +828,7 @@ test("the switch Features | Still seen is on the band's row of the layers menu o
 test("under Still seen the band draws the run's squares on the ramp with the legend View still seen from 0 % to 100 %; the choice stays across steps", () => {
   rendered = renderForTest(<ViewerPane {...viewWithStillSeen([{ ...SEA, squares: [[50, 20]] }])} />);
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1"]);        // the feature's squares as they are now, plain
-  openLayersMenu();
+  openBackdrop();
   click(shadingButtons()[1]);
   expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
   const [seen, unseen] = bandMeshes();
@@ -795,7 +848,7 @@ test("under Still seen the band draws the run's squares on the ramp with the leg
 
 test("under Still seen the band draws the run's squares only, not the features the criterion does not keep in view", () => {
   rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} viewBand={{ features: [SEA], unpicked: [MOUNTAIN], band: BAND, ...STILL_SEEN }} />);
-  openLayersMenu();
+  openBackdrop();
   click(shadingButtons()[1]);
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);
   const scene = FakeViewerScene.latest!;
@@ -806,7 +859,7 @@ test("under Still seen the band draws the run's squares only, not the features t
 test("under Still seen pointing at a square says how much of it is still seen, or that no test point sees that direction", () => {
   rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
   const scene = FakeViewerScene.latest!;
-  openLayersMenu();
+  openBackdrop();
   click(shadingButtons()[1]);
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
   expect(scene.pointerText).toBe(`Sea: 80${NBSP}% of what an empty site leaves is still seen`);
@@ -823,7 +876,7 @@ test("the shaded band is dimmed with the criterion's other results when they are
   const stamp = () => rendered!.container.querySelector(".viewer-out-of-date");
   expect(FakeViewerScene.latest!.dimmed.has("view_features")).toBe(false);
   expect(stamp()).toBeNull();
-  openLayersMenu();
+  openBackdrop();
   click(shadingButtons()[1]);
   expect(FakeViewerScene.latest!.dimmed.has("view_features")).toBe(true);
   expect(stamp()).not.toBeNull();
@@ -831,7 +884,7 @@ test("the shaded band is dimmed with the criterion's other results when they are
 
 test("with Still seen on, a run without squares leaves the band's row and its switch, so Features can be chosen again", () => {
   rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
-  openLayersMenu();
+  openBackdrop();
   click(shadingButtons()[1]);
   rendered.rerender(<ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], band: BAND, runFeatures: [{ ...RUN_SEA, squares: [] }], shades: new Map() }} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual([]);                 // nothing of the run to draw
@@ -843,7 +896,7 @@ test("with Still seen on, a run without squares leaves the band's row and its sw
 test("the choice of Still seen is kept per criterion: another criterion starts on Features, and coming back finds it as left", () => {
   const ofCriterion = (criterionId: string) => <ViewerPane {...viewWithBand("view")} viewBand={{ features: [SEA], band: BAND, ...STILL_SEEN, criterionId }} />;
   rendered = renderForTest(ofCriterion("1"));
-  openLayersMenu();
+  openBackdrop();
   click(shadingButtons()[1]);
   rendered.rerender(ofCriterion("2"));
   expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
@@ -881,23 +934,21 @@ test("while painting, the band is drawn in any mode, its row locked, and the sky
   expect(scene.visibleLayers.has("sky_dome")).toBe(false);
   expect(scene.visibleLayers.has("sun_path")).toBe(false);
   openLayersMenu();
-  for (const name of ["Sky dome", "Sun path"]) {
-    const row = layerRow(name);
-    expect(row.querySelector("input")!.disabled).toBe(true);
-    expect(row.querySelector("input")!.checked).toBe(false);
-    expect(row.textContent).toContain("Hidden while painting distant features");
-  }
-  const bandRow = layerRow("Distant features");
-  expect(bandRow.querySelector("input")!.disabled).toBe(true);
-  expect(bandRow.querySelector("input")!.checked).toBe(true);
+  const sunPathRow = layerRow("Sun path");
+  expect([sunPathRow.querySelector("input")!.disabled, sunPathRow.querySelector("input")!.checked]).toEqual([true, false]);
+  expect(sunPathRow.textContent).toContain("Hidden while painting distant features");
+  openBackdrop();
+  expect([backdropBox("Sky dome").disabled, backdropBox("Sky dome").checked]).toEqual([true, false]);
+  expect(backdropRow("Sky dome").textContent).toContain("Hidden while painting distant features");
+  expect([backdropBox("Distant features").disabled, backdropBox("Distant features").checked]).toEqual([true, true]);
 });
 
 test("closing the painting brings back every row as it was: a band hidden before stays hidden, the sky dome's remembered choice untouched", () => {
   drawableCanvas();
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} sunPath={SUN_PATH} shownByDefault={["sky_dome", "sun_path"]} results={WITH_SKY_DOME} />);
   const scene = FakeViewerScene.latest!;
-  openLayersMenu();
-  click(layerRow("Distant features").querySelector("input")!);
+  openBackdrop();
+  click(backdropBox("Distant features"));
   expect(scene.visibleLayers.has("view_features")).toBe(false);
   rendered.rerender(<ViewerPane {...viewWithBand("view")} sunPath={SUN_PATH} shownByDefault={["sky_dome", "sun_path"]} results={WITH_SKY_DOME} painting={painting()} />);
   expect(scene.visibleLayers.has("view_features")).toBe(true);
@@ -924,7 +975,7 @@ test("Fade surroundings dims the context and the terrain, not the base image", (
 
 test("a carved criterion shows the features, not Still seen, while painting, and Still seen again after", () => {
   rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
-  openLayersMenu();
+  openBackdrop();
   click(shadingButtons()[1]);
   expect(legendText()).toContain("View still seen");
   rendered.rerender(<ViewerPane {...viewWithStillSeen()} painting={painting()} />);

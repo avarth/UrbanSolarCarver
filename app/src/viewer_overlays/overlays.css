@@ -57,19 +57,29 @@
   right: calc(var(--overlay-gap) + var(--layers-button-width) + 8px);     /* left of the layers menu */
   display: flex;
   padding: 0;
-  overflow: hidden;
 }
 
-.viewer-toolbar button {
+/* The toolbar's own buttons, not those in Backdrop's panel. The toolbar does not clip (Backdrop's panel hangs below it), so the end
+   buttons round their outer corners themselves. */
+.viewer-toolbar > button, .viewer-toolbar .viewer-backdrop-button {
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
-  outline-offset: -2px;     /* the toolbar clips its rounded corners, so the focus outline is drawn inside the button */
+  border-radius: 0;
+  outline-offset: -2px;     /* the focus outline is drawn inside the button, clear of its neighbours */
 }
+.viewer-toolbar > button:first-child { border-radius: calc(var(--radius-large) - 1px) 0 0 calc(var(--radius-large) - 1px); }
+.viewer-toolbar .viewer-backdrop-button { border-radius: 0 calc(var(--radius-large) - 1px) calc(var(--radius-large) - 1px) 0; }
 
-.viewer-toolbar button + button { border-left: 1px solid var(--colour-line); }
-.viewer-toolbar[data-viewport-theme="dark"] button + button { border-left-color: var(--colour-line-on-dark); }
+.viewer-toolbar > button + button, .viewer-toolbar > .viewer-backdrop { border-left: 1px solid var(--colour-line); }
+.viewer-toolbar[data-viewport-theme="dark"] > button + button,
+.viewer-toolbar[data-viewport-theme="dark"] > .viewer-backdrop { border-left-color: var(--colour-line-on-dark); }
+
+/* Backdrop (design/backdrop-menu.md): its panel hangs below the toolbar, flush with the button's right edge, over the tool panels */
+.viewer-backdrop { position: relative; display: flex; }
+.viewer-backdrop > .viewer-backdrop-panel { top: calc(100% + 8px); right: -1px; z-index: 6; }
+.viewer-backdrop-panel .viewer-layers-panel { border-top: none; padding-top: 8px; }
 
 /* The right-hand column of the view: the layers menu at its top, the legend at its foot. The menu takes the room the legend leaves and its
    list scrolls inside, so it never runs past the view or under the legend. Clicks pass through the column between them. */
