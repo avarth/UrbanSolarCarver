@@ -670,6 +670,20 @@ test("without a sky dome its row says there is none in this view; without square
   expect(backdropRow("Distant features").textContent).toContain("No painted distant features yet: paint them in Inputs, Distant features.");
 });
 
+test("with no band but one to ask for, Backdrop's Distant features row starts unticked, and ticking it asks for the band and shows it", () => {
+  const requestViewBand = vi.fn();
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} requestViewBand={requestViewBand} />);
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  openBackdrop();
+  expect([backdropBox("Distant features").disabled, backdropBox("Distant features").checked]).toEqual([false, false]);
+  expect(backdropRow("Distant features").textContent).not.toContain("No painted distant features yet");
+  click(backdropBox("Distant features"));
+  expect(requestViewBand).toHaveBeenCalledTimes(1);
+  rendered.rerender(<ViewerPane {...viewWithSkyDome("daylight")} requestViewBand={requestViewBand} viewBand={{ features: [SEA], band: BAND, startsHidden: true }} />);
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
+  expect(backdropBox("Distant features").checked).toBe(true);
+});
+
 test("the band layer is set whenever the band has squares, whatever the mode, listed in Backdrop with its note, and not set without squares", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);

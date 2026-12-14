@@ -504,9 +504,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // eye's default height, which the pane uses too. A criterion that looks at targets has no band: its targets are drawn instead (in the
   // modes that draw the band of a Views criterion).
   const looksAtTargets = form.mode === "view" && props.mode !== "simulate" && viewTargets.lookAt === "targets";
-  const { defaultEyeHeight, viewBand } = useViewBand({
+  // The band on request (the painted features where no criterion draws a band) is built once the user first ticks it in Backdrop
+  const [viewBandRequested, setViewBandRequested] = useState(false);
+  const { defaultEyeHeight, viewBand, bandOffered } = useViewBand({
     mode: form.mode, workspaceMode: props.mode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
-    viewSquares: resultSteps.results.viewSquares, criterionId,
+    viewSquares: resultSteps.results.viewSquares, criterionId, bandRequested: viewBandRequested,
   });
   // Its targets are drawn while it is the criterion in question, those whose sets are ticked.
   const targetsDrawn = useViewTargets({
@@ -922,7 +924,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     pointedSet={pointedSet} pointedShape={pointedShape} onSurfaceSetPointed={pointSurfaceSet}
-                    sunStudy={sunStudy.view} sunTool={sunTool} viewBand={viewBand} viewTargets={targetsDrawn}
+                    sunStudy={sunStudy.view} sunTool={sunTool} viewBand={viewBand} requestViewBand={bandOffered ? () => setViewBandRequested(true) : null} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}

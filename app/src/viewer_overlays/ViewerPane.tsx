@@ -325,6 +325,11 @@ export interface ViewerPaneProps {
    */
   viewBand?: { features: BandFeature[]; unpicked?: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[];
                shades?: Map<string, number | null>; criterionId?: string; startsHidden?: boolean; ofObstacles?: boolean } | null;
+  /**
+   * Set while there is no band but the project has painted features whose band is built on request (useViewBand): Backdrop's Distant
+   * features row can then be ticked, which calls it; null: no band to ask for.
+   */
+  requestViewBand?: (() => void) | null;
   /** The targets of the shown Views criterion; null: none. */
   viewTargets?: ViewTargets | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
@@ -380,7 +385,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
-                             viewBand = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
+                             viewBand = null, requestViewBand = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
                              painting = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -504,7 +509,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // With a base volume (design/base-height.md) it is shown where the maximum volume is, and the maximum volume, then dotted edges, starts
   // hidden where it would be the solid
   const shownAtFirst = (name: LayerName) => {
-    if (name === "view_features") return viewBand?.startsHidden !== true;
+    if (name === "view_features") return viewBand !== null && viewBand.startsHidden !== true;
     if (name === "base_volume") return shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume");
     if (name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid") return false;
     return shownByDefault.includes(name);
@@ -715,7 +720,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   const backdropRows: BackdropRow[] = BACKDROP_LAYERS.map((name) => ({
     name,
     visible: isVisible(name),
-    unavailable: present.includes(name) ? null
+    unavailable: present.includes(name) || (name === "view_features" && requestViewBand !== null) ? null
       : name === "base_image" ? messages.backdropNoBaseImage
         : name === "view_features" ? messages.backdropNoDistantFeatures
           : missingLayers.includes("sky_dome") ? missingLayerNotes?.sky_dome ?? messages.noResultForStage : messages.backdropNoSkyDome,
@@ -744,6 +749,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   const changeVisible = (name: LayerName, visible: boolean) => {
     if (lockedNote(name) !== undefined) return;
     setVisibleByChoice((choices) => ({ ...choices, [name]: visible }));
+    if (name === "view_features" && visible) requestViewBand?.();
     if (name === "sky_dome" && skyDomeChoiceRemembered) {
       rememberSkyDomeHidden(!visible);
       setSkyDomeHidden(!visible);
