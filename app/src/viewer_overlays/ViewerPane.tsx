@@ -719,7 +719,9 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // The base image, the sky dome and the distant features are in the toolbar's Backdrop (design/backdrop-menu.md), not in the Layers menu
   const backdropRows: BackdropRow[] = BACKDROP_LAYERS.map((name) => ({
     name,
-    visible: isVisible(name),
+    // With no band drawn (one only on request, on another criterion) the row is unticked whatever was chosen while a band was drawn:
+    // ticking it is what asks for the band
+    visible: isVisible(name) && !(name === "view_features" && !bandDrawn),
     unavailable: present.includes(name) || (name === "view_features" && requestViewBand !== null) ? null
       : name === "base_image" ? messages.backdropNoBaseImage
         : name === "view_features" ? messages.backdropNoDistantFeatures

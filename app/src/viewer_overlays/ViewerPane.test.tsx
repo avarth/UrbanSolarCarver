@@ -684,6 +684,20 @@ test("with no band but one to ask for, Backdrop's Distant features row starts un
   expect(backdropBox("Distant features").checked).toBe(true);
 });
 
+test("a Distant features tick made while a band was drawn does not show as ticked where the band is only on request", () => {
+  const requestViewBand = vi.fn();
+  rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
+  openBackdrop();
+  click(backdropBox("Distant features"));                                                // hidden, then shown again: the choice is now "shown"
+  click(backdropBox("Distant features"));
+  expect(backdropBox("Distant features").checked).toBe(true);
+  rendered.rerender(<ViewerPane {...viewWithBand("view")} viewBand={null} requestViewBand={requestViewBand} />);   // another criterion: no band until asked for
+  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  expect([backdropBox("Distant features").disabled, backdropBox("Distant features").checked]).toEqual([false, false]);
+  click(backdropBox("Distant features"));
+  expect(requestViewBand).toHaveBeenCalledTimes(1);
+});
+
 test("the band layer is set whenever the band has squares, whatever the mode, listed in Backdrop with its note, and not set without squares", () => {
   rendered = renderForTest(<ViewerPane {...viewWithBand("view")} />);
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);

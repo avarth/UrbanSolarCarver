@@ -97,6 +97,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Backdrop's Distant features row ticked with no band drawn**: after hiding and showing the band on a Views criterion, the row stayed
+  ticked on a criterion whose band is drawn only on request, with nothing drawn. The row is now unticked until its band is drawn, and ticking it asks for the band.
 - **Pick ignored the drawn context blocks**: a click on a block picked nothing, and a project with blocks and no context file offered no
   **Pick**. The picker now works on the files and the blocks together, as the view draws them and as the service already looked them up.
 - **Repeated criterion colours**: a criterion's colour came from its id, which is never reused, so criterion 10 of a five-criterion chain
