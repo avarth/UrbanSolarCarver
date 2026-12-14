@@ -97,6 +97,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **"Go to Grid module" did nothing**: the link under a massing warning (no storey fits the envelope), and a link to any other Develop
+  setting, changed nothing. It now opens Develop from any mode, the step and the Floors fold that hold the setting, and puts the cursor in its field.
 - **No sun path for a site across the date line from its clock**: with a typed location such as Samoa (172Β° W on UTC+13) or Tonga, the
   request for the sun path of a Sun hours period failed and no path was drawn. The day's arc is now drawn for such a site too (without
   its two ends laid on the horizon).

@@ -3,6 +3,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PipelineStage, StageState } from "../stages";
+import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   CARVED, CARVING, FakeService, MASSING, buttonIn, container, dimmedLayers, endWorkspaceTest, openWorkspace, project, settle, startWorkspaceTest, switchMode,
@@ -65,6 +66,23 @@ test("Develop is in two steps as Envelope: Rules and Massing, one open at a time
   await act(async () => buttonIn(panel(), "Build massing").click());
   await settle();
   expect(service.runsStarted).toEqual([["massing"]]);
+});
+
+test("the Go to link of a massing warning opens the step and the fold that hold the setting and focuses its field", async () => {
+  await openDevelop();                                                                     // a massing is built: Massing open, the floors folded
+  const floors = () => panel().querySelector<HTMLDetailsElement>("details.develop-floors")!;
+  expect(floors().open).toBe(false);
+  await act(async () => stepHeader("Rules").click());
+  await act(async () => buttonIn(panel(), "Build massing").click());
+  await settle();
+  FakeWebSocket.opened[0].send({ type: "issue", stage: "massing", code: "no_plates_fit", message: "No floor plates fit the envelope." });
+  FakeWebSocket.opened[0].send({ type: "run_finished" });
+  await settle();
+  act(() => buttonIn(panel(), "Go to grid module").click());
+  await settle();
+  expect(stepHeader("Massing").getAttribute("aria-expanded")).toBe("true");
+  expect(floors().open).toBe(true);
+  expect(panel().querySelector('[data-setting="min_plate_dimension"]')!.contains(document.activeElement)).toBe(true);
 });
 
 test("floor areas read as a share of what FAR permits until FAR or m² is chosen; the choice is the viewer's, kept in this browser", async () => {

@@ -7,11 +7,13 @@
 //   built: a status line and one table (what the rules permit, what the envelope holds alone and within the rules, the buildable
 //   form, the extra within the envelope, the floors received, the floors cut by it), the sites' table with the block's totals and
 //   what could be transferred (rules per site), the five steps of height or spread compared and the storeys (folded), the downloads.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
 import { settingsForStep, type SettingGroupView } from "../settings_form/presentation";
 import { SettingGroup } from "../settings_form/SettingGroup";
+import { SettingToFocusContext } from "../settings_form/setting_to_focus";
+import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import type { PlatesFile } from "../steps/EnvelopeAndMassingStep";
 import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
@@ -108,6 +110,17 @@ export function DevelopView(props: DevelopViewProps) {
     if (platesFile !== null && platesFile !== shownPlates.current) setOpenStep("massing");
     shownPlates.current = platesFile;
   }, [platesFile]);
+  // A link to one of these settings (a massing warning's Go to Grid module, a refused value's) opens the step that holds it, and
+  // the floors' fold, in the render that asks, so the focus can land on its field (as SettingGroup opens its fold)
+  const settingToFocus = useContext(SettingToFocusContext);
+  const [floorsOpenedByLink, setFloorsOpenedByLink] = useState(false);
+  useChangedDuringRender(settingToFocus, () => {
+    if (settingToFocus === null) return;
+    const group = groups.find(({ essential, folded }) => [...essential, ...folded].some((view) => view.name === settingToFocus.name));
+    if (group === undefined) return;
+    setOpenStep(group.title === PLOT_GROUP ? "rules" : "massing");
+    if (group.title === FLOORS_GROUP) setFloorsOpenedByLink(true);
+  }, { before: null });
 
   const [unit, setUnit] = useState<DevelopUnit>(storedUnit);
   const chooseUnit = (next: DevelopUnit) => {
@@ -155,7 +168,7 @@ export function DevelopView(props: DevelopViewProps) {
           : messages.developMassingSummary(formatNumber(platesFile.total_floor_area_m2), formatNumber(development.floor_area_target)),
       content: (
         <>
-          <details className="develop-floors" open={platesFile === null || hasError(FLOORS_GROUP)}>
+          <details className="develop-floors" open={platesFile === null || hasError(FLOORS_GROUP) || floorsOpenedByLink}>
             <summary><span className="develop-floors-title">{messages.developSteps.floors}</span> {floorsSummary}</summary>
             {groupView(FLOORS_GROUP)}
           </details>
