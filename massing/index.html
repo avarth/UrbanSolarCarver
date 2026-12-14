@@ -1729,7 +1729,8 @@ their drawn areas.</p>
 <li><strong>Drawn floor area.</strong> The floor area that counts is that of the plates as drawn, which the narrow-part pass makes differ from
    the bay count. Modules are removed (the top of the tallest stack) while the drawn area exceeds the target, then the modules
    removed are put back in the reverse order, in batches, while it stays at or under the target. A module that would start a new
-   stack is put back only while the footprint stays within the coverage cap. The result lands within about one module's floor
+   stack is put back only while the footprint stays within the coverage cap. A module that by itself draws more than the
+   target is skipped, and the ones after it are still tried. The result lands within about one module's floor
    area under the target.</li>
 </ol>
 <h3 id="rules-per-site">Rules per site<a class="headerlink" href="#rules-per-site" title="Permanent link">&para;</a></h3>
@@ -1761,8 +1762,9 @@ gets <code>received_m2</code>.</p>
   floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
   (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
   therefore the shortfall, and nothing when FAR is met. <code>still_short_m2</code> is what does not fit even then (the maximum volume,
-  the coverage cap or the height limit stops the growth). Without a shortfall <code>envelope_cut</code> is null and no <code>outside.obj</code> is
-  written.</li>
+  the coverage cap or the height limit stops the growth). When the envelope cuts nothing but something other than FAR stops the form more than a module short (a FAR above what the uncarved maximum volume holds), <code>envelope_cut</code> has a floor area of 0 and the shortfall in
+  <code>still_short_m2</code>, and no <code>outside.obj</code> is written: the app shows it as short, not as cut. Without a shortfall
+  <code>envelope_cut</code> is null and no <code>outside.obj</code> is written.</li>
 </ul>
 <p><code>plates.json</code> gets a <code>development</code> block: the plot area, the maximum volume's footprint, the targets, the full fill's floor area,
 footprint and storeys (its <em>capacity</em>, after the height limit), the trimmed footprint, storeys and height, the module, and the
