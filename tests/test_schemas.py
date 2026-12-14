@@ -671,6 +671,19 @@ def test_time_zone_is_in_quarter_hours():
         _make_config(mode="daylight", latitude=27.7, longitude=85.3, time_zone=5.6)
 
 
+@pytest.mark.parametrize("mode", ["irradiance", "benefit"])
+def test_a_time_zone_above_12_is_refused_where_a_sky_matrix_is_built(mode):
+    # Radiance's gendaymtx refuses a meridian beyond 180 degrees, so the run would fail after tracing ("Bad time zone").
+    _make_config(mode=mode, epw_path="weather.epw", **_SUN_PERIOD, latitude=-13.8, longitude=-172.0, time_zone=12.0)
+    with pytest.raises(ValidationError, match="time_zone 13 is above 12"):
+        _make_config(mode=mode, epw_path="weather.epw", **_SUN_PERIOD, latitude=-13.8, longitude=-172.0, time_zone=13.0)
+
+
+def test_a_time_zone_above_12_is_taken_where_only_the_sun_position_is_used():
+    _make_config(mode="time-based", **_SUN_PERIOD, latitude=-13.8, longitude=-172.0, time_zone=13.0)
+    _make_config(mode="daylight", latitude=-13.8, longitude=-172.0, time_zone=14.0)
+
+
 def test_sun_hours_runs_from_a_typed_location_without_a_weather_file():
     config = _make_config(mode="time-based", epw_path=None, **_SUN_PERIOD, **_PLACE)
     assert config.epw_path is None

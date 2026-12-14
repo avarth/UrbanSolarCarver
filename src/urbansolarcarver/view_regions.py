@@ -187,6 +187,7 @@ def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells
     row_centres = -90.0 + (np.arange(n_rows) + 0.5) * row_height
 
     claimed = np.zeros((n_cols, n_rows), dtype=bool)
+    owner = np.full((n_cols, n_rows), -1, dtype=np.int32)       # the region that took each cell
     col_ids, row_ids, region_ids = [], [], []
     for index, region in enumerate(regions):
         own = np.zeros((n_cols, n_rows), dtype=bool)
@@ -197,7 +198,14 @@ def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells
                 f"view region {_field(region, 'name')!r} holds no cell at a cell size of "
                 f"{col_width:g} by {row_height:g} degrees")
         mine = own & ~claimed
+        if not mine.any():
+            # Every cell of it belongs to earlier regions: it would report no view and say nothing
+            earlier = ", ".join(repr(_field(regions[i], "name")) for i in sorted(set(owner[own].tolist())))
+            raise ValueError(
+                f"view region {_field(region, 'name')!r} lies inside {earlier}, listed before it, which takes all its "
+                f"cells: a direction belongs to one region. Draw them apart, or list {_field(region, 'name')!r} first.")
         claimed |= mine
+        owner[mine] = index
         cols, rows = np.nonzero(mine)
         col_ids.append(cols)
         row_ids.append(rows)
@@ -240,7 +248,7 @@ def cells_of_run(settings: Any, sample_points: np.ndarray, grid_origin: Sequence
     ``_COARSEN_STEP`` while still above it; the 1 degree upper bound does not
     apply then. A region's level is turned from world z into the local frame
     by taking off *frame_z*; a region without a level takes *default_level*.
-    Raises ``ValueError`` when none of a region's outlines holds a cell.
+    Raises ``ValueError`` when none of a region's outlines holds a cell, or when earlier regions take all its cells.
     """
     corners = np.asarray(grid_origin, dtype=np.float64) + float(grid_extent) * np.array(
         [[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=np.float64)

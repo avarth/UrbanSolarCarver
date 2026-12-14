@@ -50,6 +50,21 @@ def check_location_settings(latitude, longitude, time_zone) -> None:
         raise ValueError("time_zone must be a whole number of quarter hours (0.25)")
 
 
+def check_sky_matrix_time_zone(time_zone, what: str) -> None:
+    """Refuse a time zone above 12 where a sky matrix is built (*what* names the mode or metric).
+
+    Radiance's gendaymtx takes a meridian up to 180 degrees (UTC+12) and
+    stops with "Bad time zone" beyond it, after the rays are traced.
+
+    Raises:
+      ValueError: With the message a settings validator shows.
+    """
+    if time_zone is not None and time_zone > 12:
+        raise ValueError(
+            f"time_zone {time_zone:g} is above 12: {what} builds its sky with Radiance, which takes time zones "
+            f"from -12 to 12. Sun hours takes time zones up to 14.")
+
+
 def ladybug_location(site: SiteLocation | None, epw_path: str | None):
     """The Ladybug Location that every sun and sky computation uses.
 

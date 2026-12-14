@@ -42,6 +42,15 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A time zone above UTC+12 is refused where a sky matrix is built.** Solar energy and Solar heating (`irradiance`, `benefit`) and the
+  Simulate studies of solar energy and useful solar gains took a typed time zone of 12.75, 13 or 14 and then failed in Radiance
+  ("Bad time zone") after tracing. The settings are now refused with a message that names `time_zone`. Sun hours still takes up to 14.
+- **Views: run messages beside a kept volume.** A share that cannot be reached no longer also says "already kept without carving";
+  carving every voxel the criterion decides while a kept volume stays is no longer called removing the whole volume.
+- **Views: a region wholly inside an earlier region is refused**, with a message naming the earlier region. It had no cell and
+  reported no view, without a word (config files only: the app paints free squares).
+- **Views: the below-horizon warning also comes with a terrain that blocks nothing** (`context_blocks_rays` off).
+
 - **A Views criterion that looks at view targets shows the distant features.** Selecting it shows every painted distant
   feature at full strength with its targets, from the start; before, the band waited to be ticked in Backdrop.
 

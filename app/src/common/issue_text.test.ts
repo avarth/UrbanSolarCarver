@@ -14,6 +14,19 @@ test("a warning the app knows is said in plain words with the setting that chang
     .toMatch(/^12 of 400 test points see no sky/);
 });
 
+test("beside a kept volume, carving all a view criterion decides is not called the whole volume", () => {
+  const message = "Keeping the view asked for carves every voxel this criterion decides. Only the voxels it does not decide are kept.";
+  expect(issueTextOf({ code: "everything_carved", message }, labelOf))
+    .toEqual({ text: "Every voxel this criterion decides was carved; only the voxels it does not decide, such as a kept volume, stay. Lower the view kept.", setting: "view_kept" });
+});
+
+test("a terrain that blocks no sight line is named in the below-horizon warning", () => {
+  const message = "preprocessing: view region 'Sea' goes below the horizon, but the terrain blocks no sight line (context_blocks_rays is off) and the region has no \"starts at\" distance. A region below the horizon needs one of the two.";
+  const { text, feature } = issueTextOf({ code: "view_below_horizon_without_ground", message }, labelOf);
+  expect(text).toBe("Sea has squares below the horizon and the terrain blocks nothing while Account for context blocking is off. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of Sea. Paint a distant feature at the horizon and above it, or switch Account for context blocking on.");
+  expect(feature).toBe("Sea");
+});
+
 test("under the view kept rule the carved-nothing and carved-everything warnings point to the view kept", () => {
   expect(issueTextOf({ code: "nothing_carved", message: "The view asked for is already kept without carving: 82% of the view is kept." }, labelOf))
     .toEqual({ text: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.", setting: "view_kept" });

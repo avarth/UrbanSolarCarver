@@ -760,6 +760,7 @@ export const messages = {
     everythingCarved: "Every voxel was carved: the cutoff is probably too low.",
     nothingCarved: "Nothing was carved: the cutoff is probably too high.",
     viewKeptEverythingCarved: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.",
+    viewKeptAllDecidedCarved: "Every voxel this criterion decides was carved; only the voxels it does not decide, such as a kept volume, stay. Lower the view kept.",
     viewHeightEverythingCarved: (height: string) =>
       `Every voxel was carved: keeping the whole view of the test points from ${height} m up takes the whole volume. A greater height counts fewer test points and keeps more.`,
     // At 0 m every test point is counted already: there is no lower height to suggest.
@@ -811,6 +812,8 @@ export const messages = {
       `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
     viewBelowHorizonWithoutGround: (featureName: string) =>
       `${featureName} has squares below the horizon and the project has no terrain. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of ${featureName}. Paint a distant feature at the horizon and above it, or add a terrain.`,
+    viewBelowHorizonTerrainBlocksNothing: (featureName: string) =>
+      `${featureName} has squares below the horizon and the terrain blocks nothing while Account for context blocking is off. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of ${featureName}. Paint a distant feature at the horizon and above it, or switch Account for context blocking on.`,
     viewCellsCoarsened: "The features are sampled more coarsely than one voxel at the far side of the site, so the view kept may show bands. Use a larger voxel size or smaller features.",
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,

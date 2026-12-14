@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .errors import ConfigError, ConfigFieldError
 from .mode_registry import MODES
 from .pydantic_schemas import SkyObstacle, resolve_grid_step
-from .site_location import check_location_settings, site_of
+from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 
 
 @dataclass(frozen=True)
@@ -176,6 +176,8 @@ class CheckSettings(BaseModel):
     def _metric_inputs(self) -> "CheckSettings":
         spec = CHECK_METRICS[self.metric]
         check_location_settings(self.latitude, self.longitude, self.time_zone)
+        if self.metric in ("solar_energy", "useful_solar_energy"):
+            check_sky_matrix_time_zone(self.time_zone, f"the check metric '{self.metric}'")
         if spec.needs_epw and not self.epw_path:
             if not spec.sun_position_only:
                 raise ValueError(f"the check metric '{self.metric}' needs a weather file (epw_path)")

@@ -21,7 +21,7 @@ from typing import Annotated, Optional, Union, List, Tuple, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_serializer, field_validator, model_validator
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .run_context import report_issue
-from .site_location import check_location_settings, site_of
+from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 from .view_regions import outline_crosses_itself, outlines_of
 from .mode_registry import (
     ALL_MODE_NAMES, EXPERIMENTAL_MODES, MODES, MODES_NEEDING_EPW, MODES_NEEDING_PERIOD,
@@ -932,6 +932,8 @@ class UserConfig(BaseModel):
     def _check_mode_requirements(self) -> 'UserConfig':
         """Require the EPW and the analysis period where the mode uses them."""
         check_location_settings(self.latitude, self.longitude, self.time_zone)
+        if self.mode in ("irradiance", "benefit"):
+            check_sky_matrix_time_zone(self.time_zone, f"mode '{self.mode}'")
         if self.mode in MODES_NEEDING_EPW and not self.epw_path:
             if MODES[self.mode].sun_position_only:
                 if site_of(self) is None:

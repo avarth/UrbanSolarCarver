@@ -141,6 +141,17 @@ def _terrain_sheet(folder, z):
 
 
 @pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:.*view region 'Sea' goes below the horizon")
+def test_a_terrain_that_blocks_no_ray_leaves_a_region_below_the_horizon_without_ground(tmp_path):
+    """With context_blocks_rays off the terrain drops no sight line, so the region is as without a terrain: warned."""
+    sea = {"name": "Sea", "outline": [[150, -20], [180, -20], [180, 0], [150, 0]]}
+    result = _preprocess(tmp_path, terrain_path=_terrain_sheet(tmp_path, -2.0), view_regions=[sea], context_blocks_rays=False)
+    assert _context_summary(tmp_path)["rays_dropped"] == 0
+    message = next(issue.message for issue in result.issues if issue.code == "view_below_horizon_without_ground")
+    assert "Sea" in message and "context_blocks_rays" in message
+
+
+@pytest.mark.slow
 def test_with_terrain_a_region_below_the_horizon_needs_no_start_and_takes_the_terrains_lowest_level(tmp_path):
     """A terrain sheet 2 m below the foot of the plot. Sea goes below the horizon with no start, Bay with one, Hill with
     a start and a level of its own: no warning, the terrain drops the sub-rays going down, and the levels are the
