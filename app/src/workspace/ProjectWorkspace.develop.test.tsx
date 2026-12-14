@@ -98,6 +98,17 @@ test("a warning of a massing built in Develop is not counted on Envelope's Resul
   expect(container().querySelector(".workspace-panel:not([hidden])")!.textContent).not.toContain("1 warning");
 });
 
+test("a save that failed is said in the Develop panel, with Save again", async () => {
+  const service = await openDevelop(CARVED);
+  service.refuseSavesWith = 409;
+  await typeAndLeave(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input')!, "2");
+  await waitForTheSave();
+  await settle();
+  const notice = container().querySelector(".develop-panel .save-failure");
+  expect(notice?.textContent).toContain("The last change to the settings was not saved.");
+  expect(buttonIn(notice as HTMLElement, "Save again")).toBeTruthy();
+});
+
 test("on a project never analysed Build massing says to run the analysis, not that settings changed", async () => {
   await openDevelop(NOTHING_RUN);
   const pinned = panel().querySelector(".step-pinned-action")!;

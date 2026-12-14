@@ -97,6 +97,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Develop did not say that a save failed**: after a save of a Develop setting failed (for example while a run from another tab was
+  going), the panel showed nothing and **Build massing** did nothing when pressed. The panel now shows "The last change to the settings
+  was not saved" with **Save again**, as Inputs, Envelope and Outputs do.
 - **Envelope's Result step counted a warning it did not show**: after a massing built in Develop ended with a warning, the Result step's
   row in Envelope read "1 warning" and showed none. The warning is shown under **Build massing** in Develop only, and no longer counted there.
 - **Build massing blamed changed settings on a project never analysed**: Develop's **Build massing** waited with "Settings changed: run

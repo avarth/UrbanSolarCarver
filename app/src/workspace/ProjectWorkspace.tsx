@@ -912,7 +912,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         {inputChangesNotice}
         <StepAccordion steps={inputsSections} openStep={inputsOpen} onOpenStep={setInputsOpen} pinnedAction={inputsPinnedAction} />
       </aside>
-      {developing && <aside ref={developPanelElement} className="workspace-panel develop-panel" aria-label={messages.developTitle}>{developPanel}</aside>}
+      {developing && <aside ref={developPanelElement} className="workspace-panel develop-panel" aria-label={messages.developTitle}>{saveFailureNotice}{developPanel}</aside>}
       {outputting && (
         <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
           <h2 ref={outputsTitle} className="outputs-title" tabIndex={-1}>{messages.workspaceModes.outputs}</h2>
