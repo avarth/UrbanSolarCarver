@@ -81,6 +81,16 @@ test("with a FAR the extra, the floors received, the cut and what not even the m
   expect([report.meter!.received, report.meter!.extra, report.meter!.beyond]).toEqual([600, 400, 500]);
 });
 
+test("a shortfall the envelope cut nothing of is short beyond the maximum volume, not cut", () => {
+  // FAR above what the uncarved maximum volume holds: the engine writes a cut of 0 and the whole shortfall as still short
+  const report = developReport({ ...DEVELOPMENT, floor_area_target: 3000, binding: "envelope", room_floor_area_m2: 0,
+                                 envelope_cut: { floor_area_m2: 0, still_short_m2: 840 } }, { ...OPTIONS, reached: 2160 });
+  expect(report.meter).toMatchObject({ cut: 0, beyond: 840, short: 840 });
+  const site = { name: "A", plot_area: 600, floor_area_target: 3000, footprint_cap: null, floor_area_m2: 2160, binding: "envelope" as const,
+                 envelope_cut: { floor_area_m2: 0, still_short_m2: 840 }, room_floor_area_m2: 0 };
+  expect(developReport({ ...DEVELOPMENT, sites: [site] }, OPTIONS).sites!.rows[0].cut).toBe("");
+});
+
 test("each site with the block's totals, and what the short sites miss against the extra of the others", () => {
   const site = (name: string, target: number, reached: number, extra: number) => ({
     name, plot_area: 1000, floor_area_target: target, footprint_cap: null, floor_area_m2: reached, binding: "far" as const,

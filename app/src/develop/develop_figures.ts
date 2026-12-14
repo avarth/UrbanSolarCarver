@@ -313,7 +313,7 @@ export function developReport(development: Development, options: DevelopFiguresO
   if (meter === null && transferred !== null && transferred.received_m2 > 0) {
     rows.push({ kind: "received", label: labels.received, ...floor(transferred.received_m2), footprint: "", storeys: "", height: "" });
   }
-  if (meter === null && envelopeCut !== null) {
+  if (meter === null && envelopeCut !== null && envelopeCut.floor_area_m2 > 0) {
     rows.push({ kind: "outside", label: labels.outside, ...floor(envelopeCut.floor_area_m2), footprint: "", storeys: "", height: "" });
     if (envelopeCut.still_short_m2 > module) {
       rows.push({ kind: "beyond", label: labels.beyond, ...floor(envelopeCut.still_short_m2), footprint: "", storeys: "", height: "" });
@@ -352,7 +352,7 @@ function sitesOf(development: Development, module: number, unit: DevelopUnit): D
       name: site.name,
       permits: permitsOf(site.floor_area_target, site.plot_area),
       reached: text(site.floor_area_m2),
-      cut: site.envelope_cut === null ? "" : text(site.envelope_cut.floor_area_m2),
+      cut: blankIfNone(text, site.envelope_cut?.floor_area_m2),        // a shortfall with nothing cut has a cut of 0
       extra: blankIfNone(text, site.room_floor_area_m2),
       received: blankIfNone(text, site.received_m2),
       limit: site.binding === null ? "" : messages.developLimitNames[site.binding],

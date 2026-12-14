@@ -523,13 +523,13 @@ def test_a_share_already_kept_carves_nothing(monkeypatch, thresholding_summary):
 @pytest.mark.filterwarnings("ignore:Keeping the view asked for removes")
 @pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
 def test_a_share_out_of_reach_says_so(tmp_path, thresholding_summary):
-    """The kept north half is never carved, so no cutoff keeps the view asked for: the result carves every voxel the
-    cutoff can, as carve fraction 1 did."""
+    """The kept north half is never carved, so no cutoff keeps the view asked for: the result carves the least that
+    keeps the most view it can."""
     summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.9},
                                    kept_volume_path=_kept_north_half(tmp_path / "kept"))
     assert "view_kept_not_reached" in summary["issues"] and summary["view"]["view_kept"] < 0.9
-    decided = summary["kept_volume"]["decided_voxels"]
-    assert summary["kept_volume"]["decided_voxels_kept"] < decided
+    # Carving opens no more view here, so no voxel is carved
+    assert summary["kept_volume"]["decided_voxels_kept"] == summary["kept_volume"]["decided_voxels"]
 
 
 @pytest.mark.slow
@@ -683,14 +683,31 @@ def test_raising_the_height_never_carves_more(tmp_path):
 
 
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:Keeping the view asked for")
-@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
-def test_a_share_out_of_reach_does_not_say_the_whole_volume_is_removed_beside_a_kept_volume(tmp_path, thresholding_summary):
+@pytest.mark.filterwarnings("ignore")
+def test_carving_all_a_criterion_decides_beside_a_kept_volume_is_not_called_the_whole_volume(tmp_path):
+    """A region below the horizon, the whole view asked for, and a kept box over the plot from the facade's top up: every
+    voxel under it stands on a sight line and is carved, the kept box stays."""
+    low = {"name": "Low", "outline": [[160, -20], [200, -20], [200, 0], [160, 0]]}
+    (tmp_path / "kept").mkdir()
+    trimesh.creation.box(bounds=[[-8.0, -8.0, 12.0], [8.0, 8.0, 20.0]]).export(tmp_path / "kept" / "kept.ply")
+    kept, _, issues = _view(tmp_path, view_regions=[low], threshold={"method": "view_kept", "value": 1.0}, score_smoothing=0,
+                            carve_above=False, kept_volume_path=tmp_path / "kept" / "kept.ply")
+    message = next(issue.message for issue in issues if issue.code == "everything_carved")
+    assert kept > 0 and "whole volume" not in message and "every voxel this criterion decides" in message
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore")
+def test_a_share_out_of_reach_carves_the_least_that_keeps_the_most_view(tmp_path, thresholding_summary):
+    """The kept north half hides part of the view for good. Of the cutoffs that keep the most view attainable, the one
+    that keeps the most volume is taken: no voxel is carved that opens nothing."""
     summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.9},
                                    kept_volume_path=_kept_north_half(tmp_path / "kept"))
-    assert summary["mask"].any() and "everything_carved" in summary["issues"]        # the kept north half stays
-    assert "whole volume" not in summary["messages"]["everything_carved"]
-    assert "every voxel this criterion decides" in summary["messages"]["everything_carved"]
+    points = summary["view"]["curve"]["points"]
+    most = max(point["view_kept"] for point in points)
+    assert summary["view"]["view_kept"] == pytest.approx(most, abs=1e-6) and most < 0.9
+    least_carving = max(point["volume_kept"] for point in points if point["view_kept"] >= most - 1e-9)
+    assert summary["mask"].sum() / summary["voxels_occupied"] == pytest.approx(least_carving, abs=1e-6)
 
 
 @pytest.mark.slow
@@ -702,11 +719,12 @@ def test_a_share_out_of_reach_never_says_the_view_is_already_kept(tmp_path):
     box = trimesh.creation.box(bounds=[[-8.0, -8.0, -1.0], [8.0, 8.0, 13.5]])
     (tmp_path / "kept").mkdir()
     box.export(tmp_path / "kept" / "kept.ply")
-    _, view, issues = _view(tmp_path, view_regions=[low], threshold={"method": "view_kept", "value": 0.9}, score_smoothing=0,
+    kept, view, issues = _view(tmp_path, view_regions=[low], threshold={"method": "view_kept", "value": 0.9}, score_smoothing=0,
                             kept_volume_path=tmp_path / "kept" / "kept.ply")
     codes = [issue.code for issue in issues]
     assert "view_kept_not_reached" in codes and view["view_kept"] < 0.9
     assert "nothing_carved" not in codes
+    assert kept == _occupied(tmp_path)          # carving opens no view here, so nothing is carved
 
 
 @pytest.mark.slow

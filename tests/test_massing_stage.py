@@ -463,6 +463,18 @@ def test_far_above_capacity_keeps_the_full_fill_and_names_the_envelope(tmp_path)
     assert dev["room_floor_area_m2"] == 0.0 and not (res.plates_path.parent / "room.obj").exists()    # the envelope is filled
 
 
+def test_a_shortfall_the_maximum_volume_cannot_fill_is_written_as_still_short_not_cut(tmp_path):
+    """FAR 5 on a plot of 600 m2 asks for 3,000 m2; the uncarved box holds 6 floors of 360 m2. The envelope cuts nothing,
+    so the 840 m2 missing are still short, and the app must not read them as cut."""
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", floor_area_ratio=5.0, plot_area=600.0, min_plate_dimension=6.0)
+    cut = _plates(res)["development"]["envelope_cut"]
+    assert cut is not None and cut["floor_area_m2"] == 0.0
+    assert cut["still_short_m2"] == pytest.approx(3000.0 - 6 * 360.0, rel=1e-6)
+    assert not (res.plates_path.parent / "outside.obj").exists()
+
+
 def test_height_limit_drops_upper_floors(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)

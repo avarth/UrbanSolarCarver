@@ -42,6 +42,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Views, Share of the view: a share out of reach carves the least for the most view.** When a kept volume on the sight lines
+  made the share unreachable, every scored voxel was carved, also where that opened no view. The result now takes, of the
+  cutoffs that keep the most view attainable, the one that carves least, and carves nothing when carving opens no view.
+  Runs whose share is reached are unchanged.
+- **Develop: a shortfall the envelope did not cause is no longer shown as Cut.** With a FAR above what the uncarved maximum
+  volume holds, `envelope_cut` was null and the meter drew the whole shortfall as red Cut. The massing now writes it with a
+  cut of 0 and the shortfall as `still_short_m2`; the meter shows it as short, and the sites table leaves Cut blank.
 - **A time zone above UTC+12 is refused where a sky matrix is built.** Solar energy and Solar heating (`irradiance`, `benefit`) and the
   Simulate studies of solar energy and useful solar gains took a typed time zone of 12.75, 13 or 14 and then failed in Radiance
   ("Bad time zone") after tracing. The settings are now refused with a message that names `time_zone`. Sun hours still takes up to 14.

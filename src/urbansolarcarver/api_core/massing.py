@@ -612,12 +612,15 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             added = grown & ~reached
             cut_area = drawn_modules(site_base, added & ~envelope_kept, "outside")[1]
             added_inside = drawn_modules(site_base, added & envelope_kept, "inside")[1]
-            if cut_area > 0.0:              # a form short by less than a module needs nothing beyond the envelope
+            if cut_area > 0.0:
                 cut = added & ~envelope_kept
-                development["envelope_cut"] = {
-                    "floor_area_m2": cut_area,
-                    "still_short_m2": max(0.0, target - reached_area - cut_area - added_inside),
-                }
+            still_short = max(0.0, target - reached_area - cut_area - added_inside)
+            # With nothing cut it is still written when something other than FAR stops the form (the maximum volume, the
+            # coverage cap or the height limit holds no more) and more than a module is missing: all of that is still short,
+            # and a reader must not take it for cut. A form FAR trimmed landed on whole bays under its target and misses nothing.
+            stopped_short = development["binding"] != "far" and still_short > settings.min_plate_dimension ** 2
+            if cut_area > 0.0 or stopped_short:
+                development["envelope_cut"] = {"floor_area_m2": cut_area, "still_short_m2": still_short}
         return group_floors, development, room, cut
 
     sites = settings.development_sites if settings.rules_per_site else None

@@ -809,7 +809,7 @@ export const messages = {
       `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the terrain. Check the test surfaces there.`,
     viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
-      `The share of the view you asked for cannot be reached. The result carves as much as this criterion can and ${reached} % of the view is kept.`,
+      `The share of the view you asked for cannot be reached. The result carves the least that keeps the most view it can: ${reached} % of the view is kept.`,
     viewBelowHorizonWithoutGround: (featureName: string) =>
       `${featureName} has squares below the horizon and the project has no terrain. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of ${featureName}. Paint a distant feature at the horizon and above it, or add a terrain.`,
     viewBelowHorizonTerrainBlocksNothing: (featureName: string) =>
