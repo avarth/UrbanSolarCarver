@@ -150,15 +150,26 @@ test("a weather file added after that leaves the location typed, and the switch 
   expect(locationValues()).toEqual(["40.52", "22.97", "2"]);
 });
 
+/** The text of the weather box's (i), opened by a click. */
+function weatherHelp(): string | null {
+  const info = inputsWeatherBox()!.querySelector<HTMLButtonElement>(".input-box-heading .setting-info");
+  if (info === null) return null;
+  act(() => info.click());
+  const help = document.getElementById(info.getAttribute("aria-describedby")!)!.querySelector(".setting-tooltip-help")!.textContent;
+  act(() => info.click());
+  return help;
+}
+
 test("the weather box names Sun hours among the modes that need a weather file only while the project has no location", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(false));
   openLocation();
-  expect(inputsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Sun hours, Solar energy and Solar heating.");
+  expect(weatherHelp()).toBe("Needed for Sun hours, Solar energy and Solar heating.");
+  expect(inputsWeatherBox()!.querySelector(".input-box-hint")).toBeNull();          // in the (i) only
   endWorkspaceTest();
   startWorkspaceTest();
   await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true));
   openLocation();
-  expect(inputsWeatherBox()!.querySelector(".input-box-hint")!.textContent).toBe("Needed for Solar energy and Solar heating.");
+  expect(weatherHelp()).toBe("Needed for Solar energy and Solar heating.");
 });
 
 test("a weather file replaced while the location comes from it draws Envelope's sun path again, at the new file's place", async () => {

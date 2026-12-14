@@ -93,8 +93,7 @@ export function BaseImageBox({ state, northDeg, disabledReason, activeTool = nul
     <div className="base-image-box">
       <input ref={picker} type="file" hidden accept={IMAGE_FILE_TYPES}
              onChange={(event) => { chosen(event.target.files); event.target.value = ""; }} />
-      {info === null && <div className="base-image-head"><p className="input-box-hint">{messages.baseImageHint}</p>{about}</div>}
-      {info === null && <div className="base-image-add">{addButton}</div>}
+      {info === null && <div className="base-image-head">{about}<span className="base-image-add">{addButton}</span></div>}
       {info !== null && (
         <div className="base-image-file">
           <div>

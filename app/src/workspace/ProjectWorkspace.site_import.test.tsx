@@ -78,11 +78,11 @@ async function chooseInMenu(siteIndex: number, label: string) {
   await settle();
 }
 
-test("the Sites box has Draw and Import, and an empty box says a file can be dropped on it", async () => {
+test("the Sites box has Draw and Import, and an empty box says how to draw and that a file can be dropped on it, its description only in the (i)", async () => {
   await openWith(new FakeService(NOTHING_RUN, null));
   expect([...sitesBox().querySelectorAll(".site-box-actions button")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
-  expect(sitesBox().textContent).toContain(
-    "The sites, each with the height a building may reach.");
+  expect(sitesBox().textContent).not.toContain("The sites, each with the height a building may reach.");
+  expect(sitesBox().textContent).toContain("Draw the site boundary in the 3D view");
   expect(sitesBox().textContent).toContain("You can also drag a DXF or OBJ file of closed polylines onto this box.");
 });
 

@@ -177,7 +177,7 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
       )}
       <div className="input-box-title-row">
         {!titleHidden && (
-          // The description stays in the (i) once the box has files, when the hint under the title is gone
+          // The description is in the (i) only, empty or filled
           <span className="input-box-heading">
             <Subheading id={titleId} className="input-box-title">{shownTitle}</Subheading>
             {hint !== undefined && hint !== "" && <SettingTooltip settingLabel={shownTitle} help={hint} />}
@@ -186,7 +186,7 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
         {extraAction === null ? addButton : <span className="site-box-actions">{extraAction}{addButton}</span>}
       </div>
       {subtitle !== null && <p className="input-box-subtitle">{subtitle}</p>}
-      {hint !== "" && !filled && <p className="input-box-hint">{hint}</p>}
+      {titleHidden && hint !== undefined && hint !== "" && !filled && <p className="input-box-hint">{hint}</p>}
       {!filled && adds && <p className="input-box-drop-hint">{isWeather ? messages.orDropWeatherFileHere : messages.orDropFilesHere}</p>}
       {filled && (
         <ul className="input-file-list">

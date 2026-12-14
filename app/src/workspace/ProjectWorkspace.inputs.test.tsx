@@ -163,6 +163,7 @@ test("Base image in Inputs names the image in its summary and holds the panel", 
   openStep("Base image");
   await settle();
   expect(buttonIn(stepRow("Base image"), "Add")).toBeDefined();                  // the panel's own empty state
+  expect(stepRow("Base image").querySelector(".input-box-hint")).toBeNull();      // what it is: in the (i) only
   expect(stepRow("Base image").querySelector(".base-image-box")).not.toBeNull();
   unmountWorkspace();
   const withImage = new FakeService(NOTHING_RUN, null);

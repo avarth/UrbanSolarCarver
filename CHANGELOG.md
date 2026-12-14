@@ -42,6 +42,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Inputs boxes say what they hold in their (i) only.** An empty box (Context, Test surfaces, Terrain, Maximum volume, Sites, the weather
+  file, Base image) no longer repeats its (i) text under its title. The empty Sites box still says how to draw a site.
+
 - **Backdrop in the view toolbar.** One **Backdrop** button replaces the toolbar's Distant features and Base image buttons. Its panel has a
   row each for the base image, the sky dome and the distant features: a check box to show or hide it, a Transparency slider (0 to 100 %)
   for the base image and the sky dome, and for the distant features their note and the Features | Still seen switch. A row with nothing to

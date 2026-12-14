@@ -5,7 +5,7 @@
   color: var(--colour-ink); font-family: var(--font-family); font-size: var(--text-secondary); line-height: var(--line-height);
 }
 .base-image-head { display: flex; align-items: center; gap: var(--space-unit); }
-.base-image-add { display: flex; }
+.base-image-add { display: flex; margin-left: auto; }     /* Add at the right of the empty box's row, as in the other boxes */
 .base-image-file { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); }
 .base-image-numbers { display: flex; flex-direction: column; gap: var(--space-unit); }     /* one a row: the side panel is narrow */
 .base-image-number { display: flex; align-items: center; gap: var(--space-unit); }
