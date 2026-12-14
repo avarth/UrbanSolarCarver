@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import {
   buttonIn, closeProjectSettings, container, endWorkspaceTest, FakeService, NOTHING_RUN, openProjectSettings, openWorkspace, project, projectSettings, settle,
-  startWorkspaceTest,
+  startWorkspaceTest, waitForTheSave,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -241,6 +241,20 @@ test("a double click on a site's name renames it in place", async () => {
   expect(document.activeElement).toBe(field);
   await typeIn(field, "Corner plot");
   expect(service.savedSites.at(-1)![0].name).toBe("Corner plot");
+});
+
+test("a renamed site takes its Develop rules to its new name", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  service.sites = [FLAT_SITE];
+  const detail = project(NOTHING_RUN, { rules_per_site: true, site_rules: { "Site 1": { floor_area_ratio: 3 } } });
+  await openWorkspace(service, { ...detail, inputs: { ...detail.inputs, max_volume: [] }, joined_bounds: null });
+  act(() => { panel().querySelector(".site-row-name")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
+  await settle();
+  await typeIn(container().querySelector<HTMLInputElement>('[aria-label="Name of Site 1"]')!, "Corner plot");
+  await waitForTheSave();
+  await settle();
+  expect(service.savedValues.at(-1)!.site_rules).toEqual({ "Corner plot": { floor_area_ratio: 3 } });
 });
 
 test("with both heights set for all sites each row is the name and the menu on one line", async () => {

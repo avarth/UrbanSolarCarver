@@ -10,6 +10,7 @@ import {
   type InputFileInfo, type InputFilesReply, type MaxVolumeSource, type ModeInfo, type ProjectDetail, type SiteLocationReply, type SitesReply,
 } from "../api_client/client";
 import { NO_HEIGHTS, baseHeightOf, heightsOf, type Heights, type Site, type SiteOverlap } from "../sites/site_geometry";
+import { siteRulesAfterSitesChange } from "../sites/site_rules_following";
 import { useProjectSession } from "../api_client/project_session";
 import { hemisphereOfLatitude, seasonsOfLatitude, type Hemisphere } from "../settings_form/analysis_period";
 import { shownValue, type FormState, type SettingsForm } from "../settings_form/form_state";
@@ -437,7 +438,11 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
     setRefusal(null);
     try {
       applySitesReply(await followedInputChange(saveSites(token, project.name, next)));
+      // Develop's rules per site are stored by name: they follow a rename and leave with a deleted site (site_rules_following.ts)
+      const rules = shownValue(currentForm(), "site_rules") as Record<string, unknown> | null;
+      const followedRules = siteRulesAfterSitesChange(rules ?? null, previous, next);
       if (source === "sites") afterInputsChanged("max_volume");
+      if (followedRules !== (rules ?? null)) sharedForm.dispatch({ type: "values_changed", values: { site_rules: followedRules } });
       return null;
     } catch (error) {
       if (reportServiceProblem(error, onServiceProblem)) return null;
