@@ -42,6 +42,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A Views criterion that looks at view targets shows the distant features.** Selecting it shows every painted distant
+  feature at full strength with its targets, from the start; before, the band waited to be ticked in Backdrop.
+
 - **Back to inputs is a button under the Geometries panel.** In Check geometry it was a link at the top of the panel; it is now a
   button of its own, with a back arrow, under the panel, and stays there when the panel is folded.
 

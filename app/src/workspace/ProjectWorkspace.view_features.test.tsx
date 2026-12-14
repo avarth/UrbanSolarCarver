@@ -817,14 +817,16 @@ const setRow = (file: string) => [...surfaceSetsEntry().querySelectorAll<HTMLEle
   .find((row) => row.querySelector(".viewer-layer-name")!.textContent === file)!;
 const targetsShading = (label: string) => [...surfaceSetsEntry().querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")].find((button) => button.textContent === label);
 
-test("a criterion that looks at targets draws them as outlines in the main view and not the band of distant features", async () => {
+test("a criterion that looks at targets draws them as outlines in the main view, and the painted distant features shown from the start", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openWorkspace(service, targetProject("targets", ["church.obj"]));
   openStep("Criteria");
   await settle();
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
-  expect(FakeViewerScene.latest!.layersWithObjects()).not.toContain("view_features");
+  // The user: a Views criterion's distant features show by themselves. Looking at targets, it picks none: all are drawn at full strength.
+  expect(FakeViewerScene.latest!.layersWithObjects()).toContain("view_features");
+  expect(FakeViewerScene.latest!.visibleLayers.has("view_features")).toBe(true);
   openLayersMenu();
   expect(setRow("church.obj").querySelector(".viewer-set-mark-hatched")).not.toBeNull();
   expect(setRow("church.obj").querySelector("label")!.title).toBe("church.obj: view target of view");
