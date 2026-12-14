@@ -97,6 +97,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The run report stayed over the view in Inputs**: opened in Envelope's Result step, the report panel was still drawn over the 3D view
+  after switching to Inputs, where the drawing tools work. It is hidden there now and back on return to Envelope.
 - **A coordinate pair pasted into a Latitude being typed**: the field kept showing the digits typed before the paste, and typing on
   overwrote the pasted latitude. The field now shows the pasted value.
 - **Develop did not say that a save failed**: after a save of a Develop setting failed (for example while a run from another tab was

@@ -263,3 +263,18 @@ test("the Base image and Distant features sections say what they are in an (i)",
   expect(helpOf(stepRow("Distant features"), "distant features"))
     .toBe("Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.");
 });
+
+test("the run report opened in Envelope does not stay over the view in Inputs", async () => {
+  const built = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" } as const;
+  const service = new FakeService(built, null);
+  await openWorkspace(service, project(built));
+  await switchMode("design");
+  openStep("Result");
+  await settle();
+  act(() => buttonIn(carvePanel(), "Open the run report").click());
+  await settle();
+  expect(container().querySelector(".run-report-panel")).not.toBeNull();
+  await switchMode("inputs");
+  await settle();
+  expect(container().querySelector(".run-report-panel")).toBeNull();
+});
