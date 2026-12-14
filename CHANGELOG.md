@@ -97,6 +97,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The open Sun tool kept the old North**: changing **North direction** in Inputs while the Sun tool was open left its sun path and
+  shadows turned by the old value until the date changed or the tool was reopened. The sun is now read again when the saved North changes.
 - **The run report stayed over the view in Inputs**: opened in Envelope's Result step, the report panel was still drawn over the 3D view
   after switching to Inputs, where the drawing tools work. It is hidden there now and back on return to Envelope.
 - **A coordinate pair pasted into a Latitude being typed**: the field kept showing the digits typed before the paste, and typing on

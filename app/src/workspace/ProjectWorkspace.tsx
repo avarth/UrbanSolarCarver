@@ -40,7 +40,7 @@ import type { InspectTurns } from "../inspect/UnsavedTurnsDialog";
 import { useInspectView } from "../inspect/use_inspection";
 import { listedWithAnd, messages } from "../messages";
 import { hemisphereOfLatitude } from "../settings_form/analysis_period";
-import { shownValue, type SaveOutcome } from "../settings_form/form_state";
+import { shownValue, storedValue, type SaveOutcome } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/presentation";
 import type { ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
@@ -806,7 +806,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const studyView = useStudyView({
     studies, active: simulating, runs, northDegrees, editDisabled: runActive,
   });
-  const sunStudy = useSunStudy({ active: true, location: siteLocation });
+  const sunStudy = useSunStudy({ active: true, location: siteLocation, northDegrees: Number(storedValue(sharedForm.form, "north_deg") ?? 0) });
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
                     panel: <SunPanel sunStudy={sunStudy} /> };
   const simulateView = (theme: ViewportTheme) => (
