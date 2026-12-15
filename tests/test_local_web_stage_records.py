@@ -47,6 +47,20 @@ def test_analysis_then_build_runs_only_the_missing_stages(project_with_inputs):
     assert stage_status(store, name) == ALL_CURRENT
 
 
+def test_a_run_from_outside_the_app_is_out_of_date_and_the_next_run_brings_it_current(built_project):
+    """`usc run -c <project>/config.yaml` writes new manifests the records know nothing of. Those stages are out of date (their
+    results are not the ones the records describe), and a run from the app brings them current again, not stuck."""
+    store, name, worker = built_project
+    run_folder = store.open(name) / "run"
+    write_fake_stage_output(run_folder, "preprocessing")
+    write_fake_stage_output(run_folder, "thresholding")
+    status = stage_status(store, name)
+    assert status["preprocessing"] == "out_of_date" and status["thresholding"] == "out_of_date"
+    run_and_wait(worker, name, ["thresholding"])
+    status = stage_status(store, name)
+    assert status["preprocessing"] == "current" and status["thresholding"] == "current"
+
+
 def test_threshold_change_after_a_build_marks_envelope_and_massing_out_of_date(built_project):
     store, name, worker = built_project
     change_settings(store, name, carve_fraction=0.3)

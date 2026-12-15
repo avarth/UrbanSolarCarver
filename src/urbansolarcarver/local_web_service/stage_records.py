@@ -228,11 +228,14 @@ def _sum_of(states: list[StageState]) -> StageState:
 
 def _state_from_record(store: ProjectStore, name: str, project_json: ProjectJson, inputs_now: str, stage: str, record: StageRecord | None,
                        manifest: dict | None, current_config: UserConfig | None) -> StageState | None:
-    """The checks every stage starts with: missing without its record or manifest; out_of_date when the current settings do not
-    validate, the inputs changed (*inputs_now*, the fingerprint of the inputs now) or the settings would run the stage again. None
+    """The checks every stage starts with: missing without its record or manifest; out_of_date when the manifest is not the run the record
+    describes, the current settings do not validate, the inputs changed (*inputs_now*, the fingerprint of the inputs now) or the settings would run the stage again. None
     when the stage passes them."""
     if record is None or manifest is None:
         return "missing"
+    if manifest.get("run_id") != record.manifest_run_id:
+        # The stage ran again outside the app (usc run in the project folder): the record describes another run's results
+        return "out_of_date"
     if current_config is None or _inputs_changed(project_json, inputs_now, record):
         return "out_of_date"
     if _settings_changed(store, name, stage, record, current_config):
