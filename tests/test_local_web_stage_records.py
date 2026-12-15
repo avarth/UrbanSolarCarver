@@ -72,6 +72,30 @@ def test_a_weather_file_added_and_removed_again_leaves_a_daylight_criterion_curr
     assert stage_status(store, name) == ALL_CURRENT
 
 
+def test_a_weather_file_added_or_replaced_leaves_a_daylight_criterion_current(built_project):
+    """The weather file reaches only the criteria whose mode reads one: Daylight reads none, so a file added, and then another
+    in its place, leaves its stages, the envelope and the massing current."""
+    store, name, _worker = built_project
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    assert stage_status(store, name) == ALL_CURRENT
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")       # another file's content
+    assert stage_status(store, name) == ALL_CURRENT
+
+
+def test_a_weather_file_replaced_dates_a_criterion_whose_mode_reads_it(built_project):
+    store, name, worker = built_project
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    sun_hours = store.add_criterion(name, "time-based")
+    store.add_criterion_test_surface(name, sun_hours.id, "roof.ply", box_bytes([0, 0, 12], extents=(4, 4, 0.1)))
+    run_and_wait(worker, name, ["exporting", "massing"])
+    assert stage_status(store, name) == ALL_CURRENT
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")
+    status = criterion_status(store, name)
+    assert status["1"] == {"preprocessing": "current", "thresholding": "current"}                    # Daylight, first in the chain
+    assert status[sun_hours.id] == {"preprocessing": "out_of_date", "thresholding": "out_of_date"}
+    assert stage_status(store, name)["exporting"] == "out_of_date"
+
+
 def test_threshold_change_after_a_build_marks_envelope_and_massing_out_of_date(built_project):
     store, name, worker = built_project
     change_settings(store, name, carve_fraction=0.3)

@@ -51,9 +51,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
   a hole 1 m below gave a kept volume 1 m lower than the one drawn.
 - **Simulate: a study takes the project's rays per sky patch** whatever the first criterion's mode. With an Angle rule or
   Sun hours criterion first, a study traced 4 rays although the shared setting said more; a study that did is out of date.
-- **A weather file added and removed again leaves Daylight, Night cooling, Views and Angle rule criteria current.** The
-  removal types the file's location into the shared settings; the location is now compared only for the modes that read the
-  sun or a sky matrix.
+- **A weather file reaches only the criteria whose mode reads one.** Adding, replacing or removing it put every criterion,
+  the envelope and the massing out of date, also Daylight, Night cooling, Views and Angle rule, which read neither the file
+  nor the site's location. The weather file and the location are now compared only for Sun hours, Solar energy and Solar
+  heating; in a chain, the criteria after one of those still follow it. A result recorded before this version is compared
+  as before until its next run.
 - **Views, Whole view beside a kept volume:** when nothing is carved, the run says that no voxel this criterion decides
   stands on a sight line. It said that no voxel does, next to the warning that the kept volume holds voxels on them.
 - **Ten fixes from the bug hunt's leftovers.**

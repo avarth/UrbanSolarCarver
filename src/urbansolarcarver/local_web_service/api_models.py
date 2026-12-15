@@ -20,6 +20,9 @@ class StageRecord(BaseModel):
     # stage_records.inputs_fingerprint at the time of the run: what the inputs held; None in a record written before it existed,
     # which the inputs revision dates instead
     inputs_fingerprint: str | None = None
+    # The same without the weather file, which a criterion whose mode reads none is compared by (its change does not reach it);
+    # None in a record written before it existed, which is compared by inputs_fingerprint
+    inputs_fingerprint_without_weather: str | None = None
     manifest_run_id: str        # run_id of the manifest the stage wrote
     test_surfaces_fingerprint: str | None = None     # of the criterion's joined test surface file at the time of the run
     weights_key: str | None = None      # preprocessing of an energy-weighted criterion: the typical building's key at the start of the run
