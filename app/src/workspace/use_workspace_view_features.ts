@@ -135,7 +135,9 @@ export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesO
   const hasPaintedFeatures = viewFeatures.features.some(({ squares = [] }) => squares.length > 0);
   const showsAllFeatures = viewsCriterion && looksAtTargets && hasPaintedFeatures;
   const onRequest = !showsViews && !showsObstacles && !showsAllFeatures && hasPaintedFeatures;
-  const bandOffered = onRequest && !bandRequested;
+  // The band stands around the maximum volume: without one there is none to draw or to ask for
+  const bandNeedsVolume = hasPaintedFeatures && maxVolume === null;
+  const bandOffered = onRequest && !bandRequested && !bandNeedsVolume;
   const startsHidden = onRequest || (showsObstacles && (workspaceMode === "develop" || workspaceMode === "inspect"));
   const bandWanted = showsViews || showsObstacles || showsAllFeatures || (onRequest && bandRequested) || viewFeaturesOpen;
   const defaultEyeHeight = useMemo(() => {
@@ -158,5 +160,5 @@ export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesO
     return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
              ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }), ...(startsHidden ? { startsHidden } : {}), ...(showsObstacles ? { ofObstacles: true } : {}) };
   }, [showsViews, showsObstacles, showsAllFeatures, onRequest, bandRequested, startsHidden, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
-  return { defaultEyeHeight, viewBand, bandOffered };
+  return { defaultEyeHeight, viewBand, bandOffered, bandNeedsVolume };
 }

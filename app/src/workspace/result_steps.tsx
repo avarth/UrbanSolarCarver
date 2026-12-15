@@ -278,7 +278,11 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const runTheNeededStages = () => void (runAction === "carving" ? startAfterSaving(CARVING_STAGES, "carving_update") : startAfterSaving(ANALYSIS_STAGES, "carving_run_analysis"));
   const stampAction = runAction === null || running ? null : (
     <button type="button" className="secondary-button viewer-stamp-action" disabled={runBlocker !== null} title={runBlocker ?? undefined}
-            onClick={runTheNeededStages}>
+            onClick={() => {
+              // The run's progress, Cancel and outcome are in Criteria's pinned bar: it is opened, whatever step was
+              context.openStep("criteria");
+              runTheNeededStages();
+            }}>
       {runAction === "carving" ? messages.updateCarving : messages.runAnalysis}
     </button>
   );

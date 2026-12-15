@@ -172,8 +172,8 @@ def _thresholding_arrays(run_folder: Path, criterion_id: str,
 
 
 def _kept_by_the_criterion_before(run_folder: Path, criterion_id: str, preprocessing_run_id: str) -> np.ndarray | None:
-    """The flat kept mask of the criterion this one's thresholding was decided after; None for the first criterion, or without a
-    thresholding run of this one built on this preprocessing run."""
+    """The flat kept mask of the criterion this one's thresholding was decided after; None for the first criterion, when that criterion's results are gone
+    (it was deleted), or without a thresholding run of this one built on this preprocessing run."""
     thresholding = read_stage_manifest(run_folder, "thresholding", ThresholdingManifest, criterion_id)
     if thresholding is None:
         return None
@@ -184,7 +184,9 @@ def _kept_by_the_criterion_before(run_folder: Path, criterion_id: str, preproces
     try:
         previous = ThresholdingManifest.model_validate_json(previous_path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise ProjectError(UNREADABLE_RESULTS_MESSAGE, status_code=404) from None
+        # The criterion it was decided after was deleted with its results: all its own occupied voxels are its points, as for
+        # the first criterion. It is out of date then, and the app draws it dimmed until the carving is updated.
+        return None
     except (OSError, ValueError):
         raise ProjectError(UNREADABLE_RESULTS_MESSAGE, status_code=500) from None
     return _load_array(resolve_stored_path(previous_path.parent, previous.mask_path)).ravel().astype(bool)

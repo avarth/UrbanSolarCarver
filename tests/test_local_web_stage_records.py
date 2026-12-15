@@ -47,6 +47,55 @@ def test_analysis_then_build_runs_only_the_missing_stages(project_with_inputs):
     assert stage_status(store, name) == ALL_CURRENT
 
 
+def test_a_run_from_outside_the_app_is_out_of_date_and_the_next_run_brings_it_current(built_project):
+    """`usc run -c <project>/config.yaml` writes new manifests the records know nothing of. Those stages are out of date (their
+    results are not the ones the records describe), and a run from the app brings them current again, not stuck."""
+    store, name, worker = built_project
+    run_folder = store.open(name) / "run"
+    write_fake_stage_output(run_folder, "preprocessing")
+    write_fake_stage_output(run_folder, "thresholding")
+    status = stage_status(store, name)
+    assert status["preprocessing"] == "out_of_date" and status["thresholding"] == "out_of_date"
+    run_and_wait(worker, name, ["thresholding"])
+    status = stage_status(store, name)
+    assert status["preprocessing"] == "current" and status["thresholding"] == "current"
+
+
+def test_a_weather_file_added_and_removed_again_leaves_a_daylight_criterion_current(built_project):
+    """Removing the file types its location into the shared settings. Daylight reads no sun and no sky matrix, so the site's
+    location is not a setting of its run, and the inputs are as they were: the criterion is current again."""
+    store, name, _worker = built_project
+    assert [entry.settings.get("mode") for entry in store.criteria(name)] == ["daylight"]
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    store.remove_input(name, "weather", list(store.read_project_json(name).input_files["weather"])[0])
+    assert store.read_settings(name, "1").get("latitude") is not None          # the file's location stays, typed
+    assert stage_status(store, name) == ALL_CURRENT
+
+
+def test_a_weather_file_added_or_replaced_leaves_a_daylight_criterion_current(built_project):
+    """The weather file reaches only the criteria whose mode reads one: Daylight reads none, so a file added, and then another
+    in its place, leaves its stages, the envelope and the massing current."""
+    store, name, _worker = built_project
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    assert stage_status(store, name) == ALL_CURRENT
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")       # another file's content
+    assert stage_status(store, name) == ALL_CURRENT
+
+
+def test_a_weather_file_replaced_dates_a_criterion_whose_mode_reads_it(built_project):
+    store, name, worker = built_project
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    sun_hours = store.add_criterion(name, "time-based")
+    store.add_criterion_test_surface(name, sun_hours.id, "roof.ply", box_bytes([0, 0, 12], extents=(4, 4, 0.1)))
+    run_and_wait(worker, name, ["exporting", "massing"])
+    assert stage_status(store, name) == ALL_CURRENT
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")
+    status = criterion_status(store, name)
+    assert status["1"] == {"preprocessing": "current", "thresholding": "current"}                    # Daylight, first in the chain
+    assert status[sun_hours.id] == {"preprocessing": "out_of_date", "thresholding": "out_of_date"}
+    assert stage_status(store, name)["exporting"] == "out_of_date"
+
+
 def test_threshold_change_after_a_build_marks_envelope_and_massing_out_of_date(built_project):
     store, name, worker = built_project
     change_settings(store, name, carve_fraction=0.3)

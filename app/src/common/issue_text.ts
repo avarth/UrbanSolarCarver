@@ -50,6 +50,10 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
       return { text: words.everythingCarved, setting: "threshold" };
     case "nothing_carved":
       if (message.includes("view asked for is already kept")) return { text: words.viewKeptNothingCarved, setting: "view_kept" };
+      if (message.includes("No voxel this criterion decides stands on a sight line")) {
+        const height = between(message, "test points from ", " m up");
+        if (height !== null) return { text: words.viewHeightNothingDecidedCarved(height), setting: "view_from_height_m" };
+      }
       if (message.includes("No voxel stands on a sight line")) {
         const height = between(message, "test points from ", " m up");
         if (height !== null) return { text: words.viewHeightNothingCarved(height), setting: "view_from_height_m" };

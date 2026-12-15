@@ -817,6 +817,17 @@ const setRow = (file: string) => [...surfaceSetsEntry().querySelectorAll<HTMLEle
   .find((row) => row.querySelector(".viewer-layer-name")!.textContent === file)!;
 const targetsShading = (label: string) => [...surfaceSetsEntry().querySelectorAll<HTMLButtonElement>(".viewer-band-shading button")].find((button) => button.textContent === label);
 
+test("painted features without a maximum volume: Backdrop's row names the maximum volume and offers no band", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.viewFeatures = [SEA];
+  const detail = project(NOTHING_RUN, { mode: "daylight" });
+  await openWorkspace(service, { ...detail, inputs: { ...detail.inputs, max_volume: [] }, joined_bounds: null });
+  act(() => container().querySelector<HTMLButtonElement>(".viewer-backdrop-button")!.click());
+  const row = [...container().querySelectorAll<HTMLElement>(".viewer-backdrop-panel li")].find((item) => item.textContent!.includes("Distant features"))!;
+  expect(row.querySelector<HTMLInputElement>("input[type='checkbox']")!.disabled).toBe(true);
+  expect(row.textContent).toContain("drawn around the maximum volume");
+});
+
 test("a criterion that looks at targets draws them as outlines in the main view, and the painted distant features shown from the start", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];

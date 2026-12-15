@@ -806,7 +806,9 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             message = (f"The view asked for is already kept without carving: "
                        f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept.")
         elif height_rule:
-            message = (f"No voxel stands on a sight line of the test points from {float(spec.value):g} m up, so "
+            # With a kept volume, voxels may stand on the sight lines and stay (view_counted_points_lose_view says so)
+            which = "No voxel this criterion decides stands" if kept_voxels.any() else "No voxel stands"
+            message = (f"{which} on a sight line of the test points from {float(spec.value):g} m up, so "
                        f"nothing is carved.")
         else:
             message = (f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} "

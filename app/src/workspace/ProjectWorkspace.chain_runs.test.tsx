@@ -11,7 +11,7 @@ import {
   type CriterionStages,
 } from "./chain_service_for_test";
 import {
-  buildPart, buttonIn, container, endWorkspaceTest, NO_LOCATION, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, settle, showCriterionCards,
+  buildPart, buttonIn, container, endWorkspaceTest, NO_LOCATION, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, stepIsOpen, settle, showCriterionCards,
   showCriterionEditor, startWorkspaceTest, switchMode, thresholdField, thresholdOf, togglePanelSection, typeAndLeave, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -470,6 +470,17 @@ test("in Envelope the Out of date stamp offers Update carving when only the carv
   await settle();
   expect(chainService.runsStarted).toEqual([["thresholding"]]);
   expect(stampButton()).toBeNull();                                  // nothing offered while the run goes
+});
+
+test("a run started from the stamp while Criteria is not open opens Criteria, where its progress, Cancel and outcome are", async () => {
+  await openChain([FACADES], { 1: OUT_OF_DATE }, withScorePoints);
+  openStep("Criteria");                                              // folded: no step shows the run
+  expect(stepIsOpen("Criteria")).toBe(false);
+  chainService.runCriterionStages = { 1: ["preprocessing", "thresholding"] };
+  await act(async () => stampButton()!.click());
+  await settle();
+  expect(stepIsOpen("Criteria")).toBe(true);
+  expect(buttonIn(pinnedBar(), "Cancel")).toBeDefined();
 });
 
 test("with the carving updating itself, a change shows Updating at once: no Out of date stamp or Update carving before its run starts", async () => {

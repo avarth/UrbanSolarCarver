@@ -766,6 +766,8 @@ export const messages = {
     // At 0 m every test point is counted already: there is no lower height to suggest.
     viewHeightNothingCarved: (height: string) =>
       `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up.${Number(height) > 0 ? " Lower the height to count more test points." : ""}`,
+    viewHeightNothingDecidedCarved: (height: string) =>
+      `Nothing was carved: no voxel this criterion decides stands on a sight line of the test points from ${height} m up. The kept volume is never carved.`,
     viewKeptNothingCarved: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
     thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",
@@ -1279,6 +1281,7 @@ export const messages = {
   backdropTransparency: (layer: string) => `${layer} transparency`,
   backdropNoBaseImage: "Add a base image in Inputs, Base image.",
   backdropNoSkyDome: "No sky dome in this view.",
+  backdropDistantFeaturesNeedVolume: "The distant features are drawn around the maximum volume: add one in Inputs, Site.",
   backdropNoDistantFeatures: "No painted distant features yet: paint them in Inputs, Distant features.",
   layerPartsFold: (layer: string) => `${layer}, one by one`,     // the button that folds the rows under a layer (the sets under Surface sets)
   layerAbout: (layer: string) => `About ${layer}`,               // the (i) that shows a layer's note

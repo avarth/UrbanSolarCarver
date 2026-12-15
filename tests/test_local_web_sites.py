@@ -136,6 +136,18 @@ def test_a_project_starts_with_each_site_s_own_max_height_and_no_base(client_wit
     assert kept_files(projects_folder) == [] and "kept_volume_path" not in config_of(projects_folder)
 
 
+def test_switching_to_the_sites_is_refused_while_the_base_height_set_for_the_mesh_is_at_or_above_a_sites_height(client_with_inputs):
+    """With the mesh as the source any base height is taken; switching to sites 12 and 20 m high with a base of 40 m would keep
+    every voxel, and every later change of the sites would be refused. The switch is refused instead and names the sites."""
+    client = client_with_inputs
+    client.put("/api/projects/p/sites", json={"sites": [SITE, FLAT]})
+    reply = client.put("/api/projects/p/heights", json={"max": {"for_all_sites": False}, "base": {"for_all_sites": True, "value": 40}})
+    assert reply.status_code == 200, reply.text
+    reply = client.put("/api/projects/p/max-volume-source", json={"source": "sites"})
+    assert reply.status_code == 422 and "Site 1" in reply.json()["detail"] and "Site 2" in reply.json()["detail"]
+    assert client.get("/api/projects/p/sites").json()["source"] == "mesh"
+
+
 def test_a_base_height_keeps_a_volume_and_puts_only_thresholding_out_of_date(client_with_inputs, projects_folder):
     client = client_with_inputs
     client.put("/api/projects/p/sites", json={"sites": [SITE, FLAT]})
@@ -363,3 +375,20 @@ def test_a_typed_plot_area_survives_the_switch_back_to_mesh_files(client_with_in
     assert client.put("/api/projects/p/shared-settings", json={"values": {"plot_area": 1234.0}}).status_code == 200
     assert client.put("/api/projects/p/shared-settings", json={"values": {"floor_area_ratio": 2.0}}).status_code == 200
     assert _stored_config(projects_folder)["plot_area"] == pytest.approx(1234.0)
+
+
+@pytest.mark.parametrize("hole_z", [-6.0, -1.0])
+def test_a_base_height_with_a_hole_lower_than_the_outline_keeps_what_the_view_draws(client_with_inputs, projects_folder, hole_z):
+    """The base level stands above the site's lowest vertex, its holes' included: the kept volume a run reads and the base volume
+    the view draws top at the same level, and a hole far below the outline is no error (it was a bare 500)."""
+    client = client_with_inputs
+    hole = [[10, 10, hole_z], [30, 10, hole_z], [30, 20, hole_z], [10, 20, hole_z]]
+    block = {"name": "Block", "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [hole], "height": 20}
+    assert client.put("/api/projects/p/sites", json={"sites": [block]}).status_code == 200
+    assert client.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
+    reply = client.put("/api/projects/p/heights", json={"max": {"for_all_sites": False}, "base": {"for_all_sites": True, "value": 3}})
+    assert reply.status_code == 200, reply.text
+    [kept] = kept_files(projects_folder)
+    kept_top = trimesh.load(str(kept), force="mesh").bounds[1][2]
+    drawn_top = trimesh.load(str(projects_folder / "p" / "inputs" / "joined" / "base_volume.ply"), force="mesh").bounds[1][2]
+    assert kept_top == pytest.approx(hole_z + 3) and drawn_top == pytest.approx(kept_top)

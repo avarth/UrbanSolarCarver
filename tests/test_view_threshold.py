@@ -728,6 +728,21 @@ def test_a_share_out_of_reach_never_says_the_view_is_already_kept(tmp_path):
 
 
 @pytest.mark.slow
+@pytest.mark.filterwarnings("ignore")
+def test_nothing_carved_beside_a_kept_volume_on_the_sight_lines_does_not_say_no_voxel_stands_on_one(tmp_path):
+    """A region below the horizon and a kept box over the plot up to above the facade: the voxels on the sight lines are all
+    kept, so nothing is carved and the counted points lose view. The two messages must not contradict each other."""
+    low = {"name": "Low", "outline": [[160, -20], [200, -20], [200, 0], [160, 0]]}
+    (tmp_path / "kept").mkdir()
+    trimesh.creation.box(bounds=[[-8.0, -8.0, -1.0], [8.0, 8.0, 13.5]]).export(tmp_path / "kept" / "kept.ply")
+    _, _, issues = _view(tmp_path, view_regions=[low], threshold={**HEIGHT_RULE, "value": 0.0}, kept_volume_path=tmp_path / "kept" / "kept.ply")
+    messages = {issue.code: issue.message for issue in issues}
+    assert "view_counted_points_lose_view" in messages
+    assert "No voxel stands on a sight line" not in messages["nothing_carved"]
+    assert "No voxel this criterion decides stands on a sight line" in messages["nothing_carved"]
+
+
+@pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:thresholding. the test points from")
 def test_a_kept_volume_on_a_sight_line_is_kept_and_reported(tmp_path):
     from urbansolarcarver import run_pipeline

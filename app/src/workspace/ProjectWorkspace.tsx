@@ -510,7 +510,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const looksAtTargets = form.mode === "view" && props.mode !== "simulate" && viewTargets.lookAt === "targets";
   // The band on request (the painted features where no criterion draws a band) is built once the user first ticks it in Backdrop
   const [viewBandRequested, setViewBandRequested] = useState(false);
-  const { defaultEyeHeight, viewBand, bandOffered } = useViewBand({
+  const { defaultEyeHeight, viewBand, bandOffered, bandNeedsVolume } = useViewBand({
     mode: form.mode, workspaceMode: props.mode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
     viewSquares: resultSteps.results.viewSquares, criterionId, bandRequested: viewBandRequested,
   });
@@ -573,7 +573,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // Which hours count of a Solar heating criterion; the switch changes its config, so its stages are read again.
   const energyWeighted = criterion?.energy_weighted ?? false;
   const typicalBuilding = useTypicalBuilding({
-    active: form.mode === "benefit" && energyWeighted, runActive, weatherRevision: weather.fileRevision,
+    active: form.mode === "benefit" && energyWeighted, runActive, weatherRevision: weather.fileRevision, onSaved: refreshStageStatus,
   });
   const changeEnergyWeighted = async (on: boolean): Promise<string | null> => {
     try {
@@ -928,7 +928,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
       <section className="workspace-view">
         <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     pointedSet={pointedSet} pointedShape={pointedShape} onSurfaceSetPointed={pointSurfaceSet}
-                    sunStudy={sunStudy.view} sunTool={sunTool} viewBand={viewBand} requestViewBand={bandOffered ? () => setViewBandRequested(true) : null} viewTargets={targetsDrawn}
+                    sunStudy={sunStudy.view} sunTool={sunTool} viewBand={viewBand} requestViewBand={bandOffered ? () => setViewBandRequested(true) : null}
+                    viewBandNote={bandNeedsVolume ? messages.backdropDistantFeaturesNeedVolume : null} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
                     hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}

@@ -219,6 +219,8 @@ export class ViewerScene {
   private buttonsHeld = 0;        // the buttons last told to the listeners as down (bits of PointerEvent.buttons)
   private pressedOnCanvas = false;  // a pointerdown on the canvas is held: moves tell its buttons until none is held
   private pointerText: string | null = null;
+  /** Where the pointer was when the label last showed the pointer text (or nothing); null while a layer's own label shows or the pointer is away. */
+  private labelAt: { x: number; y: number } | null = null;
   private press: Press | null = null;
   private readonly clickListeners = new Map<LayerName, Set<(intersection: THREE.Intersection) => void>>();
   private readonly viewClickListeners = new Set<(click: ViewClick) => void>();
@@ -278,6 +280,7 @@ export class ViewerScene {
     canvas.addEventListener("pointerleave", () => {
       this.pendingHover = null;
       this.pointerAt = null;
+      this.labelAt = null;
       this.hoverLabel.style.display = "none";
       for (const listener of [...this.pointerRayListeners]) listener(null);
     });
@@ -533,6 +536,18 @@ export class ViewerScene {
   /** The text shown at the pointer where the layer under it has no label of its own (the view features' squares); null for none. */
   setPointerText(text: string | null): void {
     this.pointerText = text;
+    // A pane sets it in answer to the ray under the pointer, which is told before the label is drawn: the label follows at once,
+    // not at the next move of the pointer (it showed the text of the place before)
+    if (this.labelAt !== null) this.showHoverLabel(text, this.labelAt);
+  }
+
+  /** The label at the pointer with *label*, or hidden for none. */
+  private showHoverLabel(label: string | null, pointer: { x: number; y: number }): void {
+    this.hoverLabel.style.display = label ? "block" : "none";
+    if (!label) return;
+    this.hoverLabel.textContent = label;
+    this.hoverLabel.style.left = `${pointer.x + 12}px`;
+    this.hoverLabel.style.top = `${pointer.y + 12}px`;
   }
 
   /** Calls *listener* now and after every camera change; returns the function that stops the calls. */
@@ -869,13 +884,9 @@ export class ViewerScene {
       const hit = raycaster.intersectObject(massing.object, true).find((intersection) => intersection.object instanceof THREE.Mesh);
       label = hit ? hoverLabelOf(hit) : null;
     }
-    label ??= this.pointerText;
-    this.hoverLabel.style.display = label ? "block" : "none";
-    if (label) {
-      this.hoverLabel.textContent = label;
-      this.hoverLabel.style.left = `${pointer.x + 12}px`;
-      this.hoverLabel.style.top = `${pointer.y + 12}px`;
-    }
+    // Where the label shows the pane's text (no label of a layer there), a later setPointerText draws it again
+    this.labelAt = label === null ? pointer : null;
+    this.showHoverLabel(label ?? this.pointerText, pointer);
   }
 
   /** Tells the listeners each button that went down or up between the buttons held before and *held* now. */

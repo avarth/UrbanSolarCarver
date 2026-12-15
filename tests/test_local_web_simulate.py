@@ -343,6 +343,17 @@ def test_a_moved_project_keeps_its_weather_study_current(service):
     assert state_of(store, "moved", study) == ("current", None)
 
 
+def test_the_rays_per_patch_do_not_depend_on_the_first_criterions_mode(service):
+    """The angle rule traces no sky patch, so its settings hold no rays per patch: a study still takes the project's."""
+    _client, worker, _engine = service
+    store = worker.store
+    study = store.add_study("p", metric="sky_view")
+    store.write_shared_settings("p", {**split_settings(store.read_settings("p", "1"))[0], "rays_per_patch": 9})
+    angle_rule = store.add_criterion("p", "tilted_plane")
+    store.reorder_criteria("p", [angle_rule.id, "1"])
+    assert simulation.study_settings(store, "p", study).rays_per_patch == 9
+
+
 def test_the_rays_per_patch_are_the_projects_shared_setting(service):
     _client, worker, _engine = service
     store = worker.store

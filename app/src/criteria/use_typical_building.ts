@@ -64,6 +64,8 @@ interface TypicalBuildingOptions {
   runActive: boolean;
   /** Changes whenever the weather file is added, replaced or removed. */
   weatherRevision: number;
+  /** After a save the service stored: the building changed, so the analysis that used it is out of date. */
+  onSaved?: () => void;
 }
 
 /** The field errors of a refused save (422 with field_errors), by field; null for another failure. */
@@ -72,7 +74,7 @@ function fieldErrorsOf(error: unknown): Record<string, string> | null {
   return reply && Object.fromEntries(reply.field_errors.map((fieldError) => [fieldError.field ?? "", fieldError.message]));
 }
 
-export function useTypicalBuilding({ active, runActive, weatherRevision }: TypicalBuildingOptions): TypicalBuildingHook {
+export function useTypicalBuilding({ active, runActive, weatherRevision, onSaved }: TypicalBuildingOptions): TypicalBuildingHook {
   const { token, project, onServiceProblem } = useProjectSession();
   const [stored, setStored] = useState<TypicalBuildingReply | null>(null);
   const [shown, setShown] = useState<TypicalBuildingValues | null>(null);
@@ -153,6 +155,7 @@ export function useTypicalBuilding({ active, runActive, weatherRevision }: Typic
         setFieldErrors({});
         setProblem(null);
         take(reply);
+        onSaved?.();
       } catch (error) {
         savesWaiting.current -= 1;
         const refused = fieldErrorsOf(error);
@@ -194,6 +197,7 @@ export function useTypicalBuilding({ active, runActive, weatherRevision }: Typic
   const saveAsNew = (name: string) => changeLibrary(async () => {
     const entry = await addTypicalBuildingLibraryEntry(token, name, latest.current!.values!);
     await putTypicalBuilding(token, project, entry.values, entry.id);
+    onSaved?.();
   });
   const renameEntry = (entryId: string, name: string) => changeLibrary(() => updateTypicalBuildingLibraryEntry(token, entryId, { name }));
   const deleteEntry = (entryId: string) => changeLibrary(() => deleteTypicalBuildingLibraryEntry(token, entryId));

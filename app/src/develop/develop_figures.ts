@@ -367,7 +367,9 @@ function sitesOf(development: Development, module: number, unit: DevelopUnit): D
   const total: SiteRow = {
     name: messages.developAllSites,
     permits: targets.every((value) => value === null) ? messages.developNoFar
-      : unit === "m2" || blockTarget === null ? formatNumber(sum(targets.map((value) => value ?? 0))) : ratio(blockTarget / blockPlot),
+      : unit === "m2" ? formatNumber(sum(targets.map((value) => value ?? 0)))
+        // A FAR on some sites only: no FAR of the block to read; the floor area those sites permit, with its unit under a FAR header
+        : blockTarget === null ? formatNumber(sum(targets.map((value) => value ?? 0)), messages.units.squareMetres) : ratio(blockTarget / blockPlot),
     reached: text(sum(sites.map((site) => site.floor_area_m2))),
     cut: blankIfNone(text, sum(sites.map((site) => site.envelope_cut?.floor_area_m2))),
     extra: blankIfNone(text, sum(sites.map((site) => site.room_floor_area_m2))),
