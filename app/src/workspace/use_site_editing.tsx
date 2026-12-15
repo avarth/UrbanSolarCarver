@@ -138,12 +138,11 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
       if (!site) return;
       const lowest = elevationRange(allPoints(site))[0];
       const hole = points.map((point): SitePoint => [point[0], point[1], lowest]);
-      void siteInput.save(siteInput.sites.map((other, at) => (at === index ? withRings(site, [...ringsOf(site), hole]) : other)))
-        .then((refused) => { if (refused === null) setSiteTool({ kind: "edit", index }); });
-      return;
+      return siteInput.save(siteInput.sites.map((other, at) => (at === index ? withRings(site, [...ringsOf(site), hole]) : other)))
+        .then((refused) => { if (refused === null) setSiteTool({ kind: "edit", index }); return refused; });
     }
     const added = [...siteInput.sites, { name: nextSiteName(siteInput.sites), points, height: newSiteHeight(points) }];
-    void siteInput.save(added).then((refused) => { if (refused === null) setSiteTool({ kind: "edit", index: added.length - 1 }); });
+    return siteInput.save(added).then((refused) => { if (refused === null) setSiteTool({ kind: "edit", index: added.length - 1 }); return refused; });
   };
   // A site lying wholly inside another made that one's hole, and a hole made a site again or deleted (design/site-holes.md): one save each
   const makeHoleOf = (index: number, outerIndex: number) => {
@@ -241,14 +240,14 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
       if (!block) return;
       const lowest = elevationRange(allPoints(block))[0];
       const hole = points.map((point): SitePoint => [point[0], point[1], lowest]);
-      void changeBlock(index, withRings(block, [...ringsOf(block), hole])).then((refused) => { if (refused === null) setBlockTool({ kind: "edit", index }); });
-      return;
+      return changeBlock(index, withRings(block, [...ringsOf(block), hole])).then((refused) => { if (refused === null) setBlockTool({ kind: "edit", index }); return refused; });
     }
     const added = [...contextBlocks.blocks, { name: nextBlockName(contextBlocks.blocks), points, height: NEW_BLOCK_HEIGHT }];
-    void contextBlocks.save(added).then((refused) => {
-      if (refused !== null) return;
+    return contextBlocks.save(added).then((refused) => {
+      if (refused !== null) return refused;
       setBlockTool(null);
       setFocusBlockHeight(added.length - 1);
+      return null;
     });
   };
   const placeBlockOnTerrain = async (index: number) => {
