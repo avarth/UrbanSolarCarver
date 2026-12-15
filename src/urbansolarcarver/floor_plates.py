@@ -8,7 +8,8 @@ within a tolerance and stays inside the maximum volume.  See docs/massing.md.
 
 All geometry is in a local frame: world xy minus the voxel grid's origin, so
 voxel column (i, j) covers [i*vs, (i+1)*vs] x [j*vs, (j+1)*vs].  The stage
-wrapper is ``api_core/massing.py``.
+wrapper is ``api_core/massing.py``; ``api_core/massing_plan.py`` decides the
+form built from the modules (the rules, rules per site, the transfer).
 """
 from __future__ import annotations
 

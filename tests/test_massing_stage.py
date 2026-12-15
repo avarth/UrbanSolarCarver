@@ -702,6 +702,31 @@ def test_with_rules_per_site_the_plates_are_each_sites_own(tmp_path, outline, de
         assert max(xs) <= x + module or min(xs) >= x - module
 
 
+def test_a_plan_gives_each_sites_form_without_writing_a_run(tmp_path):
+    """The plan of a carved envelope answers for a set of rules directly (api_core/massing_plan.py): each site's modules, drawn
+    alone, hold the floor area the site's figures name."""
+    from urbansolarcarver.api_core._util import load_thresholded_grid
+    from urbansolarcarver.api_core.massing import plan_of
+    from urbansolarcarver.load_config import load_config
+    from urbansolarcarver.stage_settings import MassingSettings
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    _set_mask(thr, lambda occ: occ)
+    path = cfg.with_name("config_plan.yaml")
+    path.write_text(yaml.safe_dump({**yaml.safe_load(cfg.read_text(encoding="utf-8")), "min_plate_dimension": 6.0,
+                                    "floor_area_ratio": 1.0, "rules_per_site": True, "development_sites": TWO_SITES,
+                                    "site_rules": {"West": {"floor_area_ratio": 3.0}}}), encoding="utf-8")
+    settings = MassingSettings.from_config(load_config(str(path)))
+    plan, source = plan_of(settings, load_thresholded_grid(thr))
+    floors, development, _room, _cut, site_runs = plan.planned(settings)
+    assert source == "mesh" and not (tmp_path / "out" / "massing").exists()
+    assert plan.drawn_area(floors) == pytest.approx(development["floor_area_m2"])
+    for site, run in zip(development["sites"], site_runs):
+        assert plan.drawn_modules(plan.base, run["reached"], "site")[1] == pytest.approx(site["floor_area_m2"])
+    # Another step of height or spread on the same plan: a lower, wider form of the same floor area
+    spread = plan.planned(settings.model_copy(update={"allocation": 1.0}), with_room=False)[1]
+    assert spread["storeys"] <= development["storeys"] and spread["footprint_m2"] >= development["footprint_m2"]
+
+
 def test_rules_over_all_sites_as_one_plot_name_a_site_the_form_leaves_empty(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
 
