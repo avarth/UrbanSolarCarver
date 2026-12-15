@@ -171,7 +171,8 @@ Two questions follow the trimmed form, both under the same coverage cap and heig
 - **Room left** (`room_floor_area_m2`, `room.obj`): what more the form could take in the envelope if FAR allowed it. The form
   grows with the envelope's modules: the module on top of its lowest stack first (a stack grows straight up), then new stacks
   while the footprint stays within the coverage cap, the tallest column first. Without a coverage cap the room is the rest of
-  the envelope.
+  the envelope, except, with `plate_stacking: free`, the envelope's modules above a gap in a stack: a stack grows only onto
+  the floor right above its top, so those are not counted as room.
 - **Cut by the envelope** (`envelope_cut`, `outside.obj`): when the form is short of the target by more than half a module, the
   floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
   (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is

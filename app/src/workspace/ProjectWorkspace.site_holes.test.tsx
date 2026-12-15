@@ -181,6 +181,22 @@ test("Make a hole of: a site lying inside another becomes its hole in one save",
   expect(service.savedSites[0]).toEqual([block([COURTYARD]), other]);
 });
 
+test("a drawn site the service refuses keeps its clicked points, and an accepted one clears them", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.sites = [block()];
+  await openWith(service);
+  const drawnPoints = () => editor()?.querySelectorAll(".site-editor-drawn circle").length ?? 0;
+  service.sitesRefusal = "Site 2 lies inside Block: draw a hole in Block instead.";
+  await drawOutline(SECOND_COURTYARD);
+  expect(editor()!.querySelector("[role='alert']")!.textContent).toContain("lies inside Block");
+  expect(drawnPoints()).toBe(SECOND_COURTYARD.length);            // still there: nothing to click again
+  service.sitesRefusal = null;
+  await clickAt(SECOND_COURTYARD[0][0], SECOND_COURTYARD[0][1]);  // the first point closes the outline again
+  expect(service.savedSites).toHaveLength(1);
+  expect(editor()!.textContent).toContain("Editing Site 2");
+  expect(drawnPoints()).toBe(0);
+});
+
 test("deleting another site while a hole is drawn ends the drawing: the tool would point at the wrong site", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   const far = (name: string, x: number): SiteJson => ({ name, points: [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]], height: 20 });

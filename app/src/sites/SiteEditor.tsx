@@ -52,7 +52,9 @@ export interface SiteEditorProps {
   level: number;
   /** The name the site being drawn will get. */
   newSiteName: string;
-  onFinishDrawing: (points: SitePoint[]) => void;
+  /** The drawn outline. A promise resolves to why it was refused, or null once it is stored: the clicked points stay until then,
+   * and after a refusal, so they need not be clicked again. Nothing returned: the points are cleared at once. */
+  onFinishDrawing: (points: SitePoint[]) => void | Promise<string | null>;
   onChangeSite: (index: number, site: Site) => void;
   onClose: () => void;
   /** Starts drawing a hole in the edited site (Draw hole); absent: no button. */
@@ -134,11 +136,16 @@ export function SiteEditor(props: SiteEditorProps) {
     const ground = groundAt(x, y, level);
     return ground ? placeShapePoint(shape, drawn, ground, [x, y], otherOutlines, toScreen, shift) : null;
   };
+  // The outline goes to be stored; the clicked points are cleared once it is, and stay when it is refused
+  const send = (outline: SitePoint[]) => {
+    const answer = props.onFinishDrawing(outline);
+    setHover(null);
+    if (answer === undefined) setDrawn([]);
+    else void answer.then((refused) => { if (refused === null) setDrawn([]); });
+  };
   const finishDrawing = () => {
     if (drawn.length < 3) return;
-    props.onFinishDrawing(drawn);
-    setDrawn([]);
-    setHover(null);
+    send(drawn);
   };
   const viewClicked = useEffectEvent((x: number, y: number, shift: boolean) => {
     if (!drawing) return;
@@ -153,9 +160,7 @@ export function SiteEditor(props: SiteEditorProps) {
       }
       const outline = shapeOutline(shape, clicks);
       if (!outline) return;
-      props.onFinishDrawing(outline);
-      setDrawn([]);
-      setHover(null);
+      send(outline);
     } else if (placed.snap === "first_point") finishDrawing();
     else setDrawn((points) => [...points, placed.point]);
   });

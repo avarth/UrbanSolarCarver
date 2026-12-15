@@ -46,6 +46,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
   made the share unreachable, every scored voxel was carved, also where that opened no view. The result now takes, of the
   cutoffs that keep the most view attainable, the one that carves least, and carves nothing when carving opens no view.
   Runs whose share is reached are unchanged.
+- **Sites and context blocks: a drawing the service refuses keeps its clicked points.** A site inside another, or a hole
+  outside its site, showed the reason and dropped the outline; the points now stay until the outline is stored, so they
+  need not be clicked again.
+- **Massing run report: "Floors built" against the right total with rules per site.** The total was counted under a height
+  limit of the whole plot still stored from before, so the report could read "Floors built: 6 of 2". Also: a tolerance of
+  half the smallest bay that was always 0 is read again, and the guide says that with `plate_stacking: free` the modules
+  above a gap in a stack are not counted as room.
 - **Sites: a hole lower than the outline.** The base level stands above the site's lowest vertex, its holes' included, in
   the kept volume a run reads and in the base volume the view draws. A hole 6 m below the outline gave an error on saving;
   a hole 1 m below gave a kept volume 1 m lower than the one drawn.

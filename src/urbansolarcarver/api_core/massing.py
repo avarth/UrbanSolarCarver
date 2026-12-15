@@ -573,7 +573,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
                 area_of += float(poly.area)
         return meshes_of, area_of
 
-    smallest = float(np.min(bay_area[bay_area > 0], initial=0.0))
+    smallest = float(np.min(bay_area[bay_area > 0])) if np.any(bay_area > 0) else 0.0       # as in _to_the_drawn_target
 
     def areas_per_floor(base, mask):
         """The drawn floor area of the modules of *mask* on each floor of *base* (m2)."""
@@ -842,7 +842,9 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     inside = sum(q["area_m2"] * (q["z_top"] - q["z_bottom"]) * (1.0 - q["outside_share"]) for q in plates)
     envelope = float(kept.sum()) * vs ** 3
     write_json(ensure_diag(out_path), "diagnostic.json", {
-        "floors": len(levels), "floors_built": int(sum(a > 0 for a in floor_areas)),
+        # With rules per site the floors stand on every level (each site's own limit leaves its upper floors empty), whatever
+        # height limit of the whole plot is still stored
+        "floors": len(all_levels if sites else levels), "floors_built": int(sum(a > 0 for a in floor_areas)),
         "plates": len(plates), "floor_area_m2_per_floor": floor_areas,
         "total_floor_area_m2": total, "envelope_volume_m3": envelope,
         "envelope_share_in_plates": inside / envelope if envelope > 0 else None,
