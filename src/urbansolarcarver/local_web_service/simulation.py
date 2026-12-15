@@ -86,7 +86,10 @@ def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSe
     project_settings = store.read_settings(name, criterion_id)
     voxel_size = float(project_settings.get("voxel_size") or UserConfig.model_fields["voxel_size"].default)
     values = {key: project_settings[key] for key in SHARED_SETTING_KEYS if project_settings.get(key) is not None}
-    values["rays_per_patch"] = project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
+    # The rays per sky patch are the project's: a criterion's settings leave them out when its mode traces no sky patch (the
+    # angle rule, sun hours), so they are read from the shared settings, then from the criterion (a project that stored them there).
+    shared_rays = store._stored_shared_settings(store.open(name), name).get("rays_per_patch")
+    values["rays_per_patch"] = shared_rays or project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
     values["sample_spacing"] = resolve_grid_step(project_settings.get("grid_step"), voxel_size)     # unless the study has its own
     spec = CHECK_METRICS.get(study.metric)
     weather_path = store.weather_file_path(name)
