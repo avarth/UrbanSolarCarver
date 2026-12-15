@@ -23,7 +23,7 @@ from pathlib import Path
 from shapely.geometry import Polygon
 
 from ..io import save_mesh
-from ..sites import Site, check_site, outline_points, site_base_volume, site_polygon, site_rise, site_volume, sites_volume
+from ..sites import Site, all_points, check_site, site_base_volume, site_polygon, site_rise, site_volume, sites_volume
 from .api_models import HeightsJson, MaxVolumeSource, ProjectJson, SiteJson, SiteOverlap, SitesReply
 from .criteria import KEPT_VOLUME_GLOB, KEPT_VOLUME_PATH
 from .project_names import ProjectError
@@ -256,7 +256,8 @@ def _kept_volume_mesh(project_folder: Path, project_json: ProjectJson):
         entries = [(entry, base) for entry in project_json.sites if (base := base_height_of(entry, heights)) is not None]
         if not entries:
             return None
-        bottom = min(float(outline_points(site_of(entry))[:, 2].min()) for entry in project_json.sites) - KEPT_VOLUME_BELOW
+        # Below every site's lowest vertex, its holes' included: the base level stands above that vertex (sites.site_base_volume)
+        bottom = min(float(all_points(site_of(entry))[:, 2].min()) for entry in project_json.sites) - KEPT_VOLUME_BELOW
         return trimesh.util.concatenate([site_base_volume(site_of(entry, heights), base, bottom) for entry, base in entries])
     base = heights.base.value
     joined = project_folder / "inputs" / "joined" / "max_volume.ply"
@@ -279,7 +280,7 @@ def _base_volume_mesh(project_folder: Path, project_json: ProjectJson):
             if base is None or check_site(site_of(entry, heights)):
                 continue
             site = site_of(entry, heights)
-            level = float(outline_points(site)[:, 2].min()) + base
+            level = float(all_points(site)[:, 2].min()) + base         # as the kept volume a run reads (site_base_volume)
             parts.append(site_volume(site, SITE_GROUND_SPACING).slice_plane([0.0, 0.0, level], [0.0, 0.0, -1.0], cap=True))
         parts = [part for part in parts if len(part.faces)]
         return trimesh.util.concatenate(parts) if parts else None
