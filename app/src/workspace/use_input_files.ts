@@ -296,6 +296,8 @@ export function useInputFiles(context: InputFilesContext): InputFiles {
     refreshStageStatus();
     // The grid follows the maximum volume; a save of the unchanged shared settings brings its new plan.
     if (role === "max_volume") sharedForm.dispatch({ type: "values_changed", values: {} });
+    // The service builds the picked sets again from the new context: their faces, counts and what they lost are read again
+    if (role === "context" && files.test_surfaces.length > 0) reloadRoles(["test_surfaces"]);
   };
 
   const addFilesOneByOne: AddInputFiles = async (role, chosenFiles) => {

@@ -278,3 +278,19 @@ test("the run report opened in Envelope does not stay over the view in Inputs", 
   await settle();
   expect(container().querySelector(".run-report-panel")).toBeNull();
 });
+
+test("a change of the context reads the surface sets again, so a picked set says the faces it lost", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.storedTestSurfaces = [{ name: "surfaces.obj", triangle_count: 1 }, { name: "picked_1.ply", triangle_count: 6, shown_name: "South", picked: true }];
+  await openWorkspace(service, project(NOTHING_RUN));
+  if (!stepIsOpen("Site")) openStep("Site");
+  await settle();
+  // The service rebuilds the picked set when the context changes: two of its faces are gone
+  service.storedTestSurfaces = [{ name: "surfaces.obj", triangle_count: 1 }, { name: "picked_1.ply", triangle_count: 4, shown_name: "South", picked: true, picks_lost: 2 }];
+  const contextBox = [...stepRow("Site").querySelectorAll<HTMLElement>(".input-box")].find((box) => box.querySelector(".input-box-title")!.textContent === "Context")!;
+  const picker = contextBox.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(picker, "files", { value: [new File(["v 0 0 0"], "more.obj")], configurable: true });
+  act(() => picker.dispatchEvent(new Event("change", { bubbles: true })));
+  await settle();
+  expect(surfaceSetsBox()!.textContent).toContain("2 picked faces are gone from the context");
+});
