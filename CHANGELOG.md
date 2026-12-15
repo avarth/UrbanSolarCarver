@@ -154,6 +154,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Rules per site: the plates are each site's own.** The plates were labelled on the sites' modules together, so two adjoining
+  sites shared plates: pieces a site alone leaves out as narrower than a module were drawn where the next site widened them
+  (the plates held up to 611 m2 more than the sites' figures added up to in a sweep of two-site forms, and a site's plates
+  passed its floor area ratio by up to 241 m2), and a second narrow-part pass dropped modules a site's own pass had kept (up
+  to 162 m2 less). Each site's plates are now drawn as the site has them alone. Sites split along the module grid of a footprint
+  aligned with it are unchanged.
 - **The open Sun tool kept the old North**: changing **North direction** in Inputs while the Sun tool was open left its sun path and
   shadows turned by the old value until the date changed or the tool was reopened. The sun is now read again when the saved North changes.
 - **The run report stayed over the view in Inputs**: opened in Envelope's Result step, the report panel was still drawn over the 3D view

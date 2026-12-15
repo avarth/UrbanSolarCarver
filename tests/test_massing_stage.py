@@ -658,6 +658,50 @@ def test_rules_per_site_trim_each_site_to_its_own_far_on_its_own_area(tmp_path):
     assert res.total_floor_area == pytest.approx(west["floor_area_m2"] + east["floor_area_m2"], abs=1.0)
 
 
+def _turned(outline, degrees):
+    import shapely
+    import shapely.affinity
+    return shapely.affinity.rotate(shapely.Polygon(outline), degrees, origin=(0, 0))
+
+
+def _two_sites_of(footprint, x):
+    """*footprint* (a shapely polygon) split into a West and an East site along the line at *x*."""
+    import shapely
+    halves = {"West": shapely.box(-100.0, -100.0, x, 100.0), "East": shapely.box(x, -100.0, 100.0, 100.0)}
+    return [{"name": name, "outline": [list(point) for point in half.intersection(footprint).exterior.coords[:-1]]}
+            for name, half in halves.items()]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("outline, degrees, x, module, settings", [
+    # Each site's bays alone leave pieces narrower than a module that the two sites' bays together would draw
+    ([[-15, -12], [15, -12], [15, 0], [0, 0], [0, 12], [-15, 12]], 20, 0.0, 6.0,
+     {"site_rules": {"West": {"site_coverage": 0.5}, "East": {"floor_area_ratio": 2.0}}}),
+    # A second narrow-part pass on the two sites together would drop modules each site's own pass kept
+    ([[-15, -6], [15, -6], [15, 6], [-15, 6]], 45, 4.0, 3.0,
+     {"floor_area_ratio": 1.0, "site_rules": {"West": {"floor_area_ratio": 3.0}}, "plate_stacking": "free"}),
+])
+def test_with_rules_per_site_the_plates_are_each_sites_own(tmp_path, outline, degrees, x, module, settings):
+    """Each site is trimmed and measured alone, so its plates are drawn alone too: the plates hold what the sites' figures
+    add up to, and no plate lies on both sites."""
+    footprint = _turned(outline, degrees)
+    cfg, thr = _run_upstream(tmp_path, trimesh.creation.extrude_polygon(footprint, 20.0))
+    _set_mask(thr, lambda occ: occ)
+    sites = _two_sites_of(footprint, x)
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=module, rules_per_site=True, development_sites=sites,
+                        **settings)
+    data = _plates(res)
+    west, east = data["development"]["sites"]
+    assert res.total_floor_area == pytest.approx(west["floor_area_m2"] + east["floor_area_m2"], abs=1.0)
+    for site in (west, east):
+        if site["floor_area_target"] is not None:
+            assert site["floor_area_m2"] <= site["floor_area_target"] + 1e-6
+    # A plate stays on its site's bays: at most half a module past the line between the sites, never on both sides of it
+    for plate in data["plates"]:
+        xs = [point[0] for point in plate["outline"]]
+        assert max(xs) <= x + module or min(xs) >= x - module
+
+
 def test_rules_over_all_sites_as_one_plot_name_a_site_the_form_leaves_empty(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
 
