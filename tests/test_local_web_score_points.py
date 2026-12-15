@@ -148,6 +148,15 @@ def test_a_later_criterion_has_only_the_voxels_the_one_before_it_kept(chain_of_t
     assert first[0]["occupied_count"] == 18
 
 
+def test_after_the_criterion_before_is_deleted_the_next_one_still_has_its_score_points(chain_of_two):
+    # Its thresholding names the deleted criterion's manifest. The layer is then drawn over all its occupied voxels (it is out
+    # of date and shown dimmed until the carving is updated), not answered 404, which the app reads as "no results".
+    store, name = chain_of_two
+    store.delete_criterion(name, "1")
+    header, indices, _, kept, _ = decode_score_points(build_score_points(store, name, "2"))
+    assert header["occupied_count"] == 18 and len(indices) == len(kept) == 18
+
+
 def test_score_points_of_a_chosen_criterion(chain_of_two):
     store, name = chain_of_two
     _, indices, _, kept, _ = decode_score_points(build_score_points(store, name, "1"))
