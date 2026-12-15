@@ -573,7 +573,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // Which hours count of a Solar heating criterion; the switch changes its config, so its stages are read again.
   const energyWeighted = criterion?.energy_weighted ?? false;
   const typicalBuilding = useTypicalBuilding({
-    active: form.mode === "benefit" && energyWeighted, runActive, weatherRevision: weather.fileRevision,
+    active: form.mode === "benefit" && energyWeighted, runActive, weatherRevision: weather.fileRevision, onSaved: refreshStageStatus,
   });
   const changeEnergyWeighted = async (on: boolean): Promise<string | null> => {
     try {
