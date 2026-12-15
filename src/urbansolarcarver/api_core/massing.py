@@ -672,7 +672,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             development["empty_sites"] = empty_sites_of(plan_floors)
             return plan_floors, development, room, cut, []
         reached, room, cut = np.zeros_like(envelope_all), np.zeros_like(envelope_all), np.zeros_like(envelope_all)
-        per_site, site_runs = [], []
+        per_site, site_runs, floors_of_sites = [], [], []
         for index, site in enumerate(sites):
             rules = (plan_settings.site_rules or {}).get(site.name)
             values = ({"floor_area_ratio": plan_settings.floor_area_ratio, "site_coverage": plan_settings.site_coverage,
@@ -688,13 +688,17 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
                 group_full, group_settings, functools.partial(uncapped_fill, index),
                 max_volume_all & plot, site_base, site_areas[index], with_room)
             site_reached = mask_of(group_floors)
+            floors_of_sites.append(group_floors)
             reached |= site_reached
             room |= site_room
             cut |= site_cut
             per_site.append({"name": site.name, **{key: site_development[key] for key in _SITE_FIGURES}})
             site_runs.append({"reached": site_reached, "room": site_room, "envelope": mask_of(group_full),
                               "cap": site_development["footprint_cap"], "receives": rules is None or rules.receives})
-        plan_floors = relabel_all(reached)
+        # Each site's plates as it has them alone: the sites' figures are measured on them. Labelling the sites' bays together
+        # would join plates across the line between two sites (drawing pieces a site alone leaves out as too narrow), and a
+        # second narrow-part pass would drop modules a site's own pass kept.
+        plan_floors = mg.floors_side_by_side(base, floors_of_sites)
         development = _summed_development(per_site, plan_settings, float(footprint.area), z0, plan_floors, bay_area, reached)
         development["within_rules"] = within_rules(base, reached | room,
                                                    float(sum(site["within_rules"]["floor_area_m2"] for site in per_site)))

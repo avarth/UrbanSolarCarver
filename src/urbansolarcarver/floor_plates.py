@@ -1104,6 +1104,24 @@ def floors_of_mask(floors, kept, cells_ij, bay, grid_shape):
             for floor, keep in zip(floors, np.asarray(kept, dtype=bool))]
 
 
+def floors_side_by_side(floors, groups):
+    """*floors* with the bays and plates of each group of *groups* (each a list of floors, one per floor of *floors*, on bays
+    no other group has): a plate stays within its group, so each group is drawn as it is alone, and no narrow parts are
+    dropped again (each group's own pass dropped them)."""
+    out = []
+    for n, floor in enumerate(floors):
+        keep = np.zeros_like(floor.kept_bays)
+        plate = np.full_like(floor.plate, -1)
+        plates_so_far = 0
+        for group in groups:
+            own = group[n].plate
+            keep = keep | group[n].kept_bays
+            plate = np.where(own >= 0, own + plates_so_far, plate)
+            plates_so_far += int(own.max()) + 1
+        out.append(replace(floor, kept_bays=keep, plate=plate))
+    return out
+
+
 def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, bay_columns, stacking="free"):
     """*floors* (the full fill of ``build_floors``) with the bays of *kept* ((F, B) bool), decided floor by floor from the
     lowest as ``build_floors`` does: with ``stacking == "supported"`` a bay stays only on a bay kept on the floor below or on
