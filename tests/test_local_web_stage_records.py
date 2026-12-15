@@ -61,6 +61,17 @@ def test_a_run_from_outside_the_app_is_out_of_date_and_the_next_run_brings_it_cu
     assert status["preprocessing"] == "current" and status["thresholding"] == "current"
 
 
+def test_a_weather_file_added_and_removed_again_leaves_a_daylight_criterion_current(built_project):
+    """Removing the file types its location into the shared settings. Daylight reads no sun and no sky matrix, so the site's
+    location is not a setting of its run, and the inputs are as they were: the criterion is current again."""
+    store, name, _worker = built_project
+    assert [entry.settings.get("mode") for entry in store.criteria(name)] == ["daylight"]
+    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    store.remove_input(name, "weather", list(store.read_project_json(name).input_files["weather"])[0])
+    assert store.read_settings(name, "1").get("latitude") is not None          # the file's location stays, typed
+    assert stage_status(store, name) == ALL_CURRENT
+
+
 def test_threshold_change_after_a_build_marks_envelope_and_massing_out_of_date(built_project):
     store, name, worker = built_project
     change_settings(store, name, carve_fraction=0.3)
