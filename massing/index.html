@@ -1757,7 +1757,8 @@ gets <code>received_m2</code>.</p>
 <li><strong>Room left</strong> (<code>room_floor_area_m2</code>, <code>room.obj</code>): what more the form could take in the envelope if FAR allowed it. The form
   grows with the envelope's modules: the module on top of its lowest stack first (a stack grows straight up), then new stacks
   while the footprint stays within the coverage cap, the tallest column first. Without a coverage cap the room is the rest of
-  the envelope.</li>
+  the envelope, except, with <code>plate_stacking: free</code>, the envelope's modules above a gap in a stack: a stack grows only onto
+  the floor right above its top, so those are not counted as room.</li>
 <li><strong>Cut by the envelope</strong> (<code>envelope_cut</code>, <code>outside.obj</code>): when the form is short of the target by more than half a module, the
   floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
   (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
