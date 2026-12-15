@@ -91,6 +91,14 @@ test("a shortfall the envelope cut nothing of is short beyond the maximum volume
   expect(developReport({ ...DEVELOPMENT, sites: [site] }, OPTIONS).sites!.rows[0].cut).toBe("");
 });
 
+test("with a FAR on some sites only, the All sites row gives the permitted floor area with its unit, not a bare number under FAR", () => {
+  const site = (name: string, target: number | null) => ({ name, plot_area: 1000, floor_area_target: target, footprint_cap: null,
+                                                           floor_area_m2: 1000, binding: null, envelope_cut: null, room_floor_area_m2: 0 });
+  const report = developReport({ ...DEVELOPMENT, sites: [site("A", 2500), site("B", null)] }, { ...OPTIONS, unit: "far" }).sites!;
+  expect(report.rows.map((row) => row.permits)).toEqual(["2.5", "no limit"]);
+  expect(plain(report.total.permits)).toBe("2 500 m²");
+});
+
 test("each site with the block's totals, and what the short sites miss against the extra of the others", () => {
   const site = (name: string, target: number, reached: number, extra: number) => ({
     name, plot_area: 1000, floor_area_target: target, footprint_cap: null, floor_area_m2: reached, binding: "far" as const,

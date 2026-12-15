@@ -455,6 +455,24 @@ test.each([[1.5], [30], [120]])("frameBand fits the whole cylinder, its width an
   expect(cameraY).toBeLessThan(band.eye[1]);
 });
 
+test("a pointer text set after the ray was told (as a pane does, in answer to the ray) shows at once, not at the next move", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  const drawFrames = () => { while (frames.length > 0) frames.shift()!(performance.now()); };
+  const { scene, canvas } = viewerWithACube();
+  drawFrames();
+  const label = () => [...canvas.parentElement!.querySelectorAll<HTMLElement>("div")].find((element) => element.textContent === "Sea" || element.textContent === "Hills");
+  canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 600, clientY: 300, bubbles: true }));
+  drawFrames();
+  scene.setPointerText("Sea");                 // set once the ray under the pointer is known
+  expect(label()?.textContent).toBe("Sea");
+  expect(label()!.style.display).toBe("block");
+  scene.setPointerText("Hills");
+  expect(label()?.textContent).toBe("Hills");
+  scene.setPointerText(null);
+  expect([...canvas.parentElement!.querySelectorAll<HTMLElement>("div")].some((element) => element.style.display === "block" && element.textContent === "Hills")).toBe(false);
+});
+
 test("a camera move under a still pointer tells the ray under it again; off the canvas it tells nothing", () => {
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));

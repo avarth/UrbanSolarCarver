@@ -670,6 +670,14 @@ test("without a sky dome its row says there is none in this view; without square
   expect(backdropRow("Distant features").textContent).toContain("No painted distant features yet: paint them in Inputs, Distant features.");
 });
 
+test("with painted features but no band to draw, the distant features' row gives the reason it is told, not that none are painted", () => {
+  rendered = renderForTest(<ViewerPane {...viewWithBand("daylight", [])} viewBandNote="The distant features are drawn around the maximum volume: add one in Inputs, Site." />);
+  openBackdrop();
+  expect(backdropBox("Distant features").disabled).toBe(true);
+  expect(backdropRow("Distant features").textContent).toContain("drawn around the maximum volume");
+  expect(backdropRow("Distant features").textContent).not.toContain("No painted distant features yet");
+});
+
 test("with no band but one to ask for, Backdrop's Distant features row starts unticked, and ticking it asks for the band and shows it", () => {
   const requestViewBand = vi.fn();
   rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} requestViewBand={requestViewBand} />);

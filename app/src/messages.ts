@@ -1279,6 +1279,7 @@ export const messages = {
   backdropTransparency: (layer: string) => `${layer} transparency`,
   backdropNoBaseImage: "Add a base image in Inputs, Base image.",
   backdropNoSkyDome: "No sky dome in this view.",
+  backdropDistantFeaturesNeedVolume: "The distant features are drawn around the maximum volume: add one in Inputs, Site.",
   backdropNoDistantFeatures: "No painted distant features yet: paint them in Inputs, Distant features.",
   layerPartsFold: (layer: string) => `${layer}, one by one`,     // the button that folds the rows under a layer (the sets under Surface sets)
   layerAbout: (layer: string) => `About ${layer}`,               // the (i) that shows a layer's note

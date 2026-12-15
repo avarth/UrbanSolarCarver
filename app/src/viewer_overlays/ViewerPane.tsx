@@ -330,6 +330,8 @@ export interface ViewerPaneProps {
    * features row can then be ticked, which calls it; null: no band to ask for.
    */
   requestViewBand?: (() => void) | null;
+  /** Why no band of distant features is drawn although some are painted; null or absent: none are painted, which the row says. */
+  viewBandNote?: string | null;
   /** The targets of the shown Views criterion; null: none. */
   viewTargets?: ViewTargets | null;
   /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
@@ -385,7 +387,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
-                             viewBand = null, requestViewBand = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
+                             viewBand = null, requestViewBand = null, viewBandNote = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
                              painting = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -724,7 +726,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
     visible: isVisible(name) && !(name === "view_features" && !bandDrawn),
     unavailable: present.includes(name) || (name === "view_features" && requestViewBand !== null) ? null
       : name === "base_image" ? messages.backdropNoBaseImage
-        : name === "view_features" ? messages.backdropNoDistantFeatures
+        : name === "view_features" ? viewBandNote ?? messages.backdropNoDistantFeatures
           : missingLayers.includes("sky_dome") ? missingLayerNotes?.sky_dome ?? messages.noResultForStage : messages.backdropNoSkyDome,
     locked: lockedNote(name),
     opacity: name === "base_image" ? baseImageOpacity : name === "sky_dome" ? skyDomeOpacity : undefined,
