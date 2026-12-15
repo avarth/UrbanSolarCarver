@@ -184,7 +184,7 @@ def _users_of_files(project_json: ProjectJson, file_names: list[str]) -> dict[st
 
 def join_test_surfaces_again(project_folder: Path, project_json: ProjectJson, file_names: list[str]) -> list[str]:
     """Build again the joined files of the criteria and studies that list any of *file_names*; the names of those files listed by a
-    joined file that came out different (only those joined files are replaced)."""
+    joined file that came out different (only those joined files are replaced), and of those a Views criterion has as targets."""
     meshes = test_surfaces.load_stored_meshes(project_folder, file_names)
     for file_name, mesh in meshes.items():
         project_json.input_files[test_surfaces.ROLE][file_name] = len(mesh.faces)
@@ -196,7 +196,11 @@ def join_test_surfaces_again(project_folder: Path, project_json: ProjectJson, fi
         test_surfaces.install_joined_files(project_folder, different)
     finally:
         test_surfaces.remove_temporary_files(joined_files)
-    return sorted({file_name for key in different for file_name in file_names_by_key[key] if file_name in file_names})
+    # A set that is a Views criterion's target is in no joined file, but a run reads the file itself: its change is noticed too
+    # (the criterion goes out of date by the fingerprint of its targets).
+    targets = {file_name for criterion in project_json.criteria for file_name in criterion.view_target_files}
+    in_joined_files = {file_name for key in different for file_name in file_names_by_key[key] if file_name in file_names}
+    return sorted(in_joined_files | (targets & set(file_names)))
 
 
 def _join_mesh_role_again(store, name: str, project_folder: Path, project_json: ProjectJson, role: str, file_names: list[str]) -> list[str]:

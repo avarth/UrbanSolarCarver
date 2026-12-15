@@ -75,6 +75,19 @@ def test_a_test_surface_file_replaced_in_the_folder_dates_only_its_criterion(cha
     assert store.refresh_changed_inputs("p") is False                         # found once
 
 
+def test_a_view_target_file_replaced_in_the_folder_is_noticed(chain_of_two):
+    """A surface set that is only a Views criterion's target is in no joined test surface file, but a run reads it: its change
+    is noticed by name, as a test surface's is."""
+    store = chain_of_two
+    view = store.add_criterion("p", "view")
+    store.add_input("p", "test_surfaces", "church.ply", _open_panel(40))
+    store.set_view_targets("p", view.id, "targets", ["church.ply"])
+    store.refresh_changed_inputs("p")
+    _replace_on_disk(store, "test_surfaces", "church.ply", _open_panel(45))
+    assert store.refresh_changed_inputs("p") is True
+    assert _changes(store) == [("test_surfaces", "church.ply", "changed")]
+
+
 def test_a_surface_exported_with_its_faces_turned_is_a_change(chain_of_two):
     store = chain_of_two
     data = (store.open("p") / "inputs" / "test_surfaces" / "roof.ply").read_bytes()
