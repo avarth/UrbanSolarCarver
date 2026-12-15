@@ -20,6 +20,14 @@ test("beside a kept volume, carving all a view criterion decides is not called t
     .toEqual({ text: "Every voxel this criterion decides was carved; only the voxels it does not decide, such as a kept volume, stay. Lower the view kept.", setting: "view_kept" });
 });
 
+test("beside a kept volume, nothing carved under Whole view speaks of the voxels the criterion decides", () => {
+  const message = "No voxel this criterion decides stands on a sight line of the test points from 0 m up, so nothing is carved.";
+  expect(issueTextOf({ code: "nothing_carved", message }, labelOf)).toEqual({
+    text: "Nothing was carved: no voxel this criterion decides stands on a sight line of the test points from 0 m up. The kept volume is never carved.",
+    setting: "view_from_height_m",
+  });
+});
+
 test("a terrain that blocks no sight line is named in the below-horizon warning", () => {
   const message = "preprocessing: view region 'Sea' goes below the horizon, but the terrain blocks no sight line (context_blocks_rays is off) and the region has no \"starts at\" distance. A region below the horizon needs one of the two.";
   const { text, feature } = issueTextOf({ code: "view_below_horizon_without_ground", message }, labelOf);

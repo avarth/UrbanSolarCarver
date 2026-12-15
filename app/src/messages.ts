@@ -766,6 +766,8 @@ export const messages = {
     // At 0 m every test point is counted already: there is no lower height to suggest.
     viewHeightNothingCarved: (height: string) =>
       `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up.${Number(height) > 0 ? " Lower the height to count more test points." : ""}`,
+    viewHeightNothingDecidedCarved: (height: string) =>
+      `Nothing was carved: no voxel this criterion decides stands on a sight line of the test points from ${height} m up. The kept volume is never carved.`,
     viewKeptNothingCarved: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
     thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",

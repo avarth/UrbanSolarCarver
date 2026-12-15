@@ -46,6 +46,16 @@ versioning follows [Semantic Versioning](https://semver.org/).
   made the share unreachable, every scored voxel was carved, also where that opened no view. The result now takes, of the
   cutoffs that keep the most view attainable, the one that carves least, and carves nothing when carving opens no view.
   Runs whose share is reached are unchanged.
+- **Sites: a hole lower than the outline.** The base level stands above the site's lowest vertex, its holes' included, in
+  the kept volume a run reads and in the base volume the view draws. A hole 6 m below the outline gave an error on saving;
+  a hole 1 m below gave a kept volume 1 m lower than the one drawn.
+- **Simulate: a study takes the project's rays per sky patch** whatever the first criterion's mode. With an Angle rule or
+  Sun hours criterion first, a study traced 4 rays although the shared setting said more; a study that did is out of date.
+- **A weather file added and removed again leaves Daylight, Night cooling, Views and Angle rule criteria current.** The
+  removal types the file's location into the shared settings; the location is now compared only for the modes that read the
+  sun or a sky matrix.
+- **Views, Whole view beside a kept volume:** when nothing is carved, the run says that no voxel this criterion decides
+  stands on a sight line. It said that no voxel does, next to the warning that the kept volume holds voxels on them.
 - **Ten fixes from the bug hunt's leftovers.**
   - A stage run again outside the app (`usc run` in the project folder) reads out of date, and the next run from the app
     brings it current; thresholding stayed out of date after every Update carving.
