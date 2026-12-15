@@ -181,6 +181,20 @@ test("Make a hole of: a site lying inside another becomes its hole in one save",
   expect(service.savedSites[0]).toEqual([block([COURTYARD]), other]);
 });
 
+test("deleting another site while a hole is drawn ends the drawing: the tool would point at the wrong site", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  const far = (name: string, x: number): SiteJson => ({ name, points: [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]], height: 20 });
+  service.sites = [far("A", 0), far("B", 100), far("C", 200)];
+  await openWith(service);
+  await choose(siteRows()[1], "Edit outline");
+  act(() => { [...editor()!.querySelectorAll("button")].find((button) => button.textContent === "Draw hole")!.click(); });
+  await settle();
+  expect(editor()!.textContent).toContain("Drawing a hole in B");
+  await choose(siteRows()[0], "Delete");
+  expect(service.savedSites[0].map((site) => site.name)).toEqual(["B", "C"]);
+  expect(container().textContent).not.toContain("Drawing a hole in");
+});
+
 test("a hole's menu deletes it in one save; a hole cannot become a site, which would lie inside its site", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.sites = [block([COURTYARD, SECOND_COURTYARD])];

@@ -117,8 +117,13 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
   const surroundings = boundsOf([contextGeometry, terrain]);
   const siteLevel = drawingLevel(siteInput.sites.map((site) => allPoints(site)), surroundings === null ? null : surroundings[0][2] + origin[2]);
   const changeSite = (index: number, site: Site) => siteInput.save(siteInput.sites.map((other, at) => (at === index ? site : other)));
+  // A tool on a site (its editor, or a hole being drawn in it) holds the site's place in the list, which a site leaving the list
+  // shifts: the tool ends, or it would go on with another site.
+  const endToolOnASite = () => {
+    if (siteTool !== null && siteTool.kind !== "draw") setSiteTool(null);
+  };
   const deleteSite = (index: number) => {
-    if (siteTool?.kind === "edit") setSiteTool(null);
+    endToolOnASite();
     void siteInput.save(siteInput.sites.filter((_, at) => at !== index));
   };
   // The height a new site gets: the last site's, or more when the site rises more
@@ -144,7 +149,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
   const makeHoleOf = (index: number, outerIndex: number) => {
     const inner = siteInput.sites[index], outer = siteInput.sites[outerIndex];
     if (!inner || !outer) return;
-    if (siteTool?.kind === "edit") setSiteTool(null);
+    endToolOnASite();
     void siteInput.save(siteInput.sites.flatMap((site, at) => (at === index ? [] : at === outerIndex ? [withRings(outer, [...ringsOf(outer), inner.points])] : [site])));
   };
   const deleteHole = (index: number, hole: number) => {
