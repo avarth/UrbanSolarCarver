@@ -136,6 +136,18 @@ def test_a_project_starts_with_each_site_s_own_max_height_and_no_base(client_wit
     assert kept_files(projects_folder) == [] and "kept_volume_path" not in config_of(projects_folder)
 
 
+def test_switching_to_the_sites_is_refused_while_the_base_height_set_for_the_mesh_is_at_or_above_a_sites_height(client_with_inputs):
+    """With the mesh as the source any base height is taken; switching to sites 12 and 20 m high with a base of 40 m would keep
+    every voxel, and every later change of the sites would be refused. The switch is refused instead and names the sites."""
+    client = client_with_inputs
+    client.put("/api/projects/p/sites", json={"sites": [SITE, FLAT]})
+    reply = client.put("/api/projects/p/heights", json={"max": {"for_all_sites": False}, "base": {"for_all_sites": True, "value": 40}})
+    assert reply.status_code == 200, reply.text
+    reply = client.put("/api/projects/p/max-volume-source", json={"source": "sites"})
+    assert reply.status_code == 422 and "Site 1" in reply.json()["detail"] and "Site 2" in reply.json()["detail"]
+    assert client.get("/api/projects/p/sites").json()["source"] == "mesh"
+
+
 def test_a_base_height_keeps_a_volume_and_puts_only_thresholding_out_of_date(client_with_inputs, projects_folder):
     client = client_with_inputs
     client.put("/api/projects/p/sites", json={"sites": [SITE, FLAT]})

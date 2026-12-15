@@ -209,11 +209,17 @@ def _apply(store, name: str, project_folder: Path, project_json: ProjectJson, *,
 
 def set_max_volume_source(store, name: str, source: MaxVolumeSource) -> SitesReply:
     """Make the maximum volume from the sites or from the mesh files, building the joined file from that input (none when it is
-    empty); the other input's data stays. Nothing changes when the source is already *source*."""
+    empty); the other input's data stays. Nothing changes when the source is already *source*. ProjectError 422 names every site
+    the stored heights refuse when switching to the sites, and then nothing changes."""
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         if project_json.max_volume_source == source:
             return sites_reply(store, name)
+        if source == "sites":
+            # The heights were not checked against the sites while the mesh was the source (set_heights)
+            refused = refused_sites(project_json.sites, project_json.heights)
+            if refused:
+                raise ProjectError(" ".join(refused), status_code=422)
         project_folder = store.open(name)
         project_json.max_volume_source = source
         if source == "sites":
