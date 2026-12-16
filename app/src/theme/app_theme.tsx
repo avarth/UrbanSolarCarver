@@ -1,4 +1,4 @@
-// The light or dark theme of the whole app: switched by the button at the right of the top bar, kept in this browser's storage
+// The dark or light theme of the whole app (dark until the user chooses): switched by the button at the right of the top bar, kept in this browser's storage
 // and set on the body as data-theme, where tokens.css gives the dark values of the interface's colours. The 3D view and its
 // overlays follow it (useAppTheme). The dark values stay off the root element, so the colours the 3D scene reads from there
 // (colourToken) are the same in both themes; the scene has its own dark viewport colours.
@@ -10,12 +10,12 @@ export type AppTheme = ViewportTheme;
 
 const THEME_KEY = "usc.theme";
 
-/** The theme chosen last on this computer; light when none was chosen or storage is blocked. */
+/** The theme chosen last on this computer; dark when none was chosen or storage is blocked (user, 2026-12-17). */
 export function rememberedTheme(): AppTheme {
   try {
-    return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+    return window.localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
   } catch {
-    return "light";
+    return "dark";
   }
 }
 

@@ -294,7 +294,7 @@ test("with both heights set for all sites each row is the name and the menu on o
   expect(service.count("GET /base-volume")).toBeGreaterThan(0);
 });
 
-test("with a base height the base volume is a layer of its own, shown, and the maximum volume starts hidden", async () => {
+test("with a base height the base volume is a layer of its own, shown under the dotted edges of the maximum volume", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.siteSource = "sites";
   service.sites = [FLAT_SITE];
@@ -303,7 +303,7 @@ test("with a base height the base volume is a layer of its own, shown, and the m
   const scene = FakeViewerScene.latest!;
   expect(scene.layersWithObjects()).toEqual(expect.arrayContaining(["max_volume", "base_volume"]));
   expect(scene.visibleLayers.has("base_volume")).toBe(true);
-  expect(scene.visibleLayers.has("max_volume")).toBe(false);
+  expect(scene.visibleLayers.has("max_volume")).toBe(true);
 });
 
 test("the Envelope and massing step shows the base volume too, so the built mass reads against the base level", async () => {

@@ -42,6 +42,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The app opens in the dark theme.** The light theme is one click away on the theme button, and the choice is remembered as
+  before.
+- **With a base height the max height is drawn too.** The maximum volume's dotted edges are shown from the start over the base
+  volume, so the light solid marks the base height and the edges the max height. Before, the maximum volume layer started hidden
+  and the base volume read as the whole site.
 - **Develop: no more staircase edges on plates where the modules of slanted facades meet.** A module that no straight line
   separates from its neighbours (where the module grids of facades at different angles meet) was drawn from its voxel columns,
   so a plate ending on it showed one-voxel steps. Such a module now has an outline: its columns' outline with the edges it
