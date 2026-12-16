@@ -629,26 +629,27 @@ test("the product name in the top bar goes back to the start screen once a proje
   expect(page().querySelector(".start-screen h1")!.textContent).toBe("Projects");
 });
 
-test("the theme button at the right of the top bar switches the whole page to dark and back, and the choice is remembered", async () => {
+test("the app opens in the dark theme; the theme button at the right of the top bar switches the whole page to light and back, and the choice is remembered", async () => {
   const service = new FakeService();
+  window.localStorage.removeItem("usc.theme");
   await renderApp(service);
   const themeButton = () => page().querySelector<HTMLButtonElement>(".top-bar .top-bar-icon-button")!;
   expect(page().querySelector(".top-bar")!.lastElementChild).toBe(themeButton());
-  expect(document.body.dataset.theme).toBe("light");
-  expect(themeButton().getAttribute("aria-label")).toBe("Dark theme");
-  expect(themeButton().getAttribute("aria-pressed")).toBe("false");
-  expect(themeButton().title).toBe("Switch to the dark theme");
-  click(themeButton());
   expect(document.body.dataset.theme).toBe("dark");
+  expect(themeButton().getAttribute("aria-label")).toBe("Dark theme");
   expect(themeButton().getAttribute("aria-pressed")).toBe("true");
   expect(themeButton().title).toBe("Switch to the light theme");
-  expect(window.localStorage.getItem("usc.theme")).toBe("dark");
+  click(themeButton());
+  expect(document.body.dataset.theme).toBe("light");
+  expect(themeButton().getAttribute("aria-pressed")).toBe("false");
+  expect(themeButton().title).toBe("Switch to the dark theme");
+  expect(window.localStorage.getItem("usc.theme")).toBe("light");
   rendered!.unmount();
   rendered = null;
   await renderApp(service);           // the next visit opens in the theme chosen last
-  expect(document.body.dataset.theme).toBe("dark");
-  click(themeButton());
   expect(document.body.dataset.theme).toBe("light");
+  click(themeButton());
+  expect(document.body.dataset.theme).toBe("dark");
 });
 
 test("the top bar names the GPU on hover once it is ready", () => {

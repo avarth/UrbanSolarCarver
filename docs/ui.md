@@ -40,7 +40,7 @@ A small footer under the cards gives the version and the GPU's name, or why the 
 - **Urban Solar Carver**, after the app symbol at the left, returns to the start screen when a project is open (it is a button: Tab to it and press Enter). Leaving the check of the geometry with flipped surfaces not saved asks first.
 - The project's name with its menu, the **Settings** button (see [Project settings](#project-settings)) and the **Inputs | Envelope | Develop | Simulate | Outputs** switch, while a project is open.
 - The device's state at the right: "GPU ready" (the GPU's name on hover), "Preparing the GPU", "CPU mode", or "GPU not available" with its reason. Beside it, once a run of the open project has finished in this page, how long the last one took, "Last run 7.0 s": the whole run, a pipeline run or a simulation, from its start to its last event. It is not kept when the page is reloaded, and a narrow window leaves it out.
-- The **theme button** at the right end: a moon switches the whole app to its dark theme, a sun back to the light one. The 3D view follows the theme. The choice is kept in the browser's storage for the address of the app, so a launch with another `--port` starts in the light theme.
+- The **theme button** at the right end: the app opens in its dark theme; a sun switches the whole app to the light theme, a moon back to the dark one. The 3D view follows the theme. The choice is kept in the browser's storage for the address of the app, so a launch with another `--port` starts in the dark theme.
 
 ### Project settings
 
