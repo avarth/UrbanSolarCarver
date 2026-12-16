@@ -89,9 +89,14 @@ simulation input (one closed prism per floor and plate).
    two facades or their bisector), so it ends on one straight slanted edge.
    A cut that would leave an angle under 30 degrees or a piece narrower than
    a voxel is not used. Modules on curved facades, and the modules no such
-   line separates from a neighbouring face, follow their voxel columns,
-   straight to within half a voxel; they stay off the columns of modules not
-   in the plate. Where the shapes of two modules overlap, the overlap belongs
+   line separates from a neighbouring face (where the modules of facades at
+   different angles meet), take the outline of their voxel columns,
+   straightened: the edge two such modules share is simplified by half a
+   module, so the one-voxel steps between them become one or two straight
+   lines, and their other sides are the sides of the modules next to them or
+   the footprint. Such an edge runs along neither facade, so where one of the
+   two modules is not built the plate ends on a slanted wall. A module keeps
+   the ground of its own columns to within that tolerance. Where the shapes of two modules overlap, the overlap belongs
    to one of them, so plates of different modules never overlap. Spikes and
    cracks of no width that the boolean operations leave are removed.
 

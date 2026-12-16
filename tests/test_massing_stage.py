@@ -718,6 +718,21 @@ def test_with_rules_per_site_the_cut_floors_are_each_sites_own(tmp_path):
     assert sum(row["extra_m2"] for row in dev["per_storey"]) == pytest.approx(dev["room_floor_area_m2"])
 
 
+@pytest.mark.slow
+def test_modules_where_slanted_facades_meet_are_drawn_with_their_whole_floor_area(tmp_path):
+    """On an L turned 20 degrees, 6 m modules: the modules a coverage cap keeps include ones no line separates from their
+    neighbours. Drawn from their voxel columns they lost most of their plates (36 m2 a floor of 130 m2 of modules); with
+    an outline of their own the plates hold what the modules do."""
+    footprint = _turned([[-15, -12], [15, -12], [15, 0], [0, 0], [0, 12], [-15, 12]], 20)
+    cfg, thr = _run_upstream(tmp_path, trimesh.creation.extrude_polygon(footprint, 20.0))
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, site_coverage=0.4, height_limit=11.0)
+    dev = _plates(res)["development"]
+    assert dev["storeys"] == 3 and dev["footprint_m2"] > 100.0
+    for floor_area in res.floor_areas[:3]:
+        assert floor_area == pytest.approx(dev["footprint_m2"], rel=0.1)
+
+
 def test_a_plan_gives_each_sites_form_without_writing_a_run(tmp_path):
     """The plan of a carved envelope answers for a set of rules directly (api_core/massing_plan.py): each site's modules, drawn
     alone, hold the floor area the site's figures name."""

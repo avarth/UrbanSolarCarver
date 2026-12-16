@@ -22,6 +22,7 @@ from shapely.geometry.polygon import orient
 
 CORNER_ANGLE_DEG = 30.0  # turns sharper than this split facades
 MIN_CUT_ANGLE_DEG = 30.0  # a module cut at a slanted end keeps no angle sharper than this (see bay_polygons)
+JOINT_TOLERANCE_SHARE = 0.5  # of the module: how far the edge between two modules drawn from their columns is straightened
 _TIE_SHIFT = np.array([1.1e-6, 2.3e-6])  # m; see assign_faces
 
 
@@ -603,8 +604,9 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
     (``_separating_line``).  Where no line separates them, or the cut leaves
     a piece narrower than a voxel or an angle under MIN_CUT_ANGLE_DEG away
     from the footprint's corners, the rectangle is cut without being grown;
-    where that fails too, and for a bay on a curved facade, the bay gets
-    None: ``plate_polygons`` draws those from their columns.
+    where that fails too, and for a bay on a curved facade, the bay has no
+    rectangle and gets the outline of its columns, straightened
+    (``_outlines_from_columns``).
 
     *xy* are voxel column centres, one per grid square.  Every test looks at
     columns within two modules of the bay, so each bay reads only the columns
@@ -779,7 +781,43 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
                 # A cut that leaves a wedge or a sliver falls back to the cut of the rectangle not grown, then to None.
                 grown = cut_between_bays(module(u0, u1, d0, d1), b, f_index)
                 shapes[b] = grown if grown is not None else cut_between_bays(rectangles, b, f_index)
-    return _without_overlaps(shapes)
+    return _outlines_from_columns(_without_overlaps(shapes), xy, bay, vs, JOINT_TOLERANCE_SHARE * w)
+
+
+def _outlines_from_columns(shapes, xy, bay, voxel_size, tolerance):
+    """*shapes* with an outline for each bay that has none (a slanted end no line separates, a curved facade), from its
+    columns' squares: the edges two such bays share are simplified by *tolerance* (m), so a staircase of one-voxel steps
+    between them becomes one or two straight lines; then the outline is grown by one and a half voxels up to the shapes of
+    the bays that have one and to the other such bays, so the rest of its sides are its neighbours' exact sides, or lie
+    past the footprint, which ``plate_polygons`` clips to. A bay keeps the ground of its own columns to within the
+    tolerance. A bay left with nothing stays None.
+
+    Drawn from its squares alone, such a bay shows the staircase wherever the bay beside it is not built."""
+    missing = np.array([b for b, shape in enumerate(shapes) if shape is None], dtype=np.int64)
+    if not len(missing):
+        return shapes
+    vs = float(voxel_size)
+    half = 0.5 * vs
+    squares = shapely.box(xy[:, 0] - half, xy[:, 1] - half, xy[:, 0] + half, xy[:, 1] + half)
+    of_columns = np.array([shapely.coverage_union_all(squares[bay == b]) for b in missing], dtype=object)
+    # Only the edges between two of these bays: the others are replaced below by the neighbours' sides
+    straightened = shapely.coverage_simplify(of_columns, tolerance, simplify_boundary=False)
+    with_shape = np.array([shape for shape in shapes if shape is not None], dtype=object)
+    shaped_near = shapely.STRtree(with_shape) if len(with_shape) else None
+    straightened_near = shapely.STRtree(straightened)
+    shapes = list(shapes)
+    for k, b in enumerate(missing):
+        grown = straightened[k].buffer(1.5 * vs, join_style="mitre")
+        others = [straightened[j] for j in straightened_near.query(grown, predicate="intersects") if j != k]
+        if shaped_near is not None:
+            others += list(with_shape[shaped_near.query(grown, predicate="intersects")])
+        if others:
+            grown = grown.difference(shapely.union_all(others))
+        # Growing can reach across a neighbour's corner and leave a piece cut off from the bay: only what holds its columns
+        core = straightened[k].buffer(-0.25 * vs)
+        parts = [part for part in shapely.get_parts(grown) if isinstance(part, Polygon) and part.intersects(core)]
+        shapes[b] = shapely.union_all(parts) if parts else None
+    return shapes
 
 
 def _without_overlaps(shapes):
@@ -1181,8 +1219,8 @@ def plate_polygons(cells_ij, in_plate, removed, voxel_size, footprint, min_dimen
 
     With *bay_shapes* (from ``bay_polygons``, *bay* giving each column's
     bay) the plate is the union of its bays' rectangles, so cuts lie on the
-    cut lines and ridges on the ridges; bays without a shape (curved
-    facades, slanted ends no line separates) are drawn from their columns as below.  Without
+    cut lines and ridges on the ridges; a bay without a shape (``bay_polygons`` gives nearly every bay one, see
+    ``_outlines_from_columns``) is drawn from its columns as below.  Without
     them the whole plate is drawn from its columns: their squares grown by
     one and a half voxels, minus the squares of the *removed* columns,
     simplified to half a voxel, so cuts are straight to within half a voxel.

@@ -42,6 +42,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Develop: no more staircase edges on plates where the modules of slanted facades meet.** A module that no straight line
+  separates from its neighbours (where the module grids of facades at different angles meet) was drawn from its voxel columns,
+  so a plate ending on it showed one-voxel steps. Such a module now has an outline: its columns' outline with the edges it
+  shares with other such modules straightened by half a module, and its neighbours' sides elsewhere. On a four-building project
+  at 8 m modules the plates' edges under 1.5 m go from 311 to 133 and the floor area changes by 0.13 %; the straightened edges
+  follow neither facade (3 % of the plates' perimeter there). Modules on curved facades are drawn the same way. It also restores
+  floor area that was not drawn: on an L turned 20 degrees with 6 m modules, modules a coverage cap kept were drawn with 36 m2 a
+  floor of their 130 m2; they are drawn with 140 m2 now.
 - **Simulate: Run leaves out the studies that are up to date, and Run selected runs one.** Run computed every study that could
   run, also those whose result was current. It now runs only the studies not run yet or out of date, says how many ("Run all (2)"),
   and waits with "Every study is up to date" when there is none. **Run selected**, beside it while more than one study needs a

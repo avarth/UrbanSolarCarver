@@ -1064,3 +1064,35 @@ def test_growing_stacks_the_lowest_first_then_new_stacks_within_the_cap():
     blocked = available.copy()
     blocked[2, 0] = False                                  # a stack grows only straight up
     assert mg.grow_bays(kept, blocked, area, depth, 30.0, 10.0, "frontage").sum() == 2
+
+
+@pytest.mark.parametrize("width", [6.0, 8.0])
+def test_a_module_where_the_grids_of_slanted_facades_meet_gets_a_straightened_outline(width):
+    """Where no line separates a module from its neighbours (three facade grids meeting at the pointed end of this footprint)
+    the module is not left to be drawn from its voxel columns, a staircase of one-voxel steps: it gets its columns' outline with
+    the edges it shares with other such modules straightened, up to its neighbours' rectangles."""
+    kite = Polygon([(0, 40), (6, 41), (22, 5), (10, -8), (-3, 3)])
+    vs = 1.0
+    ij, xy = _surface_cells(kite, vs)
+    _, _, bay, _, shapes = _modules(kite, ij, xy, vs, width)
+    assert all(shape is not None for shape in shapes)
+    outlines = [shape.intersection(kite) for shape in shapes]
+    # The outlines tile the footprint: nothing left out, nothing counted twice
+    assert shapely.union_all(outlines).area == pytest.approx(kite.area, abs=0.01 * kite.area)
+    assert sum(outline.area for outline in outlines) == pytest.approx(shapely.union_all(outlines).area, abs=1.0)
+    def short_edges(shape):
+        rings = [part.exterior for part in shapely.get_parts(shape) if isinstance(part, Polygon)]
+        return sum(int((np.hypot(*np.diff(np.asarray(ring.coords), axis=0).T) < 1.5 * vs).sum()) for ring in rings)
+
+    left_out = beyond = 0.0
+    steps_of_columns = steps_of_outlines = 0
+    for b, outline in enumerate(outlines):
+        own = mg._squares(ij, bay == b, vs).intersection(kite)
+        left_out += own.difference(outline.buffer(vs)).area
+        beyond += outline.difference(own.buffer(vs)).area
+        steps_of_columns += short_edges(own)
+        steps_of_outlines += short_edges(outline)
+    # The modules stay on their own columns: what lies more than a voxel off them is under 1 % of the footprint
+    assert left_out <= 0.01 * kite.area and beyond <= 0.01 * kite.area
+    # No staircases: the columns' squares have hundreds of one-voxel edges (432 and 346 here), the outlines a few jogs (23 and 19)
+    assert steps_of_columns > 300 and steps_of_outlines <= 30
