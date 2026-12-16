@@ -9,6 +9,9 @@ import type { SiteTool } from "../sites/SiteEditor";
 import type { Site, SitePoint } from "../sites/site_geometry";
 
 /** Drawing a new set, editing the drawn set stored as *file*, or drawing a hole in it. */
+/** What finishDrawing resolves with for a hole the service did not take: the reason itself is shown in the editor (refusal). */
+const NOT_STORED = "not stored";
+
 export type GroundTool = { kind: "draw" } | { kind: "edit"; file: string } | { kind: "draw_hole"; file: string };
 
 interface Session {
@@ -57,8 +60,11 @@ export function useGroundSurfaces({ token, project, sets, onSaved, onServiceProb
   const outline = session ? session.outlines[session.at] : null;
   const shownName = session ? sets.find((set) => set.name === session.file)?.shown_name ?? session.file : "";
 
-  const failed = (error: unknown) => {
-    if (!reportServiceProblem(error, onServiceProblem)) setRefusal(failureTextOf(error));
+  /** Shows why the service did not take a change (or reports that it cannot be reached), and gives the reason back. */
+  const failed = (error: unknown): string => {
+    const reason = failureTextOf(error);
+    if (!reportServiceProblem(error, onServiceProblem)) setRefusal(reason);
+    return reason;
   };
   /** Saves *next* over the edited set; true when it was stored. */
   const store = async (file: string, next: GroundOutline): Promise<boolean> => {
@@ -125,24 +131,30 @@ export function useGroundSurfaces({ token, project, sets, onSaved, onServiceProb
     setTool(null);
     setSession(null);
   };
-  const finishDrawing = (points: SitePoint[]) => {
+  /** Saves the outline or hole just drawn. Resolves with null when it was stored, else with why not: the editor then keeps the
+   *  clicked points, so the drawing can be closed again without clicking them all once more. */
+  const finishDrawing = (points: SitePoint[]): Promise<string | null> | undefined => {
     if (tool?.kind === "draw_hole" && outline) {
       const z = outline.points[0][2];
       const file = tool.file;
-      void save({ ...outline, holes: [...(outline.holes ?? []), points.map((point): number[] => [point[0], point[1], z])] })
-        .then((stored) => { if (stored) setTool({ kind: "edit", file }); });
-      return;
+      return save({ ...outline, holes: [...(outline.holes ?? []), points.map((point): number[] => [point[0], point[1], z])] })
+        .then((stored) => {
+          if (!stored) return NOT_STORED;
+          setTool({ kind: "edit", file });
+          return null;
+        });
     }
-    if (tool?.kind !== "draw") return;
+    if (tool?.kind !== "draw") return undefined;
     const drawn: GroundOutline = { points, holes: [] };
-    drawSurfaceSet(token, project, { outline: drawn })
+    return drawSurfaceSet(token, project, { outline: drawn })
       .then(async (stored) => {
         // The set is listed first, then edited, unless the editor was closed or another tool started meanwhile
         await onSaved();
-        if (toolNow.current?.kind !== "draw") return;
+        if (toolNow.current?.kind !== "draw") return null;
         setRefusal(null);
         setSession({ file: stored.name, outlines: [drawn], at: 0 });
         setTool({ kind: "edit", file: stored.name });
+        return null;
       })
       .catch(failed);
   };

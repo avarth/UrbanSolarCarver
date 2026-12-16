@@ -167,6 +167,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A refused ground surface drawing keeps its points.** A test surface drawn on the ground, or a hole drawn in one, that the
+  service refused lost its clicked points at once, as a refused site did before. The points stay now, with the reason shown, so
+  the outline can be closed again after the cause is dealt with.
 - **Rules per site: the cut floors of each storey are each site's own.** The floors the envelope cuts (`outside.obj` and the
   storeys' cut floor area) were drawn from the cut modules of all sites together, so where two sites adjoin they joined across
   the line between them and held more than the sites' cut figures (up to 20 m2 in a sweep of two-site forms). They are drawn for
