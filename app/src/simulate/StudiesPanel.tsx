@@ -2,7 +2,9 @@
 // icon button. One row per study: its colour swatch, its name and a line (its study surfaces while its result is current: its files and
 // the project's surfaces it samples, else
 // "Out of date", "Not run yet" or why it cannot run). A press on a row selects the study for the view; its settings button opens the
-// popover beside the panel. Under the rows, Add study (AddStudyMenu) and, once there is a study, Run with its progress. Beside the
+// popover beside the panel. Under the rows, Add study (AddStudyMenu) and, once there is a study, Run with its progress: Run runs the
+// studies not run yet or out of date (a current result is not computed again), and Run selected, beside it while more than one
+// study needs a run, runs the selected one alone. Beside the
 // title a switch shows or hides the selected study on the view (its colours, the legend and the result card; user, 2026-10-28). While a run
 // of the project goes on the service refuses changes, so Add study waits, with the reason Run says.
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -34,7 +36,8 @@ export interface StudiesPanelProps {
   onToggleSettings: (id: string) => void;
   /** Adds a study; resolves with the reason it could not, or null. */
   onAdd: (source: StudySource) => Promise<string | null>;
-  onRun: () => void;
+  /** Run was pressed: every study that needs a run, or only the study of *studyId* (Run selected). */
+  onRun: (studyId?: string) => void;
   /** The progress and outcome of the simulation, under Run. */
   runFeedback?: ReactNode;
   /** The settings popover of popoverStudyId. */
@@ -92,8 +95,15 @@ export function StudiesPanel(props: StudiesPanelProps) {
   const menuId = useId();
   const reasonId = useId();
   const hasRun = studies.length > 0;
+  // The studies a run computes: the others are up to date or cannot run (their row says why)
+  const needRun = studies.filter((study) => study.state === "not_run" || study.state === "out_of_date");
+  const selected = needRun.find((study) => study.entry.id === selectedId);
+  const nothingToRun = needRun.length > 0 ? null
+    : studies.some((study) => study.state === "refused") ? messages.noStudyCanRun
+    : studies.length === 1 ? messages.studyUpToDate : messages.studiesUpToDate;
+  const runBlocker = runDisabledReason ?? nothingToRun;
   // Add study waits only while a run of the project goes on, when Run waits for the same reason: it is said once.
-  const reason = (hasRun ? runDisabledReason : null) ?? editDisabledReason;
+  const reason = (hasRun ? runBlocker : null) ?? editDisabledReason;
 
   const add = async (source: StudySource) => {
     setMenuOpen(false);
@@ -154,7 +164,16 @@ export function StudiesPanel(props: StudiesPanelProps) {
               <AddStudyMenu id={menuId} anchor={addButton} criteria={props.criteria} metrics={props.metrics} onChoose={(source) => void add(source)}
                             onClose={() => setMenuOpen(false)} />
             )}
-            {hasRun && <RunAnalysisButton blocker={runDisabledReason} label={messages.runStudies} onRunAnalysis={props.onRun} sharedReasonId={reasonId} />}
+            {hasRun && needRun.length > 1 && selected !== undefined && (
+              <button type="button" className="secondary-button" disabled={runDisabledReason !== null} title={messages.runSelectedStudyHint(selected.entry.name)}
+                      aria-describedby={runDisabledReason !== null ? reasonId : undefined} onClick={() => props.onRun(selected.entry.id)}>
+                {messages.runSelectedStudy}
+              </button>
+            )}
+            {hasRun && (
+              <RunAnalysisButton blocker={runBlocker} label={studies.length > 1 ? messages.runAllStudies(needRun.length) : messages.runStudies}
+                                 onRunAnalysis={() => props.onRun()} sharedReasonId={reasonId} />
+            )}
           </div>
           {reason !== null && <p id={reasonId} className="run-button-reason">{reason}</p>}
           {addProblem !== null && <p className="studies-panel-problem" role="alert">{addProblem}</p>}

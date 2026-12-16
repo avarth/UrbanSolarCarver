@@ -109,7 +109,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
       <div ref={view} className="simulate-view" data-covers-view-left>
         <StudiesPanel studies={studies.studies} selectedId={studies.selectedId} criteria={criteria} metrics={studies.metrics}
                       runDisabledReason={runDisabledReason} editDisabledReason={editDisabledReason} popoverStudyId={shown === null ? null : popoverStudyId}
-                      popoverId={popoverId} onSelect={studies.select} onAdd={add} onRun={() => void runs.startSimulation(project)}
+                      popoverId={popoverId} onSelect={studies.select} onAdd={add} onRun={(studyId) => void runs.startSimulation(project, studyId)}
                       onToggleSettings={(id) => {
                         if (popoverStudyId !== id) studies.select(id);       // the study whose settings are open is the one in the view
                         setPopoverStudyId(popoverStudyId === id ? null : id);

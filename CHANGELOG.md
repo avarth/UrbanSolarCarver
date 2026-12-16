@@ -42,6 +42,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Simulate: Run leaves out the studies that are up to date, and Run selected runs one.** Run computed every study that could
+  run, also those whose result was current. It now runs only the studies not run yet or out of date, says how many ("Run all (2)"),
+  and waits with "Every study is up to date" when there is none. **Run selected**, beside it while more than one study needs a
+  run, runs the selected study alone. `POST /projects/{name}/simulate` takes an optional `study_id` and answers 422 when nothing
+  is left to run.
 - **Views, Share of the view: a share out of reach carves the least for the most view.** When a kept volume on the sight lines
   made the share unreachable, every scored voxel was carved, also where that opened no view. The result now takes, of the
   cutoffs that keep the most view attainable, the one that carves least, and carves nothing when carving opens no view.

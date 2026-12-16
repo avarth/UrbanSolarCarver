@@ -559,7 +559,7 @@ export const removeStudyTestSurface = (token: string, project: string, studyId: 
   requestJson<StudyEntry>(token, `${studyPath(project, studyId)}/test-surfaces/${encodeURIComponent(fileName)}`, "DELETE");
 
 /** Runs the studies that can run, as one run of the run worker (stage "simulate"); its events are read as a run's. */
-export const startSimulation = (token: string, project: string) => requestJson<StartRunReply>(token, `${projectPath(project)}/simulate`, "POST");
+export const startSimulation = (token: string, project: string, studyId?: string) => requestJson<StartRunReply>(token, `${projectPath(project)}/simulate${studyId === undefined ? "" : `?study_id=${encodeURIComponent(studyId)}`}`, "POST");
 
 /**
  * The test point patches of the study's last result and the values of each geometry, as the service packs them (binary). With the

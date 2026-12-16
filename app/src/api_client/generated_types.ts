@@ -1428,8 +1428,9 @@ export interface paths {
         put?: never;
         /**
          * Simulate
-         * @description Run every study that can run, one job of the run worker (stage "simulate"); its events are read as a run's. 409 while any
-         *     run or simulation is active, 422 when no study can run (the message names each study and why).
+         * @description Run the studies that need a run (no result, or one out of date), one job of the run worker (stage "simulate"); its
+         *     events are read as a run's. With *study_id*, only that study. 409 while any run or simulation is active, 422 when none is
+         *     left to run (the message names each study that cannot run and why, or says that the results are up to date).
          */
         post: operations["simulate"];
         delete?: never;
@@ -7058,7 +7059,9 @@ export interface operations {
     };
     simulate: {
         parameters: {
-            query?: never;
+            query?: {
+                study_id?: string | null;
+            };
             header?: never;
             path: {
                 name: string;

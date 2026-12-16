@@ -170,7 +170,7 @@ test("Run posts /simulate, shows progress, and refreshes the studies when it fin
 
 test("after a run the values are read with the points key held, so only the values come; patches of other points are read in full", async () => {
   await openSimulate(undefined, (service) => {
-    service.studies = [study("1", "sun_hours", ["facades.obj"], "current")];
+    service.studies = [study("1", "sun_hours", ["facades.obj"], "out_of_date")];        // a current study would not run again
     service.valuesOf = { 1: studyValuesOf({ open: [4, 4, 4], max_volume: [1, 2, 3] }, "h", 0, undefined, 1, "k1") };
   });
   await settle();
@@ -754,7 +754,7 @@ test("the palettes are pinned: magma by value, viridis by share; none is offered
 
 test("during a run, a study whose values are not read yet says they are shown when the run ends", async () => {
   await openSimulate(undefined, (service) => {
-    service.studies = [study("1", "sun_hours", ["facades.obj"], "current"), study("2", "sky_view", ["facades.obj"], "current")];
+    service.studies = [study("1", "sun_hours", ["facades.obj"], "out_of_date"), study("2", "sky_view", ["facades.obj"], "out_of_date")];
     service.valuesOf = { 1: studyValuesOf({ open: [4, 4, 4], max_volume: [1, 2, 3] }), 2: studyValuesOf({ open: [90, 90], max_volume: [40, 60] }, "%") };
   });
   const note = () => container().querySelector(".study-view-note");

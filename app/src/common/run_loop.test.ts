@@ -188,6 +188,16 @@ test("a simulation holds the loop as a run does, names the study it runs, and le
   unmount();
 });
 
+test("a simulation of one study names it in the request", async () => {
+  const fetchSpy = replyWith({ detail: "Sky view factor is up to date." }, 422);
+  vi.stubGlobal("fetch", fetchSpy);
+  const { loop, unmount } = renderedLoop();
+  await act(async () => { await loop().startSimulation("p", "3"); });
+  expect(fetchSpy).toHaveBeenCalledWith("/api/projects/p/simulate?study_id=3", expect.objectContaining({ method: "POST" }));
+  expect(loop().current).toMatchObject({ origin: "simulate", refusal: "Sky view factor is up to date." });
+  unmount();
+});
+
 test("a simulation the service refuses keeps its words at Run", async () => {
   vi.stubGlobal("fetch", replyWith({ detail: "No study can run: Sun hours, 21 Dec: Add test surfaces." }, 422));
   const { loop, unmount } = renderedLoop();
