@@ -151,7 +151,9 @@ grown for its room and grown for its cut on its own, with its own floor area rat
 the shared ones for a site without an entry) read against its own area (its outline minus its holes). The floors stand on every
 level; a site's height limit leaves its own upper floors empty. Each site's plates are drawn as the site has them alone: no
 plate lies on two sites, and a piece narrower than a module on its own site is left out even where the next site's floor
-would widen it, so the plates hold the floor area the sites' figures add up to. `development.sites` gives each site's figures (name, plot area,
+would widen it, so the plates hold the floor area the sites' figures add up to. The room, the floors the envelope cuts and
+the floors received are drawn the same way, each site's alone (`room.obj`, `outside.obj`, `received.obj` and the storeys'
+figures). `development.sites` gives each site's figures (name, plot area,
 targets, capacity, footprint, storeys, height, floor area reached, room, cut, binding limit); the block's own figures add them up,
 with a target or a cap only when every site has one. The height or spread and the keep side are shared.
 

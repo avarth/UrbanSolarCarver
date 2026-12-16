@@ -315,21 +315,32 @@ class MassingPlan:
         """The floor area of *some_floors* as drawn (m2)."""
         return sum(float(poly.area) for floor in some_floors for _p, poly in self.polygons_of(floor))
 
+    def _floors_of_each_site(self, base, mask):
+        """The floors of *base* with the modules of *mask*, one list per drawn site with rules per site (one list otherwise):
+        each site's modules are drawn alone, as its figures measure them, so pieces of two sites never join across the line
+        between them."""
+        masks = [mask] if not self.sites else [mask & (self.site_of_bay == index)[None, :] for index in range(len(self.sites))]
+        return [mg.floors_of_mask(base, part, self.cells_ij, self.bay, self.grid_shape) for part in masks if part.any()]
+
     def drawn_modules(self, base, mask, prefix):
         """The meshes and drawn floor area of the modules of *mask* on the floors of *base*."""
         meshes_of, area_of = [], 0.0
-        for n, floor in enumerate(mg.floors_of_mask(base, mask, self.cells_ij, self.bay, self.grid_shape)):
-            for p, poly in self.polygons_of(floor):
-                prism = mg.prism_mesh(poly, floor.zb, floor.zt)
-                prism.apply_translation([self.grid_origin[0], self.grid_origin[1], 0.0])
-                meshes_of.append((prism_name(prefix, n, p, len(meshes_of)), prism))
-                area_of += float(poly.area)
+        for floors in self._floors_of_each_site(base, mask):
+            for n, floor in enumerate(floors):
+                for p, poly in self.polygons_of(floor):
+                    prism = mg.prism_mesh(poly, floor.zb, floor.zt)
+                    prism.apply_translation([self.grid_origin[0], self.grid_origin[1], 0.0])
+                    meshes_of.append((prism_name(prefix, n, p, len(meshes_of)), prism))
+                    area_of += float(poly.area)
         return meshes_of, area_of
 
     def areas_per_floor(self, base, mask):
         """The drawn floor area of the modules of *mask* on each floor of *base* (m2)."""
-        return [sum(float(poly.area) for _p, poly in self.polygons_of(floor)) if floor.kept_bays.any() else 0.0
-                for floor in mg.floors_of_mask(base, mask, self.cells_ij, self.bay, self.grid_shape)]
+        areas = [0.0] * len(base)
+        for floors in self._floors_of_each_site(base, mask):
+            for n, floor in enumerate(floors):
+                areas[n] += sum(float(poly.area) for _p, poly in self.polygons_of(floor))
+        return areas
 
     def within_rules(self, base, inside, floor_area):
         """The figures of what the envelope holds within the rules: the form and the extra it could still take (*inside*)."""
