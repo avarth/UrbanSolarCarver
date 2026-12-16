@@ -112,6 +112,13 @@ export const messages = {
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
     `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Inputs)`,
   runStudies: "Run",
+  // Run under the studies: with several studies it says how many it runs (those not run yet or out of date)
+  runAllStudies: (count: number) => (count > 0 ? `Run all (${count})` : "Run all"),
+  runSelectedStudy: "Run selected",
+  runSelectedStudyHint: (name: string) => `Run only ${name}`,
+  studyUpToDate: "The study is up to date",
+  studiesUpToDate: "Every study is up to date",
+  noStudyCanRun: "No study can run: each says why",
   studySettingsOf: (studyName: string) => `${studyName} settings`,
   studyName: "Name",
   studyMetric: "Metric",

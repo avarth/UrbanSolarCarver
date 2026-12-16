@@ -714,6 +714,42 @@ def test_simulate_with_no_study_that_can_run_is_422(service):
     assert client.post("/api/projects/nope/simulate").status_code == 404
 
 
+def test_simulate_leaves_out_the_studies_whose_result_is_current(service):
+    client, worker, engine = service
+    store = worker.store
+    first, second = add_study(store, "p"), add_study(store, "p")
+    simulate_and_wait(worker)
+    assert len(engine.requests) == 2
+    # Nothing changed: no study needs a run, and the refusal says so
+    reply = client.post("/api/projects/p/simulate")
+    assert reply.status_code == 422 and reply.json()["detail"] == "Every study is up to date."
+    assert len(engine.requests) == 2 and worker.active_project() is None
+    # One study changed: only that one runs
+    store.update_study("p", second, values={"sample_spacing": 2.0})
+    assert state_of(store, "p", second)[0] == "out_of_date" and state_of(store, "p", first)[0] == "current"
+    simulate_and_wait(worker)
+    assert len(engine.requests) == 3 and engine.requests[-1].out_dir.endswith(second)
+
+
+def test_simulate_runs_one_study_when_asked_for_it(service):
+    client, worker, engine = service
+    store = worker.store
+    first, second = add_study(store, "p"), add_study(store, "p")
+    reply = client.post("/api/projects/p/simulate", params={"study_id": second})
+    assert reply.status_code == 200, reply.text
+    wait_until_finished(worker, reply.json()["run_id"])
+    assert [request.out_dir.endswith(second) for request in engine.requests] == [True]
+    assert state_of(store, "p", first)[0] == "not_run" and state_of(store, "p", second)[0] == "current"
+    # The same study again: it is up to date; a study that cannot run says why; an unknown one is 404
+    again = client.post("/api/projects/p/simulate", params={"study_id": second})
+    assert again.status_code == 422 and again.json()["detail"] == "Sky view factor is up to date."
+    without_files = add_study(store, "p", files=())
+    refused = client.post("/api/projects/p/simulate", params={"study_id": without_files})
+    assert refused.status_code == 422 and refused.json()["detail"] == "No study can run. Sky view factor: Add study surfaces."
+    assert client.post("/api/projects/p/simulate", params={"study_id": "99"}).status_code == 404
+    assert len(engine.requests) == 1
+
+
 def test_cancel_stops_a_simulation(tmp_path):
     handler = WaitsForCancel()
     client, worker = build_client(tmp_path / "projects", handle_request=handler)

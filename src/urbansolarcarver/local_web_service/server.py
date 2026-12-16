@@ -1001,11 +1001,12 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
             return simulation.study_sky_patches(folder)
 
     @router.post("/projects/{name}/simulate", responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, **_ERROR_RESPONSES})
-    def simulate(name: str) -> StartRunReply:
-        """Run every study that can run, one job of the run worker (stage "simulate"); its events are read as a run's. 409 while any
-        run or simulation is active, 422 when no study can run (the message names each study and why)."""
+    def simulate(name: str, study_id: str | None = None) -> StartRunReply:
+        """Run the studies that need a run (no result, or one out of date), one job of the run worker (stage "simulate"); its
+        events are read as a run's. With *study_id*, only that study. 409 while any run or simulation is active, 422 when none is
+        left to run (the message names each study that cannot run and why, or says that the results are up to date)."""
         with folder_in_use.folder_lock:     # not while the projects folder is being switched
-            state = folder_in_use.worker.start_simulation(name)
+            state = folder_in_use.worker.start_simulation(name, study_id)
         return StartRunReply(status="started", run_id=state.run_id, stages=state.stages, criterion_stages={})
 
     @router.post("/projects/{name}/criteria/{criterion_id}/test-surfaces", responses=_CRITERION_RESPONSES)

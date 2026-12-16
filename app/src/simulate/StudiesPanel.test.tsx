@@ -34,6 +34,7 @@ function panelProps(overrides: Partial<StudiesPanelProps> = {}): StudiesPanelPro
 const container = () => rendered!.container;
 const rows = () => [...container().querySelectorAll<HTMLElement>(".study-row")];
 const toggle = () => container().querySelector<HTMLButtonElement>(".studies-panel-toggle")!;
+const button = (text: string) => [...container().querySelectorAll<HTMLButtonElement>("button")].find((found) => found.textContent === text);
 
 test("a study's whole name shows on up to two lines, and on hover, not cut on one line", () => {
   const removeStyles = addStyleSheetForTest("src/simulate/simulate.css");
@@ -104,11 +105,50 @@ test("the panel collapses to an icon and opens again", () => {
 
 test("Run waits with its reason; Add study and the studies wait while a run of the project goes on", () => {
   rendered = renderForTest(<StudiesPanel {...panelProps({ runDisabledReason: "A carving run is in progress", editDisabledReason: "A carving run is in progress" })} />);
-  const run = [...container().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Run")!;
+  const run = button("Run all (2)")!;
   expect(run.disabled).toBe(true);
+  expect(button("Run selected")).toBeUndefined();
   expect(document.getElementById(run.getAttribute("aria-describedby")!)!.textContent).toBe("A carving run is in progress");
   const add = [...container().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Add study")!;
   expect(add.disabled).toBe(true);
+});
+
+test("Run all says how many studies it runs; Run selected runs the selected one alone when more than one needs a run", () => {
+  const onRun = vi.fn();
+  rendered = renderForTest(<StudiesPanel {...panelProps({ selectedId: "3", onRun })} />);
+  click(button("Run all (2)")!);                         // the study not run yet and the one out of date
+  expect(onRun).toHaveBeenLastCalledWith();
+  click(button("Run selected")!);
+  expect(onRun).toHaveBeenLastCalledWith("3");
+  expect(onRun).toHaveBeenCalledTimes(2);
+});
+
+test("Run selected is not offered for a selected study that is up to date or cannot run, nor when Run all would run the same one", () => {
+  rendered = renderForTest(<StudiesPanel {...panelProps({ selectedId: "1" })} />);
+  expect(button("Run all (2)")).toBeDefined();
+  expect(button("Run selected")).toBeUndefined();
+  rendered.unmount();
+  rendered = renderForTest(<StudiesPanel {...panelProps({ selectedId: "4" })} />);
+  expect(button("Run selected")).toBeUndefined();
+  rendered.unmount();
+  rendered = renderForTest(<StudiesPanel {...panelProps({ studies: STUDIES.slice(0, 2), selectedId: "2" })} />);
+  expect(button("Run all (1)")!.disabled).toBe(false);
+  expect(button("Run selected")).toBeUndefined();
+});
+
+test("with one study the button reads Run; with nothing to run it waits and says why", () => {
+  rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [STUDIES[1]], selectedId: "2" })} />);
+  expect(button("Run")!.disabled).toBe(false);
+  rendered.unmount();
+  rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [STUDIES[0]] })} />);
+  expect(button("Run")!.disabled).toBe(true);
+  expect(document.getElementById(button("Run")!.getAttribute("aria-describedby")!)!.textContent).toBe("The study is up to date");
+  rendered.unmount();
+  rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [STUDIES[0], { ...STUDIES[0], entry: { ...STUDIES[0].entry, id: "9" } }] })} />);
+  expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("Every study is up to date");
+  rendered.unmount();
+  rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [STUDIES[0], STUDIES[3]] })} />);
+  expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("No study can run: each says why");
 });
 
 test("an Add study the service refuses says why", async () => {

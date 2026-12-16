@@ -207,7 +207,9 @@ export const studyLine = (name: string) => studyRow(name).querySelector(".study-
 export const selectedStudyName = () => container().querySelector('.study-row[aria-current="true"] .study-row-name')?.textContent ?? null;
 export const studyPopover = () => container().querySelector<HTMLElement>(".study-popover");
 export const addStudyButton = () => buttonIn(studiesPanel(), "Add study");
-export const runButton = () => buttonIn(studiesPanel(), "Run");
+/** Run under the studies: "Run" with one study, "Run all (2)" with several (the count of those that need a run). */
+export const runButton = () => [...studiesPanel().querySelectorAll<HTMLButtonElement>("button")]
+  .find((button) => button.textContent === "Run" || button.textContent!.startsWith("Run all"))!;
 
 /** The items of the open Add study menu, with whether each can be chosen. */
 export const addStudyMenuItems = () => [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')]

@@ -90,7 +90,7 @@ A study accounts for one geometry, chosen under **Account for** in its settings 
 
 ## Run
 
-**Run** runs every study that can run. Each study traces its points twice: with the geometry it accounts for, and with nothing built (the no-build values, see below). A study that cannot run says why on its row (nothing to simulate, no surroundings or terrain file for a study that samples them, no maximum volume, its envelope or massing not built, no weather file for a metric that needs one (no location for Sun hours), a setting the engine refuses). One that the engine refuses, for example for too many test points, keeps its message until its inputs change, and the other studies still run. A study whose surfaces give no test point (a surface that is not one flat face is skipped) but whose geometry's faces do runs on the geometry's points, and its warning says so; a study with no test point at all is refused.
+**Run** runs the studies that need it: those not run yet and those out of date. A study whose result is up to date is not computed again, and with nothing to run the button waits ("Every study is up to date"). With several studies the button reads **Run all** with the number it runs, for example "Run all (2)". While more than one study needs a run and the selected one is among them, **Run selected** beside it runs the selected study alone and leaves the others as they are. Each study traces its points twice: with the geometry it accounts for, and with nothing built (the no-build values, see below). A study that cannot run says why on its row (nothing to simulate, no surroundings or terrain file for a study that samples them, no maximum volume, its envelope or massing not built, no weather file for a metric that needs one (no location for Sun hours), a setting the engine refuses). One that the engine refuses, for example for too many test points, keeps its message until its inputs change, and the other studies still run. A study whose surfaces give no test point (a surface that is not one flat face is skipped) but whose geometry's faces do runs on the geometry's points, and its warning says so; a study with no test point at all is refused.
 
 There is one job at a time. While a carving run is going, Run shows "A carving run is in progress" and waits; while a simulation is going, Envelope's run buttons say so. Nothing is queued. The progress shows under Run with a Cancel button.
 
@@ -135,7 +135,7 @@ Each study's results are in `<project>/simulate/<study number>/`:
 
 Reopening the project shows the last results. The studies also use `inputs/joined/study_surfaces_<number>.ply`, the joined test surface file of a study, beside the criteria's.
 
-The service routes are under `/projects/{name}/studies` (with `POST /projects/{name}/studies/{id}/duplicate` for Duplicate study) and `POST /projects/{name}/simulate`; the engine request is `check`, which takes the ground disc as `ground_disc` (see [Engine requests](api/engine-requests.md#commands)).
+The service routes are under `/projects/{name}/studies` (with `POST /projects/{name}/studies/{id}/duplicate` for Duplicate study) and `POST /projects/{name}/simulate` (with `?study_id=` for one study; 422 when no study is left to run); the engine request is `check`, which takes the ground disc as `ground_disc` (see [Engine requests](api/engine-requests.md#commands)).
 
 ## The sun tool
 

@@ -299,10 +299,11 @@ export interface RunLoop {
   /** Brings *produce* up to date; resolves at the run's last event. */
   start: (project: string, produce: string[], origin: RunOrigin, options?: RunStartOptions) => Promise<RunOutcome>;
   /**
-   * Runs the studies of *project* (POST simulate) as a run of origin "simulate", followed through the same events; resolves at its
-   * last event. It changes no pipeline stage, so the stage status of the project is not taken as stale while it runs.
+   * Runs the studies of *project* that need a run, or the study of *studyId* alone (POST simulate), as a run of origin "simulate",
+   * followed through the same events; resolves at its last event. It changes no pipeline stage, so the stage status of the project
+   * is not taken as stale while it runs.
    */
-  startSimulation: (project: string) => Promise<RunOutcome>;
+  startSimulation: (project: string, studyId?: string) => Promise<RunOutcome>;
   cancel: () => void;
   /**
    * Made before a request about *project* (its stage status), it tells when the reply comes whether the reply still holds: not
@@ -437,7 +438,7 @@ export function useRunLoop(token: string, onServiceProblem: (error: unknown) => 
 
   // A simulation holds the engine as a run does, but is not a run of the project's stages: busyProject and the count of the
   // project's runs stay as they were, so a stage status read meanwhile still holds.
-  const startSimulation = useCallback(async (project: string): Promise<RunOutcome> => {
+  const startSimulation = useCallback(async (project: string, studyId?: string): Promise<RunOutcome> => {
     const origin: RunOrigin = "simulate";
     if (busy.current) {
       showNotice(project, origin, messages.runInProgress);
@@ -448,7 +449,7 @@ export function useRunLoop(token: string, onServiceProblem: (error: unknown) => 
     const serial = ++runsAskedFor.current;
     let reply;
     try {
-      reply = await postSimulation(token, project);
+      reply = await postSimulation(token, project, studyId);
     } catch (error) {
       release();
       if (!reportServiceProblem(error, reportProblem.current)) {

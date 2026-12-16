@@ -24,6 +24,7 @@ from ..stage_settings import PIPELINE_STAGES
 from . import simulation, stored_files, test_surfaces, typical_building, view_features
 from .api_models import StartRunReply
 from .projects import RUN_FOLDER, ProjectError, ProjectStore, naming_criterion
+from .studies import find_study
 from .stage_records import (
     ANALYSIS_STAGES, RunSettings, StageChoice, choose_stages, forget_stages, missing_inputs, record_finished_stages, record_stages,
     run_settings, stage_run_ids,
@@ -206,26 +207,32 @@ class RunWorker:
             thread.start()
             return StartRunReply(status="started", run_id=state.run_id, stages=choice.stages, criterion_stages=choice.criterion_stages)
 
-    def start_simulation(self, name: str) -> RunState:
-        """Start a simulation of the project's studies that can run (simulation.refusal_of), one engine request each, in list order.
+    def start_simulation(self, name: str, study_id: str | None = None) -> RunState:
+        """Start a simulation of the project's studies that need a run, one engine request each, in list order: those with no
+        result or a result out of date (simulation.study_state). A study whose result is current is left out, and so is one
+        that cannot run. With *study_id*, only that study is considered.
 
-        Raises RunConflict when any job is active, NoStudyCanRun (422) when no study can run, ProjectError 404 for an unknown project.
+        Raises RunConflict when any job is active, NoStudyCanRun (422) when no study is left to run (each one is up to date or
+        cannot run), ProjectError 404 for an unknown project or study.
         """
         with self._store.project_lock(name), self._start_lock:
             if self._active is not None:
                 raise RunConflict(self._active.state.project)
             self._store.refresh_changed_inputs(name)
             stored_files.refuse_missing_files(self._store, name, "simulation")
+            studies = self._store.studies(name)
+            if study_id is not None:
+                studies = [find_study(self._store.read_project_json(name), study_id)]
             requests, refusals = [], []
-            for study in self._store.studies(name):
-                reason = simulation.refusal_of(self._store, name, study)
-                if reason is None:
+            for study in studies:
+                state, reason = simulation.study_state(self._store, name, study)
+                if state == "refused":
+                    refusals.append((study, reason))
+                elif state != "current":
                     request = simulation.study_request(self._store, name, study, self._device)
                     requests.append((study.id, request, simulation.inputs_by_content(request)))
-                else:
-                    refusals.append((study, reason))
             if not requests:
-                raise NoStudyCanRun(simulation.no_study_can_run_message(refusals))
+                raise NoStudyCanRun(simulation.nothing_to_run_message(studies, refusals))
             state = RunState(uuid.uuid4().hex, name, [simulation.SIMULATE_STAGE])
             context = RunContext()
             forwarder = _StudyEventsForwarder(state, context)

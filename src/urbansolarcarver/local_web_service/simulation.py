@@ -407,8 +407,11 @@ def study_sky_patches(folder: Path) -> SkyDome | None:
     return SkyDome(directions=directions, solid_angles=tregenza_solid_angles().tolist(), weights=[float(weight) for weight in weights])
 
 
-def no_study_can_run_message(refusals: list[tuple[StudyEntry, str]]) -> str:
-    """The refusal of a simulation that has no study that can run: each study's name and reason, or that there is none."""
-    if not refusals:
+def nothing_to_run_message(studies: list[StudyEntry], refusals: list[tuple[StudyEntry, str]]) -> str:
+    """The refusal of a simulation of *studies* that leaves none to run: that there is no study, each study that cannot run
+    with its reason (*refusals*), or that every result is up to date."""
+    if not studies:
         return NO_STUDY
-    return "No study can run. " + " ".join(f"{study.name}: {reason}." for study, reason in refusals)
+    if refusals:
+        return "No study can run. " + " ".join(f"{study.name}: {reason}." for study, reason in refusals)
+    return f"{studies[0].name} is up to date." if len(studies) == 1 else "Every study is up to date."
