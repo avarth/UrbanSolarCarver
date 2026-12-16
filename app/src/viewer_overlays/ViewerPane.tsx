@@ -442,7 +442,6 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
 
   // The objects of the layers, each made again when what it is drawn from changes (and for a new scene), and only once there is a
   // scene. Every layer gets its own copy of the geometry: the scene disposes a layer's objects when the layer is replaced.
-  const hasBaseVolume = baseVolume !== null;
   const maxVolumeObject = useMemo(() => scene && maxVolume && maxVolumeLayer(maxVolume.clone(), maxVolumeAppearance), [scene, maxVolume, maxVolumeAppearance]);
   const baseVolumeObject = useMemo(() => scene && baseVolume && baseVolumeLayer(baseVolume.clone(), maxVolumeAppearance), [scene, baseVolume, maxVolumeAppearance]);
   // The ticked sets in one layer (design/geometry-visibility.md, "How a set is drawn"): the test surfaces of the criterion in question
@@ -508,12 +507,11 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // Each carved voxel in the colour of the criterion that removed it, whose id the layer names; the layer is drawn again when a colour
   // changes. It is a layer of up to a million cubes that starts hidden: it is built (and the voxels listed, thinned to the cap of the
   // score points) only while it is shown, and dropped when it is hidden again.
-  // With a base volume (design/base-height.md) it is shown where the maximum volume is, and the maximum volume, then dotted edges, starts
-  // hidden where it would be the solid
+  // With a base volume (design/base-height.md) it is shown where the maximum volume is, under the maximum volume's dotted edges: without
+  // them nothing marks the max height, and the base volume reads as the whole site (user, 2026-12-17)
   const shownAtFirst = (name: LayerName) => {
     if (name === "view_features") return viewBand !== null && viewBand.startsHidden !== true;
     if (name === "base_volume") return shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume");
-    if (name === "max_volume" && hasBaseVolume && maxVolumeAppearance === "solid") return false;
     return shownByDefault.includes(name);
   };
   const isVisible = (name: LayerName) => (isPainting && PAINTING_SHOWS[name] !== undefined ? PAINTING_SHOWS[name] : visibleByChoice[name]
