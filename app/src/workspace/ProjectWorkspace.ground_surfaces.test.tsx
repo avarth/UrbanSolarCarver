@@ -22,6 +22,7 @@ const SQUARE = { points: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], holes
 
 const box = () => surfaceSetsBox()!;
 const editor = () => container().querySelector<HTMLElement>(".site-editor");
+const drawnPoints = () => editor()?.querySelectorAll(".site-editor-drawn circle").length ?? 0;
 const titleButtons = () => [...box().querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent);
 /** Clicks the fake top view at the plan point (x, y) in metres (10 pixels a metre about pixel (400, 300)). */
 const clickAt = async (x: number, y: number) => {
@@ -201,6 +202,26 @@ test("a refused hole keeps the hole drawing open with the reason", async () => {
   await clickAt(5, 2);
   expect(editor()!.textContent).toContain("Drawing a hole in Square");
   expect(editor()!.textContent).toContain("hole 1 is not strictly inside the outline");
+  expect(drawnPoints()).toBe(3);                         // the clicked points stay: nothing to click again
+  service.drawRefusal = null;
+  await clickAt(5, 2);                                   // the first point closes the hole again
+  expect(editor()!.textContent).toContain("Editing Square");
+  expect(drawnPoints()).toBe(0);
+});
+
+test("a drawn ground surface the service refuses keeps its clicked points, and an accepted one clears them", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  await openWith(service);
+  await press(buttonIn(box(), "Draw"));
+  service.drawRefusal = "Not saved: the outline crosses itself.";
+  for (const [x, y] of [[0, 0], [20, 0], [20, 10]]) await clickAt(x, y);
+  await clickAt(0, 0);
+  expect(editor()!.textContent).toContain("the outline crosses itself");
+  expect(drawnPoints()).toBe(3);
+  service.drawRefusal = null;
+  await clickAt(0, 0);
+  expect(editor()!.textContent).toContain("Editing Ground 1");
+  expect(drawnPoints()).toBe(0);
 });
 
 
