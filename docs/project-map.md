@@ -43,7 +43,7 @@ layer above. The layers, top first:
 | 2. Browser UI service | `local_web_service/`: projects, criteria, studies, runs and the HTTP routes the app calls; `view_features.py` keeps a project's distant features and writes each Views criterion's `view_regions` from them |
 | 3. Requests | `engine_requests`: one entry point that runs a stage chain or a simulation for the service and the daemon |
 | 4. API | `api`: the public Python API (`run_pipeline`, `run_chain` and the stage functions) |
-| 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing, chains), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
+| 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing with its `massing_plan`, chains), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
 | 6. Engine | voxels, test points, rays and kernels, sky and sun weights, `sky_obstacles.py` (the table of 0.5 degree cells for band obstacles and its lookup), scoring, meshing, floor plates, file reading; under it `outlines` (the closed polylines of DXF and OBJ files and the faces of DXF files, read with ezdxf) |
 | 7. Settings and basics | config models and loading, the mode registry, errors, run context, the compute device, the weather file reader |
 
