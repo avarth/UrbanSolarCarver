@@ -702,6 +702,22 @@ def test_with_rules_per_site_the_plates_are_each_sites_own(tmp_path, outline, de
         assert max(xs) <= x + module or min(xs) >= x - module
 
 
+@pytest.mark.slow
+def test_with_rules_per_site_the_cut_floors_are_each_sites_own(tmp_path):
+    """The floors the envelope cuts are measured for each site alone, so they are drawn alone too: the storeys' cut floor area
+    is what the sites' figures add up to, not more where the cut modules of two sites touch."""
+    footprint = _turned([[-15, -12], [15, -12], [15, 0], [0, 0], [0, 12], [-15, 12]], 20)
+    cfg, thr = _run_upstream(tmp_path, trimesh.creation.extrude_polygon(footprint, 20.0))
+    _set_mask(thr, _lower_half)
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, rules_per_site=True, floor_area_ratio=2.5,
+                        site_coverage=0.7, allocation=0.0, development_sites=_two_sites_of(footprint, 0.0))
+    dev = _plates(res)["development"]
+    cuts = [site["envelope_cut"]["floor_area_m2"] for site in dev["sites"]]
+    assert min(cuts) > 0.0
+    assert sum(row["cut_m2"] for row in dev["per_storey"]) == pytest.approx(sum(cuts))
+    assert sum(row["extra_m2"] for row in dev["per_storey"]) == pytest.approx(dev["room_floor_area_m2"])
+
+
 def test_a_plan_gives_each_sites_form_without_writing_a_run(tmp_path):
     """The plan of a carved envelope answers for a set of rules directly (api_core/massing_plan.py): each site's modules, drawn
     alone, hold the floor area the site's figures name."""

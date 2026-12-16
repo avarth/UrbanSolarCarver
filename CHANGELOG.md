@@ -159,6 +159,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Rules per site: the cut floors of each storey are each site's own.** The floors the envelope cuts (`outside.obj` and the
+  storeys' cut floor area) were drawn from the cut modules of all sites together, so where two sites adjoin they joined across
+  the line between them and held more than the sites' cut figures (up to 20 m2 in a sweep of two-site forms). They are drawn for
+  each site alone now, as the room and the floors received are.
 - **Rules per site: the plates are each site's own.** The plates were labelled on the sites' modules together, so two adjoining
   sites shared plates: pieces a site alone leaves out as narrower than a module were drawn where the next site widened them
   (the plates held up to 611 m2 more than the sites' figures added up to in a sweep of two-site forms, and a site's plates
