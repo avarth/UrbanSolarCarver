@@ -1739,7 +1739,9 @@ trimming takes stacks from any of them, so a site whose envelope is low can lose
 module group (bay) belongs to the site its columns' centre lies in (the nearest site when in none), and each site is trimmed,
 grown for its room and grown for its cut on its own, with its own floor area ratio, coverage and height limit (<code>site_rules</code>, or
 the shared ones for a site without an entry) read against its own area (its outline minus its holes). The floors stand on every
-level; a site's height limit leaves its own upper floors empty. <code>development.sites</code> gives each site's figures (name, plot area,
+level; a site's height limit leaves its own upper floors empty. Each site's plates are drawn as the site has them alone: no
+plate lies on two sites, and a piece narrower than a module on its own site is left out even where the next site's floor
+would widen it, so the plates hold the floor area the sites' figures add up to. <code>development.sites</code> gives each site's figures (name, plot area,
 targets, capacity, footprint, storeys, height, floor area reached, room, cut, binding limit); the block's own figures add them up,
 with a target or a cap only when every site has one. The height or spread and the keep side are shared.</p>
 <h3 id="transfer-between-sites">Transfer between sites<a class="headerlink" href="#transfer-between-sites" title="Permanent link">&para;</a></h3>
