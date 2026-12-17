@@ -1224,15 +1224,33 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .run-report-header h2 { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
 .run-report-problem { padding: calc(var(--space-unit) * 3); font-size: var(--text-body); }
 
-.run-report-text {
+.run-report-body {
   flex: 1;
-  margin: 0;
-  padding: calc(var(--space-unit) * 3);
+  padding: 0 calc(var(--space-unit) * 4) calc(var(--space-unit) * 4);
   overflow: auto;
-  font-family: var(--font-family-code);
-  font-size: var(--text-secondary);
-  white-space: pre-wrap;
+  font-size: var(--text-body);
+  line-height: 1.5;
 }
+.run-report-body > * { max-width: 72ch; }
+.run-report-body h3 { margin: calc(var(--space-unit) * 4) 0 var(--space-unit); font-size: var(--text-key-number); font-weight: 600; }
+.run-report-body h4 {
+  margin: calc(var(--space-unit) * 6) 0 calc(var(--space-unit) * 2);
+  padding-bottom: var(--space-unit);
+  border-bottom: 1px solid var(--colour-line);
+  font-size: var(--text-step-title);
+  font-weight: 600;
+}
+.run-report-body h5 { margin: calc(var(--space-unit) * 4) 0 var(--space-unit); font-size: var(--text-body); font-weight: 600; }
+.run-report-body p { margin: 0 0 calc(var(--space-unit) * 2); }
+.run-report-body em { color: var(--colour-muted); }
+.run-report-body ul { margin: 0 0 calc(var(--space-unit) * 2); padding-left: calc(var(--space-unit) * 5); }
+.run-report-body li { margin: calc(var(--space-unit) * 0.5) 0; }
+.run-report-body code { font-family: var(--font-family-code); font-size: var(--text-secondary); overflow-wrap: anywhere; }
+.run-report-table-scroll { max-width: none; overflow-x: auto; margin: 0 0 calc(var(--space-unit) * 3); }
+.run-report-body table { border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.run-report-body th, .run-report-body td { padding: var(--space-unit) calc(var(--space-unit) * 3) var(--space-unit) 0; text-align: start; vertical-align: top; }
+.run-report-body thead th { border-bottom: 1px solid var(--colour-line); color: var(--colour-muted); font-weight: 600; }
+.run-report-body tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--colour-line) 50%, transparent); }
 
 /* Export (UX 5.7) ---------------------------------------------------------------------------------------------------------- */
 

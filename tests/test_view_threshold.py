@@ -841,7 +841,7 @@ def test_the_criteria_table_gives_a_height_in_metres():
     from urbansolarcarver.api_core._reporting import _criteria_lines
     diag = dict(threshold_method="view_from_height", threshold_value=6.0, score_unit="m²", voxels_at_start=100, voxels_kept=50)
     [row] = [line for line in _criteria_lines([{"name": "Sea view", "mode": "view", "diag": diag}]) if "Sea view" in line]
-    assert "| view_from_height | 6 m |" in row and "m²" not in row
+    assert "| Whole view (`view_from_height`) | 6 m |" in row and "m²" not in row
 
 
 @pytest.mark.slow

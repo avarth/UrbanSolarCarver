@@ -88,7 +88,7 @@ def test_a_missing_value_in_the_criteria_table_is_a_hyphen(tmp_path):
     (run / "criteria/2/thresholding/diagnostics/diagnostic.json").unlink()
     last = run / "criteria/2"
     report = generate_run_report(run, last / "preprocessing", last / "thresholding").read_text(encoding="utf-8")
-    assert "| 2 | East daylight | daylight | - | - | - | - |" in report
+    assert "| 2 | East daylight | Daylight (`daylight`) | - | - | - | - |" in report
     assert "—" not in report
 
 
@@ -120,8 +120,8 @@ def test_a_report_without_a_chain_keeps_its_own_total_time(tmp_path):
 def test_the_criteria_table_separates_rule_and_cutoff(tmp_path):
     report = _report(tmp_path)
     assert "| # | Name | Mode | Rule | Cutoff | Voxels at start | Voxels kept |" in report
-    assert "| 1 | South daylight | daylight | carve_fraction | 278.1 | 1,000 | 800 |" in report
-    assert "| 2 | East daylight | daylight | cutoff | 0 | 800 | 400 |" in report
+    assert "| 1 | South daylight | Daylight (`daylight`) | Manual, carve amount (`carve_fraction`) | 278.1 | 1,000 | 800 |" in report
+    assert "| 2 | East daylight | Daylight (`daylight`) | Fixed cutoff (`cutoff`) | 0 | 800 | 400 |" in report
     assert "carve_fraction 278.1" not in report
 
 
@@ -132,4 +132,4 @@ def test_the_cutoff_has_the_score_unit_beside_it(tmp_path):
         "threshold_method": "cutoff", "threshold_value": 12.5, "voxels_at_start": 100, "voxels_kept": 50,
         "score_unit": "m²·h", "timings": {"wall_seconds": 1.0}})
     report = generate_run_report(run, run / "criteria/1/preprocessing", run / "criteria/1/thresholding").read_text(encoding="utf-8")
-    assert "| 1 | Time | time-based | cutoff | 12.5 m²·h | 100 | 50 |" in report
+    assert "| 1 | Time | Sun hours (`time-based`) | Shade allowed per voxel (`cutoff`) | 12.5 m²·h | 100 | 50 |" in report

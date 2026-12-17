@@ -251,3 +251,39 @@ ALL_MODE_NAMES: Set[str] = set(MODES)
 EXPERIMENTAL_MODES: Set[str] = {k for k, v in MODES.items() if v.experimental}
 MODES_NEEDING_EPW: Set[str] = {k for k, v in MODES.items() if v.needs_epw}
 MODES_NEEDING_PERIOD: Set[str] = {k for k, v in MODES.items() if v.needs_period}
+
+
+# ---- The names the app gives modes and carving rules ----
+# The names the app shows for the modes (app/src/mode_tiles.json, which a test compares with this table): a criterion that the user
+# did not name is named after them, and the run report gives them beside the engine's keys.
+MODE_LABELS: Dict[str, str] = {
+    "tilted_plane": "Angle rule",
+    "time-based": "Sun hours",
+    "irradiance": "Solar energy",
+    "benefit": "Solar heating",
+    "daylight": "Daylight",
+    "view": "Views",
+    "radiative_cooling": "Night cooling",
+}
+# The app's names for the carving rules (threshold.method), as its Carving rule control gives them
+RULE_LABELS: Dict[str, str] = {
+    "carve_fraction": "Manual, carve amount",
+    "headtail": "Automatic",
+    "cutoff": "Fixed cutoff",
+    "view_kept": "Share of the view",
+    "view_from_height": "Whole view",
+}
+
+
+def labelled(key: object, labels: Dict[str, str]) -> str:
+    """*key* by the app's name for it and, after it, the engine's key: "Solar energy (`irradiance`)"; the key alone when the app has
+    no name for it. The run report gives modes and rules this way, for the app's user and for a reader of config.yaml."""
+    name = labels.get(str(key))
+    return str(key) if name is None else f"{name} (`{key}`)"
+
+
+def rule_label(method: object, mode: object = None) -> str:
+    """A carving rule as labelled() gives it; a fixed cutoff of Sun hours by the name its control has there."""
+    if str(method) == "cutoff" and str(mode) == "time-based":
+        return f"Shade allowed per voxel (`{method}`)"
+    return labelled(method, RULE_LABELS)

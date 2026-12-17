@@ -38,6 +38,12 @@ function conditions(overrides: Partial<Omit<RunAnalysisConditions, "form">> & { 
            stepErrorsByPlace: { project_settings: shown.stepErrors }, warmUpState: "ready", criterionKeys: CRITERION_KEYS, shownIn: "criteria", ...overrides };
 }
 
+test("with sites as the way in, Run analysis asks for a site, not a maximum volume file", () => {
+  expect(runAnalysisBlocker(conditions({ maxVolumeFiles: 0, testSurfaceFiles: 0, maxVolumeFromSites: true })))
+    .toBe("Draw a site and choose test surfaces to run the analysis");
+  expect(runAnalysisBlocker(conditions({ maxVolumeFiles: 0, testSurfaceFiles: 0 }))).toBe("Add a maximum volume and choose test surfaces to run the analysis");
+});
+
 test("Run analysis says what blocks it, in order: a run, the inputs, the weather file, a setting, the warm-up", () => {
   expect(runAnalysisBlocker(conditions())).toBeNull();
   expect(runAnalysisBlocker(conditions({ warmUpState: "cpu" }))).toBeNull();

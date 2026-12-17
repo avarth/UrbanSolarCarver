@@ -1,10 +1,11 @@
-// The run report (run_report.md) in a panel over the 3D view (UX 5.6), as preformatted text in milestone 1; a report that cannot
-// be read says so. It closes with its Close button or Escape, and gives the focus back to what opened it.
+// The run report (run_report.md) in a panel over the 3D view (UX 5.6), drawn from its markdown (report_markdown.tsx); a report that
+// cannot be read says so. It closes with its Close button or Escape, and gives the focus back to what opened it.
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import { getRunFileText, reportServiceProblem } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { messages } from "../messages";
 import { WarningIcon } from "../settings_form/SettingField";
+import { ReportMarkdown } from "./report_markdown";
 import "../theme/panels.css";
 
 export const RUN_REPORT_PATH = "run_report.md";
@@ -49,7 +50,7 @@ export function RunReportPanel({ onClose }: RunReportPanelProps) {
         <button ref={closeButton} type="button" className="secondary-button" onClick={onClose}>{messages.closePanel}</button>
       </header>
       {unreadable ? <p className="setting-error run-report-problem"><WarningIcon /><span>{messages.runReportUnreadable}</span></p>
-        : <pre className="run-report-text">{report}</pre>}
+        : report !== null && <ReportMarkdown markdown={report} />}
     </section>
   );
 }
