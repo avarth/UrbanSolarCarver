@@ -74,7 +74,7 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
     "useful_solar_energy": CheckMetric(
         "useful_solar_energy", "Useful solar gains", "kWh/m²", True, True, "benefit",
         "Solar energy the surface receives in the hours that need heating (the gains that heat the building), "
-        "with the balance temperature, dead band and weights of Solar usefulness.",
+        "with the balance temperature, dead band and weights of Solar heating.",
     ),
     "sky_component": CheckMetric(
         "sky_component", "Overcast sky component", "%", False, False, None,
@@ -257,7 +257,7 @@ def build_check_settings(values: Mapping[str, object]) -> CheckSettings:
         field_errors = [ConfigFieldError(".".join(map(str, error["loc"])) or None, error["msg"].removeprefix("Value error, "))
                         for error in exc.errors()]
         lines = [f"{error.field}: {error.message}" if error.field else error.message for error in field_errors]
-        raise ConfigError("Check settings are not valid:\n  " + "\n  ".join(lines), field_errors) from exc
+        raise ConfigError("Study settings are not valid:\n  " + "\n  ".join(lines), field_errors) from exc
 
 
 def metrics_available(mode: str, has_weather_file: bool) -> list[str]:

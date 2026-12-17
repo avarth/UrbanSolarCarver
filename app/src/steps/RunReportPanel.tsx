@@ -98,6 +98,6 @@ export function ProjectReportPanel({ write, onClose, revision = "" }: { write: (
       stale = true;
     };
   }, [project, revision]);
-  return <ReportPanel title={messages.projectReportLink} markdown={report} problem={failed ? messages.reportUnwritable : null}
+  return <ReportPanel title={messages.reportCardTitle} markdown={report} problem={failed ? messages.reportUnwritable : null}
                       fileName={`${project} report.md`} onClose={onClose} />;
 }

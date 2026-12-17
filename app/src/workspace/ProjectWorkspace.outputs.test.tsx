@@ -22,7 +22,8 @@ const BOTH_BUILT: Record<PipelineStage, StageState> = { preprocessing: "current"
 /** The titles of Envelope's step rows. */
 const stepTitles = () => [...container().querySelectorAll(".workspace-panel:not([hidden]) .step-title")].map((title) => title.textContent);
 /** The files Outputs offers, by their button's text. */
-const downloadLabels = () => [...container().querySelectorAll(".outputs-panel .download-list li button")].map((button) => button.textContent);
+const downloadLabels = () => [...container().querySelectorAll(".outputs-panel .download-row")]
+  .map((row) => `${row.querySelector(".download-name")!.textContent} (${row.querySelector(".download-type")!.textContent})`);
 const outputsPanel = () => container().querySelector<HTMLElement>(".outputs-panel");
 // A built massing's figures, as Develop reads them from plates.json (the Develop tests' own)
 const PLATES = {
@@ -54,7 +55,7 @@ test("Envelope has no Export step and Develop no downloads; Outputs lists the en
   expect(container().querySelector(".develop-panel .download-list")).toBeNull();
   switchMode("outputs");
   expect(outputsPanel()!.getAttribute("aria-label")).toBe("Outputs");
-  expect(downloadLabels()).toEqual(["Carved envelope (PLY)", "Massing (PLY)", "Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
+  expect(downloadLabels()).toEqual(["Carved envelope (PLY)", "Massing (PLY)", "Massing data (JSON)", "Settings (YAML)", "Whole project (ZIP)"]);
   expect(outputsPanel()!.querySelector('[data-setting="final_mesh_format"]')).not.toBeNull();
 });
 
@@ -65,7 +66,7 @@ test("with neither part built Outputs says why and still offers the mesh format;
   switchMode("outputs");
   expect(outputsPanel()!.textContent).toContain("Build the envelope to export it");
   expect(outputsPanel()!.querySelector('[data-setting="final_mesh_format"] input')).not.toBeNull();
-  expect(downloadLabels()).toEqual(["Settings (config.yaml)", "Whole project (zip)"]);
+  expect(downloadLabels()).toEqual(["Settings (YAML)", "Whole project (ZIP)"]);
   endWorkspaceTest();
   startWorkspaceTest();
 
@@ -75,7 +76,7 @@ test("with neither part built Outputs says why and still offers the mesh format;
   await openWorkspace(service, project(massingOnly, { final_mesh_format: "ply" }));
   switchMode("outputs");
   expect(outputsPanel()!.textContent).not.toContain("Build the envelope to export it");
-  expect(downloadLabels()).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
+  expect(downloadLabels()).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (YAML)", "Whole project (ZIP)"]);
 });
 
 test("Outputs draws the envelope with the context, terrain and base image, and no Envelope panel", async () => {
@@ -94,7 +95,8 @@ const chooseMeshFormat = async (format: string) => {
   await waitForTheSave();
   await settle();
 };
-const downloadButton = (label: string) => buttonIn(container().querySelector(".download-list")!, label);
+const downloadButton = (label: string) => [...container().querySelectorAll<HTMLButtonElement>(".download-row")]
+  .find((row) => row.getAttribute("aria-label")!.startsWith(`Download ${label}`))!;
 
 test("the 3D view and Outputs use the envelope file that was built, not a format stored since without a build", async () => {
   const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "out_of_date", massing: "missing" };
@@ -105,7 +107,7 @@ test("the 3D view and Outputs use the envelope file that was built, not a format
   expect(envelopeRequests).toEqual(["GET /run/files/exporting/export.ply"]);
   switchMode("outputs");
   const envelopeDownload = container().querySelector(".download-list li")!;
-  expect(envelopeDownload.textContent).toBe("Carved envelope (PLY)Out of dateBuilt as PLY; the next envelope build writes OBJ.");
+  expect(envelopeDownload.textContent).toBe("Carved envelopePLYOut of dateSaved as PLY. The next envelope build saves OBJ.");
 });
 
 test("a format change rebuilds both parts that exist; while it runs their old files wait: the run removes them, so a download would find none", async () => {
@@ -275,21 +277,23 @@ test("Files in Outputs moves the keyboard focus to the Outputs heading", async (
 });
 
 /** The Reports group's links in Outputs. */
-const reportLinks = () => [...container().querySelectorAll(".outputs-panel section .report-list li button")].map((button) => button.textContent);
+const reportCard = () => [...container().querySelectorAll(".outputs-panel .output-card")].find((card) => card.querySelector("h3")!.textContent === "Report")!;
 
-test("Outputs lists the project report with nothing built; it opens over the view, says what is not built, and downloads as '<project> report.md'", async () => {
+test("Outputs has one report, between the 3D models and the data, also with nothing built; it opens over the view and downloads as '<project> report.md'", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   await switchMode("outputs");
   await settle();
-  expect(reportLinks()).toEqual(["Project report"]);
-  await act(async () => buttonIn(outputsPanel()!.querySelector("section")!, "Project report").click());
+  expect([...container().querySelectorAll(".outputs-panel .output-card h3")].map((title) => title.textContent)).toEqual(["3D models", "Report", "Data"]);
+  expect(reportCard().textContent).toContain("What was run, with which settings, and the results.");
+  await act(async () => buttonIn(reportCard(), "Open").click());
   await settle();
   const panel = container().querySelector<HTMLElement>(".run-report-panel")!;
-  expect(panel.querySelector("h2")!.textContent).toBe("Project report");      // the panel; the document has its own title
+  expect(panel.querySelector("h2")!.textContent).toBe("Report");      // the panel; the document has its own title
   expect(panel.querySelector("h3")!.textContent).toBe("p report");
-  expect(panel.textContent).toContain("Not built yet.");
+  expect(panel.textContent).toContain("The envelope and the massing are not built yet.");
   expect(panel.textContent).toContain("volume.obj");
+  expect(panel.textContent).not.toContain("Technical details");    // nothing has run
   const created = vi.fn((_blob: Blob) => "blob:report");
   const revoked = vi.fn();
   vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL: created, revokeObjectURL: revoked }));
@@ -302,32 +306,34 @@ test("Outputs lists the project report with nothing built; it opens over the vie
   expect(clicked).toEqual(["p report.md true"]);
   expect(revoked).not.toHaveBeenCalled();
   expect(await created.mock.calls[0][0].text()).toMatch(/^# p report\n/);
-  click.mockRestore();
-  vi.unstubAllGlobals();
+  // The card's Download writes it without opening it
   act(() => buttonIn(panel, "Close").click());
   expect(container().querySelector(".run-report-panel")).toBeNull();
+  await act(async () => buttonIn(reportCard(), "Download").click());
+  await settle();
+  expect(clicked).toEqual(["p report.md true", "p report.md true"]);
+  click.mockRestore();
+  vi.unstubAllGlobals();
 });
 
-test("with a part built Outputs lists the run report too, which opens in the same panel", async () => {
+test("with a part built the report reads the run report for its technical details", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT));
   await switchMode("outputs");
   await settle();
-  expect(reportLinks()).toEqual(["Project report", "Run report"]);
-  await act(async () => buttonIn(outputsPanel()!.querySelector("section")!, "Run report").click());
+  await act(async () => buttonIn(reportCard(), "Open").click());
   await settle();
-  expect(container().querySelector(".run-report-panel h2")!.textContent).toBe("Run report");
   expect(service.requests).toContain("GET /run/files/run_report.md");
 });
 
-test("a report opened in Outputs is not over Envelope's view after a switch, and is there again in Outputs only if opened again", async () => {
+test("a report opened in Outputs is not over Envelope's view after a switch", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT));
   await switchMode("outputs");
   await settle();
-  await act(async () => buttonIn(outputsPanel()!.querySelector("section")!, "Run report").click());
+  await act(async () => buttonIn(reportCard(), "Open").click());
   await settle();
   expect(container().querySelector(".run-report-panel")).not.toBeNull();
   await switchMode("design");

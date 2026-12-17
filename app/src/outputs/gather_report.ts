@@ -19,6 +19,8 @@ export interface ReportSources {
   studies: () => Promise<StudiesReply>;
   studyValues: (studyId: string) => Promise<StudyValues>;
   version: () => Promise<string>;
+  /** The engine's report of the last run (run_report.md). */
+  runReport: () => Promise<string>;
 }
 
 /** What the page knows already: the stages, a run in progress, the Develop figures, the drawn sites, north, and how a criterion's
@@ -83,6 +85,6 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
                outOfDate: Object.values(status).includes("out_of_date") };
     }),
     develop: context.develop, studies: reportStudies,
-    hasRunReport: context.stages.exporting !== "missing" || context.stages.massing !== "missing",
+    runReport: context.stages.exporting === "missing" && context.stages.massing === "missing" ? null : await orNull(sources.runReport),
   };
 }

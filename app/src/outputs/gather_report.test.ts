@@ -20,6 +20,7 @@ const sources = (overrides: Partial<ReportSources> = {}): ReportSources => ({
   studies: async () => STUDIES,
   studyValues: async (id) => { if (id === "2") throw new Error("404"); return VALUES; },
   version: async () => "0.12.3",
+  runReport: async () => "# r\n",
   ...overrides,
 });
 const CONTEXT: ReportContext = {
@@ -44,7 +45,9 @@ test("the project's location, weather file, site and criteria, worded as the car
   expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], testSurfaceFiles: ["surfaces.obj"] });
   expect(input.criteria).toHaveLength(1);
   expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve 70 %", outOfDate: false });
-  expect(input.hasRunReport).toBe(true);
+  expect(input.runReport).toBe("# r\n");
+  // A run report that cannot be read leaves the technical details out
+  expect((await gatherReportInput(sources({ runReport: async () => { throw new Error("404"); } }), CONTEXT)).runReport).toBeNull();
 });
 
 test("the summary or the studies failing leave their parts empty; the report is still gathered", async () => {

@@ -6,10 +6,10 @@ import type { RunSummary } from "../api_client/client";
 import type { DevelopReport } from "../develop/develop_figures";
 import { formatNumber, formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { messages } from "../messages";
-import { resultLinesOf } from "../simulate/ResultCard";
+import { settingView } from "../settings_form/presentation";
 import type { StudyCard } from "../simulate/study_card";
 import type { PipelineStage, StageState } from "../stages";
-import type { StudyStand } from "../viewer/study_values";
+import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 
 /** A criterion as its card words it: its name, mode, what it protects, its period or angle, its carving rule and its result. */
 export interface ReportCriterion {
@@ -56,7 +56,8 @@ export interface ProjectReportInput {
   criteria: ReportCriterion[];
   develop: DevelopReport | null;
   studies: ReportStudy[];
-  hasRunReport: boolean;
+  /** The engine's report of the last run (run_report.md), closing the report as its technical details; null: none. */
+  runReport: string | null;
 }
 
 const text = messages.report;
@@ -85,43 +86,46 @@ function dateText(date: Date): string {
 
 function projectPart(input: ProjectReportInput): string[] {
   const { location, site } = input;
+  const degrees = (value: number) => formattedNumber(Math.abs(value));
+  const maxVolume = input.summary?.chain?.max_volume_m3 == null ? null : cubic(input.summary.chain.max_volume_m3);
+  const drawn = site.drawnSites !== null && site.drawnSites.length > 0 ? site.drawnSites : null;
   const lines = [
     location.latitude === null || location.longitude === null ? text.noLocation
-      : text.location(withUnit(formattedNumber(location.latitude), "°"), withUnit(formattedNumber(location.longitude), "°")),
+      : text.location(messages.locationSummaryCoordinates(degrees(location.latitude), location.latitude >= 0, degrees(location.longitude), location.longitude >= 0)),
     location.weatherFile === null ? text.noWeatherFile : text.weatherFile(location.weatherFile, location.weatherPlace),
     ...(input.north === 0 ? [] : [text.north(withUnit(formattedNumber(input.north), "°"))]),
-    site.drawnSites !== null && site.drawnSites.length > 0
-      ? text.drawnSites(site.drawnSites.length, listed(site.drawnSites.map((each) => text.siteHeight(each.name, withUnit(formattedNumber(each.height), messages.units.metres)))))
-      : site.maxVolumeFiles.length > 0 ? text.maxVolumeFiles(listed(site.maxVolumeFiles)) : text.noSite,
-    ...(input.summary?.chain?.max_volume_m3 == null ? [] : [text.maxVolume(cubic(input.summary.chain.max_volume_m3))]),
+    ...(drawn !== null
+      ? [text.drawnSites(drawn.map((each) => text.siteHeight(each.name, withUnit(formattedNumber(each.height), messages.units.metres))).join(", ")),
+         ...(maxVolume === null ? [] : [text.maxVolume(maxVolume)])]
+      : [site.maxVolumeFiles.length > 0 ? text.maxVolumeFile(listed(site.maxVolumeFiles), maxVolume)
+        : maxVolume === null ? text.noSite : text.maxVolume(maxVolume)]),
     text.context(site.contextFiles.length === 0 ? text.none : listed(site.contextFiles)),
     text.testSurfaces(site.testSurfaceFiles.length === 0 ? text.none : listed(site.testSurfaceFiles)),
   ];
   return [`## ${text.projectHeading}`, lines.map((line) => `- ${plain(line)}`).join("\n")];
 }
 
-function runPart(input: ProjectReportInput): string[] {
+function criteriaPart(input: ProjectReportInput): string[] {
   const on = input.criteria.filter((criterion) => criterion.on);
   const off = input.criteria.filter((criterion) => !criterion.on);
-  const lines = on.map((criterion, index) => {
-    const parts = [criterion.mode, ...(criterion.protects.length === 0 ? [] : [text.protecting(listed(criterion.protects))]),
-                   ...(criterion.settingsLine === null ? [] : [criterion.settingsLine]), criterion.ruleLine].map(plain).join(", ");
-    const result = criterion.resultLine === null ? "" : ` ${criterion.resultLine}.`;
-    return `${index + 1}. ${text.criterionLine(plain(criterion.name), parts)}${result}${criterion.outOfDate ? ` ${text.outOfDate}` : ""}`;
+  const rows = on.map((criterion) => {
+    const result = criterion.resultLine ?? "";
+    return [criterion.name, criterion.mode, criterion.protects.length === 0 ? text.none : listed(criterion.protects),
+            criterion.settingsLine ?? text.defaults, criterion.ruleLine, criterion.outOfDate && result !== "" ? text.outOfDateCell(result) : result];
   });
   const surroundings = input.surroundingsBlock ?? null;
   const shared = [...(input.sharedSettings ?? []),
-    ...(surroundings === null || input.site.contextFiles.length === 0 ? [] : [[text.surroundingsOn, surroundings ? text.yes : text.no] as [string, string]])];
+    ...(surroundings === null || input.site.contextFiles.length === 0 ? [] : [[settingView("context_blocks_rays", "").label, surroundings ? text.yes : text.no] as [string, string]])];
   return [
-    `## ${text.runHeading}`,
+    `## ${text.criteriaHeading}`,
     ...(input.criteria.length === 0 ? [text.noCriteria] : []),
-    ...(lines.length === 0 ? [] : [lines.join("\n")]),
-    ...(off.length === 0 ? [] : [text.switchedOff(off.map((criterion) => `**${plain(criterion.name)}** (${plain(criterion.mode)})`).join(", "))]),
+    ...(rows.length === 0 ? [] : [table(text.criteriaColumns, rows)]),
+    ...(off.length === 0 ? [] : [text.switchedOff(off.map((criterion) => `${plain(criterion.name)} (${plain(criterion.mode)})`).join(", "))]),
     ...(shared.length === 0 ? [] : [`**${text.sharedSettings}**`, table(text.settingColumns, shared)]),
   ];
 }
 
-function outcomePart(input: ProjectReportInput): string[] {
+function resultsPart(input: ProjectReportInput): string[] {
   const { stages, summary } = input;
   const envelope = stages.exporting === "missing" ? null : summary?.envelope ?? null;
   const massing = stages.massing === "missing" ? null : summary?.massing ?? null;
@@ -134,7 +138,7 @@ function outcomePart(input: ProjectReportInput): string[] {
                                               formatNumber(massing.total_floor_area_m2, "m²"))]),
   ];
   const outOfDate = [envelope === null ? null : stages.exporting, massing === null ? null : stages.massing].includes("out_of_date");
-  return [`## ${text.outcomeHeading}`, ...(lines.length === 0 ? [text.notBuilt]
+  return [`## ${text.resultsHeading}`, ...(lines.length === 0 ? [text.notBuilt]
     : [...(outOfDate ? [text.outOfDate] : []), lines.map((line) => `- ${line}`).join("\n")])];
 }
 
@@ -159,22 +163,64 @@ function developPart(input: ProjectReportInput): string[] {
 function studyPart(study: ReportStudy): string[] {
   const card = study.card;
   const head = `### ${plain(study.name)}`;
-  const measures = text.measures(plain(study.measures), card?.unit ?? "");
-  if (card === null || study.state === "not_run" || study.state === "refused") return [head, measures, text.noResult];
+  const metric = text.metric(plain(study.measures), card?.unit ?? "");
+  if (card === null || study.state === "not_run" || study.state === "refused") return [head, metric, text.noResult];
   const standName = (stand: string) => (messages.resultBuilding[stand] ?? stand).replace(/^The /, "the ");
-  const lines: string[] = [];
   // A block without points has no figures (a NaN mean): left out, as the result card leaves it out
-  const hasPoints = (statistics: { mean: number } | null) => statistics !== null && !Number.isNaN(statistics.mean);
-  if (card.surroundings !== null && hasPoints(card.surroundings)) {
-    const standing = study.stand === "none" ? text.nothingStanding : text.standing(standName(study.stand));
-    lines.push(`- ${standing}: ${resultLinesOf(card.surroundings, card.unit, card.maxVolumeKeptShare).join(", ")}`);
+  const hasPoints = (statistics: StudyStatistics | null): statistics is StudyStatistics => statistics !== null && !Number.isNaN(statistics.mean);
+  const percent = (share: number) => formatPercent(share * 100);
+  const row = (surfaces: string, statistics: StudyStatistics, maxVolumeKeptShare: number | null) => [
+    surfaces, withUnit(formattedNumber(statistics.mean), card.unit), withUnit(formattedNumber(statistics.lowestTenth), card.unit),
+    statistics.keptShare == null ? "–" : maxVolumeKeptShare === null ? percent(statistics.keptShare) : text.keptWithMaxVolume(percent(statistics.keptShare), percent(maxVolumeKeptShare)),
+    statistics.shareAtTarget === null ? "–" : percent(statistics.shareAtTarget),
+  ];
+  const rows: string[][] = [];
+  if (hasPoints(card.surroundings)) {
+    rows.push(row(study.stand === "none" ? text.surroundingsAlone : text.surroundingsWith(standName(study.stand)), card.surroundings, card.maxVolumeKeptShare));
   }
-  if (card.building !== null && hasPoints(card.building.statistics)) {
-    lines.push(`- ${text.onFaces(standName(card.building.stand))}: ${resultLinesOf(card.building.statistics, card.unit).join(", ")}`);
-  }
-  if (lines.length === 0) return [head, measures, text.noResult];
-  return [head, measures, ...(study.state === "out_of_date" ? [text.outOfDate] : []), lines.join("\n"),
+  if (card.building !== null && hasPoints(card.building.statistics)) rows.push(row(text.facesOf(standName(card.building.stand)), card.building.statistics, null));
+  if (rows.length === 0) return [head, metric, text.noResult];
+  return [head, metric, ...(study.state === "out_of_date" ? [text.outOfDate] : []), table(text.studyColumns, rows),
           ...(card.sunDayStep > 1 ? [messages.resultQuick(card.sunDayStep)] : [])];
+}
+
+/** The engine's run report as the report's last part: its title and date line give way to one line saying when the run was, its
+ *  headings one level down, and its folders left out of the file paths (a path says where the file was on one computer). */
+function technicalPart(input: ProjectReportInput): string[] {
+  if (input.runReport === null) return [];
+  let date: string | null = null;
+  const lines = input.runReport.replace(/\r\n/g, "\n").split("\n").filter((line) => {
+    if (/^# /.test(line)) return false;
+    const generated = /^\*Generated (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?\*$/.exec(line.trim());
+    if (generated === null) return true;
+    date = dateText(new Date(`${generated[1]}T${generated[2]}`));
+    return false;
+  }).map((line) => line
+    // Its sections one level down; their subsections, below what the preview reads, as bold lines
+    .replace(/^#{3,} (.*)$/, "**$1**")
+    .replace(/^## /, "### ")
+    // A Windows path anywhere; a POSIX path in code marks or a table cell, where a slash cannot be a division ("4,199 / 2,139")
+    .replace(/[A-Za-z]:[\\/][^|`\n]*[\\/]([^\\/|`\n]+)/g, "$1")
+    .replace(/`\/[^`\n]*\/([^`/\n]+)`/g, "`$1`")
+    .replace(/\| \/[^|\n]*\/([^|/\n]+?) \|/g, "| $1 |"));
+  const body = renamed(lines.join("\n").trim());
+  if (body === "") return [];
+  const stale = input.stages.exporting === "out_of_date" || input.stages.massing === "out_of_date";
+  const intro = [...(date === null ? [] : [text.technicalFrom(date)]), ...(stale ? [text.outOfDate] : [])].join(" ");
+  return [`## ${text.technicalHeading}`, intro, body];
+}
+
+/** The run report in the app's names: its stage sections, its settings table and its cutoff; in a run of several criteria (it has a
+ *  Criteria section) the sections that describe only the last criterion say so. */
+function renamed(body: string): string {
+  const chain = /^### Criteria$/m.test(body);
+  const name = (engine: string) => text.technicalNames[engine] ?? engine;
+  return body
+    .replace(/^Each criterion decides among the voxels the one before it kept\..*$/m, text.chainNote)
+    .replace(/^### (Configuration|Preprocessing|Thresholding)$/gm, (_line, heading: string) => `### ${chain ? text.lastCriterion(name(heading)) : name(heading)}`)
+    .replace(/^\| Parameter \| Value \|$/m, `| ${name("Parameter")} | Value |`)
+    .replace(/^\| EPW \|/m, `| ${name("EPW")} |`)
+    .replace(/^- \*\*Threshold value:\*\*/m, `- **${name("Threshold value")}:**`);
 }
 
 /** The project report in Markdown. */
@@ -184,12 +230,11 @@ export function projectReport(input: ProjectReportInput): string {
     text.written(dateText(input.written), input.version),
     ...(input.runInProgress ? [text.runInProgress] : []),
     ...projectPart(input),
-    ...runPart(input),
-    ...outcomePart(input),
+    ...criteriaPart(input),
+    ...resultsPart(input),
     ...developPart(input),
-    ...(input.studies.length === 0 ? [] : [`## ${text.surroundingsHeading}`, ...input.studies.flatMap(studyPart)]),
-    `## ${text.checkHeading}`,
-    input.hasRunReport ? text.runReport : text.noRunReport,
+    ...(input.studies.length === 0 ? [] : [`## ${text.studiesHeading}`, ...input.studies.flatMap(studyPart)]),
+    ...technicalPart(input),
   ];
   return `${parts.filter((part) => part !== "").join("\n\n")}\n`;
 }

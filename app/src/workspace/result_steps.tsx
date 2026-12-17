@@ -9,7 +9,7 @@
 // (use_threshold_updates.ts), the fetches of the results the service holds (use_result_fetches.ts) and the cards that wait for
 // their numbers after a run (use_criteria_awaiting_numbers.ts).
 import { useState, type ReactNode } from "react";
-import { downloadWithToken, failureTextOf, getHealth, getProject, getRunSummary, getStudies, getStudyValues, reportServiceProblem } from "../api_client/client";
+import { downloadWithToken, failureTextOf, getHealth, getProject, getRunFileText, getRunSummary, getStudies, getStudyValues, reportServiceProblem } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
@@ -31,14 +31,14 @@ import { colouredStoreyCount } from "../steps/EnvelopeAndMassingStep";
 export type SiteOfReport = SiteOfDevelop & { height: number };
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
-import { ProjectReportPanel, RunReportPanel } from "../steps/RunReportPanel";
+import { ProjectReportPanel, RUN_REPORT_PATH, RunReportPanel, saveMarkdown } from "../steps/RunReportPanel";
 import { criterionWording } from "../outputs/criterion_wording";
 import { developReportOfSettings } from "../develop/develop_figures";
 import { storedDevelopUnit } from "../develop/DevelopView";
 import { formattedNumber, withUnit } from "../format_numbers";
 import { gatherReportInput } from "../outputs/gather_report";
 import { projectReport } from "../outputs/project_report";
-import { ReportsGroup } from "../outputs/ReportsGroup";
+import { ReportCard } from "../outputs/ReportCard";
 import { decodeStudyValues } from "../viewer/study_values_decoder";
 import { runAnalysisAfterSaving, RunAnalysisButton, SettingsToFix } from "../settings_form/SettingsStep";
 import {
@@ -330,7 +330,6 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   };
   // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
   const nothingBuilt = stages.exporting === "missing" && stages.massing === "missing";
-  const hasRunReport = stages.exporting !== "missing" || stages.massing !== "missing";
   const outputs = ({ sites, terrain }: { sites: SiteOfReport[] | null; terrain: boolean }) => (<>
     <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)}
                 // With nothing built a format change rebuilds nothing, so the lock's reason does not apply
@@ -339,10 +338,16 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                 downloads={exportDownloads({ project, meshFormat, envelopeFile: results.summary?.envelope?.mesh_file ?? null, envelope: stages.exporting,
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,
                                              stagesBeingRebuilt: stagesStillToFinish })}
-                onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem} />
-    <ReportsGroup hasRunReport={hasRunReport} onOpenProjectReport={() => setReportOpen({ kind: "project", where: "outputs", sites, terrain })}
-                  onOpenRunReport={() => setReportOpen({ kind: "run", where: "outputs" })} />
+                onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem}
+                report={<ReportCard onOpen={() => setReportOpen({ kind: "project", where: "outputs", sites, terrain })}
+                                    onDownload={() => downloadReport(sites, terrain)} />} />
   </>);
+  const downloadReport = (sites: SiteOfReport[] | null, terrain: boolean) => {
+    setDownloadProblem(null);
+    writeProjectReport(sites, terrain)().then((text) => saveMarkdown(`${project} report.md`, text)).catch((error) => {
+      if (!reportServiceProblem(error, onServiceProblem)) setDownloadProblem(messages.reportUnwritable);
+    });
+  };
   // The project report, from the project as stored now and the figures the panels show: a criterion's period and carving rule as
   // its card words them (the form with the criterion's own settings), Develop's figures in the unit chosen there.
   const writeProjectReport = (sites: SiteOfReport[] | null, terrain: boolean) => async () => {
@@ -355,13 +360,14 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       studies: () => getStudies(token, project),
       studyValues: async (studyId) => decodeStudyValues(await getStudyValues(token, project, studyId)),
       version: async () => (await getHealth(token)).version,
+      runReport: () => getRunFileText(token, project, RUN_REPORT_PATH),
     }, {
       stages, runInProgress: runs.activeRun?.project === project, north, written: new Date(),
       develop: developReportOfSettings(shown, results.platesFile, sites !== null, terrain, storedDevelopUnit()),
       drawnSites: sites === null ? null : sites.map(({ name, height }) => ({ name, height })),
       massingFloors: massingBuilt && results.platesFile !== null ? colouredStoreyCount(results.platesFile) : null,
       surroundingsBlock: typeof shown("context_blocks_rays") === "boolean" ? shown("context_blocks_rays") as boolean : null,
-      sharedSettings: typeof voxelSize === "number" ? [[messages.report.resolution, withUnit(formattedNumber(voxelSize), messages.units.metres)]] : [],
+      sharedSettings: typeof voxelSize === "number" ? [[messages.report.voxelSize, withUnit(formattedNumber(voxelSize), messages.units.metres)]] : [],
       word: (entry, pickedNames) => criterionWording(form, entry, context.criterionKeys ?? new Set(), context.scoreUnitOf ?? (() => ""), pickedNames),
       viewFeatureNames: new Map((context.viewFeatures ?? []).map((feature) => [feature.id, feature.name])),
     });

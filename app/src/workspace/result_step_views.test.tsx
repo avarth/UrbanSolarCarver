@@ -295,15 +295,17 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
   }
 });
 
+const named = (download: { label: string; fileType: string }) => `${download.label} (${download.fileType})`;
+
 test("the Outputs downloads in the format chosen, out-of-date files labelled", () => {
   const downloads = exportDownloads({ project: "my project", meshFormat: "glb", envelopeFile: "export.glb", envelope: "out_of_date",
                                       massingFile: "plates.glb", massing: "current" });
-  expect(downloads.map((download) => [download.label, download.fileName, download.outOfDate, download.note])).toEqual([
+  expect(downloads.map((download) => [named(download), download.fileName, download.outOfDate, download.note])).toEqual([
     ["Carved envelope (GLB)", "my project envelope.glb", true, undefined],
     ["Massing (GLB)", "my project massing.glb", false, undefined],
     ["Massing data (JSON)", "my project massing.json", false, undefined],
-    ["Settings (config.yaml)", "config.yaml", false, undefined],
-    ["Whole project (zip)", "my project.zip", false, undefined],
+    ["Settings (YAML)", "config.yaml", false, undefined],
+    ["Whole project (ZIP)", "my project.zip", false, undefined],
   ]);
   expect(downloads[0].address).toBe("/api/projects/my%20project/run/files/exporting/export.glb");
   expect(downloads[1].address).toBe("/api/projects/my%20project/run/files/massing/plates.glb");
@@ -312,30 +314,30 @@ test("the Outputs downloads in the format chosen, out-of-date files labelled", (
 
 test("Outputs offers each file once its stage exists: the envelope without the massing, the massing without the envelope (R2 5)", () => {
   const labelsWith = (envelope: "current" | "missing", massing: "current" | "missing") =>
-    exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope, massingFile: "plates.ply", massing }).map((download) => download.label);
-  expect(labelsWith("current", "missing")).toEqual(["Carved envelope (PLY)", "Settings (config.yaml)", "Whole project (zip)"]);
-  expect(labelsWith("missing", "current")).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
+    exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope, massingFile: "plates.ply", massing }).map((download) => named(download));
+  expect(labelsWith("current", "missing")).toEqual(["Carved envelope (PLY)", "Settings (YAML)", "Whole project (ZIP)"]);
+  expect(labelsWith("missing", "current")).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (YAML)", "Whole project (ZIP)"]);
 });
 
 test("Outputs offers the massing file that was built, under its own format, when the format chosen since was not built yet", () => {
   // PLY was chosen after the massing was built as OBJ: the OBJ on disk is what can be downloaded until the next massing build.
   const [massing] = exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "missing", massingFile: "plates.obj", massing: "out_of_date" });
-  expect([massing.label, massing.address, massing.fileName, massing.outOfDate, massing.note])
-    .toEqual(["Massing (OBJ)", "/api/projects/p/run/files/massing/plates.obj", "p massing.obj", true, "Built as OBJ; the next massing build writes PLY."]);
+  expect([named(massing), massing.address, massing.fileName, massing.outOfDate, massing.note])
+    .toEqual(["Massing (OBJ)", "/api/projects/p/run/files/massing/plates.obj", "p massing.obj", true, "Saved as OBJ. The next massing build saves PLY."]);
   // Until the run summary names the file, the massing data is offered without the mesh.
-  expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "missing", massingFile: null, massing: "current" }).map((download) => download.label))
-    .toEqual(["Massing data (JSON)", "Settings (config.yaml)", "Whole project (zip)"]);
+  expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "missing", massingFile: null, massing: "current" }).map((download) => named(download)))
+    .toEqual(["Massing data (JSON)", "Settings (YAML)", "Whole project (ZIP)"]);
 });
 
 test("Outputs offers the envelope file that was built, under its own format, when the format chosen since was not built yet", () => {
   // OBJ was chosen while Carving was locked: stored, not built; the PLY on disk is what can be downloaded.
   const [envelope] = exportDownloads({ project: "p", meshFormat: "obj", envelopeFile: "export.ply", envelope: "out_of_date", massingFile: null, massing: "missing" });
-  expect([envelope.label, envelope.address, envelope.fileName, envelope.outOfDate, envelope.note])
-    .toEqual(["Carved envelope (PLY)", "/api/projects/p/run/files/exporting/export.ply", "p envelope.ply", true, "Built as PLY; the next envelope build writes OBJ."]);
+  expect([named(envelope), envelope.address, envelope.fileName, envelope.outOfDate, envelope.note])
+    .toEqual(["Carved envelope (PLY)", "/api/projects/p/run/files/exporting/export.ply", "p envelope.ply", true, "Saved as PLY. The next envelope build saves OBJ."]);
   expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope: "current", massingFile: null, massing: "missing" })[0].note).toBeUndefined();
   // Until the run summary names the file, no envelope file is offered.
-  expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "current", massingFile: null, massing: "missing" }).map((download) => download.label))
-    .toEqual(["Settings (config.yaml)", "Whole project (zip)"]);
+  expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "current", massingFile: null, massing: "missing" }).map((download) => named(download)))
+    .toEqual(["Settings (YAML)", "Whole project (ZIP)"]);
 });
 
 function runs(record: RunRecord | null, notice: RunLoop["notice"] = null) {
@@ -791,7 +793,7 @@ test("a run report that cannot be read says so instead of an empty panel", async
   rendered = renderForTest(inProjectSession(<RunReportPanel onClose={vi.fn()} />));
   await act(async () => {});
   expect(rendered.container.querySelector(".run-report-problem")!.textContent)
-    .toBe("The run report could not be read. Build the envelope or the massing again to write it.");
+    .toBe("Could not read the run report. Build the envelope or the massing again to write a new one.");
   expect(rendered.container.querySelector("pre")).toBeNull();
   vi.unstubAllGlobals();
 });
