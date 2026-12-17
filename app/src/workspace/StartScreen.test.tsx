@@ -87,7 +87,7 @@ test("three cards: a new project with the name hint, the projects newest first, 
   expect(cards[0].textContent).toContain("Up to 64 letters, numbers, spaces, hyphens or underscores.");
   expect([...cards[1].querySelectorAll(".start-choice-name")].map((name) => name.textContent)).toEqual(["Newer", "Older"]);
   expect(cards[1].querySelector(".start-choice-detail")!.textContent).toBe("16 Oct 2026, 14:05");
-  expect(cards[2].textContent).toContain("New building among neighborsSolar energy. A plot of about 18 by 17 m.");
+  expect(cards[2].textContent).toContain("New building among neighborsA plot of about 18 by 17 m. Criterion: Solar energy.");
 });
 
 test("Create project sends the name; a refusal is shown under the field", async () => {

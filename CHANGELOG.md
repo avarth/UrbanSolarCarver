@@ -48,6 +48,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Setup: a tile chooses, Next goes on.** On the site page a press on Sites or Maximum volume moved to the heights at once, so a Next after it skipped them; now the tile is shown pressed and Next, which waits for a choice, goes on. Without a location, page 1 says the criteria and studies that count the sun will ask for it later.
+- **The example cards say what each example shows** before what it holds, and name the criterion last ("Criterion: Solar energy").
+- **Build envelope is secondary while the envelope is current**, in the Result step and pinned in Criteria; it is primary until the envelope is built and when it is out of date.
 - **The run report is drawn, not shown as markdown**: its headings, tables and lists are laid out in the panel. It names modes and carving rules as the app does, with the engine's key after each ("Solar energy (`irradiance`)"), and says **Shading removed** and **Volume kept** where it said Obstruction fraction carved and Voxel retention. `MODE_LABELS` moved to `mode_registry`, with the rules' names beside it.
 - **An empty project names both ways in**: "Draw a site or add a maximum volume to start". With sites as the way in, Run analysis asks for a site, not a maximum volume file.
 - **Develop says what "% of site" is read against**: a line under the table gives the site area, and says when it is the maximum volume's footprint because none is set. Before a massing is built, Develop's view shows the envelope, not the surroundings alone.

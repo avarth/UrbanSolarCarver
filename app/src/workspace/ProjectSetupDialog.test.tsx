@@ -56,6 +56,9 @@ test("page 1 has the location's fields, the weather file's box and north; Next a
   expect(setup()!.querySelector(".project-settings-intro")!.textContent).toBe("Type the site's latitude and longitude, or add a weather file: "
     + "the modes that count the sun need one of them. North turns the site to the compass.");
   expect(setup()!.querySelector('[data-setting="voxel_size"]')).toBeNull();      // only the Location group's settings
+  // Without a location the page says it can be given later; Next goes on all the same
+  expect(setup()!.querySelector(".project-setup-note")!.textContent).toBe(
+    "No location yet. You can go on: the criteria and studies that count the sun ask for it, or for a weather file, when you choose them.");
   expect(buttonIn(setup()!, "Back")).toBeUndefined();
   act(() => setupButton("Next").click());
   expect(pageCount()).toBe("2 of 3");
@@ -65,16 +68,22 @@ test("page 1 has the location's fields, the weather file's box and north; Next a
   expect(setup()!.querySelector('[data-setting="north_deg"]')).not.toBeNull();
 });
 
-test("page 2 offers Sites and Maximum volume; Sites saves the way in and moves to the heights, with the max height", async () => {
+test("page 2 offers Sites and Maximum volume; Sites saves the way in, and Next, which waits for a choice, moves to the heights", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWithSetup(service);
   act(() => setupButton("Next").click());
   const tiles = [...setup()!.querySelectorAll(".input-choice-tile strong")].map((tile) => tile.textContent);
   expect(tiles).toEqual(["Sites", "Maximum volume"]);
+  expect(setupButton("Next").disabled).toBe(true);
+  expect(setupButton("Next").title).toBe("Choose how you define the site first");
   act(() => setupButton("SitesDraw the site boundaries in the view and give each a height").click());
   await settle();
   expect(service.count("PUT /max-volume-source")).toBe(1);
   expect(service.siteSource).toBe("sites");
+  expect(pageCount()).toBe("2 of 3");            // a tile chooses; it does not move on by itself
+  expect(setupButton("SitesDraw the site boundaries in the view and give each a height").getAttribute("aria-pressed")).toBe("true");
+  expect(setupButton("Next").disabled).toBe(false);
+  act(() => setupButton("Next").click());
   expect(pageCount()).toBe("3 of 3");
   const heights = setup()!.querySelector(".heights-settings")!;
   expect(heights.querySelector('[data-setting="base_height"]')).not.toBeNull();
@@ -89,6 +98,7 @@ test("with Maximum volume the heights page has no max height, and nothing is sav
   act(() => setupButton("Next").click());
   act(() => setupButton("Maximum volumeAdd mesh files of the largest volume a building may take").click());
   await settle();
+  act(() => setupButton("Next").click());
   expect(pageCount()).toBe("3 of 3");
   expect(service.count("PUT /max-volume-source")).toBe(0);
   const heights = setup()!.querySelector(".heights-settings")!;
@@ -102,6 +112,7 @@ test("Start closes the window and tells so; with Sites Inputs shows the Site sec
   act(() => setupButton("Next").click());
   act(() => setupButton("SitesDraw the site boundaries in the view and give each a height").click());
   await settle();
+  act(() => setupButton("Next").click());
   act(() => setupButton("Start").click());
   await settle();
   expect(setup()).toBeNull();

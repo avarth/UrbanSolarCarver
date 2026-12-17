@@ -357,6 +357,10 @@ export const messages = {
   setupHeightsLine: "You can change them later in Settings.",
   setupBack: "Back",
   setupNext: "Next",
+  // Next on the site's page before a way in is chosen (item 16 of the newcomer audit: a tile chooses, Next goes on)
+  setupChooseWayFirst: "Choose how you define the site first",
+  // Under the location while it is empty: going on is allowed
+  setupNoLocationYet: "No location yet. You can go on: the criteria and studies that count the sun ask for it, or for a weather file, when you choose them.",
   setupStart: "Start",
   skipSetup: "Skip setup",
   openProjectSettings: "Open settings",
@@ -1348,7 +1352,8 @@ export const messages = {
   keptVoxelsPlain: "Kept voxels",
   keptVoxelsCastNoShade: "Kept voxels cast no shade in the period.",
   flatPanelsHint: "Flat surfaces only.",
-  exampleDetail: (modeName: string, description: string) => `${modeName}. ${description}`,
+  // An example's card: what it shows and holds (its description, which starts with what it shows), then the criterion it carves by
+  exampleDetail: (modeName: string, description: string) => `${description} Criterion: ${modeName}.`,
   keptVoxelsNote: (cutoff: string) => `Kept voxels. Carved voxels score above ${cutoff}.`,
   // A view criterion on the rule Whole view: the voxels carry the height of the highest test point they block, not a score.
   keptVoxelsHeightTitle: "Highest test point each voxel blocks, m",

@@ -23,9 +23,11 @@ interface CriteriaRunBarProps {
   feedback: ReactNode;
   /** What leads to the place of the setting the run's reason names (Open settings); absent: nothing. */
   runBlockerAction?: ReactNode;
+  /** The envelope is built and current: its build is secondary, as nothing waits on it (as the Envelope step's). */
+  envelopeCurrent?: boolean;
 }
 
-export function CriteriaRunBar({ runAction, runBlocker, onRun, buildBlocker, onBuild, feedback, runBlockerAction }: CriteriaRunBarProps) {
+export function CriteriaRunBar({ runAction, runBlocker, onRun, buildBlocker, onBuild, feedback, runBlockerAction, envelopeCurrent = false }: CriteriaRunBarProps) {
   const sharedReasonId = useId();
   // A reason that blocks every run (a run in progress, no test surfaces) is said once, under both buttons; the build's own
   // reason (the analysis or a carving is not current) is said under the build only.
@@ -37,7 +39,7 @@ export function CriteriaRunBar({ runAction, runBlocker, onRun, buildBlocker, onB
           <RunAnalysisButton blocker={runBlocker} label={runAction === "carving" ? messages.updateCarving : messages.runAnalysis} onRunAnalysis={onRun}
                              sharedReasonId={shared ? sharedReasonId : undefined} reasonAction={runBlockerAction} />
         )}
-        <RunAnalysisButton blocker={buildBlocker} label={messages.buildEnvelope} onRunAnalysis={onBuild} secondary={runAction !== null}
+        <RunAnalysisButton blocker={buildBlocker} label={messages.buildEnvelope} onRunAnalysis={onBuild} secondary={runAction !== null || envelopeCurrent}
                            sharedReasonId={shared ? sharedReasonId : undefined} />
       </div>
       {shared && <p id={sharedReasonId} className="run-button-reason">{runBlocker}</p>}

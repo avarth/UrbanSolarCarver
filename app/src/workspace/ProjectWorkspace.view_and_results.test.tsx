@@ -123,3 +123,16 @@ test("a finished envelope stage draws the envelope file the run summary names an
   expect(buildPart("Envelope").querySelector(".number-tile-value")!.textContent).toBe("3 900 m³");
 });
 
+
+test("Build envelope, in Result and pinned in Criteria, is the primary button until the envelope is built, secondary while it is current, and primary again when out of date", async () => {
+  for (const [exporting, expected] of [["missing", "primary-button"], ["current", "secondary-button"], ["out_of_date", "primary-button"]] as const) {
+    service = new FakeService({ ...CARVED, exporting }, CARVING);
+    if (exporting !== "missing") service.summary = { carving: CARVING, envelope: ENVELOPE, massing: null };
+    await openWorkspace(service, project({ ...CARVED, exporting }));
+    expect(buttonIn(pinnedBar(), "Build envelope").className).toBe(expected);       // the one pinned in Criteria, too
+    openStep("Result");
+    expect(buttonIn(buildPart("Envelope"), "Build envelope").className).toBe(expected);
+    endWorkspaceTest();
+    startWorkspaceTest();
+  }
+});
