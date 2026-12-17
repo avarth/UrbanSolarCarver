@@ -18,7 +18,7 @@ import type { PlatesFile } from "../steps/EnvelopeAndMassingStep";
 import { formatNumber, formattedNumber } from "../format_numbers";
 import type { StepMark } from "../stages";
 import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
-import { developReport, DEVELOP_UNITS, emptySitesNote, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
+import { developReportOfSettings, DEVELOP_UNITS, emptySitesNote, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
 import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./DevelopCharts";
 import { secondsText } from "../common/RunProgress";
 import { SiteRules, type SiteOfDevelop, type SiteRuleValues, type StoredSiteRules } from "./SiteRules";
@@ -40,7 +40,7 @@ export const SLOW_BUILD_SECONDS = 30;
 /** The unit of Develop's floor areas, kept in this browser (a viewer's choice, not the project's). */
 const UNIT_KEY = "usc.develop.unit";
 
-function storedUnit(): DevelopUnit {
+export function storedDevelopUnit(): DevelopUnit {
   try {
     const stored = window.localStorage.getItem(UNIT_KEY);
     return DEVELOP_UNITS.includes(stored as DevelopUnit) ? (stored as DevelopUnit) : "share";
@@ -122,14 +122,12 @@ export function DevelopView(props: DevelopViewProps) {
     if (group.title === FLOORS_GROUP) setFloorsOpenedByLink(true);
   }, { before: null });
 
-  const [unit, setUnit] = useState<DevelopUnit>(storedUnit);
+  const [unit, setUnit] = useState<DevelopUnit>(storedDevelopUnit);
   const chooseUnit = (next: DevelopUnit) => {
     setUnit(next);
     try { window.localStorage.setItem(UNIT_KEY, next); } catch { /* the choice lasts for this page only */ }
   };
-  const report = platesFile === null || development === undefined ? null
-    : developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : shared.height_limit, terrain: props.terrain,
-                                   allocation: numberOrNull("allocation"), unit });
+  const report = developReportOfSettings((name) => shownValue(form, name), platesFile, sites !== null, props.terrain, unit);
   // A site the rules over all sites leave empty, and what to change (not once each site has its own rules)
   const emptySites = development === undefined || perSite ? null : emptySitesNote(development, numberOrNull("allocation"));
   const siteColumns = messages.developSiteResultColumns;

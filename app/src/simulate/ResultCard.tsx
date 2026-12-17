@@ -25,7 +25,8 @@ export interface ResultCardProps {
 
 const percentOf = (share: number) => formatPercent(Math.round(share * 100));
 
-function linesOf(statistics: StudyStatistics, unit: string, maxVolumeKeptShare: number | null = null): string[] {
+/** The lines of a block of the card: what it keeps of the no-build value (and what the maximum volume would), its mean, lowest tenth and share at target. */
+export function resultLinesOf(statistics: StudyStatistics, unit: string, maxVolumeKeptShare: number | null = null): string[] {
   const lines = [
     ...(statistics.keptShare == null ? [] : [messages.resultKept(percentOf(statistics.keptShare))]),
     ...(statistics.keptShare == null || maxVolumeKeptShare === null ? [] : [messages.resultKeptByMaxVolume(percentOf(maxVolumeKeptShare))]),
@@ -59,13 +60,13 @@ export function ResultCard({ unit, surroundings, maxVolumeKeptShare = null, buil
       {!minimised && others !== null && (
         <div className="result-card-block">
           {own !== null && <h3>{messages.resultSurroundings}</h3>}
-          <ul>{linesOf(others, unit, maxVolumeKeptShare).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
+          <ul>{resultLinesOf(others, unit, maxVolumeKeptShare).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
         </div>
       )}
       {!minimised && own !== null && (
         <div className="result-card-block result-card-building">
           <h3>{messages.resultBuilding[own.stand]}</h3>
-          <ul>{linesOf(own.statistics, unit).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
+          <ul>{resultLinesOf(own.statistics, unit).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
           {facings.length > 0 && (
             <details className="result-card-facings-fold">
             <summary>{messages.resultByFacing}</summary>

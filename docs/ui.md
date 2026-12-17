@@ -359,8 +359,8 @@ A result file that is gone from the project folder makes its stage missing, so t
 
 ### The run report
 
-**Open the run report** shows `run_report.md` over the 3D view, drawn from its markdown: headings, tables and lists, not the
-file's text. The report names modes and carving rules as the app does, with the engine's key after each, for a reader of
+**Open the run report** (or **Run report** in Outputs) shows `run_report.md` over the 3D view, drawn from its markdown:
+headings, tables and lists, not the file's text; **Download** beside **Close** saves it. The report names modes and carving rules as the app does, with the engine's key after each, for a reader of
 `config.yaml`: "Solar energy (`irradiance`)", "Manual, carve amount (`carve_fraction`)". Thresholding gives the shading the
 carving removed as **Shading removed (carve amount reached)**, and Export the share of the maximum volume kept as **Volume kept**.
 
@@ -617,6 +617,10 @@ The switch **Inputs | Envelope | Develop | Simulate | Outputs** in the header op
 
 - **Mesh file format** (PLY, OBJ, STL or GLB), for the carved envelope and the building massing. A change of format rebuilds the parts that exist (the envelope, the massing or both), with the run's progress and any warnings under the format. While the carving is locked (see [Running: two phases](#running-two-phases)), the format is stored without a build, the field says so, and the next build of each part writes the chosen format. Before either part is built, a line says to build the envelope; the format can still be chosen.
 - The downloads, each offered once its file exists: **Carved envelope**, **Massing** and **Massing data (JSON)**, then **Settings (config.yaml)** and **Whole project (zip)**. The envelope and the massing are the files that were built, in the format they were built in: a file built in another format says so ("Built as PLY; the next envelope build writes OBJ."), and a file built from settings that changed since is tagged **Out of date**. While a run rebuilds a part, its downloads wait, as the run removes the old files.
+
+- **Reports**: **Project report**, always, and **Run report** once the envelope or the massing was built. Each opens over the view, with **Download** and **Close**.
+
+The project report is written when it is opened, from the project as stored and the figures the panels show, in words a reader who does not use the app can follow; it leaves out the engine's terms (voxels, rays, timings, file paths), which the run report keeps. Its parts: **The project** (location, weather file, site, maximum volume, context and test surfaces); **What was run** (each criterion in carving order in one line: its mode, what it protects, its period or angle, its carving rule and what it kept; the ones switched off apart; the settings every criterion shares); **What came out** (the envelope's volume and its share of the maximum volume, the massing's floors and floor area); **Development**, with Develop's results table, each site and the five steps, when a massing is built; **What it does to the surroundings**, each study with its result card's figures, when there are studies; and **How to check it**, which points to the run report. A part whose result is out of date is kept and says so ("Out of date: run again to update."), a study without a result says "No result yet.", and a run in progress is said under the title. **Download** saves it as `<project> report.md`. It is text only: pictures of the 3D view will come with snapshots.
 
 The view shows the carved envelope with the surroundings, the terrain and the base image; the Layers menu turns on the rest. **Files in Outputs** in Envelope's Result step and in Develop's Massing step leads here. When the mesh format holds a setting to fix (a save refused it), the switch marks Outputs with a red "!" (screen readers hear "Outputs, 1 setting to fix"), and the reason that holds **Run analysis** or **Build envelope** in Criteria offers **Open Outputs**, which switches here with the focus on the format.
 

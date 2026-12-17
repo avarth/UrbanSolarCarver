@@ -273,3 +273,45 @@ test("Files in Outputs moves the keyboard focus to the Outputs heading", async (
   await settle();
   expect(document.activeElement).toBe(outputsPanel()!.querySelector(".outputs-title"));
 });
+
+/** The Reports group's links in Outputs. */
+const reportLinks = () => [...container().querySelectorAll(".outputs-panel section .report-list li button")].map((button) => button.textContent);
+
+test("Outputs lists the project report with nothing built; it opens over the view, says what is not built, and downloads as '<project> report.md'", async () => {
+  service = new FakeService(NOTHING_RUN, null);
+  await openWorkspace(service, project(NOTHING_RUN));
+  await switchMode("outputs");
+  await settle();
+  expect(reportLinks()).toEqual(["Project report"]);
+  await act(async () => buttonIn(outputsPanel()!.querySelector("section")!, "Project report").click());
+  await settle();
+  const panel = container().querySelector<HTMLElement>(".run-report-panel")!;
+  expect(panel.querySelector("h2")!.textContent).toBe("p report");
+  expect(panel.querySelector("h3")!.textContent).toBe("p report");
+  expect(panel.textContent).toContain("Not built yet.");
+  expect(panel.textContent).toContain("volume.obj");
+  const created = vi.fn((_blob: Blob) => "blob:report");
+  vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL: created, revokeObjectURL: vi.fn() }));
+  const clicked: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicked.push(this.download); });
+  act(() => buttonIn(panel, "Download").click());
+  expect(clicked).toEqual(["p report.md"]);
+  expect(await created.mock.calls[0][0].text()).toMatch(/^# p report\n/);
+  click.mockRestore();
+  vi.unstubAllGlobals();
+  act(() => buttonIn(panel, "Close").click());
+  expect(container().querySelector(".run-report-panel")).toBeNull();
+});
+
+test("with a part built Outputs lists the run report too, which opens in the same panel", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  await openWorkspace(service, project(BOTH_BUILT));
+  await switchMode("outputs");
+  await settle();
+  expect(reportLinks()).toEqual(["Project report", "Run report"]);
+  await act(async () => buttonIn(outputsPanel()!.querySelector("section")!, "Run report").click());
+  await settle();
+  expect(container().querySelector(".run-report-panel h2")!.textContent).toBe("Run report");
+  expect(service.requests).toContain("GET /run/files/run_report.md");
+});

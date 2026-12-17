@@ -9,7 +9,7 @@
 // (use_threshold_updates.ts), the fetches of the results the service holds (use_result_fetches.ts) and the cards that wait for
 // their numbers after a run (use_criteria_awaiting_numbers.ts).
 import { useState, type ReactNode } from "react";
-import { downloadWithToken, failureTextOf, reportServiceProblem } from "../api_client/client";
+import { downloadWithToken, failureTextOf, getHealth, getProject, getRunSummary, getStudies, getStudyValues, reportServiceProblem } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
@@ -27,7 +27,15 @@ import { DevelopView } from "../develop/DevelopView";
 import type { SiteOfDevelop } from "../develop/SiteRules";
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
-import { RunReportPanel } from "../steps/RunReportPanel";
+import { ProjectReportPanel, RunReportPanel } from "../steps/RunReportPanel";
+import { carvingRuleSummary, criterionSettingsSummary } from "../criteria/section_summaries";
+import { developReportOfSettings } from "../develop/develop_figures";
+import { storedDevelopUnit } from "../develop/DevelopView";
+import { formattedNumber, withUnit } from "../format_numbers";
+import { gatherReportInput } from "../outputs/gather_report";
+import { projectReport } from "../outputs/project_report";
+import { ReportsGroup } from "../outputs/ReportsGroup";
+import { decodeStudyValues } from "../viewer/study_values_decoder";
 import { runAnalysisAfterSaving, RunAnalysisButton, SettingsToFix } from "../settings_form/SettingsStep";
 import {
   activeRunReason, criteriaCarvedBy, pipelineRecordOf, runProgressShare, runStages, stageRunState, type RunLoop, type RunOrigin, type RunOutcome,
@@ -94,7 +102,9 @@ export interface ResultStepsContext extends CriteriaOfResults {
 export interface ResultSteps {
   content: Record<"envelope_and_massing", ReactNode>;
   /** The Outputs workspace's panel: the mesh format and every file to take away, the envelope's and the massing's (design/workspace-modes.md). */
-  outputs: ReactNode;
+  outputs: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
+  /** A report opened in Outputs, over its view; null while none is open. */
+  outputsOverlay: ReactNode;
   /** The Develop workspace's panel (DevelopView), given the drawn sites (null for a mesh maximum volume) and whether there is a terrain. */
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
@@ -131,7 +141,10 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     stagesWithResults: (Object.keys(stages) as PipelineStage[]).filter((stage) => stages[stage] !== "missing"),
   });
   const autoUpdate = context.carvingUpdatesItself;
-  const [runReportOpen, setRunReportOpen] = useState(false);
+  // The report open over the view: the run report (from Envelope's link or Outputs) or the project report (from Outputs, with the
+  // drawn sites and terrain its Develop figures need).
+  type OpenReport = { kind: "run" } | { kind: "project"; sites: SiteOfDevelop[] | null; terrain: boolean };
+  const [reportOpen, setReportOpen] = useState<OpenReport | null>(null);
   // The height moved in the carving step's fold and not handed on yet: the 3D view's cut of the test surfaces follows it.
   const [heldCountedFromHeight, setHeldCountedFromHeight] = useState<number | null>(null);
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
@@ -304,13 +317,14 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                               envelope={envelopeBuilt ? results.summary?.envelope ?? null : null} maxVolumeM3={results.summary?.chain?.max_volume_m3 ?? null}
                               envelopeOutOfDate={stages.exporting === "out_of_date"}
                               envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope", stages.exporting === "current")} buildFeedback={feedback("build")}
-                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)}
+                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setReportOpen({ kind: "run" })}
                               onGoToOutputs={context.onGoToOutputs} />
     ),
   };
   // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
   const nothingBuilt = stages.exporting === "missing" && stages.massing === "missing";
-  const outputs = (
+  const hasRunReport = stages.exporting !== "missing" || stages.massing !== "missing";
+  const outputs = ({ sites, terrain }: { sites: SiteOfDevelop[] | null; terrain: boolean }) => (<>
     <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)}
                 // With nothing built a format change rebuilds nothing, so the lock's reason does not apply
                 formatRunReason={nothingBuilt ? null : formatRunReason}
@@ -319,7 +333,37 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,
                                              stagesBeingRebuilt: stagesStillToFinish })}
                 onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem} />
-  );
+    <ReportsGroup hasRunReport={hasRunReport} onOpenProjectReport={() => setReportOpen({ kind: "project", sites, terrain })}
+                  onOpenRunReport={() => setReportOpen({ kind: "run" })} />
+  </>);
+  // The project report, from the project as stored now and the figures the panels show: a criterion's period and carving rule as
+  // its card words them (the form with the criterion's own settings), Develop's figures in the unit chosen there.
+  const writeProjectReport = (sites: SiteOfDevelop[] | null, terrain: boolean) => async () => {
+    const shown = (name: string) => shownValue(form, name);
+    const north = Number(shown("north_deg") ?? 0);
+    const voxelSize = shown("voxel_size");
+    const input = await gatherReportInput({
+      project: () => getProject(token, project),
+      summary: () => getRunSummary(token, project),
+      studies: () => getStudies(token, project),
+      studyValues: async (studyId) => decodeStudyValues(await getStudyValues(token, project, studyId)),
+      version: async () => (await getHealth(token)).version,
+    }, {
+      stages, runInProgress: runs.activeRun?.project === project, north, written: new Date(),
+      develop: developReportOfSettings(shown, results.platesFile, sites !== null, terrain, storedDevelopUnit()),
+      drawnSites: sites === null ? null : sites.length,
+      sharedSettings: typeof voxelSize === "number" ? [[messages.report.resolution, withUnit(formattedNumber(voxelSize), messages.units.metres)]] : [],
+      word: (entry) => {
+        const settings = entry.settings ?? {};
+        const criterionForm: FormState = { ...form, mode: String(settings.mode ?? form.mode), userValues: settings };
+        const period = criterionSettingsSummary(criterionForm, new Set());
+        return { settingsLine: period === messages.startingValues ? null : period, ruleLine: carvingRuleSummary(criterionForm) };
+      },
+    });
+    return projectReport(input);
+  };
+  const reportPanel = reportOpen === null ? null : reportOpen.kind === "run" ? <RunReportPanel onClose={() => setReportOpen(null)} />
+    : <ProjectReportPanel write={writeProjectReport(reportOpen.sites, reportOpen.terrain)} onClose={() => setReportOpen(null)} />;
 
   // Develop: the massing's settings, its build, its figures and storeys; its files are in Outputs.
   const develop = ({ sites, terrain }: { sites: SiteOfDevelop[] | null; terrain: boolean }) => (
@@ -343,6 +387,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   return {
     content,
     outputs,
+    outputsOverlay: reportPanel,
     develop,
     carvingRule,
     pinnedAction: { criteria: criteriaRunBar },
@@ -361,9 +406,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       missingLayerNotes: unreadableNotes,
       testSurfacesCut: testSurfacesCutOf(form, context.criterionId, heldCountedFromHeight, testPointHeightsOf(viewCells, viewTargets), context.origin),
       runProgress: running ? runProgressShare(record.state) : carvingUpdatePending ? 0 : null,
-      overlayContent: runReportOpen
-        ? <RunReportPanel onClose={() => setRunReportOpen(false)} />
-        : null,
+      overlayContent: reportOpen?.kind === "run" ? reportPanel : null,
     },
     results,
     reloadFeatureNames: () => void fetchResults((["summary", "viewSquares"] as const).filter((name) => results[name] !== null)),

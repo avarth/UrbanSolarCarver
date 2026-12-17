@@ -457,3 +457,16 @@ export function emptySitesNote(development: Development, allocation: number | nu
   const sites = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return messages.developEmptySites(sites, names.length, taken, nearest === undefined ? null : messages.shapeStepShortNames[nearest.index]);
 }
+
+/** The figures Develop shows, from the settings as it shows them (*shown*: a setting's value by name), its plates file, whether the
+ *  project has drawn sites and terrain, and the floor area unit; null without a massing or without its development figures. The Develop
+ *  panel and the project report read them from here. */
+export function developReportOfSettings(shown: (name: string) => unknown, platesFile: { total_floor_area_m2: number; development?: Development } | null,
+                                        hasSites: boolean, terrain: boolean, unit: DevelopUnit): DevelopReport | null {
+  const development = platesFile?.development;
+  if (platesFile === null || development === undefined) return null;
+  const numberOrNull = (name: string) => { const value = shown(name); return typeof value === "number" ? value : null; };
+  const perSite = hasSites && shown("rules_per_site") === true;
+  return developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : numberOrNull("height_limit"),
+                                      terrain, allocation: numberOrNull("allocation"), unit });
+}

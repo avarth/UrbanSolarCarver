@@ -1,19 +1,20 @@
-// The run report (run_report.md) as the page shows it: the markdown the service writes (api_core/_reporting.py), drawn as headings,
-// paragraphs, bullet lists and tables, with bold, italic and code inside a line. Only that subset is read; any other line is a
+// The run report (run_report.md) and the project report (outputs/project_report.ts) as the page shows them: drawn as headings,
+// paragraphs, bullet and numbered lists and tables, with bold, italic, code and backslash escapes inside a line. Only that subset is read; any other line is a
 // paragraph of its own text. Every part is a React element, so nothing in the report is read as HTML.
 import type { ReactNode } from "react";
 
 export type ReportBlock =
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
   | { kind: "paragraph"; text: string }
-  | { kind: "list"; items: string[] }
+  | { kind: "list"; items: string[]; ordered?: true }
   | { kind: "table"; header: string[]; rows: string[][] };
 
+const ORDERED_ITEM = /^\d+\.\s+/;
 const TABLE_RULE = /^\|(\s*:?-+:?\s*\|)+\s*$/;
 
 /** The cells of a table line "| a | b |", trimmed. */
 function cellsOf(line: string): string[] {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+  return line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim());
 }
 
 /** *markdown* as blocks: a heading per "#" line, a list per run of "- " lines, a table per run of "|" lines whose second line is a
@@ -40,26 +41,31 @@ export function reportBlocks(markdown: string): ReportBlock[] {
       const items: string[] = [];
       while (index < lines.length && /^[-*]\s+/.test(lines[index])) items.push(lines[index++].replace(/^[-*]\s+/, ""));
       blocks.push({ kind: "list", items });
+    } else if (ORDERED_ITEM.test(line)) {
+      const items: string[] = [];
+      while (index < lines.length && ORDERED_ITEM.test(lines[index])) items.push(lines[index++].replace(ORDERED_ITEM, ""));
+      blocks.push({ kind: "list", items, ordered: true });
     } else {
       const text: string[] = [];
-      while (index < lines.length && lines[index].trim() !== "" && !/^(#{1,3}\s|[-*]\s|\|)/.test(lines[index])) text.push(lines[index++].trim());
+      while (index < lines.length && lines[index].trim() !== "" && !/^(#{1,3}\s|[-*]\s|\d+\.\s|\|)/.test(lines[index])) text.push(lines[index++].trim());
       blocks.push({ kind: "paragraph", text: text.join(" ") });
     }
   }
   return blocks;
 }
 
-/** The marks inside a line: `code`, **bold** and *italic*, in that order of precedence; other text as it is. */
+/** The marks inside a line: a backslash escape (the sign itself), `code`, **bold** and *italic*, in that order of precedence; other text as it is. */
 export function inlineMarks(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+  const pattern = /\\([\\`*_[\]<>|])|`([^`]+)`|\*\*((?:\\.|[^*])+)\*\*|\*((?:\\.|[^*])+)\*/g;
   let last = 0;
   for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
     if (match.index > last) parts.push(text.slice(last, match.index));
     const key = parts.length;
-    if (match[1] !== undefined) parts.push(<code key={key}>{match[1]}</code>);
-    else if (match[2] !== undefined) parts.push(<strong key={key}>{inlineMarks(match[2])}</strong>);
-    else parts.push(<em key={key}>{match[3]}</em>);
+    if (match[1] !== undefined) parts.push(match[1]);
+    else if (match[2] !== undefined) parts.push(<code key={key}>{match[2]}</code>);
+    else if (match[3] !== undefined) parts.push(<strong key={key}>{inlineMarks(match[3])}</strong>);
+    else parts.push(<em key={key}>{inlineMarks(match[4])}</em>);
     last = match.index + match[0].length;
   }
   if (last < text.length) parts.push(text.slice(last));
@@ -75,7 +81,10 @@ export function ReportMarkdown({ markdown }: { markdown: string }) {
           const Heading = block.level === 1 ? "h3" : block.level === 2 ? "h4" : "h5";      // under the panel's own h2
           return <Heading key={index}>{inlineMarks(block.text)}</Heading>;
         }
-        if (block.kind === "list") return <ul key={index}>{block.items.map((item, at) => <li key={at}>{inlineMarks(item)}</li>)}</ul>;
+        if (block.kind === "list") {
+          const List = block.ordered ? "ol" : "ul";
+          return <List key={index}>{block.items.map((item, at) => <li key={at}>{inlineMarks(item)}</li>)}</List>;
+        }
         if (block.kind === "table") {
           return (
             <div key={index} className="run-report-table-scroll">

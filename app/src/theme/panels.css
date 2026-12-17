@@ -1223,6 +1223,9 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 }
 
 .run-report-header h2 { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
+.run-report-actions { display: flex; gap: calc(var(--space-unit) * 2); }
+/* Outputs: the two reports under the files */
+.export-reports-title { margin: 0; font-size: var(--text-body); font-weight: 600; }
 .run-report-problem { padding: calc(var(--space-unit) * 3); font-size: var(--text-body); }
 
 .run-report-body {
@@ -1255,9 +1258,9 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 
 /* Export (UX 5.7) ---------------------------------------------------------------------------------------------------------- */
 
-.download-list { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); margin: 0; padding: 0; list-style: none; }
-.download-list li { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
-.download-note { color: var(--colour-muted); font-size: var(--text-secondary); }
+.download-list, .report-list { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); margin: 0; padding: 0; list-style: none; }
+.download-list li, .report-list li { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
+.download-note, .report-note { color: var(--colour-muted); font-size: var(--text-secondary); }
 
 .out-of-date-tag {
   padding: 0 var(--space-unit);
