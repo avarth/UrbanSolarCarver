@@ -352,7 +352,9 @@
    the colour range on it, which a drag or the arrow keys move; the bar is coloured as the view is, each end's colour beyond it. */
 .target-legend {
   bottom: calc(var(--overlay-gap) + 40px);
-  left: 50%;
+  /* Centred, or just clear of the panels and a study's popover on the left (--viewer-covered-left, ViewerPane) when they reach past
+     where its left edge would be */
+  left: max(50%, calc(var(--viewer-covered-left, 0px) + var(--overlay-gap) + min(210px, 50% - var(--overlay-gap))));
   transform: translateX(-50%);
   width: min(420px, calc(100% - 2 * var(--overlay-gap)));
   padding: 8px 12px 6px;

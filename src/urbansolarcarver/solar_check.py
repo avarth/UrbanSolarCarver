@@ -944,8 +944,13 @@ def simulate_study(
     geometries = [geometry for geometry in built if geometry.name == settings.geometry]
     if settings.geometry in ("envelope", "massing") and not geometries:
         raise InputError(f"The study traces the {settings.geometry}, but Carve has not built the {settings.geometry}.")
+    # A study on the envelope, the massing or the base volume traces the maximum volume too, as a column of its own, so its result
+    # compares the two on the same points ("how much better than the full block"); the summary's geometry stays the study's.
+    if settings.geometry in ("envelope", "massing", "base_volume"):
+        geometries = [max_volume, *geometries]
     frame = np.round(max_volume.mesh.bounds[0], 6)
-    sampled = geometries[0] if settings.sample_geometry and geometries else None
+    chosen = [geometry for geometry in geometries if geometry.name == settings.geometry]
+    sampled = chosen[0] if settings.sample_geometry and chosen else None
     points_key = _points_key(settings, test_surface_path, max_volume_path, context_path, terrain_path, ground_disc, sampled)
     reuse = _kept_points(out_dir, points_key)
     has_other = test_surface_path is not None or bool(settings.surfaces_from)

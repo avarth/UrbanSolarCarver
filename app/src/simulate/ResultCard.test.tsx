@@ -74,3 +74,12 @@ test("a study of its geometry's faces alone shows only the building's block, and
   expect(rendered.container.querySelectorAll(".result-card-facings th[scope=col]")).toHaveLength(3);
   expect(facingRows()).toEqual([["Roofs", "4", "2"]]);
 });
+
+test("a study on the envelope says under its share what the maximum volume would keep of the same points", () => {
+  const surroundings = { mean: 3.6, lowestTenth: 0.9, shareAtTarget: null, keptShare: 0.989 };
+  rendered = renderForTest(<ResultCard unit="h" surroundings={surroundings} maxVolumeKeptShare={0.781} building={null} />);
+  expect(lines()).toEqual(["keeps 99 % of the no-build value", "the maximum volume would keep 78 %", "mean 3.6 h", "lowest 10 % 0.9 h"].map(u));
+  rendered.unmount();
+  rendered = renderForTest(<ResultCard unit="h" surroundings={{ ...surroundings, keptShare: null }} maxVolumeKeptShare={0.781} building={null} />);
+  expect(lines()).toEqual(["mean 3.6 h", "lowest 10 % 0.9 h"].map(u));       // no share of its own, no comparison
+});

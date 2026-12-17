@@ -50,6 +50,11 @@ import { rememberedGroundAid, ViewToolbar } from "./ViewToolbar";
 import "./overlays.css";
 
 const PANELS_COVERING_VIEW = "[data-covers-view-left], .workspace-panel";
+// What the overlays along the bottom (Simulate's legend) keep clear of: the panels, and the popover of a study's settings beside
+// them, which the framing does not count (the picture does not move when a popover opens).
+const PANELS_COVERING_OVERLAYS = `${PANELS_COVERING_VIEW}, .study-popover`;
+/** The CSS variable on the viewer pane: how many pixels of its left side those panels cover (overlays.css, .target-legend). */
+export const COVERED_LEFT_VARIABLE = "--viewer-covered-left";
 
 /** How many pixels of *view*'s left side the panels found by *selector* lie over; a panel beside the view, or in its right half, covers nothing. */
 function insetOf(view: HTMLElement, selector: string): number {
@@ -423,11 +428,17 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
       return;
     }
     const stopListening = viewer.onCameraChange(setCamera);
+    // The width the panels and a study's popover cover, for the legend to keep clear of (the camera's framing is apart)
+    const pane = container.current!.parentElement!;
+    const coverOverlays = () => pane.style.setProperty(COVERED_LEFT_VARIABLE, `${Math.round(insetOf(container.current!, PANELS_COVERING_OVERLAYS))}px`);
+    coverOverlays();
+    const stopWatchingOverlays = watchPanelsCoveringView(container.current!, coverOverlays);
     viewer.setLeftInsetSource(() => leftInsetOf(container.current!));
     const stopWatchingPanels = watchPanelsCoveringView(container.current!, () => viewer.fitPictureToPanels());
     setScene(viewer);
     return () => {
       stopWatchingPanels();
+      stopWatchingOverlays();
       stopListening();
       viewer.dispose();
       setScene(null);

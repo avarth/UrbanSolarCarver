@@ -336,13 +336,16 @@ def test_check_of_a_run_compares_the_maximum_volume_with_the_envelope_and_the_ma
     loaded = load_solar_check(tmp_path / "run" / "check")
     np.testing.assert_allclose(loaded.values["envelope"], result.values["envelope"], rtol=1e-6)
     np.testing.assert_allclose(loaded.points.quads, result.points.quads, atol=1e-4)
-    # A study traces its one geometry and the no-build case, and records only that geometry's mesh.
+    # A study traces its geometry, the no-build case and, for comparison on the same points, the maximum volume; it records only
+    # its geometry's mesh, and its summary names that geometry.
     study = simulate_study(config.test_surface_path, config.max_volume_path, settings.model_copy(update={"geometry": "envelope"}),
                            run_folder=config.out_dir, context_path=config.context_path, out_dir=tmp_path / "run" / "study",
                            voxel_size=config.voxel_size, device="cpu")
-    assert list(study.values) == ["open", "envelope"]
+    assert list(study.values) == ["open", "max_volume", "envelope"]      # the maximum volume traced for comparison
     np.testing.assert_allclose(study.values["envelope"], result.values["envelope"], rtol=1e-5, atol=1e-5)
     assert set(study.summary["fingerprints"]["geometries"]) == {"envelope"}
+    np.testing.assert_allclose(study.values["max_volume"], result.values["max_volume"], rtol=1e-5, atol=1e-5)
+    assert study.summary["geometry"] == "envelope"
 
 
 @REQUIRES_WARP_CPU
@@ -447,7 +450,7 @@ def test_a_study_on_the_base_volume_traces_it_and_needs_its_file(tmp_path):
     save_mesh(box_between([0, 0, 0], [10, 10, 3]), str(tmp_path / "base_volume.ply"))
     result = simulate_study(surface, max_volume, settings, out_dir=tmp_path / "study", device="cpu",
                             base_volume_path=str(tmp_path / "base_volume.ply"))
-    assert list(result.values) == ["open", "base_volume"]
+    assert list(result.values) == ["open", "max_volume", "base_volume"]
     assert "base_volume" in result.summary["fingerprints"]["geometries"]
 
 

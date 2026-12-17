@@ -9,6 +9,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A study on the envelope or the massing compares with the maximum volume.** Its run traces the maximum volume too, on the same points, and the result card says under the share the points keep what the full block would leave them ("the maximum volume would keep 78 %"). The engine's study result has a `max_volume` column beside the study's geometry; `result_geometries` still names the study's own.
 - **About and a ? menu.** A **?** button left of the theme button opens Documentation, Report an issue and **About Urban Solar Carver**; About also
   sits beside the version in the start screen's footer. The About window shows the app's symbol, name and version and what the software does;
   buttons to the docs, GitHub, Zenodo and the issues; the author with affiliation, email and ORCID; the published article to cite, with Copy
@@ -188,6 +189,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The study settings no longer cover Simulate's legend.** The legend moves right of the studies panel and an open study popover when they reach under it (the viewer publishes what they cover as `--viewer-covered-left`).
 - **Develop's Envelope row and Buildable form agree without rules.** The envelope's floor area summed its modules on the grid while the form's was measured on the plates as drawn, so the form read a few m² larger than the envelope it fills (921 and 924 m² in the example). Both are measured on the drawn plates now (`capacity_m2`).
 - **A refused ground surface drawing keeps its points.** A test surface drawn on the ground, or a hole drawn in one, that the
   service refused lost its clicked points at once, as a refused site did before. The points stay now, with the reason shown, so

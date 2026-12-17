@@ -7,6 +7,7 @@ import json
 import shutil
 import struct
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -795,3 +796,15 @@ def test_a_study_takes_the_projects_obstacles(service):
     obstacles = simulation.study_settings(store, "p", study).sky_obstacles
     assert [(obstacle.name, [[list(corner) for corner in outline] for outline in obstacle.outlines]) for obstacle in obstacles] == [
         ("Hills", [outline_of_rectangle(40.0, 44.0, 2.0, 4.0)])]
+
+
+def test_the_result_of_a_study_on_the_envelope_names_the_envelope_not_the_maximum_volume_it_traced_for_comparison(monkeypatch):
+    class Store:
+        def open(self, name):
+            return Path("unused")
+    summaries = {"envelope": {"geometry": "envelope", "columns": {"open": {}, "max_volume": {}, "envelope": {}}},
+                 "none": {"geometry": "none", "columns": {"open": {}}},
+                 "older": {"columns": {"open": {}, "massing": {}}}}        # a summary from before it named its geometry
+    for case, expected in (("envelope", ["envelope"]), ("none", []), ("older", ["massing"])):
+        monkeypatch.setattr(simulation, "read_summary", lambda _folder, case=case: summaries[case])
+        assert simulation.result_geometries(Store(), "p", "1") == expected

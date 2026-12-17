@@ -123,7 +123,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
                       palette={legend.palette} disabled={legend.disabled} onRangeEndChange={studyView.setRangeEnd}
                       onColourByChange={studyView.setColourBy} />
       )}
-      {card !== null && <ResultCard unit={card.unit} surroundings={card.surroundings} building={card.building} sunDayStep={card.sunDayStep} />}
+      {card !== null && <ResultCard unit={card.unit} surroundings={card.surroundings} maxVolumeKeptShare={card.maxVolumeKeptShare} building={card.building} sunDayStep={card.sunDayStep} />}
     </>
   );
 }

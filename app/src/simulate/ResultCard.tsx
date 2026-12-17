@@ -3,7 +3,8 @@
 // and, with a target, the share of points at or above it. The points on the faces of the study's geometry have a block of their own
 // ("The massing"), with a table of the same by the way they face (roofs, then the facades by compass point), so the ground and the
 // surroundings do not hide what the building gets; the study's other surfaces are the first block. A block without points is left out,
-// and a result without test points shows no card. The card minimises to its title bar, and the table by facing is a fold, closed at
+// and a result without test points shows no card. A study on the envelope, the massing or the base volume says under the share its
+// points keep what they would keep with the maximum volume instead, on the same points (the run traces both). The card minimises to its title bar, and the table by facing is a fold, closed at
 // first, so the card stays small over the view.
 import { useState } from "react";
 import { messages } from "../messages";
@@ -14,6 +15,8 @@ export interface ResultCardProps {
   unit: string;
   /** The study's files, the surroundings, the terrain and the ground; null when the study samples none of them. */
   surroundings: StudyStatistics | null;
+  /** What the same points keep with the maximum volume standing instead (a study on the envelope, the massing or the base volume). */
+  maxVolumeKeptShare?: number | null;
   /** The faces of the study's geometry, whole and by facing; null when the study does not sample them. */
   building: { stand: StudyGeometry; statistics: StudyStatistics; byFacing: Record<FacingGroup, StudyStatistics | null> } | null;
   /** A quick sun hours result counted the sun on every this many days: the card says so. 1 (the default) for an exact count. */
@@ -22,9 +25,10 @@ export interface ResultCardProps {
 
 const percentOf = (share: number) => formatPercent(Math.round(share * 100));
 
-function linesOf(statistics: StudyStatistics, unit: string): string[] {
+function linesOf(statistics: StudyStatistics, unit: string, maxVolumeKeptShare: number | null = null): string[] {
   const lines = [
     ...(statistics.keptShare == null ? [] : [messages.resultKept(percentOf(statistics.keptShare))]),
+    ...(statistics.keptShare == null || maxVolumeKeptShare === null ? [] : [messages.resultKeptByMaxVolume(percentOf(maxVolumeKeptShare))]),
     messages.resultMean(withUnit(formattedNumber(statistics.mean), unit)),
     messages.resultLowestTenth(withUnit(formattedNumber(statistics.lowestTenth), unit)),
   ];
@@ -34,7 +38,7 @@ function linesOf(statistics: StudyStatistics, unit: string): string[] {
 
 const hasPoints = (statistics: StudyStatistics | null): statistics is StudyStatistics => statistics !== null && !Number.isNaN(statistics.mean);
 
-export function ResultCard({ unit, surroundings, building, sunDayStep = 1 }: ResultCardProps) {
+export function ResultCard({ unit, surroundings, maxVolumeKeptShare = null, building, sunDayStep = 1 }: ResultCardProps) {
   const others = hasPoints(surroundings) ? surroundings : null;
   const own = building !== null && hasPoints(building.statistics) ? building : null;
   const [minimised, setMinimised] = useState(false);
@@ -55,7 +59,7 @@ export function ResultCard({ unit, surroundings, building, sunDayStep = 1 }: Res
       {!minimised && others !== null && (
         <div className="result-card-block">
           {own !== null && <h3>{messages.resultSurroundings}</h3>}
-          <ul>{linesOf(others, unit).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
+          <ul>{linesOf(others, unit, maxVolumeKeptShare).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
         </div>
       )}
       {!minimised && own !== null && (

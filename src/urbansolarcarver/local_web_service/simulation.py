@@ -271,11 +271,14 @@ def forget_refusal(request: CheckRequest) -> None:
 
 def result_geometries(store: ProjectStore, name: str, study_id: str) -> list[str]:
     """The geometries of the study's last result: the one geometry the study accounted for (max_volume, base_volume, envelope or
-    massing; the study's ``geometry`` setting), none when it accounted for nothing and none without a result."""
+    massing; the study's ``geometry`` setting), none when it accounted for nothing and none without a result. The maximum volume
+    that a study on another geometry traces for comparison is not one of them."""
     summary = read_summary(study_folder(store.open(name), study_id))
     if summary is None:
         return []
-    return [column for column in summary.get("columns", {}) if column != OPEN_COLUMN]
+    columns = [column for column in summary.get("columns", {}) if column != OPEN_COLUMN]
+    geometry = summary.get("geometry")
+    return [geometry] if geometry in columns else columns
 
 
 def _read_json(path: Path) -> dict | None:
