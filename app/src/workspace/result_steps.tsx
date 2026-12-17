@@ -199,8 +199,10 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const neverAnalysed = stages.preprocessing === "missing";
   const buildWait = chainAnalysisOutOfDate ? context.buildWaitReason ?? (neverAnalysed ? messages.buildWaitsForFirstAnalysis : messages.buildWaitsForAnalysis) : null;
   const buildBlocker = runBlocker ?? buildWait;
-  const buildButton = (label: string, produce: PipelineStage[], origin: RunOrigin) => (
-    <RunAnalysisButton blocker={buildBlocker} label={label} feedback={feedback(origin)} onRunAnalysis={() => void startAfterSaving(produce, origin)} />
+  // A build whose result is current is secondary: nothing waits on it, and a primary button would read as a step still to do.
+  const buildButton = (label: string, produce: PipelineStage[], origin: RunOrigin, current = false) => (
+    <RunAnalysisButton blocker={buildBlocker} label={label} feedback={feedback(origin)} secondary={current}
+                       onRunAnalysis={() => void startAfterSaving(produce, origin)} />
   );
   // The build pinned in Criteria builds the envelope; its run is shown in the Envelope step, which it opens. It waits with
   // the reason above, and, as the Criteria step does not offer it before, while a carving is not current.
@@ -287,7 +289,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     </button>
   );
   const criteriaRunBar = (
-    <CriteriaRunBar runAction={runAction} runBlocker={runBlocker} buildBlocker={pinnedBuildBlocker}
+    <CriteriaRunBar runAction={runAction} runBlocker={runBlocker} buildBlocker={pinnedBuildBlocker} envelopeCurrent={stages.exporting === "current"}
                     onRun={runTheNeededStages}
                     onBuild={() => {
                       context.openStep("envelope_and_massing");
@@ -301,7 +303,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       <EnvelopeAndMassingStep form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
                               envelope={envelopeBuilt ? results.summary?.envelope ?? null : null} maxVolumeM3={results.summary?.chain?.max_volume_m3 ?? null}
                               envelopeOutOfDate={stages.exporting === "out_of_date"}
-                              envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope")} buildFeedback={feedback("build")}
+                              envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope", stages.exporting === "current")} buildFeedback={feedback("build")}
                               hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)}
                               onGoToOutputs={context.onGoToOutputs} />
     ),

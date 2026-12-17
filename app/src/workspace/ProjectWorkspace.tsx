@@ -874,7 +874,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     props.onSetupClosed?.();
   };
   const setupDialog = setupOpen && !settingsOpen && (
-    <ProjectSetupDialog way={setupWay} disabledReason={inputsDisabledReason}
+    <ProjectSetupDialog way={setupWay} hasLocation={hasLocation} disabledReason={inputsDisabledReason}
                         location={(
                           <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
                                         settingShown={isInLocationGroup} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
