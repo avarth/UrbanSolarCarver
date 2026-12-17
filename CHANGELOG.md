@@ -45,9 +45,6 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **The maximum volume reads as a mass.** Its dotted edges now stand over a see-through solid in their own colour (dark in the light theme,
   light in the dark one), at 20 % in Inputs and fainter in the later steps, so the volume to carve stands out among the context and test
   surfaces. The voxels inside it still show, and it casts no shadow in the sun tool.
-
-### Changed
-
 - **The app opens in the dark theme.** The light theme is one click away on the theme button, and the choice is remembered as
   before.
 - **With a base height the max height is drawn too.** The maximum volume's dotted edges are shown from the start over the base
