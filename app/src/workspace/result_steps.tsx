@@ -299,7 +299,8 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const content = {
     envelope_and_massing: (
       <EnvelopeAndMassingStep form={form} onChange={changeSettings} disabledReason={settingsDisabledReason}
-                              envelope={envelopeBuilt ? results.summary?.envelope ?? null : null} envelopeOutOfDate={stages.exporting === "out_of_date"}
+                              envelope={envelopeBuilt ? results.summary?.envelope ?? null : null} maxVolumeM3={results.summary?.chain?.max_volume_m3 ?? null}
+                              envelopeOutOfDate={stages.exporting === "out_of_date"}
                               envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope")} buildFeedback={feedback("build")}
                               hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)}
                               onGoToOutputs={context.onGoToOutputs} />

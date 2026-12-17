@@ -123,15 +123,15 @@ function summary(carving: CriterionCarvingSummary["carving"], volumeRemoved: num
   return { id: "1", name: "Criterion 1", colour: "#336699", mode: "daylight", carving, voxels_at_start: 1000, volume_kept_m3: 5000, volume_removed_m3: volumeRemoved };
 }
 
-test("the result line of a weighted mode gives the share of the obstruction it removes, with no volume", () => {
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, 18400))).toBe("Removes 70 % of the obstruction");
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, null))).toBe("Removes 70 % of the obstruction");
+test("the result line of a weighted mode gives the share of the volume it kept and of its shading it removed, with no m³", () => {
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, 18400))).toBe("61 % of the volume kept, 70 % of its shading removed");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, null))).toBe("61 % of the volume kept, 70 % of its shading removed");
 });
 
-test("the result line of an unweighted mode gives the share it removes of what reached it, with no volume", () => {
-  expect(cardResultLine(summary(CARVING, 1250.4))).toBe("Removes 39 % of the remaining volume");
-  expect(cardResultLine(summary(CARVING, null))).toBe("Removes 39 % of the remaining volume");
-  expect(cardResultLine(summary({ ...CARVING, retention_pct: 60.5 }, null))).toBe("Removes 39 % of the remaining volume");     // 100 minus the kept 61 %
+test("the result line of an unweighted mode gives the share it kept of the volume that reached it, with no m³", () => {
+  expect(cardResultLine(summary(CARVING, 1250.4))).toBe("61 % of the volume kept");
+  expect(cardResultLine(summary(CARVING, null))).toBe("61 % of the volume kept");
+  expect(cardResultLine(summary({ ...CARVING, retention_pct: 60.5 }, null))).toBe("61 % of the volume kept");     // a whole percent
 });
 
 test("the result line of a view criterion on Whole view gives the height above 0 and none at 0; the one with a share gives the share", () => {
@@ -144,8 +144,8 @@ test("the result line of a view criterion on Whole view gives the height above 0
 test("the result line of a view criterion gives the view kept, and without a view block the line the other modes get", () => {
   const view = { looks_at: "features" as const, view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view }, null))).toBe("View kept 75 %");
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: null }, null))).toBe("Removes 70 % of the obstruction");
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: { ...view, view_kept: null } }, null))).toBe("Removes 70 % of the obstruction");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: null }, null))).toBe("61 % of the volume kept, 70 % of its shading removed");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: { ...view, view_kept: null } }, null))).toBe("61 % of the volume kept, 70 % of its shading removed");
 });
 
 test("the combined result gives the share of the maximum volume kept with two or more criteria, and the volume above a base height", () => {
@@ -214,7 +214,7 @@ test("the run a project needs: the analysis when it is not current, else the car
   expect(runActionOf({ preprocessing: "current", thresholding: "current" })).toBeNull();
 });
 
-test("with a base height the card gives only the share of the obstruction it removes", () => {
+test("with a base height the card gives only the shares, not the volume above the base", () => {
   const kept = { volume_m3: 54000, score_mass_share: 0.35, decided_volume_m3: 31000, decided_volume_kept_m3: 12400 };
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, kept_volume: kept }, null))).toBe("Removes 70 % of the obstruction");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, kept_volume: kept }, null))).toBe("61 % of the volume kept, 70 % of its shading removed");
 });

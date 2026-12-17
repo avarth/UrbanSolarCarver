@@ -137,7 +137,8 @@ def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) 
     volumes = [summary.volume_kept_m3 for summary, _voxel_size in results]
     first, first_voxel_size = results[0]
     max_volume = first.voxels_at_start * first_voxel_size ** 3      # the filled voxels of the maximum volume
-    return ChainSummary(volume_after_each_m3=volumes, share_of_max_volume_kept=volumes[-1] / max_volume if max_volume else None)
+    return ChainSummary(volume_after_each_m3=volumes, share_of_max_volume_kept=volumes[-1] / max_volume if max_volume else None,
+                        max_volume_m3=max_volume)
 
 
 def _carving_summary(diagnostic: dict) -> CarvingSummary:

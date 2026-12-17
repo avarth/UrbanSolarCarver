@@ -377,13 +377,14 @@ export const messages = {
     return `${periodDatesInWords(startMonth, startDay, endMonth, endDay)}, ${hours}`;
   },
   voxelsOfSize: (voxelSizeText: string) => `${voxelSizeText} voxels`,
-  keptShare: (percentText: string) => `${percentText} kept`,
+  keptShare: (percentText: string) => `${percentText} of the volume kept`,
   notRunYet: "Not run yet",
   outOfDateSummary: "Out of date",
   // A criterion's card (7.2): the result line of one that is current, else its status
-  // A weighted mode reports the share of the obstruction it removed; the others the share of the volume that reached the criterion.
-  criterionScoreCarved: (percentText: string) => `Removes ${percentText} of the obstruction`,
-  criterionVolumeCarved: (percentText: string) => `Removes ${percentText} of the remaining volume`,
+  // The share of the volume that reached the criterion it kept (the maximum volume for the first, what the one before kept for a
+  // later one) and, in a weighted mode, the share of the shading that volume cast on the test surfaces it removed (carve_fraction)
+  criterionVolumeKept: (percentText: string) => `${percentText} of the volume kept`,
+  criterionVolumeKeptShadingRemoved: (keptText: string, removedText: string) => `${keptText} of the volume kept, ${removedText} of its shading removed`,
   // Under the cards (7.2): the share of the maximum volume the criteria kept together and, with a base height
   // (design/base-height.md), the volume of it above the base height. "Result" with one criterion, "Combined result" with more.
   chainKept: (percentText: string, aboveBaseText: string | null, criteriaOn: number) =>
@@ -1013,6 +1014,8 @@ export const messages = {
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",
+  maximumVolumeMeasured: "Maximum volume",
+  maximumVolumeMeasuredHelp: "Measured on the voxels of the maximum volume the first criterion starts from, the volume the envelope is carved out of.",
   envelopeVolumeHelp: "Measured on the kept voxels the envelope mesh is built from, after small loose pieces are dropped; not on the smoothed surface.",
   floorAreaPerStorey: "Floor area per storey",
   storeyColumns: { storey: "Storey", bottom: "Bottom, m", top: "Top, m", area: "Area, m²" },

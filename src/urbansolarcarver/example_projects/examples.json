@@ -15,7 +15,7 @@
   {
     "name": "new_building",
     "title": "New building among neighbors",
-    "description": "A plot of about 18 by 17 m for one new building 29 m high among existing neighbours, with their roofs and their windows as two test surface files.",
+    "description": "A plot of about 18 by 17 m for one new building 29 m high among eight neighbours: their masses as context, which blocks sun and sky, and their roofs and windows as the two test surface files to protect.",
     "mode": "irradiance",
     "max_volume": [
       "max_volume.ply"
@@ -23,6 +23,9 @@
     "test_surfaces": [
       "neighbor_roofs.ply",
       "neighbor_windows.ply"
+    ],
+    "context": [
+      "neighbors_context.ply"
     ],
     "weather": true
   },

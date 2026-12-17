@@ -2025,6 +2025,8 @@ export interface components {
             volume_after_each_m3: number[];
             /** Share Of Max Volume Kept */
             share_of_max_volume_kept: number | null;
+            /** Max Volume M3 */
+            max_volume_m3?: number | null;
         };
         /**
          * ColdPeriodDates

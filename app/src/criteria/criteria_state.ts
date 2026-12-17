@@ -120,9 +120,9 @@ export function cardStatusText(status: CardStatus): string | null {
 }
 
 /**
- * "Whole view kept" for a view criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one whose run reports the share, "Removes 70 % of the obstruction" for a weighted mode (it reports the obstruction fraction it carved), "Removes 39 % of what
- * reached it" for the others; null while the criterion has no numbers. The share removed is 100 minus the kept share rounded to a
- * whole percent, so the two add up to 100.
+ * "Whole view kept" for a view criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one whose run reports the share, "61 % of the volume kept, 70 % of its shading removed" for a weighted mode
+ * (it reports the obstruction fraction it carved), "61 % of the volume kept" for the others; null while the criterion has no numbers.
+ * The volume is the one that reached the criterion: the maximum volume for the first, what the one before kept for a later one.
  */
 export function cardResultLine(summary: CriterionCarvingSummary): string | null {
   const carving = summary.carving;
@@ -134,10 +134,10 @@ export function cardResultLine(summary: CriterionCarvingSummary): string | null 
   }
   const viewKept = carving.view?.view_kept ?? null;
   if (viewKept !== null) return messages.viewKeptSummary(formatPercent(viewKept * 100));
-  const removed = carving.obstruction_fraction_carved !== null
-    ? messages.criterionScoreCarved(formatPercent(carving.obstruction_fraction_carved * 100))
-    : messages.criterionVolumeCarved(formatPercent(100 - Math.round(carving.retention_pct)));
-  return removed;
+  const kept = formatPercent(carving.retention_pct);
+  return carving.obstruction_fraction_carved !== null
+    ? messages.criterionVolumeKeptShadingRemoved(kept, formatPercent(carving.obstruction_fraction_carved * 100))
+    : messages.criterionVolumeKept(kept);
 }
 
 /**

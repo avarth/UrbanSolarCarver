@@ -24,8 +24,8 @@ test("two criteria show cards in order, each with its result, and the first is s
   await openChain([FACADES, WINDOWS]);
   expect(cardNames()).toEqual(["Winter sun on facades", "Spring sun on windows"]);
   expect(selectedCardName()).toBe("Winter sun on facades");
-  expect(cardLine("Winter sun on facades")).toBe("Removes 39 % of the remaining volume");
-  expect(cardLine("Spring sun on windows")).toBe("Removes 20 % of the remaining volume");
+  expect(cardLine("Winter sun on facades")).toBe("61 % of the volume kept");
+  expect(cardLine("Spring sun on windows")).toBe("80 % of the volume kept");
   openPanelSection("Test surfaces");
   expect(protectedFiles()).toEqual(["facades.obj"]);
   showCriterionCards();
@@ -300,8 +300,8 @@ test("a criterion turned back on shows its result: the run summary, which lists 
   service.summaryCriteria = [carvingSummaryOf(FACADES, 61), carvingSummaryOf(WINDOWS, 80)];     // the service lists it again once it is on
   await act(async () => card("Spring sun on windows").querySelector<HTMLInputElement>('[role="switch"]')!.click());
   await settle();
-  expect(cardLine("Spring sun on windows")).toBe("Removes 20 % of the remaining volume");
-  expect(cardLine("Winter sun on facades")).toBe("Removes 39 % of the remaining volume");
+  expect(cardLine("Spring sun on windows")).toBe("80 % of the volume kept");
+  expect(cardLine("Winter sun on facades")).toBe("61 % of the volume kept");
 });
 
 test("reordering with the keyboard sends the new order and the cards follow it", async () => {
