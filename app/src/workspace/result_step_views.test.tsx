@@ -199,7 +199,7 @@ const ENVELOPE = { mesh_file: "export.ply", envelope_volume_m3: 4150 };
 
 function envelopeAndMassingProps(overrides: Partial<EnvelopeAndMassingStepProps> = {}): EnvelopeAndMassingStepProps {
   return {
-    form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, envelope: ENVELOPE, envelopeOutOfDate: false,
+    form: formFor("time-based"), onChange: vi.fn(), disabledReason: null, envelope: ENVELOPE, maxVolumeM3: null, envelopeOutOfDate: false,
     envelopeButton: <button type="button">Build envelope</button>, buildFeedback: null, hasRunReport: true, onOpenRunReport: vi.fn(), onGoToOutputs: vi.fn(), ...overrides,
   };
 }
@@ -238,6 +238,12 @@ test("Envelope: its settings, Build envelope and its volume, no massing; the run
     "Measured on the kept voxels the envelope mesh is built from, after small loose pieces are dropped; not on the smoothed surface.");
   const lastChild = rendered.container.querySelector(".envelope-step")!.lastElementChild!;
   expect(lastChild.textContent).toBe("Open the run report");
+});
+
+test("the maximum volume the carving started from stands beside the envelope volume, to compare the two", () => {
+  rendered = renderForTest(<EnvelopeAndMassingStep {...envelopeAndMassingProps({ maxVolumeM3: 6338.2 })} />);
+  const tiles = [...rendered.container.querySelectorAll(".build-part .number-tile")].map((tile) => tile.textContent);
+  expect(tiles).toEqual(["Envelope volume i4 150 m³", "Maximum volume i6 338 m³"]);
 });
 
 /** The elements that hold text of their own (HTML or SVG) inside *root*. */

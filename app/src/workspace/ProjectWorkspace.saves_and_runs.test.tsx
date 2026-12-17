@@ -57,7 +57,7 @@ test("a settings change saves; Run analysis starts a run; its events finish it; 
   expect(stepRow("Criteria").textContent).not.toContain("Run the analysis to see the carving");
   expect(dimmedCarvingLayers()).toEqual([]);
   openStep("Result");
-  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% kept");
+  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% of the volume kept");
 });
 
 test("a save the service refuses keeps Run analysis from starting a run, and says why", async () => {
@@ -249,7 +249,7 @@ test("a page opened during a run it does not follow: Run analysis answered with 
     .map((request) => request.split("?")[0]).sort())
     .toEqual(["GET /run/score-points", "GET /run/skipped-surfaces", "GET /run/sky-patches", "GET /run/summary", "GET /run/view-squares", "GET /run/view-targets"]);
   openStep("Result");
-  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% kept");
+  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% of the volume kept");
   openStep("Criteria");
   expect(stepRow("Criteria").textContent).not.toContain("Run the analysis to see the carving");
   expect(dimmedCarvingLayers()).toEqual([]);

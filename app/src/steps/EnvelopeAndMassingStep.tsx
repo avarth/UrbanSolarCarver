@@ -106,6 +106,8 @@ export interface EnvelopeAndMassingStepProps {
   disabledReason: string | null;
   /** The numbers of the envelope built (exporting not missing); null when none is. */
   envelope: EnvelopeSummary | null;
+  /** The filled volume of the maximum volume the carving started from, in m³, shown beside the envelope's; null when unknown. */
+  maxVolumeM3: number | null;
   /** The envelope was built from settings or a carving that changed since. */
   envelopeOutOfDate: boolean;
   /** Build envelope, with the reason it waits and the progress of its run. */
@@ -145,6 +147,10 @@ export function EnvelopeAndMassingStep(props: EnvelopeAndMassingStepProps) {
             <div className="number-tiles number-tiles-two">
               <NumberTile label={messages.envelopeVolume} value={formatNumber(envelope.envelope_volume_m3)} unit={messages.units.cubicMetres}
                           help={messages.envelopeVolumeHelp} />
+              {props.maxVolumeM3 !== null && (
+                <NumberTile label={messages.maximumVolumeMeasured} value={formatNumber(props.maxVolumeM3)} unit={messages.units.cubicMetres}
+                            help={messages.maximumVolumeMeasuredHelp} />
+              )}
             </div>
           </PartResults>
         )}

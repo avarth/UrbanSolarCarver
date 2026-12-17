@@ -28,7 +28,7 @@ const NOT_RUN: CriterionStages = { preprocessing: "missing", thresholding: "miss
 const stageRows = () => [...pinnedBar().querySelectorAll(".run-stage")]
   .map((row) => `${row.querySelector(".run-stage-name")!.textContent} | ${row.querySelector(".run-stage-state")!.textContent}`);
 /** A card's result line of a mode that is not weighted, as formatNumber writes it (no-break spaces before the units). */
-const volumeLine = (percent: number) => `Removes ${percent} % of the remaining volume`;
+const volumeLine = (percent: number) => `${100 - percent} % of the volume kept`;
 /** How often *text* is on the page in *root*. */
 const timesShown = (root: Element, text: string) => (root.textContent ?? "").split(text).length - 1;
 const editorName = () => container().querySelector(".criterion-editor-name")?.textContent ?? null;

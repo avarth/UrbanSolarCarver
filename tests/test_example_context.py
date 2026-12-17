@@ -1,0 +1,31 @@
+"""The context of a bundled example: closed bodies, as context should be, with no test surface inside them (a test point inside a
+context mass has every ray blocked) and none of the maximum volume. "New building among neighbors" has its neighbours as context."""
+
+import json
+from pathlib import Path
+
+import pytest
+import trimesh
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "src/urbansolarcarver/example_projects"
+ENTRIES = json.loads((EXAMPLES / "examples.json").read_text(encoding="utf-8"))
+WITH_CONTEXT = [entry for entry in ENTRIES if entry.get("context")]
+
+
+def _mesh(folder: str, names: list[str]) -> trimesh.Trimesh:
+    return trimesh.util.concatenate([trimesh.load(EXAMPLES / folder / name, force="mesh") for name in names])
+
+
+def test_new_building_has_its_neighbours_as_context():
+    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_building"]
+
+
+@pytest.mark.parametrize("entry", WITH_CONTEXT, ids=lambda entry: entry["name"])
+def test_an_example_context_is_closed_and_holds_no_test_surface_and_no_maximum_volume(entry):
+    context = _mesh(entry["name"], entry["context"])
+    assert context.is_watertight
+    surfaces = _mesh(entry["name"], entry["test_surfaces"])
+    in_front = surfaces.triangles_center + surfaces.face_normals * 0.02
+    assert not context.contains(in_front).any()
+    max_volume = _mesh(entry["name"], entry["max_volume"])
+    assert not context.contains(max_volume.vertices).any()

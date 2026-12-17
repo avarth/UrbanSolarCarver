@@ -54,7 +54,7 @@ def test_examples_json_lists_exactly_the_packaged_files():
     listed_files = set()
     for entry in entries:
         assert entry["title"] and entry["description"].endswith(".") and entry["mode"]
-        listed_files.update(EXAMPLE_PROJECTS_FOLDER / entry["name"] / file_name for file_name in (*entry["max_volume"], *entry["test_surfaces"]))
+        listed_files.update(EXAMPLE_PROJECTS_FOLDER / entry["name"] / file_name for file_name in (*entry["max_volume"], *entry["test_surfaces"], *entry.get("context", []), *entry.get("terrain", [])))
         if entry["weather"]:
             listed_files.add(EXAMPLE_PROJECTS_FOLDER / "weather" / WEATHER_FILE_NAME)
     assert listed_files == set(packaged_files())

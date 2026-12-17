@@ -88,6 +88,7 @@ def test_the_summary_lists_each_criterion_and_the_chain(project_with_inputs):
     assert summary.carving == second.carving        # the carving screen's numbers are those of the last criterion
     assert summary.chain.volume_after_each_m3 == [480.0, 240.0]
     assert summary.chain.share_of_max_volume_kept == pytest.approx(240.0 / (100 * VOXEL_SIZE ** 3))
+    assert summary.chain.max_volume_m3 == pytest.approx(100 * VOXEL_SIZE ** 3)
 
 
 def test_the_summary_gives_the_volume_each_criterion_removed(project_with_inputs):

@@ -782,6 +782,7 @@ class ChainSummary(BaseModel):
     volume_after_each_m3: list[float]       # the volume each criterion kept, in chain order
     # the last criterion's kept volume over the filled volume of the maximum volume; None when that has no filled voxel
     share_of_max_volume_kept: float | None
+    max_volume_m3: float | None = None      # the filled volume of the maximum volume, the first criterion's voxels at start; None when unknown
 
 
 class RunSummary(BaseModel):
