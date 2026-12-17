@@ -109,7 +109,7 @@ def users_of(project_json: ProjectJson, file_name: str) -> list[str]:
 
 
 def follow_default_name(entry: CriterionEntry) -> bool:
-    """Name a criterion the user did not name after its mode and first test surface file; whether the name changed."""
+    """Name a criterion the user did not name after its mode and its test surface files (default_criterion_name); whether the name changed."""
     if entry.named_by_user:
         return False
     default_name = default_criterion_name(entry.settings.get("mode"), entry.test_surface_files)

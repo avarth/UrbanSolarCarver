@@ -372,7 +372,7 @@ test("a shared setting refused by another criterion's settings is said in the pr
   await waitForTheSave();
   await settle();
   expect(projectSettings()!.textContent).toContain("Spring sun on windows: Steepest slope of the envelope: Input should be less than 90");
-  expect(settingsButton().getAttribute("aria-label")).toBe("Settings, 1 setting to fix");
+  expect(settingsButton().getAttribute("aria-label")).toBe("Project settings, 1 setting to fix");
   closeProjectSettings();
   expect(container().querySelector('[data-setting="max_slope_deg"] .setting-error')).toBeNull();     // criterion 1's own field is fine
 });

@@ -986,7 +986,7 @@ class ConfigValuesRequest(BaseModel):
 
 
 class CreateCriterionRequest(BaseModel):
-    """The body of a request to add a criterion: its mode, and optionally its name (default: from the mode and its first test surface)."""
+    """The body of a request to add a criterion: its mode, and optionally its name (default: from the mode and its test surface files)."""
     mode: str
     name: str | None = None
 
@@ -1040,6 +1040,9 @@ class MetricInfo(BaseModel):
     sun_position_only: bool             # it reads only the location from the weather file, so a typed location serves in its place
     available: bool                     # its inputs exist: the weather file when it needs one, or a typed location for sun_position_only
     default_settings: dict              # the period and the mode settings a new study of this metric starts with
+    # The Envelope criterion that carves for this quantity, by the name its tile gives ("Solar heating" for Useful solar gains), when that
+    # name differs from the metric's and one criterion has it as its metric; None otherwise
+    criterion_label: str | None = None
 
 
 StudyState = Literal["current", "out_of_date", "not_run", "refused"]

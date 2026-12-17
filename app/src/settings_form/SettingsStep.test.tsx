@@ -48,13 +48,13 @@ test("Run analysis says what blocks it, in order: a run, the inputs, the weather
   expect(runAnalysisBlocker(conditions({ hasWeatherFile: false, warmUpState: "running" }))).toBe("Add a weather file in Inputs to run this mode");
   expect(runAnalysisBlocker(conditions({ hasWeatherFile: false, modeNeedsWeatherFile: false }))).toBeNull();
   expect(runAnalysisBlocker(conditions({ form: rejected([{ field: "voxel_size", message: "too many voxels" }], PLAN_OVER_BUDGET) })))
-    .toBe("Fix the voxel size in Settings to run the analysis");
+    .toBe("Fix the voxel size in Project settings to run the analysis");
   expect(runAnalysisBlocker(conditions({ form: rejected([{ field: "end_day", message: "no such day" }]) })))
     .toBe("Fix the analysis period to run the analysis");
   expect(runAnalysisBlocker(conditions({ form: rejected([{ field: null, message: "Value error, ray_batch_size must be larger than voxel_size" }]) })))
-    .toBe("Fix the rays per batch in Settings to run the analysis");
+    .toBe("Fix the rays per batch in Project settings to run the analysis");
   expect(runAnalysisBlocker(conditions({ form: rejected([{ field: null, message: "Value error, the settings do not fit together" }]) })))
-    .toBe("Fix the settings in Settings to run the analysis");
+    .toBe("Fix the settings in Project settings to run the analysis");
   expect(runAnalysisBlocker(conditions({ warmUpState: "running" }))).toBe("Waiting for the GPU to be ready");
   expect(runAnalysisBlocker(conditions({ warmUpState: null }))).toBe("Waiting for the GPU to be ready");
 });
@@ -85,7 +85,7 @@ test("a message that names no setting is shown for the step; during a run the fi
 test("a project whose stored grid is over the budget opens with Voxel size to fix and Run analysis blocked", () => {
   const opened = form(PLAN_OVER_BUDGET);
   expect(settingsToFixCount(opened)).toBe(1);
-  expect(runAnalysisBlocker(conditions({ form: opened }))).toBe("Fix the voxel size in Settings to run the analysis");
+  expect(runAnalysisBlocker(conditions({ form: opened }))).toBe("Fix the voxel size in Project settings to run the analysis");
   rendered = renderForTest(<SettingsStep form={opened} onChange={() => {}} disabledReason={null} />);
   expect(rendered.container.querySelector(".setting-error strong")!.textContent).toBe("Use 0.07\u00a0m or more.");
 });
@@ -164,7 +164,7 @@ test("a setting to fix in another place is named with that place under the run b
   expect(runAnalysisBlockOf(conditions({ form: slopeRefused }))).toEqual({ reason: "Fix the steepest slope of the envelope to run the analysis", settingsElsewhere: null });
   const voxelSizeRefused = rejected([{ field: "voxel_size", message: "too many voxels" }], PLAN_OVER_BUDGET);
   expect(runAnalysisBlockOf(conditions({ form: voxelSizeRefused })))
-    .toEqual({ reason: "Fix the voxel size in Settings to run the analysis", settingsElsewhere: "project_settings" });
+    .toEqual({ reason: "Fix the voxel size in Project settings to run the analysis", settingsElsewhere: "project_settings" });
   const marginRefused = rejected([{ field: "min_plate_dimension", message: "Input should be greater than 0" }]);
   expect(runAnalysisBlockOf(conditions({ form: marginRefused })))
     .toEqual({ reason: "Fix the grid module in Develop to run the analysis", settingsElsewhere: "develop" });
@@ -203,7 +203,7 @@ test("with several criteria the reasons Criteria gives about the shown criterion
   expect(runAnalysisBlocker(conditions({ ...named, ...criterionMessage }))).toBe("Fix the settings of Daylight on roofs to run the analysis");
   // A shared setting is named with its place, as with one criterion: it belongs to no criterion.
   const voxelSizeRefused = rejected([{ field: "voxel_size", message: "too many voxels" }], PLAN_OVER_BUDGET);
-  expect(runAnalysisBlocker(conditions({ ...named, form: voxelSizeRefused }))).toBe("Fix the voxel size in Settings to run the analysis");
+  expect(runAnalysisBlocker(conditions({ ...named, form: voxelSizeRefused }))).toBe("Fix the voxel size in Project settings to run the analysis");
 });
 
 test("a message for no field is told as above in its own step, and with the place's name in the other", () => {
@@ -211,7 +211,7 @@ test("a message for no field is told as above in its own step, and with the plac
   expect(runAnalysisBlocker(conditions(criterionMessage))).toBe("Fix the settings above to run the analysis");
   const sharedMessage = { stepErrorsByPlace: { project_settings: ["Value error, the grid does not fit"], criteria: [] } };
   expect(runAnalysisBlockOf(conditions(sharedMessage)))
-    .toEqual({ reason: "Fix the settings in Settings to run the analysis", settingsElsewhere: "project_settings" });
+    .toEqual({ reason: "Fix the settings in Project settings to run the analysis", settingsElsewhere: "project_settings" });
 });
 
 test("a setting whose inputs are missing is left out, or greyed out with the reason in the project settings", () => {

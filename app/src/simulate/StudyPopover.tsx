@@ -267,6 +267,7 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
   const files = entry.test_surface_files ?? [];
   const disabled = disabledReason !== null;
   const metric = metrics.find((info) => info.name === entry.metric);
+  const chosenCriterionLabel = metric?.criterion_label ?? null;
   const hasPeriod = metric !== undefined && PERIOD_KEYS.every((key) => key in metric.default_settings);
   const [nameTyped, setNameTyped] = useState<string | null>(null);
   const { problem, send } = useDialogRequest(() => {});
@@ -316,6 +317,7 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
             </option>
           ))}
         </select>
+        {chosenCriterionLabel !== null && <p className="study-field-note">{messages.metricCriterionName(chosenCriterionLabel)}</p>}
       </div>
       {hasPeriod && (
         <div className="study-field study-field-wide">

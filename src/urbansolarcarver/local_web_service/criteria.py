@@ -228,12 +228,16 @@ def mode_label(mode) -> str:
 
 
 def default_criterion_name(mode, test_surface_files) -> str:
-    """The name a criterion has until the user names it: the mode's label (mode_label), or "<label> on <first file name without
-    extension>"."""
+    """The name a criterion has until the user names it: the mode's label (mode_label) and the test surface sets it uses, by their
+    file names without extension: "Daylight on windows", "Daylight on roofs and windows", and from three sets "Daylight on 3 surface
+    sets"; the label alone without a set."""
     mode_name = mode_label(mode)
-    if not test_surface_files:
+    names = [Path(file_name).stem for file_name in test_surface_files]
+    if not names:
         return mode_name
-    return f"{mode_name} on {Path(test_surface_files[0]).stem}"
+    if len(names) > 2:
+        return f"{mode_name} on {len(names)} surface sets"
+    return f"{mode_name} on {' and '.join(names)}"
 
 
 def checked_criterion_name(name: str) -> str:

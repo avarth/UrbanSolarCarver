@@ -17,10 +17,10 @@ const PERIOD = { start_month: 12, start_day: 21, start_hour: 10, end_month: 12, 
 export const METRICS: MetricInfo[] = [
   { name: "sun_hours", label: "Sun hours", unit: "h", needs_epw: true, sun_position_only: true, available: true, default_settings: PERIOD },
   { name: "solar_energy", label: "Solar energy", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true, default_settings: PERIOD },
-  { name: "useful_solar_energy", label: "Useful solar gains", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true,
+  { name: "useful_solar_energy", criterion_label: "Solar heating", label: "Useful solar gains", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true,
     default_settings: { ...PERIOD, balance_temperature: 15, balance_offset: 2, include_harm: false } },
-  { name: "sky_component", label: "Overcast sky component", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
-  { name: "cooling_sky", label: "Cooling sky", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { dew_point_celsius: 10, bliss_k: 1.8 } },
+  { name: "sky_component", criterion_label: "Daylight", label: "Overcast sky component", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+  { name: "cooling_sky", criterion_label: "Night cooling", label: "Cooling sky", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { dew_point_celsius: 10, bliss_k: 1.8 } },
   { name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
 ];
 const METRIC_OF_MODE: Record<string, string> = { "time-based": "sun_hours", daylight: "sky_component" };

@@ -84,6 +84,9 @@
 
 .add-study-menu [role="menuitem"] { display: flex; justify-content: space-between; gap: calc(var(--space-unit) * 3); }
 .add-study-menu-unit { color: var(--colour-muted); }
+.add-study-menu-name { display: flex; flex-direction: column; text-align: start; }
+.add-study-menu-criterion { color: var(--colour-muted); font-size: var(--text-secondary); }
+.study-field-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
 /* The popover of a study: beside the panel, as tall as the window lets it be, scrolling inside. */
 .study-popover {
