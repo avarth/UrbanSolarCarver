@@ -962,7 +962,8 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .envelope-step,
 .export-step { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
 /* Outputs: a panel of its own with its title, the mesh format and the files (design/workspace-modes.md) */
-.outputs-panel { gap: calc(var(--space-unit) * 3); padding: calc(var(--space-unit) * 3); overflow-y: auto; }
+/* The padding taken from the 340 px of every panel, so the view does not move when Outputs opens */
+.workspace-panel.outputs-panel { width: calc(340px - 2 * var(--space-unit) * 3); gap: calc(var(--space-unit) * 3); padding: calc(var(--space-unit) * 3); overflow-y: auto; }
 .outputs-title { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
 
 /* Dimmed results (UX 5.5, 6.3): the text turns muted, which keeps AA contrast on white and on chrome (UX 12); only the graphics
