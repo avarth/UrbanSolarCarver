@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..check_files import EXACT_SURFACE_TOLERANCE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, run_geometry_files
+from ..check_files import EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, run_geometry_files
 from ..check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
 from ..engine_requests import CheckRequest
 from ..errors import ConfigError
@@ -335,7 +335,9 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
             "files": {key: file_state(paths[key]) for key in RECORDED_FILE_KEYS},
             "geometries": states,
             "surface_tolerances": tolerances,
-            "ground_disc": _rounded_disc(request.ground_disc)}
+            "ground_disc": _rounded_disc(request.ground_disc),
+            # Sampling the faces of the envelope or the massing, clipped by the maximum volume (FACE_CLIP_RULE)
+            "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None}
 
 
 def _rounded_disc(disc) -> list[float] | None:
@@ -354,7 +356,8 @@ def _inputs_of_summary(summary: dict) -> dict | None:
             "files": {key: _recorded_state(fingerprints.get(key)) for key in RECORDED_FILE_KEYS},
             "geometries": {name: _recorded_state(fingerprint) for name, fingerprint in geometries.items()},
             "surface_tolerances": {name: (columns.get(name) or {}).get("surface_tolerance_m") for name in geometries},
-            "ground_disc": fingerprints.get("ground_disc")}
+            "ground_disc": fingerprints.get("ground_disc"),
+            "face_clip": fingerprints.get("face_clip")}
 
 
 def study_values(folder: Path, known_points_key: str | None = None) -> bytes | None:

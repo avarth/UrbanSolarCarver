@@ -716,9 +716,26 @@ def test_faces_of_a_geometry_further_past_its_clip_than_the_clip_depth_are_not_s
     # A voxel envelope stands up to a voxel outside the maximum volume: its facades and roof 0.5 m out are kept at a depth of 1 m.
     near = sample_geometry_faces(box_between([-0.5, -0.5, 0], [2.5, 2.5, 2.5]), 0.25, frame=np.zeros(3), clip=clip, clip_depth=1.0)
     assert np.isclose(near.points[:, 2].max(), 2.5) and np.isclose(near.points[:, 0].min(), -0.5)
-    # A body reaching 2 m above the maximum volume: its faces more than the depth past it are not sampled.
+    # A body reaching 2 m above the maximum volume: its faces more than a voxel's diagonal (√3 m) past it are not sampled.
     far = sample_geometry_faces(box_between([0, 0, 0], [2, 2, 4]), 0.25, frame=np.zeros(3), clip=clip, clip_depth=1.0)
-    assert len(far.points) > 0 and far.points[:, 2].max() <= 3.0 + 1e-6
+    assert len(far.points) > 0 and 3.5 <= far.points[:, 2].max() <= 2.0 + math.sqrt(3.0) + 1e-6
+    assert not np.isclose(far.points[:, 2], 4.0).any()             # the roof 2 m above is not sampled
+
+
+def test_a_voxel_facade_beside_a_slanted_face_of_the_maximum_volume_keeps_its_points():
+    # The envelope's facades follow the voxel grid; a maximum volume turned 20 degrees stands at an angle to them. The grid-aligned
+    # box around it stands up to 1.3 m outside it at its corners (within a voxel's diagonal), so with 1 m voxels every facade keeps its points over its whole width: moved
+    # a voxel along their normal, points near the corners still lay outside the turned faces and were dropped before 2026-12-17.
+    from urbansolarcarver.solar_check import sample_geometry_faces
+    clip = box_between([-2, -2, 0], [2, 2, 3])
+    clip.apply_transform(trimesh.transformations.rotation_matrix(math.radians(20), [0, 0, 1]))
+    low, high = clip.bounds
+    around = box_between([low[0], low[1], 0], [high[0], high[1], 3])
+    outside = -trimesh.proximity.signed_distance(clip, around.vertices)
+    assert 1.0 < outside.max() <= math.sqrt(3.0)
+    points = sample_geometry_faces(around, 0.25, frame=np.zeros(3), clip=clip, clip_depth=1.0)
+    unclipped = sample_geometry_faces(around, 0.25, frame=np.zeros(3))
+    assert len(points.points) == len(unclipped.points)
 
 
 def test_sample_triangles_spreads_points_by_area_and_repeats():
