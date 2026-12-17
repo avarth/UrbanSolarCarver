@@ -211,7 +211,7 @@ export const messages = {
   // The project report (Outputs): what was asked, what was run and what came out, in words a decision maker reads (reporting design).
   report: {
     title: (project: string) => `${project} report`,
-    written: (date: string, version: string) => `Written ${date} with Urban Solar Carver ${version}.`,
+    written: (date: string, version: string) => (version === "" ? `Written ${date}.` : `Written ${date} with Urban Solar Carver ${version}.`),
     runInProgress: "A run is in progress: the figures are those of the last finished run.",
     outOfDate: "Out of date: run again to update.",
     notBuilt: "Not built yet.",
@@ -222,7 +222,8 @@ export const messages = {
     weatherFile: (file: string, place: string | null) => `Weather file: ${file}${place === null ? "" : ` (${place})`}`,
     noWeatherFile: "Weather file: none",
     north: (degrees: string) => `North turned ${degrees}`,
-    drawnSites: (count: number) => `Site: ${count} drawn ${count === 1 ? "site" : "sites"}, each raised to its height`,
+    drawnSites: (count: number, list: string) => `Site: ${count} drawn ${count === 1 ? "site" : "sites"}: ${list}`,
+    siteHeight: (name: string, height: string) => `${name} (${height})`,
     maxVolumeFiles: (files: string) => `Site: the maximum volume in ${files}`,
     noSite: "Site: none yet",
     maxVolume: (volume: string) => `Maximum volume: ${volume}`,

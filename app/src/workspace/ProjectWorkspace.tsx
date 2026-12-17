@@ -73,7 +73,7 @@ import { HeightsSettings } from "../sites/HeightsSettings";
 import { SiteEditor } from "../sites/SiteEditor";
 import { useViewFeaturesEditor } from "../view_features/use_view_features_editor";
 import { ViewFeaturesPane } from "../view_features/ViewFeaturesPane";
-import { siteArea } from "../sites/site_geometry";
+import { maxHeightOf, siteArea } from "../sites/site_geometry";
 import { InputChangesNotice } from "./InputChangesNotice";
 import { useProjectForms } from "./use_project_forms";
 import { useSurfaceSetDrawing } from "./use_surface_set_drawing";
@@ -918,7 +918,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
           <h2 ref={outputsTitle} className="outputs-title" tabIndex={-1}>{messages.workspaceModes.outputs}</h2>
           {saveFailureNotice}
-          {resultSteps.outputs({ sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
+          {resultSteps.outputs({ sites: siteInput.source === "sites"
+                                   ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site), height: maxHeightOf(site, siteInput.heights) })) : null,
                                  terrain: files.terrain.length > 0 })}
         </aside>
       )}

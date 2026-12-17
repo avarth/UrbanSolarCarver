@@ -49,7 +49,7 @@ export function ReportPanel({ title, markdown, problem, fileName, onClose }: Rep
         </div>
       </header>
       {problem !== null ? <p className="setting-error run-report-problem"><WarningIcon /><span>{problem}</span></p>
-        : markdown === null ? <p className="run-report-problem">{messages.reportLoading}</p> : <ReportMarkdown markdown={markdown} />}
+        : markdown === null ? <p className="run-report-problem" role="status">{messages.reportLoading}</p> : <ReportMarkdown markdown={markdown} />}
     </section>
   );
 }
@@ -79,8 +79,9 @@ export function RunReportPanel({ onClose }: RunReportPanelProps) {
                       fileName={RUN_REPORT_PATH} onClose={onClose} />;
 }
 
-/** The project report, written when the panel opens by *write*. */
-export function ProjectReportPanel({ write, onClose }: { write: () => Promise<string>; onClose: () => void }) {
+/** The project report, written when the panel opens by *write*, and again when *revision* changes (a run ended, a stage changed):
+ *  the one shown stays until the new one is written. */
+export function ProjectReportPanel({ write, onClose, revision = "" }: { write: () => Promise<string>; onClose: () => void; revision?: string }) {
   const { project, onServiceProblem } = useProjectSession();
   const [report, setReport] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -96,7 +97,7 @@ export function ProjectReportPanel({ write, onClose }: { write: () => Promise<st
     return () => {
       stale = true;
     };
-  }, [project]);
-  return <ReportPanel title={messages.report.title(project)} markdown={report} problem={failed ? messages.reportUnwritable : null}
+  }, [project, revision]);
+  return <ReportPanel title={messages.projectReportLink} markdown={report} problem={failed ? messages.reportUnwritable : null}
                       fileName={`${project} report.md`} onClose={onClose} />;
 }

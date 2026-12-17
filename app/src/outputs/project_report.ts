@@ -45,7 +45,12 @@ export interface ProjectReportInput {
   /** The site's latitude and longitude (null when not set), and the weather file with the place it names. */
   location: { latitude: number | null; longitude: number | null; weatherFile: string | null; weatherPlace: string | null };
   north: number;
-  site: { maxVolumeFiles: string[]; drawnSites: number | null; contextFiles: string[]; testSurfaceFiles: string[] };
+  /** The site: the maximum volume's files, or the drawn sites with each one's max height (null for a mesh maximum volume). */
+  site: { maxVolumeFiles: string[]; drawnSites: { name: string; height: number }[] | null; contextFiles: string[]; testSurfaceFiles: string[] };
+  /** Whether the surroundings block sun and sky (the project settings' switch); null when not known. Shown only with surroundings. */
+  surroundingsBlock?: boolean | null;
+  /** The massing's floors as the panels count them (its plates); absent: the storeys with floor area. */
+  massingFloors?: number | null;
   /** The settings every criterion shares, as rows of label and value; none leaves the table out. */
   sharedSettings?: [string, string][];
   criteria: ReportCriterion[];
@@ -56,9 +61,9 @@ export interface ProjectReportInput {
 
 const text = messages.report;
 
-/** A table cell: a bar would end the cell and a line break the row. */
+/** A table cell: a bar would end the cell, a line break the row, a closing backslash the bar after it; marks would be read. */
 export function escapeCell(value: string): string {
-  return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  return value.replace(/([\\*`[\]|])/g, "\\$1").replace(/\r?\n/g, " ");
 }
 
 /** A name in running text, not read as Markdown marks. */
@@ -85,7 +90,8 @@ function projectPart(input: ProjectReportInput): string[] {
       : text.location(withUnit(formattedNumber(location.latitude), "°"), withUnit(formattedNumber(location.longitude), "°")),
     location.weatherFile === null ? text.noWeatherFile : text.weatherFile(location.weatherFile, location.weatherPlace),
     ...(input.north === 0 ? [] : [text.north(withUnit(formattedNumber(input.north), "°"))]),
-    site.drawnSites !== null && site.drawnSites > 0 ? text.drawnSites(site.drawnSites)
+    site.drawnSites !== null && site.drawnSites.length > 0
+      ? text.drawnSites(site.drawnSites.length, listed(site.drawnSites.map((each) => text.siteHeight(each.name, withUnit(formattedNumber(each.height), messages.units.metres)))))
       : site.maxVolumeFiles.length > 0 ? text.maxVolumeFiles(listed(site.maxVolumeFiles)) : text.noSite,
     ...(input.summary?.chain?.max_volume_m3 == null ? [] : [text.maxVolume(cubic(input.summary.chain.max_volume_m3))]),
     text.context(site.contextFiles.length === 0 ? text.none : listed(site.contextFiles)),
@@ -103,7 +109,9 @@ function runPart(input: ProjectReportInput): string[] {
     const result = criterion.resultLine === null ? "" : ` ${criterion.resultLine}.`;
     return `${index + 1}. ${text.criterionLine(plain(criterion.name), parts)}${result}${criterion.outOfDate ? ` ${text.outOfDate}` : ""}`;
   });
-  const shared = input.sharedSettings ?? [];
+  const surroundings = input.surroundingsBlock ?? null;
+  const shared = [...(input.sharedSettings ?? []),
+    ...(surroundings === null || input.site.contextFiles.length === 0 ? [] : [[text.surroundingsOn, surroundings ? text.yes : text.no] as [string, string]])];
   return [
     `## ${text.runHeading}`,
     ...(input.criteria.length === 0 ? [text.noCriteria] : []),
@@ -122,7 +130,7 @@ function outcomePart(input: ProjectReportInput): string[] {
   const share = envelope?.envelope_volume_m3 == null || maxVolume === null || maxVolume <= 0 ? null : envelope.envelope_volume_m3 / maxVolume;
   const lines = [
     ...(envelope?.envelope_volume_m3 == null ? [] : [text.envelope(cubic(envelope.envelope_volume_m3), share === null ? null : formatPercent(share * 100))]),
-    ...(massing === null ? [] : [text.massing(massing.floor_area_m2_per_storey.filter((area) => area > 0).length,
+    ...(massing === null ? [] : [text.massing(input.massingFloors ?? massing.floor_area_m2_per_storey.filter((area) => area > 0).length,
                                               formatNumber(massing.total_floor_area_m2, "m²"))]),
   ];
   const outOfDate = [envelope === null ? null : stages.exporting, massing === null ? null : stages.massing].includes("out_of_date");
@@ -165,7 +173,8 @@ function studyPart(study: ReportStudy): string[] {
     lines.push(`- ${text.onFaces(standName(card.building.stand))}: ${resultLinesOf(card.building.statistics, card.unit).join(", ")}`);
   }
   if (lines.length === 0) return [head, measures, text.noResult];
-  return [head, measures, ...(study.state === "out_of_date" ? [text.outOfDate] : []), lines.join("\n")];
+  return [head, measures, ...(study.state === "out_of_date" ? [text.outOfDate] : []), lines.join("\n"),
+          ...(card.sunDayStep > 1 ? [messages.resultQuick(card.sunDayStep)] : [])];
 }
 
 /** The project report in Markdown. */

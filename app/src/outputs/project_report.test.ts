@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { RunSummary } from "../api_client/client";
 import type { StudyCard } from "../simulate/study_card";
 import { formatNumber } from "../format_numbers";
+import { messages } from "../messages";
 import { escapeCell, projectReport, type ProjectReportInput, type ReportCriterion, type ReportStudy } from "./project_report";
 
 const NOTHING = { preprocessing: "missing", thresholding: "missing", exporting: "missing", massing: "missing" } as const;
@@ -89,4 +90,23 @@ test("a block of a study's card without points (a NaN mean) is left out, as the 
                                  studies: [{ name: "S", measures: "Solar energy", state: "current", stand: "envelope", card: empty }] });
   expect(report).not.toContain("NaN");
   expect(report).toMatch(/### S\n\nMeasures Solar energy \(kWh\/m²\)\.\n\nNo result yet\./);
+});
+
+test("the massing's floors are the panels' count; a quick sun hours study says so; no version leaves the clause out", () => {
+  const summary = { ...SUMMARY, massing: { export_mesh_file: "m.ply", floor_area_m2_per_storey: [185, 0, 185], total_floor_area_m2: 370 } } as RunSummary;
+  const quick: StudyCard = { ...CARD, sunDayStep: 7 };
+  const report = projectReport({ ...base, version: "", stages: { ...BUILT, massing: "current" }, summary, massingFloors: 3,
+                                 studies: [{ name: "Quick", measures: "Sun hours", state: "current", stand: "envelope", card: quick }] });
+  expect(report).toContain("Massing: 3 floors");
+  expect(report).toContain(messages.resultQuick(7));
+  expect(report).toMatch(/^# p report\n\nWritten 17 Dec 2026, 15:30\.\n/);
+});
+
+test("table cells escape marks and a closing backslash; the surroundings row and the drawn sites with their heights", () => {
+  expect(escapeCell("A*1*\\")).toBe("A\\*1\\*\\\\");
+  const report = projectReport({ ...base, surroundingsBlock: true, sharedSettings: [["Resolution of the volume", "1 m"]],
+    site: { ...base.site, maxVolumeFiles: [], drawnSites: [{ name: "Plot A", height: 21 }, { name: "B", height: 9.5 }] } });
+  expect(report).toContain("| Surroundings block sun and sky | yes |");
+  expect(report).toContain("Site: 2 drawn sites: Plot A (21\u00a0m) and B (9.5\u00a0m)");
+  expect(projectReport({ ...base, surroundingsBlock: true, site: { ...base.site, contextFiles: [] } })).not.toContain("Surroundings block");
 });
