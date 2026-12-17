@@ -39,6 +39,8 @@ const GHOST_OPACITY = 0.15;
 const SOFT_EDGE_OPACITY = 0.15;
 const DOTTED_EDGE_OPACITY = 0.45;       // the maximum volume above a base height
 const GHOST_EDGE_OPACITY = 0.3;
+const MAX_VOLUME_FILL_OPACITY = 0.2;    // the see-through solid of the maximum volume in Inputs (newcomer audit 2026-12-17)
+const MAX_VOLUME_GHOST_FILL_OPACITY = 0.07;
 const SEE_THROUGH_ENVELOPE_OPACITY = 0.3;
 const SEE_THROUGH_EDGE_OPACITY = 0.2;
 const CARVED_VOXEL_OPACITY = 0.1;
@@ -178,14 +180,22 @@ function dottedEdges(geometry: THREE.BufferGeometry, colour: string, baseOpacity
 }
 
 /**
- * The maximum volume: dotted edges, fainter in the later steps (user, 2026-11-08). The solid is the base volume's layer
+ * The maximum volume: a light see-through solid under dotted edges, both fainter in the later steps (user, 2026-11-08; the solid
+ * from the newcomer audit of 2026-12-17, so the volume to carve reads as a mass and not only as lines). The solid is in the ink of the theme, as the edges, so it reads on both backgrounds; it writes no depth,
+ * so the voxels inside it still draw, and casts no shadow in the sun tool. The opaque solid is the base volume's layer
  * (baseVolumeLayer, design/base-height.md).
  */
 export function maxVolumeLayer(geometry: THREE.BufferGeometry, appearance: MaxVolumeAppearance): THREE.Object3D {
-  const lines = dottedEdges(geometry, colourToken("ink"), appearance === "ghost" ? GHOST_EDGE_OPACITY : DOTTED_EDGE_OPACITY);
+  const ghost = appearance === "ghost";
+  const lines = dottedEdges(geometry, colourToken("ink"), ghost ? GHOST_EDGE_OPACITY : DOTTED_EDGE_OPACITY);
+  const fill = new THREE.Mesh(geometry, solidMaterial(colourToken("ink"), ghost ? MAX_VOLUME_GHOST_FILL_OPACITY : MAX_VOLUME_FILL_OPACITY, THREE.DoubleSide));
+  fill.userData.castsNoShadow = true;
   const group = new THREE.Group();
-  group.add(lines);
-  layerHooks(group).applyTheme = (theme: ViewportTheme) => (lines.material as THREE.LineDashedMaterial).color.set(inkColour(theme));
+  group.add(fill, lines);
+  layerHooks(group).applyTheme = (theme: ViewportTheme) => {
+    (lines.material as THREE.LineDashedMaterial).color.set(inkColour(theme));
+    (fill.material as THREE.MeshLambertMaterial).color.set(inkColour(theme));     // the ink of the theme reads on its background
+  };
   return group;
 }
 

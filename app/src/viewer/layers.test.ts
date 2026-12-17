@@ -509,13 +509,25 @@ test("the skipped surfaces are drawn relative to the local origin", () => {
   expect(layerHooks(layer).summary).toBe("1 surface");
 });
 
-test("the maximum volume layer is always dotted edges, and the base volume layer is the solid", () => {
+test("the maximum volume layer is a light see-through solid under its dotted edges, fainter in the later steps; the base volume layer is the opaque solid", () => {
   const box = new THREE.BoxGeometry(10, 10, 30), base = new THREE.BoxGeometry(10, 10, 8);
-  const dotted = maxVolumeLayer(box, "solid");
-  expect(dotted.children.some((child) => child instanceof THREE.Mesh)).toBe(false);
-  expect(dotted.children.some((child) => child instanceof THREE.LineSegments && child.material instanceof THREE.LineDashedMaterial)).toBe(true);
-  layerHooks(dotted).applyTheme?.("dark");
-  expect(maxVolumeLayer(box, "ghost").children.some((child) => child instanceof THREE.Mesh)).toBe(false);
+  const fillOf = (layer: THREE.Object3D) => layer.children.find((child): child is THREE.Mesh => child instanceof THREE.Mesh)!;
+  const opacityOf = (mesh: THREE.Mesh) => (mesh.material as THREE.Material).opacity;
+  const inputs = maxVolumeLayer(box, "solid"), later = maxVolumeLayer(box, "ghost");
+  for (const layer of [inputs, later]) {
+    expect(layer.children.some((child) => child instanceof THREE.LineSegments && child.material instanceof THREE.LineDashedMaterial)).toBe(true);
+    const fill = fillOf(layer);
+    expect(fill.geometry).toBe(box);
+    expect((fill.material as THREE.Material).depthWrite).toBe(false);      // what lies inside, the voxels, still draws
+    expect(isSolidMesh(fill)).toBe(false);                                 // the sun tool's shadows stay those of the solids
+  }
+  expect(opacityOf(fillOf(inputs))).toBeGreaterThan(0.1);
+  expect(opacityOf(fillOf(inputs))).toBeLessThan(0.35);
+  expect(opacityOf(fillOf(later))).toBeLessThan(opacityOf(fillOf(inputs)));
+  layerHooks(inputs).applyTheme?.("dark");
+  expect(((fillOf(inputs).material as THREE.MeshLambertMaterial).color.getHexString())).toBe(new THREE.Color(colourToken("ink-on-dark")).getHexString());
+  layerHooks(inputs).applyTheme?.("light");
+  expect(((fillOf(inputs).material as THREE.MeshLambertMaterial).color.getHexString())).toBe(new THREE.Color(colourToken("ink")).getHexString());
   const solid = baseVolumeLayer(base, "solid");
   expect(solid.children.find((child): child is THREE.Mesh => child instanceof THREE.Mesh)!.geometry).toBe(base);
 });
