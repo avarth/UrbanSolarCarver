@@ -93,7 +93,7 @@ import { useSurfacePicking } from "./use_surface_picking";
 import { useViewTargets } from "./use_view_targets";
 import { useViewBand, useWorkspaceViewFeatures } from "./use_workspace_view_features";
 import {
-  LAYERS_SHOWN_IN_DEVELOP, LAYERS_SHOWN_IN_INPUTS, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_OUTPUTS, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP,
+  LAYERS_SHOWN_IN_INPUTS, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_OUTPUTS, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP, layersShownInDevelop,
 } from "./workspace_layers";
 
 // The id the service gives the first criterion of a project (a new one's, or an earlier version's made a chain of one).
@@ -847,7 +847,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const outputting = props.mode === "outputs";
   const outputsViewer = { overlayContent: null, testSurfacesCut: null };
   const shownByDefault = props.mode === "inputs" ? LAYERS_SHOWN_IN_INPUTS : simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
-    : developing ? LAYERS_SHOWN_IN_DEVELOP : outputting ? LAYERS_SHOWN_IN_OUTPUTS : LAYERS_SHOWN_IN_STEP[viewStep];
+    : developing ? layersShownInDevelop(designResults?.massing != null) : outputting ? LAYERS_SHOWN_IN_OUTPUTS : LAYERS_SHOWN_IN_STEP[viewStep];
   // The maximum volume is solid in Inputs, and in Simulate under a study that stands on it; a ghost elsewhere.
   const maxVolumeSolid = props.mode === "inputs" || (simulating && studyView.geometry !== "none");
 

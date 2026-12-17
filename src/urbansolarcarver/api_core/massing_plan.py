@@ -363,6 +363,9 @@ class MassingPlan:
             group_full, group_settings, bay_area=bay_area, bay_depth=bay_depth, relabel=self.relabel_on(group_full),
             drawn_area=self.drawn_area, uncapped=uncapped, z0=self.z0, footprint_area=footprint_area)
         target, cap = development["floor_area_target"], development["footprint_cap"]
+        # The envelope's floor area as drawn, as the form's is: the sum of its modules' bay areas differs from the drawn plates by
+        # a few m², which read as a form without rules holding more than the envelope it fills
+        development["capacity_m2"] = self.drawn_area(group_full)
         reached, envelope_kept = self.mask_of(group_floors), self.mask_of(group_full)
         room = np.zeros_like(reached)
         cut = np.zeros_like(reached)

@@ -29,5 +29,12 @@ export const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> 
 // Develop draws the form, the room the envelope leaves (green) and what the envelope cuts from the form FAR asks (red); the
 // maximum volume and the envelope are in the layer list, off, as the three together already fill the envelope.
 export const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["context", "terrain", "base_image", "building_massing", "massing_room", "massing_received", "massing_outside"];
+const LAYERS_SHOWN_IN_DEVELOP_BEFORE_MASSING: readonly LayerName[] = [...LAYERS_SHOWN_IN_DEVELOP, "envelope"];
+
+/** The layers Develop shows by default: before a massing is built, the envelope it will be built in too, so the view does not open on
+ *  the surroundings alone (audit 2026-12-17, item 8); once built, the massing in its place. */
+export function layersShownInDevelop(massingBuilt: boolean): readonly LayerName[] {
+  return massingBuilt ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_DEVELOP_BEFORE_MASSING;
+}
 // The layers Inspect shows by default, besides the orientation of the test surfaces: the other inputs, the maximum volume as a ghost.
 export const LAYERS_SHOWN_IN_INSPECT: readonly LayerName[] = ["max_volume", "context", "terrain", "base_image"];

@@ -1,12 +1,14 @@
 """The massing stage end to end on small synthetic scenes (CPU)."""
 import json
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
 import trimesh
 import yaml
 
+import urbansolarcarver
 from urbansolarcarver.io import GLTF_TO_USC
 
 
@@ -441,6 +443,19 @@ def test_no_development_settings_give_todays_plates(tmp_path):
     with_choices = _plates(_massing(cfg, thr, tmp_path / "b", min_plate_dimension=6.0, allocation=0.0, keep_side="interior"))
     assert with_choices["plates"] == plain["plates"]
     assert plain["development"]["binding"] is None and plain["development"]["floor_area_target"] is None
+
+
+@pytest.mark.slow
+def test_without_rules_the_envelope_and_the_form_have_the_same_floor_area(tmp_path):
+    """Develop's Envelope row and Buildable form row measure the same floors the same way, on the plates as drawn: a module
+    sum gave the envelope a few m² less than the form that fills it (audit 2026-12-17, item 9)."""
+    # The maximum volume of the example New building among neighbors, whose angled faces make plates that differ from their modules
+    volume = trimesh.load(Path(urbansolarcarver.__file__).parent / "example_projects" / "new_building" / "max_volume.ply", force="mesh")
+    cfg, thr = _run_upstream(tmp_path, volume)
+    _set_mask(thr, lambda occ: occ)
+    res = _massing(cfg, thr, tmp_path / "m")
+    dev = _plates(res)["development"]
+    assert dev["capacity_m2"] == pytest.approx(res.total_floor_area, abs=1e-6)
 
 
 def test_far_trims_the_massing_to_the_target(tmp_path):

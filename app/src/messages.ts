@@ -931,6 +931,9 @@ export const messages = {
   buildMassing: "Build massing",
   // The Develop workspace (design/develop-workspace.md): its panel and its figures, numbers already formatted with their units
   developTitle: "Develop",
+  // Under Develop's table: the area "% of site" is read against, and where it comes from when no site area is set
+  developSiteArea: (areaText: string, isFootprint: boolean) =>
+    isFootprint ? `Site area ${areaText}: the maximum volume's footprint, as no site area is set (Rules, Plot).` : `Site area ${areaText}.`,
   developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
   developNotBuilt: "Build the massing to see the form and its figures.",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
