@@ -645,11 +645,11 @@ test("the ? menu left of the theme button opens About, on the start screen and i
   click(aboutDialog()!.querySelector<HTMLButtonElement>(".project-dialog-close")!);
   expect(aboutDialog()).toBeNull();
   click([...page().querySelectorAll<HTMLButtonElement>(".start-footer button")].find((button) => button.textContent === "About")!);
-  expect(aboutDialog()!.querySelector("h2")!.textContent).toBe("About Urban Solar Carver");
+  expect(aboutDialog()!.querySelector("h2")!.textContent).toBe("Urban Solar Carver");
   click(aboutDialog()!.querySelector<HTMLButtonElement>(".project-dialog-close")!);
   await openPlot7();
   chooseAbout();
-  expect(aboutDialog()!.querySelector("h2")!.textContent).toBe("About Urban Solar Carver");
+  expect(aboutDialog()!.querySelector("h2")!.textContent).toBe("Urban Solar Carver");
 });
 
 test("the app opens in the dark theme; the theme button at the right of the top bar switches the whole page to light and back, and the choice is remembered", async () => {

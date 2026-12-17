@@ -40,12 +40,12 @@ A small footer under the cards gives the version, **About** (see [About](#about)
 - **Urban Solar Carver**, after the app symbol at the left, returns to the start screen when a project is open (it is a button: Tab to it and press Enter). Leaving the check of the geometry with flipped surfaces not saved asks first.
 - The project's name with its menu, the **Settings** button (see [Project settings](#project-settings)) and the **Inputs | Envelope | Develop | Simulate | Outputs** switch, while a project is open.
 - The device's state at the right: "GPU ready" (the GPU's name on hover), "Preparing the GPU", "CPU mode", or "GPU not available" with its reason. Beside it, once a run of the open project has finished in this page, how long the last one took, "Last run 7.0 s": the whole run, a pipeline run or a simulation, from its start to its last event. It is not kept when the page is reloaded, and a narrow window leaves it out.
-- The **?** menu, left of the theme button: **Documentation** (this site), **Report an issue** (the GitHub issue page), each in a new tab, and **About Urban Solar Carver**.
+- The **?** menu, left of the theme button (framed only on hover): **Documentation** (this site), **Report an issue** (the GitHub issue page), each in a new tab, and **About Urban Solar Carver**.
 - The **theme button** at the right end: the app opens in its dark theme; a sun switches the whole app to the light theme, a moon back to the dark one. The 3D view follows the theme. The choice is kept in the browser's storage for the address of the app, so a launch with another `--port` starts in the dark theme.
 
 ### About
 
-The **About** window, from the **?** menu or from About in the start screen's footer, says what the software does and gives the links to the documentation, the source code and the issue page; the author, affiliation, email and ORCID; how to cite the method (the paper) and the software (the Zenodo DOI, all versions); the licence and the main libraries; and the version and device of the running copy, to quote in an issue. Every link opens in a new tab. Esc or the × closes it.
+The **About** window, from the **?** menu or from About in the start screen's footer, shows the app's symbol, name and version and what the software does; four buttons to the **Documentation**, the source code on **GitHub**, the archive of every version on **Zenodo** and **Report an issue**; the author with affiliation, email and ORCID; the published article to cite, with **Copy citation**, which copies the reference and its DOI; and, at its foot, the licence, the main libraries and the device the app runs on. Every link opens in a new tab. Esc or the × closes it.
 
 ### Project settings
 

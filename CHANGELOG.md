@@ -10,9 +10,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **About and a ? menu.** A **?** button left of the theme button opens Documentation, Report an issue and **About Urban Solar Carver**; About also
-  sits beside the version in the start screen's footer. The About window gives what the software does, the links to the docs, the source
-  code and the issues, the author with affiliation, email and ORCID, how to cite the paper and the software, the licence, the main libraries,
-  and the running version and device. Its details are in `app/src/about/about.json`, checked against `CITATION.cff` and `pyproject.toml`.
+  sits beside the version in the start screen's footer. The About window shows the app's symbol, name and version and what the software does;
+  buttons to the docs, GitHub, Zenodo and the issues; the author with affiliation, email and ORCID; the published article to cite, with Copy
+  citation; and the licence, main libraries and device. Its details are in `app/src/about/about.json`, checked against `CITATION.cff` and
+  `pyproject.toml`.
 - **A site or block shown from its row.** Pointing at a site's row in the Sites box, or a drawn block's row in the Context box, draws
   its volume in the view in the magenta of a pointed surface set, until the pointer or the focus leaves the row.
 

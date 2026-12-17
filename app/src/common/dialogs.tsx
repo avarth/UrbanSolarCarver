@@ -33,6 +33,8 @@ export interface DialogFrameProps {
   closeLabel?: string;
   /** The title (not the first control) takes the focus when the dialog opens, so a long window is read from its top. */
   titleTakesFocus?: boolean;
+  /** A picture before the title, in its row (the app's symbol in About). */
+  titleSymbol?: ReactNode;
   children: ReactNode;
 }
 
@@ -40,7 +42,7 @@ export interface DialogFrameProps {
  * A modal dialog: the element marked data-autofocus (else the first control) takes the focus, which Tab keeps inside. Escape inside a
  * dialog open within another closes only the inner one.
  */
-export function DialogFrame({ title, busy, onClose, describedBy, wide = false, className, closeLabel, titleTakesFocus = false, children }: DialogFrameProps) {
+export function DialogFrame({ title, busy, onClose, describedBy, wide = false, className, closeLabel, titleTakesFocus = false, titleSymbol, children }: DialogFrameProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -78,7 +80,8 @@ export function DialogFrame({ title, busy, onClose, describedBy, wide = false, c
     }
   };
 
-  const titleElement = <h2 id={titleId} ref={heading} tabIndex={titleTakesFocus ? -1 : undefined}>{title}</h2>;
+  const heading2 = <h2 id={titleId} ref={heading} tabIndex={titleTakesFocus ? -1 : undefined}>{title}</h2>;
+  const titleElement = titleSymbol === undefined ? heading2 : <div className="project-dialog-title-symbol">{titleSymbol}{heading2}</div>;
   return (
     <div className="project-dialog-backdrop">
       <div ref={dialog} className={["project-dialog", wide && "project-dialog-wide", className].filter(Boolean).join(" ")} role="dialog" aria-modal="true"

@@ -1,10 +1,97 @@
-/* The About dialog (AboutDialog.tsx) and the ? menu's button in the top bar (HelpMenu.tsx). */
-.project-dialog.about-dialog { width: min(520px, 100%); gap: calc(var(--space-unit) * 4); }
-.about-dialog a { color: var(--colour-accent); text-underline-offset: 2px; overflow-wrap: anywhere; }
-.about-links { display: flex; flex-wrap: wrap; gap: calc(var(--space-unit) * 4); margin: 0; padding: 0; list-style: none; }
-.about-section { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 1); }
-.about-section h3 { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.about-section p { font-size: var(--text-secondary); line-height: 1.45; }
-.about-muted { color: var(--colour-muted); }
-.about-running { display: flex; flex-wrap: wrap; gap: calc(var(--space-unit) * 3); }
-.help-menu-button span { font-weight: 600; }
+/* The About window (AboutDialog.tsx) and the ? menu's button in the top bar (HelpMenu.tsx). */
+
+/* The window: the symbol beside the name, the version hung under the name, then the purpose, the links, the author, the article
+   and a quiet foot. The text lines up with the name's left edge; the buttons and the citation run the full width. */
+.project-dialog.about-dialog { width: min(540px, 100%); gap: calc(var(--space-unit) * 5); }
+.about-dialog .project-dialog-title-symbol { display: flex; align-items: center; gap: calc(var(--space-unit) * 3); }
+.about-symbol { width: 36px; height: 36px; flex: none; }
+.about-dialog h2 { font-size: var(--text-key-number); letter-spacing: -0.01em; }
+.about-dialog .about-version {
+  margin-top: calc(var(--space-unit) * -5);     /* under the name, inside the window's gap */
+  padding-left: calc(36px + var(--space-unit) * 3);
+  color: var(--colour-muted);
+  font-size: var(--text-secondary);
+}
+.about-dialog .about-purpose { font-size: var(--text-step-title); line-height: var(--line-height); }
+
+/* The links and Copy citation: framed buttons with a line icon, as the panels' secondary buttons. */
+.about-links { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--space-unit) * 2); }
+/* In the row of links each button is a tile: the icon over its name, as the mode tiles. */
+.about-links .about-action {
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--space-unit) * 1.5);
+  padding: calc(var(--space-unit) * 3) calc(var(--space-unit) * 2);
+  font-size: var(--text-secondary);
+  text-align: center;
+}
+.about-links .about-action svg { width: 20px; height: 20px; }
+@media (max-width: 479px) { .about-links { grid-template-columns: repeat(2, 1fr); } }
+.about-action {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-unit) * 2);
+  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 3);
+  border: 1px solid var(--colour-line);
+  border-radius: var(--radius-small);
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  font: inherit;
+  font-size: var(--text-body);
+  text-decoration: none;
+  cursor: pointer;
+}
+.about-action svg { color: var(--colour-accent); }
+.about-action:hover { background: var(--colour-chrome); }
+.about-action:focus-visible,
+.about-dialog a:focus-visible { outline: 2px solid var(--colour-accent); outline-offset: 2px; }
+
+.about-section { display: flex; flex-direction: column; gap: var(--space-unit); }
+.about-section h3 { margin: 0 0 var(--space-unit); font-size: var(--text-body); font-weight: 600; }
+.about-author-name { font-weight: 600; }
+.about-dialog .about-author-place { color: var(--colour-muted); }
+.about-dialog .about-contact { display: flex; flex-wrap: wrap; gap: calc(var(--space-unit) * 5); margin-top: var(--space-unit); }
+.about-contact a {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-unit) * 1.5);
+  color: var(--colour-accent);
+  text-decoration: none;
+}
+.about-contact a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* The article, set apart as a quotation with the accent's rule; the DOI wraps where it must. */
+.about-citation {
+  margin: 0 0 calc(var(--space-unit) * 2);
+  padding: calc(var(--space-unit) * 2.5) calc(var(--space-unit) * 3);
+  border-left: 3px solid var(--colour-accent);
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  background: var(--colour-chrome);
+  font-size: var(--text-secondary);
+  line-height: 1.55;
+}
+.about-citation a { color: var(--colour-accent); overflow-wrap: anywhere; }
+
+.about-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-unit);
+  padding-top: calc(var(--space-unit) * 3);
+  border-top: 1px solid var(--colour-line);
+  color: var(--colour-muted);
+  font-size: var(--text-secondary);
+  line-height: 1.5;
+}
+.about-foot a { color: inherit; text-underline-offset: 2px; }
+
+/* The ? button: a line icon without a frame, which shows on hover and while the menu is open (.action-menu-button). */
+.help-menu-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--colour-muted);
+}
+.help-menu-button:hover,
+.help-menu-button[aria-expanded="true"] { color: var(--colour-ink); }
