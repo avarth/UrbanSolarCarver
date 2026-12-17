@@ -47,6 +47,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **One name per quantity across Envelope and Simulate.** Useful solar gains, Overcast sky component and Cooling sky say "In Envelope: Solar heating", "Daylight" and "Night cooling" under their name, in Add study and under a study's metric; the service gives it as `criterion_label`.
+- **Project settings.** The top bar's **Settings** button is now **Project settings**, apart from the **Settings** section of a criterion; the reasons that name it say "in Project settings".
+- **A criterion named by default names all its surface sets**: "Solar energy on neighbor_roofs and neighbor_windows", and from three sets "on 3 surface sets". Before, it named the first set only.
 - **Each share says what it is a share of.** A criterion's card says "66 % of the volume kept, 70 % of its shading removed" (weighted modes) or "61 % of the volume kept", in place of "Removes 70 % of the obstruction" and "Removes 39 % of the remaining volume"; the Criteria summary says "Solar energy, 66 % of the volume kept". The Result step shows **Maximum volume** in m³ beside **Envelope volume**, so the two compare; the run summary's `chain` gives it as `max_volume_m3`.
 - **The example "New building among neighbors" has its neighbours as context.** Its eight buildings are now closed masses up to their eaves (`neighbors_context.ply`, made by `tools/make_new_building_context.py`), so they block sun and sky and take their columns; before, they were only roofs and windows to protect. Its card on the start screen says so. Reset an existing copy to the example to get them.
 - **The maximum volume reads as a mass.** Its dotted edges now stand over a see-through solid in their own colour (dark in the light theme,

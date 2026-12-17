@@ -2555,6 +2555,8 @@ export interface components {
             default_settings: {
                 [key: string]: unknown;
             };
+            /** Criterion Label */
+            criterion_label?: string | null;
         };
         /**
          * MissingInputsReply

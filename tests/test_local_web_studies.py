@@ -7,7 +7,7 @@ import trimesh
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import FakeRecycleBin, box_bytes
-from urbansolarcarver.local_web_service import test_surfaces
+from urbansolarcarver.local_web_service import studies, test_surfaces
 from urbansolarcarver.local_web_service.criteria import CRITERION_COLOURS
 from urbansolarcarver.local_web_service.projects import ProjectError
 from urbansolarcarver.local_web_service.studies import (
@@ -605,3 +605,10 @@ def test_study_test_surface_upload_route(client_with_inputs):
     missing = client.post("/api/projects/p/studies/9/test-surfaces", files={"file": ("a.ply", box_bytes([0, 0, 0]), "application/octet-stream")})
     assert missing.status_code == 404
     assert client.post(url, files={"file": ("notes.txt", b"x", "text/plain")}).status_code == 422
+
+
+def test_a_metric_names_the_envelope_criterion_it_measures_when_the_names_differ():
+    """Simulate's metric and Envelope's criterion name the same quantity differently in three cases; the metric says which criterion."""
+    labels = {info.name: info.criterion_label for info in studies.metric_infos(True, True)}
+    assert labels == {"sun_hours": None, "solar_energy": None, "useful_solar_energy": "Solar heating", "sky_component": "Daylight",
+                      "cooling_sky": "Night cooling", "sky_view": None}

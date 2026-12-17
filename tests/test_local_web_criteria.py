@@ -182,9 +182,11 @@ def test_the_mode_labels_are_the_names_the_app_shows():
     assert MODE_LABELS == app_names and set(MODE_LABELS) == set(MODES)
 
 
-def test_a_default_name_is_the_mode_label_and_the_first_file():
+def test_a_default_name_is_the_mode_label_and_the_surface_sets():
     assert default_criterion_name("benefit", []) == "Solar heating"
-    assert default_criterion_name("radiative_cooling", ["roof.ply", "b.ply"]) == "Night cooling on roof"
+    assert default_criterion_name("radiative_cooling", ["roof.ply"]) == "Night cooling on roof"
+    assert default_criterion_name("radiative_cooling", ["roof.ply", "b.ply"]) == "Night cooling on roof and b"
+    assert default_criterion_name("radiative_cooling", ["roof.ply", "b.ply", "c.obj"]) == "Night cooling on 3 surface sets"
     assert default_criterion_name("no_such_mode", []) == "no_such_mode"      # a mode the engine does not know keeps its name
 
 

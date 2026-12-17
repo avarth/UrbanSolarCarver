@@ -121,6 +121,18 @@ test("Add study lists the criteria first as Like <name>, then the metrics, Sun h
   expect(simulateService.requests).not.toContain("POST /studies");
 });
 
+test("a metric that Envelope names otherwise gives the criterion's name under its own, in the menu and under the study's metric", async () => {
+  await openSimulate();
+  act(() => addStudyButton().click());
+  const notes = [...container().querySelectorAll('.add-study-menu [role="menuitem"]')]
+    .map((item) => item.querySelector(".add-study-menu-criterion")?.textContent ?? null);
+  expect(notes).toEqual([null, null, null, "In Envelope: Solar heating", "In Envelope: Daylight", "In Envelope: Night cooling", null]);
+  act(() => addStudyButton().click());       // closes the menu; Add study opens it again
+  await chooseAddStudy("Overcast sky component");
+  expect(studyPopover()).not.toBeNull();       // a new study opens its settings
+  expect(studyPopover()!.querySelector(".study-field-note")!.textContent).toBe("In Envelope: Daylight");
+});
+
 test("with a typed location and no weather file Add study offers Sun hours, and Solar energy still asks for the file", async () => {
   await openSimulate(undefined, (service) => { service.hasWeatherFile = false; service.hasTypedLocation = true; });
   act(() => addStudyButton().click());

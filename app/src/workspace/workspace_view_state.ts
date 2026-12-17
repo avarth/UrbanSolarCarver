@@ -55,7 +55,7 @@ export function projectViewStateOf(inputs: ProjectViewInputs): ProjectViewState 
 }
 
 /**
- * The names the summary gives the criteria in the chain. A name the user did not give ends in its first test surface file ("Daylight
+ * The names the summary gives the criteria in the chain. A name the user did not give ends in its test surface files ("Daylight
  * on windows"), so the summary says the mode alone, unless another criterion would read the same: then the whole name, and where
  * that is shared too, a number in chain order ("Sun hours on facades (2)").
  */

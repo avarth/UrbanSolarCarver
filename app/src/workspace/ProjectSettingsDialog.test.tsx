@@ -81,7 +81,7 @@ test("the Settings button gives the summary in its tooltip and the ! of a step r
   const onOpen = vi.fn();
   rendered = renderForTest(<ProjectSettingsButton summary="0.5 m voxels" settingsToFix={0} open={false} onOpen={onOpen} />);
   const button = rendered.container.querySelector("button")!;
-  expect(button.textContent).toBe("Settings");
+  expect(button.textContent).toBe("Project settings");
   expect(button.title).toBe("0.5 m voxels. Opens the settings every criterion shares.");
   expect(button.getAttribute("aria-label")).toBeNull();
   expect(button.querySelector(".step-mark-error")).toBeNull();
@@ -89,5 +89,5 @@ test("the Settings button gives the summary in its tooltip and the ! of a step r
   expect(onOpen).toHaveBeenCalledOnce();
   rendered.rerender(<ProjectSettingsButton summary="0.5 m voxels" settingsToFix={2} open={false} onOpen={onOpen} />);
   expect(button.querySelector(".step-mark-error")!.textContent).toBe("!");
-  expect(button.getAttribute("aria-label")).toBe("Settings, 2 settings to fix");
+  expect(button.getAttribute("aria-label")).toBe("Project settings, 2 settings to fix");
 });

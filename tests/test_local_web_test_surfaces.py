@@ -208,11 +208,11 @@ def test_a_refused_upload_changes_nothing(tmp_path):
     assert [path.name for path in (store.open("p") / "inputs" / "joined").iterdir()] == ["test_surfaces_1.ply"]
 
 
-def test_a_criterion_named_by_default_is_named_after_its_first_test_surface(tmp_path):
+def test_a_criterion_named_by_default_is_named_after_its_test_surfaces(tmp_path):
     store = _store_with_criteria(tmp_path)
     store.add_criterion_test_surface("p", "1", "windows.ply", _panel(0))
     store.add_criterion_test_surface("p", "1", "doors.ply", _panel(50))
-    assert store.criteria("p")[0].name == "Daylight on windows"
+    assert store.criteria("p")[0].name == "Daylight on windows and doors"
     store.use_test_surface("p", "2", "doors.ply")
     assert store.criteria("p")[1].name == "Daylight on doors"
     store.update_criterion("p", "1", name="Windows of the block")

@@ -17,7 +17,7 @@ A study is a metric on **study surfaces** over a period. Simulate calls them stu
 **Add study** offers two kinds of entries in one menu:
 
 - **Like *criterion name*** makes a study from a criterion: the metric of its mode (see the table below), its period, the mode settings the metric reads and a copy of its test surface files. No link to the criterion is kept; changing the criterion later does not change the study.
-- A **metric** makes a study with the metric's default period and no test surface files. A metric that needs the weather file is greyed until the project has one; Sun hours needs only a location, the weather file's or one typed in Inputs.
+- A **metric** makes a study with the metric's default period and no test surface files. A metric that needs the weather file is greyed until the project has one; Sun hours needs only a location, the weather file's or one typed in Inputs. Three metrics measure what an Envelope criterion of another name carves for, and say so under their name, in the menu and under the study's metric: Useful solar gains ("In Envelope: Solar heating"), Overcast sky component (Daylight) and Cooling sky (Night cooling); the service gives it as `criterion_label` of each metric.
 
 The popover of a study holds:
 

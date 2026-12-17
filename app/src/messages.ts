@@ -128,6 +128,8 @@ export const messages = {
   // A metric that reads only the sun positions (Sun hours) asks for the location, which a typed one or a weather file gives
   metricNeedsLocation: "Set the location in Inputs",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
+  // Under a metric whose Envelope criterion has another name (Useful solar gains, Solar heating): the same quantity in both workspaces
+  metricCriterionName: (criterionName: string) => `In Envelope: ${criterionName}`,
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
     `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Inputs)`,
   runStudies: "Run",
@@ -334,13 +336,14 @@ export const messages = {
     `${latitudeText}° ${northern ? "N" : "S"}, ${longitudeText}° ${eastern ? "E" : "W"}`,
   locationSummaryFromWeatherFile: (placeOrCoordinates: string) => `${placeOrCoordinates} (weather file)`,
   locationNotSet: "Location not set",
-  // The project settings window (the settings every criterion shares), opened from the Settings button in the top bar
-  projectSettingsButton: "Settings",
-  // Where a setting to fix is, in "Fix the voxel size in Settings to run the analysis"
-  projectSettingsPlace: "Settings",
+  // The project settings window (the settings every criterion shares), opened from the Project settings button in the top bar; named
+  // apart from the Settings section of a criterion
+  projectSettingsButton: "Project settings",
+  // Where a setting to fix is, in "Fix the voxel size in Project settings to run the analysis"
+  projectSettingsPlace: "Project settings",
   projectSettingsTitle: "Project settings",
   projectSettingsHint: (summaryText: string) => `${summaryText}. Opens the settings every criterion shares.`,
-  projectSettingsButtonWithFixes: (count: number) => `Settings, ${count} ${count === 1 ? "setting" : "settings"} to fix`,
+  projectSettingsButtonWithFixes: (count: number) => `Project settings, ${count} ${count === 1 ? "setting" : "settings"} to fix`,
   closeProjectSettings: "Close",
   // The setup of a new project (design/new-project-setup.md): the project settings a page at a time
   setupTitle: "Set up the project",

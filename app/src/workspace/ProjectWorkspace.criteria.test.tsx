@@ -35,7 +35,7 @@ test("Inputs' sections come before Envelope's steps, Criteria and Result; the sh
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   expect(stepTitles()).toEqual(["Location", "Base image", "Site", "Distant features", "Criteria", "Result"]);
-  expect(settingsButton().textContent).toBe("Settings");
+  expect(settingsButton().textContent).toBe("Project settings");
 });
 
 test("one criterion shows its row in the list, with the switch on and no drag handle", async () => {

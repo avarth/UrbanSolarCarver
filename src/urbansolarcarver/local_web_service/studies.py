@@ -13,7 +13,7 @@ from ..check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, CheckSettings,
 from ..errors import ConfigError
 from ..mode_registry import MODES, canonical_mode_name
 from .api_models import CriterionEntry, MetricInfo, ProjectJson, StudyEntry
-from .criteria import free_colour
+from .criteria import MODE_LABELS, free_colour
 from .project_names import ProjectError
 
 SIMULATE_FOLDER = "simulate"        # in the project folder; the results of a study are in simulate/<id>
@@ -95,12 +95,21 @@ def default_study_settings(metric: str) -> dict:
     return settings
 
 
+def criterion_label_of(metric: str) -> str | None:
+    """The name of the Envelope criterion whose metric *metric* is ("Solar heating" for useful_solar_energy), when exactly one criterion
+    has it and its name differs from the metric's; None otherwise (Sky view factor serves both Views and Angle rule)."""
+    modes = [mode for mode, default in DEFAULT_CHECK_METRIC.items() if default == metric]
+    if len(modes) != 1 or MODE_LABELS[modes[0]] == CHECK_METRICS[metric].label:
+        return None
+    return MODE_LABELS[modes[0]]
+
+
 def metric_infos(has_weather_file: bool, has_site_location: bool) -> list[MetricInfo]:
     """Every metric with whether its inputs exist and the settings a new study of it starts with. A metric that needs the weather file
     is available with one, or, when it reads only the sun positions from it, with the site's location (typed or the file's)."""
     return [MetricInfo(name=spec.name, label=spec.label, unit=spec.unit, needs_epw=spec.needs_epw, sun_position_only=spec.sun_position_only,
                        available=not spec.needs_epw or has_weather_file or (spec.sun_position_only and has_site_location),
-                       default_settings=default_study_settings(spec.name))
+                       default_settings=default_study_settings(spec.name), criterion_label=criterion_label_of(spec.name))
             for spec in CHECK_METRICS.values()]
 
 

@@ -311,17 +311,17 @@ test("a failed run's link to a shared setting opens the project settings and foc
   expect(document.activeElement).toBe(settingsButton());          // the focus goes back to the button
 });
 
-test("a stored grid over the budget marks the Settings button, and Run analysis names Settings with a button that opens it at Voxel size", async () => {
+test("a stored grid over the budget marks the Project settings button, and Run analysis names it with a button that opens it at Voxel size", async () => {
   service = new FakeService(NOTHING_RUN, null);
   const overBudget = { resolution: 2000, voxel_size: 0.05, total_voxels: 8_000_000_000, extent: 100, budget_voxels: 500_000_000 };
   await openWorkspace(service, { ...project(NOTHING_RUN, { voxel_size: 0.05 }), grid_plan: overBudget });
-  expect(settingsButton().getAttribute("aria-label")).toBe("Settings, 1 setting to fix");
+  expect(settingsButton().getAttribute("aria-label")).toBe("Project settings, 1 setting to fix");
   expect(settingsButton().querySelector(".step-mark-error")).not.toBeNull();
   for (const title of ["Site", "Criteria", "Result"]) expect(stepRow(title).querySelector(".step-mark-error"), title).toBeNull();
   openStep("Criteria");
   const run = buttonIn(pinnedBar(), "Run analysis");
   expect(run.disabled).toBe(true);
-  expect(reasonOf(run)).toBe("Fix the voxel size in Settings to run the analysis");
+  expect(reasonOf(run)).toBe("Fix the voxel size in Project settings to run the analysis");
   act(() => buttonIn(pinnedBar(), "Open settings").click());
   expect(projectSettings()).not.toBeNull();
   expect(document.activeElement).toBe(voxelSizeField());
