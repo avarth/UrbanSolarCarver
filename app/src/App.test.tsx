@@ -629,11 +629,34 @@ test("the product name in the top bar goes back to the start screen once a proje
   expect(page().querySelector(".start-screen h1")!.textContent).toBe("Projects");
 });
 
+test("the ? menu left of the theme button opens About, on the start screen and in a project; the footer's About opens it too", async () => {
+  const service = new FakeService();
+  await renderApp(service);
+  const helpButton = () => page().querySelector<HTMLButtonElement>(".top-bar .help-menu .action-menu-button")!;
+  const aboutDialog = () => page().querySelector('[role="dialog"][aria-labelledby]');
+  const chooseAbout = () => {
+    click(helpButton());
+    click([...page().querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => item.textContent === "About Urban Solar Carver")!);
+  };
+  expect(helpButton().nextElementSibling).toBeNull();
+  expect(helpButton().closest(".help-menu")!.nextElementSibling).toBe(page().querySelector(".top-bar > .top-bar-icon-button"));
+  chooseAbout();
+  expect(aboutDialog()!.textContent).toContain("Version");
+  click(aboutDialog()!.querySelector<HTMLButtonElement>(".project-dialog-close")!);
+  expect(aboutDialog()).toBeNull();
+  click([...page().querySelectorAll<HTMLButtonElement>(".start-footer button")].find((button) => button.textContent === "About")!);
+  expect(aboutDialog()!.querySelector("h2")!.textContent).toBe("Urban Solar Carver");
+  click(aboutDialog()!.querySelector<HTMLButtonElement>(".project-dialog-close")!);
+  await openPlot7();
+  chooseAbout();
+  expect(aboutDialog()!.querySelector("h2")!.textContent).toBe("Urban Solar Carver");
+});
+
 test("the app opens in the dark theme; the theme button at the right of the top bar switches the whole page to light and back, and the choice is remembered", async () => {
   const service = new FakeService();
   window.localStorage.removeItem("usc.theme");
   await renderApp(service);
-  const themeButton = () => page().querySelector<HTMLButtonElement>(".top-bar .top-bar-icon-button")!;
+  const themeButton = () => page().querySelector<HTMLButtonElement>(".top-bar > .top-bar-icon-button")!;
   expect(page().querySelector(".top-bar")!.lastElementChild).toBe(themeButton());
   expect(document.body.dataset.theme).toBe("dark");
   expect(themeButton().getAttribute("aria-label")).toBe("Dark theme");

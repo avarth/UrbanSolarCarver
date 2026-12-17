@@ -9,6 +9,8 @@
 // top bar keeps for it. The product name at the left of the top bar returns to the start screen; leaving Inspect with turned
 // surfaces not saved, by it or by the switch, asks first (UnsavedTurnsDialog). The theme button at the right of the top bar
 // switches the whole app, the 3D view with it, between light and dark (theme/app_theme.tsx).
+// Left of it, the ? menu opens the documentation, the issue page and the About dialog, which About in the start screen's footer
+// opens too (about/).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   chooseProjectsFolder, createProject, createProjectFromExample, deleteProject, failureTextOf, getExamples, getHealth, getModes, getProject, getProjectsFolder,
@@ -26,7 +28,9 @@ import { ProjectWorkspace, type OpenProjectSettingsSaver, type WorkspaceSteps } 
 import { useRunLoop, type RunRecord } from "./common/run_state";
 import { secondsText } from "./common/RunProgress";
 import { WorkspaceModeSwitch, type WorkspaceMode } from "./common/WorkspaceModeSwitch";
-import { cpuChosenAtLaunch, exampleTitleOf, isWarmingUp, Spinner, StartScreen, type ProjectsFolderChange } from "./workspace/StartScreen";
+import { cpuChosenAtLaunch, deviceLine, exampleTitleOf, isWarmingUp, Spinner, StartScreen, type ProjectsFolderChange } from "./workspace/StartScreen";
+import { AboutDialog } from "./about/AboutDialog";
+import { HelpMenu } from "./about/HelpMenu";
 import { AppThemeProvider, rememberedTheme, showTheme, ThemeButton, type AppTheme } from "./theme/app_theme";
 import productSymbol from "./theme/favicon.svg";
 import "./App.css";
@@ -140,6 +144,7 @@ export function LastRunTime({ seconds }: { seconds: number | undefined }) {
 
 export function App() {
   const [theme, setTheme] = useState<AppTheme>(rememberedTheme);
+  const [aboutOpen, setAboutOpen] = useState(false);
   // The place in the top bar where the open project draws its Settings button.
   const [settingsButtonSlot, setSettingsButtonSlot] = useState<HTMLSpanElement | null>(null);
   const [health, setHealth] = useState<HealthReply | null>(null);
@@ -387,6 +392,7 @@ export function App() {
             {health && <DeviceStatus warmUp={health.warm_up} />}
             {openProject && <LastRunTime seconds={lastRunSeconds.get(openProject.name.toLowerCase())} />}
           </span>
+          <HelpMenu onShowAbout={() => setAboutOpen(true)} />
           <ThemeButton theme={theme} onChange={setTheme} />
         </header>
         {openProject === null && (
@@ -397,7 +403,7 @@ export function App() {
                        onTryExample={(example) => openFrom(example.project
                          ? getProject(accessToken, example.project)       // made from this example before (R2 7.4)
                          : createProjectFromExample(accessToken, freeProjectName(example.title, (projects ?? []).map((project) => project.name)), example.name))}
-                       onChangeProjectsFolder={changeProjectsFolder} />
+                       onChangeProjectsFolder={changeProjectsFolder} onShowAbout={() => setAboutOpen(true)} />
         )}
         {openProject !== null && setup !== null && (
           <ProjectWorkspace key={`${openProject.name}/${openProjectResets}`} token={accessToken} project={openProject} schema={setup.schema} modes={setup.modes} criterionKeys={setup.criterionKeys}
@@ -413,6 +419,11 @@ export function App() {
                             startsWithSetup={newProjectSetup} onSetupClosed={() => setNewProjectSetup(false)} />
         )}
         {leavingInspect.dialog}
+        {aboutOpen && (
+          <AboutDialog version={health?.version ?? null}
+                       device={health && !isWarmingUp(health.warm_up) ? deviceLine(health.warm_up) || null : null}
+                       onClose={() => setAboutOpen(false)} />
+        )}
       </div>
     </AppThemeProvider>
   );

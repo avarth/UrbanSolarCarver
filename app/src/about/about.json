@@ -1,0 +1,21 @@
+{
+  "author": {
+    "name": "Aristotelis Vartholomaios",
+    "affiliation": "University of Thessaly",
+    "email": "avartholomaios@uth.gr",
+    "orcid": "https://orcid.org/0000-0001-6177-1130"
+  },
+  "links": {
+    "docs": "https://avarth.github.io/UrbanSolarCarver/",
+    "repository": "https://github.com/avarth/UrbanSolarCarver",
+    "issues": "https://github.com/avarth/UrbanSolarCarver/issues",
+    "license": "https://github.com/avarth/UrbanSolarCarver/blob/main/LICENSE"
+  },
+  "citation": {
+    "paper": "Vartholomaios, A. (2026). Urban Solar Carver: A GPU-Accelerated Framework for Solar-Driven Urban Form Finding. In: ReShaping the Built Environment through Sustainability and Circularity, Proceedings of ReSBE 2026, Volume 1. Lecture Notes in Civil Engineering, vol. 905. Springer, pp. 600-607.",
+    "paper_doi_url": "https://doi.org/10.1007/978-3-032-34930-9_70",
+    "software_doi_url": "https://doi.org/10.5281/zenodo.19443737"
+  },
+  "license_name": "AGPL-3.0-or-later",
+  "built_with": ["PyTorch", "NVIDIA Warp", "Ladybug Tools", "Trimesh", "Shapely", "scikit-image"]
+}
