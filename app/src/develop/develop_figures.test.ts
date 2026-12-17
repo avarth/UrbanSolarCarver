@@ -50,8 +50,18 @@ test("without rules the envelope is one row, with no extra and no share of the p
   expect(nothing.rows[1].footprintShare).toBeUndefined();
   expect(nothing.units).toEqual(["m2"]);
   expect(nothing.notes).toEqual(["On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume."]);
-  expect(developReport(DEVELOPMENT, OPTIONS).notes).toEqual([]);
+  expect(developReport(DEVELOPMENT, OPTIONS).notes.map(plainSpaces)).toEqual(["Site area 3 000 m²."]);
 });
+
+test("the note under the table names the site area the footprint shares are read against, and says when it is the footprint", () => {
+  const footprintOnly = developReport({ ...DEVELOPMENT, plot_area: 2800 }, OPTIONS);
+  expect(footprintOnly.notes.map(plainSpaces)).toEqual(["Site area 2 800 m²: the maximum volume's footprint, as no site area is set (Rules, Plot)."]);
+});
+
+/** *text* with its no-break and narrow spaces as plain ones. */
+function plainSpaces(text: string): string {
+  return text.replace(/[\u00a0\u202f]/g, " ");
+}
 
 test("the FAR meter: the form, its extra, the cut and what not even the maximum volume holds against FAR; short beyond one module", () => {
   const met = developReport(DEVELOPMENT, OPTIONS);                                       // 100 m² short: a module

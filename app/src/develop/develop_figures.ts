@@ -319,7 +319,10 @@ export function developReport(development: Development, options: DevelopFiguresO
       rows.push({ kind: "beyond", label: labels.beyond, ...floor(envelopeCut.still_short_m2), footprint: "", storeys: "", height: "" });
     }
   }
-  const notes = options.terrain ? [messages.developSlopedGround] : [];
+  // The site area the shares of the footprint are read against, and whether it is the maximum volume's footprint (no site area set)
+  const isFootprint = plot !== null && Math.abs(plot - development.max_volume_footprint_m2) < 1e-6;
+  const siteArea = plot === null ? [] : [messages.developSiteArea(formatNumber(plot, messages.units.squareMetres), isFootprint)];
+  const notes = [...siteArea, ...(options.terrain ? [messages.developSlopedGround] : [])];
   const unit = options.unit ?? "m2";
   return { unit: fmt.used, units, meter, limit, rows, sites: sitesOf(development, module, unit), steps: stepsOf(development, options, fmt),
            storeys: storeysOf(development, fmt), notes };

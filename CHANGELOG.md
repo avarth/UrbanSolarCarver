@@ -47,6 +47,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Develop says what "% of site" is read against**: a line under the table gives the site area, and says when it is the maximum volume's footprint because none is set. Before a massing is built, Develop's view shows the envelope, not the surroundings alone.
 - **One name per quantity across Envelope and Simulate.** Useful solar gains, Overcast sky component and Cooling sky say "In Envelope: Solar heating", "Daylight" and "Night cooling" under their name, in Add study and under a study's metric; the service gives it as `criterion_label`.
 - **Project settings.** The top bar's **Settings** button is now **Project settings**, apart from the **Settings** section of a criterion; the reasons that name it say "in Project settings".
 - **A criterion named by default names all its surface sets**: "Solar energy on neighbor_roofs and neighbor_windows", and from three sets "on 3 surface sets". Before, it named the first set only.
@@ -185,6 +186,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Develop's Envelope row and Buildable form agree without rules.** The envelope's floor area summed its modules on the grid while the form's was measured on the plates as drawn, so the form read a few m² larger than the envelope it fills (921 and 924 m² in the example). Both are measured on the drawn plates now (`capacity_m2`).
 - **A refused ground surface drawing keeps its points.** A test surface drawn on the ground, or a hole drawn in one, that the
   service refused lost its clicked points at once, as a refused site did before. The points stay now, with the reason shown, so
   the outline can be closed again after the cause is dealt with.
