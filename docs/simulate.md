@@ -35,7 +35,7 @@ Every change is saved at once. The studies are stored in `project.json` under `s
 
 Besides its files, a study can simulate surfaces of the project, each with a switch under **Simulate**: the geometry it accounts for, to see how much sun or sky the new building gets; the context and the ground, for example to count the sun hours on the neighbours' facades or on the ground. A study needs at least one surface to simulate:
 
-- **The geometry** it accounts for (named by it: Max volume, Envelope or Massing; greyed for Nothing): the faces of its mesh, without those facing down (its bottom, which stands on the ground, and the soffits of overhangs), and without the parts of faces that another part covers: the massing is one closed block per floor, so the top of each floor under the next is left out while an uncovered terrace is kept; a maximum volume joined from several bodies loses the faces where they touch. The envelope and the massing lose the faces that stand further past the maximum volume than their voxel size (a voxel envelope stands up to a voxel outside the maximum volume along its facades and roofs, and those faces are kept). The envelope is sampled as it was built: a voxel envelope has a flat piece on every step, and the pieces smaller than the spacing give no point. A smoothed envelope, whose triangles are mostly smaller than the spacing, is sampled triangle by triangle instead, about one point per spacing squared of area (placed by a fixed seed, so a run again gives the same points). The setting is `sample_geometry`.
+- **The geometry** it accounts for (named by it: Max volume, Envelope or Massing; greyed for Nothing): the faces of its mesh, without those facing down (its bottom, which stands on the ground, and the soffits of overhangs), and without the parts of faces that another part covers: the massing is one closed block per floor, so the top of each floor under the next is left out while an uncovered terrace is kept; a maximum volume joined from several bodies loses the faces where they touch. The envelope and the massing lose the faces that stand further past the maximum volume than a voxel's diagonal (the voxel size times √3), measured as the shortest distance to the maximum volume: a voxel envelope stands up to that far outside it, also beside a face of the maximum volume that is not square to the voxel grid, and those faces are kept. A result whose faces were sampled by the earlier rule, a voxel along each point's normal, is out of date and runs again. The envelope is sampled as it was built: a voxel envelope has a flat piece on every step, and the pieces smaller than the spacing give no point. A smoothed envelope, whose triangles are mostly smaller than the spacing, is sampled triangle by triangle instead, about one point per spacing squared of area (placed by a fixed seed, so a run again gives the same points). The setting is `sample_geometry`.
 - **Context**: the faces of the context files, without those facing down (the bottoms, which stand on the ground). Each closed body is turned to face out first, so its facades and roofs face away from it. The switch is greyed until the project has surroundings files.
 - **Terrain**: the terrain file, turned to face up when most of its area faces down. Offered when the project has a terrain file.
 - **Ground**: offered when the project has no terrain. A flat disc at the lowest point of the maximum volume with the centre and radius of the compass ring that the view draws: the middle of the plan of the maximum volume and the project's test surface files together, and 0.75 times their longer side, at least their height. For a 30 m by 50 m maximum volume 20 m high, with no test surface beyond it, the disc has a radius of 37.5 m. The ring and the disc move together when a test surface file reaches further out.
@@ -77,7 +77,7 @@ These choices are not settings:
 
 ## Geometry
 
-A study accounts for one geometry, chosen under **Account for** in its settings (the setting `geometry`): it stands on the site and blocks while the study's points are traced, with the context and the terrain.
+A study accounts for one geometry, chosen under **Account for** in its settings (the setting `geometry`): it stands on the site and blocks while the study's points are traced, with the context and the terrain. A study on the envelope, the massing or the base volume traces the maximum volume as well, on the same points, so its result card can say what the full block would leave them (below); the view and the colours stay those of the study's geometry.
 
 | Account for | What blocks |
 |---|---|
@@ -96,7 +96,7 @@ There is one job at a time. While a carving run is going, Run shows "A carving r
 
 ## The legend, the colour range and the result card
 
-The legend along the bottom of the view shows the scale the values are coloured by, with a switch between two:
+The legend along the bottom of the view, centred, or just right of the studies panel and a study's open settings when they reach under it, shows the scale the values are coloured by, with a switch between two:
 
 - **Value** in the study's unit (for example kWh/m²), the default: each point coloured by its value.
 - **% of no-build**: each point coloured by its share of its **no-build value**, its value with nothing built on the plot (no maximum volume, envelope or massing). The surroundings and the terrain still block, so the no-build value is not a value without any context: it is the most each point can receive in the city as it is. The scale runs from 0 to 100 %, the same for every geometry, so studies on Max volume, Envelope and Massing compare directly. For a point on the faces of the study's own geometry, the no-build value is its value with that geometry taken away, so the share is what the building's own shape costs it. A point that gets nothing in the no-build case (a facade that sees no sun in the period, say) loses nothing, so it counts as 100 %.
@@ -110,6 +110,7 @@ A study's values spread mostly with the way each surface faces: on Allatini's So
 The **result card** in the bottom right corner is for the selected study. It gives:
 
 - what the points keep of the no-build value: the sum of their values over the sum with nothing built on the plot, for example "keeps 99 % of the no-build value",
+- for a study on the envelope, the massing or the base volume, what the same points would keep with the maximum volume standing instead, for example "the maximum volume would keep 78 %": how much the carving gives back to the surroundings, from one run (study surfaces only, not the building's own faces),
 - the mean,
 - the lowest 10 % (10th percentile),
 - with a target (the low end by value), the share of points at or above it ("92 % at or above the target").

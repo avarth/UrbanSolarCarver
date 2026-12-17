@@ -581,14 +581,14 @@ test("a study on the envelope draws it see-through with its values, the criteria
   await openSimulate(undefined, (service) => {
     service.summary = BUILT_ENVELOPE;
     service.studies = [study("1", "sun_hours", ["facades.obj"], "current", null, { ...SUN_HOURS_SETTINGS, geometry: "envelope" })];
-    service.valuesOf = { 1: studyValuesOf({ open: [4, 4], envelope: [3, 4] }) };
+    service.valuesOf = { 1: studyValuesOf({ open: [4, 4], envelope: [3, 4], max_volume: [2, 2] }) };
   }, { exporting: "out_of_date" });
   await selectStudy("Sun hours, 21 Dec");
   expect(container().querySelector(".geometry-switch")).toBeNull();        // the study names its geometry: no switch
   expect([...scene().visibleLayers].sort()).toEqual(["envelope", "study_values"]);
   expect(scene().dimmed.size).toBe(0);         // the envelope out of date in Design is not dimmed here
   expect(scene().envelopeSeeThrough).toBe(true);
-  expect(cardLines()).toEqual(["keeps 88 % of the no-build value", "mean 3.5 h", "lowest 10 % 3.1 h"]);
+  expect(cardLines()).toEqual(["keeps 88 % of the no-build value", "the maximum volume would keep 50 %", "mean 3.5 h", "lowest 10 % 3.1 h"]);
   expect(stamp()).toBeNull();
 
   // Back in Design the steps' layers and the envelope's own look come back, without the study.

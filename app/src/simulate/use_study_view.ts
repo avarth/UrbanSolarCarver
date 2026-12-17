@@ -61,6 +61,9 @@ export interface StudyCard {
   sunDayStep: number;
   /** The study's files, the surroundings, the terrain and the ground; null when the study samples none of them. */
   surroundings: StudyStatistics | null;
+  /** What the same points keep of the no-build value with the maximum volume standing instead, for a study on the envelope, the
+   *  massing or the base volume (its result has the maximum volume's column too); null otherwise. */
+  maxVolumeKeptShare: number | null;
   /** The faces of the study's geometry; null when the study does not sample them. */
   building: { stand: StudyGeometry; statistics: StudyStatistics; byFacing: Record<FacingGroup, StudyStatistics | null> } | null;
 }
@@ -209,8 +212,10 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
     const onGeometry = geometry === "none" ? 0 : Math.min(count, Math.max(0, values.header.geometry_point_count ?? 0));
     const split = count - onGeometry;
     const facing = onGeometry === 0 ? null : facingGroups(values.quads, split, count, northDegrees);
+    const maxVolume = geometry === "max_volume" || geometry === "none" ? null : values.values[columnOf("max_volume")] ?? null;
     return {
       surroundings: partOf(shown.subarray(0, split), open === null ? null : open.subarray(0, split)),
+      maxVolumeKept: maxVolume === null || open === null || split === 0 ? null : keptShareOf(maxVolume.subarray(0, split), open.subarray(0, split)),
       building: partOf(shown.subarray(split), open === null ? null : open.subarray(split)),
       byFacing: facing === null ? null : Object.fromEntries(FACING_GROUPS.map((group) =>
         [group, partOf(valuesAt(shown, facing[group]), open === null ? null : valuesAt(open, facing[group]))])) as Record<FacingGroup, Part>,
@@ -223,6 +228,7 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
       unit: values?.header.unit ?? "",
       sunDayStep: values?.header.sun_day_step ?? 1,
       surroundings: withTarget(parts.surroundings, target),
+      maxVolumeKeptShare: parts.maxVolumeKept,
       building: building === null || geometry === "none" || parts.byFacing === null ? null : {
         stand: geometry, statistics: building,
         byFacing: Object.fromEntries(FACING_GROUPS.map((group) => [group, withTarget(parts.byFacing![group], target)])) as Record<FacingGroup, StudyStatistics | null>,

@@ -22,6 +22,10 @@ MANIFEST_FILE = "manifest.json"
 # The surface tolerance of drawn geometry (maximum volume, base volume, the blocking meshes), in meters: test surfaces drawn
 # on it within this distance count as on its surface (solar_check; the service records it for a drawn geometry it hands over).
 EXACT_SURFACE_TOLERANCE = 0.05
+# How a study told the faces of a carved envelope or massing that stand past the maximum volume when it sampled them: by their
+# true distance to it (2026-12-17; before, along each point's normal, which dropped facades beside a slanted face). The summary
+# records it as fingerprints["face_clip"], so the service finds a result sampled by the earlier rule (none recorded) out of date.
+FACE_CLIP_RULE = "distance"
 RUN_GEOMETRY_STAGES = (("envelope", "Carved envelope", "exporting"), ("massing", "Massing", "massing"))
 
 

@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Union
 
 import numpy as np
 
-from .check_files import EXACT_SURFACE_TOLERANCE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, file_fingerprint, run_geometry_files
+from .check_files import EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, file_fingerprint, run_geometry_files
 from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
 from .compute_device import resolve_compute_device, warp_device_name
 from .run_context import active_context, report_issue, report_progress
@@ -507,10 +507,13 @@ def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset:
     pieces of at least ``spacing**2``, else triangle by triangle (:func:`sample_triangles`; a smoothed envelope).  A point
     whose position moved *origin_offset* along its normal lies inside *mesh*, or within half that of its surface, is on a
     face covered by another (the top of a floor under the next floor of a massing, or the foot of the wall above it) and is
-    dropped; with *clip* (the maximum volume, for the envelope and the massing), so is a point whose position moved *clip_depth*
-    (default *origin_offset*) against its normal lies outside *clip* and not within half *origin_offset* of its surface: a face
-    further past the maximum volume than that.  A study gives the geometry's surface tolerance (the voxel size), since a voxel
-    envelope stands up to a voxel outside the maximum volume along its facades and roofs."""
+    dropped; with *clip* (the maximum volume, for the envelope and the massing), so is a point that lies outside *clip* further
+    than *clip_depth* times √3 from its surface (*origin_offset* without a depth): a face further past the maximum volume than
+    that.  A study gives the geometry's surface tolerance (the voxel size): a voxel envelope stands outside the maximum volume
+    by up to a voxel's diagonal, as its voxels touch its surface.  The distance is the true one, not one along the point's
+    normal: a facade on the voxel grid beside a slanted face of the maximum volume stands at an angle to it, and moved a voxel
+    along its normal it can still lie outside (on the example "New building among neighbors" that dropped 541 of the
+    envelope's 1,723 m² of faces, 2026-12-17)."""
     faces = without_downward_faces(mesh)
     if not len(faces.faces):
         return _no_points()
@@ -530,8 +533,8 @@ def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset:
     margin = origin_offset / 2.0
     keep = ~points_inside(points.points + points.normals * origin_offset, mesh, on_surface=margin, frame=frame, device=device)
     if clip is not None:
-        depth = origin_offset if clip_depth is None else max(float(clip_depth), origin_offset)
-        keep &= points_inside(points.points - points.normals * depth, clip, on_surface=margin, frame=frame, device=device)
+        reach = origin_offset if clip_depth is None else max(float(clip_depth) * math.sqrt(3.0), origin_offset)
+        keep &= points_inside(points.points, clip, on_surface=reach, frame=frame, device=device)
     return _keep(points, keep)
 
 
@@ -944,8 +947,13 @@ def simulate_study(
     geometries = [geometry for geometry in built if geometry.name == settings.geometry]
     if settings.geometry in ("envelope", "massing") and not geometries:
         raise InputError(f"The study traces the {settings.geometry}, but Carve has not built the {settings.geometry}.")
+    # A study on the envelope, the massing or the base volume traces the maximum volume too, as a column of its own, so its result
+    # compares the two on the same points ("how much better than the full block"); the summary's geometry stays the study's.
+    if settings.geometry in ("envelope", "massing", "base_volume"):
+        geometries = [max_volume, *geometries]
     frame = np.round(max_volume.mesh.bounds[0], 6)
-    sampled = geometries[0] if settings.sample_geometry and geometries else None
+    chosen = [geometry for geometry in geometries if geometry.name == settings.geometry]
+    sampled = chosen[0] if settings.sample_geometry and chosen else None
     points_key = _points_key(settings, test_surface_path, max_volume_path, context_path, terrain_path, ground_disc, sampled)
     reuse = _kept_points(out_dir, points_key)
     has_other = test_surface_path is not None or bool(settings.surfaces_from)
@@ -972,6 +980,7 @@ def simulate_study(
         "ground_disc": ([round(float(value), 3) for value in ground_disc]
                         if ground_disc is not None and "ground" in settings.surfaces_from else None),
         "settings_digest": digest,
+        "face_clip": FACE_CLIP_RULE if sampled is not None and sampled.clip is not None else None,
     }
     # The meshes are passed loaded, so the summary's inputs are named here: the files read, those with triangles only.
     inputs = {"test_surfaces": fingerprints["test_surface"],
@@ -1002,7 +1011,9 @@ def _points_key(settings: CheckSettings, test_surface_path, max_volume_path, con
         "context": [state(path) for path in _paths_of(context_path)] if "context" in sources else None,
         "terrain": state(terrain_path) if "terrain" in sources else None,
         "ground_disc": [round(float(value), 3) for value in ground_disc] if "ground" in sources and ground_disc is not None else None,
-        "geometry": None if sampled is None else [sampled.name, state(sampled.path), float(sampled.surface_tolerance)],
+        # "distance": the faces past the maximum volume are told by the true distance (2026-12-17); points sampled by the
+        # earlier rule, along each point's normal, have keys without it and are sampled again
+        "geometry": None if sampled is None else [sampled.name, state(sampled.path), float(sampled.surface_tolerance), FACE_CLIP_RULE],
         "spacing": float(settings.sample_spacing),
         "origin_offset": float(settings.origin_offset),
     }

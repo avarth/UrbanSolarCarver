@@ -7,6 +7,7 @@ import json
 import shutil
 import struct
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -795,3 +796,38 @@ def test_a_study_takes_the_projects_obstacles(service):
     obstacles = simulation.study_settings(store, "p", study).sky_obstacles
     assert [(obstacle.name, [[list(corner) for corner in outline] for outline in obstacle.outlines]) for obstacle in obstacles] == [
         ("Hills", [outline_of_rectangle(40.0, 44.0, 2.0, 4.0)])]
+
+
+def test_the_result_of_a_study_on_the_envelope_names_the_envelope_not_the_maximum_volume_it_traced_for_comparison(monkeypatch):
+    class Store:
+        def open(self, name):
+            return Path("unused")
+    summaries = {"envelope": {"geometry": "envelope", "columns": {"open": {}, "max_volume": {}, "envelope": {}}},
+                 "none": {"geometry": "none", "columns": {"open": {}}},
+                 "older": {"columns": {"open": {}, "massing": {}}}}        # a summary from before it named its geometry
+    for case, expected in (("envelope", ["envelope"]), ("none", []), ("older", ["massing"])):
+        monkeypatch.setattr(simulation, "read_summary", lambda _folder, case=case: summaries[case])
+        assert simulation.result_geometries(Store(), "p", "1") == expected
+
+
+def test_a_study_of_the_envelopes_faces_sampled_by_the_earlier_clip_rule_is_out_of_date(service):
+    # Before 2026-12-17 the faces of the envelope past the maximum volume were told along each point's normal, which dropped
+    # facades beside a slanted face; a result sampled so records no face_clip and is run again, one that samples no face is not.
+    _client, worker, _engine = service
+    store = worker.store
+    project_folder = store.open("p")
+    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    store.add_criterion_test_surface("p", "1", "roof.ply", plane_bytes(z=3.0, size=4.0))
+    write_fake_chain_run(store, "p", ["1"])
+    write_envelope_as_exported(project_folder)
+    faces = add_study(store, "p", metric="sun_hours", geometry="envelope", sample_geometry=True)
+    no_faces = add_study(store, "p", metric="sun_hours", geometry="envelope")
+    assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
+    assert state_of(store, "p", faces) == ("current", None) and state_of(store, "p", no_faces) == ("current", None)
+    for study, expected in ((faces, "out_of_date"), (no_faces, "current")):
+        summary_path = project_folder / "simulate" / study / "check_summary.json"
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        assert summary["fingerprints"]["face_clip"] == ("distance" if study == faces else None)
+        del summary["fingerprints"]["face_clip"]                   # as a summary written before the rule was recorded
+        summary_path.write_text(json.dumps(summary), encoding="utf-8")
+        assert state_of(store, "p", study) == (expected, None)

@@ -194,6 +194,8 @@ export const messages = {
   resultCard: "Result",
   studyShownWhenRunEnds: "Shown when the run ends",
   resultKept: (percent: string) => `keeps ${percent} of the no-build value`,
+  // The same points with the maximum volume standing instead, for a study on the envelope, the massing or the base volume
+  resultKeptByMaxVolume: (percent: string) => `the maximum volume would keep ${percent}`,
   resultMean: (value: string) => `mean ${value}`,
   resultLowestTenth: (value: string) => `lowest 10 % ${value}`,
   resultAtTarget: (value: string) => `${value} at or above the target`,
