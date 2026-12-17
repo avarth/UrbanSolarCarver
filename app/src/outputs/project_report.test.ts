@@ -75,3 +75,18 @@ test("a run in progress is said under the title", () => {
 test("table cells escape the bar and line breaks", () => {
   expect(escapeCell("a|b\nc")).toBe("a\\|b c");
 });
+
+test("no Development part while the massing is not built, though its figures are still held", () => {
+  const develop = { unit: "m2", units: ["m2"], meter: null, limit: null, notes: [], sites: null, steps: null, storeys: null,
+                    rows: [{ kind: "form", label: "Buildable form", floorArea: "924", footprint: "184", storeys: "5", height: "17" }] } as never;
+  expect(projectReport({ ...base, stages: BUILT, summary: SUMMARY, develop })).not.toContain("## Development");
+  expect(projectReport({ ...base, stages: { ...BUILT, massing: "current" }, summary: SUMMARY, develop })).toContain("## Development");
+});
+
+test("a block of a study's card without points (a NaN mean) is left out, as the card leaves it out", () => {
+  const empty: StudyCard = { ...CARD, surroundings: { mean: Number.NaN, lowestTenth: Number.NaN, shareAtTarget: null, keptShare: null } };
+  const report = projectReport({ ...base, stages: BUILT, summary: SUMMARY,
+                                 studies: [{ name: "S", measures: "Solar energy", state: "current", stand: "envelope", card: empty }] });
+  expect(report).not.toContain("NaN");
+  expect(report).toMatch(/### S\n\nMeasures Solar energy \(kWh\/m²\)\.\n\nNo result yet\./);
+});

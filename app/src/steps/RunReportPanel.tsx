@@ -2,7 +2,7 @@
 // report (run_report.md, the engine's log) and the project report (outputs/project_report.ts). A report that cannot be read or
 // written says so. The panel closes with its Close button or Escape, and gives the focus back to what opened it.
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
-import { getRunFileText, reportServiceProblem } from "../api_client/client";
+import { getRunFileText, reportServiceProblem, saveBlob } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { messages } from "../messages";
 import { WarningIcon } from "../settings_form/SettingField";
@@ -13,12 +13,7 @@ export const RUN_REPORT_PATH = "run_report.md";
 
 /** Saves *text* as a Markdown file named *fileName* through the browser's download. */
 export function saveMarkdown(fileName: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([text], { type: "text/markdown;charset=utf-8" }), fileName);
 }
 
 interface ReportPanelProps {

@@ -462,6 +462,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const resultSteps = useResultSteps({
     ...workspaceCriteria.ofResults,
     criterionId: resultsCriterionId, criterionKeys, viewFeatures: viewFeatures.features,
+    scoreUnitOf: (mode) => modes.find((candidate) => candidate.name === mode)?.score_unit ?? "",
     form, currentForm, dispatch, flushSave, changeAndSave, isWeightedMode: modeInfo?.score_kind === "weighted_sum", stages: shownStages,
     refreshStageStatus, runs, runBlocker: workspaceCriteria.runBlocker, everyCriterionCarved, projectRunActive: runActive, origin, openStep: openTheStep,
     carvingUpdatesItself, onGoToOutputs: goToOutputsFromLink,

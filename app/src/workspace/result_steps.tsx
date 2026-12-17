@@ -28,7 +28,7 @@ import type { SiteOfDevelop } from "../develop/SiteRules";
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
 import { ProjectReportPanel, RunReportPanel } from "../steps/RunReportPanel";
-import { carvingRuleSummary, criterionSettingsSummary } from "../criteria/section_summaries";
+import { criterionWording } from "../outputs/criterion_wording";
 import { developReportOfSettings } from "../develop/develop_figures";
 import { storedDevelopUnit } from "../develop/DevelopView";
 import { formattedNumber, withUnit } from "../format_numbers";
@@ -68,6 +68,8 @@ export interface ResultStepsContext extends CriteriaOfResults {
   criterionId?: string;
   /** The settings that belong to a criterion (GET criterion-keys): a run failing on another, a shared one, names no criterion. */
   criterionKeys?: ReadonlySet<string>;
+  /** The score unit of a mode ("kWh"), for a cutoff in a report; "" when it has none. */
+  scoreUnitOf?: (mode: string) => string;
   /** The project's view features: the colours the regions of a view result are drawn in (the run names them as the features were named then). */
   viewFeatures?: readonly { name: string; colour: string }[];
   form: FormState;
@@ -353,12 +355,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       develop: developReportOfSettings(shown, results.platesFile, sites !== null, terrain, storedDevelopUnit()),
       drawnSites: sites === null ? null : sites.length,
       sharedSettings: typeof voxelSize === "number" ? [[messages.report.resolution, withUnit(formattedNumber(voxelSize), messages.units.metres)]] : [],
-      word: (entry) => {
-        const settings = entry.settings ?? {};
-        const criterionForm: FormState = { ...form, mode: String(settings.mode ?? form.mode), userValues: settings };
-        const period = criterionSettingsSummary(criterionForm, new Set());
-        return { settingsLine: period === messages.startingValues ? null : period, ruleLine: carvingRuleSummary(criterionForm) };
-      },
+      word: (entry) => criterionWording(form, entry, context.criterionKeys ?? new Set(), context.scoreUnitOf ?? (() => "")),
     });
     return projectReport(input);
   };

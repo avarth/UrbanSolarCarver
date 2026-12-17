@@ -291,11 +291,16 @@ test("Outputs lists the project report with nothing built; it opens over the vie
   expect(panel.textContent).toContain("Not built yet.");
   expect(panel.textContent).toContain("volume.obj");
   const created = vi.fn((_blob: Blob) => "blob:report");
-  vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL: created, revokeObjectURL: vi.fn() }));
+  const revoked = vi.fn();
+  vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL: created, revokeObjectURL: revoked }));
   const clicked: string[] = [];
-  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicked.push(this.download); });
+  // In the page when clicked, and its address kept for a while: Firefox starts the download later
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    clicked.push(`${this.download} ${this.isConnected}`);
+  });
   act(() => buttonIn(panel, "Download").click());
-  expect(clicked).toEqual(["p report.md"]);
+  expect(clicked).toEqual(["p report.md true"]);
+  expect(revoked).not.toHaveBeenCalled();
   expect(await created.mock.calls[0][0].text()).toMatch(/^# p report\n/);
   click.mockRestore();
   vi.unstubAllGlobals();

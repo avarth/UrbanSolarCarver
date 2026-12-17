@@ -132,7 +132,8 @@ function outcomePart(input: ProjectReportInput): string[] {
 
 function developPart(input: ProjectReportInput): string[] {
   const develop = input.develop;
-  if (develop === null) return [];
+  // Figures still held of a massing whose stage is not recorded are not the project's
+  if (develop === null || input.stages.massing === "missing") return [];
   const parts = [`## ${text.developHeading}`, ...(input.stages.massing === "out_of_date" ? [text.outOfDate] : []),
     table(text.developColumns, develop.rows.map((row) => [row.label, row.floorArea, row.footprint, row.storeys, row.height]))];
   if (develop.sites !== null) {
@@ -154,13 +155,16 @@ function studyPart(study: ReportStudy): string[] {
   if (card === null || study.state === "not_run" || study.state === "refused") return [head, measures, text.noResult];
   const standName = (stand: string) => (messages.resultBuilding[stand] ?? stand).replace(/^The /, "the ");
   const lines: string[] = [];
-  if (card.surroundings !== null) {
+  // A block without points has no figures (a NaN mean): left out, as the result card leaves it out
+  const hasPoints = (statistics: { mean: number } | null) => statistics !== null && !Number.isNaN(statistics.mean);
+  if (card.surroundings !== null && hasPoints(card.surroundings)) {
     const standing = study.stand === "none" ? text.nothingStanding : text.standing(standName(study.stand));
     lines.push(`- ${standing}: ${resultLinesOf(card.surroundings, card.unit, card.maxVolumeKeptShare).join(", ")}`);
   }
-  if (card.building !== null) {
+  if (card.building !== null && hasPoints(card.building.statistics)) {
     lines.push(`- ${text.onFaces(standName(card.building.stand))}: ${resultLinesOf(card.building.statistics, card.unit).join(", ")}`);
   }
+  if (lines.length === 0) return [head, measures, text.noResult];
   return [head, measures, ...(study.state === "out_of_date" ? [text.outOfDate] : []), lines.join("\n")];
 }
 
