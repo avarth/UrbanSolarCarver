@@ -10,7 +10,7 @@ test("interface messages follow the copy rules", () => {
 
 test("the reasons a run button or a carving change waits, which fill the same slots, end alike: one sentence has no final period", () => {
   const oneSentence = [
-    messages.runInProgress, messages.addMaxVolumeToRun, messages.addTestSurfacesToRun, messages.addMaxVolumeAndTestSurfacesToRun,
+    messages.runInProgress, messages.addMaxVolumeToRun, messages.addTestSurfacesToRun, messages.addMaxVolumeAndTestSurfacesToRun, messages.addSiteAndTestSurfacesToRun,
     messages.addTestSurfacesOfCriterionToRun("Daylight"), messages.turnOnCriterionToRun, messages.fixSettingsToRun,
     messages.fixSettingsInStepToRun("Criteria"), messages.fixSettingToRun("Voxel size"), messages.fixSettingInStepToRun("Voxel size", "Settings"),
     messages.weatherFileNeeded, messages.weatherFileNeededFor("Daylight"), messages.runButtonWaitsForGpu, messages.carvingWaitsForAnalysisOf("Daylight"),

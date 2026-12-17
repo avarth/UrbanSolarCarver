@@ -47,6 +47,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The run report is drawn, not shown as markdown**: its headings, tables and lists are laid out in the panel. It names modes and carving rules as the app does, with the engine's key after each ("Solar energy (`irradiance`)"), and says **Shading removed** and **Volume kept** where it said Obstruction fraction carved and Voxel retention. `MODE_LABELS` moved to `mode_registry`, with the rules' names beside it.
+- **An empty project names both ways in**: "Draw a site or add a maximum volume to start". With sites as the way in, Run analysis asks for a site, not a maximum volume file.
 - **Develop says what "% of site" is read against**: a line under the table gives the site area, and says when it is the maximum volume's footprint because none is set. Before a massing is built, Develop's view shows the envelope, not the surroundings alone.
 - **One name per quantity across Envelope and Simulate.** Useful solar gains, Overcast sky component and Cooling sky say "In Envelope: Solar heating", "Daylight" and "Night cooling" under their name, in Add study and under a study's metric; the service gives it as `criterion_label`.
 - **Project settings.** The top bar's **Settings** button is now **Project settings**, apart from the **Settings** section of a criterion; the reasons that name it say "in Project settings".

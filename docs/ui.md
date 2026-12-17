@@ -359,6 +359,11 @@ A result file that is gone from the project folder makes its stage missing, so t
 
 ### The run report
 
+**Open the run report** shows `run_report.md` over the 3D view, drawn from its markdown: headings, tables and lists, not the
+file's text. The report names modes and carving rules as the app does, with the engine's key after each, for a reader of
+`config.yaml`: "Solar energy (`irradiance`)", "Manual, carve amount (`carve_fraction`)". Thresholding gives the shading the
+carving removed as **Shading removed (carve amount reached)**, and Export the share of the maximum volume kept as **Volume kept**.
+
 With several criteria the run report's Criteria section has one row per criterion: name, mode, rule, cutoff with its unit, voxels at start and voxels kept. A **Chain** section follows, with the maximum volume (the filled voxels the first criterion started with), the volume left after each criterion in m³ and its share of the maximum volume in %. The total time adds the analysis and carving of every criterion to the exporting and the massing. A report of one criterion has no Chain section. The Configuration, Preprocessing and Thresholding sections describe the last criterion.
 
 ### Earlier projects

@@ -121,7 +121,9 @@ export function runAnalysisBlockOf(conditions: RunAnalysisConditions): RunAnalys
   if (conditions.noCriterionOn === true) return plain(messages.turnOnCriterionToRun);
   const hasMaxVolume = conditions.maxVolumeFiles > 0, hasTestSurfaces = conditions.testSurfaceFiles > 0;
   const criterionName = conditions.shownIn === "criteria" ? conditions.shownCriterionName ?? null : null;
-  if (!hasMaxVolume && !hasTestSurfaces) return plain(messages.addMaxVolumeAndTestSurfacesToRun);
+  if (!hasMaxVolume && !hasTestSurfaces) {
+    return plain(conditions.maxVolumeFromSites === true ? messages.addSiteAndTestSurfacesToRun : messages.addMaxVolumeAndTestSurfacesToRun);
+  }
   if (!hasMaxVolume) return plain(conditions.maxVolumeFromSites === true ? messages.addSiteToRun : messages.addMaxVolumeToRun);
   if (!hasTestSurfaces) return plain(criterionName === null ? messages.addTestSurfacesToRun : messages.addTestSurfacesOfCriterionToRun(criterionName));
   if (conditions.otherCriterionWithoutTestSurfaces != null) {

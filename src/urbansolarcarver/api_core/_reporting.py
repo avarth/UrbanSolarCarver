@@ -5,7 +5,7 @@ from typing import Union
 
 import json
 
-from ..mode_registry import MODES_NEEDING_EPW
+from ..mode_registry import MODE_LABELS, MODES_NEEDING_EPW, labelled, rule_label
 from ..stage_settings import stage_folder
 
 log = logging.getLogger(__name__)
@@ -281,11 +281,11 @@ def _criteria_lines(rows: list) -> list:
              "|---|------|------|------|--------|-----------------|-------------|"]
     for position, row in enumerate(rows, start=1):
         diag = row["diag"]
-        rule = str(diag.get("threshold_method", "unknown")) if diag else _DASH
+        rule = rule_label(diag.get("threshold_method", "unknown"), row["mode"]) if diag else _DASH
         cutoff = _DASH if not diag else _threshold_text(diag, diag.get("score_unit"))
         started = diag.get("voxels_at_start", diag.get("voxels_occupied"))
         kept = diag.get("voxels_kept")
-        cells = [str(position), row["name"], row["mode"], rule, cutoff,
+        cells = [str(position), row["name"], labelled(row["mode"], MODE_LABELS), rule, cutoff,
                  _DASH if started is None else f"{started:,}", _DASH if kept is None else f"{kept:,}"]
         lines.append("| " + " | ".join(cells) + " |")
     lines.append("")
@@ -364,7 +364,7 @@ def generate_run_report(
         # The sample spacing the run used: the manifest records it (an unset grid_step is half the voxel size).
         grid_step = _load(pre_dir, "manifest.json").get("grid_step")
         cfg_items = [
-            ("Mode", mode),
+            ("Mode", labelled(mode, MODE_LABELS)),
             ("Voxel size", f"{run_cfg.get('voxel_size')} m"),
             ("Grid step", f"{grid_step} m"),
             ("Ray length", f"{run_cfg.get('ray_length')} m"),
@@ -453,7 +453,7 @@ def generate_run_report(
     lines.append("## Thresholding\n")
     if thr_summary:
         method = thr_summary.get("threshold_method", "unknown")
-        lines.append(f"- **Method:** {method}")
+        lines.append(f"- **Carving rule:** {rule_label(method, run_cfg.get('mode') if run_cfg else None)}")
         lines.append(f"- **Threshold value:** {_threshold_text(thr_summary)}")
         if thr_summary.get("max_slope_deg") is not None:
             lines.append(
@@ -464,7 +464,7 @@ def generate_run_report(
         lines.append(f"- **Voxels kept / removed:** {thr_summary.get('voxels_kept', 0):,} / {thr_summary.get('voxels_removed', 0):,}")
         obs = thr_summary.get("obstruction_fraction_carved")
         if obs is not None:
-            lines.append(f"- **Obstruction fraction carved:** {100*obs:.1f}%")
+            lines.append(f"- **Shading removed (carve amount reached):** {100*obs:.1f}%")
         unit = thr_summary.get("score_unit")
         if unit:
             lines.append(f"- **Score unit:** {unit}")
@@ -496,7 +496,7 @@ def generate_run_report(
                 lines.append(f"- **Smoothing:** {'on' if exp_summary['apply_smoothing'] else 'off'}")
             ret = exp_summary.get("voxel_retention_pct")
             if ret is not None:
-                lines.append(f"- **Voxel retention:** {ret:.1f}%")
+                lines.append(f"- **Volume kept:** {ret:.1f}%")
         if exp_timing:
             lines.append(f"- **Time:** {exp_timing.get('wall_seconds', 0):.1f}s")
         lines.append("")

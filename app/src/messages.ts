@@ -698,6 +698,8 @@ export const messages = {
   addMaxVolumeToRun: "Add a maximum volume to run the analysis",
   addTestSurfacesToRun: "Choose test surfaces to run the analysis",
   addMaxVolumeAndTestSurfacesToRun: "Add a maximum volume and choose test surfaces to run the analysis",
+  // The same with sites as the way in, where there is no maximum volume file to add
+  addSiteAndTestSurfacesToRun: "Draw a site and choose test surfaces to run the analysis",
   // Another criterion that is on protects nothing (7.2: the run refuses to start until every one protects something)
   addTestSurfacesOfCriterionToRun: (criterionName: string) => `Choose test surfaces for ${criterionName} to run the analysis`,
   openCriterion: (criterionName: string) => `Open ${criterionName}`,
@@ -722,7 +724,8 @@ export const messages = {
   runButtonWaitsForGpu: "Waiting for the GPU to be ready",
 
   // Empty, error and warning states (11)
-  noInputsYet: "Add a maximum volume to start",
+  // An empty project before a way in is chosen: either way starts it
+  noInputsYet: "Draw a site or add a maximum volume to start",
   addFiles: "Import",
   orTryAnExample: "or try an example",
   weatherFileNeeded: "Add a weather file in Inputs to run this mode",

@@ -12,7 +12,7 @@ from typing import Any, Mapping, Sequence
 import yaml
 
 from ..chain_config import CRITERION_KEYS
-from ..mode_registry import MODES, canonical_mode_name
+from ..mode_registry import MODE_LABELS, MODES, canonical_mode_name
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson
 from .picked_surfaces import shown_name
 from .project_names import ProjectError
@@ -54,17 +54,7 @@ CRITERIA_FOLDER = "criteria"
 # The settings an energy-weighted criterion leaves out of config.yaml: its weights replace the balance temperature, and the engine
 # warns when both are given.
 BALANCE_POINT_KEYS = ("balance_temperature", "balance_offset")
-# The names the app shows for the modes (app/src/mode_tiles.json, which a test compares with this table): a criterion that
-# the user did not name is named after them.
-MODE_LABELS = {
-    "tilted_plane": "Angle rule",
-    "time-based": "Sun hours",
-    "irradiance": "Solar energy",
-    "benefit": "Solar heating",
-    "daylight": "Daylight",
-    "view": "Views",
-    "radiative_cooling": "Night cooling",
-}
+# The names the app shows for the modes are mode_registry.MODE_LABELS (the run report gives them too); imported above.
 
 
 def free_colour(colours_in_use: list[str]) -> str:
