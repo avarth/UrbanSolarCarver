@@ -1,0 +1,10 @@
+/* The About dialog (AboutDialog.tsx) and the ? menu's button in the top bar (HelpMenu.tsx). */
+.project-dialog.about-dialog { width: min(520px, 100%); gap: calc(var(--space-unit) * 4); }
+.about-dialog a { color: var(--colour-accent); text-underline-offset: 2px; overflow-wrap: anywhere; }
+.about-links { display: flex; flex-wrap: wrap; gap: calc(var(--space-unit) * 4); margin: 0; padding: 0; list-style: none; }
+.about-section { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 1); }
+.about-section h3 { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.about-section p { font-size: var(--text-secondary); line-height: 1.45; }
+.about-muted { color: var(--colour-muted); }
+.about-running { display: flex; flex-wrap: wrap; gap: calc(var(--space-unit) * 3); }
+.help-menu-button span { font-weight: 600; }

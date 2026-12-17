@@ -27,7 +27,7 @@ function startScreen(health: HealthReply | null, handlers: Partial<Parameters<ty
   return (
     <StartScreen health={health} projects={PROJECTS} examples={EXAMPLES} projectsFolder={FOLDER} activeRunProject={null} projectActions={NO_ACTIONS}
                  onCreateProject={async () => null} onOpenProject={async () => null} onTryExample={async () => null}
-                 onChangeProjectsFolder={async () => ({ status: "cancelled" })} {...handlers} />
+                 onChangeProjectsFolder={async () => ({ status: "cancelled" })} onShowAbout={() => {}} {...handlers} />
   );
 }
 
@@ -46,14 +46,22 @@ test("while the GPU warms up, the device notice has the spinner, Preparing the G
   const card = rendered.container.querySelector(".start-device-card")!;
   expect(card.querySelector(".spinner")).not.toBeNull();
   expect(card.textContent).toBe("Preparing the GPU. You can open a project and add files now. The run buttons wait until the GPU is ready.");
-  expect(rendered.container.querySelector(".start-footer")!.textContent).toBe("Version 1.4.0");     // the device line waits for the warm-up
+  expect(rendered.container.querySelector(".start-footer")!.textContent).toBe("Version 1.4.0About");     // the device line waits for the warm-up
 });
 
 test("the page heading is Projects; the version is in the footer, not under the heading", () => {
   rendered = renderForTest(startScreen({ version: "1.4.0", warm_up: { state: "ready", device_name: "NVIDIA RTX 4070" } }));
   expect(rendered.container.querySelector("h1")!.textContent).toBe("Projects");
   expect(rendered.container.querySelector(".start-cards")!.textContent).not.toContain("Version");
-  expect(rendered.container.querySelector(".start-footer")!.textContent).toBe("Version 1.4.0NVIDIA RTX 4070");
+  expect(rendered.container.querySelector(".start-footer")!.textContent).toBe("Version 1.4.0AboutNVIDIA RTX 4070");
+});
+
+test("About beside the version in the footer asks for the About dialog", () => {
+  const onShowAbout = vi.fn();
+  rendered = renderForTest(startScreen(WARMING_UP, { onShowAbout }));
+  const about = [...rendered.container.querySelectorAll<HTMLButtonElement>(".start-footer button")].find((button) => button.textContent === "About")!;
+  click(about);
+  expect(onShowAbout).toHaveBeenCalledOnce();
 });
 
 test("after the warm-up the footer's device line names the GPU, the CPU, or the engine's reason", () => {

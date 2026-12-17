@@ -1,6 +1,6 @@
 // The start screen (UX 5.1, R2 7.1, 7.2): the GPU's warm-up while it lasts, three cards side by side (a new project, the
 // projects there are, newest first, each with its menu, with the projects folder and its Change folder at the foot, and the
-// bundled examples), and a footer with the version and the device. The top bar shows the device's state, so the footer only
+// bundled examples), and a footer with the version, About and the device. The top bar shows the device's state, so the footer only
 // names the GPU, or says why the CPU is used. Choosing a project opens it at its Inputs step.
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import type { ExampleInfo, HealthReply, ProjectsFolderReply, ProjectSummary } from "../api_client/client";
@@ -34,6 +34,8 @@ interface StartScreenProps {
   onTryExample: (example: ExampleInfo) => Promise<string | null>;
   /** Shows the folder picker on this computer; resolves once it is closed. */
   onChangeProjectsFolder: () => Promise<ProjectsFolderChange>;
+  /** About beside the version in the footer: the caller opens the About dialog. */
+  onShowAbout: () => void;
 }
 
 /**
@@ -58,7 +60,7 @@ export function cpuChosenAtLaunch(warmUp: HealthReply["warm_up"]): boolean {
 }
 
 /** The device line of the footer once the warm-up has ended: the GPU's name, the CPU and why, or why Warp cannot run (with the engine's repair). */
-function deviceLine(warmUp: HealthReply["warm_up"]): string {
+export function deviceLine(warmUp: HealthReply["warm_up"]): string {
   switch (warmUp.state) {
     case "ready":
       return warmUp.device_name ?? "";
@@ -228,7 +230,7 @@ function ProjectsFolderLine({ projectsFolder, choosing, change, pickerLineId, on
 type FocusAfterChange = ({ menuOf: string } | { headingOnceGone: string }) & { listAtChange: ProjectSummary[] | null };
 
 export function StartScreen({ health, projects, examples, projectsFolder, activeRunProject, projectActions, headingTakesFocus = false,
-                              onCreateProject, onOpenProject, onTryExample, onChangeProjectsFolder }: StartScreenProps) {
+                              onCreateProject, onOpenProject, onTryExample, onChangeProjectsFolder, onShowAbout }: StartScreenProps) {
   const warmingUp = isWarmingUp(health?.warm_up);
   const [choosingFolder, setChoosingFolder] = useState(false);
   const [folderChange, setFolderChange] = useState<ProjectsFolderChange | null>(null);
@@ -317,6 +319,7 @@ export function StartScreen({ health, projects, examples, projectsFolder, active
       {health && (
         <footer className="start-footer">
           <span>{messages.versionLine(health.version)}</span>
+          <button type="button" className="link-button" onClick={onShowAbout}>{messages.about}</button>
           {!warmingUp && deviceLine(health.warm_up) && <span className="start-device-line" aria-live="polite">{deviceLine(health.warm_up)}</span>}
         </footer>
       )}

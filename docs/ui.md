@@ -33,14 +33,19 @@ The start screen, headed **Projects**, has three cards side by side (one above t
 - **Open a project**: the projects in the projects folder, newest first, and at the foot of the card the folder (on one line, the whole path on hover) with **Change folder**. Each project has a menu (see [Managing a project](#managing-a-project)).
 - **Try an example**: three projects with their files already in place, so you can run an analysis without preparing any input. *Perimeter block* (a perimeter block 126 by 92 m, mode Sun hours) is the smallest, *New building among neighbors* (a plot of about 18 by 17 m among existing buildings, mode Solar energy) is the middle one, and *District of many buildings* (about 208 by 227 m, mode Solar energy) is the largest. The first time you choose an example, it makes a copy as a new project, so the example itself never changes. After that, choosing it opens that project again. A project records which example it came from, so it is found after a rename. To start from a fresh copy, use **Reset to the example** in the project's menu.
 
-A small footer under the cards gives the version and the GPU's name, or why the CPU is used. While the GPU warms up, a one-line notice above the cards says so.
+A small footer under the cards gives the version, **About** (see [About](#about)) and the GPU's name, or why the CPU is used. While the GPU warms up, a one-line notice above the cards says so.
 
 ### The top bar
 
 - **Urban Solar Carver**, after the app symbol at the left, returns to the start screen when a project is open (it is a button: Tab to it and press Enter). Leaving the check of the geometry with flipped surfaces not saved asks first.
 - The project's name with its menu, the **Settings** button (see [Project settings](#project-settings)) and the **Inputs | Envelope | Develop | Simulate | Outputs** switch, while a project is open.
 - The device's state at the right: "GPU ready" (the GPU's name on hover), "Preparing the GPU", "CPU mode", or "GPU not available" with its reason. Beside it, once a run of the open project has finished in this page, how long the last one took, "Last run 7.0 s": the whole run, a pipeline run or a simulation, from its start to its last event. It is not kept when the page is reloaded, and a narrow window leaves it out.
+- The **?** menu, left of the theme button: **Documentation** (this site), **Report an issue** (the GitHub issue page), each in a new tab, and **About Urban Solar Carver**.
 - The **theme button** at the right end: the app opens in its dark theme; a sun switches the whole app to the light theme, a moon back to the dark one. The 3D view follows the theme. The choice is kept in the browser's storage for the address of the app, so a launch with another `--port` starts in the dark theme.
+
+### About
+
+The **About** window, from the **?** menu or from About in the start screen's footer, says what the software does and gives the links to the documentation, the source code and the issue page; the author, affiliation, email and ORCID; how to cite the method (the paper) and the software (the Zenodo DOI, all versions); the licence and the main libraries; and the version and device of the running copy, to quote in an issue. Every link opens in a new tab. Esc or the × closes it.
 
 ### Project settings
 
