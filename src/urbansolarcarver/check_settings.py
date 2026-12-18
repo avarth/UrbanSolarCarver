@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from .errors import ConfigError, ConfigFieldError
 from .mode_registry import MODES
-from .pydantic_schemas import SkyObstacle, resolve_grid_step
+from .pydantic_schemas import SkyObstacle, ViewRegion, resolve_grid_step
 from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 
 
@@ -47,6 +47,16 @@ class CheckMetric:
     sun_position_only : bool
         The metric reads only the location from the weather file (the sun
         positions), so a typed location serves in its place.
+    group : str
+        ``"sun_sky"``, or ``"view"`` for a metric of the view studies
+        (``CheckSettings.view_from``).
+    ladybug_name : str or None
+        The view type of Ladybug's View Percent that the metric follows.
+    from_eye : bool
+        On a surface that faces up, measured from a standing person's eyes,
+        in every direction (``solar_check.EYE_HEIGHT_M``).
+    reads_sky_obstacles : bool
+        Distant features that block sun and sky block it too.
     """
 
     name: str
@@ -57,6 +67,17 @@ class CheckMetric:
     period_from_mode: Optional[str]
     description: str
     sun_position_only: bool = False
+    group: Literal["sun_sky", "view"] = "sun_sky"
+    ladybug_name: Optional[str] = None
+    from_eye: bool = False
+    reads_sky_obstacles: bool = True
+
+
+def _view_metric(name: str, label: str, description: str, ladybug_name: Optional[str] = None, from_eye: bool = True,
+                 reads_sky_obstacles: bool = False) -> CheckMetric:
+    """A metric of the view studies: a percentage that needs no weather file and no period."""
+    return CheckMetric(name, label, "%", False, False, None, description, group="view", ladybug_name=ladybug_name, from_eye=from_eye,
+                       reads_sky_obstacles=reads_sky_obstacles)
 
 
 CHECK_METRICS: Dict[str, CheckMetric] = {
@@ -91,6 +112,30 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
         "Share of the surface's view taken by the sky, cosine-weighted: 100 % for an unobstructed "
         "horizontal surface, 50 % for an unobstructed wall.",
     ),
+    "view_band": _view_metric(
+        "view_band", "Open view, 30° band",
+        "Share of the view around a point, from 30° below to 30° above the horizon, that nothing blocks.",
+        "Horizontal 30-Degree Offset",
+    ),
+    "view_horizontal": _view_metric(
+        "view_horizontal", "Open view, horizontal",
+        "Share of the horizontal directions around a point that nothing blocks.",
+        "Horizontal Radial",
+    ),
+    "view_sphere": _view_metric(
+        "view_sphere", "Open view, all directions",
+        "Share of all the directions around a point that nothing blocks.",
+        "Spherical",
+    ),
+    "sky_exposure": _view_metric(
+        "sky_exposure", "Sky exposure",
+        "Share of the sky dome that is visible, every part of the sky counting the same.",
+        "Sky Exposure", from_eye=False, reads_sky_obstacles=True,
+    ),
+    "view_features": _view_metric(
+        "view_features", "Distant features in view",
+        "Share of the chosen distant features that is visible.",
+    ),
 }
 
 # The metric each carving mode's check shows unless another is chosen.
@@ -119,7 +164,8 @@ class CheckSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    metric: Literal["sun_hours", "solar_energy", "useful_solar_energy", "sky_component", "cooling_sky", "sky_view"]
+    metric: Literal["sun_hours", "solar_energy", "useful_solar_energy", "sky_component", "cooling_sky", "sky_view",
+                    "view_band", "view_horizontal", "view_sphere", "sky_exposure", "view_features"]
     epw_path: Optional[str] = None
     start_month: Optional[int] = Field(None, ge=1, le=12)
     start_day: Optional[int] = Field(None, ge=1, le=31)
@@ -158,6 +204,10 @@ class CheckSettings(BaseModel):
                                            "(solar_check.QUICK_SUN_POSITIONS), each day counting for the days it stands for")
     sky_obstacles: Optional[List[SkyObstacle]] = Field(
         None, description="Directions that block sun and sky for every test point (the config key of the same name)")
+    # View studies: what the view is measured from, and the distant features view_features looks for.
+    view_from: Optional[Literal["surfaces", "building"]] = Field(
+        None, description="A view study of the test surfaces and surroundings, or of the faces of the geometry that stands")
+    view_regions: Optional[List[ViewRegion]] = Field(None, description="view_features: the regions of the view looked for")
 
     @field_validator("sun_steps_per_hour")
     @classmethod
@@ -194,7 +244,20 @@ class CheckSettings(BaseModel):
             raise ValueError(
                 f"time_basis '{self.time_basis}' is only valid for sun hours: the weather file's hourly "
                 f"records are in local standard time")
+        self._check_view_study()
         return self
+
+    def _check_view_study(self) -> None:
+        """A view metric and its kind of study go together, and each kind measures only its own surfaces."""
+        if (self.spec.group == "view") != (self.view_from is not None):
+            raise ValueError(f"view_from belongs to the view metrics, and each of them needs it; the metric is '{self.metric}'")
+        if (self.metric == "view_features") != bool(self.view_regions):
+            raise ValueError(f"view_regions belong to view_features, which needs at least one; the metric is '{self.metric}'")
+        if self.view_from == "surfaces" and self.sample_geometry:
+            raise ValueError("a study of views from test surfaces does not measure the faces of the new building (sample_geometry)")
+        if self.view_from == "building" and (not self.sample_geometry or self.geometry == "none" or self.surfaces_from):
+            raise ValueError("a study of views from the new building measures the faces of its geometry and nothing else "
+                             "(sample_geometry on, a geometry, no surfaces_from)")
 
     @property
     def spec(self) -> CheckMetric:
@@ -211,14 +274,14 @@ class CheckSettings(BaseModel):
         sample spacing is the analysis's (``grid_step``, or half the voxel
         size when unset), so the check samples the points the carving did.  The
         check samples the sun once an hour unless *changes* say otherwise:
-        the config's ``sun_steps_per_hour`` is the carving's and is not
-        copied.  *changes* override any field.
+        the config's ``sun_steps_per_hour`` and ``view_regions`` are the
+        carving's and are not copied.  *changes* override any field.
         """
         metric = metric or DEFAULT_CHECK_METRIC[config.mode]
         spec = CHECK_METRICS[metric]
         values = {"metric": metric}
         for name in cls.model_fields:
-            if name not in ("metric", "sun_steps_per_hour") and hasattr(config, name):
+            if name not in ("metric", "sun_steps_per_hour", "view_regions") and hasattr(config, name):
                 values[name] = getattr(config, name)
         if spec.needs_period and any(values.get(name) is None for name in _PERIOD_FIELDS):
             starting = MODES[spec.period_from_mode].starting_values
@@ -233,7 +296,7 @@ class CheckSettings(BaseModel):
 def settings_digest(settings: CheckSettings) -> str:
     """The sha256 of the settings' JSON (sorted keys) without the weather file's path, which a result records apart (with its
     size and time), so moving the project's folder leaves the digest as it was. An empty ``surfaces_from``, an unset location
-    and no obstacles are left out too, so the results written before those settings existed keep their digest."""
+    no obstacles and the settings of view studies elsewhere are left out too, so the results written before those settings existed keep their digest."""
     left_out = {"epw_path"}
     if not settings.surfaces_from:
         left_out.add("surfaces_from")
@@ -241,10 +304,14 @@ def settings_digest(settings: CheckSettings) -> str:
         left_out.update({"latitude", "longitude", "time_zone"})
     if not settings.sky_obstacles:
         left_out.add("sky_obstacles")
+    left_out.update(name for name in ("view_from", "view_regions") if not getattr(settings, name))
     values = settings.model_dump(exclude=left_out)
     if settings.sky_obstacles:
         # An obstacle's name is only a label: its outlines are what block, so a rename leaves the digest as it was.
         values["sky_obstacles"] = [{"outlines": obstacle["outlines"]} for obstacle in values["sky_obstacles"]]
+    if settings.view_regions:       # a feature's name and colour are labels too
+        values["view_regions"] = [{key: value for key, value in region.items() if key not in ("name", "colour")}
+                                  for region in values["view_regions"]]
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -261,7 +328,7 @@ def build_check_settings(values: Mapping[str, object]) -> CheckSettings:
 
 
 def metrics_available(mode: str, has_weather_file: bool) -> list[str]:
-    """The check metrics a project in *mode* can show, the mode's default first."""
+    """The sun and sky metrics a project in *mode* can show, the mode's default first."""
     default = DEFAULT_CHECK_METRIC[mode]
-    names = [default] + [name for name in CHECK_METRICS if name != default]
+    names = [default] + [name for name, spec in CHECK_METRICS.items() if name != default and spec.group == "sun_sky"]
     return [name for name in names if has_weather_file or not CHECK_METRICS[name].needs_epw]
