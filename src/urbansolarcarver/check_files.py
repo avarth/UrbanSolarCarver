@@ -26,6 +26,17 @@ EXACT_SURFACE_TOLERANCE = 0.05
 # true distance to it (2026-12-17; before, along each point's normal, which dropped facades beside a slanted face). The summary
 # records it as fingerprints["face_clip"], so the service finds a result sampled by the earlier rule (none recorded) out of date.
 FACE_CLIP_RULE = "distance"
+
+# The points of a study on ground its building stands on are marked in check_values.npz under this name (solar_check.covered_points),
+# and the app leaves them out of the study's figures. A study that samples the ground or the terrain records the rule as
+# fingerprints["ground_cover"], so a result from before the points were marked is out of date.
+COVERED_POINTS = "covered_points"
+GROUND_COVER_RULE = "inside"
+
+
+def ground_cover_rule(geometry: str, surfaces_from) -> "str | None":
+    """The rule a study on *geometry* that samples *surfaces_from* records; None when it stands nothing or samples no ground."""
+    return GROUND_COVER_RULE if geometry != "none" and {"ground", "terrain"} & set(surfaces_from) else None
 RUN_GEOMETRY_STAGES = (("envelope", "Carved envelope", "exporting"), ("massing", "Massing", "massing"))
 
 

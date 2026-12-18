@@ -663,7 +663,9 @@ def test_values_route_packs_the_header_quads_and_columns(service):
         values = np.frombuffer(data, "<f4", point_count, offset)
         assert np.array_equal(values, stored.values[column].astype("<f4"))
         offset += values.nbytes
-    assert offset == len(data)
+    assert header["covered"] is True
+    assert np.array_equal(np.frombuffer(data, np.uint8, point_count, offset), stored.covered.astype(np.uint8))
+    assert offset + point_count == len(data)
     assert client.get(f"/api/projects/p/studies/{not_run}/values").status_code == 404
     assert client.get("/api/projects/p/studies/99/values").status_code == 404
 
@@ -681,7 +683,7 @@ def test_values_route_leaves_the_patches_out_when_the_page_already_holds_their_p
     (lean_length,) = struct.unpack_from("<I", lean, 0)
     lean_header = json.loads(lean[4:4 + lean_length])
     assert lean_header["quads"] is False and lean_header["points_key"] == header["points_key"]
-    assert len(lean) == 4 + lean_length + len(columns) * count * 4                  # the values only
+    assert len(lean) == 4 + lean_length + len(columns) * count * 4 + count          # the values and the covered marks only
     assert lean[4 + lean_length:] == full[4 + header_length + count * 48:]           # the same values as the full reply
     stale = client.get(f"/api/projects/p/studies/{study}/values", params={"points_key": "an older key"}).content
     assert len(stale) == len(full)
@@ -831,3 +833,16 @@ def test_a_study_of_the_envelopes_faces_sampled_by_the_earlier_clip_rule_is_out_
         del summary["fingerprints"]["face_clip"]                   # as a summary written before the rule was recorded
         summary_path.write_text(json.dumps(summary), encoding="utf-8")
         assert state_of(store, "p", study) == (expected, None)
+
+
+def test_a_ground_result_from_before_the_covered_ground_was_marked_is_out_of_date(service):
+    _client, worker, _engine = service
+    store = worker.store
+    ground, files = add_study(store, "p", files=(), surfaces_from=["ground"]), add_study(store, "p")
+    simulate_and_wait(worker)
+    for study, rule in ((ground, "inside"), (files, None)):
+        path = store.open("p") / "simulate" / study / "check_summary.json"
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        assert summary["fingerprints"].pop("ground_cover") == rule
+        path.write_text(json.dumps(summary), encoding="utf-8")
+    assert [state_of(store, "p", study)[0] for study in (ground, files)] == ["out_of_date", "current"]

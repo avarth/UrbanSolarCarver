@@ -14,8 +14,8 @@ import { studyPaletteColour } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
 import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
-import { facts, figure, heading, keyFigures, legend, notice, numbered, pair, paragraph, picture, scale, swatch, table, type Cell } from "./report_html";
-import type { KeptPicture } from "./report_pictures";
+import { facts, figure, heading, keyFigures, legend, notice, numbered, pair, paragraph, pictureGrid, picture, scale, swatch, table, type Cell } from "./report_html";
+import type { KeptPicture, SurfaceSetPicture } from "./report_pictures";
 import { REPORT_STYLE } from "./report_style";
 
 /** A criterion as its card words it, with its run's figures, scores, sky and picture. */
@@ -56,6 +56,8 @@ export interface ReportStudy {
   /** What it is measured on ("Ground", set names), and the area of those surfaces in m². */
   measuredOn: string[];
   area: number;
+  /** The area of the ground the study's building stands on, left out of the figures and of *area*; 0 for none. */
+  areaUnderBuilding: number;
   /** The figures on those surfaces in each case simulated, from the empty site on; empty without a result. */
   cases: { stand: StudyStand; statistics: StudyStatistics }[];
   surfacesByOrientation: OrientationRow[];
@@ -68,6 +70,7 @@ export interface ReportStudy {
 
 export interface ReportPictures {
   site: string | null;
+  testSurfaceSets: SurfaceSetPicture[];
   envelope: string | null;
   carvedByCriterion: string | null;
   massing: string | null;
@@ -84,7 +87,7 @@ export interface ProjectReportInput {
   location: { latitude: number | null; longitude: number | null; weatherFile: string | null; weatherPlace: string | null };
   north: number;
   /** The site: the maximum volume's files, or the drawn sites with each one's area and max height (null for a mesh maximum volume). */
-  site: { maxVolumeFiles: string[]; drawnSites: { name: string; height: number; area: number }[] | null; contextFiles: string[]; terrainFiles: string[]; distantFeatures: string[]; testSurfaceFiles: string[] };
+  site: { maxVolumeFiles: string[]; drawnSites: { name: string; height: number; area: number }[] | null; contextFiles: string[]; terrainFiles: string[]; distantFeatures: string[]; drawnFeatures: { name: string; colour: string }[]; testSurfaceFiles: string[] };
   /** Whether the surroundings block sun and sky (the project settings' switch); null when not known. Said when they do not. */
   surroundingsBlock: boolean | null;
   /** The massing's storeys as the panels count them; null: the storeys with floor area. */
@@ -139,10 +142,11 @@ function inputPart(input: ProjectReportInput): string[] {
   const on = criteria.filter((criterion) => criterion.on), off = criteria.filter((criterion) => !criterion.on);
   const shown: [string, string][] = [[REPORT_COLOURS.volume, text.maxVolume], ...(site.testSurfaceFiles.length === 0 ? [] : [[REPORT_COLOURS.accent, text.testSurfaces] as [string, string]]),
                                      ...(site.contextFiles.length === 0 ? [] : [[REPORT_COLOURS.context, text.context] as [string, string]]),
-                                     ...(site.terrainFiles.length === 0 ? [] : [[REPORT_COLOURS.terrain, text.terrain] as [string, string]])];
+                                     ...(site.terrainFiles.length === 0 ? [] : [[REPORT_COLOURS.terrain, text.terrain] as [string, string]]),
+                                     ...site.drawnFeatures.map(({ name, colour }): [string, string] => [colour, name])];
   return [
     heading(2, text.inputHeading),
-    picture(input.pictures.site, text.inputPicture, legend(shown)),
+    picture(input.pictures.site, site.drawnFeatures.length === 0 ? text.inputPicture : text.inputPictureFeatures, legend(shown)),
     facts([
       [text.maxVolume, drawn === null ? filesOr(site.maxVolumeFiles) : text.drawnSites(drawn.length)],
       [text.testSurfaces, filesOr(site.testSurfaceFiles)],
@@ -154,6 +158,8 @@ function inputPart(input: ProjectReportInput): string[] {
         : messages.locationSummaryCoordinates(degrees(latitude), latitude >= 0, degrees(longitude), longitude >= 0)],
       ...input.keySettings,
     ]),
+    // With one set, the first picture shows it
+    input.pictures.testSurfaceSets.length < 2 ? "" : figure(pictureGrid(input.pictures.testSurfaceSets.map(({ name, areaM2, image }) => ({ image, name, note: square(areaM2) }))), text.surfaceSets),
     drawn === null ? "" : table(text.siteColumns, drawn.map(({ name, area, height }) => [name, square(area), withUnit(formattedNumber(height), units.metres)]), { caption: text.sitesTable }),
     heading(3, text.criteriaHeading),
     on.length === 0 ? paragraph(text.none) : table(text.criteriaColumns, on.map((criterion): Cell[] => [
@@ -232,7 +238,7 @@ function criterionPart(criterion: ReportCriterion, north: number): string[] {
       + columnsChart({ name: scoreTitle, bins: scores.bins, colours: [REPORT_COLOURS.accent, REPORT_COLOURS.carved], axis: scoreTitle, countAxis: text.volumeAxis,
                        mark: { at: scores.cutoff, label: messages.cutoffSummary(cutoff!) } }), text.scoresCaption),
     ...viewFigures(criterion),
-    picture(kept?.image ?? null, text.keptPicture, kept?.range == null ? ""
+    picture(kept?.image ?? null, heights ? text.keptPictureHeights : text.keptPicture, kept?.range == null ? ""
       : scale(heights ? messages.keptVoxelsHeightTitle : scoreTitle, cividis, formattedNumber(kept.range[0]), formattedNumber(kept.range[1]))),
   ];
 }
@@ -241,7 +247,11 @@ function envelopePart(input: ProjectReportInput): string[] {
   const { maxVolume, envelope, share } = builtOf(input);
   const on = input.criteria.filter((criterion) => criterion.on);
   const run = on.flatMap((criterion) => (criterion.result?.carving == null ? [] : [{ criterion, result: criterion.result, carving: criterion.result.carving }]));
-  const shading = run.some(({ carving }) => carving.obstruction_fraction_carved !== null);
+  // A view criterion takes away no sun or sky: it has the view kept, as on its card
+  const shadingOf = ({ criterion, carving }: (typeof run)[number]) => (criterion.modeKey === "view" ? null : carving.obstruction_fraction_carved);
+  const viewKeptOf = ({ criterion, carving }: (typeof run)[number]) => (criterion.modeKey === "view" ? carving.view?.view_kept ?? null : null);
+  const shading = run.some((each) => shadingOf(each) !== null), views = run.some((each) => viewKeptOf(each) !== null);
+  const shareOrNone = (share: number | null) => (share === null ? NONE : percent(share));
   const figures = [...rowIf(maxVolume !== null, cubic(maxVolume), () => text.maxVolume),
                    ...rowIf(envelope !== null, cubic(envelope), () => (share === null ? text.envelope : text.envelopeShare(percent(share))))];
   const voxel = input.voxelSize === null ? null : withUnit(formattedNumber(input.voxelSize), units.metres);
@@ -252,10 +262,10 @@ function envelopePart(input: ProjectReportInput): string[] {
     picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
       heading(3, text.stepsHeading),
-      table([...text.stepColumns, ...(shading ? [text.shadingRemoved] : [])], run.map(({ criterion, result, carving }, index): Cell[] => [
+      table([...text.stepColumns, ...(shading ? [text.shadingRemoved] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
-        ...(shading ? [carving.obstruction_fraction_carved === null ? NONE : percent(carving.obstruction_fraction_carved)] : [])]),
-        { caption: `${text.stepsTable}${shading ? ` ${text.shadingNote}` : ""}${voxel === null ? "" : ` ${text.resolution(voxel)}`}` }),
+        ...(shading ? [shareOrNone(shadingOf(each))] : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
+        { caption: `${text.stepsTable}${shading ? ` ${text.shadingNote}` : ""}${views ? ` ${text.viewNote}` : ""}${voxel === null ? "" : ` ${text.resolution(voxel)}`}` }),
       volumeFigure(run),
     ]),
     picture(input.pictures.carvedByCriterion, text.carvedPicture, legend(on.map(({ colour, name }) => [colour, name]))),
@@ -316,6 +326,8 @@ function massingPart(input: ProjectReportInput): string[] {
 
 // With one decimal: on wide study surfaces two cases often differ by less than a whole percent
 const finePercent = (share: number | null) => (share === null ? NONE : formatNumber(share * 100, units.percent, 1));
+/** What is lost, from the share that is kept. */
+const reductionOf = (keptShare: number | null) => (keptShare === null ? null : Math.max(0, 1 - keptShare));
 const standName = (stand: string) => (messages.resultBuilding[stand] ?? stand).replace(/^The /, "the ");
 
 /** One octagon: the flat surfaces in the centre and the eight directions around, each with the figure *figureOf* gives it (0 to 1 on the
@@ -328,24 +340,29 @@ function octagon(title: string, rows: OrientationRow[], figureOf: (row: Orientat
   return { title, drawing: orientationChart(title, { up: cellOf("up"), around: COMPASS_ORIENTATIONS.map(cellOf), compass: text.octagonCompass }) };
 }
 
-/** The values, and their share of those on the empty site (for the building's own faces: without the shade it casts on itself), by orientation: a pair of octagons and their table; nothing for surfaces that all
- *  face one way. */
-function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, words: { compared: string; share: string }): string[] {
+/** The mean values by orientation, and by how much they are lower than on the empty site (for the building's own faces: than without
+ *  self-shading), as a pair of octagons and their table; nothing for surfaces that all face one way. */
+function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, words: { compared: string; reduction: string }): string[] {
   if (rows.length < 2) return [];
   const [low, high] = study.range, colourOf = (share: number) => studyPaletteColour("magma", share);
   const axis = text.inUnit(study.measures, unit);
   const mean = (value: number | null) => (value === null ? null : { share: high > low ? (value - low) / (high - low) : 0, figure: formattedNumber(value) });
+  const reductions = rows.map(({ statistics: { keptShare } }) => reductionOf(keptShare) ?? 0);
+  const top = Math.max(0.1, Math.ceil(Math.max(...reductions) * 10 - 1e-9) / 10);        // the colours run to the next 10 %
   const octagons = [
     octagon(text.meanOf(study.measures), rows, (row) => mean(row.statistics.mean), colourOf),
-    octagon(words.share, rows, ({ statistics: { keptShare } }) => (keptShare === null ? null : { share: keptShare, figure: percent(keptShare) }), shareColour)];
+    octagon(words.reduction, rows, ({ statistics: { keptShare } }) => {
+      const reduction = reductionOf(keptShare);
+      return reduction === null ? null : { share: reduction / top, figure: percent(reduction) };
+    }, shareColour)];
   octagons[0].drawing += scale(axis, colourOf, formattedNumber(low), formattedNumber(high));
-  octagons[1].drawing += scale(words.share, shareColour, percent(0), percent(1));
+  octagons[1].drawing += scale(words.reduction, shareColour, percent(0), percent(top));
   return [
-    heading(4, text.byOrientation(name)),
+    heading(4, name),
     figure(pair(study.stand === "none" ? octagons.slice(0, 1) : octagons), text.octagonCaption),
-    table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), text.inUnit(text.lowestTenth, unit), text.inUnit(words.compared, unit), words.share],
+    table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), text.inUnit(text.lowestTenth, unit), text.inUnit(words.compared, unit), words.reduction],
           rows.map(({ orientation, share, statistics, emptyMean }) => [text.orientationNames[orientation], percent(share), formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth),
-                                                                      emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(statistics.keptShare)]), { caption: text.orientationTable }),
+                                                                      emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(reductionOf(statistics.keptShare))]), { caption: text.orientationTable }),
   ];
 }
 
@@ -359,6 +376,7 @@ function studyPart(study: ReportStudy): string[] {
     facts([
       [text.quantity, card === null ? study.measures : text.inUnit(study.measures, card.unit)],
       ...rowIf(study.measuredOn.length > 0, text.measuredOn, () => (study.area > 0 ? text.withArea(measured, square(study.area)) : measured)),
+      ...rowIf(study.areaUnderBuilding > 0, text.leftOut, () => text.withArea(text.groundUnderBuilding, square(study.areaUnderBuilding))),
       [text.builtOnSite, messages.studyStands[study.stand] ?? study.stand],
       ...rowIf(study.period !== null, text.period, () => study.period!),
       ...rowIf(target !== null && card !== null, text.target, () => withUnit(formattedNumber(target!), card!.unit)),
@@ -369,16 +387,16 @@ function studyPart(study: ReportStudy): string[] {
   const caseNames: Record<string, string> = { ...messages.studyStands, none: text.emptySite };
   const buildingFaces = text.facesOf(standName(study.stand));
   const row = (name: string, statistics: StudyStatistics): string[] => [
-    name, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), finePercent(statistics.keptShare),
+    name, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), finePercent(reductionOf(statistics.keptShare)),
     ...(target === null ? [] : [finePercent(statistics.shareAtTarget)])];
   return [
     ...head,
     picture(study.picture, text.studyPicture(study.measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
             scale(text.inUnit(study.measures, card.unit), (share) => studyPaletteColour("magma", share), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
-    cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.ofEmptySite, ...(target === null ? [] : [text.atTarget])],
-                                    cases.map((each) => row(caseNames[each.stand] ?? each.stand, each.statistics)), { caption: text.casesTable(study.measures, measured) }),
-    ...orientationFigures(study, study.surfacesByOrientation, card.unit, measured, { compared: text.emptySite, share: text.ofEmptySite }),
-    ...orientationFigures(study, study.buildingByOrientation, card.unit, buildingFaces, { compared: text.withoutOwnShade, share: text.ofUnshaded }),
+    cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.reduction, ...(target === null ? [] : [text.atTarget])],
+                                    cases.map((each) => row(caseNames[each.stand] ?? each.stand, each.statistics)), { caption: text.casesTable(study.measures) }),
+    ...orientationFigures(study, study.surfacesByOrientation, card.unit, text.surfacesByOrientation, { compared: text.emptySite, reduction: text.reduction }),
+    ...orientationFigures(study, study.buildingByOrientation, card.unit, buildingFaces, { compared: text.withoutOwnShade, reduction: text.selfShading }),
   ];
 }
 

@@ -35,6 +35,10 @@ export const facts = (rows: [string, string][]) => `<div class="table"><table cl
 export const pair = (drawings: { title: string; drawing: string }[]) => `<div class="pair">${
   drawings.map(({ title, drawing }) => `<div><strong>${escapeHtml(title)}</strong>${drawing}</div>`).join("")}</div>`;
 
+/** Pictures two a row, each with its name and a note under it. */
+export const pictureGrid = (pictures: { image: string; name: string; note: string }[]) => `<div class="grid">${
+  pictures.map(({ image, name, note }) => `<div><img src="${escapeHtml(image)}" alt="${escapeHtml(name)}"><strong>${escapeHtml(name)}</strong> <span>${escapeHtml(note)}</span></div>`).join("")}</div>`;
+
 /** Large figures in a row, each with what it is under it. */
 export const keyFigures = (figures: [string, string][]) => `<ul class="figures">${
   figures.map(([value, name]) => `<li><strong>${escapeHtml(value)}</strong><span>${escapeHtml(name)}</span></li>`).join("")}</ul>`;

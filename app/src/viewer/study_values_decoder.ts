@@ -3,6 +3,7 @@
 // multiple of 4; float32 the four corners of each point's patch (x, y, z each, relative to the header's frame); float32 one value
 // per point for each column, in the header's order. The patches are left out (header quads false) when the page asked with the
 // points key of patches it holds: they are then taken from those.
+// With covered in the header, a uint8 per point follows: 1 on ground the study's building stands on.
 import { toLocal, type Point3 } from "./local_origin";
 
 export interface StudyValuesHeader {
@@ -15,6 +16,7 @@ export interface StudyValuesHeader {
   sun_day_step?: number;              // a quick sun hours result counted the sun on every that many days; 1 otherwise
   points_key?: string | null;         // what the points were made from; null for a result that does not record it
   quads?: boolean;                    // whether the patches follow the header (absent: they do)
+  covered?: boolean;                  // whether the marks of the covered points follow the values (absent: they do not)
 }
 
 /** Patches the page holds, with the points key they came with. */
@@ -30,6 +32,8 @@ export interface StudyValues {
   header: StudyValuesHeader;
   quads: Float32Array;        // point_count * 4 corners * 3
   values: Record<string, Float32Array>;
+  /** 1 for each point on ground the study's building stands on, which its figures leave out; absent when the result has no marks. */
+  covered?: Uint8Array;
 }
 
 const LENGTH_FIELD_BYTES = 4;
@@ -54,7 +58,7 @@ export function decodeStudyValues(buffer: ArrayBuffer, held?: HeldPatches): Stud
     values[column] = new Float32Array(buffer, offset, count);
     offset += count * FLOAT_BYTES;
   }
-  return { header, quads, values };
+  return { header, quads, values, ...(header.covered === true ? { covered: new Uint8Array(buffer, offset, count) } : {}) };
 }
 
 /** The four corners of each point's patch (in order around it), relative to the scene's local origin. */

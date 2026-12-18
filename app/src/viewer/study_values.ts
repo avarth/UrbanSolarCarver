@@ -145,6 +145,15 @@ export function facingGroups(quads: Float32Array, from: number, to: number, nort
   return Object.fromEntries(FACING_GROUPS.map((group) => [group, Uint32Array.from(members[group])])) as Record<FacingGroup, Uint32Array>;
 }
 
+/** The points a study's figures count on its surfaces: those before *split* (the building's own faces come after), without the ground
+ *  the building stands on (study_values_decoder covered). */
+export function countedPoints(covered: Uint8Array | undefined, split: number): Uint32Array {
+  const counted = new Uint32Array(split);
+  let count = 0;
+  for (let point = 0; point < split; point++) if (covered?.[point] !== 1) counted[count++] = point;
+  return counted.slice(0, count);
+}
+
 /** The values at *indices*. */
 export function valuesAt(values: Float32Array, indices: Uint32Array): Float32Array {
   const picked = new Float32Array(indices.length);

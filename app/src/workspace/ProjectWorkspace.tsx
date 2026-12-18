@@ -849,7 +849,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const reportOptions: OutputsOptions = {
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site), height: maxHeightOf(site, siteInput.heights) })) : null,
     terrain: files.terrain.length > 0,
-    geometry: { hemisphere: sceneSphere, maxVolume, baseVolume: baseVolume.geometry, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry },
+    geometry: { hemisphere: sceneSphere, maxVolume, baseVolume: baseVolume.geometry, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry,
+                testSurfaceSets: files.test_surfaces.filter(({ name }) => Object.hasOwn(testSurfacesMesh.byFile, name))
+                  .map(({ name, shown_name: shownName }) => ({ name: shownName ?? name, geometry: testSurfacesMesh.byFile[name] })),
+                distantFeatures: viewFeatures.features.map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares })) },
   };
   const outputsViewer = { overlayContent: resultSteps.outputsOverlay(reportOptions), testSurfacesCut: null };
   const shownByDefault = props.mode === "inputs" ? LAYERS_SHOWN_IN_INPUTS : simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT

@@ -10,6 +10,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Open report** in Outputs: a report of the project for experts and decision makers, starting with the input data, then the envelope, each criterion, the massing with its alternatives and the studies, with values by surface orientation, in tables, charts and pictures of the 3D view. It opens over the view and downloads as one HTML file, `<project> report.html`.
+- Simulate: a study's figures leave out the ground its building stands on, in the result card and in the project report. Studies of the ground or the terrain show as out of date until they run again.
 - **Outputs in cards**: 3D models (with the mesh format) and Data, one row per file with its type, its out-of-date tag and a download mark.
 - **A study on the envelope or the massing compares with the maximum volume.** Its run traces the maximum volume too, on the same points, and the result card says under the share the points keep what the full block would leave them ("the maximum volume would keep 78 %"). The engine's study result has a `max_volume` column beside the study's geometry; `result_geometries` still names the study's own.
 - **About and a ? menu.** A **?** button left of the theme button opens Documentation, Report an issue and **About Urban Solar Carver**; About also

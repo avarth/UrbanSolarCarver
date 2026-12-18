@@ -154,7 +154,7 @@ function mixed(from: string, to: string, share: number): string {
 
 const SKY_LOW = "#eef1ef";
 export const skyColour = (share: number) => mixed(SKY_LOW, REPORT_COLOURS.sun, share);
-/** The colour of a share kept (0 to 1), from pale to the accent. */
+/** The colour of a share (0 to 1), from pale to the accent. */
 export const shareColour = (share: number) => mixed(SKY_LOW, REPORT_COLOURS.accent, Math.min(1, Math.max(0, share)));
 
 /** The sky seen from below the zenith, north up: the horizon the rim, each patch in its share of the highest weight. *northDegrees*:

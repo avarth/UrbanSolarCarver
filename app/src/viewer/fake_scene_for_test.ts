@@ -131,6 +131,7 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   framedAll = 0;
   viewsFromTheTop = 0;
   viewsFromTheTopAtCurrentZoom = 0;
+  turnToFirstView(): void {}
   frameAll(): void {
     this.framedAll += 1;
   }

@@ -595,6 +595,40 @@ def test_a_study_that_samples_the_ground_has_points_on_the_disc_at_the_maximum_v
     assert result.summary["fingerprints"]["ground_disc"] == [5.0, 5.0, 30.0]
 
 
+@REQUIRES_WARP_CPU
+def test_the_ground_under_a_studys_building_is_marked_and_read_back(tmp_path):
+    from urbansolarcarver.solar_check import load_solar_check, simulate_study
+    _surface, max_volume, _context = _study_files(tmp_path)
+    import trimesh
+    low, high = trimesh.load(max_volume, force="mesh").bounds
+    settings = _settings("sky_view", sample_spacing=1.0, rays_per_patch=1, surfaces_from=["ground"], sample_geometry=True)
+    result = simulate_study(None, max_volume, settings, ground_disc=(5.0, 5.0, 30.0), out_dir=tmp_path / "study", device="cpu")
+    points, on_faces = result.points.points, result.summary["geometry_point_count"]
+    under = np.all((points[:, :2] > low[:2] - 1e-3) & (points[:, :2] < high[:2] + 1e-3), axis=1)     # with those on the outline
+    under[len(points) - on_faces:] = False              # the roof is the building's own
+    assert on_faces > 0 and under.sum() > 0 and np.array_equal(result.covered, under)
+    assert result.summary["covered_point_count"] == under.sum() and result.summary["fingerprints"]["ground_cover"] == "inside"
+    stored = load_solar_check(tmp_path / "study")
+    assert np.array_equal(stored.covered, under) and sorted(stored.values) == ["max_volume", "open"]
+    nothing = simulate_study(None, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, surfaces_from=["ground"], geometry="none"),
+                             ground_disc=(5.0, 5.0, 30.0), out_dir=tmp_path / "empty", device="cpu")
+    assert nothing.covered is None and nothing.summary["fingerprints"]["ground_cover"] is None
+
+
+@REQUIRES_WARP_CPU
+def test_covered_points_are_ground_inside_the_building_not_under_an_overhang_or_past_its_clip():
+    from urbansolarcarver.solar_check import CheckGeometry, CheckPoints, covered_points
+    # A voxel mesh that starts 0.4 m above the ground and reaches 0.6 m past the maximum volume
+    voxels = CheckGeometry("envelope", "Envelope", box_between([-0.6, -0.6, 0.4], [10.6, 10.6, 20.0]), clip=box_between([0, 0, 0], [10, 10, 20]),
+                           surface_tolerance=1.0)
+    places = np.array([[5.0, 5.0, 0.0], [10.3, 5.0, 0.0], [15.0, 5.0, 0.0], [5.0, 5.0, 3.0], [5.0, 5.0, 0.0]])
+    normals = np.array([UP, UP, UP, UP, [1.0, 0.0, 0.0]])
+    points = CheckPoints(places, normals, np.zeros((5, 4, 3)))
+    assert covered_points(points, voxels, device="cpu").tolist() == [True, False, False, True, False]
+    raised = CheckGeometry("massing", "Massing", box_between([0, 0, 4], [10, 10, 20]), surface_tolerance=1.0)
+    assert not covered_points(points, raised, device="cpu")[0]
+
+
 def test_ground_disc_is_a_flat_circle_facing_up():
     from urbansolarcarver.solar_check import ground_disc
     disc = ground_disc((10.0, -5.0), 30.0, 2.0, spacing=0.5)

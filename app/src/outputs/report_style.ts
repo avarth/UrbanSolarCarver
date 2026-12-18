@@ -40,6 +40,11 @@ tr.total th, tr.total td { border-top: 1px solid #5e6b72; font-weight: 600; }
 .pair > div { flex: 1 1 280px; }
 .pair strong { font-size: 14px; }
 .pair svg { margin: 0 auto; }
+figure:has(.grid) { break-inside: auto; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; font-size: 14px; }
+.grid > div { break-inside: avoid; }
+.grid img { margin-bottom: 5px; }
+.grid span { color: #5e6b72; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 13.5px; }
 img + .legend, svg + .legend { margin: 8px 0 0; }
 .swatch { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; }
