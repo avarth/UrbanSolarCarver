@@ -135,7 +135,7 @@ test("Inputs: Add to a picked set another criterion uses joins its picks with th
   const windows = criterion("2", WINDOWS.name, WINDOWS.settings!, ["picked_1.ply"], WINDOWS.colour);
   await openCarve([FACADES, windows], { sets: [ROOFS_SET] });
   await press(pickButton()!);
-  const target = bar()!.querySelector<HTMLSelectElement>('select[aria-label="Where the picked faces go"]')!;
+  const target = bar()!.querySelector<HTMLSelectElement>('select[aria-label="Add picked faces to"]')!;
   expect([...target.options].map((option) => option.textContent)).toEqual(["New set", "Add to Roofs"]);
   type(target, "picked_1.ply");
   clickFace(2, [0, 0.5, 0.5]);

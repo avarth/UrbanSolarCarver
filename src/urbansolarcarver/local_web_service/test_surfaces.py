@@ -196,7 +196,7 @@ def _write_temporary_joined_file(project_folder: Path, key: str, meshes: list[tr
         write_joined_ply(meshes, temporary_path)
     except Exception as error:
         temporary_path.unlink(missing_ok=True)
-        raise ProjectError(f"The joined {ROLE} file could not be built: {error}", status_code=500) from error
+        raise ProjectError(f"The {ROLE} files could not be combined: {error}", status_code=500) from error
     return temporary_path
 
 

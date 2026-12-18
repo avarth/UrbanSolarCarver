@@ -126,11 +126,11 @@ test("a metric that Envelope names otherwise gives the criterion's name under it
   act(() => addStudyButton().click());
   const notes = [...container().querySelectorAll('.add-study-menu [role="menuitem"]')]
     .map((item) => item.querySelector(".add-study-menu-criterion")?.textContent ?? null);
-  expect(notes).toEqual([null, null, null, "In Envelope: Solar heating", "In Envelope: Daylight", "In Envelope: Night cooling", null]);
+  expect(notes).toEqual([null, null, null, "Called Solar heating in Envelope", "Called Daylight in Envelope", "Called Night cooling in Envelope", null]);
   act(() => addStudyButton().click());       // closes the menu; Add study opens it again
   await chooseAddStudy("Overcast sky component");
   expect(studyPopover()).not.toBeNull();       // a new study opens its settings
-  expect(studyPopover()!.querySelector(".study-field-note")!.textContent).toBe("In Envelope: Daylight");
+  expect(studyPopover()!.querySelector(".study-field-note")!.textContent).toBe("Called Daylight in Envelope");
 });
 
 test("with a typed location and no weather file Add study offers Sun hours, and Solar energy still asks for the file", async () => {
@@ -321,8 +321,8 @@ test("a study accounts for one geometry, waits for one Envelope has not built, a
   await settle();
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { values: { sample_geometry: true } } });
   await chooseAccountFor("none");
-  expect(simulateSwitches()[0]).toEqual({ label: "Nothing stands on the site", checked: false, disabled: true });
-  expect([...studyPopover()!.querySelectorAll(".study-subtitle")].map((title) => title.textContent)).toEqual(["Simulate", "Test surface files"]);
+  expect(simulateSwitches()[0]).toEqual({ label: "Nothing is built on the site", checked: false, disabled: true });
+  expect([...studyPopover()!.querySelectorAll(".study-subtitle")].map((title) => title.textContent)).toEqual(["Measure on", "Test surface files"]);
 });
 
 test("the base volume is a geometry to account for only while the project has a base height", async () => {
@@ -410,7 +410,7 @@ test("a study's spacing follows the carving until typed, and Follow the carving 
   const spacing = () => studyPopover()!.querySelector<HTMLInputElement>(".study-spacing input")!;
   expect(spacing().value).toBe("");
   expect(spacing().placeholder).toBe("0.5");               // half the voxel size of 1 m
-  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Follows the carving");
+  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Same as in the analysis");
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(spacing(), "2");
     spacing().dispatchEvent(new Event("input", { bubbles: true }));
@@ -429,7 +429,7 @@ test("a sun hours study has a Quick count switch, and a quick result says on how
     service.valuesOf = { 1: studyValuesOf({ open: [4, 4], max_volume: [1, 2] }, "h", 0, undefined, 22) };
   });
   await selectStudy("Sun hours, 21 Dec");
-  expect(container().querySelector(".result-card-note")!.textContent).toBe("Quick count: the sun on every 22nd day");
+  expect(container().querySelector(".result-card-note")!.textContent).toBe("Quick count, every 22nd day only");
   await openStudySettings("Sun hours, 21 Dec");
   const quick = studyPopover()!.querySelector<HTMLInputElement>(".study-quick input")!;
   expect(quick.checked).toBe(false);
@@ -492,7 +492,7 @@ const scene = () => FakeViewerScene.latest!;
 const studyLayerSummary = () => scene().layers.get("study_values")?.userData.summary ?? null;
 const targetMark = () => container().querySelector<HTMLElement>('.target-legend [role="slider"][data-end="low"]')!;
 const targetBar = () => container().querySelector<HTMLElement>(".target-legend-bar")!;
-/** Colours by the value in the study's unit (the default), where the target is moved; or by the share of the no-build value. */
+/** Colours by the value in the study's unit (the default), where the target is moved; or by the share of the value on an empty site. */
 const colourByValue = () => act(() => container().querySelector<HTMLButtonElement>(".target-legend-colour-by button:first-child")!.click());
 const colourByShare = () => act(() => container().querySelector<HTMLButtonElement>(".target-legend-colour-by button:last-child")!.click());
 const cardLines = () => [...container().querySelectorAll(".result-card-line")].map((line) => line.textContent);
@@ -545,13 +545,13 @@ test("selecting another study draws its values; only one study is drawn", async 
   expect(simulateService.requests).toContain("GET /studies/1/values");
   expect(studyLayerSummary()).toBe("3 points");
   expect(scene().visibleLayers.has("study_values")).toBe(true);
-  expect(cardLines()).toEqual(["keeps 50 % of the no-build value", "mean 2 h", "lowest 10 % 1.2 h"]);
+  expect(cardLines()).toEqual(["keeps 50 % of the value on an empty site", "mean 2 h", "lowest 10 %: 1.2 h"]);
   await selectStudy("Sky view factor");
   expect(simulateService.requests).toContain("GET /studies/2/values");
   expect(studyLayerSummary()).toBe("2 points");      // the one layer now holds the second study's values
   expect(container().querySelector(".target-legend-title")!.textContent).toBe("Sky view factor (%)");    // by value at first
   colourByShare();
-  expect(container().querySelector(".target-legend-title")!.textContent).toBe("Sky view factor, share of the no-build value");
+  expect(container().querySelector(".target-legend-title")!.textContent).toBe("Sky view factor, share of the value on an empty site");
   colourByValue();
   expect(stamp()).toBeNull();
   // A study that has not run has nothing to draw.
@@ -588,7 +588,7 @@ test("a study on the envelope draws it see-through with its values, the criteria
   expect([...scene().visibleLayers].sort()).toEqual(["envelope", "study_values"]);
   expect(scene().dimmed.size).toBe(0);         // the envelope out of date in Design is not dimmed here
   expect(scene().envelopeSeeThrough).toBe(true);
-  expect(cardLines()).toEqual(["keeps 88 % of the no-build value", "the maximum volume would keep 50 %", "mean 3.5 h", "lowest 10 % 3.1 h"]);
+  expect(cardLines()).toEqual(["keeps 88 % of the value on an empty site", "the maximum volume would keep 50 %", "mean 3.5 h", "lowest 10 %: 3.1 h"]);
   expect(stamp()).toBeNull();
 
   // Back in Design the steps' layers and the envelope's own look come back, without the study.
@@ -613,7 +613,7 @@ test("a study on nothing draws its no-build values with the maximum volume as a 
   expect([...scene().visibleLayers].sort()).toEqual(["max_volume", "study_values"]);
   const maxVolume = scene().layers.get("max_volume")!.children[0] as THREE.Mesh;
   expect((maxVolume.material as THREE.Material).opacity).toBeLessThan(1);
-  expect(cardLines()).toEqual(["keeps 100 % of the no-build value", "mean 3 h", "lowest 10 % 2.2 h"]);
+  expect(cardLines()).toEqual(["keeps 100 % of the value on an empty site", "mean 3 h", "lowest 10 %: 2.2 h"]);
 });
 
 test("a result of another geometry than the study accounts for now is not drawn until it runs again", async () => {
@@ -637,8 +637,8 @@ test("a study that samples its geometry's faces has a block for them on the resu
   await selectStudy("Sun hours, 21 Dec");
   expect(studyLayerSummary()).toBe("4 points");
   expect([...container().querySelectorAll(".result-card h3")].map((heading) => heading.textContent)).toEqual(["Study surfaces", "The maximum volume"]);
-  expect(cardLines()).toEqual(["keeps 75 % of the no-build value", "mean 3 h", "lowest 10 % 2.2 h",
-                               "keeps 75 % of the no-build value", "mean 4.5 h", "lowest 10 % 3.3 h"]);
+  expect(cardLines()).toEqual(["keeps 75 % of the value on an empty site", "mean 3 h", "lowest 10 %: 2.2 h",
+                               "keeps 75 % of the value on an empty site", "mean 4.5 h", "lowest 10 %: 3.3 h"]);
   expect([...container().querySelectorAll(".result-card-facing")].map((row) => row.getAttribute("data-facing"))).toEqual(["roof"]);
 });
 
@@ -663,7 +663,7 @@ test("dragging the target mark or pressing arrow keys moves the target and saves
   await settle();
   // Shown at once: the mark, the card, and the same layer recoloured in place (points below the target muted).
   expect(targetMark().getAttribute("aria-valuenow")).toBe("5");
-  expect(cardLines()).toEqual(["keeps 50 % of the no-build value", "mean 4 h", "lowest 10 % 0.6 h", "50 % at or above the target"]);
+  expect(cardLines()).toEqual(["keeps 50 % of the value on an empty site", "mean 4 h", "lowest 10 %: 0.6 h", "50 % at or above the target"]);
   expect(scene().layers.get("study_values")).toBe(layer);
   expect(colours.version).toBeGreaterThan(coloursVersion);
   expect(scene().redraws).toBeGreaterThan(redraws);
@@ -722,7 +722,7 @@ test("by share the two ends are percentages kept for the study while the app is 
     service.valuesOf = { 1: studyValuesOf({ open: [4, 4], max_volume: [1, 4] }) };
   });
   const legend = () => container().querySelector(".target-legend")!;
-  expect([...legend().querySelectorAll(".target-legend-colour-by button")].map((button) => button.textContent)).toEqual(["Value (h)", "% of no-build"]);
+  expect([...legend().querySelectorAll(".target-legend-colour-by button")].map((button) => button.textContent)).toEqual(["Value (h)", "% of empty site"]);
   colourByShare();
   expect(targetMark().getAttribute("aria-valuetext")).toBe("0\u00a0%");
   const layer = scene().layers.get("study_values")!;
@@ -829,10 +829,10 @@ test("the sun tool opens from the toolbar: the sun path, the sun at a moment and
   expect(FakeViewerScene.latest!.sunStudy).toEqual({ sun: [0, -0.6, 0.8], shadows: false });
   expect(simulateService.requests).toContain("GET /sun-chart?date=12-21&time_basis=standard");      // opening the tool shows the sun path
   expect(FakeViewerScene.latest!.layers.get("sun_study")).toBeTruthy();
-  expect([...sunPanel().querySelectorAll(".sun-panel-views button")].map((button) => button.textContent)).toEqual(["Sun path only", "Shadows at a time"]);
+  expect([...sunPanel().querySelectorAll(".sun-panel-views button")].map((button) => button.textContent)).toEqual(["Sun path only", "Sun path and shadows"]);
 
   // The moment: a day strip and a time strip, one handle each.
-  await clickAndSettle(sunView("Shadows at a time"));
+  await clickAndSettle(sunView("Sun path and shadows"));
   expect(FakeViewerScene.latest!.sunStudy.shadows).toBe(true);
   expect([...sunPanel().querySelectorAll('[role="slider"]')].map((slider) => [slider.getAttribute("aria-label"), slider.getAttribute("aria-valuetext")]))
     .toEqual([["Day", "21 December"], ["Time", "12:00"]]);

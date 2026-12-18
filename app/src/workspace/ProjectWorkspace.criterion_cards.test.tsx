@@ -24,8 +24,8 @@ test("two criteria show cards in order, each with its result, and the first is s
   await openChain([FACADES, WINDOWS]);
   expect(cardNames()).toEqual(["Winter sun on facades", "Spring sun on windows"]);
   expect(selectedCardName()).toBe("Winter sun on facades");
-  expect(cardLine("Winter sun on facades")).toBe("61 % of the volume kept");
-  expect(cardLine("Spring sun on windows")).toBe("80 % of the volume kept");
+  expect(cardLine("Winter sun on facades")).toBe("Keeps 61 % of the volume");
+  expect(cardLine("Spring sun on windows")).toBe("Keeps 80 % of the volume");
   openPanelSection("Test surfaces");
   expect(protectedFiles()).toEqual(["facades.obj"]);
   showCriterionCards();
@@ -114,7 +114,7 @@ test("switching off the selected card keeps it selected; its panel says it is of
   await settle();
   expect(selectedCardName()).toBe("Winter sun on facades");
   expect(service.requests).not.toContain("GET /criteria/2/settings");
-  expect(panel().textContent).toContain("Off: the carving skips this criterion");
+  expect(panel().textContent).toContain("Off, so the carving skips it");
   expect(periodFieldText()).toContain("21 Dec");
   expectNoProblemShown();
 });
@@ -167,7 +167,7 @@ test("turning the only criterion off and on again: Run analysis waits while it i
   expect(service.patches).toEqual([{ id: "1", body: { bypassed: true } }]);
   expect(cardLine("Winter sun on facades")).toBe("Off");
   expect(card("Winter sun on facades").querySelector<HTMLInputElement>('[role="switch"]')!.checked).toBe(false);
-  expect(panel().textContent).toContain("Off: the carving skips this criterion");
+  expect(panel().textContent).toContain("Off, so the carving skips it");
   expect(reasonOf(buttonIn(pinnedBar(), "Run analysis"))).toContain("Turn on a criterion to run");
   openStep("Result");
   expect(criteriaSummary()).toBe("Sun hours, Off");
@@ -175,7 +175,7 @@ test("turning the only criterion off and on again: Run analysis waits while it i
   await act(async () => card("Winter sun on facades").querySelector<HTMLInputElement>('[role="switch"]')!.click());
   await settle();
   expect(service.patches[1]).toEqual({ id: "1", body: { bypassed: false } });
-  expect(panel().textContent).not.toContain("Off: the carving skips this criterion");
+  expect(panel().textContent).not.toContain("Off, so the carving skips it");
   expect(container().textContent).not.toContain("Turn on a criterion");
   expectNoProblemShown();
 });
@@ -285,7 +285,7 @@ test("turning a selected criterion that has results back on fetches its score po
   service.criterionStages["2"] = CURRENT;                          // its results from before it was bypassed
   await select("Spring sun on windows");
   expect(service.requests.filter((request) => request.includes("/run/") && request.includes("criterion=2"))).toEqual([]);
-  expect(panel().textContent).toContain("Off: the carving skips this criterion");        // not that it needs an analysis
+  expect(panel().textContent).toContain("Off, so the carving skips it");        // not that it needs an analysis
   expect(panel().textContent).not.toContain("Run the analysis to see the carving");
   await act(async () => card("Spring sun on windows").querySelector<HTMLInputElement>('[role="switch"]')!.click());
   await settle();
@@ -300,8 +300,8 @@ test("a criterion turned back on shows its result: the run summary, which lists 
   service.summaryCriteria = [carvingSummaryOf(FACADES, 61), carvingSummaryOf(WINDOWS, 80)];     // the service lists it again once it is on
   await act(async () => card("Spring sun on windows").querySelector<HTMLInputElement>('[role="switch"]')!.click());
   await settle();
-  expect(cardLine("Spring sun on windows")).toBe("80 % of the volume kept");
-  expect(cardLine("Winter sun on facades")).toBe("61 % of the volume kept");
+  expect(cardLine("Spring sun on windows")).toBe("Keeps 80 % of the volume");
+  expect(cardLine("Winter sun on facades")).toBe("Keeps 61 % of the volume");
 });
 
 test("reordering with the keyboard sends the new order and the cards follow it", async () => {
@@ -351,7 +351,7 @@ test("a criterion switches on a set another criterion uses: both use it, the set
   const removeWindows = surfaceSetsBox()!.querySelector<HTMLButtonElement>('[aria-label="Remove windows.obj"]')!;
   expect(removeWindows.disabled).toBe(true);
   expect(removeWindows.title.split("\n")).toEqual([
-    "Used by Winter sun on facades and Spring sun on windows: switch it off there to remove it", "1 triangle",
+    "Used by Winter sun on facades and Spring sun on windows. Turn it off there before you remove it.", "1 triangle",
   ]);
   // Switched off again: criterion 2 still uses it
   openStep("Criteria");

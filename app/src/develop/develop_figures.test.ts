@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { developReport, emptySitesNote, floorAreaUnit, type Development, type DevelopReport } from "./develop_figures";
+import { developReport, developReportOfSettings, emptySitesNote, floorAreaUnit, type Development, type DevelopReport } from "./develop_figures";
 
 const DEVELOPMENT: Development = {
   plot_area: 3000, max_volume_footprint_m2: 2800, floor_area_target: 7500, footprint_cap: 1800, capacity_m2: 10900,
@@ -55,7 +55,7 @@ test("without rules the envelope is one row, with no extra and no share of the p
 
 test("the note under the table names the site area the footprint shares are read against, and says when it is the footprint", () => {
   const footprintOnly = developReport({ ...DEVELOPMENT, plot_area: 2800 }, OPTIONS);
-  expect(footprintOnly.notes.map(plainSpaces)).toEqual(["Site area 2 800 m²: the maximum volume's footprint, as no site area is set (Rules, Plot)."]);
+  expect(footprintOnly.notes.map(plainSpaces)).toEqual(["Site area 2 800 m², the footprint of the maximum volume (no site area is set)."]);
 });
 
 /** *text* with its no-break and narrow spaces as plain ones. */
@@ -159,12 +159,25 @@ test("each storey's floor area, with the columns of the extra, the cut and the r
 test("a site the rules over all sites leave empty is named, with the setting to change and the nearest step that fills it", () => {
   const steps = [{ allocation: 0, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: ["Site 4"] }, { allocation: 0.25, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: ["Site 4"] }, { allocation: 0.5, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }, { allocation: 0.75, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }, { allocation: 1, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }];
   const pooled: Development = { ...DEVELOPMENT, binding: "coverage", empty_sites: ["Site 4"], by_allocation: steps };
-  expect(emptySitesNote(pooled, 0)).toBe("Site 4 gets no floor area: with one set of rules for all sites, the other sites take up "
-    + "the coverage first. Give each site its own rules (Rules apply to: Each site), or set Vertical vs spread development to Between.");
+  expect(emptySitesNote(pooled, 0)).toBe("Site 4 gets no floor area because the other sites use up "
+    + "the coverage first. Set Rules apply to: Each site, or set Vertical vs spread development to Between.");
   // No step fills every site: only rules per site is offered; two sites named together
   const stuck = { ...pooled, binding: "far" as const, empty_sites: ["Site 3", "Site 4"], by_allocation: steps.map((step) => ({ ...step, empty_sites: ["Site 4"] })) };
-  expect(emptySitesNote(stuck, 0)).toBe("Site 3 and Site 4 get no floor area: with one set of rules for all sites, the other sites "
-    + "take up FAR first. Give each site its own rules (Rules apply to: Each site).");
+  expect(emptySitesNote(stuck, 0)).toBe("Site 3 and Site 4 get no floor area because the other sites "
+    + "use up FAR first. Set Rules apply to: Each site.");
   expect(emptySitesNote({ ...pooled, empty_sites: [] }, 0)).toBeNull();
   expect(emptySitesNote(DEVELOPMENT, 0)).toBeNull();                    // rules per site or one site: no list at all
+});
+
+test("the figures from the settings as Develop shows them: the shared height limit only without rules per site; none without plates", () => {
+  const settings: Record<string, unknown> = { height_limit: 21, allocation: 0.5, rules_per_site: false };
+  const plates = { plates: [], floor_area_m2_per_floor: [], total_floor_area_m2: 7400, development: DEVELOPMENT };
+  const shown = (name: string) => settings[name] ?? null;
+  expect(developReportOfSettings(shown, plates, false, false, "m2")).toEqual(
+    developReport(DEVELOPMENT, { ...OPTIONS, heightLimit: 21, allocation: 0.5, unit: "m2" }));
+  settings.rules_per_site = true;
+  expect(developReportOfSettings(shown, plates, true, false, "m2")).toEqual(
+    developReport(DEVELOPMENT, { ...OPTIONS, heightLimit: null, allocation: 0.5, unit: "m2" }));
+  expect(developReportOfSettings(shown, null, false, false, "m2")).toBeNull();
+  expect(developReportOfSettings(shown, { ...plates, development: undefined }, false, false, "m2")).toBeNull();
 });

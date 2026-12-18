@@ -102,6 +102,11 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
     this.redraws += 1;
   }
 
+  /** The picture of what is drawn: the names of the visible layers that hold an object. */
+  picture(): string {
+    return `data:image/jpeg;base64,${btoa(this.layersWithObjects().filter((name) => this.visibleLayers.has(name)).join(","))}`;
+  }
+
   /** Whether the pane asked for the envelope see-through on its own (Simulate); false until it asks. */
   envelopeSeeThrough = false;
   setEnvelopeSeeThrough(seeThrough: boolean): void {

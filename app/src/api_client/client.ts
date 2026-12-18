@@ -667,7 +667,11 @@ export async function getRunFileJson<Reply>(token: string, project: string, path
  * fetched with it and offered through a blob address.
  */
 export async function downloadWithToken(token: string, address: string, fileName: string): Promise<void> {
-  const blob = await (await send(token, address)).blob();
+  saveBlob(await (await send(token, address)).blob(), fileName);
+}
+
+/** Saves *blob* to the computer under *fileName*, through a blob address and a link in the page. */
+export function saveBlob(blob: Blob, fileName: string): void {
   const blobAddress = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = blobAddress;

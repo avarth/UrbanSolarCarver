@@ -1,0 +1,160 @@
+// What the project report is written from, gathered when it is opened: the project as stored now, the run summary, each criterion's
+// scores and sky, each study with the figures of its result card, the pictures of the 3D view, and the version. A part that cannot be
+// read or drawn is left empty rather than keeping the report from being written; only the project itself is needed.
+import type { CriterionEntry, ProjectDetail, RunSummary, SkyDome, StudiesReply } from "../api_client/client";
+import { histogramBins } from "../criteria/score_histogram";
+import type { DevelopReport } from "../develop/develop_figures";
+import { plainModeName } from "../modes";
+import { periodFromSettings, periodInWords, type AnalysisPeriodField } from "../settings_form/analysis_period";
+import { ANALYSIS_PERIOD_FIELDS } from "../settings_form/presentation";
+import { studyCardOf } from "../simulate/study_card";
+import { standOf } from "../simulate/use_study_view";
+import type { PipelineStage, StageState } from "../stages";
+import type { ScorePoints } from "../viewer/score_points_decoder";
+import { columnOf, highestOf, OPEN_COLUMN, percentile, STUDY_STANDS, type StudyStand } from "../viewer/study_values";
+import type { StudyValues } from "../viewer/study_values_decoder";
+import type { CriterionWords } from "./criterion_wording";
+import type { ProjectReportInput, ReportCriterion, ReportStudy } from "./project_report";
+import { spreadOf } from "./report_charts";
+import type { ReportPainter } from "./report_pictures";
+
+/** Where each part comes from; each may fail. */
+export interface ReportSources {
+  project: () => Promise<ProjectDetail>;
+  summary: () => Promise<RunSummary | null>;
+  studies: () => Promise<StudiesReply>;
+  studyValues: (studyId: string) => Promise<StudyValues>;
+  scorePoints: (criterionId: string) => Promise<ScorePoints>;
+  sky: (criterionId: string) => Promise<SkyDome | null>;
+  version: () => Promise<string>;
+}
+
+/** What the page knows already: the stages, a run in progress, the Develop figures, the drawn sites, north, and how a criterion's
+ *  period and carving rule read on its card. */
+export interface ReportContext {
+  stages: Record<PipelineStage, StageState>;
+  runInProgress: boolean;
+  develop: DevelopReport | null;
+  /** The drawn sites with each one's area and max height; null for a mesh maximum volume. */
+  drawnSites: { name: string; height: number; area: number }[] | null;
+  massingFloors: number | null;
+  surroundingsBlock: boolean | null;
+  voxelSize: number | null;
+  north: number;
+  written: Date;
+  /** *pickedNames*: what a view criterion keeps in view (its target sets or distant features), as its card names them. */
+  word: (entry: CriterionEntry, pickedNames: readonly string[]) => CriterionWords;
+  scoreUnitOf: (mode: string) => string;
+  /** The names of the distant features by id; absent: none. */
+  viewFeatureNames?: ReadonlyMap<number, string>;
+  /** Draws the pictures; null where the browser draws no 3D. */
+  painter: ReportPainter | null;
+}
+
+const SCORE_COLUMNS = 36, SPREAD_COLUMNS = 12;
+
+const orNull = async <Value>(read: () => Promise<Value>): Promise<Value | null> => {
+  try { return await read(); } catch { return null; }
+};
+const drawnOrNull = <Picture>(draw: () => Picture | null): Picture | null => {
+  try {
+    return draw();
+  } catch (error) {
+    console.error(error);       // a fault of the drawing: the report goes on without the picture
+    return null;
+  }
+};
+
+const namesOf = (files: { name: string; shown_name?: string | null }[] | undefined) => (files ?? []).map((file) => file.shown_name ?? file.name);
+
+/** The volume (m³) in each step of a criterion's compared scores, kept and carved. */
+function scoresOf(points: ScorePoints | null, cutoff: number, mode: string): ReportCriterion["scores"] {
+  // A view criterion's rules are no cutoff on the scores, so its panel draws no histogram either
+  if (points === null || points.comparedScores === null || points.kept === null || mode === "view") return null;
+  const volume = points.header.voxel_size ** 3 * points.header.thinning_step;
+  return { unit: points.header.score_unit, cutoff, bins: histogramBins(points.comparedScores, points.kept, SCORE_COLUMNS)
+    .map(({ lower, upper, keptCount, carvedCount }) => ({ lower, upper, parts: [keptCount * volume, carvedCount * volume] })) };
+}
+
+const sorted = (values: Float32Array) => Float32Array.from(values).sort();
+
+/** How the study surfaces' values spread on an empty site and with the study's geometry, from 0 to nearly the highest of both. */
+function spreadOfStudy(values: StudyValues, stand: StudyStand): ReportStudy["spread"] {
+  const open = values.values[OPEN_COLUMN], built = values.values[columnOf(stand)];
+  const count = values.header.point_count - (stand === "none" ? 0 : values.header.geometry_point_count ?? 0);
+  if (open === undefined || built === undefined || count <= 0) return null;
+  const before = open.subarray(0, count), after = built.subarray(0, count);
+  const high = Math.max(percentile(sorted(before), 0.995), percentile(sorted(after), 0.995));
+  return high > 0 ? { low: 0, high, empty: spreadOf(before, 0, high, SPREAD_COLUMNS), built: spreadOf(after, 0, high, SPREAD_COLUMNS) } : null;
+}
+
+/** The ends of the picture's colours, as the Simulate view sets them: from the target (or 0) to the saved high end, or the 99th percentile. */
+function colourRangeOf(values: StudyValues, stand: StudyStand, target: number | null, savedHigh: number | null): [number, number] {
+  const shown = values.values[columnOf(stand)] ?? new Float32Array(0), low = target ?? 0;
+  if (savedHigh !== null && savedHigh > low) return [low, savedHigh];
+  const high = shown.length === 0 ? 0 : percentile(sorted(shown), 0.99);
+  return [low, high > low ? high : Math.max(highestOf(shown), low)];
+}
+
+export async function gatherReportInput(sources: ReportSources, context: ReportContext): Promise<ProjectReportInput> {
+  const { painter } = context;
+  const project = await sources.project();
+  const [summary, studies, version] = await Promise.all([orNull(sources.summary), orNull(sources.studies), orNull(sources.version)]);
+  const shownNames = new Map((project.inputs.test_surfaces ?? []).map((file) => [file.name, file.shown_name ?? file.name]));
+  const shownNamesOf = (files: readonly string[] | undefined) => (files ?? []).map((file) => shownNames.get(file) ?? file);
+  const pickedNamesOf = (entry: CriterionEntry): string[] => {
+    if (entry.settings?.mode !== "view") return [];
+    if (entry.view_look_at === "targets") return shownNamesOf(entry.view_target_files);
+    return (entry.view_feature_ids ?? []).flatMap((id) => { const name = context.viewFeatureNames?.get(id); return name === undefined ? [] : [name]; });
+  };
+
+  // One criterion, then one study at a time: each may hold a million points, let go before the next is read
+  const criteria: ReportCriterion[] = [];
+  for (const entry of project.criteria ?? []) {
+    const mode = String(entry.settings?.mode ?? "");
+    const result = summary?.criteria?.find((each) => each.id === entry.id) ?? null;
+    const carving = entry.bypassed ? null : result?.carving ?? null;
+    const [points, sky] = carving === null ? [null, null] : await Promise.all([orNull(() => sources.scorePoints(entry.id)), orNull(() => sources.sky(entry.id))]);
+    criteria.push({
+      id: entry.id, name: entry.name, colour: entry.colour, on: !entry.bypassed, mode: plainModeName(mode), modeKey: mode,
+      protects: shownNamesOf(entry.test_surface_files), ...context.word(entry, pickedNamesOf(entry)), result,
+      outOfDate: Object.values(project.criterion_status?.[entry.id] ?? {}).includes("out_of_date"),
+      scores: carving === null ? null : scoresOf(points, carving.threshold_value, mode), sky,
+      picture: painter === null || points === null || carving === null ? null : drawnOrNull(() => painter.kept(points, carving)),
+      scoreUnit: points?.header.score_unit ?? context.scoreUnitOf(mode),
+    });
+  }
+
+  const reportStudies: ReportStudy[] = [];
+  for (const { entry, state } of studies?.studies ?? []) {
+    const metric = studies!.metrics.find((each) => each.name === entry.metric);
+    const target = entry.target != null && entry.target > 0 ? entry.target : null;        // at 0 every surface is at the target
+    const values = state === "current" || state === "out_of_date" ? await orNull(() => sources.studyValues(entry.id)) : null;
+    const stand: StudyStand = STUDY_STANDS.find((each) => each === values?.header.geometry) ?? standOf(entry.settings);
+    const period = periodFromSettings(Object.fromEntries(ANALYSIS_PERIOD_FIELDS.map((name) => [name, entry.settings?.[name] ?? null])) as Record<AnalysisPeriodField, number | null>);
+    const range: [number, number] = values === null ? [0, 0] : colourRangeOf(values, stand, target, entry.target_max ?? null);
+    reportStudies.push({
+      name: entry.name, measures: metric?.label ?? entry.metric, state, stand, period: period === null ? null : periodInWords(period), target, range,
+      card: values === null ? null : studyCardOf(values, stand, target, context.north), spread: values === null ? null : spreadOfStudy(values, stand),
+      picture: painter === null || values === null ? null : drawnOrNull(() => painter.study(values, stand, range)),
+    });
+  }
+
+  const location = project.site_location;
+  const colours = new Map(criteria.map(({ id, colour }) => [id, colour]));
+  return {
+    projectName: project.name, written: context.written, version: version ?? "", runInProgress: context.runInProgress, stages: context.stages, summary,
+    location: { latitude: location?.latitude ?? null, longitude: location?.longitude ?? null, weatherFile: project.inputs.weather?.[0]?.name ?? null,
+                weatherPlace: project.weather_location },
+    north: context.north, voxelSize: context.voxelSize,
+    site: { maxVolumeFiles: namesOf(project.inputs.max_volume), drawnSites: context.drawnSites, contextFiles: namesOf(project.inputs.context),
+            testSurfaceFiles: namesOf(project.inputs.test_surfaces) },
+    massingFloors: context.massingFloors, surroundingsBlock: context.surroundingsBlock, criteria, develop: context.develop, studies: reportStudies,
+    pictures: painter === null ? { site: null, envelope: null, carvedByCriterion: null, massing: null } : {
+      site: drawnOrNull(painter.site),
+      envelope: context.stages.exporting === "missing" ? null : drawnOrNull(painter.envelope),
+      carvedByCriterion: drawnOrNull(() => painter.carvedByCriterion(colours)),
+      massing: context.stages.massing === "missing" ? null : drawnOrNull(painter.massing),
+    },
+  };
+}

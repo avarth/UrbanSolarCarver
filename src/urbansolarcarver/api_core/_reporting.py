@@ -44,18 +44,18 @@ def write_run_report(stage: str, stage_out_path: Path, pre_dir: Path, thr_dir: P
 def _context_lines(context: dict) -> list:
     """The "Context and terrain" block of the report, from preprocessing's ``summary["context"]``."""
     used = [name for name, key in (("context", "context_used"), ("terrain", "terrain_used"),
-                                   ("the ground before a view region starts", "ground_rule_used")) if context.get(key)]
+                                   ("the nearby ground in front of a view region", "ground_rule_used")) if context.get(key)]
     named = ", ".join(used[:-1]) + " and " + used[-1] if len(used) > 1 else (used[0] if used else "none")
     lines = ["### Context and terrain\n", f"- **Used:** {named}"]
     if context.get("context_closed") is False:
-        lines.append("- **Context mesh not closed:** the columns removed may be too few or too many where it reaches the grid")
+        lines.append("- **Context mesh not closed:** the volume removed inside it may be wrong")
     lines.append(f"- **Voxels removed by context columns:** {context.get('voxels_removed_by_context', 0):,}")
     lines.append(f"- **Voxels removed below the ground:** {context.get('voxels_removed_below_ground', 0):,}")
     lines.append(f"- **Volume removed:** {context.get('volume_removed_m3', 0.0):,.1f} m³ "
                  f"({100 * context.get('share_of_max_volume_removed', 0.0):.1f}% of the maximum volume)")
     if context.get("context_blocks_rays") is False:
         lines.append("- **Account for context blocking:** off (no ray was tested against the context or the terrain"
-                     + ("; rays that land before a view region starts are still dropped)"
+                     + ("; rays that hit the nearby ground in front of a view region are still dropped)"
                         if context.get("ground_rule_used") else ")"))
     total = context.get("rays_total", 0)
     if total:
@@ -75,8 +75,8 @@ def _obstacle_lines(obstacles: dict, with_heading: bool) -> list:
     total = obstacles.get("rays_total", 0)
     dropped = obstacles.get("rays_dropped", 0)
     share = 100 * dropped / total if total else 0.0
-    lines = ["### Band obstacles\n"] if with_heading else []
-    lines.append(f"- **Band obstacles:** {dropped:,} of {total:,} rays ({share:.1f}%), "
+    lines = ["### Distant features\n"] if with_heading else []
+    lines.append(f"- **Rays dropped by distant features:** {dropped:,} of {total:,} rays ({share:.1f}%), "
                  f"{100 * obstacles.get('weight_dropped_share', 0.0):.1f}% of the ray weight")
     return lines
 
@@ -171,11 +171,11 @@ def _chain_view_lines(rows: list) -> list:
 
 
 # For a view criterion with protect_hidden_views on.
-_HIDDEN_VIEWS_LINE = ("- **Views existing buildings hide:** protected. Existing buildings do not hide sight lines in this "
-                      "criterion; the terrain and the ground before a region starts still do")
+_HIDDEN_VIEWS_LINE = ("- **Protect hidden views:** on. Existing buildings do not block sight lines; the terrain and the nearby "
+                      "ground in front of a region still do")
 # The same for a criterion that looks at targets.
-_HIDDEN_VIEWS_LINE_OF_TARGETS = ("- **Views existing buildings hide:** protected. Existing buildings do not hide sight "
-                                 "lines in this criterion; the terrain and the targets themselves still do")
+_HIDDEN_VIEWS_LINE_OF_TARGETS = ("- **Protect hidden views:** on. Existing buildings do not block sight lines; the "
+                                 "terrain and the targets themselves still do")
 
 
 def _view_setup_lines(view: dict) -> list:
@@ -200,7 +200,7 @@ def _view_targets_lines(view: dict) -> list:
     targets = ", ".join(str(name) for name in view.get("targets", []))
     line = f"- **View targets:** {targets or _DASH}; {view.get('samples', 0):,} samples {view.get('spacing', 0):.3g} m apart"
     if view.get("spacing_wanted") is not None:
-        line += f" (coarsened from {view['spacing_wanted']:.3g} m, the most samples a run traces)"
+        line += f" (coarsened from {view['spacing_wanted']:.3g} m to stay within the sample limit)"
     total = view.get("rays_total", 0)
     rays = f"- **Sight lines to the targets:** {total:,}"
     if total:
@@ -218,7 +218,7 @@ def _view_cells_line(view: dict) -> str:
     regions = ", ".join(str(name) for name in view.get("regions", []))
     line = f"- **View regions:** {regions or _DASH}; {view.get('cells', 0):,} cells {view.get('cell_deg', 0):.3g} degrees wide"
     if view.get("cell_deg_wanted") is not None:
-        line += f" (coarsened from {view['cell_deg_wanted']:.3g} degrees, the most cells a run traces)"
+        line += f" (coarsened from {view['cell_deg_wanted']:.3g} degrees to stay within the cell limit)"
     return line
 
 
@@ -235,6 +235,29 @@ def _leaf_stage_dir(stage_dir: Path, thresholding_run_id: str):
 
 
 _DASH = "-"
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# The app's names for time_basis (messages.ts)
+_TIME_BASES = {"standard": "Standard time", "daylight_saving": "Daylight saving time", "solar": "Solar time"}
+
+
+def _time_basis_text(basis: str) -> str:
+    return _TIME_BASES.get(basis, str(basis))
+
+
+def _period_text(run_cfg: dict) -> str:
+    """The analysis period in words, as the app's periodSummary: "21 Dec, 10 to 14 h"; "Every day, 22 to 2 h" for hours that
+    cross midnight on a single date, which the engine runs on every day of the year."""
+    start = (run_cfg["start_month"], run_cfg["start_day"])
+    end = (run_cfg["end_month"], run_cfg["end_day"])
+    hours = f"{run_cfg['start_hour']} to {run_cfg['end_hour']} h"
+    if start == end and run_cfg["start_hour"] > run_cfg["end_hour"]:
+        return f"Every day, {hours}"
+    last = f"{end[1]} {_MONTHS[end[0] - 1]}"
+    if start == end:
+        return f"{last}, {hours}"
+    if start[0] == end[0] and start[1] < end[1]:
+        return f"{start[1]} to {last}, {hours}"
+    return f"{start[1]} {_MONTHS[start[0] - 1]} to {last}, {hours}"
 
 
 def _read_json(path: Path) -> dict:
@@ -274,9 +297,9 @@ def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
 
 def _criteria_lines(rows: list) -> list:
     """The "Criteria" section of a chain run: one row per criterion, with the carving rule and the cutoff it resolved to."""
-    lines = ["## Criteria\n",
-             "Each criterion decides among the voxels the one before it kept. The Configuration, Preprocessing and "
-             "Thresholding sections describe the last criterion.\n",
+    note = ["Each criterion carves what the one before it kept. The Settings, Analysis and Carving sections are those of "
+            "the last criterion.\n"] if len(rows) > 1 else []
+    lines = ["## Criteria\n", *note,
              "| # | Name | Mode | Rule | Cutoff | Voxels at start | Voxels kept |",
              "|---|------|------|------|--------|-----------------|-------------|"]
     for position, row in enumerate(rows, start=1):
@@ -305,8 +328,8 @@ def _chain_lines(rows: list) -> list:
         return []
     max_volume = started * first["voxel_size"] ** 3
     lines = ["## Chain\n",
-             f"- **Maximum volume:** {max_volume:,.1f} m³ (the filled voxels the first criterion started with)\n",
-             "| # | Name | Volume after it (m³) | Share of the maximum volume (%) |",
+             f"- **Maximum volume:** {max_volume:,.1f} m³ (before carving)\n",
+             "| # | Name | Volume kept (m³) | Share of the maximum volume (%) |",
              "|---|------|----------------------|---------------------------------|"]
     for position, row in enumerate(rows, start=1):
         volume = row["diag"]["voxels_kept"] * row["voxel_size"] ** 3
@@ -338,8 +361,9 @@ def generate_run_report(
     from datetime import datetime
 
     lines = []
-    lines.append("# UrbanSolarCarver run report")
-    lines.append(f"\n*Generated {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*\n")
+    lines.append("# Urban Solar Carver run report")
+    now = datetime.now()
+    lines.append(f"\n*Generated {now.day} {_MONTHS[now.month - 1]} {now.year}, {now:%H:%M}*\n")
 
     # --- Helper to load JSON safely ---
     def _load(stage_dir, subpath):
@@ -355,10 +379,13 @@ def generate_run_report(
         return diag, diag.get("timings", {})
 
     # --- Configuration overview: the settings preprocessing ran with ---
-    lines.append("## Configuration\n")
+    chain_rows = _chain_rows(Path(out_dir), Path(thr_dir))
+    # In a run of several criteria the stage sections are those of the last one, and their headings say so.
+    of_last = " of the last criterion" if len(chain_rows) > 1 else ""
+    lines.append(f"## Settings{of_last}\n")
     run_cfg = _load(pre_dir, "diagnostics/config_snapshot.json")
     if run_cfg:
-        lines.append("| Parameter | Value |")
+        lines.append("| Setting | Value |")
         lines.append("|-----------|-------|")
         mode = run_cfg.get("mode")
         # The sample spacing the run used: the manifest records it (an unset grid_step is half the voxel size).
@@ -366,38 +393,35 @@ def generate_run_report(
         cfg_items = [
             ("Mode", labelled(mode, MODE_LABELS)),
             ("Voxel size", f"{run_cfg.get('voxel_size')} m"),
-            ("Grid step", f"{grid_step} m"),
+            ("Test point spacing", f"{grid_step} m"),
             ("Ray length", f"{run_cfg.get('ray_length')} m"),
-            ("Min altitude", f"{run_cfg.get('min_altitude')}\u00b0"),
+            ("Ignore sun below", f"{run_cfg.get('min_altitude')}\u00b0"),
             ("Device", run_cfg.get("device")),
         ]
         if mode in MODES_NEEDING_EPW:
-            cfg_items.append(("EPW", run_cfg.get("epw_path") or _DASH))
+            cfg_items.append(("Weather file", run_cfg.get("epw_path") or _DASH))
             typed_location = [run_cfg.get(key) for key in ("latitude", "longitude", "time_zone")]
             if None not in typed_location:
                 latitude, longitude, time_zone = typed_location
                 cfg_items.append(("Location", f"{latitude:g}, {longitude:g}, UTC{time_zone:+g}"))
             if run_cfg.get("start_month") is not None:
-                period = (f"{run_cfg['start_month']}/{run_cfg['start_day']} {run_cfg['start_hour']}:00 \u2192 "
-                          f"{run_cfg['end_month']}/{run_cfg['end_day']} {run_cfg['end_hour']}:00")
-                cfg_items.append(("Analysis period", period))
+                cfg_items.append(("Analysis period", _period_text(run_cfg)))
         if mode == "time-based":
             # A snapshot written before time_basis existed was read in standard time.
-            cfg_items.append(("Time basis", run_cfg.get("time_basis", "standard")))
+            cfg_items.append(("Time basis", _time_basis_text(run_cfg.get("time_basis", "standard"))))
         if mode == "benefit":
             cfg_items.append(("Balance temperature", f"{run_cfg.get('balance_temperature')}\u00b0C"))
-            cfg_items.append(("Balance offset", f"\u00b1{run_cfg.get('balance_offset')}\u00b0C"))
+            cfg_items.append(("Dead band", f"\u00b1{run_cfg.get('balance_offset')}\u00b0C"))
         if mode == "radiative_cooling":
             cfg_items.append(("Dew point", f"{run_cfg.get('dew_point_celsius')}\u00b0C"))
-            cfg_items.append(("Bliss k", run_cfg.get("bliss_k")))
+            cfg_items.append(("Sky emissivity constant (Bliss k)", run_cfg.get("bliss_k")))
         for label, val in cfg_items:
             lines.append(f"| {label} | {val} |")
     else:
-        lines.append("- No configuration snapshot in the preprocessing diagnostics.")
+        lines.append("- The settings of this run were not recorded.")
     lines.append("")
 
     # --- Criteria of a chain run ---
-    chain_rows = _chain_rows(Path(out_dir), Path(thr_dir))
     if chain_rows:
         lines.extend(_criteria_lines(chain_rows))
         lines.extend(_chain_view_lines(chain_rows))
@@ -405,7 +429,7 @@ def generate_run_report(
 
     # --- Preprocessing ---
     pre_summary, pre_timing = _load_diag(pre_dir)
-    lines.append("## Preprocessing\n")
+    lines.append(f"## Analysis{of_last}\n")
     if pre_summary:
         grid_shape = pre_summary.get("grid_shape")
         if grid_shape:
@@ -418,7 +442,7 @@ def generate_run_report(
             lines.append(f"- **Filled voxels:** {filled_v:,} ({100*filled_v/max(total_v,1):.1f}%)")
         pts = pre_summary.get("test_surface_points")
         if pts is not None:
-            lines.append(f"- **Test surface sample points:** {pts:,}")
+            lines.append(f"- **Test points:** {pts:,}")
         # In a chain each view criterion's regions are in its own block above; this section describes the last criterion's
         # preprocessing, so its regions would be said twice.
         if pre_summary.get("view") and not chain_rows:
@@ -450,11 +474,11 @@ def generate_run_report(
 
     # --- Thresholding ---
     thr_summary, thr_timing = _load_diag(thr_dir)
-    lines.append("## Thresholding\n")
+    lines.append(f"## Carving{of_last}\n")
     if thr_summary:
         method = thr_summary.get("threshold_method", "unknown")
         lines.append(f"- **Carving rule:** {rule_label(method, run_cfg.get('mode') if run_cfg else None)}")
-        lines.append(f"- **Threshold value:** {_threshold_text(thr_summary)}")
+        lines.append(f"- **Cutoff:** {_threshold_text(thr_summary)}")
         if thr_summary.get("max_slope_deg") is not None:
             lines.append(
                 f"- **Slope limit:** {thr_summary['max_slope_deg']:g} deg, removed "
@@ -464,7 +488,7 @@ def generate_run_report(
         lines.append(f"- **Voxels kept / removed:** {thr_summary.get('voxels_kept', 0):,} / {thr_summary.get('voxels_removed', 0):,}")
         obs = thr_summary.get("obstruction_fraction_carved")
         if obs is not None:
-            lines.append(f"- **Shading removed (carve amount reached):** {100*obs:.1f}%")
+            lines.append(f"- **Shading removed:** {100*obs:.1f}%")
         unit = thr_summary.get("score_unit")
         if unit:
             lines.append(f"- **Score unit:** {unit}")
@@ -496,7 +520,7 @@ def generate_run_report(
                 lines.append(f"- **Smoothing:** {'on' if exp_summary['apply_smoothing'] else 'off'}")
             ret = exp_summary.get("voxel_retention_pct")
             if ret is not None:
-                lines.append(f"- **Volume kept:** {ret:.1f}%")
+                lines.append(f"- **Share of the maximum volume kept:** {ret:.1f}%")
         if exp_timing:
             lines.append(f"- **Time:** {exp_timing.get('wall_seconds', 0):.1f}s")
         lines.append("")
@@ -507,15 +531,15 @@ def generate_run_report(
         m_summary, m_timing = _load_diag(massing_dir)
         lines.append("## Massing\n")
         if m_summary:
-            lines.append(f"- **Floors built:** {m_summary.get('floors_built', 0)} of {m_summary.get('floors', 0)}")
-            lines.append(f"- **Floor plates:** {m_summary.get('plates', 0)}")
+            lines.append(f"- **Storeys built:** {m_summary.get('floors_built', 0)} of {m_summary.get('floors', 0)}")
+            lines.append(f"- **Floor plates (parts):** {m_summary.get('plates', 0)}")
             lines.append(f"- **Total floor area:** {m_summary.get('total_floor_area_m2', 0.0):,.0f} m²")
             per_floor = m_summary.get("floor_area_m2_per_floor") or []
             if per_floor:
-                lines.append("- **Floor area per floor (m²):** " + ", ".join(f"{a:,.0f}" for a in per_floor))
+                lines.append("- **Floor area per storey (m²):** " + ", ".join(f"{a:,.0f}" for a in per_floor))
             share = m_summary.get("envelope_share_in_plates")
             if share is not None:
-                lines.append(f"- **Share of the carved envelope inside plates:** {100 * share:.1f}%")
+                lines.append(f"- **Share of the envelope used by the massing:** {100 * share:.1f}%")
             lines.append(f"- **Volume outside the envelope (tolerance):** "
                          f"{m_summary.get('volume_outside_envelope_m3', 0.0):,.0f} m³")
             if m_summary.get("footprint_source") == "voxels":
@@ -534,8 +558,8 @@ def generate_run_report(
     lines.append("## Total\n")
     lines.append(f"- **Total time:** {total_wall:.1f}s")
     if len(chain_rows) > 1:
-        built = [name for name, stage_dir in (("exporting", exporting_dir), ("massing", massing_dir)) if stage_dir is not None]
-        lines.append(f"- Over the {len(chain_rows)} criteria (preprocessing and thresholding of each)"
+        built = [name for name, stage_dir in (("envelope", exporting_dir), ("massing", massing_dir)) if stage_dir is not None]
+        lines.append(f"- Analysis and carving of {len(chain_rows)} criteria"
                      + (f", {' and '.join(built)}" if built else ""))
 
     report_path = Path(out_dir) / "run_report.md"

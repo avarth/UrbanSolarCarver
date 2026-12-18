@@ -82,7 +82,7 @@ test("the Settings button gives the summary in its tooltip and the ! of a step r
   rendered = renderForTest(<ProjectSettingsButton summary="0.5 m voxels" settingsToFix={0} open={false} onOpen={onOpen} />);
   const button = rendered.container.querySelector("button")!;
   expect(button.textContent).toBe("Project settings");
-  expect(button.title).toBe("0.5 m voxels. Opens the settings every criterion shares.");
+  expect(button.title).toBe("0.5 m voxels. Opens the settings shared by all criteria.");
   expect(button.getAttribute("aria-label")).toBeNull();
   expect(button.querySelector(".step-mark-error")).toBeNull();
   click(button);

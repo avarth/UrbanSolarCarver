@@ -9,7 +9,7 @@
 // (use_threshold_updates.ts), the fetches of the results the service holds (use_result_fetches.ts) and the cards that wait for
 // their numbers after a run (use_criteria_awaiting_numbers.ts).
 import { useState, type ReactNode } from "react";
-import { downloadWithToken, failureTextOf, reportServiceProblem } from "../api_client/client";
+import { downloadWithToken, failureTextOf, getHealth, getProject, getRunSummary, getScorePoints, getSkyPatches, getStudies, getStudyValues, reportServiceProblem } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
@@ -25,9 +25,28 @@ import type { CriteriaOfResults } from "../criteria/use_workspace_criteria";
 import { EnvelopeAndMassingStep } from "../steps/EnvelopeAndMassingStep";
 import { DevelopView } from "../develop/DevelopView";
 import type { SiteOfDevelop } from "../develop/SiteRules";
+import { colouredStoreyCount } from "../steps/EnvelopeAndMassingStep";
+
+/** A drawn site as the project report names it: Develop's name and area, and its max height. */
+export type SiteOfReport = SiteOfDevelop & { height: number };
+/** What the Outputs workspace hands the project report: the drawn sites (null for a mesh maximum volume), whether there is a terrain, and
+ *  the inputs its pictures draw. */
+export interface OutputsOptions {
+  sites: SiteOfReport[] | null;
+  terrain: boolean;
+  geometry: Pick<ReportGeometry, "hemisphere" | "maxVolume" | "baseVolume" | "testSurfaces" | "context" | "terrain">;
+}
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
 import { RunReportPanel } from "../steps/RunReportPanel";
+import { criterionWording } from "../outputs/criterion_wording";
+import { developReportOfSettings } from "../develop/develop_figures";
+import { gatherReportInput } from "../outputs/gather_report";
+import { projectReport } from "../outputs/project_report";
+import { ProjectReportPanel } from "../outputs/ProjectReportPanel";
+import { openReportPainter, type ReportGeometry } from "../outputs/report_pictures";
+import { decodeScorePoints } from "../viewer/score_points_decoder";
+import { decodeStudyValues } from "../viewer/study_values_decoder";
 import { runAnalysisAfterSaving, RunAnalysisButton, SettingsToFix } from "../settings_form/SettingsStep";
 import {
   activeRunReason, criteriaCarvedBy, pipelineRecordOf, runProgressShare, runStages, stageRunState, type RunLoop, type RunOrigin, type RunOutcome,
@@ -60,8 +79,10 @@ export interface ResultStepsContext extends CriteriaOfResults {
   criterionId?: string;
   /** The settings that belong to a criterion (GET criterion-keys): a run failing on another, a shared one, names no criterion. */
   criterionKeys?: ReadonlySet<string>;
+  /** The score unit of a mode ("kWh"), for a cutoff in a report; "" when it has none. */
+  scoreUnitOf?: (mode: string) => string;
   /** The project's view features: the colours the regions of a view result are drawn in (the run names them as the features were named then). */
-  viewFeatures?: readonly { name: string; colour: string }[];
+  viewFeatures?: readonly { id: number; name: string; colour: string }[];
   form: FormState;
   /** The form after every action so far, read after a save is awaited. */
   currentForm: () => FormState;
@@ -94,7 +115,9 @@ export interface ResultStepsContext extends CriteriaOfResults {
 export interface ResultSteps {
   content: Record<"envelope_and_massing", ReactNode>;
   /** The Outputs workspace's panel: the mesh format and every file to take away, the envelope's and the massing's (design/workspace-modes.md). */
-  outputs: ReactNode;
+  outputs: () => ReactNode;
+  /** The project report, over the view of Outputs; null while it is not open. */
+  outputsOverlay: (options: OutputsOptions) => ReactNode;
   /** The Develop workspace's panel (DevelopView), given the drawn sites (null for a mesh maximum volume) and whether there is a terrain. */
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
@@ -131,7 +154,10 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     stagesWithResults: (Object.keys(stages) as PipelineStage[]).filter((stage) => stages[stage] !== "missing"),
   });
   const autoUpdate = context.carvingUpdatesItself;
-  const [runReportOpen, setRunReportOpen] = useState(false);
+  // The report open over the view: the run report (from Envelope's link or Outputs) or the project report (from Outputs, with the
+  // sites, the terrain and the inputs it draws).
+  // Each shows in the view it was opened from: the run report opened in Outputs is not over Envelope's view after a switch.
+  const [reportOpen, setReportOpen] = useState<"run" | "project" | null>(null);
   // The height moved in the carving step's fold and not handed on yet: the 3D view's cut of the test surfaces follows it.
   const [heldCountedFromHeight, setHeldCountedFromHeight] = useState<number | null>(null);
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
@@ -304,13 +330,13 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                               envelope={envelopeBuilt ? results.summary?.envelope ?? null : null} maxVolumeM3={results.summary?.chain?.max_volume_m3 ?? null}
                               envelopeOutOfDate={stages.exporting === "out_of_date"}
                               envelopeButton={buildButton(messages.buildEnvelope, ENVELOPE_STAGES, "build_envelope", stages.exporting === "current")} buildFeedback={feedback("build")}
-                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setRunReportOpen(true)}
+                              hasRunReport={stages.exporting !== "missing" || stages.massing !== "missing"} onOpenRunReport={() => setReportOpen("run")}
                               onGoToOutputs={context.onGoToOutputs} />
     ),
   };
   // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
   const nothingBuilt = stages.exporting === "missing" && stages.massing === "missing";
-  const outputs = (
+  const outputs = () => (
     <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)}
                 // With nothing built a format change rebuilds nothing, so the lock's reason does not apply
                 formatRunReason={nothingBuilt ? null : formatRunReason}
@@ -318,7 +344,44 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                 downloads={exportDownloads({ project, meshFormat, envelopeFile: results.summary?.envelope?.mesh_file ?? null, envelope: stages.exporting,
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,
                                              stagesBeingRebuilt: stagesStillToFinish })}
-                onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem} />
+                onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem}
+                onOpenReport={() => setReportOpen("project")} />
+  );
+  // The project report, from the project as stored now and the figures the panels show: a criterion's period and carving rule as
+  // its card words them (the form with the criterion's own settings), Develop's figures in m², whatever unit is chosen there.
+  const writeProjectReport = ({ sites, terrain, geometry }: OutputsOptions) => async () => {
+    const shown = (name: string) => shownValue(form, name);
+    const north = Number(shown("north_deg") ?? 0);
+    const voxelSize = shown("voxel_size");
+    const { carvedByCriterion } = results;
+    const painter = openReportPainter({ ...geometry, origin: context.origin, northDegrees: north, carvedByCriterion, envelope: results.envelope, massing: results.massing,
+                                        massingRoom: results.massingRoom, massingReceived: results.massingReceived, massingOutside: results.massingOutside });
+    const input = await gatherReportInput({
+      project: () => getProject(token, project),
+      summary: () => getRunSummary(token, project),
+      studies: () => getStudies(token, project),
+      studyValues: async (studyId) => decodeStudyValues(await getStudyValues(token, project, studyId)),
+      version: async () => (await getHealth(token)).version,
+      scorePoints: async (criterionId) => decodeScorePoints(await getScorePoints(token, project, criterionId)),
+      sky: (criterionId) => getSkyPatches(token, project, criterionId),
+    }, {
+      stages, runInProgress: runs.activeRun?.project === project, north, written: new Date(),
+      develop: developReportOfSettings(shown, results.platesFile, sites !== null, terrain, "m2"),
+      drawnSites: sites === null ? null : sites.map(({ name, height, area }) => ({ name, height, area })),
+      massingFloors: massingBuilt && results.platesFile !== null ? colouredStoreyCount(results.platesFile) : null,
+      surroundingsBlock: typeof shown("context_blocks_rays") === "boolean" ? shown("context_blocks_rays") as boolean : null,
+      voxelSize: typeof voxelSize === "number" ? voxelSize : null, scoreUnitOf: context.scoreUnitOf ?? (() => ""), painter,
+      word: (entry, pickedNames) => criterionWording(form, entry, context.criterionKeys ?? new Set(), context.scoreUnitOf ?? (() => ""), pickedNames),
+      viewFeatureNames: new Map((context.viewFeatures ?? []).map((feature) => [feature.id, feature.name])),
+    }).finally(() => painter?.dispose());
+    return projectReport(input);
+  };
+  // Written again when a mesh it draws arrives or changes: the report may be opened while they are still read
+  const projectReportPanel = (options: OutputsOptions) => (
+    <ProjectReportPanel write={writeProjectReport(options)} onClose={() => setReportOpen(null)}
+                        revision={[JSON.stringify(stages), runs.activeRun?.project === project, results.carvedByCriterion !== null,
+                                   ...[options.geometry.maxVolume, options.geometry.testSurfaces, options.geometry.context, options.geometry.terrain, options.geometry.baseVolume,
+                                       results.envelope, results.massing, results.massingRoom, results.massingReceived, results.massingOutside].map((mesh) => mesh?.uuid ?? "")].join(" ")} />
   );
 
   // Develop: the massing's settings, its build, its figures and storeys; its files are in Outputs.
@@ -343,6 +406,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   return {
     content,
     outputs,
+    outputsOverlay: (options) => (reportOpen === "project" ? projectReportPanel(options) : null),
     develop,
     carvingRule,
     pinnedAction: { criteria: criteriaRunBar },
@@ -361,9 +425,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       missingLayerNotes: unreadableNotes,
       testSurfacesCut: testSurfacesCutOf(form, context.criterionId, heldCountedFromHeight, testPointHeightsOf(viewCells, viewTargets), context.origin),
       runProgress: running ? runProgressShare(record.state) : carvingUpdatePending ? 0 : null,
-      overlayContent: runReportOpen
-        ? <RunReportPanel onClose={() => setRunReportOpen(false)} />
-        : null,
+      overlayContent: reportOpen === "run" ? <RunReportPanel onClose={() => setReportOpen(null)} /> : null,
     },
     results,
     reloadFeatureNames: () => void fetchResults((["summary", "viewSquares"] as const).filter((name) => results[name] !== null)),

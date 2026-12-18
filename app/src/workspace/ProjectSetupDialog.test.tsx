@@ -53,12 +53,12 @@ test("page 1 has the location's fields, the weather file's box and north; Next a
   // The location: its three fields, free to type without a weather file, and no switch to take it from one
   for (const name of ["latitude", "longitude", "time_zone"]) expect(setup()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!.disabled).toBe(false);
   expect(setup()!.querySelector("[role='switch']")).toBeNull();
-  expect(setup()!.querySelector(".project-settings-intro")!.textContent).toBe("Type the site's latitude and longitude, or add a weather file: "
-    + "the modes that count the sun need one of them. North turns the site to the compass.");
+  expect(setup()!.querySelector(".project-settings-intro")!.textContent).toBe("Enter the site's latitude and longitude, or add a weather file. "
+    + "Criteria that count the sun need one of them. North direction turns the site to match the compass.");
   expect(setup()!.querySelector('[data-setting="voxel_size"]')).toBeNull();      // only the Location group's settings
   // Without a location the page says it can be given later; Next goes on all the same
   expect(setup()!.querySelector(".project-setup-note")!.textContent).toBe(
-    "No location yet. You can go on: the criteria and studies that count the sun ask for it, or for a weather file, when you choose them.");
+    "No location yet. You can continue. Criteria and studies that count the sun will ask for a location or a weather file.");
   expect(buttonIn(setup()!, "Back")).toBeUndefined();
   act(() => setupButton("Next").click());
   expect(pageCount()).toBe("2 of 3");

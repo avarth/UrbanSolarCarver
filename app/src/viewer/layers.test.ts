@@ -977,17 +977,17 @@ test("a patch no test point sees on an empty site is one faint patch in the mute
   expect(featureMeshes(viewTargetsLayer([wallPart()], { shades: [{ ...SHADES[0], shares: [0.5, 0.5, 0.5] }] })).map((mesh) => mesh.name)).toEqual(["view_target_Church"]);
 });
 
-test("with results pointing at a patch says how much of what an empty site leaves is still seen there, and a patch nobody sees says so", () => {
+test("with results pointing at a patch says how much of the view on an empty site is still seen there, and a patch nobody sees says so", () => {
   const hover = layerHooks(viewTargetsLayer([wallPart()], { shades: SHADES })).hoverLabelAt!;
-  expect(hover(towardsWall(0.5, 0.5))).toBe(`80${NBSP}% of what an empty site leaves is still seen here`);
-  expect(hover(towardsWall(1.5, 0.5))).toBe("No test point sees this part on an empty site");
-  expect(hover(towardsWall(2.5, 0.5))).toBe(`20${NBSP}% of what an empty site leaves is still seen here`);
+  expect(hover(towardsWall(0.5, 0.5))).toBe(`80${NBSP}% of the view on an empty site is still seen here`);
+  expect(hover(towardsWall(1.5, 0.5))).toBe("No test point sees this part, even on an empty site");
+  expect(hover(towardsWall(2.5, 0.5))).toBe(`20${NBSP}% of the view on an empty site is still seen here`);
   expect(hover(towardsWall(5, 0.5))).toBeNull();
   // A share that rounds up to 100 % never reads 100 % while some of the view is lost
   const nearlyAll = layerHooks(viewTargetsLayer([wallPart()], { shades: [{ ...SHADES[0], shares: [0.996, 1, 0] }] })).hoverLabelAt!;
   expect([nearlyAll(towardsWall(0.5, 0.5)), nearlyAll(towardsWall(1.5, 0.5)), nearlyAll(towardsWall(2.5, 0.5))]).toEqual([
-    `99${NBSP}% of what an empty site leaves is still seen here`, `100${NBSP}% of what an empty site leaves is still seen here`,
-    `0${NBSP}% of what an empty site leaves is still seen here`]);
+    `99${NBSP}% of the view on an empty site is still seen here`, `100${NBSP}% of the view on an empty site is still seen here`,
+    `0${NBSP}% of the view on an empty site is still seen here`]);
 });
 
 test("the targets' layer is listed in order after the distant features", () => {
@@ -999,7 +999,7 @@ test("a target no test point sees on an empty site is one faint patch mesh and s
   const layer = viewTargetsLayer([wallPart()], { shades: [{ ...SHADES[0], shares: [null, null, null] }] });
   expect(featureMeshes(layer).map((mesh) => mesh.name)).toEqual(["view_unseen_patches"]);
   expect(quadsOf(featureMeshes(layer)[0])).toBe(3);
-  expect(layerHooks(layer).hoverLabelAt!(towardsWall(0.5, 0.5))).toBe("No test point sees this part on an empty site");
+  expect(layerHooks(layer).hoverLabelAt!(towardsWall(0.5, 0.5))).toBe("No test point sees this part, even on an empty site");
 });
 
 test("the faint grey of an unused set over the context differs from the cut's grey by at least 40 in R+G+B, in both themes", () => {

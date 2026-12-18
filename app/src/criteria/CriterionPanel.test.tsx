@@ -142,11 +142,11 @@ test("a closed section shows its summary", () => {
   const daylight = { ...formFor("daylight"), userValues: { carve_fraction: 0.7 } };
   rendered = renderForTest(<PanelInStep {...panelProps({ form: daylight })} />);
   expect(sectionSummary("carving")).toBeNull();                       // open: no summary
-  expect(sectionSummary("settings")!.textContent).toBe("Starting values");
+  expect(sectionSummary("settings")!.textContent).toBe("Defaults");
   click(sectionHeader("carving"));
-  expect(sectionSummary("carving")!.textContent).toBe("Carve 70 %");
+  expect(sectionSummary("carving")!.textContent).toBe("Carve amount 70 %");
   expect(sectionSummary("test_surfaces")!.textContent).toBe("windows.ply");
-  expect(sectionHeader("settings").textContent).toBe("SettingsStarting values");      // in the header, after the title
+  expect(sectionHeader("settings").textContent).toBe("SettingsDefaults");      // in the header, after the title
   rendered.unmount();
   const timeBased = { ...formFor("time-based"), userValues: { start_hour: 7, end_hour: 19 } };
   rendered = renderForTest(<PanelInStep {...panelProps({ form: timeBased })} />);

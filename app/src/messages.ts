@@ -120,7 +120,7 @@ export const messages = {
   // Simulate: the studies panel over the 3D view, a study's popover and Run (simulate design, sections 3, 4 and 7)
   studiesTitle: "Studies",
   studiesShownOnView: "Show",
-  studiesShownOnViewHint: "Show the selected study's values on the view, with its legend and result card",
+  studiesShownOnViewHint: "Show the selected study's results in the 3D view",
   addStudy: "Add study",
   addStudyMenuTitle: "New study",
   likeCriterion: (criterionName: string) => `Same as ${criterionName}`,
@@ -129,7 +129,7 @@ export const messages = {
   metricNeedsLocation: "Set the location in Inputs",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
   // Under a metric whose Envelope criterion has another name (Useful solar gains, Solar heating): the same quantity in both workspaces
-  metricCriterionName: (criterionName: string) => `In Envelope: ${criterionName}`,
+  metricCriterionName: (criterionName: string) => `Called ${criterionName} in Envelope`,
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
     `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Inputs)`,
   runStudies: "Run",
@@ -139,7 +139,7 @@ export const messages = {
   runSelectedStudyHint: (name: string) => `Run only ${name}`,
   studyUpToDate: "The study is up to date",
   studiesUpToDate: "Every study is up to date",
-  noStudyCanRun: "No study can run: each says why",
+  noStudyCanRun: "No study can run. The reason is under each one.",
   studySettingsOf: (studyName: string) => `${studyName} settings`,
   studyName: "Name",
   studyMetric: "Metric",
@@ -149,55 +149,55 @@ export const messages = {
   studyNoSurfaceFiles: "No study surface files yet",
   addStudySurfaces: "Add study surfaces",
   studySurfacesFrom: { context: "Context", terrain: "Terrain", ground: "Ground" } as Record<string, string>,
-  studySurfacesFromHint: { context: "The faces of the context files, without their bottoms",
+  studySurfacesFromHint: { context: "The surfaces of the context, except their undersides",
                            terrain: "The terrain file",
-                           ground: "A flat disc on the compass circle, at the foot of the maximum volume" } as Record<string, string>,
+                           ground: "A flat disc of ground around the site, at the base of the maximum volume" } as Record<string, string>,
   // The same in the line of a study's row: "the massing, facades.obj, the context".
   studySurfacesFromInLine: { context: "the context", terrain: "the terrain", ground: "the ground" } as Record<string, string>,
-  studyNeedsSurroundingsFiles: "The project has no context files: add them in Inputs",
-  useFileOfProject: "Use a file of the project",
+  studyNeedsSurroundingsFiles: "Add context files in Inputs first",
+  useFileOfProject: "Use a project file",
   deleteStudy: "Delete study",
   closeStudySettings: "Close",
   designRunInProgress: "A carving run is in progress",
   simulationInProgress: "A simulation is in progress",
   // What a study stands on the plot (its "geometry" setting), and whether it samples the faces of it.
   studyStands: { none: "Nothing", max_volume: "Maximum volume", base_volume: "Base volume", envelope: "Envelope", massing: "Massing" } as Record<string, string>,
-  studyAccountFor: "Account for",
-  studyAccountForHint: "What stands on the site and blocks; the context and the terrain always block",
+  studyAccountFor: "Built on the site",
+  studyAccountForHint: "What stands on the site during the study. The context and the terrain always cast shade.",
   buildGeometryFirst: { envelope: "Build the envelope first, in Envelope", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
-  studySimulate: "Simulate",
-  studySimulateGeometryHint: "Test points on its facades and roofs: how much the building itself gets",
-  nothingToSimulate: "Nothing stands on the site",
+  studySimulate: "Measure on",
+  studySimulateGeometryHint: "Adds test points on its own facades and roofs",
+  nothingToSimulate: "Nothing is built on the site",
   studyTestSurfaceFiles: "Test surface files",
   studyQuick: "Quick count",
-  studyQuickHint: "On: counts the sun on every n-th day of the period, at most about 240 sun positions, in about a second. Off: counts every hour of every day",
-  resultQuick: (step: number) => `Quick count: the sun on every ${ordinalOf(step)} day`,
-  studyNoTestSurfaceFiles: "The project has no test surface files yet: add them in Inputs.",
+  studyQuickHint: "On: samples every n-th day (at most about 240 sun positions, about a second). Off: counts every hour of every day.",
+  resultQuick: (step: number) => `Quick count, every ${ordinalOf(step)} day only`,
+  studyNoTestSurfaceFiles: "No test surface files yet. Add them in Inputs.",
   studyStandWaiting: (stand: string, reason: string) => `${stand} (${String(reason).replace(/^./, (first) => first.toLowerCase())})`,
   // In the line of a study's row: "the massing, facades.obj, the context".
   studyStandInLine: { max_volume: "the maximum volume", base_volume: "the base volume", envelope: "the envelope", massing: "the massing" } as Record<string, string>,
   studySpacing: "Spacing (m)",
-  studySpacingFromCarving: (spacing: string) => `${spacing}, from the carving`,
-  studySpacingHint: "Distance between test points, in metres. Follows the carving's spacing until you type one",
-  studySpacingFollowsCarving: "Follows the carving",
-  studySpacingReset: "Follow the carving",
+  studySpacingFromCarving: (spacing: string) => `${spacing}, as in the analysis`,
+  studySpacingHint: "Distance between test points, in metres. Same as in the analysis unless you enter a value.",
+  studySpacingFollowsCarving: "Same as in the analysis",
+  studySpacingReset: "Use the analysis spacing",
   duplicateStudy: "Duplicate study",
   // Colouring by the value (the default), or by each point's share of what it receives with nothing built on the plot (the no-build
   // value: the surroundings and terrain still block), between the two ends of the colour range.
-  shareLegend: (label: string) => `${label}, share of the no-build value`,
+  shareLegend: (label: string) => `${label}, share of the value on an empty site`,
   colourBy: "Colour by",
-  colourByShare: "% of no-build",
+  colourByShare: "% of empty site",
   colourByValue: (unit: string) => `Value (${unit})`,
-  rangeLow: "Low end of the colours (target)",
-  rangeHigh: "High end of the colours",
-  rangeEndHint: "Drag to move. Values beyond an end take its colour. Delete puts it back.",
+  rangeLow: "Low end of the colour scale (target)",
+  rangeHigh: "High end of the colour scale",
+  rangeEndHint: "Drag to move. Values past this end get its colour. Press Delete to reset.",
   resultCard: "Result",
   studyShownWhenRunEnds: "Shown when the run ends",
-  resultKept: (percent: string) => `keeps ${percent} of the no-build value`,
+  resultKept: (percent: string) => `keeps ${percent} of the value on an empty site`,
   // The same points with the maximum volume standing instead, for a study on the envelope, the massing or the base volume
   resultKeptByMaxVolume: (percent: string) => `the maximum volume would keep ${percent}`,
   resultMean: (value: string) => `mean ${value}`,
-  resultLowestTenth: (value: string) => `lowest 10 % ${value}`,
+  resultLowestTenth: (value: string) => `lowest 10 %: ${value}`,
   resultAtTarget: (value: string) => `${value} at or above the target`,
   // The result card's blocks: the study's other surfaces, and the faces of its geometry, whole and by the way they face.
   resultSurroundings: "Study surfaces",
@@ -208,9 +208,110 @@ export const messages = {
   resultFacings: { roof: "Roofs", N: "North", E: "East", S: "South", W: "West" } as Record<string, string>,
   resultFacingColumns: { facing: "Facing", mean: "Mean", lowestTenth: "Lowest 10 %", atTarget: "At target" },
 
+  // The project report (Outputs): an HTML document for experts and decision makers.
+  report: {
+    title: (project: string) => `${project} report`,
+    written: (date: string, version: string) => (version === "" ? date : `${date}, Urban Solar Carver ${version}`),
+    runInProgress: "A run is in progress. The figures are from the last completed run.",
+    outOfDate: "Out of date: the settings changed after this was computed.",
+    shapedBy: (count: number) => (count === 1 ? "One criterion shapes the envelope:" : `${count} criteria shape the envelope, in this order:`),
+    maxVolume: "Maximum volume",
+    envelope: "Envelope",
+    envelopeShare: (share: string) => `Envelope, ${share} of the maximum volume`,
+    floorArea: (storeys: number) => `Floor area in ${storeys} ${storeys === 1 ? "storey" : "storeys"}`,
+    notBuilt: "The envelope and the massing are not built yet.",
+    envelopePicture: "The envelope inside the maximum volume.",
+    none: "None",
+    notSet: "Not set",
+    yes: "Yes",
+    no: "No",
+    all: "All",
+    kept: "Kept",
+    removed: "Removed",
+    inUnit: (name: string, unit: string) => (unit === "" ? name : `${name}, ${unit}`),
+
+    siteHeading: "Site",
+    location: "Location",
+    weatherFile: "Weather file",
+    north: "North direction",
+    testSurfaces: "Test surfaces",
+    context: "Context",
+    contextIgnored: "does not block sun or sky",
+    siteColumns: ["Site", "Area", "Max height"],
+    sitePicture: "The maximum volume, the test surfaces and the context.",
+
+    criteriaHeading: "Criteria",
+    noCriteria: "No criteria yet.",
+    inOrder: "Each criterion starts from what the one before it kept.",
+    criteriaColumns: ["Criterion", "Volume before", "Removed", "Kept", "Share kept"],
+    shadingRemoved: "Shading removed",
+    after: (criterion: string) => `After ${criterion}`,
+    shadingNote: "Shading removed: of all the sun or sky the volume blocked, the share that the removed part blocked.",
+    volumeCaption: "Volume left after each criterion. The end of each bar, in the criterion's colour, is what it removed.",
+    carvedPicture: "The volume removed, in the colour of the criterion that removed it.",
+    mode: "Mode",
+    protects: "Protects",
+    settingsName: (mode: string) => (mode === "view" ? "Keeps in view" : mode === "tilted_plane" ? "Plane angle" : "Period"),
+    rule: "Carving rule",
+    cutoff: "Cutoff",
+    notRun: "Not run yet.",
+    volumeAxis: "Volume, m³",
+    scoresCaption: "Volume by how much it blocks. What lies above the cutoff is removed.",
+    keptPicture: (criterion: string) => `The volume kept by ${criterion}, coloured by how much it blocks.`,
+    compass: ["N", "E", "S", "W"],
+    viewBefore: "View before carving",
+    viewKept: "View kept",
+    viewLost: "View lost",
+    viewByHeight: "View kept by height above the lowest test point.",
+    switchedOff: (list: string) => `Switched off, not used: ${list}.`,
+    resolution: (size: string) => `Volumes are counted in cubes of ${size}.`,
+
+    massingHeading: "Massing",
+    againstFar: (reached: string, permitted: string, status: string | null) => `The massing has ${reached} of floor area. FAR permits ${permitted}.${status === null ? "" : ` ${status}.`}`,
+    massingPicture: "The massing.",
+    massingPictureStoreys: "The massing. Higher storeys are darker.",
+    massingColumns: ["", "Floor area, m²", "Footprint, m²", "Storeys", "Height, m"],
+    bySite: "Floor area by site",
+    byStorey: "Floor area by storey",
+    storey: (number: number) => `Storey ${number}`,
+    storeysCaption: "Floor area of each storey, from the top storey to the ground floor.",
+    options: "Options from vertical to spread",
+    optionsLead: "The same rules and the same envelope, with the floor area stacked higher or spread wider.",
+    optionsCaption: "Footprint and height of each option, on one scale, with its floor area.",
+    optionColumns: ["Option", "Floor area, m²", "Below FAR, m²", "Storeys", "Height", "Footprint"],
+    builtOption: "Built",
+
+    studiesHeading: "Studies",
+    measures: "Measures",
+    builtOnSite: "Built on the site",
+    period: "Period",
+    target: "Target",
+    counted: "Sun positions",
+    noResult: "No result yet.",
+    surfaces: "Surfaces",
+    studySurfaces: "Study surfaces",
+    facesOf: (stand: string) => `Facades and roofs of ${stand}`,
+    mean: "Mean",
+    lowestTenth: "Lowest 10\u00a0%",
+    ofEmptySite: "Share of the empty site's value",
+    atTarget: "At or above the target",
+    comparedWithMaxVolume: (stand: string, share: string, maxVolumeShare: string) =>
+      `With ${stand}, the study surfaces keep ${share} of what they receive on an empty site. With the maximum volume they would keep ${maxVolumeShare}.`,
+    studyPicture: "The result on each surface.",
+    emptySite: "Empty site",
+    withBuilt: (stand: string) => `With ${stand}`,
+    shareOfSurfaces: "Share of the study surfaces",
+    spreadCaption: "How the result spreads over the study surfaces.",
+    byFacing: (stand: string) => `Facades and roofs of ${stand}, by facing`,
+    facing: "Facing",
+    facingCaption: "Mean by facing.",
+    months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  },
+
+
   // Inspect: the Geometries panel over the 3D view, a file's summary, flipping its surfaces (inspect design, sections 3, 5 and 6). The
   // titles of the roles are the layers' (layerNames).
-  inspectFilesTitle: "Geometries",
+  inspectFilesTitle: "Geometry",
   inspectViewOriginLabel: "View origin",
   inspectArrows: "Face normals",
   inspectFileLine: (triangles: number, areaSquareMetres: number) =>
@@ -220,7 +321,7 @@ export const messages = {
   // The coordinates come formatted (formattedNumber): x, y and z, each from its minimum to its maximum.
   inspectBounds: (xMin: string, xMax: string, yMin: string, yMax: string, zMin: string, zMax: string) =>
     `Bounds: x ${xMin} to ${xMax}, y ${yMin} to ${yMax}, z ${zMin} to ${withUnit(zMax, "m")}`,
-  georeferencedCoordinates: (kilometres: number) => `Georeferenced coordinates, about ${withUnit(groupedDigits(Math.round(kilometres)), "km")} from 0.`,
+  georeferencedCoordinates: (kilometres: number) => `Georeferenced, about ${withUnit(groupedDigits(Math.round(kilometres)), "km")} from the origin.`,
   // The prompt under the test surfaces box after the project's first test surface file is imported (InspectPrompt)
   inspectPromptText: (fileName: string) =>
     `Check which way the surfaces of ${fileName} face before a run. A surface that faces the wrong way is not protected.`,
@@ -233,30 +334,30 @@ export const messages = {
   inspectSurfaces: (count: number) => `Surfaces: ${groupedDigits(count)}`,
   // The surfaces a run leaves out before sampling, in the words of skippedSurfaceReasons
   inspectNotFlat: (count: number, total: number) =>
-    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "is not flat: a run leaves it out." : "are not flat: a run leaves them out."}`,
+    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "is not flat and will be skipped." : "are not flat and will be skipped."}`,
   inspectNoArea: (count: number, total: number) =>
-    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "has no area: a run leaves it out." : "have no area: a run leaves them out."}`,
+    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "has no area and will be skipped." : "have no area and will be skipped."}`,
   // The check for test surfaces facing into the context, run only when the button is pressed (design/inspect-facing-into-mass.md)
   inspectFindFacing: "Find surfaces facing into the context",
   inspectCheckingFacing: "Checking…",
   inspectFacing: (count: number, total: number) =>
-    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "faces" : "face"} into the context: `
-    + (count === 1 ? "its points are always shaded, so a run cannot use it." : "their points are always shaded, so a run cannot use them."),
+    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "faces" : "face"} into the context. `
+    + (count === 1 ? "It is always shaded, so it has no effect." : "They are always shaded, so they have no effect."),
   inspectNoFacing: "No surface faces into the context.",
   inspectNothingToFaceInto: "There is no context to face into.",
   inspectFacingStaged: (count: number) =>
-    `The ${groupedDigits(count)} ${count === 1 ? "surface" : "surfaces"} facing into the context ${count === 1 ? "is" : "are"} flipped, not saved yet.`,
+    `Flipped ${groupedDigits(count)} ${count === 1 ? "surface" : "surfaces"} that faced into the context. Not saved yet.`,
   inspectStageFacing: "Flip these",
-  inspectViewOrigin: (x: string, y: string, z: string) => `The view is drawn around x ${x}, y ${y}, z ${z} of the files' coordinates.`,
+  inspectViewOrigin: (x: string, y: string, z: string) => `The view is centred on x ${x}, y ${y}, z ${z} in the files' coordinates.`,
   flipMode: "Flip mode",
   flipAll: "Flip all",
   saveTurns: "Save",
   discardTurns: "Discard",
   restoreOriginal: "Restore original",
-  closedAsWhole: "This file is closed as a whole, so its surfaces cannot be flipped.",
+  closedAsWhole: "This file is a closed mesh, so its surfaces cannot be flipped.",
   // A set made in the app is built again from its picks or outline, so a flip of its file would not last
-  pickedNotFlippable: "Picked on the context: each face looks toward where it was clicked from. To flip one, pick it again from the other side.",
-  drawnNotFlippable: "Drawn on the ground: it faces up.",
+  pickedNotFlippable: "Picked faces look toward the side they were clicked from. To flip one, pick it again from the other side.",
+  drawnNotFlippable: "Surfaces drawn on the ground always face up.",
   stagedTurnsDropped: "The file changed, so its unsaved flips were discarded.",
   saveTurnsBeforeLeaving: "Save the flipped surfaces before leaving the check?",
   stayInInspect: "Stay",
@@ -275,7 +376,7 @@ export const messages = {
   openProject: "Open a project",
   noProjectsYet: "No projects yet.",
   tryExample: "Try an example",
-  tryExampleLead: "A project with its files and settings.",
+  tryExampleLead: "Ready-made projects with their files and settings.",
 
   // The projects folder and the menu of a project (R2 7.1, 7.2). The service's own reasons for a refusal are shown as it gives them.
   projectsFolderIs: "Projects folder: ",
@@ -344,23 +445,23 @@ export const messages = {
   // Where a setting to fix is, in "Fix the voxel size in Project settings to run the analysis"
   projectSettingsPlace: "Project settings",
   projectSettingsTitle: "Project settings",
-  projectSettingsHint: (summaryText: string) => `${summaryText}. Opens the settings every criterion shares.`,
+  projectSettingsHint: (summaryText: string) => `${summaryText}. Opens the settings shared by all criteria.`,
   projectSettingsButtonWithFixes: (count: number) => `Project settings, ${count} ${count === 1 ? "setting" : "settings"} to fix`,
   closeProjectSettings: "Close",
   // The setup of a new project (design/new-project-setup.md): the project settings a page at a time
   setupTitle: "Set up the project",
   setupPageOf: (page: number, pages: number) => `${page} of ${pages}`,
-  setupLocationLine: "Type the site's latitude and longitude, or add a weather file: the modes that count the sun need one of them. "
-    + "North turns the site to the compass.",
+  setupLocationLine: "Enter the site's latitude and longitude, or add a weather file. Criteria that count the sun need one of them. "
+    + "North direction turns the site to match the compass.",
   setupSiteTitle: "The site",
-  setupSiteLine: "How you define the largest volume that may be built. You can switch later in Inputs.",
-  setupHeightsLine: "You can change them later in Settings.",
+  setupSiteLine: "Choose how to define the largest volume that may be built. You can change this later in Inputs.",
+  setupHeightsLine: "You can change them later in Project settings.",
   setupBack: "Back",
   setupNext: "Next",
   // Next on the site's page before a way in is chosen (item 16 of the newcomer audit: a tile chooses, Next goes on)
   setupChooseWayFirst: "Choose how you define the site first",
   // Under the location while it is empty: going on is allowed
-  setupNoLocationYet: "No location yet. You can go on: the criteria and studies that count the sun ask for it, or for a weather file, when you choose them.",
+  setupNoLocationYet: "No location yet. You can continue. Criteria and studies that count the sun will ask for a location or a weather file.",
   setupStart: "Start",
   skipSetup: "Skip setup",
   openProjectSettings: "Open settings",
@@ -386,14 +487,14 @@ export const messages = {
     return `${periodDatesInWords(startMonth, startDay, endMonth, endDay)}, ${hours}`;
   },
   voxelsOfSize: (voxelSizeText: string) => `${voxelSizeText} voxels`,
-  keptShare: (percentText: string) => `${percentText} of the volume kept`,
+  keptShare: (percentText: string) => `keeps ${percentText} of the volume`,
   notRunYet: "Not run yet",
   outOfDateSummary: "Out of date",
   // A criterion's card (7.2): the result line of one that is current, else its status
   // The share of the volume that reached the criterion it kept (the maximum volume for the first, what the one before kept for a
   // later one) and, in a weighted mode, the share of the shading that volume cast on the test surfaces it removed (carve_fraction)
-  criterionVolumeKept: (percentText: string) => `${percentText} of the volume kept`,
-  criterionVolumeKeptShadingRemoved: (keptText: string, removedText: string) => `${keptText} of the volume kept, ${removedText} of its shading removed`,
+  criterionVolumeKept: (percentText: string) => `Keeps ${percentText} of the volume`,
+  criterionVolumeKeptShadingRemoved: (keptText: string, removedText: string) => `Keeps ${keptText} of the volume, removes ${removedText} of the shading`,
   // Under the cards (7.2): the share of the maximum volume the criteria kept together and, with a base height
   // (design/base-height.md), the volume of it above the base height. "Result" with one criterion, "Combined result" with more.
   chainKept: (percentText: string, aboveBaseText: string | null, criteriaOn: number) =>
@@ -420,7 +521,7 @@ export const messages = {
   criterionShownAt: (name: string, position: string) => `${name}, ${position}`,
   previousCriterion: "Previous criterion",
   nextCriterion: "Next criterion",
-  newCriterionModeTitle: "Mode of the new criterion",
+  newCriterionModeTitle: "Choose a mode",
   addingCriterion: "Adding the criterion",
   // The panel of a card just selected, until its settings are in
   loadingCriterion: (criterionName: string) => `Loading the settings of ${criterionName}`,
@@ -467,7 +568,7 @@ export const messages = {
   useWeatherFileLocation: "Use the weather file's location",
   timeZoneEstimated: "estimated from the longitude, check it",
   timeZoneFromWeatherFileUnchecked: "from the weather file, check it for this longitude",
-  timeZonesDiffer: (weatherFileZone: string, siteZone: string) => `The weather file's hours are in ${weatherFileZone}; the site's clock is ${siteZone}.`,
+  timeZonesDiffer: (weatherFileZone: string, siteZone: string) => `The weather file uses ${weatherFileZone}, but the site's time zone is ${siteZone}.`,
   timeZoneFarFromLongitude: (siteZone: string) => `${siteZone} is far from this longitude; check the time zone.`,
   locationPartlyTyped: "Type the latitude, longitude and time zone: all three are needed.",
   orDropFilesHere: "You can also drag files onto this box.",
@@ -501,7 +602,7 @@ export const messages = {
   baseImageRotateTool: "Rotate",
   baseImageMoveTool: "Move",
   baseImageReset: "Reset",
-  baseImageResetTitle: "Put the image back where it started: centred on the model, top to north",
+  baseImageResetTitle: "Reset the image: centred on the model, top facing north",
   baseImageUndo: "Undo",
   baseImageRedo: "Redo",
   baseImageRemoved: (fileName: string) => `Removed ${fileName}.`,
@@ -548,7 +649,7 @@ export const messages = {
     + "you can switch back.",
   switchInput: "Switch",
   siteTitle: "Sites",
-  siteHint: "The sites, each with the height a building may reach.",
+  siteHint: "Site boundaries, each with its maximum building height.",
   drawSite: "Draw",
   // Drawn context blocks (design/context-blocks.md)
   drawBlock: "Draw",
@@ -568,7 +669,7 @@ export const messages = {
   pickFromSurroundings: "Pick",
   pickingSurfaces: "Picking test surfaces on the context",
   pickingSteps: "Click the facades and roofs of the context to protect. Click a picked face again to drop it.",
-  pickedSetTarget: "Where the picked faces go",
+  pickedSetTarget: "Add picked faces to",
   newSurfaceSet: "New set",
   addToSurfaceSet: (name: string) => `Add to ${name}`,
   surfaceSetName: "Name of the new set",
@@ -585,14 +686,14 @@ export const messages = {
   editGroundOutline: "Edit outline",
   surfaceSetsHint: "Windows, facades or roofs whose sun or sky the carving protects, as files or as faces picked on the context.",
   usedBy: (names: string) => `Used by ${names}`,
-  surfaceSetInUse: (names: string) => `Used by ${names}: switch it off there to remove it`,
+  surfaceSetInUse: (names: string) => `Used by ${names}. Turn it off there before you remove it.`,
   noSurfaceSets: "The project has no test surfaces yet. Import files or pick them on the context in Inputs.",
   openInputs: "Open Inputs",
   useSurfaceSet: (name: string) => `Use ${name}`,
-  picksLost: (count: number) => `${count} picked ${count === 1 ? "face is" : "faces are"} gone from the context`,
+  picksLost: (count: number) => `${count} picked ${count === 1 ? "face is" : "faces are"} no longer in the context`,
   importSitesTitle: (fileName: string) => `Import sites from ${fileName}`,
   importSitesFound: (count: number, unit: string) =>
-    `${count} closed ${count === 1 ? "polyline" : "polylines"}, read in ${unit}. Their elevations keep their differences, measured from the level new sites start at.`,
+    `${count} closed ${count === 1 ? "polyline" : "polylines"}, read in ${unit}. The height differences between them are kept, starting from the base level of new sites.`,
   importSiteLine: (areaText: string, riseText: string, holeCount = 0) =>
     `${areaText}\u00a0m², rise ${riseText}\u00a0m${holeCount > 0 ? `, ${holeCount} ${holeCount === 1 ? "hole" : "holes"}` : ""}`,
   importLeftOut: "Left out:",
@@ -646,7 +747,7 @@ export const messages = {
   editSite: "Edit outline",
   deleteSite: "Delete",
   sitesSummary: (count: number, area: number) => `${count} ${count === 1 ? "site" : "sites"}, ${groupedDigits(Math.round(area))}\u00a0m²`,
-  siteNoNumber: "a vertex has no number for a coordinate",
+  siteNoNumber: "a vertex is missing a coordinate",
   siteTooFewVertices: "an outline needs at least 3 vertices",
   siteCrossesItself: "the outline crosses itself",
   siteTooSmall: (area: number) => `the site's area is ${area.toFixed(2)}\u00a0m², less than 1\u00a0m²`,
@@ -752,7 +853,7 @@ export const messages = {
     advice: `Use ${smallestVoxelSize}\u00a0m or more.`,   // shown in bold
   }),
   details: "Details",
-  resultsOutOfDate: "Results are out of date; run the analysis again",
+  resultsOutOfDate: "Results are out of date. Run the analysis again.",
   runCancelled: "Cancelled.",
   engineStopped: ["The USC engine stopped. Start it again with ", { code: "usc ui" }, ", then reload this page."] as MessagePart[],
   accessLost: ["This page has lost its access to the engine. Open it again from the link that ", { code: "usc ui" }, " printed."] as MessagePart[],
@@ -780,16 +881,16 @@ export const messages = {
   carvingPercentDone: (share: number) => formatPercent(Math.floor(share * 100)),
   elapsedTime: (secondsText: string) => `Elapsed ${secondsText}`,
   cancelRun: "Cancel",
-  runFailed: "The run stopped on an error.",
+  runFailed: "The run failed.",
   errorType: (errorType: string) => `Error type: ${errorType}`,
   goToSetting: (settingLabel: string) => `Go to ${inSentence(settingLabel)}`,
   // A run refused for the settings of a criterion other than the one shown (several criteria)
-  runFailedForCriterion: (criterionName: string) => `The run stopped on an error in the settings of ${criterionName}.`,
+  runFailedForCriterion: (criterionName: string) => `The run failed because of an error in the settings of ${criterionName}.`,
   goToSettingOf: (settingLabel: string, criterionName: string) => `Go to ${inSentence(settingLabel)} of ${criterionName}`,
   runConnectionLost: "The connection to the engine was lost during the run.",
-  runReportUnreadable: "The run report could not be read. Build the envelope or the massing again to write it.",
+  runReportUnreadable: "Could not read the run report. Build the envelope or the massing again to write a new one.",
   warningsTitle: "Warnings",
-  engineWarnings: "As the engine wrote them",
+  engineWarnings: "Engine messages",
   issueOfCriterion: (criterionName: string, text: string) => `${criterionName}: ${text}`,
   issueOfStudy: (studyName: string, text: string) => `${studyName}: ${text}`,
   // Two criteria in the summary that would read alike, numbered in chain order.
@@ -799,14 +900,14 @@ export const messages = {
     everythingCarved: "Every voxel was carved: the cutoff is probably too low.",
     nothingCarved: "Nothing was carved: the cutoff is probably too high.",
     viewKeptEverythingCarved: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.",
-    viewKeptAllDecidedCarved: "Every voxel this criterion decides was carved; only the voxels it does not decide, such as a kept volume, stay. Lower the view kept.",
+    viewKeptAllDecidedCarved: "This criterion carved everything it can. Only the parts it cannot carve, such as the base volume, remain. Lower View kept.",
     viewHeightEverythingCarved: (height: string) =>
       `Every voxel was carved: keeping the whole view of the test points from ${height} m up takes the whole volume. A greater height counts fewer test points and keeps more.`,
     // At 0 m every test point is counted already: there is no lower height to suggest.
     viewHeightNothingCarved: (height: string) =>
       `Nothing was carved: no voxel stands on a sight line of the test points from ${height} m up.${Number(height) > 0 ? " Lower the height to count more test points." : ""}`,
     viewHeightNothingDecidedCarved: (height: string) =>
-      `Nothing was carved: no voxel this criterion decides stands on a sight line of the test points from ${height} m up. The kept volume is never carved.`,
+      `Nothing was carved. No part this criterion can carve blocks the view of the test points from ${height} m up.`,
     viewKeptNothingCarved: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.",
     nothingLeftToCarve: "The criterion before this one kept no voxel, so this one had nothing to carve.",
     thresholdValueDisagrees: "The cutoff and the carve amount disagree; the cutoff is used.",
@@ -815,14 +916,14 @@ export const messages = {
     smoothingClipped: (radius: string | null) =>
       radius === null ? "Score smoothing was reduced to the largest it can be at this voxel size."
         : `Score smoothing was reduced to ${radius} m, the largest it can be at this voxel size.`,
-    edgeTaperIgnored: "The edge strip with less weight has no effect in this mode.",
-    edgeTaperExcluded: "A test surface is narrower than about twice the edge strip with less weight, so it is only partly protected.",
+    edgeTaperIgnored: "Lower weight near edges has no effect in this mode.",
+    edgeTaperExcluded: "A test surface is narrower than about twice the distance set in Lower weight near edges, so it is only partly protected.",
     testPointsBlocked: (blocked: string, total: string) =>
       `${blocked} of ${total} test points see no sky: they lie inside or below the context or the terrain, or face into it, so they protect nothing. Check the test surfaces there.`,
     testSurfacesSkipped: (counts: string) =>
       `Test surfaces skipped and not protected: ${counts}. Each one must be a single flat face. The Layers menu shows them.`,
     horizontalTestSurfaces: (flat: string, total: string) =>
-      `${flat} of ${total} sample points lie on horizontal test surfaces, which face no direction a tilted plane can follow; there the plane protects only the sky straight above.`,
+      `${flat} of ${total} test points are on horizontal surfaces, where the angle rule protects only the sky directly above.`,
     contextNotClosed: "The context is not a closed mesh, so where it reaches the grid the voxels it removes may be too few or too many. It still blocks rays.",
     footprintUnreadable: "The footprint of the maximum volume could not be read; the massing uses the voxel footprint.",
     footprintMismatch: (percent: string) =>
@@ -831,17 +932,17 @@ export const messages = {
     noPlatesFit: "No storey of the massing fits the envelope with these settings.",
     nonfiniteScores: (percent: string) => `${percent}% of the voxels have no valid score and are always carved. Check the input geometry.`,
     noSunVectors: "The sun is never above the “Ignore sun below” altitude in the analysis period, so nothing was carved.",
-    noSunPositions: "The sun is never above the “Ignore sun below” altitude in the check period, so every test point gets 0 sun hours.",
+    noSunPositions: "The sun is never above the “Ignore sun below” altitude in the analysis period, so every test point gets 0 sun hours.",
     studySurfacesWithoutPoints: (spacing: string, count: string) =>
       `The study surfaces gave no test point at a spacing of ${spacing} m: each one must be a single flat face. The study ran on the ${count} test points on the faces of its geometry alone.`,
-    noColdHours: "No hour of the analysis period is below the balance temperature, so no sun counts as useful and the carving has nothing to go on. Widen the period or raise the balance temperature.",
-    harmEverywhere: "Overheating outweighs the useful sun from every part of the sky, so the carving has nothing to go on. Narrow the period or stop subtracting summer overheating.",
-    zeroWeights: "The typical building gains nothing from the sun in the analysis period, so the carving has nothing to go on. Widen the period.",
+    noColdHours: "No hour of the analysis period is below the balance temperature, so no sun counts as useful and nothing can be carved. Widen the period or raise the balance temperature.",
+    harmEverywhere: "Overheating outweighs the useful sun from every part of the sky, so nothing can be carved. Narrow the period or stop subtracting summer overheating.",
+    zeroWeights: "The typical building gains nothing from the sun in the analysis period, so nothing can be carved. Widen the period.",
     dewPointOutsideFit: (celsius: string) =>
       `The night dew point, ${celsius} °C, is outside −15 to 25 °C, where the sky emissivity formula holds; the cooling weights may be off.`,
     balancePointUnused: "The balance temperature is not used: the typical building's weights decide which hours count.",
     rayBatchClamped: (size: string) => `Rays per batch was too large and was lowered to ${size}.`,
-    keptLargestPart: "Every part of the envelope mesh is smaller than the mesh cleanup keeps, so only the largest part was kept.",
+    keptLargestPart: "Every piece of the envelope is smaller than the limit in Drop pieces smaller than, so only the largest was kept.",
     experimentalMode: "This mode is experimental and may change.",
     viewKeptDisagrees: "The cutoff and the view kept disagree; the cutoff is used.",
     viewPointsBlocked: (blocked: string, total: string) =>
@@ -850,7 +951,7 @@ export const messages = {
       `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the terrain. Check the test surfaces there.`,
     viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
     viewKeptNotReached: (reached: string) =>
-      `The share of the view you asked for cannot be reached. The result carves the least that keeps the most view it can: ${reached} % of the view is kept.`,
+      `The view share you asked for cannot be reached. The result keeps the most possible, ${reached} % of the view.`,
     viewBelowHorizonWithoutGround: (featureName: string) =>
       `${featureName} has squares below the horizon and the project has no terrain. From a low test point such a square is a sight line to the ground nearby, and it is counted as a view of ${featureName}. Paint a distant feature at the horizon and above it, or add a terrain.`,
     viewBelowHorizonTerrainBlocksNothing: (featureName: string) =>
@@ -859,9 +960,9 @@ export const messages = {
     viewKeptUnused: (label: string) => `${label} is not used: the carving rule is not Share of the view.`,
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
     scoreSmoothingUnused: (label: string) =>
-      `${label} is not used: Whole view follows the sight lines exactly, so nothing is smoothed. It applies again under Share of the view, where it can be changed.`,
+      `${label} is not used with Whole view. It applies only with Share of the view.`,
     viewHeightAbovePoints: (height: string, top: string) =>
-      `Test points are to be counted from ${height} m up, but the highest test point is ${top} m above the lowest, so no test point is counted and no voxel was carved for the views. Lower the height.`,
+      `Nothing was carved for the views. Test points count from ${height} m up, but the highest is only ${top} m above the lowest. Lower the height.`,
     viewCountedPointsLoseView: (height: string, kept: string) =>
       `The test points from ${height} m up keep ${kept} % of their view, not all of it. The kept volume holds voxels on their sight lines, and these are never carved.`,
   },
@@ -873,7 +974,7 @@ export const messages = {
   analysisOutOfDate: "The settings changed since the analysis. Run it again to update the carving.",
   sliderLowestEnd: "0",
   sliderHighestScore: (highestText: string) => `${highestText}, the highest of any voxel`,
-  updateWhenThresholdChanges: "Update the carving as I change its settings",
+  updateWhenThresholdChanges: "Update the carving automatically",
   carvingGroup: "Carving",
   updateWhenThresholdChangesHelp: "On: changing a criterion's carving rule carves again at once. Off: press Update carving, under the steps or on the view, to carve again.",
   updateCarving: "Update carving",
@@ -891,7 +992,7 @@ export const messages = {
   carvingWaitsForAnalysisOf: (criterionName: string) => `Run the analysis for ${criterionName} first`,
   addTestSurfacesFirst: (criterionName: string) => `Choose test surfaces for ${criterionName} first`,
   // The panel of a criterion that is off, in place of its carving rule
-  criterionOffNote: "Off: the carving skips this criterion",
+  criterionOffNote: "Off, so the carving skips it",
   // The folded sections of a criterion's panel, each saying in one line what it holds while it is closed
   panelSectionTitles: { test_surfaces: "Test surfaces", settings: "Settings", carving: "Carving rule" },
   noTestSurfacesYet: "None yet",
@@ -901,17 +1002,17 @@ export const messages = {
   sectionNeedsAttention: "Needs attention",
   twoFileNames: (firstName: string, secondName: string) => `${firstName}, ${secondName}`,
   fileCount: (count: number) => `${count} ${count === 1 ? "file" : "files"}`,
-  startingValues: "Starting values",
+  startingValues: "Defaults",
   settingsChanged: (count: number) => `${count} ${count === 1 ? "setting" : "settings"} changed`,
-  carveAmountSummary: (percentText: string) => `Carve ${percentText}`,
+  carveAmountSummary: (percentText: string) => `Carve amount ${percentText}`,
   viewKeptSummary: (percentText: string) => `View kept ${percentText}`,
   // A view criterion on the rule Whole view: every test point counted, or those from a height up.
   wholeViewKeptSummary: "Whole view kept",
   wholeViewKeptFromSummary: (heightText: string) => `Whole view kept from ${heightText} up`,
   cutoffSummary: (cutoffText: string) => `Cutoff ${cutoffText}`,
-  angleRuleSummary: "Everything above the planes",
-  histogramTitle: "Scores of the voxels",
-  histogramScaleLabel: "Scale of the counts",
+  angleRuleSummary: "Removes everything above the planes",
+  histogramTitle: "Voxel scores",
+  histogramScaleLabel: "Count scale",
   logScale: "Log",
   linearScale: "Linear",
   // The histogram axis and the kept voxels legend: "Solar energy each voxel blocks, kWh".
@@ -942,7 +1043,7 @@ export const messages = {
   developTitle: "Develop",
   // Under Develop's table: the area "% of site" is read against, and where it comes from when no site area is set
   developSiteArea: (areaText: string, isFootprint: boolean) =>
-    isFootprint ? `Site area ${areaText}: the maximum volume's footprint, as no site area is set (Rules, Plot).` : `Site area ${areaText}.`,
+    isFootprint ? `Site area ${areaText}, the footprint of the maximum volume (no site area is set).` : `Site area ${areaText}.`,
   developSlopedGround: "On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume.",
   developNotBuilt: "Build the massing to see the form and its figures.",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
@@ -951,10 +1052,10 @@ export const messages = {
   plotAreaTyped: "Custom site area",
   plotAreaFootprintIs: (area: string) => `${area}, the maximum volume's footprint.`,
   plotAreaFootprintAfterBuild: "The maximum volume's footprint, measured when the massing is built.",
-  shapeStepNames: ["Most vertical: the smallest footprint", "Vertical", "Between", "Spread", "Most spread: the widest footprint coverage allows"],
-  developMeter: "Floor area against what FAR permits",
+  shapeStepNames: ["Most vertical (smallest footprint)", "Vertical", "Between", "Spread", "Most spread (widest footprint the coverage limit allows)"],
+  developMeter: "Floor area compared with the FAR limit",
   developLimit: "Limited by",
-  developParts: { form: "Buildable", received: "Received", room: "Extra", outside: "Cut", beyond: "Beyond maximum volume",
+  developParts: { form: "Buildable form", received: "Received", room: "Extra", outside: "Cut", beyond: "Beyond maximum volume",
                   transfer: "Transferable" } as Record<string, string>,
   developBalanceTitle: "Shortfall and extra by site",
   developBalanceRows: { short: "Short", extra: "Extra", transferable: "Transferable", received: "Received" },
@@ -963,10 +1064,10 @@ export const messages = {
   developTakenUp: { coverage: "the coverage", far: "FAR" } as Record<string, string>,
   // *sites* the names already joined ("Site 3 and Site 4"), *count* how many
   developEmptySites: (sites: string, count: number, taken: string | null, step: string | null) =>
-    `${sites} ${count === 1 ? "gets" : "get"} no floor area: with one set of rules for all sites, the other sites `
-      + `take up ${taken ?? "the floor area"} first. Give each site its own rules (Rules apply to: Each site)`
+    `${sites} ${count === 1 ? "gets" : "get"} no floor area because the other sites `
+      + `use up ${taken ?? "the floor area"} first. Set Rules apply to: Each site`
       + `${step === null ? "" : `, or set Vertical vs spread development to ${step}`}.`,
-  developRebuild: "Settings changed since this massing was built: build it again.",
+  developRebuild: "The settings changed. Build the massing again.",
   developTable: {
     // Each column's name and, under it, its unit a line each, as the cells give their figures (the floor area's follows the unit chosen)
     headers: [["", []], ["GFA", []], ["Footprint", ["m²", "% of site"]], ["Storeys", []], ["Height", ["m"]]] as [string, string[]][],
@@ -989,7 +1090,7 @@ export const messages = {
     `${module} m module, ground floor ${ground} m, upper floors ${upper} m`,
   developNotBuiltShort: "Not built",
   developMassingSummary: (reached: string, target: string | null) =>
-    target === null ? `${reached} m² of floor` : `${reached} of the ${target} m² FAR permits`,
+    target === null ? `${reached} m² of floor` : `${reached} of ${target} m² permitted by FAR`,
   developRulesOnePlot: "All sites together",
   developRulesEachSite: "Each site",
   developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage, %", height: "Height, m" },
@@ -1015,8 +1116,8 @@ export const messages = {
   developStepCurrent: "current",
   developStepPick: "Click to build this option",
   developStepAxis: ["Vertical", "Spread"],
-  developStepsTable: "Each step from vertical to spread development with the same rules",
-  developStepRows: { floor: "GFA", storeys: "Storeys", coverage: "Coverage", footprint: "Footprint m²" },
+  developStepsTable: "Options from vertical to spread development, with the same rules",
+  developStepRows: { floor: "GFA", storeys: "Storeys", coverage: "Coverage", footprint: "Footprint, m²" },
   developStoreyHead: "Storey",
   developFloorHead: { share: "GFA as % of FAR", far: "FAR", m2: "GFA, m²" } as Record<string, string>,
   developStoreysTitle: "Storeys",
@@ -1030,34 +1131,42 @@ export const messages = {
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",
   maximumVolumeMeasured: "Maximum volume",
-  maximumVolumeMeasuredHelp: "Measured on the voxels of the maximum volume the first criterion starts from, the volume the envelope is carved out of.",
-  envelopeVolumeHelp: "Measured on the kept voxels the envelope mesh is built from, after small loose pieces are dropped; not on the smoothed surface.",
+  maximumVolumeMeasuredHelp: "The maximum volume at the voxel size of the run, before any carving.",
+  envelopeVolumeHelp: "Counted from the kept voxels after small loose pieces are dropped, not from the smoothed mesh.",
   floorAreaPerStorey: "Floor area per storey",
   storeyColumns: { storey: "Storey", bottom: "Bottom, m", top: "Top, m", area: "Area, m²" },
   storeyRowLabel: (storeyNumber: number) => (storeyNumber === 1 ? "1, ground" : String(storeyNumber)),
   totalRow: "Total",
   // Under a part built from a carving or from settings of its own that changed since (R2 5).
-  outOfDateForSettings: "Out of date for the current settings",
+  outOfDateForSettings: "Out of date",
   openRunReport: "Open the run report",
   // The line in Envelope and Develop once their part is built: every file to take away is in the Outputs workspace
-  filesInOutputs: "Files in Outputs",
+  filesInOutputs: "Download files in Outputs",
   // The run's reason names the mesh format, held in Outputs: the button that goes there, on that field
   openOutputs: "Open Outputs",
   runReportTitle: "Run report",
+  downloadReport: "Download",
+  reportLoading: "Preparing the report…",
+  reportUnwritable: "Could not prepare the report because the project could not be read. Try again.",
   closePanel: "Close",
 
   // Export (5.7)
-  envelopeMeshDownload: (formatName: string) => `Carved envelope (${formatName})`,
+  envelopeMeshDownload: "Envelope",
   // Beside the envelope file when the format chosen since was stored without a build (Carving was locked).
   envelopeBuiltInOtherFormat: (builtFormatName: string, chosenFormatName: string) =>
-    `Built as ${builtFormatName}; the next envelope build writes ${chosenFormatName}.`,
-  massingMeshDownload: (formatName: string) => `Massing (${formatName})`,
+    `Saved as ${builtFormatName}. The next envelope build saves ${chosenFormatName}.`,
+  massingMeshDownload: "Massing",
   // Beside the massing file when the format chosen since was stored without a build (Carving was locked).
   massingBuiltInOtherFormat: (builtFormatName: string, chosenFormatName: string) =>
-    `Built as ${builtFormatName}; the next massing build writes ${chosenFormatName}.`,
-  massingJsonDownload: "Massing data (JSON)",
-  settingsDownload: "Settings (config.yaml)",
-  projectZipDownload: "Whole project (zip)",
+    `Saved as ${builtFormatName}. The next massing build saves ${chosenFormatName}.`,
+  massingJsonDownload: "Massing data",
+  settingsDownload: "Settings",
+  projectZipDownload: "Whole project",
+  outputsModelsTitle: "3D models",
+  outputsDataTitle: "Data",
+  projectReportTitle: "Report",
+  openReport: "Open report",
+  downloadFile: (name: string, fileType: string) => `Download ${name} (${fileType})`,
   outOfDateFile: "Out of date",
 
   // Under the maximum volume file once the project has carved further: the plain mode names in the order they carved it, joined by ", then ".
@@ -1085,8 +1194,8 @@ export const messages = {
   gridSize: (voxelsPerSide: number, totalVoxels: number) => `${groupedDigits(voxelsPerSide)} voxels per side, ${groupedDigits(totalVoxels)} in total`,
   // Under Voxel size after a run: the grid, then how long the last run's scoring took on this machine and a rough time at this size.
   gridSizeAndScoring: (gridText: string, scoringText: string) => `${gridText}. ${scoringText}`,
-  lastScoring: (secondsText: string) => `The last analysis took ${secondsText} to score`,
-  lastScoringAndEstimate: (secondsText: string, estimateText: string) => `The last analysis took ${secondsText} to score; at this size, about ${estimateText}`,
+  lastScoring: (secondsText: string) => `The last analysis took ${secondsText}`,
+  lastScoringAndEstimate: (secondsText: string, estimateText: string) => `The last analysis took ${secondsText}. At this size it would take about ${estimateText}`,
   // The grid line while the voxel size shown was refused: the grid is the one of the voxel size last saved.
   gridSizeAtSavedVoxelSize: (voxelSizeText: string, voxelsPerSide: number, totalVoxels: number) =>
     `Grid at the saved voxel size of ${voxelSizeText}: ${groupedDigits(voxelsPerSide)} voxels per side, ${groupedDigits(totalVoxels)} in total`,
@@ -1101,7 +1210,7 @@ export const messages = {
   // An empty slider, to a screen reader: automatic, and the number the engine uses for it ("automatic, 75 °").
   automaticValue: (valueText: string) => `automatic, ${valueText}`,
   // What an empty setting does in the open mode, in its tooltip (UX 7): the engine's automatic value there.
-  emptyMeansInMode: (valueText: string, modeName: string) => `Left empty, it is ${valueText} in ${modeName}.`,
+  emptyMeansInMode: (valueText: string, modeName: string) => `If empty in ${modeName}: ${valueText}.`,
   // A number refused in its field (UX 11): what to use instead. An exclusive bound is not allowed itself ("above 0").
   useNumberInRange: (lower: { value: number; exclusive: boolean } | null, upper: { value: number; exclusive: boolean } | null) => {
     if (lower !== null && upper !== null) {
@@ -1141,9 +1250,9 @@ export const messages = {
   coldPeriodNeedsWeatherFile: "Add a weather file to find its cold period.",
   coldPeriodFinding: "Finding the cold period of the weather file.",
   coldPeriodFound: (startDay: number, startMonth: number, endDay: number, endMonth: number, baseText: string) =>
-    `Cold period of the weather file, where the mean of the month around each day is below ${baseText}: ` +
+    `Cold period in the weather file (monthly mean below ${baseText}): ` +
     `${startDay} ${MONTH_ABBREVIATIONS[startMonth - 1]} to ${endDay} ${MONTH_ABBREVIATIONS[endMonth - 1]}.`,
-  coldPeriodNone: (baseText: string) => `No month-long stretch of the weather file has a mean below ${baseText} (balance temperature minus dead band).`,
+  coldPeriodNone: (baseText: string) => `No month in the weather file averages below ${baseText} (balance temperature minus dead band).`,
   coldPeriodFailed: (reason: string) => `The cold period cannot be found. ${reason}`,
   // Said after the line above in an energy-weighted criterion, which does not count the cold hours.
   temperatureText: (degrees: number) => `${Number(degrees.toFixed(1))} °C`,
@@ -1169,7 +1278,7 @@ export const messages = {
   periodNotSet: "Not set yet",
   // Under the strips, for a period stored as one date with hours across midnight: "Every day, 22 to 2 h: ...".
   periodRunsEveryDay: (periodWords: string) =>
-    `${periodWords}: the hours cross midnight on a single date, so the engine runs them on every day of the year. Any change to the period makes it a single night.`,
+    `${periodWords}: hours that cross midnight on a single date run on every night of the year. Changing the period makes it a single night.`,
   oneAngle: "One angle",
   oneAnglePerDirection: "One per direction",
   compassDirections: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
@@ -1258,8 +1367,8 @@ export const messages = {
   automaticBeforeCarving: "The cutoff is found from the spread of the scores when the carving runs.",
   ruleSwitchedFromAutomatic: "Dragging the line switched the carving rule from Automatic to Manual.",
   // The balance temperature strip: the names of its two handles, the two ends of the dead band.
-  balanceLowerEnd: "Counts below",
-  balanceUpperEnd: "Too warm above",
+  balanceLowerEnd: "Useful below",
+  balanceUpperEnd: "Overheating above",
   // Without harm counted the strip has one handle, and the setting is named and explained by it.
   balanceSunCountsBelow: "Sun counts below",
   balanceSunCountsBelowHelp: "Sun counts in the hours colder than this temperature; warmer hours are left out. It lies a little below " +
@@ -1269,7 +1378,7 @@ export const messages = {
   // Input files changed in the project folder from outside the app, or missing from it (the stage status lists them).
   inputFileInRole: (fileName: string, role: string) => `${fileName} (${INPUT_ROLE_WORDS[role] ?? role})`,
   inputFilesChangedInFolder: (files: string) =>
-    `Changed in the project folder: ${files}. The app now uses the new version; what was built on the old one is out of date.`,
+    `Changed in the project folder: ${files}. The app now uses the new version. Results from the old one are out of date.`,
   inputFilesMissingFromFolder: (files: string) => `Missing from the project folder: ${files}. Put each back, or remove it here, before the next run.`,
   dismissInputChanges: "OK",
 
@@ -1291,15 +1400,15 @@ export const messages = {
     view_targets: "View targets",
     view_stroke: "Stroke being drawn",
     view_pointer: "Square under the pointer",
-    set_highlight: "Surface set of the row under the pointer",
-    envelope: "Carved envelope",
+    set_highlight: "Highlighted surface set",
+    envelope: "Envelope",
     building_massing: "Massing",
     massing_room: "Extra within the envelope",
     massing_received: "Received from other sites",
     massing_outside: "Cut by the envelope",
     study_values: "Study values",
     inspect_surfaces: "Surface orientation",
-    sun_study: "Sun path of the year",
+    sun_study: "Annual sun path",
   },
   // The tooltip and accessible description of a set's row under "Surface sets" in the layers menu: how the criterion in question uses the
   // set (SetUse of viewer_overlays/ViewerPane.tsx, which this top-level file does not import); with none, the set's name.
@@ -1308,16 +1417,16 @@ export const messages = {
       : use === "test_surface" ? `${setName}: test surface of ${criterionName}`
         : use === "view_target" ? `${setName}: view target of ${criterionName}` : `${setName}: not used by ${criterionName}`),
   carvedByCriterionMissing: "Shows once every criterion that is on has run.",
-  noResultForStage: "No result for this stage: the last run stopped before it",
+  noResultForStage: "No result yet, because the last run stopped before this step",
   skyDomeUnreadable: "The sky dome of this run could not be read: its file may be damaged. To write it again, change any setting and run the analysis.",
   skippedSurfaceCount: (count: number) => `${count} ${count === 1 ? "surface" : "surfaces"}`,
   skippedSurfaceReasons: { "non-planar": "not flat", "no samples": "too small for the grid", degenerate: "no area" } as Record<string, string>,
   /** The line under the layer: how many surfaces protect nothing; *why* counts them by reason. */
   skippedSurfacesLine: (skipped: number, surfaceCount: number, why: string) => `${skipped} of ${surfaceCount} surfaces not protected: ${why}.`,
-  edgeStripCarriedOver: (metres: number) => `The edge strip of ${metres} m set in Night cooling counts here too. Switch to Night cooling to change it.`,
+  edgeStripCarriedOver: (metres: number) => `Lower weight near edges (${metres} m, set in Night cooling) applies here too. Switch to Night cooling to change it.`,
   resultUnreadable: "This result could not be read: its file may be damaged. To write it again, change any setting and run again.",
   viewerNeedsWebGl: "The 3D view cannot start because this browser cannot use WebGL here, for example over a remote desktop, or when " +
-    "the graphics card is blocked. The steps on the left still work. To see the 3D view, open this page in another browser or at the computer itself.",
+    "the graphics card is blocked. The panel on the left still works. To see the 3D view, open this page in another browser or at the computer itself.",
   layers: "Layers",
   // The Backdrop button of the view's toolbar and its panel (design/backdrop-menu.md)
   backdrop: "Backdrop",
@@ -1327,7 +1436,7 @@ export const messages = {
   backdropNoSkyDome: "No sky dome in this view.",
   backdropDistantFeaturesNeedVolume: "The distant features are drawn around the maximum volume: add one in Inputs, Site.",
   backdropNoDistantFeatures: "No painted distant features yet: paint them in Inputs, Distant features.",
-  layerPartsFold: (layer: string) => `${layer}, one by one`,     // the button that folds the rows under a layer (the sets under Surface sets)
+  layerPartsFold: (layer: string) => `Show each of the ${inSentence(layer)}`,     // the button that folds the rows under a layer (the sets under Surface sets)
   layerAbout: (layer: string) => `About ${layer}`,               // the (i) that shows a layer's note
   voxelCount: (count: number) => `${groupedDigits(count)} ${count === 1 ? "voxel" : "voxels"}`,
   storeyCount: (count: number) => `${count} ${count === 1 ? "storey" : "storeys"}`,
@@ -1378,16 +1487,16 @@ export const messages = {
   legend: "Legend",
   // Simulate's sun tool (the Sun panel) and the hours in shade on the view.
   sunToolTitle: "Sun",
-  sunToolNoLocation: "Set the location or add a weather file in Inputs to see the sun: the location gives the sun's path.",
+  sunToolNoLocation: "Set the location or add a weather file in Inputs to see the sun.",
   sunToolDay: "Day",
   sunToolClock: "Clock",
   sunToolTimeBases: { standard: "Local standard time", solar: "Local solar time", daylight_saving: "Local daylight saving time" } as Record<string, string>,
   sunToolShow: "Show",
-  sunToolViews: { none: "Sun path only", shadows: "Shadows at a time" } as Record<string, string>,
-  sunToolHint: "Sun: the sun path and the shadows at a time",
+  sunToolViews: { none: "Sun path only", shadows: "Sun path and shadows" } as Record<string, string>,
+  sunToolHint: "Show the sun path and the shadows at a chosen time",
   sunToolClose: "Close the sun tool",
-  studySkyDomeNeedsRun: "Run the study again to see its sky dome: its result was computed before the sky patches were kept.",
-  sunToolMoment: "Moment of the shadows",
+  studySkyDomeNeedsRun: "Run the study again to see its sky dome.",
+  sunToolMoment: "Date and time of the shadows",
   sunToolKeyDays: "Equinoxes and solstices",
   sunToolDayName: (day: number, month: number) => `${day} ${MONTH_ABBREVIATIONS[month - 1]}`,
   sunToolTime: "Time",
@@ -1424,7 +1533,7 @@ export const messages = {
   libraryChooseFirst: "The project has no typical building yet: choose one to start from, then change its values.",
   saveToLibrary: "Save to library",
   saveAsNew: "Save as new",
-  exampleCannotChange: (entryName: string) => `${entryName} is an example: Save as new keeps these values in the library.`,
+  exampleCannotChange: (entryName: string) => `${entryName} is a built-in example. Use Save as new to keep these values.`,
   renameLibraryEntry: (entryName: string) => `Rename ${entryName}`,
   deleteLibraryEntry: (entryName: string) => `Delete ${entryName}`,
   rename: "Rename",
@@ -1541,17 +1650,17 @@ export const messages = {
   viewBandNotBlockingLabel: (name: string) => `${name}: does not block sun and sky`,
   // After carving the band can show, per square of the run, how much of it the test points still see (the switch on its row of the
   // layers menu, the legend, the text at the pointer)
-  viewBandShadingLabel: "The band shows",
+  viewBandShadingLabel: "Show on the band",
   viewBandShadings: { plain: "Features", still_seen: "Still seen" },
   viewStillSeenLegend: "View still seen",
   // Below 100 % it never reads "100 %" (99.6 would round up): a square that lost some of its view says 99 % at most.
   viewStillSeenSquareLabel: (name: string, percent: number) =>
-    `${name}: ${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen`,
+    `${name}: ${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of the view on an empty site is still seen`,
   viewStillSeenNone: "No test point sees this direction, even on an empty site",
   // The view targets of a Views criterion in the main 3D view (the layer "View targets"): outlines before a run, patches shaded by what is still seen after
   viewTargetLabel: (name: string) => `View target: ${name}`,
-  viewTargetStillSeenLabel: (percent: number) => `${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of what an empty site leaves is still seen here`,
-  viewTargetNotSeen: "No test point sees this part on an empty site",
+  viewTargetStillSeenLabel: (percent: number) => `${formatPercent(percent < 100 ? Math.min(percent, 99) : percent)} of the view on an empty site is still seen here`,
+  viewTargetNotSeen: "No test point sees this part, even on an empty site",
   viewTargetShadings: { plain: "Targets", still_seen: "Still seen" },
   viewFeatureListLabel: "Features",
   addViewFeature: "Add feature",
@@ -1591,8 +1700,8 @@ export const messages = {
   byNumbersField: (field: string, featureName: string) => `${field} for ${featureName}`,
   byNumbersFill: "Fill",
   byNumbersClear: "Clear",
-  byNumbersFillTitle: "Give the free squares of this rectangle to the selected feature",
-  byNumbersClearTitle: "Take the squares of this rectangle from the selected feature",
+  byNumbersFillTitle: "Assign the free squares in this rectangle to the selected feature",
+  byNumbersClearTitle: "Remove the squares in this rectangle from the selected feature",
   viewFeaturesNotLoaded: "The distant features could not be loaded.",
   viewFeaturesTryAgain: "Try again",
   // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
@@ -1627,11 +1736,11 @@ export const messages = {
     look: "Look around",
     lookHelp: "Turn the view with the left button, move it with the right, zoom with the wheel",
     paint: "Paint",
-    paintHelp: "Click or drag on the band to give the free squares to the selected feature; a square another feature has stays with it. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    paintHelp: "Click or drag on the band to assign free squares to the selected feature. Squares of other features do not change. The right button turns the view and the middle one moves it. Esc cancels the stroke.",
     erase: "Erase",
-    eraseHelp: "Click or drag on the band to take the squares from the selected feature. The right button turns the view, the middle one moves it; Escape gives up a stroke.",
+    eraseHelp: "Click or drag on the band to remove squares from the selected feature. The right button turns the view and the middle one moves it. Esc cancels the stroke.",
     box: "Box",
-    boxHelp: "Drag on the band to give the free squares of the rectangle between the two ends to the selected feature. Hold Alt as you let go to clear those squares from the selected feature instead.",
+    boxHelp: "Drag a rectangle on the band to assign its free squares to the selected feature. Hold Alt as you let go to clear those squares from the selected feature instead.",
     undo: "Undo",
     undoHelp: "Undo the last stroke, Fill or Clear (Ctrl+Z)",
     redo: "Redo",
@@ -1640,7 +1749,7 @@ export const messages = {
     belowHorizonHelp: "On: the band reaches 30° below the horizon, for a feature seen looking down, such as the sea from a hill. " +
       "Off: the band starts at the horizon and no tool reaches below it. Turning it off takes the squares below the horizon from every feature; Undo brings them back.",
     needFeature: "Add a feature to paint",
-    fade: "Fade surroundings",
+    fade: "Fade context",
     fadeHelp: "Draws the context and the terrain faint, so the band behind them shows",
   },
   // The tick list of a Views criterion (criteria/ViewFeaturePicks.tsx)
@@ -1669,5 +1778,5 @@ export const messages = {
   },
   // A run stopped because the squares of a feature hold no direction cell at the size the run cuts the view into.
   viewFeatureTooSmall: (name: string) =>
-    `The feature ${name} is too small for this run: its squares hold no direction cell. Paint more squares for it.`,
+    `The feature ${name} is too small for this run. Paint more squares for it.`,
 };

@@ -74,7 +74,7 @@ def _summary_and_report(folder, **values):
 def test_the_summary_and_the_report_say_the_option_is_on(tmp_path):
     summary, report = _summary_and_report(tmp_path, protect_hidden_views=True)
     assert summary["view"]["protect_hidden_views"] is True
-    assert "do not hide" in report
+    assert "**Protect hidden views:** on" in report
     # No terrain and no region with a start: the context removed its columns but dropped no ray, and the report says none.
     assert summary["context"]["context_used"] and summary["context"]["rays_dropped"] == 0
     assert all(line.startswith("- **Rays dropped:** 0 ") for line in report.splitlines() if "Rays dropped" in line)
@@ -85,7 +85,7 @@ def test_the_summary_and_the_report_say_the_option_is_on(tmp_path):
 @pytest.mark.filterwarnings("ignore:preprocessing.*have every ray blocked")
 def test_the_report_says_nothing_of_it_when_the_option_is_off(tmp_path):
     summary, report = _summary_and_report(tmp_path)
-    assert summary["view"]["protect_hidden_views"] is False and "do not hide" not in report
+    assert summary["view"]["protect_hidden_views"] is False and "**Protect hidden views:** on" not in report
 
 
 @pytest.mark.slow

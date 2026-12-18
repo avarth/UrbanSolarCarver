@@ -65,9 +65,9 @@ test("the notice of a new weather file names its location when the file has one"
 });
 
 test("a Still seen square below 100 % never reads 100 %", () => {
-  expect(messages.viewStillSeenSquareLabel("Sea", 100)).toBe("Sea: 100 % of what an empty site leaves is still seen");
-  expect(messages.viewStillSeenSquareLabel("Sea", 99.6)).toBe("Sea: 99 % of what an empty site leaves is still seen");
-  expect(messages.viewStillSeenSquareLabel("Sea", 61.4)).toBe("Sea: 61 % of what an empty site leaves is still seen");
+  expect(messages.viewStillSeenSquareLabel("Sea", 100)).toBe("Sea: 100 % of the view on an empty site is still seen");
+  expect(messages.viewStillSeenSquareLabel("Sea", 99.6)).toBe("Sea: 99 % of the view on an empty site is still seen");
+  expect(messages.viewStillSeenSquareLabel("Sea", 61.4)).toBe("Sea: 61 % of the view on an empty site is still seen");
 });
 
 test("a label inside a sentence keeps its acronyms", () => {

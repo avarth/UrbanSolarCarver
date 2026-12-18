@@ -100,7 +100,7 @@ test("opening Inspect lists the files by role with triangles and area; a row sel
   // Where the view is drawn around is in the info beside the panel's title, not a line of the panel
   expect(filesPanel().textContent).not.toContain("drawn around");
   click(filesPanel().querySelector<HTMLButtonElement>(".files-panel-header .setting-info")!);
-  expect(plain(filesPanel().querySelector(".setting-tooltip-help"))).toBe("The view is drawn around x 0, y 0, z 0 of the files' coordinates.");
+  expect(plain(filesPanel().querySelector(".setting-tooltip-help"))).toBe("The view is centred on x 0, y 0, z 0 in the files' coordinates.");
   // A file that cannot be read is listed with its problem, and nothing to select.
   expect(plain(fileRow("broken.obj").querySelector(".inspect-file-problem"))).toBe("The context file 'broken.obj' cannot be read: no faces.");
   expect(fileRow("broken.obj").querySelector("button")).toBeNull();
@@ -116,7 +116,7 @@ test("opening Inspect lists the files by role with triangles and area; a row sel
 
   await selectFile("ground.obj");
   expect(fileRow("facades.obj").getAttribute("aria-current")).toBeNull();
-  expect(summaryLines()).toEqual(["Bounds: x 4 500 000 to 4 500 100, y 0 to 100, z 0 to 0 m", "Georeferenced coordinates, about 4 500 km from 0."]);
+  expect(summaryLines()).toEqual(["Bounds: x 4 500 000 to 4 500 100, y 0 to 100, z 0 to 0 m", "Georeferenced, about 4 500 km from the origin."]);
   expect(scene.framedBoxes.at(-1)).toEqual({ min: [4500000, 0, 0], max: [4500100, 100, 0] });
 });
 
@@ -333,7 +333,7 @@ test("a file closed as a whole cannot be flipped: Flip mode and Flip all are dis
   await selectFile("box.obj");
   const flipMode = button("Flip mode");
   expect(flipMode.disabled).toBe(true);
-  expect(reasonOf(flipMode)).toBe("This file is closed as a whole, so its surfaces cannot be flipped.");
+  expect(reasonOf(flipMode)).toBe("This file is a closed mesh, so its surfaces cannot be flipped.");
   expect(button("Flip all").disabled).toBe(true);
   expect(summaryLines()).toContain("Surfaces: 1");
 });
@@ -344,9 +344,9 @@ test("a set picked on the context or drawn on the ground cannot be flipped: its 
   await selectFile("picked_1.ply");
   expect(button("Flip mode").disabled).toBe(true);
   expect(button("Flip all").disabled).toBe(true);
-  expect(reasonOf(button("Flip mode"))).toBe("Picked on the context: each face looks toward where it was clicked from. To flip one, pick it again from the other side.");
+  expect(reasonOf(button("Flip mode"))).toBe("Picked faces look toward the side they were clicked from. To flip one, pick it again from the other side.");
   await selectFile("ground_1.ply");
-  expect(reasonOf(button("Flip mode"))).toBe("Drawn on the ground: it faces up.");
+  expect(reasonOf(button("Flip mode"))).toBe("Surfaces drawn on the ground always face up.");
 });
 
 test("during a run of the project the surfaces can be turned but Save is disabled with the reason, until the run ends", async () => {
@@ -483,8 +483,8 @@ test("a file changed in the project folder, found by the stage status when the w
 test("a test surface file's summary says how many surfaces a run leaves out as not flat or without area, and says nothing when none", async () => {
   await openInspect(undefined, [...FILES, summary("test_surfaces", "roofs.obj", { surface_count: 43, not_flat_count: 3, no_area_count: 1, flippable: true })]);
   await selectFile("roofs.obj");
-  expect(summaryLines()).toContain("3 of 43 surfaces are not flat: a run leaves them out.");
-  expect(summaryLines()).toContain("1 of 43 surfaces has no area: a run leaves it out.");
+  expect(summaryLines()).toContain("3 of 43 surfaces are not flat and will be skipped.");
+  expect(summaryLines()).toContain("1 of 43 surfaces has no area and will be skipped.");
   await selectFile("facades.obj");
   expect(summaryLines()).toEqual(["Bounds: x 0 to 7, y 0 to 1, z 0 to 2 m", "Surfaces: 2"]);
 });
@@ -525,7 +525,7 @@ test("a test surface file's summary checks for surfaces facing into a mass only 
   expect(facingLine()).toBe("Checking…");
   await act(async () => answer());
   await settle();
-  expect(facingLine()).toBe("1 of 5 surfaces faces into the context: its points are always shaded, so a run cannot use it.");
+  expect(facingLine()).toBe("1 of 5 surfaces faces into the context. It is always shaded, so it has no effect.");
   expect(hasButton("Find surfaces facing into the context")).toBe(false);
   const leftOut = FakeViewerScene.latest!.layers.get("inspect_surfaces")!.getObjectByName("left-out") as THREE.Mesh;
   expect(Array.from(leftOut.geometry.index!.array)).toEqual([6, 7, 8]);   // triangle 2 is surface 1
@@ -567,7 +567,7 @@ test("surfaces staged to turn are no longer drawn as facing into the context, an
   expect(Array.from(leftOut()!.geometry.index!.array)).toEqual([0, 1, 2, 3, 4, 5]);
   await clickAndSettle(button("Flip these"));
   expect(leftOut()).toBeUndefined();
-  expect(facingLine()).toBe("The 2 surfaces facing into the context are flipped, not saved yet.");
+  expect(facingLine()).toBe("Flipped 2 surfaces that faced into the context. Not saved yet.");
   expect(hasButton("Flip these")).toBe(false);
 });
 
@@ -576,7 +576,7 @@ test("a picked set gets the sentence but no button to stage turns", async () => 
   service.facingReplies = { "picked_1.ply": facing("picked_1.ply", [0], ["context"], 1) };
   await selectFile("picked_1.ply");
   await clickAndSettle(button("Find surfaces facing into the context"));
-  expect(facingLine()).toBe("1 of 1 surfaces faces into the context: its points are always shaded, so a run cannot use it.");
+  expect(facingLine()).toBe("1 of 1 surfaces faces into the context. It is always shaded, so it has no effect.");
   expect(hasButton("Flip these")).toBe(false);
 });
 

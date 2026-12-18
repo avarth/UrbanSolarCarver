@@ -134,7 +134,7 @@ test("floor areas read as a share of what FAR permits until FAR or m² is chosen
 
 test("while the massing shown no longer matches the settings, a line above the button says to build it again", async () => {
   await openDevelop({ ...BUILT, massing: "out_of_date" });
-  expect(container().querySelector(".develop-rebuild")!.textContent).toBe("Settings changed since this massing was built: build it again.");
+  expect(container().querySelector(".develop-rebuild")!.textContent).toBe("The settings changed. Build the massing again.");
 });
 
 test("an out-of-date massing is drawn dimmed, the room, the received floors and the cut by the envelope with it, under the stamp", async () => {

@@ -191,7 +191,7 @@ def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(
     pre_view = json.loads((Path(result.criteria[0].preprocessing.out_dir) / "diagnostics" / "diagnostic.json")
                           .read_text(encoding="utf-8"))["view"]
     report = (tmp_path / "run" / "run_report.md").read_text(encoding="utf-8")
-    block = report.split("### View of criterion 1: Sea view")[1].split("## Preprocessing")[0]
+    block = report.split("### View of criterion 1: Sea view")[1].split("## Analysis")[0]
     assert f"- **View regions:** South, East; {pre_view['cells']:,} cells" in block
     assert f"- **View kept:** {100 * view['view_kept']:.1f}%" in block
     assert "Carve fraction found" not in block
@@ -200,7 +200,7 @@ def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(
     assert "View of criterion 2" not in report
     assert "do not hide" not in report
     # The Preprocessing section describes daylight's run, which has no view regions.
-    assert "View regions" not in report.split("## Preprocessing")[1]
+    assert "View regions" not in report.split("## Analysis")[1]
 
 
 @pytest.mark.slow
@@ -221,7 +221,7 @@ def test_the_run_report_gives_the_regions_of_a_last_view_criterion_once(tmp_path
     run_chain(load_chain(str(path)), tmp_path / "run")
     report = (tmp_path / "run" / "run_report.md").read_text(encoding="utf-8")
     assert report.count("- **View regions:**") == 1
-    assert "- **View regions:** South, East" in report.split("### View of criterion 2: Sea view")[1].split("## Preprocessing")[0]
+    assert "- **View regions:** South, East" in report.split("### View of criterion 2: Sea view")[1].split("## Analysis")[0]
 
 
 def _kept_north_half(folder):
@@ -861,7 +861,7 @@ def test_the_height_rule_reports_the_height_asked_for_as_its_threshold_value(tmp
         summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
         assert result.threshold_value == summary["threshold_value"] == height
         report = generate_run_report(result.out_dir, pre.out_dir, result.out_dir).read_text(encoding="utf-8")
-        assert f"- **Threshold value:** {height:g} m\n" in report
+        assert f"- **Cutoff:** {height:g} m\n" in report
 
 
 @pytest.mark.slow

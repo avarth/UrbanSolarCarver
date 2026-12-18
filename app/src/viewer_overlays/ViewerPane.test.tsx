@@ -884,7 +884,7 @@ test("under Still seen pointing at a square says how much of it is still seen, o
   openBackdrop();
   click(shadingButtons()[1]);
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
-  expect(scene.pointerText).toBe(`Sea: 80${NBSP}% of what an empty site leaves is still seen`);
+  expect(scene.pointerText).toBe(`Sea: 80${NBSP}% of the view on an empty site is still seen`);
   act(() => scene.sendPointerRay(rayToBand(203, -3)));
   expect(scene.pointerText).toBe("No test point sees this direction, even on an empty site");
   click(shadingButtons()[0]);
@@ -983,7 +983,7 @@ test("closing the painting brings back every row as it was: a band hidden before
   expect(window.localStorage.getItem("usc.skyDomeHidden")).toBeNull();
 });
 
-test("Fade surroundings dims the context and the terrain, not the base image", () => {
+test("Fade context dims the context and the terrain, not the base image", () => {
   drawableCanvas();
   const plane = new THREE.Mesh();
   rendered = renderForTest(<ViewerPane {...viewWhilePainting("view")} baseImage={plane} painting={painting()} />);
@@ -1116,9 +1116,9 @@ test("under Still seen the targets are patches on the ramp with the legend 0 % t
   expect(legendText()).toContain(`0${NBSP}%`);
   expect(legendText()).toContain(`100${NBSP}%`);
   act(() => scene.sendPointerRay(towardsTheWall(0.5)));
-  expect(scene.pointerText).toBe(`80${NBSP}% of what an empty site leaves is still seen here`);
+  expect(scene.pointerText).toBe(`80${NBSP}% of the view on an empty site is still seen here`);
   act(() => scene.sendPointerRay(towardsTheWall(1.5)));
-  expect(scene.pointerText).toBe("No test point sees this part on an empty site");
+  expect(scene.pointerText).toBe("No test point sees this part, even on an empty site");
   click(shadingButtons()[0]);
   expect(legendText()).not.toContain("View still seen");
   act(() => scene.sendPointerRay(towardsTheWall(0.5)));

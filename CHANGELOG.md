@@ -9,6 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Open report** in Outputs: a report of the project for experts and decision makers, with the site, each criterion with its settings and what it removed, the massing and the studies, in tables, charts and pictures of the 3D view. It opens over the view and downloads as one HTML file, `<project> report.html`.
+- **Outputs in cards**: 3D models (with the mesh format) and Data, one row per file with its type, its out-of-date tag and a download mark.
 - **A study on the envelope or the massing compares with the maximum volume.** Its run traces the maximum volume too, on the same points, and the result card says under the share the points keep what the full block would leave them ("the maximum volume would keep 78 %"). The engine's study result has a `max_volume` column beside the study's geometry; `result_geometries` still names the study's own.
 - **About and a ? menu.** A **?** button left of the theme button opens Documentation, Report an issue and **About Urban Solar Carver**; About also
   sits beside the version in the start screen's footer. The About window shows the app's symbol, name and version and what the software does;
@@ -48,6 +50,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Interface wording.** Messages, labels, setting help and the service's errors rewritten to be shorter and plainer, with one name per thing:
+  Cutoff, test points, context, empty site, Envelope, Defaults. Renamed: a study's **Built on the site** (was Account for) and **Measure on**
+  (was Simulate), **Overhang allowed per module**, **Fade context**, the **Geometry** panel.
+- **`run_report.md` uses the app's names**: Settings, Analysis and Carving for Configuration, Preprocessing and Thresholding; Cutoff, Weather
+  file, Test point spacing, Dead band, Storeys built; periods and dates in words ("21 Dec, 10 to 14 h"). A script that reads the old headings
+  needs the new ones; `diagnostic.json` and the config keys are unchanged.
+- **The Outputs panel is as wide as the others** (341 px): its padding was outside its width, so the view moved 24 px when Outputs opened.
 - **Setup: a tile chooses, Next goes on.** On the site page a press on Sites or Maximum volume moved to the heights at once, so a Next after it skipped them; now the tile is shown pressed and Next, which waits for a choice, goes on. Without a location, page 1 says the criteria and studies that count the sun will ask for it later.
 - **The example cards say what each example shows** before what it holds, and name the criterion last ("Criterion: Solar energy").
 - **Build envelope is secondary while the envelope is current**, in the Result step and pinned in Criteria; it is primary until the envelope is built and when it is out of date.

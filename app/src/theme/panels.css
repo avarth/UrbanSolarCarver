@@ -962,7 +962,8 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .envelope-step,
 .export-step { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
 /* Outputs: a panel of its own with its title, the mesh format and the files (design/workspace-modes.md) */
-.outputs-panel { gap: calc(var(--space-unit) * 3); padding: calc(var(--space-unit) * 3); overflow-y: auto; }
+/* The padding taken from the 340 px of every panel, so the view does not move when Outputs opens */
+.workspace-panel.outputs-panel { width: calc(340px - 2 * var(--space-unit) * 3); gap: calc(var(--space-unit) * 3); padding: calc(var(--space-unit) * 3); overflow-y: auto; }
 .outputs-title { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
 
 /* Dimmed results (UX 5.5, 6.3): the text turns muted, which keeps AA contrast on white and on chrome (UX 12); only the graphics
@@ -1222,6 +1223,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 }
 
 .run-report-header h2 { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
+.run-report-actions { display: flex; gap: calc(var(--space-unit) * 2); }
 .run-report-problem { padding: calc(var(--space-unit) * 3); font-size: var(--text-body); }
 
 .run-report-body {
@@ -1246,6 +1248,8 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .run-report-body ul { margin: 0 0 calc(var(--space-unit) * 2); padding-left: calc(var(--space-unit) * 5); }
 .run-report-body li { margin: calc(var(--space-unit) * 0.5) 0; }
 .run-report-body code { font-family: var(--font-family-code); font-size: var(--text-secondary); overflow-wrap: anywhere; }
+/* The project report, a document of its own on white in both themes */
+.project-report-frame { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: 0 0 var(--radius-large) var(--radius-large); background: #ffffff; }
 .run-report-table-scroll { max-width: none; overflow-x: auto; margin: 0 0 calc(var(--space-unit) * 3); }
 .run-report-body table { border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .run-report-body th, .run-report-body td { padding: var(--space-unit) calc(var(--space-unit) * 3) var(--space-unit) 0; text-align: start; vertical-align: top; }
@@ -1254,9 +1258,45 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 
 /* Export (UX 5.7) ---------------------------------------------------------------------------------------------------------- */
 
-.download-list { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); margin: 0; padding: 0; list-style: none; }
-.download-list li { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
-.download-note { color: var(--colour-muted); font-size: var(--text-secondary); }
+/* Outputs' cards, as the steps' cards: the 3D models with their format, and the other files; the report's button under them */
+.output-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-unit) * 2);
+  padding: calc(var(--space-unit) * 3);
+  border: 1px solid var(--colour-line);
+  border-radius: var(--radius-large);
+  background: var(--colour-panel);
+}
+.output-card-title { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
+.output-report-button { align-self: flex-start; }
+
+/* One row per file, the whole row its download button: the name, the file type, out of date, and the download mark at the end */
+.download-list { display: flex; flex-direction: column; margin: 0 calc(var(--space-unit) * -1); padding: 0; list-style: none; }
+.download-list li { display: flex; flex-direction: column; }
+.download-list li + li { border-top: 1px solid color-mix(in srgb, var(--colour-line) 60%, transparent); }
+.download-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-unit) * 2);
+  width: 100%;
+  padding: calc(var(--space-unit) * 2) var(--space-unit);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.download-row:hover:not(:disabled) { background: color-mix(in srgb, var(--colour-accent) 10%, transparent); }
+.download-row:hover:not(:disabled) .download-icon { color: var(--colour-accent); }
+.download-row:focus-visible { outline: 2px solid var(--colour-accent); outline-offset: -2px; }
+.download-row:disabled { cursor: default; opacity: 0.55; }
+.download-name { flex: 1; min-width: 0; }
+.download-type { color: var(--colour-muted); font-size: var(--text-secondary); }
+.download-icon { flex: none; color: var(--colour-muted); }
+.download-note { padding: 0 var(--space-unit) var(--space-unit); color: var(--colour-muted); font-size: var(--text-secondary); }
 
 .out-of-date-tag {
   padding: 0 var(--space-unit);

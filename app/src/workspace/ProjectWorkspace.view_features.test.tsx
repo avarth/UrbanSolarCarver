@@ -202,7 +202,7 @@ test("a run stopped for a feature too small to hold a direction cell says so and
   await pressRunAnalysis();
   FakeWebSocket.opened[0].send({ type: "run_failed", error_type: "ValueError", message: "preprocessing: view region 'Hills' holds no cell at a cell size of 0.5 by 0.5 degrees", field_errors: [] });
   await settle();
-  expect(container().textContent).toContain("The feature Hills is too small for this run: its squares hold no direction cell. Paint more squares for it.");
+  expect(container().textContent).toContain("The feature Hills is too small for this run. Paint more squares for it.");
   await act(async () => linkButton("Go to features to keep in view").click());
   await settle();
   expect(pressedMode()).toBe("inputs");
@@ -797,7 +797,7 @@ test("a set that is a test surface of the criterion is still refused with its us
   openStep("Site");
   const remove = container().querySelector<HTMLButtonElement>('[aria-label="Remove surfaces.obj"]')!;
   expect(remove.disabled).toBe(true);
-  expect(remove.title).toContain("Used by view: switch it off there to remove it");
+  expect(remove.title).toContain("Used by view. Turn it off there before you remove it.");
 });
 
 // The targets of the shown criterion in the main 3D view (use_view_targets.ts): sets under the Layers menu's Surface sets entry, drawn

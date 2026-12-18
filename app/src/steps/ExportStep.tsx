@@ -16,6 +16,10 @@ import "../theme/panels.css";
 
 export interface ExportDownload {
   label: string;
+  /** The file type shown beside the name: the mesh format's name, "JSON", "YAML" or "ZIP". */
+  fileType: string;
+  /** Its card: the 3D models, which the format changes, or the other files. */
+  group: "models" | "data";
   address: string;
   fileName: string;
   outOfDate: boolean;
@@ -70,7 +74,7 @@ export function exportDownloads({ project, meshFormat, envelopeFile, massingFile
   if (envelope !== "missing" && envelopeFile !== null) {
     const builtFormat = meshFormatOf(envelopeFile);
     envelopeFiles.push({
-      label: messages.envelopeMeshDownload(meshFormatName(builtFormat)), address: runFileUrl(project, exportedMeshPath(envelopeFile)),
+      label: messages.envelopeMeshDownload, fileType: meshFormatName(builtFormat), group: "models", address: runFileUrl(project, exportedMeshPath(envelopeFile)),
       fileName: `${project} envelope.${builtFormat}`, outOfDate: envelope === "out_of_date",
       note: builtFormat === meshFormat ? undefined : messages.envelopeBuiltInOtherFormat(meshFormatName(builtFormat), meshFormatName(meshFormat)),
       waitsForRun: stagesBeingRebuilt.includes("exporting"),
@@ -81,21 +85,21 @@ export function exportDownloads({ project, meshFormat, envelopeFile, massingFile
   if (massing !== "missing" && massingFile !== null) {
     const builtFormat = meshFormatOf(massingFile);
     massingFiles.push({
-      label: messages.massingMeshDownload(meshFormatName(builtFormat)), address: runFileUrl(project, exportedMassingPath(massingFile)),
+      label: messages.massingMeshDownload, fileType: meshFormatName(builtFormat), group: "models", address: runFileUrl(project, exportedMassingPath(massingFile)),
       fileName: `${project} massing.${builtFormat}`, outOfDate: massingOutOfDate,
       note: builtFormat === meshFormat ? undefined : messages.massingBuiltInOtherFormat(meshFormatName(builtFormat), meshFormatName(meshFormat)),
       waitsForRun: massingWaitsForRun,
     });
   }
   if (massing !== "missing") {
-    massingFiles.push({ label: messages.massingJsonDownload, address: runFileUrl(project, MASSING_JSON_PATH), fileName: `${project} massing.json`,
+    massingFiles.push({ label: messages.massingJsonDownload, fileType: "JSON", group: "data", address: runFileUrl(project, MASSING_JSON_PATH), fileName: `${project} massing.json`,
                         outOfDate: massingOutOfDate, waitsForRun: massingWaitsForRun });
   }
   return [
     ...envelopeFiles,
     ...massingFiles,
-    { label: messages.settingsDownload, address: projectConfigUrl(project), fileName: "config.yaml", outOfDate: false },
-    { label: messages.projectZipDownload, address: projectDownloadUrl(project), fileName: `${project}.zip`, outOfDate: false },
+    { label: messages.settingsDownload, fileType: "YAML", group: "data", address: projectConfigUrl(project), fileName: "config.yaml", outOfDate: false },
+    { label: messages.projectZipDownload, fileType: "ZIP", group: "data", address: projectDownloadUrl(project), fileName: `${project}.zip`, outOfDate: false },
   ];
 }
 
@@ -114,29 +118,62 @@ interface ExportStepProps {
   downloadProblem: string | null;
   /** A line above the format: in Outputs, that nothing is built yet; null or absent: none. */
   note?: string | null;
+  /** Opens the project report, under the files. */
+  onOpenReport: () => void;
 }
 
-export function ExportStep({ form, downloads, disabledReason, formatRunReason, onFormatChange, onDownload, formatFeedback, downloadProblem, note = null }: ExportStepProps) {
-  const reasonId = useId();
+function DownloadIcon() {
   return (
-    <div className="export-step">
-      {note !== null && <p className="step-reason">{note}</p>}
-      {disabledReason !== null && <p id={reasonId} className="step-reason">{disabledReason}</p>}
-      <SettingField view={settingView("final_mesh_format", form.mode)} form={form} disabled={disabledReason !== null}
-                    extras={formatRunReason === null ? undefined : { notes: [formatRunReason] }}
-                    onChange={(values) => onFormatChange(String(values.final_mesh_format))} />
-      {formatFeedback}
-      <ul className="download-list">
-        {downloads.map((download) => (
-          <li key={download.label}>
-            <button type="button" className="link-button" disabled={download.waitsForRun} aria-describedby={download.waitsForRun ? reasonId : undefined}
-                    onClick={() => onDownload(download)}>{download.label}</button>
+    <svg className="download-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"
+         strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />
+    </svg>
+  );
+}
+
+/** A card's files: one row each, the whole row the download button, with the file type, whether it is out of date, and a note. */
+function DownloadRows({ downloads, onDownload, reasonId }: { downloads: ExportDownload[]; onDownload: (download: ExportDownload) => void; reasonId: string }) {
+  return (
+    <ul className="download-list">
+      {downloads.map((download) => (
+        <li key={download.label}>
+          <button type="button" className="download-row" disabled={download.waitsForRun} aria-describedby={download.waitsForRun ? reasonId : undefined}
+                  aria-label={`${messages.downloadFile(download.label, download.fileType)}${download.outOfDate ? `, ${messages.outOfDateFile.toLowerCase()}` : ""}`}
+                  onClick={() => onDownload(download)}>
+            <span className="download-name">{download.label}</span>
+            <span className="download-type">{download.fileType}</span>
             {download.outOfDate && <span className="out-of-date-tag">{messages.outOfDateFile}</span>}
-            {download.note !== undefined && <span className="download-note">{download.note}</span>}
-          </li>
-        ))}
-      </ul>
+            <DownloadIcon />
+          </button>
+          {download.note !== undefined && <span className="download-note">{download.note}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ExportStep({ form, downloads, disabledReason, formatRunReason, onFormatChange, onDownload, formatFeedback, downloadProblem, note = null,
+                            onOpenReport }: ExportStepProps) {
+  const reasonId = useId(), modelsId = useId(), dataId = useId();
+  const models = downloads.filter((download) => download.group === "models"), data = downloads.filter((download) => download.group === "data");
+  return (
+    <>
+      <section className="output-card" aria-labelledby={modelsId}>
+        <h3 id={modelsId} className="output-card-title">{messages.outputsModelsTitle}</h3>
+        {note !== null && <p className="step-reason">{note}</p>}
+        {disabledReason !== null && <p id={reasonId} className="step-reason">{disabledReason}</p>}
+        <SettingField view={settingView("final_mesh_format", form.mode)} form={form} disabled={disabledReason !== null}
+                      extras={formatRunReason === null ? undefined : { notes: [formatRunReason] }}
+                      onChange={(values) => onFormatChange(String(values.final_mesh_format))} />
+        {formatFeedback}
+        {models.length > 0 && <DownloadRows downloads={models} onDownload={onDownload} reasonId={reasonId} />}
+      </section>
+      <section className="output-card" aria-labelledby={dataId}>
+        <h3 id={dataId} className="output-card-title">{messages.outputsDataTitle}</h3>
+        <DownloadRows downloads={data} onDownload={onDownload} reasonId={reasonId} />
+      </section>
+      <button type="button" className="secondary-button output-report-button" onClick={onOpenReport}>{messages.openReport}</button>
       {downloadProblem !== null && <p className="setting-error"><WarningIcon /><span>{downloadProblem}</span></p>}
-    </div>
+    </>
   );
 }

@@ -319,7 +319,7 @@ test("the estimate the service stored is still marked when the project is opened
 test("a typed time zone unlike the weather file's is warned about, with both clocks", () => {
   const site = typedSite({ weatherTimeZone: -7 });
   const container = render({ site, settings: { mode: "time-based", ...TYPED_ATHENS }, saved: [] });
-  expect(container.textContent).toContain("The weather file's hours are in UTC−7; the site's clock is UTC+2.");
+  expect(container.textContent).toContain("The weather file uses UTC−7, but the site's time zone is UTC+2.");
 });
 
 test("a typed time zone equal to the weather file's has no warning", () => {

@@ -28,17 +28,17 @@ def test_a_daylight_run_reports_its_band_obstacles(tmp_path):
     assert 0.0 < entry["weight_dropped_share"] < 1.0
     assert "context" not in summary
     assert "Context and terrain" not in text
-    line = [row for row in text.splitlines() if row.startswith("- **Band obstacles:**")]
+    line = [row for row in text.splitlines() if row.startswith("- **Rays dropped by distant features:**")]
     assert len(line) == 1
     dropped, total = entry["rays_dropped"], entry["rays_total"]
-    assert line[0] == (f"- **Band obstacles:** {dropped:,} of {total:,} rays ({100 * dropped / total:.1f}%), "
+    assert line[0] == (f"- **Rays dropped by distant features:** {dropped:,} of {total:,} rays ({100 * dropped / total:.1f}%), "
                        f"{100 * entry['weight_dropped_share']:.1f}% of the ray weight")
 
 
 def test_the_band_obstacles_line_follows_the_context_lines(tmp_path):
     summary, text = _report_text(tmp_path, context=_south_neighbour(), sky_obstacles=SOUTH_BAND)
     rows = text.splitlines()
-    index = next(i for i, row in enumerate(rows) if row.startswith("- **Band obstacles:**"))
+    index = next(i for i, row in enumerate(rows) if row.startswith("- **Rays dropped by distant features:**"))
     assert any(row.startswith("- **Test points with every ray blocked:**") for row in rows[:index])
     assert "Context and terrain" in text
 
@@ -46,7 +46,7 @@ def test_the_band_obstacles_line_follows_the_context_lines(tmp_path):
 def test_a_run_without_obstacles_has_no_obstacle_report(tmp_path):
     summary, text = _report_text(tmp_path)
     assert "sky_obstacles" not in summary
-    assert "Band obstacles" not in text
+    assert "distant features" not in text
 
 
 @pytest.mark.slow

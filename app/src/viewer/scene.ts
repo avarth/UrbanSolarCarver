@@ -61,6 +61,7 @@ const CLICK_OCCLUDING_LAYERS: readonly LayerName[] = SURROUNDING_LAYERS.filter((
 const CLICK_OCCLUSION_TOLERANCE_METRES = 0.05;
 const TOP_VIEW_TILT_RADIANS = 1e-3;         // a hair off straight down, so "up" on the screen is defined and points north
 const FIRST_VIEW_DIRECTION = new THREE.Vector3(-0.5, -0.9, 0.75).normalize();     // from the south-south-west, above
+const PICTURE_QUALITY = 0.9;
 const EMPTY_SCENE_RADIUS_METRES = 60;
 const BAND_VIEW_ELEVATION_RADIANS = (15 * Math.PI) / 180;      // frameBand looks at the band a little from above
 const BAND_FRAMED_ALTITUDE_DEGREES = 25;                         // and frames its wall up to this altitude
@@ -386,6 +387,18 @@ export class ViewerScene {
     this.requestRender();
   }
 
+  /** The view as it stands, drawn on white at once, as the data address of a JPEG (the project report's pictures). */
+  picture(): string {
+    const background = this.scene.background;
+    this.scene.background = new THREE.Color("#ffffff");
+    this.sunShading.prepare();
+    this.renderer.render(this.scene, this.camera);
+    const image = this.renderer.domElement.toDataURL("image/jpeg", PICTURE_QUALITY);     // before the browser clears the drawing buffer
+    this.scene.background = background;
+    this.requestRender();
+    return image;
+  }
+
   /** Draws the envelope see-through whether or not the building massing is shown (Simulate, the study's values on the envelope). */
   setEnvelopeSeeThrough(seeThrough: boolean): void {
     this.envelopeSeeThrough = seeThrough;
@@ -430,10 +443,11 @@ export class ViewerScene {
     this.frameSphere(centre, radius, instant);
   }
 
-  /** Moves the camera, in its current direction, so the box from *min* to *max* (local coordinates) fits the view, as frameAll does for the layers. */
-  frameBox(min: Point3, max: Point3): void {
+  /** Moves the camera, in its current direction, so the box from *min* to *max* (local coordinates) fits the view, as frameAll does for the layers;
+   *  *closer* cuts the sphere framed to a share of the box's. */
+  frameBox(min: Point3, max: Point3, { instant = false, closer = 1 } = {}): void {
     const sphere = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)).getBoundingSphere(new THREE.Sphere());
-    this.frameSphere(sphere.center, Math.max(sphere.radius, 0.5));
+    this.frameSphere(sphere.center, Math.max(sphere.radius * closer, 0.5), instant);
   }
 
   /**

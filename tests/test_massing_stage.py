@@ -806,7 +806,7 @@ def test_a_sites_height_limit_leaves_its_own_upper_floors_empty(tmp_path):
 
 def test_with_rules_per_site_the_floors_of_the_run_report_are_those_the_sites_stand_on(tmp_path):
     """A height limit for the whole plot stays stored while the sites have their own: the floors built are counted on every
-    level, so the total is too, not the levels under the stored limit ("Floors built: 6 of 3")."""
+    level, so the total is too, not the levels under the stored limit ("Storeys built: 6 of 3")."""
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)
     res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,

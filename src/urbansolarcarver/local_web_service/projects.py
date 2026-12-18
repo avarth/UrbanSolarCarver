@@ -571,7 +571,7 @@ class ProjectStore:
             shared = self._with_sites_plot_area(project_json, merged)
             checked = active_criteria(project_json.criteria) or project_json.criteria
             if not checked:
-                raise ProjectError("The project has no criterion to check the shared settings with: add a criterion first.", status_code=422)
+                raise ProjectError("Add a criterion first.", status_code=422)
             configs = []
             for criterion in checked:
                 with naming_criterion(criterion.id):          # the app says which criterion the shared value does not suit
@@ -960,7 +960,7 @@ class ProjectStore:
             stored = project_json.input_files.get(test_surfaces.ROLE, {})
             unknown = [file_name for file_name in file_names if file_name not in stored]
             if unknown:
-                raise ProjectError(f"There is no surface set stored as {_name_list([repr(file_name) for file_name in unknown])}.",
+                raise ProjectError(f"There is no surface set {_name_list([repr(file_name) for file_name in unknown])}.",
                                    status_code=422)
             if len(set(file_names)) != len(file_names):
                 raise ProjectError("A surface set is picked twice as a view target.", status_code=422)
@@ -1019,7 +1019,7 @@ class ProjectStore:
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
-                raise ProjectError(f"There is no surface set stored as '{file_name}'.", status_code=404)
+                raise ProjectError(f"There is no surface set '{file_name}'.", status_code=404)
             shown = picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
             users = self._surface_set_users(project_json, file_name)
             if users:
@@ -1133,7 +1133,7 @@ class ProjectStore:
     def _criterion_for_settings(project_json: ProjectJson, criterion_id: str | None) -> CriterionEntry | None:
         """The criterion a settings save belongs to: the one named, the only one, None when there is none yet (a first one is made)."""
         if criterion_id is None and len(project_json.criteria) > 1:
-            raise ProjectError("Say which criterion these settings belong to.", status_code=422)
+            raise ProjectError("No criterion was given for these settings.", status_code=422)
         if criterion_id is None and not project_json.criteria:
             return None
         return find_criterion(project_json, criterion_id)
@@ -1674,9 +1674,9 @@ class ProjectStore:
             if replace is not None:
                 surface_set = project_json.surface_sets.get(replace)
                 if replace not in recorded:
-                    raise ProjectError(f"There is no surface set stored as '{replace}'.", status_code=404)
+                    raise ProjectError(f"There is no surface set '{replace}'.", status_code=404)
                 if surface_set is None or surface_set.picks is None:
-                    raise ProjectError("Only a set picked on the context takes picks.", status_code=422)
+                    raise ProjectError("Only sets picked on the context can be edited by picking.", status_code=422)
                 file_name = replace
                 if set_name is not None:
                     surface_set.name = picked_surfaces.checked_set_name(set_name, project_json, replace)
@@ -1710,9 +1710,9 @@ class ProjectStore:
             if replace is not None:
                 surface_set = project_json.surface_sets.get(replace)
                 if replace not in recorded:
-                    raise ProjectError(f"There is no surface set stored as '{replace}'.", status_code=404)
+                    raise ProjectError(f"There is no surface set '{replace}'.", status_code=404)
                 if surface_set is None or surface_set.outline is None:
-                    raise ProjectError("Only a set drawn on the ground takes an outline.", status_code=422)
+                    raise ProjectError("Only sets drawn on the ground have an outline.", status_code=422)
                 file_name = replace
                 if set_name is not None:
                     surface_set.name = picked_surfaces.checked_set_name(set_name, project_json, replace)
@@ -1736,7 +1736,7 @@ class ProjectStore:
         """The outline of a set drawn on the ground, for Edit outline; 404 for an unknown file, 422 for a set that was not drawn."""
         project_json = self.read_project_json(name)
         if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
-            raise ProjectError(f"There is no surface set stored as '{file_name}'.", status_code=404)
+            raise ProjectError(f"There is no surface set '{file_name}'.", status_code=404)
         surface_set = project_json.surface_sets.get(file_name)
         if surface_set is None or surface_set.outline is None:
             raise ProjectError("This surface set was not drawn on the ground.", status_code=422)
@@ -1748,7 +1748,7 @@ class ProjectStore:
         with self.project_lock(name):
             project_json = self.read_project_json(name)
             if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
-                raise ProjectError(f"There is no surface set stored as '{file_name}'.", status_code=404)
+                raise ProjectError(f"There is no surface set '{file_name}'.", status_code=404)
             surface_set = project_json.surface_sets.setdefault(file_name, SurfaceSetJson())
             surface_set.name = picked_surfaces.checked_set_name(set_name, project_json, file_name)
             self._write_after_set_change(name, self.open(name), project_json, file_name)
@@ -1758,7 +1758,7 @@ class ProjectStore:
         """The picks of a picked set, for Edit picks; 404 for an unknown file, 422 for a set that was not picked."""
         project_json = self.read_project_json(name)
         if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
-            raise ProjectError(f"There is no surface set stored as '{file_name}'.", status_code=404)
+            raise ProjectError(f"There is no surface set '{file_name}'.", status_code=404)
         surface_set = project_json.surface_sets.get(file_name)
         if surface_set is None or surface_set.picks is None:
             raise ProjectError("This surface set was not picked on the context.", status_code=422)
@@ -1897,7 +1897,7 @@ class ProjectStore:
             save_mesh(joined_mesh, str(temporary_path))
         except Exception as error:
             temporary_path.unlink(missing_ok=True)
-            raise ProjectError(f"The joined {role} file could not be built: {error}", status_code=500) from error
+            raise ProjectError(f"The {role} files could not be combined: {error}", status_code=500) from error
         return temporary_path
 
     @staticmethod

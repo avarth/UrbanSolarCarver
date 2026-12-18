@@ -17,13 +17,13 @@ import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
 import type { RunLoop } from "../common/run_state";
 import type { StudyPalette } from "../viewer/study_palettes";
-import { columnOf, distributionOf, FACING_GROUPS, facingGroups, highestOf, keptShareOf, OPEN_COLUMN, percentile, shareAtOrAbove, valuesAt, type ColourBy,
-  type FacingGroup, type StudyGeometry, type StudyStand, type StudyStatistics, type StudyView, STUDY_STANDS } from "../viewer/study_values";
+import { columnOf, highestOf, percentile, type ColourBy, type StudyStand, type StudyView, STUDY_STANDS } from "../viewer/study_values";
 import { decodeStudyValues, MissingPatchesError, type HeldPatches, type StudyValues } from "../viewer/study_values_decoder";
 
 /** How many studies keep their patches for the next read. */
 const HELD_PATCH_STUDIES = 3;
 import type { StudiesHook } from "./use_studies";
+import { studyCardFromParts, studyCardPartsOf, type StudyCard } from "./study_card";
 
 const NOT_FOUND = 404;
 const FULL_SHARE: [number, number] = [0, 100];
@@ -54,19 +54,7 @@ export interface StudyLegend {
   disabled: boolean;
 }
 
-/** The result card's content: the statistics of the points that are not on the study's geometry, and of those on it, whole and by facing. */
-export interface StudyCard {
-  unit: string;
-  /** A quick sun hours result counted the sun on every this many days; 1 otherwise. */
-  sunDayStep: number;
-  /** The study's files, the surroundings, the terrain and the ground; null when the study samples none of them. */
-  surroundings: StudyStatistics | null;
-  /** What the same points keep of the no-build value with the maximum volume standing instead, for a study on the envelope, the
-   *  massing or the base volume (its result has the maximum volume's column too); null otherwise. */
-  maxVolumeKeptShare: number | null;
-  /** The faces of the study's geometry; null when the study does not sample them. */
-  building: { stand: StudyGeometry; statistics: StudyStatistics; byFacing: Record<FacingGroup, StudyStatistics | null> } | null;
-}
+export type { StudyCard } from "./study_card";
 
 export interface StudyViewHook {
   /** What the selected study stands on the plot (max_volume without a selected study). */
@@ -108,17 +96,6 @@ export function standOf(settings: Record<string, unknown> | undefined): StudySta
   const stand = settings?.geometry;
   return STUDY_STANDS.find((each) => each === stand) ?? "max_volume";
 }
-
-/** The part of the statistics that does not depend on the target, of *values* and of their no-build values *open*; null for no points. */
-function partOf(values: Float32Array, open: Float32Array | null) {
-  if (values.length === 0) return null;
-  return { values, distribution: distributionOf(values), kept: open === null ? null : keptShareOf(values, open) };
-}
-
-type Part = ReturnType<typeof partOf>;
-
-const withTarget = (part: Part, target: number | null): StudyStatistics | null =>
-  part === null ? null : { ...part.distribution, shareAtTarget: shareAtOrAbove(part.values, target), keptShare: part.kept };
 
 export function useStudyView({ studies, active, runs, editDisabled, northDegrees }: StudyViewSource): StudyViewHook {
   const { token, project, onServiceProblem } = useProjectSession();
@@ -205,36 +182,10 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
   const targetMax = savedEnd("target_max");
 
   // The points on the study's geometry are the last ones; the card has them apart, and by the way they face.
-  const parts = useMemo(() => {
-    if (shown === null || values === null) return null;
-    const open = values.values[OPEN_COLUMN] ?? null;
-    const count = shown.length;
-    const onGeometry = geometry === "none" ? 0 : Math.min(count, Math.max(0, values.header.geometry_point_count ?? 0));
-    const split = count - onGeometry;
-    const facing = onGeometry === 0 ? null : facingGroups(values.quads, split, count, northDegrees);
-    const maxVolume = geometry === "max_volume" || geometry === "none" ? null : values.values[columnOf("max_volume")] ?? null;
-    return {
-      surroundings: partOf(shown.subarray(0, split), open === null ? null : open.subarray(0, split)),
-      maxVolumeKept: maxVolume === null || open === null || split === 0 ? null : keptShareOf(maxVolume.subarray(0, split), open.subarray(0, split)),
-      building: partOf(shown.subarray(split), open === null ? null : open.subarray(split)),
-      byFacing: facing === null ? null : Object.fromEntries(FACING_GROUPS.map((group) =>
-        [group, partOf(valuesAt(shown, facing[group]), open === null ? null : valuesAt(open, facing[group]))])) as Record<FacingGroup, Part>,
-    };
-  }, [shown, values, geometry, northDegrees]);
-  const card = useMemo((): StudyCard | null => {
-    if (parts === null) return null;
-    const building = geometry === "none" ? null : withTarget(parts.building, target);
-    return {
-      unit: values?.header.unit ?? "",
-      sunDayStep: values?.header.sun_day_step ?? 1,
-      surroundings: withTarget(parts.surroundings, target),
-      maxVolumeKeptShare: parts.maxVolumeKept,
-      building: building === null || geometry === "none" || parts.byFacing === null ? null : {
-        stand: geometry, statistics: building,
-        byFacing: Object.fromEntries(FACING_GROUPS.map((group) => [group, withTarget(parts.byFacing![group], target)])) as Record<FacingGroup, StudyStatistics | null>,
-      },
-    };
-  }, [parts, target, geometry, values]);
+  const parts = useMemo(() => (shown === null || values === null ? null : studyCardPartsOf(values, shown, geometry, northDegrees)),
+    [shown, values, geometry, northDegrees]);
+  const card = useMemo((): StudyCard | null => (parts === null || values === null ? null : studyCardFromParts(parts, values, geometry, target)),
+    [parts, target, geometry, values]);
   const highest = useMemo(() => (shown === null ? 0 : highestOf(shown)), [shown]);
   /** The default high end by value: the 99th percentile. */
   const defaultHigh = useMemo(() => (shown === null || shown.length === 0 ? 0

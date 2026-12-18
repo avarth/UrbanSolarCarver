@@ -23,7 +23,7 @@ test("the result card shows what the study's surfaces keep, their mean, lowest 1
   rendered = renderForTest(<ResultCard unit="h" surroundings={{ mean: 3.6, lowestTenth: 0.9, shareAtTarget: 0.92, keptShare: 0.989 }} building={null} />);
   expect(rendered.container.querySelector(".result-card")!.getAttribute("aria-label")).toBe("Result");
   expect(headings()).toEqual([]);         // one block needs no heading
-  expect(lines()).toEqual(["keeps 99 % of the no-build value", "mean 3.6 h", "lowest 10 % 0.9 h", "92 % at or above the target"].map(u));
+  expect(lines()).toEqual(["keeps 99 % of the value on an empty site", "mean 3.6 h", "lowest 10 %: 0.9 h", "92 % at or above the target"].map(u));
 });
 
 test("a result without test points shows no card, not a mean of NaN", () => {
@@ -34,7 +34,7 @@ test("a result without test points shows no card, not a mean of NaN", () => {
 
 test("a result whose no-build case gives nothing has no share line", () => {
   rendered = renderForTest(<ResultCard unit="h" surroundings={{ mean: 0, lowestTenth: 0, shareAtTarget: null, keptShare: null }} building={null} />);
-  expect(lines()).toEqual(["mean 0 h", "lowest 10 % 0 h"].map(u));
+  expect(lines()).toEqual(["mean 0 h", "lowest 10 %: 0 h"].map(u));
 });
 
 test("the faces of the study's geometry have a block of their own, with a table by facing", () => {
@@ -44,7 +44,7 @@ test("the faces of the study's geometry have a block of their own, with a table 
                 building={{ stand: "massing", statistics: { mean: 300, lowestTenth: 80, shareAtTarget: 0.4, keptShare: 0.95 },
                             byFacing: { roof: facing(900, 1), N: facing(100, 0), E: null, S: facing(500, 0.75), W: NONE } }} />);
   expect(headings()).toEqual(["Study surfaces", "The massing"]);
-  expect(lines(".result-card-building")).toEqual(["keeps 95 % of the no-build value", "mean 300 kWh/m²", "lowest 10 % 80 kWh/m²",
+  expect(lines(".result-card-building")).toEqual(["keeps 95 % of the value on an empty site", "mean 300 kWh/m²", "lowest 10 %: 80 kWh/m²",
                                                    "40 % at or above the target"].map(u));
   // A facing without points (east, west) is left out.
   expect(facingRows()).toEqual([["Roofs", "900", "450", u("100 %")], ["North", "100", "50", u("0 %")], ["South", "500", "250", u("75 %")]]);
@@ -78,8 +78,8 @@ test("a study of its geometry's faces alone shows only the building's block, and
 test("a study on the envelope says under its share what the maximum volume would keep of the same points", () => {
   const surroundings = { mean: 3.6, lowestTenth: 0.9, shareAtTarget: null, keptShare: 0.989 };
   rendered = renderForTest(<ResultCard unit="h" surroundings={surroundings} maxVolumeKeptShare={0.781} building={null} />);
-  expect(lines()).toEqual(["keeps 99 % of the no-build value", "the maximum volume would keep 78 %", "mean 3.6 h", "lowest 10 % 0.9 h"].map(u));
+  expect(lines()).toEqual(["keeps 99 % of the value on an empty site", "the maximum volume would keep 78 %", "mean 3.6 h", "lowest 10 %: 0.9 h"].map(u));
   rendered.unmount();
   rendered = renderForTest(<ResultCard unit="h" surroundings={{ ...surroundings, keptShare: null }} maxVolumeKeptShare={0.781} building={null} />);
-  expect(lines()).toEqual(["mean 3.6 h", "lowest 10 % 0.9 h"].map(u));       // no share of its own, no comparison
+  expect(lines()).toEqual(["mean 3.6 h", "lowest 10 %: 0.9 h"].map(u));       // no share of its own, no comparison
 });

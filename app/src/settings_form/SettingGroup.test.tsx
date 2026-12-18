@@ -345,9 +345,9 @@ test("a setting whose empty value is automatic shows 'automatic' in the empty fi
     click(rendered.container.querySelector("button.setting-info")!);
     return rendered.container.querySelector("[role='tooltip']")!.textContent;
   };
-  expect(tooltipOf("daylight")).toContain("Left empty, it is 60 ° in Daylight.");
-  expect(tooltipOf("time-based", "off")).toContain("Left empty, it is off in Sun hours.");
-  expect(tooltipOf("tilted_plane", "off")).toContain("Left empty, it is off in Angle rule.");
+  expect(tooltipOf("daylight")).toContain("If empty in Daylight: 60 °.");
+  expect(tooltipOf("time-based", "off")).toContain("If empty in Sun hours: off.");
+  expect(tooltipOf("tilted_plane", "off")).toContain("If empty in Angle rule: off.");
   // A setting with a value of its own shows no placeholder.
   rendered?.unmount();
   rendered = renderForTest(<SettingField view={viewOf("settings", "daylight", "voxel_size")} form={formFor("daylight")} onChange={() => {}} />);

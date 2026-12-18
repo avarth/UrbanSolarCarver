@@ -76,4 +76,4 @@ def test_the_report_gives_the_sample_spacing_used_for_an_unset_grid_step(tmp_pat
     from urbansolarcarver import exporting
     cfg, thr = _run_to_thresholding(tmp_path, np.zeros(3), grid_step=None)       # half the 1 m voxel size
     exporting(thr, cfg, tmp_path / "run" / "exporting")
-    assert "| Grid step | 0.5 m |" in (tmp_path / "run" / "run_report.md").read_text(encoding="utf-8")
+    assert "| Test point spacing | 0.5 m |" in (tmp_path / "run" / "run_report.md").read_text(encoding="utf-8")

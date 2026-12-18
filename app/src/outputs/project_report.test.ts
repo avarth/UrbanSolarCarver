@@ -1,0 +1,142 @@
+import { expect, test } from "vitest";
+import type { RunSummary } from "../api_client/client";
+import { formatNumber } from "../format_numbers";
+import { messages } from "../messages";
+import type { StudyCard } from "../simulate/study_card";
+import { projectReport, type ProjectReportInput, type ReportCriterion, type ReportStudy } from "./project_report";
+
+const NOTHING = { preprocessing: "missing", thresholding: "missing", exporting: "missing", massing: "missing" } as const;
+const BUILT = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "missing" } as const;
+const PICTURE = "data:image/jpeg;base64,AA";
+const resultOf = (id: string, kept: number, removed: number) => ({
+  id, volume_kept_m3: kept, volume_removed_m3: removed,
+  carving: { threshold_value: 542, retention_pct: (100 * kept) / (kept + removed), obstruction_fraction_carved: 0.88, view: null },
+}) as unknown as NonNullable<ReportCriterion["result"]>;
+const ROOFS: ReportCriterion = {
+  id: "1", name: "Solar energy on roofs", colour: "#8080e0", on: true, mode: "Solar energy", modeKey: "irradiance", protects: ["roofs", "windows"],
+  settingsLine: "1 Jan to 31 Dec", changedSettings: [["Albedo", "0.3"]], ruleLine: "Carve amount 70 %", result: resultOf("1", 4199, 2139), outOfDate: false,
+  scores: { unit: "kWh", cutoff: 542, bins: [{ lower: 0, upper: 542, parts: [4199, 0] }, { lower: 542, upper: 1084, parts: [0, 2139] }] },
+  sky: { directions: [[0, 0, 1], [0, 1, 0.2]], weights: [1, 0.5] } as unknown as ReportCriterion["sky"],
+  picture: { image: PICTURE, range: [0, 542] }, scoreUnit: "kWh",
+};
+const FACADES: ReportCriterion = { ...ROOFS, id: "2", name: "Sun hours on facades", colour: "#d05030", mode: "Sun hours", modeKey: "time-based", result: resultOf("2", 3000, 1199) };
+const SUMMARY = {
+  carving: null, envelope: { mesh_file: "export.ply", envelope_volume_m3: 4199 }, massing: null, criteria: [],
+  chain: { volume_after_each_m3: [4199], share_of_max_volume_kept: 0.662, max_volume_m3: 6338 },
+} as RunSummary;
+const base: ProjectReportInput = {
+  projectName: "p", written: new Date(2026, 11, 17, 15, 30), version: "0.12.3", runInProgress: false, stages: NOTHING, summary: null,
+  location: { latitude: 40.6, longitude: 22.9, weatherFile: "weather.epw", weatherPlace: "Thessaloniki" }, north: 0,
+  site: { maxVolumeFiles: ["max_volume.ply"], drawnSites: null, contextFiles: ["neighbors.ply"], testSurfaceFiles: ["roofs", "windows"] },
+  surroundingsBlock: null, massingFloors: null, voxelSize: 1, criteria: [], develop: null, studies: [],
+  pictures: { site: null, envelope: null, carvedByCriterion: null, massing: null },
+};
+const CARD: StudyCard = {
+  unit: "kWh/m²", sunDayStep: 1, maxVolumeKeptShare: 0.4,
+  surroundings: { mean: 700, lowestTenth: 120, shareAtTarget: null, keptShare: 0.8 }, building: null,
+};
+const STUDY: ReportStudy = { name: "Solar energy on the neighbours", measures: "Solar energy", state: "current", stand: "envelope", period: "1 Jan to 31 Dec", target: null,
+                             card: CARD, spread: null, picture: PICTURE, range: [0, 1400] };
+
+const documentOf = (input: ProjectReportInput) => new DOMParser().parseFromString(projectReport(input), "text/html");
+const textOf = (input: ProjectReportInput) => documentOf(input).body.textContent!;
+const rowsOf = (table: Element) => [...table.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => cell.textContent));
+const headings = (input: ProjectReportInput, level: string) => [...documentOf(input).querySelectorAll(level)].map((each) => each.textContent);
+
+test("a project with nothing built: the site and that nothing is built yet, no massing or studies", () => {
+  const text = textOf(base);
+  expect(headings(base, "h1")).toEqual(["p"]);
+  expect(headings(base, "h2")).toEqual(["Site", "Criteria"]);
+  for (const words of ["17 December 2026, 15:30, Urban Solar Carver 0.12.3", "The envelope and the massing are not built yet.", "Thessaloniki", "max_volume.ply"]) expect(text).toContain(words);
+  expect(textOf({ ...base, version: "" })).toMatch(/17 December 2026, 15:30\n/);
+});
+
+test("every criterion has its row in one table and the same part of its own: settings, sky, scores, picture", () => {
+  const input = { ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, FACADES] };
+  const page = documentOf(input);
+  const overview = page.querySelector("table:not(.facts)")!;
+  expect(rowsOf(overview)).toEqual([
+    ["Criterion", "Volume before", "Removed", "Kept", "Share kept", "Shading removed"],
+    ["Solar energy on roofs", formatNumber(6338, "m³"), formatNumber(2139, "m³"), formatNumber(4199, "m³"), "66\u00a0%", "88\u00a0%"],
+    ["Sun hours on facades", formatNumber(4199, "m³"), formatNumber(1199, "m³"), formatNumber(3000, "m³"), "71\u00a0%", "88\u00a0%"]]);
+  expect(headings(input, "h3")).toEqual(["Solar energy on roofs", "Sun hours on facades"]);
+  const captions = [...page.querySelectorAll("figcaption")].map((each) => each.textContent);
+  for (const name of [ROOFS.name, FACADES.name]) expect(captions).toContain(messages.report.keptPicture(name));
+  expect(captions.filter((each) => each === messages.report.scoresCaption)).toHaveLength(2);
+  expect(page.body.textContent).toContain("Albedo0.3");
+  // Nothing of the engine's log
+  expect(page.body.textContent).not.toMatch(/Technical details|last criterion|device|\brays?\b|Grid|C:\\/i);
+});
+
+test("a criterion switched off is named apart; one that has not run says so", () => {
+  const text = textOf({ ...base, criteria: [{ ...ROOFS, result: null, scores: null, sky: null, picture: null }, { ...FACADES, on: false }] });
+  expect(text).toContain("Switched off, not used: Sun hours on facades.");
+  expect(text).toContain("Not run yet.");
+});
+
+test("a part out of date is kept and marked, with the envelope's share of its own volume, not the carving's since", () => {
+  const summary = { ...SUMMARY, chain: { ...SUMMARY.chain!, share_of_max_volume_kept: 0.32 } } as RunSummary;
+  const text = textOf({ ...base, stages: { ...BUILT, exporting: "out_of_date" }, summary, criteria: [ROOFS] });
+  expect(text).toContain("Out of date: the settings changed after this was computed.");
+  expect(text).toContain("Envelope, 66\u00a0% of the maximum volume");
+});
+
+test("a study's figures in a table, compared with the maximum volume; one with no result; a quick one says so", () => {
+  const studies = [STUDY, { ...STUDY, name: "Daylight", state: "not_run" as const, card: null, picture: null }, { ...STUDY, name: "Quick", card: { ...CARD, sunDayStep: 7 } }];
+  const input = { ...base, stages: BUILT, summary: SUMMARY, studies };
+  expect(rowsOf(documentOf(input).querySelector("table:not(.facts)")!)).toEqual([
+    ["Surfaces", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Share of the empty site's value"], ["Study surfaces", "700", "120", "80\u00a0%"]]);
+  const text = textOf(input);
+  expect(text).toContain("With the envelope, the study surfaces keep 80\u00a0% of what they receive on an empty site. With the maximum volume they would keep 40\u00a0%.");
+  expect(text).toContain("No result yet.");
+  expect(text).toContain(messages.resultQuick(7));
+});
+
+test("a study's block without points (a NaN mean) is left out, as the card leaves it out", () => {
+  const empty: StudyCard = { ...CARD, surroundings: { mean: Number.NaN, lowestTenth: Number.NaN, shareAtTarget: null, keptShare: null } };
+  const text = textOf({ ...base, stages: BUILT, summary: SUMMARY, studies: [{ ...STUDY, card: empty }] });
+  expect(text).not.toContain("NaN");
+  expect(text).toContain("No result yet.");
+});
+
+test("a massing part only when the massing is built, with the panels' storey count in the summary", () => {
+  const develop = { unit: "m2", units: ["m2"], meter: null, limit: null, notes: [], sites: null, steps: null, storeys: null,
+                    rows: [{ kind: "form", label: "Buildable form", floorArea: "924", footprint: "184", storeys: "5", height: "17" }] } as never;
+  const summary = { ...SUMMARY, massing: { export_mesh_file: "m.ply", floor_area_m2_per_storey: [185, 0, 185], total_floor_area_m2: 370 } } as RunSummary;
+  expect(headings({ ...base, stages: BUILT, summary: SUMMARY, develop }, "h2")).not.toContain("Massing");
+  const built = { ...base, stages: { ...BUILT, massing: "current" as const }, summary, massingFloors: 3, develop };
+  expect(headings(built, "h2")).toContain("Massing");
+  expect(textOf(built)).toContain("Floor area in 3 storeys");
+});
+
+test("the drawn sites in a table; a context that blocks nothing says so; a run in progress is said under the title", () => {
+  const site = { ...base.site, maxVolumeFiles: [], drawnSites: [{ name: "Plot A", height: 21, area: 420 }] };
+  const input = { ...base, site, surroundingsBlock: false, runInProgress: true };
+  expect(rowsOf(documentOf(input).querySelector("table:not(.facts)")!)).toEqual([["Site", "Area", "Max height"], ["Plot A", formatNumber(420, "m²"), "21\u00a0m"]]);
+  expect(textOf(input)).toContain("neighbors.ply (does not block sun or sky)");
+  expect(textOf(input)).toContain("A run is in progress.");
+  expect(textOf({ ...base, surroundingsBlock: true })).not.toContain("does not block");
+});
+
+test("one file: the style and pictures are inside it, and names cannot add markup", () => {
+  const html = projectReport({ ...base, projectName: "<script>x</script>", pictures: { ...base.pictures, site: PICTURE } });
+  expect(html).not.toMatch(/<script|<link|https?:\/\/(?!www\.w3\.org)/);
+  expect(html).toContain(`<img src="${PICTURE}"`);
+  expect(html).toContain("<style>");
+});
+
+test("a Views criterion has what it kept of the view by region, by height and along its rule, in place of the scores", () => {
+  const view = { looks_at: "features", view_kept: 0.6, view_kept_start: 0.9, counted: null,
+                 regions: [{ name: "Sea", view_kept: 0.5, view_kept_start: 0.8 }, { name: "Hills", view_kept: 0.7, view_kept_start: null }],
+                 by_height: [{ from_m: 0, to_m: 6, view_kept: 0.4, view_kept_start: 0.9 }, { from_m: 6, to_m: 12, view_kept: null, view_kept_start: null }],
+                 curve: { against: "view_kept", chosen: 0.6, points: [{ value: 0, view_kept: 0.2, volume_kept: 1 }, { value: 1, view_kept: 0.9, volume_kept: 0.1 }] } };
+  const views = { ...ROOFS, name: "Views", mode: "Views", modeKey: "view", scores: null, sky: null,
+                  result: { ...ROOFS.result!, carving: { ...ROOFS.result!.carving!, view } } } as unknown as ReportCriterion;
+  const page = documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] });
+  expect(rowsOf(page.querySelectorAll("table:not(.facts)")[1]).slice(1)).toEqual([["Sea", "80\u00a0%", "50\u00a0%"], ["Hills", "–", "70\u00a0%"], ["All", "90\u00a0%", "60\u00a0%"]]);
+  const captions = [...page.querySelectorAll("figcaption")].map((each) => each.textContent);
+  expect(captions).toContain(messages.report.viewByHeight);
+  expect(captions).toContain(messages.viewCurve.title);
+  expect(captions).not.toContain(messages.report.scoresCaption);
+  expect(page.body.innerHTML).not.toMatch(/NaN|undefined/);
+});

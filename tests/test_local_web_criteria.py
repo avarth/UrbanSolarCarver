@@ -261,7 +261,7 @@ def test_mixed_settings_need_a_criterion_when_there_are_several(tmp_path):
     store.create("p", "daylight")
     store.add_criterion("p", "time-based")
     json_before, config_before = (store.open("p") / "project.json").read_bytes(), _config_path(store, "p").read_bytes()
-    with pytest.raises(ProjectError, match=r"^Say which criterion these settings belong to\.$") as caught:
+    with pytest.raises(ProjectError, match=r"^No criterion was given for these settings\.$") as caught:
         store.write_config_from_values("p", {"mode": "daylight", "voxel_size": 2.0})
     assert caught.value.status_code == 422
     assert (store.open("p") / "project.json").read_bytes() == json_before and _config_path(store, "p").read_bytes() == config_before

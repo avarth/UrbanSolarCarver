@@ -34,7 +34,7 @@ test("the legend shows the scale and the two ends of the colour range as sliders
   renderLegend();
   expect(container().querySelector(".target-legend-title")!.textContent).toBe("Sun hours (h)");
   expect([...container().querySelectorAll(".target-legend-ends > span")].map((end) => end.textContent)).toEqual(["0", "8"]);
-  expect(mark("low")!.getAttribute("aria-label")).toBe("Low end of the colours (target)");
+  expect(mark("low")!.getAttribute("aria-label")).toBe("Low end of the colour scale (target)");
   // An end stays 1 % of the bar (0.08 h) short of the other.
   expect([mark("low")!.getAttribute("aria-valuemin"), mark("low")!.getAttribute("aria-valuemax")]).toEqual(["0", "5.92"]);
   expect([mark("high")!.getAttribute("aria-valuemin"), mark("high")!.getAttribute("aria-valuemax")]).toEqual(["2.08", "8"]);
@@ -92,11 +92,11 @@ test("arrow keys move an end by 1 % of the bar, Home and End to its limits, Dele
 test("by share the scale is 0 to 100 % in viridis, the switch is offered, and no palette is chosen", () => {
   const onColourByChange = vi.fn();
   renderLegend({ mode: "share", scale: [0, 100], low: 20, high: 100, palette: "viridis", onColourByChange });
-  expect(container().querySelector(".target-legend-title")!.textContent).toBe("Sun hours, share of the no-build value");
+  expect(container().querySelector(".target-legend-title")!.textContent).toBe("Sun hours, share of the value on an empty site");
   expect([...container().querySelectorAll(".target-legend-ends > span")].map((end) => end.textContent))
     .toEqual(["0 %", "100 %"]);
   const buttons = [...container().querySelectorAll<HTMLButtonElement>(".target-legend-colour-by button")];
-  expect(buttons.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Value (h)", "false"], ["% of no-build", "true"]]);
+  expect(buttons.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Value (h)", "false"], ["% of empty site", "true"]]);
   act(() => buttons[0].click());
   expect(onColourByChange).toHaveBeenCalledWith("value");
   expect(container().querySelector(".target-legend-palette")).toBeNull();

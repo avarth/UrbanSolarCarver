@@ -36,3 +36,18 @@ test("the report is drawn with its marks as elements, and no markdown signs or H
   expect(body.textContent).toContain("a <b>tag</b> stays text");
   rendered.unmount();
 });
+
+test("the project report's marks: a numbered list, an escaped bar in a cell and escaped signs read as themselves", () => {
+  const markdown = "1. **a\\*b**: one\n2. two\nafter\n\n| A | B |\n| --- | --- |\n| x\\|y | z |";
+  expect(reportBlocks(markdown)).toEqual([
+    { kind: "list", ordered: true, items: ["**a\\*b**: one", "two"] },
+    { kind: "paragraph", text: "after" },
+    { kind: "table", header: ["A", "B"], rows: [["x\\|y", "z"]] },
+  ]);
+  const rendered = renderForTest(<ReportMarkdown markdown={markdown} />);
+  const body = rendered.container.querySelector(".run-report-body")!;
+  expect([...body.querySelectorAll("ol > li")].map((item) => item.textContent)).toEqual(["a*b: one", "two"]);
+  expect(body.querySelector("ol strong")!.textContent).toBe("a*b");
+  expect([...body.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual(["x|y", "z"]);
+  rendered.unmount();
+});

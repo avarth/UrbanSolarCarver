@@ -211,7 +211,7 @@ def build_carved_by_criterion(store: ProjectStore, name: str) -> bytes:
     for position, criterion in enumerate(active, start=1):
         kept = _kept_mask(run_folder, criterion)
         if kept.shape != kept_before.shape:
-            raise ProjectError("The results of the criteria are on different grids: run the analysis again.", status_code=404)
+            raise ProjectError("The results of the criteria do not match. Run the analysis again.", status_code=404)
         carved_by[kept_before & ~kept] = position
         kept_before = kept
     header = {

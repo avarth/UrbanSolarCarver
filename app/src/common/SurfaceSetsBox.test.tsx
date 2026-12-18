@@ -88,11 +88,11 @@ test("the sets are listed by their shown names, with the stored name as the titl
   // What picked them and who uses them are in the remove button's title, under what the button does
   expect(box().querySelectorAll(".input-file-detail")).toHaveLength(0);
   expect(byRole<HTMLButtonElement>(box(), "button", "Remove South facades").title.split("\n")).toEqual([
-    "Used by Daylight on windows and Shade study: switch it off there to remove it", "6 triangles, picked on the context",
+    "Used by Daylight on windows and Shade study. Turn it off there before you remove it.", "6 triangles, picked on the context",
   ]);
   expect(byRole<HTMLButtonElement>(box(), "button", "Remove roofs.ply").title.split("\n").slice(1)).toEqual(["4 triangles"]);
   expect([...box().querySelectorAll(".input-file-row .input-box-problem")].map((line) => line.textContent)).toEqual([
-    "2 picked faces are gone from the context",
+    "2 picked faces are no longer in the context",
   ]);
 });
 
@@ -104,9 +104,9 @@ test("a set in use cannot be removed: its remove button is off and says who uses
   ], onRemoveFile });
   const southFacades = byRole<HTMLButtonElement>(box(), "button", "Remove South facades");
   expect(southFacades.disabled).toBe(true);
-  expect(southFacades.title.split("\n")[0]).toBe("Used by Daylight on windows, Solar heating and Shade study: switch it off there to remove it");
+  expect(southFacades.title.split("\n")[0]).toBe("Used by Daylight on windows, Solar heating and Shade study. Turn it off there before you remove it.");
   expect(byRole<HTMLButtonElement>(box(), "button", "Remove roofs.ply").title).toBe(
-    "Used by Solar heating: switch it off there to remove it\n4 triangles");
+    "Used by Solar heating. Turn it off there before you remove it.\n4 triangles");
   await act(async () => click(southFacades));
   expect(onRemoveFile).not.toHaveBeenCalled();
 });
