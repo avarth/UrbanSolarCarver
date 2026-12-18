@@ -4,6 +4,7 @@
 import type { CriterionEntry, ProjectDetail, RunSummary, SkyDome, StudiesReply } from "../api_client/client";
 import { histogramBins } from "../criteria/score_histogram";
 import type { DevelopReport } from "../develop/develop_figures";
+import { messages } from "../messages";
 import { plainModeName } from "../modes";
 import { periodFromSettings, periodInWords, type AnalysisPeriodField } from "../settings_form/analysis_period";
 import { ANALYSIS_PERIOD_FIELDS } from "../settings_form/presentation";
@@ -11,11 +12,11 @@ import { studyCardOf } from "../simulate/study_card";
 import { standOf } from "../simulate/use_study_view";
 import type { PipelineStage, StageState } from "../stages";
 import type { ScorePoints } from "../viewer/score_points_decoder";
-import { columnOf, highestOf, OPEN_COLUMN, percentile, STUDY_STANDS, type StudyStand } from "../viewer/study_values";
+import { columnOf, highestOf, percentile, statisticsOf, STUDY_STANDS, type StudyStand } from "../viewer/study_values";
 import type { StudyValues } from "../viewer/study_values_decoder";
 import type { CriterionWords } from "./criterion_wording";
 import type { ProjectReportInput, ReportCriterion, ReportStudy } from "./project_report";
-import { spreadOf } from "./report_charts";
+import { patchArea, valuesByOrientation } from "./orientations";
 import type { ReportPainter } from "./report_pictures";
 
 /** Where each part comes from; each may fail. */
@@ -38,6 +39,8 @@ export interface ReportContext {
   /** The drawn sites with each one's area and max height; null for a mesh maximum volume. */
   drawnSites: { name: string; height: number; area: number }[] | null;
   massingFloors: number | null;
+  /** The settings the Input data part lists, as label and value. */
+  keySettings: [string, string][];
   surroundingsBlock: boolean | null;
   voxelSize: number | null;
   north: number;
@@ -51,7 +54,7 @@ export interface ReportContext {
   painter: ReportPainter | null;
 }
 
-const SCORE_COLUMNS = 36, SPREAD_COLUMNS = 12;
+const SCORE_COLUMNS = 36;
 
 const orNull = async <Value>(read: () => Promise<Value>): Promise<Value | null> => {
   try { return await read(); } catch { return null; }
@@ -78,14 +81,21 @@ function scoresOf(points: ScorePoints | null, cutoff: number, mode: string): Rep
 
 const sorted = (values: Float32Array) => Float32Array.from(values).sort();
 
-/** How the study surfaces' values spread on an empty site and with the study's geometry, from 0 to nearly the highest of both. */
-function spreadOfStudy(values: StudyValues, stand: StudyStand): ReportStudy["spread"] {
-  const open = values.values[OPEN_COLUMN], built = values.values[columnOf(stand)];
-  const count = values.header.point_count - (stand === "none" ? 0 : values.header.geometry_point_count ?? 0);
-  if (open === undefined || built === undefined || count <= 0) return null;
-  const before = open.subarray(0, count), after = built.subarray(0, count);
-  const high = Math.max(percentile(sorted(before), 0.995), percentile(sorted(after), 0.995));
-  return high > 0 ? { low: 0, high, empty: spreadOf(before, 0, high, SPREAD_COLUMNS), built: spreadOf(after, 0, high, SPREAD_COLUMNS) } : null;
+/** The values off the study's building (the surfaces it is measured on) in each case simulated: the empty site, the maximum volume, and
+ *  what the study stands on the site; and the same surfaces and the building's own by the way they face. */
+function casesOfStudy(values: StudyValues, stand: StudyStand, target: number | null, northDegrees: number): Pick<ReportStudy, "cases" | "area" | "surfacesByOrientation" | "buildingByOrientation"> {
+  const { header: { point_count: all, geometry_point_count: onBuilding }, quads } = values;
+  const split = all - (stand === "none" ? 0 : onBuilding ?? 0);
+  const column = (each: StudyStand) => values.values[columnOf(each)] as Float32Array | undefined;
+  const open = column("none"), shown = column(stand);
+  const byOrientation = (from: number, to: number) => (shown === undefined ? [] : valuesByOrientation(quads, shown, open, from, to, northDegrees));
+  return {
+    cases: split <= 0 ? [] : STUDY_STANDS.filter((each) => each === "none" || each === "max_volume" || each === stand).flatMap((each) => {
+      const held = column(each);
+      return held === undefined ? [] : [{ stand: each, statistics: statisticsOf(held.subarray(0, split), target, open?.subarray(0, split)) }];
+    }),
+    area: patchArea(quads, 0, split), surfacesByOrientation: byOrientation(0, split), buildingByOrientation: byOrientation(split, all),
+  };
 }
 
 /** The ends of the picture's colours, as the Simulate view sets them: from the target (or 0) to the saved high end, or the 99th percentile. */
@@ -133,9 +143,12 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
     const stand: StudyStand = STUDY_STANDS.find((each) => each === values?.header.geometry) ?? standOf(entry.settings);
     const period = periodFromSettings(Object.fromEntries(ANALYSIS_PERIOD_FIELDS.map((name) => [name, entry.settings?.[name] ?? null])) as Record<AnalysisPeriodField, number | null>);
     const range: [number, number] = values === null ? [0, 0] : colourRangeOf(values, stand, target, entry.target_max ?? null);
+    const measuredSources = (entry.settings?.surfaces_from ?? []) as string[];
     reportStudies.push({
       name: entry.name, measures: metric?.label ?? entry.metric, state, stand, period: period === null ? null : periodInWords(period), target, range,
-      card: values === null ? null : studyCardOf(values, stand, target, context.north), spread: values === null ? null : spreadOfStudy(values, stand),
+      measuredOn: [...measuredSources.map((source) => messages.report.measuredSources[source] ?? source), ...shownNamesOf(entry.test_surface_files)],
+      card: values === null ? null : studyCardOf(values, stand, target, context.north),
+      ...(values === null ? { cases: [], area: 0, surfacesByOrientation: [], buildingByOrientation: [] } : casesOfStudy(values, stand, target, context.north)),
       picture: painter === null || values === null ? null : drawnOrNull(() => painter.study(values, stand, range)),
     });
   }
@@ -146,8 +159,9 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
     projectName: project.name, written: context.written, version: version ?? "", runInProgress: context.runInProgress, stages: context.stages, summary,
     location: { latitude: location?.latitude ?? null, longitude: location?.longitude ?? null, weatherFile: project.inputs.weather?.[0]?.name ?? null,
                 weatherPlace: project.weather_location },
-    north: context.north, voxelSize: context.voxelSize,
-    site: { maxVolumeFiles: namesOf(project.inputs.max_volume), drawnSites: context.drawnSites, contextFiles: namesOf(project.inputs.context),
+    north: context.north, voxelSize: context.voxelSize, keySettings: context.keySettings,
+    site: { maxVolumeFiles: namesOf(project.inputs.max_volume), drawnSites: context.drawnSites, contextFiles: namesOf(project.inputs.context), terrainFiles: namesOf(project.inputs.terrain),
+            distantFeatures: [...context.viewFeatureNames?.values() ?? []],
             testSurfaceFiles: namesOf(project.inputs.test_surfaces) },
     massingFloors: context.massingFloors, surroundingsBlock: context.surroundingsBlock, criteria, develop: context.develop, studies: reportStudies,
     pictures: painter === null ? { site: null, envelope: null, carvedByCriterion: null, massing: null } : {

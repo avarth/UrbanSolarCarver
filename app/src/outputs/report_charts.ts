@@ -1,12 +1,12 @@
 // The charts of the project report as SVG text, drawn from the figures the panels show: volume after each criterion, a criterion's
-// scores with its cutoff, its sky dome, the view kept along its rule, the massing's storeys and its five options, and how a study's
-// values spread. Each takes numbers and words and reads nothing else. The colours are the app's light ones, written out, since the
+// scores with its cutoff, its sky dome, the view kept along its rule, the massing's storeys and its five options, and a
+// study's values by the way the surfaces face. Each takes numbers and words and reads nothing else. The colours are the app's light ones, written out, since the
 // report is read outside the app.
 import { formattedNumber } from "../format_numbers";
 import { skyPatchOutline, skyPatchShares } from "../viewer/sky_dome";
 
 export const REPORT_COLOURS = { ink: "#1f2a30", muted: "#5e6b72", line: "#d5dbdb", accent: "#2f5d7c", carved: "#c8553d", grey: "#a9b4b5",
-                                sun: "#f2b632", storeyLow: "#dfe6ea" } as const;
+                                sun: "#f2b632", volume: "#8f979b", context: "#b9c1c4", terrain: "#cfc8b8", storeyLow: "#dfe6ea" } as const;
 
 const WIDTH = 720;
 
@@ -154,6 +154,8 @@ function mixed(from: string, to: string, share: number): string {
 
 const SKY_LOW = "#eef1ef";
 export const skyColour = (share: number) => mixed(SKY_LOW, REPORT_COLOURS.sun, share);
+/** The colour of a share kept (0 to 1), from pale to the accent. */
+export const shareColour = (share: number) => mixed(SKY_LOW, REPORT_COLOURS.accent, Math.min(1, Math.max(0, share)));
 
 /** The sky seen from below the zenith, north up: the horizon the rim, each patch in its share of the highest weight. *northDegrees*:
  *  the project's north, clockwise from +y. *compass*: the letters for north, east, south and west. */
@@ -196,35 +198,41 @@ export function optionsChart(name: string, options: { name: string; figure: stri
   })]);
 }
 
-/** *values* counted in *count* steps of equal width from *low* to *high*, as shares of all values (0 to 1); one beyond an end in that end's step. */
-export function spreadOf(values: Float32Array, low: number, high: number, count: number): number[] {
-  const shares = new Array<number>(count).fill(0);
-  if (values.length === 0 || !(high > low)) return shares;
-  for (const value of values) shares[Math.min(count - 1, Math.max(0, Math.floor(((value - low) / (high - low)) * count)))] += 1;
-  return shares.map((held) => held / values.length);
+/** Whether white text reads better than dark text on *colour* (#rrggbb). */
+function needsLightText(colour: string): boolean {
+  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(colour.slice(start, start + 2), 16));
+  return 0.299 * red + 0.587 * green + 0.114 * blue < 140;
 }
 
-/** How one set of points spreads in two cases: for each step of values a grey column for *before* and one in the accent for *after*. */
-export function pairedColumnsChart({ name, low, high, before, after, axis, countAxis, mark }:
-  { name: string; low: number; high: number; before: number[]; after: number[]; axis: string; countAxis: string; mark?: { at: number; label: string } | null }): string {
-  const height = 230, left = 52, right = 16, top = 40, floor = height - 46, count = before.length;
-  const highest = Math.max(...before, ...after, 1e-9), slot = (WIDTH - left - right) / count;
-  const tall = (share: number) => (share / highest) * (floor - top);
-  const x = (value: number) => left + ((value - low) / (high - low || 1)) * (WIDTH - left - right);
-  const step = tickStep(highest * 100, 3);
-  const tickCount = Math.floor((highest * 100) / step + 1e-9) + 1;
-  return svg(WIDTH, height, name, [
-    ...Array.from({ length: tickCount }, (_, index) => index * step).flatMap((percent) => {
-      const y = floor - tall(percent / 100);
-      return [line(left, y, WIDTH - right, y, REPORT_COLOURS.line), label(left - 8, y + 4, `${formattedNumber(percent)}\u00a0%`, { anchor: "end", muted: true })];
+/** One figure for each way a surface can face: flat surfaces facing up in the centre, the eight compass directions around it, north up,
+ *  each cell in its colour with its figure written in it. A direction without surfaces is an empty cell. *compass*: the letters of the
+ *  eight directions from north, clockwise. */
+export function orientationChart(name: string, { up, around, compass }: { up: OrientationCell | null; around: (OrientationCell | null)[]; compass: readonly string[] }): string {
+  const size = 310, centre = size / 2, rim = 128, inner = 50;
+  const corner = (radius: number, eighth: number): string => {
+    const turn = ((eighth - 0.5) * Math.PI) / 4;
+    return `${place(centre + radius * Math.sin(turn))},${place(centre - radius * Math.cos(turn))}`;
+  };
+  const cell = (points: string[], x: number, y: number, held: OrientationCell | null) =>
+    `<polygon points="${points.join(" ")}" fill="${held === null ? "#f4f6f6" : held.colour}" stroke="#fff" stroke-width="2"/>`
+    + (held === null ? "" : `<text x="${place(x)}" y="${place(y + 4.5)}" text-anchor="middle" style="fill:${needsLightText(held.colour) ? "#ffffff" : REPORT_COLOURS.ink}">${escapeHtml(held.figure)}</text>`);
+  const eighths = Array.from({ length: 8 }, (_, eighth) => eighth);
+  return svg(size, size, name, [
+    ...eighths.map((eighth) => {
+      const turn = (eighth * Math.PI) / 4, middle = ((rim + inner) / 2) * Math.cos(Math.PI / 8);
+      return cell([corner(inner, eighth), corner(rim, eighth), corner(rim, eighth + 1), corner(inner, eighth + 1)],
+                  centre + middle * Math.sin(turn), centre - middle * Math.cos(turn), around[eighth] ?? null);
     }),
-    ...before.map((share, index) => block(left + slot * index + slot * 0.12, floor - tall(share), slot * 0.36, tall(share), REPORT_COLOURS.grey)),
-    ...after.map((share, index) => block(left + slot * index + slot * 0.52, floor - tall(share), slot * 0.36, tall(share), REPORT_COLOURS.accent)),
-    line(left, floor, WIDTH - right, floor, REPORT_COLOURS.muted),
-    ...ticksUpTo(high, 6).filter((tick) => tick >= low).map((tick) => label(x(tick), floor + 18, formattedNumber(tick), { anchor: "middle", muted: true })),
-    ...(mark == null || mark.at < low || mark.at > high ? [] : [
-      line(x(mark.at), top - 8, x(mark.at), floor, REPORT_COLOURS.ink, ` stroke-width="1.5" stroke-dasharray="6 4"`),
-      label(x(mark.at) + (x(mark.at) > WIDTH * 0.7 ? -6 : 6), top - 10, mark.label, { anchor: x(mark.at) > WIDTH * 0.7 ? "end" : "start", strong: true })]),
-    label(0, 14, countAxis, { muted: true }), label((left + WIDTH - right) / 2, height - 6, axis, { anchor: "middle", muted: true }),
+    cell(eighths.map((eighth) => corner(inner, eighth)), centre, centre, up),
+    ...eighths.map((eighth) => {
+      const turn = (eighth * Math.PI) / 4, away = rim * Math.cos(Math.PI / 8) + 16;
+      return label(centre + away * Math.sin(turn), centre - away * Math.cos(turn) + 4.5, compass[eighth], { anchor: "middle", strong: eighth === 0, muted: eighth !== 0 });
+    }),
   ]);
+}
+
+/** A cell of an orientation chart. */
+export interface OrientationCell {
+  colour: string;
+  figure: string;
 }

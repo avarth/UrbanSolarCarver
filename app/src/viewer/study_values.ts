@@ -111,6 +111,18 @@ export const FACING_GROUPS: readonly FacingGroup[] = ["roof", "N", "E", "S", "W"
 /** A point whose normal has an upward part above this faces up enough to count as a roof (about 45 degrees or flatter). */
 export const ROOF_NORMAL_Z = 0.7;
 
+/** How a point's patch faces: the upward part of its normal (1 flat and facing up, -1 facing down) and the azimuth of its normal in
+ *  degrees clockwise from +y. The normal is the cross product of the patch's first three corners, which wind around it. Null for a
+ *  patch without area. */
+export function patchFacing(quads: Float32Array, point: number): { up: number; azimuth: number } | null {
+  const at = point * 12;
+  const ax = quads[at + 3] - quads[at], ay = quads[at + 4] - quads[at + 1], az = quads[at + 5] - quads[at + 2];
+  const bx = quads[at + 6] - quads[at], by = quads[at + 7] - quads[at + 1], bz = quads[at + 8] - quads[at + 2];
+  const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+  const length = Math.hypot(nx, ny, nz);
+  return length === 0 ? null : { up: nz / length, azimuth: (Math.atan2(nx, ny) * 180) / Math.PI };
+}
+
 /**
  * The indices of the points *from* to *to* (the points on the study's geometry, which the service puts last) in each facing group. A
  * point's normal is that of its patch (the cross product of its first three corners, which wind around the normal); a facade is
@@ -121,17 +133,13 @@ export function facingGroups(quads: Float32Array, from: number, to: number, nort
   const members: Record<FacingGroup, number[]> = { roof: [], N: [], E: [], S: [], W: [] };
   const sectors: FacingGroup[] = ["N", "E", "S", "W"];
   for (let point = from; point < to; point++) {
-    const at = point * 12;
-    const ax = quads[at + 3] - quads[at], ay = quads[at + 4] - quads[at + 1], az = quads[at + 5] - quads[at + 2];
-    const bx = quads[at + 6] - quads[at], by = quads[at + 7] - quads[at + 1], bz = quads[at + 8] - quads[at + 2];
-    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-    const length = Math.hypot(nx, ny, nz);
-    if (length === 0) continue;
-    if (nz / length > ROOF_NORMAL_Z) {
+    const facing = patchFacing(quads, point);
+    if (facing === null) continue;
+    if (facing.up > ROOF_NORMAL_Z) {
       members.roof.push(point);
       continue;
     }
-    const azimuth = ((Math.atan2(nx, ny) * 180) / Math.PI - northDegrees + 360 + 45) % 360;
+    const azimuth = (facing.azimuth - northDegrees + 720 + 45) % 360;
     members[sectors[Math.floor(azimuth / 90) % 4]].push(point);
   }
   return Object.fromEntries(FACING_GROUPS.map((group) => [group, Uint32Array.from(members[group])])) as Record<FacingGroup, Uint32Array>;

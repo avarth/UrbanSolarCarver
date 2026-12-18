@@ -296,7 +296,7 @@ test("Open report is under the Data card, also with nothing built; the report op
   expect(reportFrame()!.getAttribute("sandbox")).toBe("allow-same-origin");       // nothing in the document runs
   const shown = reportFrame()!.getAttribute("srcdoc")!;
   expect(shown).toContain("<h1>p</h1>");
-  expect(shown).toContain("The envelope and the massing are not built yet.");
+  expect(shown).toContain("The envelope is not built yet.");
   expect(shown).toContain("volume.obj");
   const created = vi.fn((_blob: Blob) => "blob:report");
   const revoked = vi.fn();
@@ -324,7 +324,7 @@ test("with the parts built the report has their figures and pictures, and nothin
   await settle();
   await openReport();
   const shown = reportFrame()!.getAttribute("srcdoc")!;
-  expect(shown).toContain("The envelope inside the maximum volume.");
+  expect(shown).toContain("Carved envelope (white) within the maximum volume");
   expect(shown).toMatch(/<img src="data:/);
   expect(service.requests).not.toContain("GET /run/files/run_report.md");
 });

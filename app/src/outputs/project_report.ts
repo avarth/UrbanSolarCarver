@@ -1,7 +1,8 @@
-// The project report: one HTML document, with its style and pictures inside, for experts and decision makers alike. It says what was
-// asked and what came out: the site, each criterion with its settings and what it removed, the massing and the studies, in tables, the
-// charts of the panels (report_charts.ts) and pictures of the 3D view (report_pictures.ts). Nothing of the engine's log
-// (run_report.md) is in it. A part whose result is out of date is kept and marked; a part without a result is left out, or says so.
+// The project report: one HTML document, with its style and pictures inside, for experts and decision makers alike. It starts with the
+// input data (geometry, weather, settings, criteria) and goes on with the results: the carved envelope, each criterion, the massing and
+// its alternatives, and the studies, in tables, the charts of the panels (report_charts.ts) and pictures of the 3D view
+// (report_pictures.ts). Nothing of the engine's log (run_report.md) is in it. A part whose result is out of date is kept and marked; a
+// part without a result is left out, or says so. Titles and captions say what is shown, not what to think of it.
 import type { CriterionCarvingSummary, RunSummary, SkyDome } from "../api_client/client";
 import type { DevelopReport, StoreyRow } from "../develop/develop_figures";
 import { formatNumber, formatPercent, formattedNumber, withUnit } from "../format_numbers";
@@ -10,9 +11,10 @@ import type { StudyCard } from "../simulate/study_card";
 import type { PipelineStage, StageState } from "../stages";
 import { cividis } from "../viewer/colour_scales";
 import { studyPaletteColour } from "../viewer/study_palettes";
-import { FACING_GROUPS, type StudyStand, type StudyStatistics } from "../viewer/study_values";
-import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, pairedColumnsChart, REPORT_COLOURS, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
-import { facts, figure, heading, keyFigures, legend, list, notice, paragraph, picture, scale, swatch, table, type Cell } from "./report_html";
+import type { StudyStand, StudyStatistics } from "../viewer/study_values";
+import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
+import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
+import { facts, figure, heading, keyFigures, legend, notice, numbered, pair, paragraph, picture, scale, swatch, table, type Cell } from "./report_html";
 import type { KeptPicture } from "./report_pictures";
 import { REPORT_STYLE } from "./report_style";
 
@@ -51,8 +53,14 @@ export interface ReportStudy {
   target: number | null;
   /** Its result card; null without a result, or when its values could not be read. */
   card: StudyCard | null;
-  /** How the values of the study surfaces spread, on an empty site and with the study's geometry, as shares of the points. */
-  spread: { low: number; high: number; empty: number[]; built: number[] } | null;
+  /** What it is measured on ("Ground", set names), and the area of those surfaces in m². */
+  measuredOn: string[];
+  area: number;
+  /** The figures on those surfaces in each case simulated, from the empty site on; empty without a result. */
+  cases: { stand: StudyStand; statistics: StudyStatistics }[];
+  surfacesByOrientation: OrientationRow[];
+  /** The building's own faces. */
+  buildingByOrientation: OrientationRow[];
   picture: string | null;
   /** The ends of the picture's colour scale. */
   range: [number, number];
@@ -76,12 +84,14 @@ export interface ProjectReportInput {
   location: { latitude: number | null; longitude: number | null; weatherFile: string | null; weatherPlace: string | null };
   north: number;
   /** The site: the maximum volume's files, or the drawn sites with each one's area and max height (null for a mesh maximum volume). */
-  site: { maxVolumeFiles: string[]; drawnSites: { name: string; height: number; area: number }[] | null; contextFiles: string[]; testSurfaceFiles: string[] };
+  site: { maxVolumeFiles: string[]; drawnSites: { name: string; height: number; area: number }[] | null; contextFiles: string[]; terrainFiles: string[]; distantFeatures: string[]; testSurfaceFiles: string[] };
   /** Whether the surroundings block sun and sky (the project settings' switch); null when not known. Said when they do not. */
   surroundingsBlock: boolean | null;
   /** The massing's storeys as the panels count them; null: the storeys with floor area. */
   massingFloors: number | null;
   voxelSize: number | null;
+  /** The settings listed with the input data, as label and value. */
+  keySettings: [string, string][];
   criteria: ReportCriterion[];
   /** Develop's figures, in square metres. */
   develop: DevelopReport | null;
@@ -121,43 +131,35 @@ function builtOf({ stages, summary, massingFloors }: ProjectReportInput) {
   };
 }
 
-function summaryPart(input: ProjectReportInput): string[] {
-  const { maxVolume, envelope, massing, share, storeys } = builtOf(input);
-  const on = input.criteria.filter((criterion) => criterion.on);
-  const figures = [
-    ...rowIf(maxVolume !== null, cubic(maxVolume), () => text.maxVolume),
-    ...rowIf(envelope !== null, cubic(envelope), () => (share === null ? text.envelope : text.envelopeShare(percent(share)))),
-    ...rowIf(massing !== null, square(massing?.total_floor_area_m2 ?? 0), () => text.floorArea(storeys)),
-  ];
-  const outOfDate = (envelope !== null && input.stages.exporting === "out_of_date") || (massing !== null && input.stages.massing === "out_of_date");
-  return [
-    on.length === 0 ? "" : paragraph(text.shapedBy(on.length)),
-    on.length === 0 ? "" : list(on.map(({ name, settingsLine }) => (settingsLine === null ? name : `${name}, ${settingsLine}`))),
-    figures.length === 0 ? "" : keyFigures(figures),
-    envelope === null && massing === null ? paragraph(text.notBuilt) : "",
-    outOfDate ? notice(text.outOfDate) : "",
-    picture(input.pictures.envelope, text.envelopePicture),
-  ];
-}
-
-function sitePart(input: ProjectReportInput): string[] {
-  const { location: { latitude, longitude, weatherFile, weatherPlace }, site } = input;
+function inputPart(input: ProjectReportInput): string[] {
+  const { location: { latitude, longitude, weatherFile, weatherPlace }, site, criteria } = input;
   const degrees = (value: number) => formattedNumber(Math.abs(value));
   const drawn = site.drawnSites !== null && site.drawnSites.length > 0 ? site.drawnSites : null;
   const filesOr = (files: string[]) => (files.length === 0 ? text.none : listed(files));
+  const on = criteria.filter((criterion) => criterion.on), off = criteria.filter((criterion) => !criterion.on);
+  const shown: [string, string][] = [[REPORT_COLOURS.volume, text.maxVolume], ...(site.testSurfaceFiles.length === 0 ? [] : [[REPORT_COLOURS.accent, text.testSurfaces] as [string, string]]),
+                                     ...(site.contextFiles.length === 0 ? [] : [[REPORT_COLOURS.context, text.context] as [string, string]]),
+                                     ...(site.terrainFiles.length === 0 ? [] : [[REPORT_COLOURS.terrain, text.terrain] as [string, string]])];
   return [
-    heading(2, text.siteHeading),
+    heading(2, text.inputHeading),
+    picture(input.pictures.site, text.inputPicture, legend(shown)),
     facts([
-      [text.location, latitude === null || longitude === null ? text.notSet
-        : messages.locationSummaryCoordinates(degrees(latitude), latitude >= 0, degrees(longitude), longitude >= 0)],
-      [text.weatherFile, weatherFile === null ? text.none : `${weatherFile}${weatherPlace === null ? "" : ` (${weatherPlace})`}`],
-      ...rowIf(input.north !== 0, text.north, () => withUnit(formattedNumber(input.north), "°")),
-      ...rowIf(drawn === null, text.maxVolume, () => filesOr(site.maxVolumeFiles)),
+      [text.maxVolume, drawn === null ? filesOr(site.maxVolumeFiles) : text.drawnSites(drawn.length)],
       [text.testSurfaces, filesOr(site.testSurfaceFiles)],
       [text.context, `${filesOr(site.contextFiles)}${input.surroundingsBlock === false && site.contextFiles.length > 0 ? ` (${text.contextIgnored})` : ""}`],
+      [text.terrain, filesOr(site.terrainFiles)],
+      ...rowIf(site.distantFeatures.length > 0, text.distantFeatures, () => listed(site.distantFeatures)),
+      [text.weatherFile, weatherFile === null ? text.none : `${weatherFile}${weatherPlace === null ? "" : ` (${weatherPlace})`}`],
+      [text.location, latitude === null || longitude === null ? text.notSet
+        : messages.locationSummaryCoordinates(degrees(latitude), latitude >= 0, degrees(longitude), longitude >= 0)],
+      ...input.keySettings,
     ]),
-    drawn === null ? "" : table(text.siteColumns, drawn.map(({ name, area, height }) => [name, square(area), withUnit(formattedNumber(height), units.metres)])),
-    picture(input.pictures.site, text.sitePicture),
+    drawn === null ? "" : table(text.siteColumns, drawn.map(({ name, area, height }) => [name, square(area), withUnit(formattedNumber(height), units.metres)]), { caption: text.sitesTable }),
+    heading(3, text.criteriaHeading),
+    on.length === 0 ? paragraph(text.none) : table(text.criteriaColumns, on.map((criterion): Cell[] => [
+      swatch(criterion.colour, criterion.name), criterion.mode, criterion.protects.length === 0 ? text.none : listed(criterion.protects), criterion.settingsLine ?? NONE, criterion.ruleLine]),
+      { words: true, caption: text.criteriaTable }),
+    off.length === 0 ? "" : facts([[text.switchedOff, listed(off.map(({ name }) => name))]]),
   ];
 }
 
@@ -186,7 +188,7 @@ function viewFigures(criterion: ReportCriterion): string[] {
   return [
     table([targets ? messages.viewKeptResultsOfTargets.regionColumn : words.regionColumn, text.viewBefore, text.viewKept],
           [...view.regions.map((region) => [region.name, share(region.view_kept_start), share(region.view_kept)]),
-           ...(several ? [[text.all, share(view.view_kept_start), share(view.view_kept)]] : [])], { total: several }),
+           ...(several ? [[text.all, share(view.view_kept_start), share(view.view_kept)]] : [])], { total: several, caption: text.viewTable }),
     view.by_height.length < 2 ? "" : figure(
       legend([[REPORT_COLOURS.accent, text.viewKept], [REPORT_COLOURS.carved, text.viewLost]])
       + barsChart(text.viewByHeight, [...view.by_height].reverse().map((band) => ({
@@ -213,67 +215,71 @@ function criterionPart(criterion: ReportCriterion, north: number): string[] {
     skyChart(messages.skyDomeLegend(criterion.modeKey), sky, north, text.compass)
     + scale("", skyColour, formattedNumber(Math.min(...sky.weights)), formattedNumber(Math.max(...sky.weights))), messages.skyDomeLegend(criterion.modeKey));
   const settings = facts([
-    [text.mode, criterion.mode],
-    [text.protects, criterion.protects.length === 0 ? text.none : listed(criterion.protects)],
-    ...rowIf(criterion.settingsLine !== null, text.settingsName(criterion.modeKey), () => criterion.settingsLine!),
-    ...criterion.changedSettings,
+    ...rowIf(result !== null && carving !== null, text.volumeRemoved, () => cubic(result!.volume_removed_m3)),
+    ...rowIf(result !== null && carving !== null, text.volumeKept, () => cubic(result!.volume_kept_m3)),
     [text.rule, criterion.ruleLine],
     // A cutoff the user set is the carving rule itself
     ...rowIf(cutoff !== null && criterion.ruleLine !== messages.cutoffSummary(cutoff), text.cutoff, () => cutoff!),
+    ...criterion.changedSettings,
   ]);
   return [
     heading(3, swatch(criterion.colour, criterion.name)),
     criterion.outOfDate && carving !== null ? notice(text.outOfDate) : "",
     `<div class="beside">${settings}${skyFigure}</div>`,
-    carving === null ? paragraph(text.notRun) : "",
+    carving === null ? paragraph(text.noResult) : "",
     scores === null || scores.bins.length < 2 ? "" : figure(
       legend([[REPORT_COLOURS.accent, text.kept], [REPORT_COLOURS.carved, text.removed]])
       + columnsChart({ name: scoreTitle, bins: scores.bins, colours: [REPORT_COLOURS.accent, REPORT_COLOURS.carved], axis: scoreTitle, countAxis: text.volumeAxis,
                        mark: { at: scores.cutoff, label: messages.cutoffSummary(cutoff!) } }), text.scoresCaption),
     ...viewFigures(criterion),
-    picture(kept?.image ?? null, text.keptPicture(criterion.name), kept?.range == null ? ""
+    picture(kept?.image ?? null, text.keptPicture, kept?.range == null ? ""
       : scale(heights ? messages.keptVoxelsHeightTitle : scoreTitle, cividis, formattedNumber(kept.range[0]), formattedNumber(kept.range[1]))),
   ];
 }
 
-function criteriaPart(input: ProjectReportInput): string[] {
-  const on = input.criteria.filter((criterion) => criterion.on), off = input.criteria.filter((criterion) => !criterion.on);
+function envelopePart(input: ProjectReportInput): string[] {
+  const { maxVolume, envelope, share } = builtOf(input);
+  const on = input.criteria.filter((criterion) => criterion.on);
   const run = on.flatMap((criterion) => (criterion.result?.carving == null ? [] : [{ criterion, result: criterion.result, carving: criterion.result.carving }]));
   const shading = run.some(({ carving }) => carving.obstruction_fraction_carved !== null);
+  const figures = [...rowIf(maxVolume !== null, cubic(maxVolume), () => text.maxVolume),
+                   ...rowIf(envelope !== null, cubic(envelope), () => (share === null ? text.envelope : text.envelopeShare(percent(share))))];
+  const voxel = input.voxelSize === null ? null : withUnit(formattedNumber(input.voxelSize), units.metres);
   return [
-    heading(2, text.criteriaHeading),
-    on.length === 0 ? paragraph(text.noCriteria) : "",
-    on.length > 1 ? paragraph(text.inOrder) : "",
+    heading(2, text.envelopeHeading),
+    figures.length === 0 ? "" : keyFigures(figures),
+    envelope === null ? paragraph(text.envelopeNotBuilt) : input.stages.exporting === "out_of_date" ? notice(text.outOfDate) : "",
+    picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
-      table([...text.criteriaColumns, ...(shading ? [text.shadingRemoved] : [])], run.map(({ criterion, result, carving }): Cell[] => [
-        swatch(criterion.colour, criterion.name), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
-        ...(shading ? [carving.obstruction_fraction_carved === null ? NONE : percent(carving.obstruction_fraction_carved)] : [])])),
-      shading ? paragraph(text.shadingNote) : "",
+      heading(3, text.stepsHeading),
+      table([...text.stepColumns, ...(shading ? [text.shadingRemoved] : [])], run.map(({ criterion, result, carving }, index): Cell[] => [
+        swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
+        ...(shading ? [carving.obstruction_fraction_carved === null ? NONE : percent(carving.obstruction_fraction_carved)] : [])]),
+        { caption: `${text.stepsTable}${shading ? ` ${text.shadingNote}` : ""}${voxel === null ? "" : ` ${text.resolution(voxel)}`}` }),
       volumeFigure(run),
     ]),
     picture(input.pictures.carvedByCriterion, text.carvedPicture, legend(on.map(({ colour, name }) => [colour, name]))),
-    ...on.flatMap((criterion) => criterionPart(criterion, input.north)),
-    off.length === 0 ? "" : paragraph(text.switchedOff(listed(off.map(({ name }) => name)))),
-    input.voxelSize === null || run.length === 0 ? "" : paragraph(text.resolution(withUnit(formattedNumber(input.voxelSize), units.metres))),
+    ...(on.length === 0 ? [] : [heading(2, text.byCriterionHeading), ...on.flatMap((criterion) => criterionPart(criterion, input.north))]),
   ];
 }
 
 const FORM_COLOUR = REPORT_COLOURS.accent, ROOM_COLOUR = "#8dbd9c", CUT_COLOUR = "#c8776f", RECEIVED_COLOUR = "#c77700";
 const PARTS_OF_STOREY: ["floorM2" | "receivedM2" | "extraM2" | "cutM2", string, string][] =
-  [["floorM2", "form", FORM_COLOUR], ["receivedM2", "received", RECEIVED_COLOUR], ["extraM2", "room", ROOM_COLOUR], ["cutM2", "outside", CUT_COLOUR]];
+  [["floorM2", text.massingParts.form, FORM_COLOUR], ["receivedM2", text.massingParts.received, RECEIVED_COLOUR], ["extraM2", text.massingParts.room, ROOM_COLOUR],
+   ["cutM2", text.massingParts.outside, CUT_COLOUR]];
 
 const partsShown = (storeys: StoreyRow[]) => PARTS_OF_STOREY.filter(([key]) => storeys.some((row) => row[key] > 0));
 /** The colours of the massing's parts; nothing for a massing of one part. */
 const partsLegend = (storeys: StoreyRow[]) => {
   const shown = partsShown(storeys);
-  return shown.length < 2 ? "" : legend(shown.map(([, part, colour]) => [colour, messages.developParts[part]]));
+  return shown.length < 2 ? "" : legend(shown.map(([, part, colour]) => [colour, part]));
 };
 
 function storeysFigure(storeys: StoreyRow[]): string {
   const shown = partsShown(storeys);
   const rows = [...storeys].reverse().map((row) => ({
     label: text.storey(row.number), figure: square(row.floorM2),
-    parts: shown.map(([key, part, colour]) => ({ value: row[key], colour, title: `${messages.developParts[part]}: ${square(row[key])}` })) }));
+    parts: shown.map(([key, part, colour]) => ({ value: row[key], colour, title: `${part}: ${square(row[key])}` })) }));
   return figure(partsLegend(storeys) + barsChart(text.byStorey, rows, { labelWidth: 110, barHeight: 16, gap: 6 }), text.storeysCaption);
 }
 
@@ -281,79 +287,103 @@ function massingPart(input: ProjectReportInput): string[] {
   const { develop, stages, pictures } = input;
   // Figures still held of a massing whose stage is not recorded are not the project's
   if (stages.massing === "missing" || develop === null) return [];
+  const { massing, storeys: storeyCount } = builtOf(input);
   const { meter, sites, storeys, steps } = develop;
   const columns = messages.developSiteResultColumns;
+  const selected = steps?.find((step) => step.current);
   return [
     heading(2, text.massingHeading),
+    paragraph(text.massingLead),
     stages.massing === "out_of_date" ? notice(text.outOfDate) : "",
-    meter === null ? "" : paragraph(text.againstFar(square(meter.buildable + meter.received), square(meter.permitted), meter.figures.status)),
+    massing === null ? "" : keyFigures([[square(massing.total_floor_area_m2), text.floorArea(storeyCount)],
+                                        ...(meter === null ? [] : [[square(meter.permitted), text.farPermits] as [string, string]])]),
     picture(pictures.massing, (storeys?.rows.length ?? 0) > 1 ? text.massingPictureStoreys : text.massingPicture, partsLegend(storeys?.rows ?? [])),
-    table(text.massingColumns, develop.rows.map((row) => [row.label, row.floorArea, row.footprintShare === undefined ? row.footprint : `${row.footprint} (${row.footprintShare})`, row.storeys, row.height])),
+    table(text.massingColumns, develop.rows.map((row) => [text.massingRows[row.kind] ?? row.label, row.floorArea,
+      row.footprintShare === undefined ? row.footprint : `${row.footprint} (${row.footprintShare})`, row.storeys, row.height]), { caption: text.massingTable }),
     ...(sites === null ? [] : [
-      heading(3, text.bySite),
       table([columns.site, ...[columns.permits, columns.buildable, columns.cut, columns.extra, columns.received].map((name) => text.inUnit(name, units.squareMetres)), columns.limit],
-            [...sites.rows, sites.total].map((row) => [row.name, row.permits, row.reached, row.cut, row.extra, row.received, row.limit]), { total: true })]),
-    ...(storeys === null || storeys.rows.length < 2 ? [] : [heading(3, text.byStorey), storeysFigure(storeys.rows)]),
+            [...sites.rows, sites.total].map((row) => [row.name, row.permits, row.reached, row.cut, row.extra, row.received, row.limit]), { total: true, caption: text.bySite })]),
+    ...(storeys === null || storeys.rows.length < 2 ? [] : [storeysFigure(storeys.rows)]),
     ...(steps === null || steps.length === 0 ? [] : [
       heading(3, text.options),
-      paragraph(text.optionsLead),
+      paragraph(`${text.optionsLead(steps.length)}${selected === undefined ? "" : ` ${text.optionsSelected(selected.name)}`}`),
       figure(optionsChart(text.options, steps.map((step) => ({ name: step.name, figure: square(step.floorM2), footprintM2: step.footprintM2, heightM: step.heightM,
-                                                              storeys: step.storeyCount, current: step.current })), text.builtOption), text.optionsCaption),
-      table(text.optionColumns, steps.map((step) => [step.current ? `${step.name} (${text.builtOption.toLowerCase()})` : step.name, step.buildable, step.short, step.storeys,
-                                                    withUnit(formattedNumber(step.heightM), units.metres), step.footprint]))]),
+                                                              storeys: step.storeyCount, current: step.current })), text.selected), text.optionsCaption),
+      table(text.optionColumns, steps.map((step) => [step.current ? `${step.name} (${text.selected.toLowerCase()})` : step.name, step.buildable, step.short, step.storeys,
+                                                    withUnit(formattedNumber(step.heightM), units.metres), step.footprint]), { caption: text.optionsTable })]),
   ];
 }
 
-// A block without points has no figures (a NaN mean): left out, as the result card leaves it out
-const withPoints = (statistics: StudyStatistics | null | undefined) => (statistics == null || Number.isNaN(statistics.mean) ? null : statistics);
-
+// With one decimal: on wide study surfaces two cases often differ by less than a whole percent
+const finePercent = (share: number | null) => (share === null ? NONE : formatNumber(share * 100, units.percent, 1));
 const standName = (stand: string) => (messages.resultBuilding[stand] ?? stand).replace(/^The /, "the ");
 
+/** One octagon: the flat surfaces in the centre and the eight directions around, each with the figure *figureOf* gives it (0 to 1 on the
+ *  scale *colourAt*). */
+function octagon(title: string, rows: OrientationRow[], figureOf: (row: OrientationRow) => { share: number; figure: string } | null, colourAt: (share: number) => string): { title: string; drawing: string } {
+  const cellOf = (orientation: string) => {
+    const row = rows.find((each) => each.orientation === orientation), held = row === undefined ? null : figureOf(row);
+    return held === null ? null : { colour: colourAt(held.share), figure: held.figure };
+  };
+  return { title, drawing: orientationChart(title, { up: cellOf("up"), around: COMPASS_ORIENTATIONS.map(cellOf), compass: text.octagonCompass }) };
+}
+
+/** The values, and their share of those on the empty site (for the building's own faces: without the shade it casts on itself), by orientation: a pair of octagons and their table; nothing for surfaces that all
+ *  face one way. */
+function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, words: { compared: string; share: string }): string[] {
+  if (rows.length < 2) return [];
+  const [low, high] = study.range, colourOf = (share: number) => studyPaletteColour("magma", share);
+  const axis = text.inUnit(study.measures, unit);
+  const mean = (value: number | null) => (value === null ? null : { share: high > low ? (value - low) / (high - low) : 0, figure: formattedNumber(value) });
+  const octagons = [
+    octagon(text.meanOf(study.measures), rows, (row) => mean(row.statistics.mean), colourOf),
+    octagon(words.share, rows, ({ statistics: { keptShare } }) => (keptShare === null ? null : { share: keptShare, figure: percent(keptShare) }), shareColour)];
+  octagons[0].drawing += scale(axis, colourOf, formattedNumber(low), formattedNumber(high));
+  octagons[1].drawing += scale(words.share, shareColour, percent(0), percent(1));
+  return [
+    heading(4, text.byOrientation(name)),
+    figure(pair(study.stand === "none" ? octagons.slice(0, 1) : octagons), text.octagonCaption),
+    table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), text.inUnit(text.lowestTenth, unit), text.inUnit(words.compared, unit), words.share],
+          rows.map(({ orientation, share, statistics, emptyMean }) => [text.orientationNames[orientation], percent(share), formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth),
+                                                                      emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(statistics.keptShare)]), { caption: text.orientationTable }),
+  ];
+}
+
 function studyPart(study: ReportStudy): string[] {
-  const { card, spread, target } = study;
-  const onSurfaces = withPoints(card?.surroundings), onBuilding = withPoints(card?.building?.statistics);
+  const { card, target, cases } = study;
+  const building = card?.building?.statistics;
+  const measured = listed(study.measuredOn);
   const head = [
     heading(3, study.name),
     study.state === "out_of_date" && card !== null ? notice(text.outOfDate) : "",
     facts([
-      [text.measures, study.measures],
+      [text.quantity, card === null ? study.measures : text.inUnit(study.measures, card.unit)],
+      ...rowIf(study.measuredOn.length > 0, text.measuredOn, () => (study.area > 0 ? text.withArea(measured, square(study.area)) : measured)),
       [text.builtOnSite, messages.studyStands[study.stand] ?? study.stand],
       ...rowIf(study.period !== null, text.period, () => study.period!),
       ...rowIf(target !== null && card !== null, text.target, () => withUnit(formattedNumber(target!), card!.unit)),
       ...rowIf(card !== null && card.sunDayStep > 1, text.counted, () => messages.resultQuick(card!.sunDayStep)),
     ]),
   ];
-  if (card === null || study.state === "not_run" || study.state === "refused" || (onSurfaces === null && onBuilding === null)) return [...head, paragraph(text.noResult)];
-  const withTarget = target !== null, unitAxis = text.inUnit(study.measures, card.unit), stand = standName(study.stand);
+  if (card === null || study.state === "not_run" || study.state === "refused" || (cases.length === 0 && building == null)) return [...head, paragraph(text.noResult)];
+  const caseNames: Record<string, string> = { ...messages.studyStands, none: text.emptySite };
+  const buildingFaces = text.facesOf(standName(study.stand));
   const row = (name: string, statistics: StudyStatistics): string[] => [
-    name, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), statistics.keptShare === null ? NONE : percent(statistics.keptShare),
-    ...(withTarget ? [statistics.shareAtTarget === null ? NONE : percent(statistics.shareAtTarget)] : [])];
-  const figureColumns = [text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.ofEmptySite, ...(withTarget ? [text.atTarget] : [])];
-  const facing = FACING_GROUPS.flatMap((group) => {
-    const statistics = withPoints(card.building?.byFacing[group]);
-    return statistics === null ? [] : [{ name: messages.resultFacings[group], statistics }];
-  });
-  const targetMark = target === null ? null : { at: target, label: text.target };
+    name, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), finePercent(statistics.keptShare),
+    ...(target === null ? [] : [finePercent(statistics.shareAtTarget)])];
   return [
     ...head,
-    table([text.surfaces, ...figureColumns], [...(onSurfaces === null ? [] : [row(text.studySurfaces, onSurfaces)]), ...(onBuilding === null ? [] : [row(text.facesOf(stand), onBuilding)])]),
-    card.maxVolumeKeptShare === null || onSurfaces?.keptShare == null ? ""
-      : paragraph(text.comparedWithMaxVolume(stand, percent(onSurfaces.keptShare), percent(card.maxVolumeKeptShare))),
-    picture(study.picture, text.studyPicture, scale(unitAxis, (share) => studyPaletteColour("magma", share), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
-    spread === null || study.stand === "none" ? "" : figure(
-      legend([[REPORT_COLOURS.grey, text.emptySite], [REPORT_COLOURS.accent, text.withBuilt(stand)]])
-      + pairedColumnsChart({ name: unitAxis, low: spread.low, high: spread.high, before: spread.empty, after: spread.built, axis: unitAxis, countAxis: text.shareOfSurfaces, mark: targetMark }),
-      text.spreadCaption),
-    ...(facing.length < 2 ? [] : [
-      heading(4, text.byFacing(stand)),
-      table([text.facing, ...figureColumns], facing.map(({ name, statistics }) => row(name, statistics))),
-      figure(barsChart(unitAxis, facing.map(({ name, statistics }) => ({
-        label: name, figure: withUnit(formattedNumber(statistics.mean), card.unit), parts: [{ value: statistics.mean, colour: REPORT_COLOURS.accent }] })), { labelWidth: 110 }),
-             text.facingCaption)]),
+    picture(study.picture, text.studyPicture(study.measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
+            scale(text.inUnit(study.measures, card.unit), (share) => studyPaletteColour("magma", share), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
+    cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.ofEmptySite, ...(target === null ? [] : [text.atTarget])],
+                                    cases.map((each) => row(caseNames[each.stand] ?? each.stand, each.statistics)), { caption: text.casesTable(study.measures, measured) }),
+    ...orientationFigures(study, study.surfacesByOrientation, card.unit, measured, { compared: text.emptySite, share: text.ofEmptySite }),
+    ...orientationFigures(study, study.buildingByOrientation, card.unit, buildingFaces, { compared: text.withoutOwnShade, share: text.ofUnshaded }),
   ];
 }
 
-const studiesPart = (input: ProjectReportInput) => (input.studies.length === 0 ? [] : [heading(2, text.studiesHeading), ...input.studies.flatMap(studyPart)]);
+const studiesPart = (input: ProjectReportInput) =>
+  (input.studies.length === 0 ? [] : [heading(2, text.studiesHeading), paragraph(text.studiesLead), ...input.studies.flatMap(studyPart)]);
 
 /** The project report as one HTML document. */
 export function projectReport(input: ProjectReportInput): string {
@@ -361,9 +391,9 @@ export function projectReport(input: ProjectReportInput): string {
     heading(1, input.projectName),
     `<p class="about">${escapeHtml(text.written(dateText(input.written), input.version))}</p>`,
     input.runInProgress ? notice(text.runInProgress) : "",
-    ...summaryPart(input), ...sitePart(input), ...criteriaPart(input), ...massingPart(input), ...studiesPart(input),
+    ...inputPart(input), ...envelopePart(input), ...massingPart(input), ...studiesPart(input),
   ];
   return ["<!DOCTYPE html>", `<html lang="en">`, "<head>", `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`,
           `<title>${escapeHtml(text.title(input.projectName))}</title>`, `<style>${REPORT_STYLE}</style>`, "</head>", "<body>", "<main>",
-          ...parts.filter((part) => part !== ""), "</main>", "</body>", "</html>", ""].join("\n");
+          numbered(parts.filter((part) => part !== "").join("\n")), "</main>", "</body>", "</html>", ""].join("\n");
 }

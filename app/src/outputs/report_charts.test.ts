@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { barsChart, columnsChart, curvesChart, optionsChart, skyChart, spreadOf, tickStep } from "./report_charts";
+import { barsChart, columnsChart, curvesChart, optionsChart, orientationChart, skyChart, tickStep } from "./report_charts";
 
 const drawn = (svg: string) => new DOMParser().parseFromString(svg, "image/svg+xml");
 const textsOf = (svg: string) => [...drawn(svg).querySelectorAll("text")].map((each) => each.textContent);
@@ -12,6 +12,7 @@ test("each chart is a well-formed drawing with finite numbers, and its names are
                    mark: { at: 1, label: "Cutoff" } }),
     curvesChart({ name: "v", places: [0, 50, 100], series: [{ name: "View", colour: "#111111", shares: [1, 0.5, 0] }], axis: "%", mark: { at: 50, label: "Chosen" } }),
     optionsChart("o", [{ name: "Vertical", figure: "900", footprintM2: 180, heightM: 15, storeys: 5, current: true }], "Built"),
+    orientationChart("f", { up: { colour: "#fcfdbf", figure: "1" }, around: [{ colour: "#000004", figure: "2" }, ...Array(7).fill(null)], compass: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] }),
     skyChart("s", { directions: [[0, 0, 1], [0, 1, 0.2]], weights: [1, 0] }, 0, ["N", "E", "S", "W"]),
   ];
   for (const chart of charts) {
@@ -29,7 +30,18 @@ test("bars share one scale; long names go above their bar", () => {
   expect(Number(label.getAttribute("x"))).toBe(0);
 });
 
-test("the spread of values as shares of them, those beyond the top in the last step; round steps on the axes", () => {
-  expect(spreadOf(Float32Array.from([0, 1, 3, 9]), 0, 4, 4)).toEqual([0.25, 0.25, 0, 0.5]);
+test("an orientation chart has the flat surfaces in the centre and north on top, light text on dark cells, and no figure where nothing faces", () => {
+  const chart = drawn(orientationChart("f", { up: { colour: "#fcfdbf", figure: "up" }, around: [{ colour: "#000004", figure: "north" }, ...Array(7).fill(null)],
+                                              compass: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] }));
+  expect(chart.querySelectorAll("polygon")).toHaveLength(9);
+  const textOf = (words: string) => [...chart.querySelectorAll("text")].find((each) => each.textContent === words)!;
+  expect(textOf("up").getAttribute("x")).toBe("155");
+  expect(Number(textOf("north").getAttribute("y"))).toBeLessThan(Number(textOf("up").getAttribute("y")));
+  expect(textOf("north").getAttribute("style")).toContain("#ffffff");
+  expect(textOf("up").getAttribute("style")).not.toContain("#ffffff");
+  expect(chart.querySelectorAll("text")).toHaveLength(10);
+});
+
+test("round steps on the axes", () => {
   expect(tickStep(1500, 4)).toBe(500);
 });

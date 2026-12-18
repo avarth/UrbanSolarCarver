@@ -27,41 +27,49 @@ const SUMMARY = {
 const base: ProjectReportInput = {
   projectName: "p", written: new Date(2026, 11, 17, 15, 30), version: "0.12.3", runInProgress: false, stages: NOTHING, summary: null,
   location: { latitude: 40.6, longitude: 22.9, weatherFile: "weather.epw", weatherPlace: "Thessaloniki" }, north: 0,
-  site: { maxVolumeFiles: ["max_volume.ply"], drawnSites: null, contextFiles: ["neighbors.ply"], testSurfaceFiles: ["roofs", "windows"] },
-  surroundingsBlock: null, massingFloors: null, voxelSize: 1, criteria: [], develop: null, studies: [],
+  site: { maxVolumeFiles: ["max_volume.ply"], drawnSites: null, contextFiles: ["neighbors.ply"], terrainFiles: [], distantFeatures: [], testSurfaceFiles: ["roofs", "windows"] },
+  surroundingsBlock: null, massingFloors: null, voxelSize: 1, keySettings: [["Voxel size", "1\u00a0m"]], criteria: [], develop: null, studies: [],
   pictures: { site: null, envelope: null, carvedByCriterion: null, massing: null },
 };
 const CARD: StudyCard = {
   unit: "kWh/m²", sunDayStep: 1, maxVolumeKeptShare: 0.4,
   surroundings: { mean: 700, lowestTenth: 120, shareAtTarget: null, keptShare: 0.8 }, building: null,
 };
+const figures = (mean: number, keptShare: number) => ({ mean, lowestTenth: 0, shareAtTarget: null, keptShare });
 const STUDY: ReportStudy = { name: "Solar energy on the neighbours", measures: "Solar energy", state: "current", stand: "envelope", period: "1 Jan to 31 Dec", target: null,
-                             card: CARD, spread: null, picture: PICTURE, range: [0, 1400] };
+                             card: CARD, picture: PICTURE, range: [0, 1400], measuredOn: ["Ground"], area: 11772, surfacesByOrientation: [],
+                             cases: [{ stand: "none", statistics: figures(1067, 1) }, { stand: "max_volume", statistics: figures(1021, 0.9562) }, { stand: "envelope", statistics: figures(1027, 0.9621) }],
+                             buildingByOrientation: [{ orientation: "up", share: 0.2, statistics: figures(1292, 0.81), emptyMean: 1596 }, { orientation: "N", share: 0.8, statistics: figures(144, 0.87), emptyMean: 165 }] };
 
 const documentOf = (input: ProjectReportInput) => new DOMParser().parseFromString(projectReport(input), "text/html");
+const withoutNumber = (caption: Element) => caption.textContent!.replace(/^(Figure|Table) \d+\. /, "");
+const captioned = (input: ProjectReportInput, caption: string) =>
+  [...documentOf(input).querySelectorAll("table")].find((each) => each.caption !== null && withoutNumber(each.caption).startsWith(caption))!;
 const textOf = (input: ProjectReportInput) => documentOf(input).body.textContent!;
 const rowsOf = (table: Element) => [...table.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => cell.textContent));
 const headings = (input: ProjectReportInput, level: string) => [...documentOf(input).querySelectorAll(level)].map((each) => each.textContent);
 
-test("a project with nothing built: the site and that nothing is built yet, no massing or studies", () => {
+test("a project with nothing built: its input data and that nothing is built yet, no massing or studies", () => {
   const text = textOf(base);
   expect(headings(base, "h1")).toEqual(["p"]);
-  expect(headings(base, "h2")).toEqual(["Site", "Criteria"]);
-  for (const words of ["17 December 2026, 15:30, Urban Solar Carver 0.12.3", "The envelope and the massing are not built yet.", "Thessaloniki", "max_volume.ply"]) expect(text).toContain(words);
+  expect(headings(base, "h2")).toEqual(["Input data", "Carved envelope"]);
+  for (const words of ["17 December 2026, 15:30, Urban Solar Carver 0.12.3", "The envelope is not built yet.", "Voxel size1\u00a0m", "TerrainNone", "Thessaloniki", "max_volume.ply"]) expect(text).toContain(words);
   expect(textOf({ ...base, version: "" })).toMatch(/17 December 2026, 15:30\n/);
 });
 
 test("every criterion has its row in one table and the same part of its own: settings, sky, scores, picture", () => {
   const input = { ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, FACADES] };
   const page = documentOf(input);
-  const overview = page.querySelector("table:not(.facts)")!;
-  expect(rowsOf(overview)).toEqual([
+  expect(rowsOf(captioned(input, messages.report.criteriaTable)).slice(1).map((row) => row.slice(0, 3))).toEqual([
+    ["Solar energy on roofs", "Solar energy", "roofs and windows"], ["Sun hours on facades", "Sun hours", "roofs and windows"]]);
+  expect(rowsOf(captioned(input, messages.report.stepsTable))).toEqual([
     ["Criterion", "Volume before", "Removed", "Kept", "Share kept", "Shading removed"],
-    ["Solar energy on roofs", formatNumber(6338, "m³"), formatNumber(2139, "m³"), formatNumber(4199, "m³"), "66\u00a0%", "88\u00a0%"],
-    ["Sun hours on facades", formatNumber(4199, "m³"), formatNumber(1199, "m³"), formatNumber(3000, "m³"), "71\u00a0%", "88\u00a0%"]]);
-  expect(headings(input, "h3")).toEqual(["Solar energy on roofs", "Sun hours on facades"]);
-  const captions = [...page.querySelectorAll("figcaption")].map((each) => each.textContent);
-  for (const name of [ROOFS.name, FACADES.name]) expect(captions).toContain(messages.report.keptPicture(name));
+    ["1. Solar energy on roofs", formatNumber(6338, "m³"), formatNumber(2139, "m³"), formatNumber(4199, "m³"), "66\u00a0%", "88\u00a0%"],
+    ["2. Sun hours on facades", formatNumber(4199, "m³"), formatNumber(1199, "m³"), formatNumber(3000, "m³"), "71\u00a0%", "88\u00a0%"]]);
+  expect(headings(input, "h3").slice(-2)).toEqual(["Solar energy on roofs", "Sun hours on facades"]);
+  const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
+  expect(captions.filter((each) => each === messages.report.keptPicture)).toHaveLength(2);
+  expect([...page.querySelectorAll("figcaption")].map((each) => each.textContent!.split(".")[0])).toEqual(captions.map((_, index) => `Figure ${index + 1}`));
   expect(captions.filter((each) => each === messages.report.scoresCaption)).toHaveLength(2);
   expect(page.body.textContent).toContain("Albedo0.3");
   // Nothing of the engine's log
@@ -70,31 +78,33 @@ test("every criterion has its row in one table and the same part of its own: set
 
 test("a criterion switched off is named apart; one that has not run says so", () => {
   const text = textOf({ ...base, criteria: [{ ...ROOFS, result: null, scores: null, sky: null, picture: null }, { ...FACADES, on: false }] });
-  expect(text).toContain("Switched off, not used: Sun hours on facades.");
-  expect(text).toContain("Not run yet.");
+  expect(text).toContain("Switched offSun hours on facades");
+  expect(text).toContain("No result yet.");
 });
 
 test("a part out of date is kept and marked, with the envelope's share of its own volume, not the carving's since", () => {
   const summary = { ...SUMMARY, chain: { ...SUMMARY.chain!, share_of_max_volume_kept: 0.32 } } as RunSummary;
   const text = textOf({ ...base, stages: { ...BUILT, exporting: "out_of_date" }, summary, criteria: [ROOFS] });
   expect(text).toContain("Out of date: the settings changed after this was computed.");
-  expect(text).toContain("Envelope, 66\u00a0% of the maximum volume");
+  expect(text).toContain("Carved envelope, 66\u00a0% of the maximum volume");
 });
 
-test("a study's figures in a table, compared with the maximum volume; one with no result; a quick one says so", () => {
+test("a study's cases in one table with a decimal, its building by orientation; one with no result; a quick one says so", () => {
   const studies = [STUDY, { ...STUDY, name: "Daylight", state: "not_run" as const, card: null, picture: null }, { ...STUDY, name: "Quick", card: { ...CARD, sunDayStep: 7 } }];
   const input = { ...base, stages: BUILT, summary: SUMMARY, studies };
-  expect(rowsOf(documentOf(input).querySelector("table:not(.facts)")!)).toEqual([
-    ["Surfaces", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Share of the empty site's value"], ["Study surfaces", "700", "120", "80\u00a0%"]]);
+  expect(rowsOf(captioned(input, "Solar energy on the study surfaces"))).toEqual([
+    ["On the site", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Share of the empty site's value"],
+    ["Empty site", "1\u202f067", "0", "100.0\u00a0%"], ["Maximum volume", "1\u202f021", "0", "95.6\u00a0%"], ["Envelope", "1\u202f027", "0", "96.2\u00a0%"]]);
+  expect(rowsOf(captioned(input, messages.report.orientationTable)).slice(1).map(([name, , mean]) => [name, mean])).toEqual([["Facing up", "1\u202f292"], ["North", "144"]]);
   const text = textOf(input);
-  expect(text).toContain("With the envelope, the study surfaces keep 80\u00a0% of what they receive on an empty site. With the maximum volume they would keep 40\u00a0%.");
+  expect(text).toContain(`Ground (${formatNumber(11772, "m²")})`);
   expect(text).toContain("No result yet.");
   expect(text).toContain(messages.resultQuick(7));
 });
 
 test("a study's block without points (a NaN mean) is left out, as the card leaves it out", () => {
   const empty: StudyCard = { ...CARD, surroundings: { mean: Number.NaN, lowestTenth: Number.NaN, shareAtTarget: null, keptShare: null } };
-  const text = textOf({ ...base, stages: BUILT, summary: SUMMARY, studies: [{ ...STUDY, card: empty }] });
+  const text = textOf({ ...base, stages: BUILT, summary: SUMMARY, studies: [{ ...STUDY, card: empty, cases: [] }] });
   expect(text).not.toContain("NaN");
   expect(text).toContain("No result yet.");
 });
@@ -112,10 +122,10 @@ test("a massing part only when the massing is built, with the panels' storey cou
 test("the drawn sites in a table; a context that blocks nothing says so; a run in progress is said under the title", () => {
   const site = { ...base.site, maxVolumeFiles: [], drawnSites: [{ name: "Plot A", height: 21, area: 420 }] };
   const input = { ...base, site, surroundingsBlock: false, runInProgress: true };
-  expect(rowsOf(documentOf(input).querySelector("table:not(.facts)")!)).toEqual([["Site", "Area", "Max height"], ["Plot A", formatNumber(420, "m²"), "21\u00a0m"]]);
-  expect(textOf(input)).toContain("neighbors.ply (does not block sun or sky)");
+  expect(rowsOf(captioned(input, messages.report.sitesTable))).toEqual([["Site", "Area", "Max height"], ["Plot A", formatNumber(420, "m²"), "21\u00a0m"]]);
+  expect(textOf(input)).toContain("neighbors.ply (not counted as blocking sun or sky)");
   expect(textOf(input)).toContain("A run is in progress.");
-  expect(textOf({ ...base, surroundingsBlock: true })).not.toContain("does not block");
+  expect(textOf({ ...base, surroundingsBlock: true })).not.toContain("not counted as blocking");
 });
 
 test("one file: the style and pictures are inside it, and names cannot add markup", () => {
@@ -133,8 +143,8 @@ test("a Views criterion has what it kept of the view by region, by height and al
   const views = { ...ROOFS, name: "Views", mode: "Views", modeKey: "view", scores: null, sky: null,
                   result: { ...ROOFS.result!, carving: { ...ROOFS.result!.carving!, view } } } as unknown as ReportCriterion;
   const page = documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] });
-  expect(rowsOf(page.querySelectorAll("table:not(.facts)")[1]).slice(1)).toEqual([["Sea", "80\u00a0%", "50\u00a0%"], ["Hills", "–", "70\u00a0%"], ["All", "90\u00a0%", "60\u00a0%"]]);
-  const captions = [...page.querySelectorAll("figcaption")].map((each) => each.textContent);
+  expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.viewTable)).slice(1)).toEqual([["Sea", "80\u00a0%", "50\u00a0%"], ["Hills", "–", "70\u00a0%"], ["All", "90\u00a0%", "60\u00a0%"]]);
+  const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
   expect(captions).toContain(messages.report.viewByHeight);
   expect(captions).toContain(messages.viewCurve.title);
   expect(captions).not.toContain(messages.report.scoresCaption);

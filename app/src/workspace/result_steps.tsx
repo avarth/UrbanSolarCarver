@@ -39,7 +39,7 @@ export interface OutputsOptions {
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
 import { RunReportPanel } from "../steps/RunReportPanel";
-import { criterionWording } from "../outputs/criterion_wording";
+import { criterionWording, settingsInWords } from "../outputs/criterion_wording";
 import { developReportOfSettings } from "../develop/develop_figures";
 import { gatherReportInput } from "../outputs/gather_report";
 import { projectReport } from "../outputs/project_report";
@@ -111,6 +111,9 @@ export interface ResultStepsContext extends CriteriaOfResults {
   openStep: (step: StepName) => void;
   goToSetting: GoToSetting;
 }
+
+/** The settings the report's Input data part lists besides the voxel size and north: the rules, and how a massing's floors are set. */
+const DEVELOP_RULES = ["floor_area_ratio", "site_coverage", "height_limit", "plot_area"], FLOOR_SETTINGS = ["ground_floor_height", "floor_height", "min_plate_dimension"];
 
 export interface ResultSteps {
   content: Record<"envelope_and_massing", ReactNode>;
@@ -370,7 +373,8 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       drawnSites: sites === null ? null : sites.map(({ name, height, area }) => ({ name, height, area })),
       massingFloors: massingBuilt && results.platesFile !== null ? colouredStoreyCount(results.platesFile) : null,
       surroundingsBlock: typeof shown("context_blocks_rays") === "boolean" ? shown("context_blocks_rays") as boolean : null,
-      voxelSize: typeof voxelSize === "number" ? voxelSize : null, scoreUnitOf: context.scoreUnitOf ?? (() => ""), painter,
+      voxelSize: typeof voxelSize === "number" ? voxelSize : null,
+      keySettings: settingsInWords(form, ["voxel_size", ...(north === 0 ? [] : ["north_deg"]), ...DEVELOP_RULES, ...(stages.massing === "missing" ? [] : FLOOR_SETTINGS)]), scoreUnitOf: context.scoreUnitOf ?? (() => ""), painter,
       word: (entry, pickedNames) => criterionWording(form, entry, context.criterionKeys ?? new Set(), context.scoreUnitOf ?? (() => ""), pickedNames),
       viewFeatureNames: new Map((context.viewFeatures ?? []).map((feature) => [feature.id, feature.name])),
     }).finally(() => painter?.dispose());
