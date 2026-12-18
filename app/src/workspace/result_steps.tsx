@@ -376,7 +376,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       voxelSize: typeof voxelSize === "number" ? voxelSize : null,
       keySettings: settingsInWords(form, ["voxel_size", ...(north === 0 ? [] : ["north_deg"]), ...DEVELOP_RULES, ...(stages.massing === "missing" ? [] : FLOOR_SETTINGS)]), scoreUnitOf: context.scoreUnitOf ?? (() => ""), painter,
       word: (entry, pickedNames) => criterionWording(form, entry, context.criterionKeys ?? new Set(), context.scoreUnitOf ?? (() => ""), pickedNames),
-      drawnFeatures: geometry.distantFeatures.features.filter(({ squares }) => squares.length > 0),
+      drawnFeatures: geometry.distantFeatures.filter(({ squares }) => squares.length > 0),
       viewFeatureNames: new Map((context.viewFeatures ?? []).map((feature) => [feature.id, feature.name])),
     }).finally(() => painter?.dispose());
     return projectReport(input);

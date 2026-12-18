@@ -36,6 +36,15 @@ export function viewBandOf(hemisphere: Hemisphere, eyeZ: number, bottomDeg: numb
   return { eye: [x, y, eyeZ], radius: hemisphere.radius, groundZ: z, bottomDeg };
 }
 
+/**
+ * The band with *squares* standing on the compass ring, for a picture of where the features are: the horizon is on the ring, or as much
+ * higher as the lowest square reaches below it. The eye of the painted band stands higher, to match the skyline seen from there.
+ */
+export function viewBandOnRing(hemisphere: Hemisphere, squares: readonly Square[]): ViewBand {
+  const lowestDeg = Math.min(0, ...squares.map(([, row]) => GRID.bottomDeg + row * GRID.squareDeg));
+  return viewBandOf(hemisphere, hemisphere.centre[2] - hemisphere.radius * Math.tan(lowestDeg / DEGREES));
+}
+
 /** The point of the wall where a sight line from the eye toward a bearing and an altitude (degrees) meets it. */
 export function landingOf(band: ViewBand, bearingDeg: number, altitudeDeg: number, northDeg: number): Point3 {
   const azimuth = (bearingDeg + northDeg) / DEGREES;

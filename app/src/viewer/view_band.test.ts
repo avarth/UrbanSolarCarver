@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Point3 } from "./local_origin";
 import { GRID, squareAt, squareRanges } from "./view_squares";
-import { directionOfBandPoint, directionVector, exitOf, landingOf, squareQuad, squareUnderRay, viewBandOf, type ViewBand } from "./view_band";
+import { directionOfBandPoint, directionVector, exitOf, landingOf, squareQuad, squareUnderRay, viewBandOf, viewBandOnRing, type ViewBand } from "./view_band";
 
 const band: ViewBand = { eye: [0, 0, 50], radius: 100, groundZ: 0, bottomDeg: -30 };
 const expectPoint = (actual: Point3 | null, expected: Point3, digits = 3) => {
@@ -97,4 +97,10 @@ test("a band that starts at the horizon gives no direction, no exit and no squar
   expect(squareUnderRay(level, { origin: level.eye, direction: towards(level.eye, below) }, 0)).toBeNull();
   expect(squareUnderRay(level, { origin: level.eye, direction: towards(level.eye, above) }, 0)).toEqual(squareAt(30, 1));
   expect(squareUnderRay(band, { origin: band.eye, direction: towards(band.eye, landingOf(band, 30, -1, 0)) }, 0)).toEqual(squareAt(30, -1));
+});
+
+test("the band on the ring has the horizon on the ring, or the lowest square when one is below the horizon", () => {
+  const hemisphere = { centre: [0, 0, 12] as Point3, radius: 100 };
+  expect(viewBandOnRing(hemisphere, [[10, 15], [10, 17]]).eye[2]).toBeCloseTo(12, 9);         // rows 15 and 17 start at 0 and 4 degrees
+  expect(landingOf(viewBandOnRing(hemisphere, [[10, 15], [10, 13]]), 20, -4, 0)[2]).toBeCloseTo(12, 9);
 });

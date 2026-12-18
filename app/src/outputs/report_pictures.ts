@@ -14,9 +14,7 @@ import type { Point3 } from "../viewer/local_origin";
 import { ViewerScene } from "../viewer/scene";
 import { voxelCentres, type ScorePoints } from "../viewer/score_points_decoder";
 import type { Hemisphere } from "../viewer/sky_dome";
-import { defaultEyeHeightM, eyeIsEnclosed, eyeOf } from "../viewer/skyline";
-import { viewBandOf, type ViewBand } from "../viewer/view_band";
-import { boundsOf } from "../steps/input_meshes";
+import { viewBandOnRing, type ViewBand } from "../viewer/view_band";
 import { columnOf, type StudyStand } from "../viewer/study_values";
 import { patchCorners, type StudyValues } from "../viewer/study_values_decoder";
 
@@ -30,8 +28,7 @@ export interface ReportGeometry {
   testSurfaces: THREE.BufferGeometry | null;
   /** Each test surface set by its shown name. */
   testSurfaceSets: readonly { name: string; geometry: THREE.BufferGeometry }[];
-  /** The distant features, and the eye height their band is seen from (m above the base of the maximum volume; null: the default). */
-  distantFeatures: { features: readonly BandFeature[]; eyeHeightM: number | null };
+  distantFeatures: readonly BandFeature[];
   context: THREE.BufferGeometry | null;
   terrain: THREE.BufferGeometry | null;
   envelope: THREE.BufferGeometry | null;
@@ -108,14 +105,11 @@ export function openReportPainter(geometry: ReportGeometry): ReportPainter | nul
     siteBox.union(mesh.boundingBox!);
   }
 
-  /** The features on their band, as the main view draws them; null without a painted one. */
+  /** The features on their band, standing on the compass ring; null without a painted one. */
   const bandOfFeatures = (): { band: ViewBand; layer: THREE.Object3D } | null => {
-    const features = geometry.distantFeatures.features.filter(({ squares }) => squares.length > 0);
-    const volume = boundsOf([geometry.maxVolume]), { hemisphere } = geometry;
-    if (features.length === 0 || volume === null || hemisphere === null) return null;
-    const eyeHeightM = geometry.distantFeatures.eyeHeightM
-      ?? defaultEyeHeightM(volume, boundsOf([geometry.testSurfaces]), (heightM) => eyeIsEnclosed(geometry.context, eyeOf(hemisphere, volume, heightM)));
-    const band = viewBandOf(hemisphere, eyeOf(hemisphere, volume, eyeHeightM)[2]);
+    const features = geometry.distantFeatures.filter(({ squares }) => squares.length > 0);
+    if (features.length === 0 || geometry.hemisphere === null) return null;
+    const band = viewBandOnRing(geometry.hemisphere, features.flatMap(({ squares }) => squares));
     return { band, layer: viewBandLayer(features, band, geometry.northDegrees, { spotlight: false }) };
   };
 

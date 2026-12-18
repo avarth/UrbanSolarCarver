@@ -93,12 +93,12 @@ test("a study's cases in one table with a decimal, its building by orientation; 
   const studies = [STUDY, { ...STUDY, name: "Daylight", state: "not_run" as const, card: null, picture: null }, { ...STUDY, name: "Quick", card: { ...CARD, sunDayStep: 7 } }];
   const input = { ...base, stages: BUILT, summary: SUMMARY, studies };
   expect(rowsOf(captioned(input, "Solar energy on the study surfaces"))).toEqual([
-    ["On the site", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Share of the empty site's value"],
-    ["Empty site", "1\u202f067", "0", "100.0\u00a0%"], ["Maximum volume", "1\u202f021", "0", "95.6\u00a0%"], ["Envelope", "1\u202f027", "0", "96.2\u00a0%"]]);
+    ["Scenario", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Reduction compared with the empty site"],
+    ["Empty site", "1\u202f067", "0", "0.0\u00a0%"], ["Maximum volume", "1\u202f021", "0", "4.4\u00a0%"], ["Envelope", "1\u202f027", "0", "3.8\u00a0%"]]);
   expect(rowsOf(captioned(input, messages.report.orientationTable)).slice(1).map(([name, , mean]) => [name, mean])).toEqual([["Facing up", "1\u202f292"], ["North", "144"]]);
   const text = textOf(input);
   expect(text).toContain(`Ground (${formatNumber(11772, "m²")})`);
-  expect(text).toContain(`Left outGround under the building (${formatNumber(297, "m²")})`);
+  expect(text).toContain(`ExcludedGround under the building (${formatNumber(297, "m²")})`);
   expect(text).toContain("No result yet.");
   expect(text).toContain(messages.resultQuick(7));
 });
@@ -124,9 +124,9 @@ test("the drawn sites in a table; a context that blocks nothing says so; a run i
   const site = { ...base.site, maxVolumeFiles: [], drawnSites: [{ name: "Plot A", height: 21, area: 420 }] };
   const input = { ...base, site, surroundingsBlock: false, runInProgress: true };
   expect(rowsOf(captioned(input, messages.report.sitesTable))).toEqual([["Site", "Area", "Max height"], ["Plot A", formatNumber(420, "m²"), "21\u00a0m"]]);
-  expect(textOf(input)).toContain("neighbors.ply (not counted as blocking sun or sky)");
+  expect(textOf(input)).toContain("neighbors.ply (its shading is not taken into account)");
   expect(textOf(input)).toContain("A run is in progress.");
-  expect(textOf({ ...base, surroundingsBlock: true })).not.toContain("not counted as blocking");
+  expect(textOf({ ...base, surroundingsBlock: true })).not.toContain("not taken into account");
 });
 
 test("one file: the style and pictures are inside it, and names cannot add markup", () => {

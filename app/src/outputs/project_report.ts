@@ -326,6 +326,8 @@ function massingPart(input: ProjectReportInput): string[] {
 
 // With one decimal: on wide study surfaces two cases often differ by less than a whole percent
 const finePercent = (share: number | null) => (share === null ? NONE : formatNumber(share * 100, units.percent, 1));
+/** What is lost, from the share that is kept. */
+const reductionOf = (keptShare: number | null) => (keptShare === null ? null : Math.max(0, 1 - keptShare));
 const standName = (stand: string) => (messages.resultBuilding[stand] ?? stand).replace(/^The /, "the ");
 
 /** One octagon: the flat surfaces in the centre and the eight directions around, each with the figure *figureOf* gives it (0 to 1 on the
@@ -338,24 +340,29 @@ function octagon(title: string, rows: OrientationRow[], figureOf: (row: Orientat
   return { title, drawing: orientationChart(title, { up: cellOf("up"), around: COMPASS_ORIENTATIONS.map(cellOf), compass: text.octagonCompass }) };
 }
 
-/** The values, and their share of those on the empty site (for the building's own faces: without the shade it casts on itself), by orientation: a pair of octagons and their table; nothing for surfaces that all
- *  face one way. */
-function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, words: { compared: string; share: string }): string[] {
+/** The mean values by orientation, and by how much they are lower than on the empty site (for the building's own faces: than without
+ *  self-shading), as a pair of octagons and their table; nothing for surfaces that all face one way. */
+function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, words: { compared: string; reduction: string }): string[] {
   if (rows.length < 2) return [];
   const [low, high] = study.range, colourOf = (share: number) => studyPaletteColour("magma", share);
   const axis = text.inUnit(study.measures, unit);
   const mean = (value: number | null) => (value === null ? null : { share: high > low ? (value - low) / (high - low) : 0, figure: formattedNumber(value) });
+  const reductions = rows.map(({ statistics: { keptShare } }) => reductionOf(keptShare) ?? 0);
+  const top = Math.max(0.1, Math.ceil(Math.max(...reductions) * 10 - 1e-9) / 10);        // the colours run to the next 10 %
   const octagons = [
     octagon(text.meanOf(study.measures), rows, (row) => mean(row.statistics.mean), colourOf),
-    octagon(words.share, rows, ({ statistics: { keptShare } }) => (keptShare === null ? null : { share: keptShare, figure: percent(keptShare) }), shareColour)];
+    octagon(words.reduction, rows, ({ statistics: { keptShare } }) => {
+      const reduction = reductionOf(keptShare);
+      return reduction === null ? null : { share: reduction / top, figure: percent(reduction) };
+    }, shareColour)];
   octagons[0].drawing += scale(axis, colourOf, formattedNumber(low), formattedNumber(high));
-  octagons[1].drawing += scale(words.share, shareColour, percent(0), percent(1));
+  octagons[1].drawing += scale(words.reduction, shareColour, percent(0), percent(top));
   return [
-    heading(4, text.byOrientation(name)),
+    heading(4, name),
     figure(pair(study.stand === "none" ? octagons.slice(0, 1) : octagons), text.octagonCaption),
-    table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), text.inUnit(text.lowestTenth, unit), text.inUnit(words.compared, unit), words.share],
+    table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), text.inUnit(text.lowestTenth, unit), text.inUnit(words.compared, unit), words.reduction],
           rows.map(({ orientation, share, statistics, emptyMean }) => [text.orientationNames[orientation], percent(share), formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth),
-                                                                      emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(statistics.keptShare)]), { caption: text.orientationTable }),
+                                                                      emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(reductionOf(statistics.keptShare))]), { caption: text.orientationTable }),
   ];
 }
 
@@ -380,16 +387,16 @@ function studyPart(study: ReportStudy): string[] {
   const caseNames: Record<string, string> = { ...messages.studyStands, none: text.emptySite };
   const buildingFaces = text.facesOf(standName(study.stand));
   const row = (name: string, statistics: StudyStatistics): string[] => [
-    name, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), finePercent(statistics.keptShare),
+    name, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), finePercent(reductionOf(statistics.keptShare)),
     ...(target === null ? [] : [finePercent(statistics.shareAtTarget)])];
   return [
     ...head,
     picture(study.picture, text.studyPicture(study.measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
             scale(text.inUnit(study.measures, card.unit), (share) => studyPaletteColour("magma", share), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
-    cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.ofEmptySite, ...(target === null ? [] : [text.atTarget])],
-                                    cases.map((each) => row(caseNames[each.stand] ?? each.stand, each.statistics)), { caption: text.casesTable(study.measures, measured) }),
-    ...orientationFigures(study, study.surfacesByOrientation, card.unit, measured, { compared: text.emptySite, share: text.ofEmptySite }),
-    ...orientationFigures(study, study.buildingByOrientation, card.unit, buildingFaces, { compared: text.withoutOwnShade, share: text.ofUnshaded }),
+    cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.reduction, ...(target === null ? [] : [text.atTarget])],
+                                    cases.map((each) => row(caseNames[each.stand] ?? each.stand, each.statistics)), { caption: text.casesTable(study.measures) }),
+    ...orientationFigures(study, study.surfacesByOrientation, card.unit, text.surfacesByOrientation, { compared: text.emptySite, reduction: text.reduction }),
+    ...orientationFigures(study, study.buildingByOrientation, card.unit, buildingFaces, { compared: text.withoutOwnShade, reduction: text.selfShading }),
   ];
 }
 

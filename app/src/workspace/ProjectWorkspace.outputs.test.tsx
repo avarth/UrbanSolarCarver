@@ -324,7 +324,7 @@ test("with the parts built the report has their figures and pictures, and nothin
   await settle();
   await openReport();
   const shown = reportFrame()!.getAttribute("srcdoc")!;
-  expect(shown).toContain("Carved envelope (white) within the maximum volume");
+  expect(shown).toContain("The carved envelope (white) inside the maximum volume");
   expect(shown).toMatch(/<img src="data:/);
   expect(service.requests).not.toContain("GET /run/files/run_report.md");
 });
