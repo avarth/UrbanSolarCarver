@@ -154,7 +154,7 @@ test("with one study the button reads Run; with nothing to run it waits and says
 test("an Add study the service refuses says why", async () => {
   const onAdd = vi.fn(async () => "There is no criterion '9'.");
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [], criteria: [], metrics: [
-    { name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+    { group: "sun_sky", name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
   ], onAdd })} />);
   const add = [...container().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Add study")!;
   click(add);

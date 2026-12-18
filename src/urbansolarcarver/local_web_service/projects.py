@@ -48,10 +48,12 @@ from .criteria import (
 from .example_catalog import read_examples
 from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, check_not_a_windows_device_name, validate_project_name
 from .project_removal import ProjectRemovalRefused, check_project_folder_can_be_removed, discard_folder, move_to_recycle_bin
+from ..check_files import run_geometry_files
 from ..check_settings import CHECK_METRICS
 from .studies import (
-    NOT_SENT, append_study, change_study, checked_metric, default_study_name, default_study_settings, find_study, joined_study_surfaces_path,
-    study_folder, study_from_criterion,
+    DEFAULT_VIEW_METRIC, NOT_SENT, append_study, change_study, checked_metric, default_study_name,
+    default_study_settings, default_view_settings, find_study, find_study_with_surfaces, joined_study_surfaces_path,
+    painted_features, study_folder, study_from_criterion,
 )
 
 CONFIG_FILE_NAME = "config.yaml"
@@ -706,27 +708,32 @@ class ProjectStore:
         studies = self.read_project_json(name).studies
         for study in studies:
             if not study.named_by_user and study.metric in CHECK_METRICS:
-                study.name = default_study_name(study.metric, study.settings)
+                study.name = default_study_name(study.metric, study.settings, study.view_from)
         return studies
 
-    def add_study(self, name: str, *, metric: str | None = None, from_criterion: str | None = None) -> StudyEntry:
+    def add_study(self, name: str, *, metric: str | None = None, from_criterion: str | None = None,
+                  view_from: str | None = None) -> StudyEntry:
         """Add a study at the end of the list: of *metric* with its default period and settings and no test surface files, or like
-        the criterion *from_criterion* (study_from_criterion; no link to it is kept).
+        the criterion *from_criterion* (study_from_criterion; no link to it is kept), or a view study of the kind *view_from*
+        (default_view_settings).
 
         Named by its metric and period, and given a palette colour no other study has. A study with test surface files gets its joined file
         (inputs/joined/study_surfaces_<id>.ply). Otherwise only project.json changes: not the criteria, config.yaml, inputs_revision
-        or a stage record. ProjectError: 422 for an unknown metric or for neither or both arguments, 404 for an unknown criterion.
+        or a stage record. ProjectError: 422 for an unknown metric or unless exactly one argument is given, 404 for an unknown criterion.
         """
-        if (metric is None) == (from_criterion is None):
-            raise ProjectError("Give either a metric or a criterion to copy.", status_code=422)
+        if [metric, from_criterion, view_from].count(None) != 2:
+            raise ProjectError("Give one of a metric, a criterion to copy and a kind of view study.", status_code=422)
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             if metric is not None:
                 study_metric, settings, files = checked_metric(metric), default_study_settings(metric), []
+            elif view_from is not None:
+                envelope_built = bool(run_geometry_files(project_folder / RUN_FOLDER, only="envelope"))
+                study_metric, settings, files = DEFAULT_VIEW_METRIC, default_view_settings(view_from, envelope_built), []
             else:
-                study_metric, settings, files = study_from_criterion(find_criterion(project_json, from_criterion))
-            entry = append_study(project_json, study_metric, settings, files)
+                study_metric, settings, files, view_from = study_from_criterion(find_criterion(project_json, from_criterion))
+            entry = append_study(project_json, study_metric, settings, files, view_from)
             if entry.test_surface_files:
                 self._join_test_surfaces(project_folder, {test_surfaces.study_key(entry.id): sorted(entry.test_surface_files)})
             self.write_project_json(name, project_json)
@@ -740,7 +747,8 @@ class ProjectStore:
         with self.project_lock(project):
             project_json = self.read_project_json(project)
             entry = find_study(project_json, study_id)
-            change_study(entry, name=name, metric=metric, values=values, target=target, target_max=target_max)
+            change_study(entry, name=name, metric=metric, values=values, target=target, target_max=target_max,
+                         painted=painted_features(project_json))
             self.write_project_json(project, project_json)
             return entry
 
@@ -765,7 +773,8 @@ class ProjectStore:
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
             source = find_study(project_json, study_id)
-            copied = append_study(project_json, source.metric, copy.deepcopy(source.settings), list(source.test_surface_files))
+            copied = append_study(project_json, source.metric, copy.deepcopy(source.settings), list(source.test_surface_files),
+                                  source.view_from)
             copied.name, copied.named_by_user = copy_name(source.name, [study.name for study in project_json.studies]), True
             copied.target, copied.target_max = source.target, source.target_max
             source_joined_path = project_folder / joined_study_surfaces_path(source.id)
@@ -793,7 +802,7 @@ class ProjectStore:
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
-            entry = find_study(project_json, study_id)
+            entry = find_study_with_surfaces(project_json, study_id)
             if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
                 raise ProjectError(f"There is no {test_surfaces.ROLE} file named '{file_name}'.", status_code=404)
             if file_name in entry.test_surface_files:
@@ -855,7 +864,7 @@ class ProjectStore:
         readable mesh.
         """
         return self._add_uploaded_test_surface(
-            name, file_name, data, lambda project_json: find_study(project_json, study_id), lambda entry: test_surfaces.study_key(entry.id),
+            name, file_name, data, lambda project_json: find_study_with_surfaces(project_json, study_id), lambda entry: test_surfaces.study_key(entry.id),
             lambda _project_folder, project_json, _entry: self.write_project_json(name, project_json))
 
     def _add_uploaded_test_surface(self, name: str, file_name: str, data: bytes, find_user, key_of, write):

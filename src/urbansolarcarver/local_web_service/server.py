@@ -63,7 +63,7 @@ from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_do
 from .run_worker import MissingInputs, RunConflict, RunWorker
 from .score_points import build_carved_by_criterion, build_score_points
 from .stage_records import stage_status_reply
-from .studies import NOT_SENT, find_study, metric_infos, study_folder
+from .studies import NOT_SENT, find_study, metric_infos, painted_features, study_folder
 
 _log = logging.getLogger(__name__)
 API_PREFIX = "/api"
@@ -916,14 +916,15 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
                 studies.append(StudyWithState(entry=study, state=state, reason=reason,
                                               geometries=simulation.result_geometries(store, name, study.id)))
             return StudiesReply(studies=studies, metrics=metric_infos(store.weather_file_path(name) is not None,
-                                                                      store.site_location(name) is not None))
+                                                                      store.site_location(name) is not None,
+                                                                      bool(painted_features(store.read_project_json(name)))))
 
     @router.post("/projects/{name}/studies", responses={**_STUDY_RESPONSES, 404: {"model": ErrorDetailReply, "description": "There is no such criterion."}})
     def add_study(name: str, request: AddStudyRequest) -> StudyEntry:
-        """Add a study from a metric (its default period and settings, no test surface files), or like a criterion (its metric, period,
-        mode settings and test surface file names). Neither or both is 422."""
+        """Add a study from a metric (its default period and settings, no test surface files), like a criterion (its metric, period,
+        mode settings and test surface file names), or a view study of a kind. None or more than one is 422."""
         with writable_project(name) as store:
-            return store.add_study(name, metric=request.metric, from_criterion=request.from_criterion)
+            return store.add_study(name, metric=request.metric, from_criterion=request.from_criterion, view_from=request.view_from)
 
     @router.put("/projects/{name}/studies/order", responses={409: _ERROR_RESPONSES[409], 422: _ERROR_RESPONSES[422]})
     def reorder_studies(name: str, request: ReorderStudiesRequest) -> list[StudyEntry]:

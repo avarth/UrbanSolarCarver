@@ -1185,8 +1185,10 @@ def simulate_study(
         view_extra = {"below_horizon_open": settings.metric in ("view_band", "view_sphere") and terrain is None}
         if neighbors is not None and settings.view_from == "surfaces":
             from .io import load_mesh
-            # Inside is told by bodies that face out; the blocking mesh is traced as it was drawn.
-            view_cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
+            # Only points that face up can be on ground inside a neighbor. Inside is told by bodies that face out, which takes
+            # seconds on a large file; the blocking mesh is traced as it was drawn.
+            if (test_surfaces.face_normals[:, 2] > UPWARD_NORMAL_Z).any():
+                view_cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
             if "context" not in settings.surfaces_from:
                 view_cases["without_context"] = [] if terrain is None else [terrain]
     digest = settings_digest(settings)

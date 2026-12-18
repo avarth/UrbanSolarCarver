@@ -102,7 +102,7 @@ def test_study_from_criterion_takes_only_the_keys_the_metric_reads(project_with_
     store, name = project_with_inputs
     entry = store.criteria(name)[0]
     entry.settings = {**entry.settings, "mode": "time-based", "start_month": 6, "include_harm": True, "threshold": "carve_fraction"}
-    metric, settings, files = study_from_criterion(entry)
+    metric, settings, files, view_from = study_from_criterion(entry)
     assert metric == "sun_hours" and files == entry.test_surface_files == ["surface.ply"]
     assert settings["start_month"] == 6 and "include_harm" not in settings and "threshold" not in settings
     assert set(settings) <= set(STUDY_SETTING_KEYS)
@@ -614,3 +614,138 @@ def test_a_metric_names_the_envelope_criterion_it_measures_when_the_names_differ
     assert labels == {"sun_hours": None, "solar_energy": None, "useful_solar_energy": "Solar heating", "sky_component": "Daylight",
                       "cooling_sky": "Night cooling", "sky_view": None, "view_band": None, "view_horizontal": None, "view_sphere": None,
                       "sky_exposure": None, "view_features": None}
+
+
+# --- view studies ---------------------------------------------------------------------------------------------------
+
+def _paint(store, name, *features):
+    """Store the project's distant features, each (id, name, squares)."""
+    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+    from urbansolarcarver.local_web_service.view_features import save_view_features
+    save_view_features(store, name, ViewFeaturesBody(features=[
+        ViewFeatureJson(id=number, name=title, colour="#3366aa", squares=squares) for number, title, squares in features]))
+
+
+SEA, HILL, EMPTY = (1, "Sea", [(44, 15)]), (2, "Hill", [(100, 16)]), (3, "Not painted yet", [])
+
+
+def test_add_a_view_study_of_each_kind_with_its_defaults_and_name(project_with_inputs):
+    store, name = project_with_inputs
+    surfaces = store.add_study(name, view_from="surfaces")
+    assert (surfaces.metric, surfaces.view_from, surfaces.settings, surfaces.test_surface_files) == ("view_band", "surfaces", {}, [])
+    assert surfaces.name == "Open view, 30° band, from test surfaces"
+    building = store.add_study(name, view_from="building")
+    assert (building.metric, building.view_from) == ("view_band", "building")
+    assert building.settings == {"sample_geometry": True, "geometry": "max_volume"}
+    assert building.name == "Open view, 30° band, from the maximum volume"
+    assert store.add_study(name, metric="sky_view").view_from is None
+    with pytest.raises(ProjectError):
+        store.add_study(name, view_from="surfaces", metric="sky_view")
+
+
+def test_a_view_study_is_named_by_its_metric_and_the_geometry_it_is_seen_from(project_with_inputs):
+    store, name = project_with_inputs
+    building = store.add_study(name, view_from="building").id
+    assert store.update_study(name, building, metric="sky_exposure").name == "Sky exposure, from the maximum volume"
+    assert store.update_study(name, building, values={"geometry": "massing"}).name == "Sky exposure, from the massing"
+    assert [study.name for study in store.studies(name)] == ["Sky exposure, from the massing"]
+
+
+def test_a_study_changes_only_between_the_metrics_of_its_own_group(project_with_inputs):
+    store, name = project_with_inputs
+    view, solar = store.add_study(name, view_from="surfaces"), store.add_study(name, metric="sky_view")
+    for study, metric in ((view, "sky_view"), (solar, "view_band")):
+        with pytest.raises(ProjectError) as refused:
+            store.update_study(name, study.id, metric=metric)
+        assert refused.value.status_code == 422
+    assert store.studies(name) == [view, solar]
+
+
+def test_each_kind_of_view_study_refuses_the_surfaces_of_the_other(project_with_inputs):
+    store, name = project_with_inputs
+    surfaces, building = store.add_study(name, view_from="surfaces"), store.add_study(name, view_from="building")
+    for study, values in ((surfaces, {"sample_geometry": True}), (building, {"surfaces_from": ["context"]}), (building, {"geometry": "none"}),
+                          (building, {"sample_geometry": False})):
+        with pytest.raises(ProjectError) as refused:
+            store.update_study(name, study.id, values=values)
+        assert refused.value.status_code == 422
+    for refuse in (lambda: store.use_study_test_surface(name, building.id, "surface.ply"),
+                   lambda: store.add_study_test_surface(name, building.id, "new.ply", box_bytes([0, 0, 0]))):
+        with pytest.raises(ProjectError) as refused:
+            refuse()
+        assert refused.value.status_code == 422
+    assert store.studies(name) == [surfaces, building]
+    assert store.use_study_test_surface(name, surfaces.id, "surface.ply").test_surface_files == ["surface.ply"]
+
+
+def test_a_study_that_turns_to_distant_features_starts_with_every_painted_one(project_with_inputs):
+    store, name = project_with_inputs
+    _paint(store, name, SEA, HILL, EMPTY)
+    study = store.add_study(name, view_from="surfaces")
+    changed = store.update_study(name, study.id, metric="view_features")
+    assert changed.settings == {"view_feature_ids": [1, 2]} and changed.name == "Distant features in view, from test surfaces"
+    assert store.update_study(name, study.id, values={"view_feature_ids": [2]}).settings == {"view_feature_ids": [2]}
+    assert store.update_study(name, study.id, metric="view_band").settings == {}
+    with pytest.raises(ProjectError):
+        store.update_study(name, study.id, values={"view_feature_ids": [2]})        # not a setting of an open view
+    for wrong in ("2", [2, 2], ["sea"], None):
+        with pytest.raises(ProjectError):
+            store.update_study(name, study.id, metric="view_features", values={"view_feature_ids": wrong})
+
+
+def _views_criterion(store, name):
+    from urbansolarcarver.local_web_service.view_features import pick_view_features
+    criterion = store.add_criterion(name, "view")
+    store.use_test_surface(name, criterion.id, "surface.ply")
+    pick_view_features(store, name, criterion.id, [2])
+    return criterion.id
+
+
+def test_like_a_views_criterion_of_features_makes_a_view_study_with_its_picks_and_files(project_with_inputs):
+    store, name = project_with_inputs
+    _paint(store, name, SEA, HILL)
+    study = store.add_study(name, from_criterion=_views_criterion(store, name))
+    assert (study.metric, study.view_from, study.settings) == ("view_features", "surfaces", {"view_feature_ids": [2]})
+    assert study.test_surface_files == ["surface.ply"]
+
+
+def test_like_a_views_criterion_of_targets_still_makes_a_sky_view_factor_study(project_with_inputs):
+    store, name = project_with_inputs
+    _paint(store, name, SEA, HILL)
+    project_json = store.read_project_json(name)
+    criterion = _views_criterion(store, name)
+    project_json = store.read_project_json(name)
+    next(entry for entry in project_json.criteria if entry.id == criterion).view_look_at = "targets"
+    store.write_project_json(name, project_json)
+    study = store.add_study(name, from_criterion=criterion)
+    assert (study.metric, study.view_from, study.settings) == ("sky_view", None, {})
+
+
+def test_duplicating_a_view_study_keeps_its_kind_and_picks(project_with_inputs):
+    store, name = project_with_inputs
+    _paint(store, name, SEA, HILL)
+    study = store.add_study(name, view_from="building")
+    store.update_study(name, study.id, metric="view_features", values={"view_feature_ids": [2]})
+    copied = store.duplicate_study(name, study.id)
+    assert (copied.view_from, copied.metric, copied.settings["view_feature_ids"]) == ("building", "view_features", [2])
+
+
+def test_the_metric_list_tells_the_groups_ladybugs_names_and_whether_a_feature_is_painted():
+    def infos(painted):
+        return {info.name: info for info in studies.metric_infos(True, True, painted)}
+    assert infos(False)["sky_view"].group == "sun_sky" and infos(False)["sky_view"].ladybug_name is None
+    assert infos(False)["view_band"].group == "view" and infos(False)["view_band"].ladybug_name == "Horizontal 30-Degree Offset"
+    assert infos(False)["view_features"].available is False and infos(True)["view_features"].available is True
+    assert infos(False)["view_band"].available is True
+
+
+def test_view_study_routes(client_with_inputs):
+    client = client_with_inputs
+    added = client.post("/api/projects/p/studies", json={"view_from": "building"})
+    assert added.status_code == 200 and added.json()["view_from"] == "building"
+    assert client.post("/api/projects/p/studies", json={"view_from": "roof"}).status_code == 422
+    assert client.post("/api/projects/p/studies", json={"view_from": "building", "metric": "sky_view"}).status_code == 422
+    assert client.post("/api/projects/p/studies", json={"metric": "view_band"}).status_code == 422
+    listed = client.get("/api/projects/p/studies").json()
+    assert [study["entry"]["id"] for study in listed["studies"]] == [added.json()["id"]]
+    assert {metric["name"]: metric["available"] for metric in listed["metrics"]}["view_features"] is False

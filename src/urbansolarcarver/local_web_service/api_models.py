@@ -93,6 +93,9 @@ class StudyEntry(BaseModel):
     named_by_user: bool = False         # False: the name follows the metric and the period (see studies.py)
     colour: str                         # "#RRGGBB", from the criteria palette
     metric: str                         # a key of check_settings.CHECK_METRICS
+    # A view study: of the views from test surfaces and surroundings, or from the faces of the new building. Chosen when it is added;
+    # None for a sun and sky study. It decides the metrics the study can take (CheckSettings.view_from).
+    view_from: Literal["surfaces", "building"] | None = None
     settings: dict = Field(default_factory=dict)    # the period and the mode settings the metric reads (studies.STUDY_SETTING_KEYS)
     target: float | None = Field(None, allow_inf_nan=False)     # in the metric's unit; the low end of the colour scale by value
     target_max: float | None = Field(None, allow_inf_nan=False)     # in the metric's unit; the high end of the colour scale by value
@@ -1006,14 +1009,16 @@ class CriterionOrderRequest(BaseModel):
 
 
 class AddStudyRequest(BaseModel):
-    """The body of a request to add a study: from a metric (its defaults), or like a criterion (its metric, period, mode settings and files)."""
+    """The body of a request to add a study: from a metric (its defaults), like a criterion (its metric, period, mode settings and files),
+    or a view study of one kind."""
     metric: str | None = None
     from_criterion: str | None = None   # the id of a criterion
+    view_from: Literal["surfaces", "building"] | None = None
 
     @model_validator(mode="after")
     def _exactly_one(self) -> "AddStudyRequest":
-        if (self.metric is None) == (self.from_criterion is None):
-            raise ValueError("Give either a metric or a criterion to copy, not both and not neither.")
+        if [self.metric, self.from_criterion, self.view_from].count(None) != 2:
+            raise ValueError("Give one of a metric, a criterion to copy and a kind of view study.")
         return self
 
 
@@ -1038,11 +1043,13 @@ class MetricInfo(BaseModel):
     unit: str
     needs_epw: bool
     sun_position_only: bool             # it reads only the location from the weather file, so a typed location serves in its place
-    available: bool                     # its inputs exist: the weather file when it needs one, or a typed location for sun_position_only
+    available: bool                     # its inputs exist: the weather file when it needs one, or a typed location for sun_position_only; a painted distant feature for view_features
     default_settings: dict              # the period and the mode settings a new study of this metric starts with
     # The Envelope criterion that carves for this quantity, by the name its tile gives ("Solar heating" for Useful solar gains), when that
     # name differs from the metric's and one criterion has it as its metric; None otherwise
     criterion_label: str | None = None
+    group: Literal["sun_sky", "view"]   # "view": a metric of the view studies (StudyEntry.view_from); a study keeps to one group
+    ladybug_name: str | None = None     # the view type of Ladybug's View Percent it follows
 
 
 StudyState = Literal["current", "out_of_date", "not_run", "refused"]

@@ -29,8 +29,8 @@ from .projects import RUN_FOLDER, ProjectStore
 from .site_input import BASE_VOLUME_PATH
 from . import test_surfaces
 from .stage_records import envelope_voxel_size
-from .studies import GEOMETRY, SAMPLE_GEOMETRY, SURFACES_FROM, joined_study_surfaces_path, study_folder
-from .view_features import sky_obstacles_of
+from .studies import FEATURES_METRIC, GEOMETRY, SAMPLE_GEOMETRY, SURFACES_FROM, VIEW_FEATURE_IDS, joined_study_surfaces_path, study_folder
+from .view_features import regions_of_picks, sky_obstacles_of
 
 SIMULATE_STAGE = "simulate"     # the one stage of a simulation, not one of PIPELINE_STAGES
 REFUSAL_FILE = "refusal.json"   # in simulate/<id>: the engine refused the study with these inputs
@@ -59,6 +59,8 @@ BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
 # A study that traces the base volume waits for a base height (design/base-height.md).
 SET_BASE_HEIGHT = "Set a base height in Settings"
+# A study of distant features in view waits for one that is painted, and picked.
+PAINT_FEATURE, PICK_FEATURE = "Paint a distant feature first", "Pick a distant feature"
 # The share of the scene's longer plan side that is the radius of the compass ring and the ground disc (app: viewer/sky_dome.ts,
 # HEMISPHERE_RADIUS_SHARE); the radius is at least the scene's height.
 SCENE_RADIUS_SHARE = 0.75
@@ -78,7 +80,7 @@ def _rays_criterion(store: ProjectStore, name: str) -> str | None:
 def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSettings:
     """The check settings of a study: north, ray length, the typed location and the rays per sky patch from the shared settings (4
     without one), the test point spacing of the carving, the study's metric and
-    settings (the period, its time basis, the mode settings), and the weather file when the metric reads one and the project has
+    settings (the period, its time basis, the mode settings, the regions of the distant features it looks for), and the weather file when the metric reads one and the project has
     it. The lowest sun altitude is CheckSettings' default.
 
     Raises ConfigError, naming the fields, when they are not valid (a metric that needs the weather file and has none among them).
@@ -96,10 +98,14 @@ def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSe
     weather_path = store.weather_file_path(name)
     if spec is not None and spec.needs_epw and weather_path is not None:
         values["epw_path"] = str(weather_path)
-    obstacles = sky_obstacles_of(store.read_project_json(name).view_features)
-    if obstacles:
+    features = store.read_project_json(name).view_features
+    obstacles = sky_obstacles_of(features)
+    if obstacles and (spec is None or spec.reads_sky_obstacles):
         values["sky_obstacles"] = obstacles
-    values.update(study.settings, metric=study.metric)
+    values.update(study.settings, metric=study.metric, view_from=study.view_from)
+    feature_ids = values.pop(VIEW_FEATURE_IDS, None)
+    if feature_ids is not None:
+        values["view_regions"] = regions_of_picks(features, feature_ids)[0]
     return build_check_settings(values)
 
 
@@ -188,6 +194,12 @@ def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
             return ADD_WEATHER_FILE
         if store.site_location(name) is None:
             return SET_LOCATION
+    if study.metric == FEATURES_METRIC:
+        features = store.read_project_json(name).view_features
+        if not any(feature.squares for feature in features):
+            return PAINT_FEATURE
+        if not regions_of_picks(features, study.settings.get(VIEW_FEATURE_IDS) or [])[0]:
+            return PICK_FEATURE
     try:
         study_settings(store, name, study)
     except ConfigError as error:

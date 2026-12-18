@@ -664,10 +664,30 @@ def test_values_route_packs_the_header_quads_and_columns(service):
         assert np.array_equal(values, stored.values[column].astype("<f4"))
         offset += values.nbytes
     assert header["covered"] is True
+    assert not {"left_out", "view_from", "below_horizon_open", "features"} & set(header)        # a view study's alone
     assert np.array_equal(np.frombuffer(data, np.uint8, point_count, offset), stored.covered.astype(np.uint8))
     assert offset + point_count == len(data)
     assert client.get(f"/api/projects/p/studies/{not_run}/values").status_code == 404
     assert client.get("/api/projects/p/studies/99/values").status_code == 404
+
+
+def test_the_values_reply_of_a_view_study_carries_the_points_left_out_and_the_features(tmp_path):
+    from _geometry import box_between
+    from urbansolarcarver.check_settings import build_check_settings
+    from urbansolarcarver.io import save_mesh
+    save_mesh(box_between([0, 0, 0], [10, 10, 10]), str(tmp_path / "max_volume.ply"))
+    settings = build_check_settings({"metric": "view_features", "view_from": "building", "sample_geometry": True, "sample_spacing": 2.0,
+                                     "rays_per_patch": 4, "view_regions": [{"name": "Sea", "outline": [[80, -2], [100, -2], [100, 2], [80, 2]]}]})
+    result = solar_check.simulate_study(None, tmp_path / "max_volume.ply", settings, out_dir=tmp_path / "study", device="cpu")
+    data = simulation.study_values(tmp_path / "study")
+    (header_length,) = struct.unpack_from("<I", data, 0)
+    header = json.loads(data[4:4 + header_length])
+    count = header["point_count"]
+    assert (header["left_out"], header["view_from"], header["below_horizon_open"]) == (True, "building", False)
+    assert header["features"] == result.summary["features"] and header["columns"] == ["max_volume"]
+    assert len(data) == 4 + header_length + count * (48 + 4 + 1 + 1)        # corners, one column, covered, left out
+    marks = np.frombuffer(data, np.uint8, count, len(data) - count)
+    assert np.array_equal(marks, result.left_out) and set(marks) == {0, 2}
 
 
 def test_values_route_leaves_the_patches_out_when_the_page_already_holds_their_points_key(service):
@@ -846,3 +866,106 @@ def test_a_ground_result_from_before_the_covered_ground_was_marked_is_out_of_dat
         assert summary["fingerprints"].pop("ground_cover") == rule
         path.write_text(json.dumps(summary), encoding="utf-8")
     assert [state_of(store, "p", study)[0] for study in (ground, files)] == ["out_of_date", "current"]
+
+
+# --- view studies ---------------------------------------------------------------------------------------------------
+
+def paint(store, name, *features):
+    from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
+    from urbansolarcarver.local_web_service.view_features import save_view_features
+    save_view_features(store, name, ViewFeaturesBody(features=[
+        ViewFeatureJson(id=number, name=title, colour="#3366aa", squares=squares, blocks_sun_and_sky=blocks)
+        for number, title, squares, blocks in features]))
+
+
+def view_study(store, name, view_from, metric="view_band", files=(), **values):
+    study = store.add_study(name, view_from=view_from)
+    store.update_study(name, study.id, metric=metric, values=values)
+    for file_name in files:
+        store.use_study_test_surface(name, study.id, file_name)
+    return study.id
+
+
+def test_a_building_study_starts_on_the_envelope_once_it_is_built_and_waits_for_one_that_is_not(service):
+    _client, worker, _engine = service
+    store = worker.store
+    project_folder = store.open("p")
+    early = view_study(store, "p", "building", geometry="envelope")
+    assert state_of(store, "p", early) == ("refused", simulation.BUILD_ENVELOPE)
+    write_fake_chain_run(store, "p", ["1"])
+    write_envelope_as_exported(project_folder)
+    study = store.add_study("p", view_from="building")
+    assert study.settings["geometry"] == "envelope" and study.name == "Open view, 30° band, from the envelope"
+    assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
+    assert state_of(store, "p", study.id) == ("current", None)
+    shutil.rmtree(project_folder / "run" / "exporting")
+    assert state_of(store, "p", study.id) == ("refused", simulation.BUILD_ENVELOPE)
+
+
+def test_view_studies_of_both_kinds_run_with_their_cases(service):
+    client, worker, _engine = service
+    store = worker.store
+    paint(store, "p", (1, "Sea", [(44, 15), (45, 15)], False))
+    surfaces = view_study(store, "p", "surfaces", files=("plane.ply",))
+    building = view_study(store, "p", "building", metric="view_features")
+    assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
+
+    def header(study):
+        data = client.get(f"/api/projects/p/studies/{study}/values").content
+        (length,) = struct.unpack_from("<I", data, 0)
+        return json.loads(data[4:4 + length])
+    assert header(surfaces)["columns"] == ["open", "max_volume"] and header(surfaces)["view_from"] == "surfaces"
+    assert header(building)["columns"] == ["max_volume"] and [feature["name"] for feature in header(building)["features"]] == ["Sea"]
+    assert all(state_of(store, "p", study) == ("current", None) for study in (surfaces, building))
+
+
+def test_a_deleted_or_emptied_feature_is_skipped_and_none_left_refuses_the_study(service):
+    _client, worker, _engine = service
+    store = worker.store
+    sea, hill = (1, "Sea", [(44, 15)], False), (2, "Hill", [(100, 16)], False)
+    paint(store, "p", sea, hill)
+    study = view_study(store, "p", "building", metric="view_features")
+    entry = store.studies("p")[0]
+    assert [region.name for region in simulation.study_settings(store, "p", entry).view_regions] == ["Sea", "Hill"]
+    paint(store, "p", sea)
+    assert [region.name for region in simulation.study_settings(store, "p", entry).view_regions] == ["Sea"]
+    paint(store, "p", (1, "Sea", [], False), (3, "Tower", [(10, 15)], False))
+    assert state_of(store, "p", study) == ("refused", simulation.PICK_FEATURE)
+    paint(store, "p")
+    assert state_of(store, "p", study) == ("refused", simulation.PAINT_FEATURE)
+
+
+def test_a_repainted_feature_makes_the_result_out_of_date_and_a_renamed_one_does_not(service):
+    _client, worker, _engine = service
+    store = worker.store
+    paint(store, "p", (1, "Sea", [(44, 15)], False))
+    study = view_study(store, "p", "building", metric="view_features")
+    simulate_and_wait(worker)
+    paint(store, "p", (1, "Bay", [(44, 15)], False))
+    assert state_of(store, "p", study) == ("current", None)
+    paint(store, "p", (1, "Bay", [(44, 15), (45, 15)], False))
+    assert state_of(store, "p", study) == ("out_of_date", None)
+
+
+def test_ticking_a_feature_as_an_obstacle_puts_sky_exposure_out_of_date_and_not_an_open_view(service):
+    _client, worker, _engine = service
+    store = worker.store
+    paint(store, "p", (1, "Hill", [(44, 16)], False))
+    band = view_study(store, "p", "building")
+    sky = view_study(store, "p", "building", metric="sky_exposure")
+    simulate_and_wait(worker)
+    paint(store, "p", (1, "Hill", [(44, 16)], True))
+    assert state_of(store, "p", band) == ("current", None) and state_of(store, "p", sky) == ("out_of_date", None)
+
+
+def test_a_project_written_before_view_studies_opens_with_its_studies_current(service):
+    _client, worker, _engine = service
+    store = worker.store
+    study = add_study(store, "p")
+    simulate_and_wait(worker)
+    path = store.open("p") / "project.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    for entry in stored["studies"]:
+        del entry["view_from"]
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    assert store.studies("p")[0].view_from is None and state_of(store, "p", study) == ("current", None)
