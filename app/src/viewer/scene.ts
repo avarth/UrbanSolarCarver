@@ -437,6 +437,12 @@ export class ViewerScene {
     this.cameraChanged();
   }
 
+  /** Turns the camera at once to the direction of the app's first view, about the point and from the distance it has now. */
+  turnToFirstView(): void {
+    const distance = this.camera.position.distanceTo(this.controls.target);
+    this.moveCamera(this.controls.target.clone(), FIRST_VIEW_DIRECTION.clone().multiplyScalar(distance), true);
+  }
+
   /** Moves the camera, in its current direction, so every visible layer fits the view. */
   frameAll(instant = false): void {
     const { centre, radius } = this.contentSphere();

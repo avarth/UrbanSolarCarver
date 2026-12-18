@@ -15,6 +15,8 @@ export interface ResultCardProps {
   unit: string;
   /** The study's files, the surroundings, the terrain and the ground; null when the study samples none of them. */
   surroundings: StudyStatistics | null;
+  /** The ground the study's geometry stands on was left out of them: the card says so. */
+  groundLeftOut?: boolean;
   /** What the same points keep with the maximum volume standing instead (a study on the envelope, the massing or the base volume). */
   maxVolumeKeptShare?: number | null;
   /** The faces of the study's geometry, whole and by facing; null when the study does not sample them. */
@@ -39,7 +41,7 @@ export function resultLinesOf(statistics: StudyStatistics, unit: string, maxVolu
 
 const hasPoints = (statistics: StudyStatistics | null): statistics is StudyStatistics => statistics !== null && !Number.isNaN(statistics.mean);
 
-export function ResultCard({ unit, surroundings, maxVolumeKeptShare = null, building, sunDayStep = 1 }: ResultCardProps) {
+export function ResultCard({ unit, surroundings, groundLeftOut = false, maxVolumeKeptShare = null, building, sunDayStep = 1 }: ResultCardProps) {
   const others = hasPoints(surroundings) ? surroundings : null;
   const own = building !== null && hasPoints(building.statistics) ? building : null;
   const [minimised, setMinimised] = useState(false);
@@ -61,6 +63,7 @@ export function ResultCard({ unit, surroundings, maxVolumeKeptShare = null, buil
         <div className="result-card-block">
           {own !== null && <h3>{messages.resultSurroundings}</h3>}
           <ul>{resultLinesOf(others, unit, maxVolumeKeptShare).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
+          {groundLeftOut && <p className="result-card-note">{messages.resultGroundLeftOut}</p>}
         </div>
       )}
       {!minimised && own !== null && (

@@ -34,7 +34,7 @@ export type SiteOfReport = SiteOfDevelop & { height: number };
 export interface OutputsOptions {
   sites: SiteOfReport[] | null;
   terrain: boolean;
-  geometry: Pick<ReportGeometry, "hemisphere" | "maxVolume" | "baseVolume" | "testSurfaces" | "context" | "terrain">;
+  geometry: Pick<ReportGeometry, "hemisphere" | "maxVolume" | "baseVolume" | "testSurfaces" | "testSurfaceSets" | "distantFeatures" | "context" | "terrain">;
 }
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
@@ -376,6 +376,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       voxelSize: typeof voxelSize === "number" ? voxelSize : null,
       keySettings: settingsInWords(form, ["voxel_size", ...(north === 0 ? [] : ["north_deg"]), ...DEVELOP_RULES, ...(stages.massing === "missing" ? [] : FLOOR_SETTINGS)]), scoreUnitOf: context.scoreUnitOf ?? (() => ""), painter,
       word: (entry, pickedNames) => criterionWording(form, entry, context.criterionKeys ?? new Set(), context.scoreUnitOf ?? (() => ""), pickedNames),
+      drawnFeatures: geometry.distantFeatures.features.filter(({ squares }) => squares.length > 0),
       viewFeatureNames: new Map((context.viewFeatures ?? []).map((feature) => [feature.id, feature.name])),
     }).finally(() => painter?.dispose());
     return projectReport(input);
@@ -383,7 +384,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   // Written again when a mesh it draws arrives or changes: the report may be opened while they are still read
   const projectReportPanel = (options: OutputsOptions) => (
     <ProjectReportPanel write={writeProjectReport(options)} onClose={() => setReportOpen(null)}
-                        revision={[JSON.stringify(stages), runs.activeRun?.project === project, results.carvedByCriterion !== null,
+                        revision={[JSON.stringify(stages), JSON.stringify(options.geometry.distantFeatures), options.geometry.testSurfaceSets.map(({ name }) => name).join(), runs.activeRun?.project === project, results.carvedByCriterion !== null,
                                    ...[options.geometry.maxVolume, options.geometry.testSurfaces, options.geometry.context, options.geometry.terrain, options.geometry.baseVolume,
                                        results.envelope, results.massing, results.massingRoom, results.massingReceived, results.massingOutside].map((mesh) => mesh?.uuid ?? "")].join(" ")} />
   );

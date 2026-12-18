@@ -427,6 +427,18 @@ test("while a tool holds the left button the right one orbits, the middle one pa
   expect(canvas.style.cursor).toBe("");
 });
 
+test("turnToFirstView looks from the first direction again after the band was framed from lower down", () => {
+  const { scene } = viewerWithACube();
+  scene.frameAll(true);
+  const before = scene.toScreen([1, 1, 1])!;
+  scene.frameBand({ eye: [0, 0, 1.5], radius: 100, groundZ: 0, bottomDeg: -30 });
+  scene.frameAll(true);
+  expect(scene.toScreen([1, 1, 1])![1]).not.toBeCloseTo(before[1], 1);
+  scene.turnToFirstView();
+  scene.frameAll(true);
+  scene.toScreen([1, 1, 1])!.forEach((value, axis) => expect(value).toBeCloseTo(before[axis], 3));
+});
+
 test.each([[1.5], [30], [120]])("frameBand fits the whole cylinder, its width and the wall from the ground (or its bottom) up to 25 degrees, with the eye %s m up", (eyeHeight) => {
   const { scene } = viewerWithACube();
   const band = { eye: [10, 20, eyeHeight] as [number, number, number], radius: 100, groundZ: 0, bottomDeg: -30 };

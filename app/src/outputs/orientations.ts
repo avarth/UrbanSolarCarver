@@ -16,10 +16,10 @@ export interface OrientationRow {
   emptyMean: number | null;
 }
 
-/** The points *from* to *to* by orientation, the ones that have any. *northDegrees*: the project's north, clockwise from +y. */
-export function valuesByOrientation(quads: Float32Array, shown: Float32Array, open: Float32Array | undefined, from: number, to: number, northDegrees: number): OrientationRow[] {
+/** The *points* by orientation, the ones that have any. *northDegrees*: the project's north, clockwise from +y. */
+export function valuesByOrientation(quads: Float32Array, shown: Float32Array, open: Float32Array | undefined, points: Uint32Array, northDegrees: number): OrientationRow[] {
   const members = Object.fromEntries(ORIENTATIONS.map((orientation) => [orientation, [] as number[]])) as Record<Orientation, number[]>;
-  for (let point = from; point < to; point++) {
+  for (const point of points) {
     const facing = patchFacing(quads, point);
     if (facing === null) continue;
     const sector = Math.floor((facing.azimuth - northDegrees + 720 + 22.5) / 45) % 8;
@@ -34,10 +34,10 @@ export function valuesByOrientation(quads: Float32Array, shown: Float32Array, op
   });
 }
 
-/** The area in m² of the patches *from* to *to*. */
-export function patchArea(quads: Float32Array, from: number, to: number): number {
+/** The area in m² of the patches of *points*. */
+export function patchArea(quads: Float32Array, points: Uint32Array): number {
   let area = 0;
-  for (let point = from; point < to; point++) {
+  for (const point of points) {
     const at = point * 12;
     // Half the cross product of the diagonals: the area of a flat quadrilateral
     const ax = quads[at + 6] - quads[at], ay = quads[at + 7] - quads[at + 1], az = quads[at + 8] - quads[at + 2];

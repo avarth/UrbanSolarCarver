@@ -44,7 +44,8 @@ from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Union
 
 import numpy as np
 
-from .check_files import EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, file_fingerprint, run_geometry_files
+from .check_files import (COVERED_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE,
+                          file_fingerprint, ground_cover_rule, run_geometry_files)
 from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
 from .compute_device import resolve_compute_device, warp_device_name
 from .run_context import active_context, report_issue, report_progress
@@ -70,6 +71,10 @@ QUICK_SUN_POSITIONS = 240
 GROUND_DISC_MIN_SEGMENTS = 64
 # A face of the surroundings whose normal points this far down (z component) is a bottom, left out of a study's surfaces.
 DOWNWARD_NORMAL_Z = -0.9
+# A point whose normal has an upward part above this is on ground a building can stand on (covered_points).
+UPWARD_NORMAL_Z = 0.7
+# The distance (m) within which a ground point is on the outline of a building (covered_points).
+ON_OUTLINE = 1e-3
 
 
 class CheckDirections(NamedTuple):
@@ -493,6 +498,31 @@ def points_inside(points, mesh, *, on_surface: float = 0.0, frame=None, device=N
     return result
 
 
+def covered_points(points: CheckPoints, geometry: "CheckGeometry", *, origin_offset: float = 0.01, device=None) -> np.ndarray:
+    """Whether each of *points* is on ground that *geometry* stands on: it faces up (less than about 45 degrees from level) and,
+    raised by *origin_offset* or by that and the geometry's surface tolerance, lies inside the geometry's mesh and its clip.  The second height is for a
+    voxel mesh, whose bottom can stand up to a voxel above the ground.  Ground under an overhang higher than that is not covered.  A point on the outline
+    (within :data:`ON_OUTLINE` of a wall) is: the points lie on a grid from the maximum volume's corner, so many do, and rounding
+    would decide them."""
+    covered = np.zeros(len(points.points), dtype=bool)
+    mesh = geometry.mesh
+    if not len(points.points) or not len(mesh.faces):
+        return covered
+    highest = origin_offset + geometry.surface_tolerance
+    low, high = np.asarray(mesh.bounds[0], dtype=np.float64), np.asarray(mesh.bounds[1], dtype=np.float64)
+    near = np.flatnonzero((points.normals[:, 2] > UPWARD_NORMAL_Z)
+                          & np.all(points.points[:, :2] >= low[:2] - ON_OUTLINE, axis=1)
+                          & np.all(points.points[:, :2] <= high[:2] + ON_OUTLINE, axis=1)
+                          & (points.points[:, 2] >= low[2] - highest) & (points.points[:, 2] <= high[2]))
+    for height in (origin_offset, highest):
+        raised = points.points[near] + [0.0, 0.0, height]
+        inside = points_inside(raised, mesh, on_surface=ON_OUTLINE, device=device)
+        if geometry.clip is not None:
+            inside &= points_inside(raised, geometry.clip, on_surface=ON_OUTLINE, device=device)
+        covered[near] |= inside
+    return covered
+
+
 def _keep(points: CheckPoints, keep: np.ndarray) -> CheckPoints:
     return CheckPoints(points.points[keep], points.normals[keep], points.quads[keep])
 
@@ -559,6 +589,7 @@ class SolarCheckResult(NamedTuple):
     values: Dict[str, np.ndarray]   # "open" and each geometry's name -> (P,) float64 per test point
     summary: dict                   # the contents of check_summary.json
     folder: Optional[Path]          # where the files were written, None when not written
+    covered: Optional[np.ndarray] = None    # (P,) bool: on ground the study's building stands on (covered_points); None when not told
 
 
 def _statistics(values: np.ndarray, baseline: Optional[np.ndarray], tolerance: float) -> dict:
@@ -591,6 +622,7 @@ def solar_check(
     summary_extra: Optional[dict] = None,
     geometry_points: Optional[CheckPoints] = None,
     reuse_points: Optional[tuple] = None,
+    standing: Optional[CheckGeometry] = None,
 ) -> SolarCheckResult:
     """The check's metric per test point for each of *geometries*, and with none of them ("open").
 
@@ -605,11 +637,12 @@ def solar_check(
     ``clip`` mesh and with its own surface tolerance.  *blocking* (meshes or
     mesh files, or None: the context and terrain), joined into one mesh,
     blocks in every column, "open" included.  The summary compares the
-    other columns with the geometry named ``max_volume``.
+    other columns with the geometry named ``max_volume``.  With *standing*, the geometry a study stands on the site, the points on
+    the ground under it are marked (:func:`covered_points`); their values and the summary's statistics stay as they are.
 
     With *out_dir*, writes there ``check_points.npz`` (the points, normals
     and the corner quads of their patches, float32 relative to ``frame``),
-    ``check_values.npz`` (one float32 array per column), for a sky
+    ``check_values.npz`` (one float32 array per column, and the marks of *standing* as ``covered_points``), for a sky
     metric ``check_sky.json`` (the value of each sky patch,
     :func:`sky_patch_values`; removed for sun hours) and last
     ``check_summary.json``: the metric, its unit, the settings, the columns
@@ -664,6 +697,10 @@ def solar_check(
             "study_surfaces_without_points",
             f"The study surfaces gave no test point at a spacing of {settings.sample_spacing:g} m (each must be a single "
             f"flat face); the study ran on the {len(check_points.points):,} test points on the geometry's faces alone.")
+    covered = None
+    if standing is not None:
+        covered = covered_points(check_points, standing, origin_offset=settings.origin_offset, device=device)
+        covered[len(covered) - geometry_count:] = False         # the building's own faces
     frame = check_points.points.min(axis=0)
     directions = check_directions(settings)
 
@@ -709,6 +746,7 @@ def solar_check(
         "baseline": BASELINE,
         "point_count": int(len(check_points.points)),
         "geometry_point_count": int(geometry_count),
+        "covered_point_count": None if covered is None else int(covered.sum()),
         "points_reused": reuse_points is not None,
         "sun_day_step": int(directions.day_step),
         "sample_spacing_m": float(settings.sample_spacing),
@@ -738,14 +776,15 @@ def solar_check(
                 quads=(check_points.quads - frame).astype(np.float32),
                 geometry_point_count=np.int64(geometry_count))
         # Uncompressed: two float32 columns write in a fraction of the time compressing them takes (1.3 s on 1.5 million points).
-        np.savez(folder / VALUES_FILE, **{name: array.astype(np.float32) for name, array in values.items()})
+        np.savez(folder / VALUES_FILE, **{name: array.astype(np.float32) for name, array in values.items()},
+                 **({} if covered is None else {COVERED_POINTS: covered}))
         patch_values = sky_patch_values(directions)
         if patch_values is None:
             (folder / SKY_FILE).unlink(missing_ok=True)
         else:
             (folder / SKY_FILE).write_text(json.dumps({"weights": patch_values.tolist()}), encoding="utf-8")
         summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    return SolarCheckResult(settings, directions.unit, check_points, values, summary, folder)
+    return SolarCheckResult(settings, directions.unit, check_points, values, summary, folder, covered)
 
 
 def load_solar_check(folder: Union[str, Path]) -> Optional[SolarCheckResult]:
@@ -756,12 +795,13 @@ def load_solar_check(folder: Union[str, Path]) -> Optional[SolarCheckResult]:
         return None
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     with np.load(folder / VALUES_FILE) as stored:
-        values = {name: stored[name].astype(np.float64) for name in stored.files}
+        values = {name: stored[name].astype(np.float64) for name in stored.files if name != COVERED_POINTS}
+        covered = stored[COVERED_POINTS] if COVERED_POINTS in stored.files else None
     with np.load(folder / POINTS_FILE) as stored:
         frame = stored["frame"]
         points = CheckPoints(stored["points"].astype(np.float64) + frame, stored["normals"].astype(np.float64),
                              stored["quads"].astype(np.float64) + frame)
-    return SolarCheckResult(CheckSettings(**summary["settings"]), summary["unit"], points, values, summary, folder)
+    return SolarCheckResult(CheckSettings(**summary["settings"]), summary["unit"], points, values, summary, folder, covered)
 
 
 # --- the geometries of a run ---------------------------------------------------------------------------------------
@@ -981,6 +1021,7 @@ def simulate_study(
                         if ground_disc is not None and "ground" in settings.surfaces_from else None),
         "settings_digest": digest,
         "face_clip": FACE_CLIP_RULE if sampled is not None and sampled.clip is not None else None,
+        "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from),
     }
     # The meshes are passed loaded, so the summary's inputs are named here: the files read, those with triangles only.
     inputs = {"test_surfaces": fingerprints["test_surface"],
@@ -990,7 +1031,7 @@ def simulate_study(
                        device=device, summary_extra={"inputs": inputs, "fingerprints": fingerprints,
                                                      "surfaces_from": list(settings.surfaces_from),
                                                      "geometry": settings.geometry, "points_key": points_key},
-                       geometry_points=geometry_points, reuse_points=reuse)
+                       geometry_points=geometry_points, reuse_points=reuse, standing=chosen[0] if chosen else None)
 
 
 def _points_key(settings: CheckSettings, test_surface_path, max_volume_path, context_path, terrain_path, ground_disc, sampled) -> str:

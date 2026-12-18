@@ -27,17 +27,17 @@ const SUMMARY = {
 const base: ProjectReportInput = {
   projectName: "p", written: new Date(2026, 11, 17, 15, 30), version: "0.12.3", runInProgress: false, stages: NOTHING, summary: null,
   location: { latitude: 40.6, longitude: 22.9, weatherFile: "weather.epw", weatherPlace: "Thessaloniki" }, north: 0,
-  site: { maxVolumeFiles: ["max_volume.ply"], drawnSites: null, contextFiles: ["neighbors.ply"], terrainFiles: [], distantFeatures: [], testSurfaceFiles: ["roofs", "windows"] },
+  site: { maxVolumeFiles: ["max_volume.ply"], drawnSites: null, contextFiles: ["neighbors.ply"], terrainFiles: [], distantFeatures: [], drawnFeatures: [], testSurfaceFiles: ["roofs", "windows"] },
   surroundingsBlock: null, massingFloors: null, voxelSize: 1, keySettings: [["Voxel size", "1\u00a0m"]], criteria: [], develop: null, studies: [],
-  pictures: { site: null, envelope: null, carvedByCriterion: null, massing: null },
+  pictures: { testSurfaceSets: [], site: null, envelope: null, carvedByCriterion: null, massing: null },
 };
 const CARD: StudyCard = {
-  unit: "kWh/m²", sunDayStep: 1, maxVolumeKeptShare: 0.4,
+  unit: "kWh/m²", sunDayStep: 1, groundLeftOut: false, maxVolumeKeptShare: 0.4,
   surroundings: { mean: 700, lowestTenth: 120, shareAtTarget: null, keptShare: 0.8 }, building: null,
 };
 const figures = (mean: number, keptShare: number) => ({ mean, lowestTenth: 0, shareAtTarget: null, keptShare });
 const STUDY: ReportStudy = { name: "Solar energy on the neighbours", measures: "Solar energy", state: "current", stand: "envelope", period: "1 Jan to 31 Dec", target: null,
-                             card: CARD, picture: PICTURE, range: [0, 1400], measuredOn: ["Ground"], area: 11772, surfacesByOrientation: [],
+                             card: CARD, picture: PICTURE, range: [0, 1400], measuredOn: ["Ground"], area: 11772, areaUnderBuilding: 297, surfacesByOrientation: [],
                              cases: [{ stand: "none", statistics: figures(1067, 1) }, { stand: "max_volume", statistics: figures(1021, 0.9562) }, { stand: "envelope", statistics: figures(1027, 0.9621) }],
                              buildingByOrientation: [{ orientation: "up", share: 0.2, statistics: figures(1292, 0.81), emptyMean: 1596 }, { orientation: "N", share: 0.8, statistics: figures(144, 0.87), emptyMean: 165 }] };
 
@@ -98,6 +98,7 @@ test("a study's cases in one table with a decimal, its building by orientation; 
   expect(rowsOf(captioned(input, messages.report.orientationTable)).slice(1).map(([name, , mean]) => [name, mean])).toEqual([["Facing up", "1\u202f292"], ["North", "144"]]);
   const text = textOf(input);
   expect(text).toContain(`Ground (${formatNumber(11772, "m²")})`);
+  expect(text).toContain(`Left outGround under the building (${formatNumber(297, "m²")})`);
   expect(text).toContain("No result yet.");
   expect(text).toContain(messages.resultQuick(7));
 });
@@ -144,9 +145,25 @@ test("a Views criterion has what it kept of the view by region, by height and al
                   result: { ...ROOFS.result!, carving: { ...ROOFS.result!.carving!, view } } } as unknown as ReportCriterion;
   const page = documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] });
   expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.viewTable)).slice(1)).toEqual([["Sea", "80\u00a0%", "50\u00a0%"], ["Hills", "–", "70\u00a0%"], ["All", "90\u00a0%", "60\u00a0%"]]);
+  // Beside a criterion of the sun: the view kept has a column of its own, and is not called shading
+  expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, views] }, messages.report.stepsTable)).map((row) => row.slice(5))).toEqual([
+    ["Shading removed", "View kept"], ["88\u00a0%", "–"], ["–", "60\u00a0%"]]);
+  const alone = captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.stepsTable);
+  expect(rowsOf(alone)[0].slice(5)).toEqual(["View kept"]);
+  expect(alone.caption!.textContent).not.toContain("Shading");
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
   expect(captions).toContain(messages.report.viewByHeight);
   expect(captions).toContain(messages.viewCurve.title);
   expect(captions).not.toContain(messages.report.scoresCaption);
   expect(page.body.innerHTML).not.toMatch(/NaN|undefined/);
+});
+
+test("the distant features are named by colour under the first picture; two or more surface sets have a picture each", () => {
+  const sets = ["roofs", "windows"].map((name, index) => ({ name, areaM2: 100 * (index + 1), image: PICTURE }));
+  const input = { ...base, site: { ...base.site, distantFeatures: ["Sea"], drawnFeatures: [{ name: "Sea", colour: "#3366aa" }] }, pictures: { ...base.pictures, site: PICTURE, testSurfaceSets: sets } };
+  const figures = [...documentOf(input).querySelectorAll("figure")];
+  expect(figures[0].querySelector(".legend")!.textContent).toContain("Sea");
+  expect(withoutNumber(figures[0].querySelector("figcaption")!)).toBe(messages.report.inputPictureFeatures);
+  expect([...figures[1].querySelectorAll(".grid > div")].map((each) => each.textContent)).toEqual([`roofs ${formatNumber(100, "m²")}`, `windows ${formatNumber(200, "m²")}`]);
+  expect(documentOf({ ...input, pictures: { ...input.pictures, testSurfaceSets: sets.slice(1) } }).querySelector(".grid")).toBeNull();
 });

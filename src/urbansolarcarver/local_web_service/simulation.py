@@ -16,7 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ..check_files import EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, run_geometry_files
+from ..check_files import (COVERED_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, ground_cover_rule,
+                           run_geometry_files)
 from ..check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
 from ..engine_requests import CheckRequest
 from ..errors import ConfigError
@@ -337,7 +338,8 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
             "surface_tolerances": tolerances,
             "ground_disc": _rounded_disc(request.ground_disc),
             # Sampling the faces of the envelope or the massing, clipped by the maximum volume (FACE_CLIP_RULE)
-            "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None}
+            "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None,
+            "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from)}
 
 
 def _rounded_disc(disc) -> list[float] | None:
@@ -357,7 +359,8 @@ def _inputs_of_summary(summary: dict) -> dict | None:
             "geometries": {name: _recorded_state(fingerprint) for name, fingerprint in geometries.items()},
             "surface_tolerances": {name: (columns.get(name) or {}).get("surface_tolerance_m") for name in geometries},
             "ground_disc": fingerprints.get("ground_disc"),
-            "face_clip": fingerprints.get("face_clip")}
+            "face_clip": fingerprints.get("face_clip"),
+            "ground_cover": fingerprints.get("ground_cover")}
 
 
 def study_values(folder: Path, known_points_key: str | None = None) -> bytes | None:
@@ -371,9 +374,11 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
       names in the order of the value arrays, ``unit``, ``geometry``: the geometry the result accounts for ("none" for nothing),
       ``geometry_point_count``: how many of the points, the last ones, are on the faces of that geometry, ``sun_day_step``: a quick
       sun hours result sampled the sun on every that many days, 1 otherwise, ``points_key``: what the points were made from, None
-      for a result that does not record it, ``quads``: whether the patches follow), padded with spaces to a multiple of 4;
+      for a result that does not record it, ``quads``: whether the patches follow, ``covered``: whether the marks of the covered points
+      follow the values), padded with spaces to a multiple of 4;
     * ``float32`` the four corners of each point's patch, x y z each, relative to ``frame``, unless ``quads`` is false;
-    * ``float32`` one value per point for each column.
+    * ``float32`` one value per point for each column;
+    * with ``covered``, ``uint8`` 1 for each point on ground the study's building stands on (solar_check.covered_points), else 0.
     """
     summary = read_summary(folder)
     if summary is None:
@@ -385,17 +390,19 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
             geometry_point_count = int(points["geometry_point_count"]) if "geometry_point_count" in points.files else 0
             columns = [column for column in summary.get("columns", {}) if column in values.files]
             arrays = [values[column].astype("<f4") for column in columns]
+            covered = values[COVERED_POINTS].astype(np.uint8) if COVERED_POINTS in values.files else None
     except (OSError, ValueError, KeyError):
         return None
     points_key = summary.get("points_key")
     send_quads = points_key is None or known_points_key != points_key
     header = {"frame": frame, "point_count": int(len(quads)), "columns": columns, "unit": summary.get("unit"),
               "geometry": summary.get("geometry", "max_volume"), "geometry_point_count": geometry_point_count,
-              "sun_day_step": int(summary.get("sun_day_step", 1)), "points_key": points_key, "quads": send_quads}
+              "sun_day_step": int(summary.get("sun_day_step", 1)), "points_key": points_key, "quads": send_quads, "covered": covered is not None}
     header_bytes = json.dumps(header).encode("utf-8")
     header_bytes += b" " * (-len(header_bytes) % HEADER_ALIGNMENT_BYTES)
     patches = [quads.tobytes()] if send_quads else []
-    return b"".join([struct.pack("<I", len(header_bytes)), header_bytes, *patches, *(array.tobytes() for array in arrays)])
+    return b"".join([struct.pack("<I", len(header_bytes)), header_bytes, *patches, *(array.tobytes() for array in arrays),
+                     *([] if covered is None else [covered.tobytes()])])
 
 
 def study_sky_patches(folder: Path) -> SkyDome | None:

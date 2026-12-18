@@ -27,6 +27,15 @@ test("the card of a study on the envelope: the surroundings' kept share, the max
   expect(card.building!.byFacing.roof!.keptShare).toBeCloseTo(30 / 40);
 });
 
+test("the ground under the building is left out of the figures of the study surfaces, of the maximum volume's too", () => {
+  const card = studyCardOf({ ...VALUES, covered: Uint8Array.from([1, 0, 0, 0, 0, 0]) }, "envelope", 10, 0);
+  expect(card.surroundings!.keptShare).toBeCloseTo(25 / 30);
+  expect(card.maxVolumeKeptShare).toBeCloseTo(8 / 30);
+  expect(card.groundLeftOut).toBe(true);
+  expect(card.building!.statistics.mean).toBeCloseTo(15);
+  expect(studyCardOf(VALUES, "envelope", 10, 0).groundLeftOut).toBe(false);
+});
+
 test("a study on the maximum volume has no maximum volume share of its own", () => {
   const values: StudyValues = { ...VALUES, header: { ...VALUES.header, columns: ["open", "max_volume"], geometry: "max_volume" } };
   expect(studyCardOf(values, "max_volume", null, 0).maxVolumeKeptShare).toBeNull();

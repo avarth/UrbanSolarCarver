@@ -44,7 +44,7 @@ test("the project's location, weather file, site and criteria, worded as the car
   expect(input.projectName).toBe("p");
   expect(input.version).toBe("0.12.3");
   expect(input.location).toMatchObject({ latitude: 39.74, weatherFile: "weather.epw", weatherPlace: "Golden, CO, USA" });
-  expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], terrainFiles: [], distantFeatures: [], testSurfaceFiles: ["surfaces.obj"] });
+  expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], terrainFiles: [], distantFeatures: [], drawnFeatures: [], testSurfaceFiles: ["surfaces.obj"] });
   expect(input.criteria).toHaveLength(1);
   expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve amount 70 %", outOfDate: false });
 });
@@ -82,10 +82,10 @@ test("a study's figures in each case simulated, from the empty site on; a target
 
 test("the pictures of what is built; one that fails is left out, and the report goes on", async () => {
   const problem = vi.spyOn(console, "error").mockImplementation(() => {});
-  const painter: ReportPainter = { site: () => { throw new Error("lost"); }, envelope: () => "data:envelope", carvedByCriterion: () => null, kept: () => null,
+  const painter: ReportPainter = { site: () => { throw new Error("lost"); }, testSurfaceSets: () => [], envelope: () => "data:envelope", carvedByCriterion: () => null, kept: () => null,
                                    massing: () => "data:massing", study: (_values, stand) => `data:${stand}`, dispose: () => {} };
   const input = await gatherReportInput(sources(), { ...CONTEXT, painter });
-  expect(input.pictures).toEqual({ site: null, envelope: "data:envelope", carvedByCriterion: null, massing: null });     // the massing is not built
+  expect(input.pictures).toEqual({ site: null, testSurfaceSets: [], envelope: "data:envelope", carvedByCriterion: null, massing: null });     // the massing is not built
   expect(input.studies.map(({ picture }) => picture)).toEqual(["data:max_volume", null, null]);
   expect(problem).toHaveBeenCalledOnce();
   problem.mockRestore();

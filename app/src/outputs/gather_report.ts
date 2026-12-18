@@ -12,7 +12,7 @@ import { studyCardOf } from "../simulate/study_card";
 import { standOf } from "../simulate/use_study_view";
 import type { PipelineStage, StageState } from "../stages";
 import type { ScorePoints } from "../viewer/score_points_decoder";
-import { columnOf, highestOf, percentile, statisticsOf, STUDY_STANDS, type StudyStand } from "../viewer/study_values";
+import { columnOf, countedPoints, highestOf, percentile, statisticsOf, STUDY_STANDS, valuesAt, type StudyStand } from "../viewer/study_values";
 import type { StudyValues } from "../viewer/study_values_decoder";
 import type { CriterionWords } from "./criterion_wording";
 import type { ProjectReportInput, ReportCriterion, ReportStudy } from "./project_report";
@@ -50,6 +50,8 @@ export interface ReportContext {
   scoreUnitOf: (mode: string) => string;
   /** The names of the distant features by id; absent: none. */
   viewFeatureNames?: ReadonlyMap<number, string>;
+  /** The distant features the input picture draws, with their colours. */
+  drawnFeatures?: readonly { name: string; colour: string }[];
   /** Draws the pictures; null where the browser draws no 3D. */
   painter: ReportPainter | null;
 }
@@ -81,20 +83,23 @@ function scoresOf(points: ScorePoints | null, cutoff: number, mode: string): Rep
 
 const sorted = (values: Float32Array) => Float32Array.from(values).sort();
 
-/** The values off the study's building (the surfaces it is measured on) in each case simulated: the empty site, the maximum volume, and
+/** The values off the study's building (the surfaces it is measured on, without the ground the building stands on) in each case simulated: the empty site, the maximum volume, and
  *  what the study stands on the site; and the same surfaces and the building's own by the way they face. */
-function casesOfStudy(values: StudyValues, stand: StudyStand, target: number | null, northDegrees: number): Pick<ReportStudy, "cases" | "area" | "surfacesByOrientation" | "buildingByOrientation"> {
+function casesOfStudy(values: StudyValues, stand: StudyStand, target: number | null, northDegrees: number): Pick<ReportStudy, "cases" | "area" | "areaUnderBuilding" | "surfacesByOrientation" | "buildingByOrientation"> {
   const { header: { point_count: all, geometry_point_count: onBuilding }, quads } = values;
   const split = all - (stand === "none" ? 0 : onBuilding ?? 0);
   const column = (each: StudyStand) => values.values[columnOf(each)] as Float32Array | undefined;
+  const counted = countedPoints(values.covered, split), onFaces = Uint32Array.from({ length: all - split }, (_, index) => split + index);
+  const area = patchArea(quads, counted);
   const open = column("none"), shown = column(stand);
-  const byOrientation = (from: number, to: number) => (shown === undefined ? [] : valuesByOrientation(quads, shown, open, from, to, northDegrees));
+  const byOrientation = (points: Uint32Array) => (shown === undefined ? [] : valuesByOrientation(quads, shown, open, points, northDegrees));
   return {
-    cases: split <= 0 ? [] : STUDY_STANDS.filter((each) => each === "none" || each === "max_volume" || each === stand).flatMap((each) => {
+    cases: counted.length === 0 ? [] : STUDY_STANDS.filter((each) => each === "none" || each === "max_volume" || each === stand).flatMap((each) => {
       const held = column(each);
-      return held === undefined ? [] : [{ stand: each, statistics: statisticsOf(held.subarray(0, split), target, open?.subarray(0, split)) }];
+      return held === undefined ? [] : [{ stand: each, statistics: statisticsOf(valuesAt(held, counted), target, open === undefined ? undefined : valuesAt(open, counted)) }];
     }),
-    area: patchArea(quads, 0, split), surfacesByOrientation: byOrientation(0, split), buildingByOrientation: byOrientation(split, all),
+    area, areaUnderBuilding: counted.length === split ? 0 : patchArea(quads, countedPoints(undefined, split)) - area,
+    surfacesByOrientation: byOrientation(counted), buildingByOrientation: byOrientation(onFaces),
   };
 }
 
@@ -146,9 +151,9 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
     const measuredSources = (entry.settings?.surfaces_from ?? []) as string[];
     reportStudies.push({
       name: entry.name, measures: metric?.label ?? entry.metric, state, stand, period: period === null ? null : periodInWords(period), target, range,
-      measuredOn: [...measuredSources.map((source) => messages.report.measuredSources[source] ?? source), ...shownNamesOf(entry.test_surface_files)],
+      measuredOn: [...measuredSources.map((source) => messages.studySurfacesFrom[source] ?? source), ...shownNamesOf(entry.test_surface_files)],
       card: values === null ? null : studyCardOf(values, stand, target, context.north),
-      ...(values === null ? { cases: [], area: 0, surfacesByOrientation: [], buildingByOrientation: [] } : casesOfStudy(values, stand, target, context.north)),
+      ...(values === null ? { cases: [], area: 0, areaUnderBuilding: 0, surfacesByOrientation: [], buildingByOrientation: [] } : casesOfStudy(values, stand, target, context.north)),
       picture: painter === null || values === null ? null : drawnOrNull(() => painter.study(values, stand, range)),
     });
   }
@@ -161,11 +166,12 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
                 weatherPlace: project.weather_location },
     north: context.north, voxelSize: context.voxelSize, keySettings: context.keySettings,
     site: { maxVolumeFiles: namesOf(project.inputs.max_volume), drawnSites: context.drawnSites, contextFiles: namesOf(project.inputs.context), terrainFiles: namesOf(project.inputs.terrain),
-            distantFeatures: [...context.viewFeatureNames?.values() ?? []],
+            distantFeatures: [...context.viewFeatureNames?.values() ?? []], drawnFeatures: [...context.drawnFeatures ?? []],
             testSurfaceFiles: namesOf(project.inputs.test_surfaces) },
     massingFloors: context.massingFloors, surroundingsBlock: context.surroundingsBlock, criteria, develop: context.develop, studies: reportStudies,
-    pictures: painter === null ? { site: null, envelope: null, carvedByCriterion: null, massing: null } : {
+    pictures: painter === null ? { site: null, testSurfaceSets: [], envelope: null, carvedByCriterion: null, massing: null } : {
       site: drawnOrNull(painter.site),
+      testSurfaceSets: drawnOrNull(painter.testSurfaceSets) ?? [],
       envelope: context.stages.exporting === "missing" ? null : drawnOrNull(painter.envelope),
       carvedByCriterion: drawnOrNull(() => painter.carvedByCriterion(colours)),
       massing: context.stages.massing === "missing" ? null : drawnOrNull(painter.massing),
