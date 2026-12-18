@@ -325,6 +325,8 @@ export const messages = {
 
     studiesHeading: "Simulation studies",
     studiesLead: "Each study simulates the sun, solar energy or sky view on selected surfaces and compares the results with and without the new building.",
+    // With a view study among them
+    studiesLeadWithViews: "Each study simulates the sun, solar energy, sky view or views. Studies on selected surfaces compare the results with and without the new building; views from the new building are calculated on its own facades and roofs.",
     quantity: "Quantity",
     measuredOn: "Measured on",
     leftOut: "Excluded",
@@ -344,6 +346,19 @@ export const messages = {
     withoutOwnShade: "Without self-shading",
     selfShading: "Reduction due to self-shading",
     atTarget: "At or above the target",
+    // View studies (design/view-study.md): their scenarios include the site without neighbors, and views from the building have no comparison
+    groundUnderBuildings: "Ground under buildings",
+    ownFaces: (stand: string) => `Roofs and facades of ${stand}`,
+    viewPicture: (quantity: string, stand: string) => `${quantity} from the roofs and facades of ${stand}.`,
+    viewCasesTable: { up: (quantity: string) => `${quantity} from surfaces facing up in each scenario.`, facade: (quantity: string) => `${quantity} from facades in each scenario.` },
+    viewReduction: "Reduction",
+    viewReductionNote: {
+      both: "The reduction of the empty site is compared with the site without neighbors, and the reduction of the other scenarios with the empty site.",
+      neighbors: "The reduction of the empty site is compared with the site without neighbors.",
+      building: "The reduction of each scenario is compared with the empty site.",
+    },
+    surfaceColumn: "Surface",
+    viewFeaturesTable: (quantity: string) => `${quantity} by distant feature.`,
     facesOf: (stand: string) => `Facades and roofs of ${stand} by orientation`,
     surfacesByOrientation: "Study surfaces by orientation",
     meanOf: (quantity: string) => `Mean ${quantity.toLowerCase()}`,

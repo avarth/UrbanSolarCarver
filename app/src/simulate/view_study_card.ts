@@ -120,3 +120,9 @@ export function viewStudyCardFromParts(parts: ViewStudyCardParts, target: number
 export function viewStudyCardOf(values: StudyValues, stand: StudyStand, target: number | null, northDegrees: number): ViewStudyCard {
   return viewStudyCardFromParts(viewStudyCardPartsOf(values, stand, northDegrees), target);
 }
+
+/** The card with its features called *names*: those a current result was run for, as they are called now (a rename changes no result).
+ *  Names that do not match the features in number leave them as the run called them. */
+export function withFeatureNames(card: ViewStudyCard, names: readonly string[]): ViewStudyCard {
+  return names.length === 0 || names.length !== card.features.length ? card : { ...card, features: card.features.map((feature, index) => ({ ...feature, name: names[index] })) };
+}

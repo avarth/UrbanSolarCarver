@@ -24,7 +24,7 @@ import { decodeStudyValues, MissingPatchesError, type HeldPatches, type StudyVal
 const HELD_PATCH_STUDIES = 3;
 import type { StudiesHook } from "./use_studies";
 import { studyCardFromParts, studyCardPartsOf, type StudyCard } from "./study_card";
-import { viewStudyCardFromParts, viewStudyCardPartsOf, type ViewStudyCard } from "./view_study_card";
+import { viewStudyCardFromParts, viewStudyCardPartsOf, withFeatureNames, type ViewStudyCard } from "./view_study_card";
 import { featuresPickedBy, namesOfPicked, type StudyFeature } from "./study_features";
 
 const NOT_FOUND = 404;
@@ -202,9 +202,7 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
   const viewCard = useMemo((): ViewStudyCard | null => {
     if (viewParts === null) return null;
     const made = viewStudyCardFromParts(viewParts, target);
-    // A current result has the features the study picks, in their order: they are named as they are called now (a rename changes no result)
-    const names = selected?.state === "current" ? namesOfPicked(featuresPickedBy(selected.entry), viewFeatures) : [];
-    return names.length !== made.features.length ? made : { ...made, features: made.features.map((feature, index) => ({ ...feature, name: names[index] })) };
+    return selected?.state === "current" ? withFeatureNames(made, namesOfPicked(featuresPickedBy(selected.entry), viewFeatures)) : made;
   }, [viewParts, target, selected, viewFeatures]);
   // The points of a view study without a figure (drawn grey) set no end of the colours
   const valued = useMemo(() => (shown === null ? null : values?.leftOut == null ? shown : valuesAt(shown, countedPoints(undefined, shown.length, values.leftOut))), [shown, values]);

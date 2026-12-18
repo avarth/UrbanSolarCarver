@@ -5,41 +5,11 @@
 // compared and what the figures leave out.
 import { Fragment } from "react";
 import { messages } from "../messages";
-import { formatNumber } from "../format_numbers";
-import { OPEN_COLUMN, columnOf } from "../viewer/study_values";
 import { ResultCardFrame } from "./ResultCardFrame";
-import { WITHOUT_CONTEXT, type ViewCase, type ViewCaseRow, type ViewStudyCard } from "./view_study_card";
+import type { ViewCaseRow, ViewStudyCard } from "./view_study_card";
+import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewNotesOf, viewPercent } from "./view_study_words";
 
 type Figures = Pick<ViewCaseRow, "mean" | "lowestTenth" | "shareAtTarget"> & { lost?: number | null };
-
-/** A percentage, whole; one between 0 and 1 % with a decimal, so a small view does not read as none. */
-export const viewPercent = (percent: number) => formatNumber(percent, "%", percent > 0 && percent < 1 ? 1 : 0);
-
-export const viewCaseName = (each: ViewCase) => messages.viewCases[each] ?? messages.studyStands[each];
-
-/** How the column Lost is compared, for the cases of *card*; null when nothing is compared. */
-export function viewLostNoteOf(card: ViewStudyCard): string | null {
-  const compared = card.parts.flatMap(({ rows }) => rows.filter((row) => row.lost !== null).map((row) => row.case));
-  if (compared.length === 0) return null;
-  if (!compared.includes("none")) return messages.viewLostNote.building;
-  return compared.some((each) => each !== "none") ? messages.viewLostNote.both : messages.viewLostNote.neighbors;
-}
-
-/** What the figures of *card* leave out or take as open. */
-export function viewNotesOf(card: ViewStudyCard): string[] {
-  return [
-    ...(card.facesAwayShare > 0 ? [messages.viewFacesAway(viewPercent(card.facesAwayShare * 100))] : []),
-    ...(card.belowHorizonOpen && card.parts.length > 0 ? [messages.viewBelowHorizonOpen] : []),
-    ...(card.groundLeftOut ? [messages.viewGroundLeftOut] : []),
-  ];
-}
-
-/** The case of *card* each column of the features' means is of, those that have a mean. */
-export function viewFeatureCasesOf(card: ViewStudyCard): { case: ViewCase; column: string }[] {
-  const cases = [...new Set(card.parts.flatMap(({ rows }) => rows.map((row) => row.case)))];
-  return cases.map((each) => ({ case: each, column: each === WITHOUT_CONTEXT ? each : each === "none" ? OPEN_COLUMN : columnOf(each) }))
-    .filter(({ column }) => card.features.some(({ up, facade }) => up?.[column] !== undefined || facade?.[column] !== undefined));
-}
 
 function FiguresTable({ title, label, rows }: { title: string; label: string; rows: ({ name: string } & Figures)[] }) {
   const withLost = rows.some((row) => row.lost != null);
@@ -107,7 +77,7 @@ function FeatureTables({ card, names }: { card: ViewStudyCard; names: Record<"up
 export function ViewResultCard({ card }: { card: ViewStudyCard }) {
   const notes = viewNotesOf(card);
   if (card.parts.length === 0 && notes.length === 0) return null;           // a result without test points has nothing to say
-  const lostNote = viewLostNoteOf(card);
+  const comparison = viewComparisonOf(card);
   const ofBuilding = card.from === "building";
   const names = ofBuilding ? messages.viewBuildingSurfaces : messages.viewSurfaces;
   const onSite = card.parts[0]?.rows[0]?.case;
@@ -131,7 +101,7 @@ export function ViewResultCard({ card }: { card: ViewStudyCard }) {
         </details>
       )}
       {card.features.length > 1 && card.parts.length > 0 && <FeatureTables card={card} names={names} />}
-      {lostNote !== null && <p className="result-card-note">{lostNote}</p>}
+      {comparison !== null && <p className="result-card-note">{messages.viewLostNote[comparison]}</p>}
       {notes.map((note) => <p key={note} className="result-card-note">{note}</p>)}
     </ResultCardFrame>
   );
