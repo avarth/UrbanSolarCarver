@@ -1511,6 +1511,8 @@ if _warp_available:
         d_start: int,                        # this launch's directions: [d_start, d_end)
         d_end: int,
         origin_offset: float,                # origin moved this far along the normal (m)
+        eye_height: float,                   # > 0: a point facing up is seen from this far above it, all around (m)
+        upward_normal_z: float,              # a normal with a z above this faces up (eye_height)
         min_hit: float,                      # crossings closer than this to the origin are ignored (m)
         max_t: float,                        # ray length (m)
         out: wp.array(dtype=wp.float64),     # (P,) visible weight, accumulated across launches
@@ -1532,18 +1534,27 @@ if _warp_available:
         and outside follow the faces' orientation (closed meshes with
         outward normals); a start inside is judged by :func:`_check_start`,
         with each mesh's own tolerance.
+
+        With eye_height above 0, a point whose surface faces up is a
+        person standing there: its rays start at that height and go every
+        way, behind the surface too, and a start inside a solid is blocked
+        whatever its tolerance.
         """
         i = wp.tid()
         n = normals[i]
         o = points[i] + n * origin_offset
+        standing = int(0)
+        if eye_height > 0.0 and n[2] > upward_normal_z:
+            standing = 1
+            o = points[i] + wp.vec3(0.0, 0.0, eye_height)
         near_mesh = int(0)
         near_clip = int(0)
         near_blocking = int(0)
-        if has_mesh != 0:
+        if has_mesh != 0 and standing == 0:
             near_mesh = _check_near_surface(mesh_id, o, n, mesh_tolerance)
-        if has_clip != 0:
+        if has_clip != 0 and standing == 0:
             near_clip = _check_near_surface(clip_id, o, n, clip_tolerance)
-        if has_blocking != 0:
+        if has_blocking != 0 and standing == 0:
             near_blocking = _check_near_surface(blocking_id, o, n, blocking_tolerance)
         sub = sub_side * sub_side
         acc = wp.float64(0.0)
@@ -1553,6 +1564,8 @@ if _warp_available:
                 pid = patch_ids[k]
                 d = _sky_sub_ray_direction(patch_cells[pid], sub_side, i, pid, k - (k // sub) * sub)
             c = wp.dot(n, d)
+            if standing == 1:
+                c = 1.0
             if c <= 0.0:
                 continue
             if use_obstacles == 1:

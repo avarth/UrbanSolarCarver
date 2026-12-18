@@ -21,7 +21,10 @@ direction carries a value: an hour share for sun hours, the patch's
 radiation for the solar energies (Ladybug sky matrix, Perez), or an
 analytic sky weight for the sky metrics, which are normalised by an
 unobstructed horizontal surface; a sub-ray carries an equal share of its
-patch's value.
+patch's value.  The metrics of the view studies weight every direction by
+its solid angle alone; their directions lie in cells of their own
+(:func:`_view_directions`, :func:`feature_directions`), and on a surface
+that faces up they are traced from a standing person's eyes.
 
 :func:`evaluate_test_points` traces every direction a test point faces
 against a mesh with Warp's BVH ray queries
@@ -73,6 +76,15 @@ GROUND_DISC_MIN_SEGMENTS = 64
 DOWNWARD_NORMAL_Z = -0.9
 # A point whose normal has an upward part above this is on ground a building can stand on (covered_points).
 UPWARD_NORMAL_Z = 0.7
+# The eyes of a standing person above a surface that faces up (m): the view studies measure from there (CheckMetric.from_eye).
+EYE_HEIGHT_M = 1.5
+# The band of view_band, to each side of the horizon (degrees), and the columns and rows its cells are cut in.
+VIEW_BAND_DEG, VIEW_BAND_COLUMNS, VIEW_BAND_ROWS = 30.0, 30, 6
+# The directions of view_horizontal, evenly around the horizon.
+HORIZONTAL_VIEW_DIRECTIONS = 360
+# The widths the cells of distant features are tried at (degrees): the first at which all of them together need at most this many
+# rays a point, the last whatever they need (the painted squares are 2 degrees wide).
+FEATURE_CELL_DEGREES, MAX_FEATURE_RAYS = (0.5, 1.0, 2.0), 8192
 # The distance (m) within which a ground point is on the outline of a building (covered_points).
 ON_OUTLINE = 1e-3
 
@@ -91,6 +103,8 @@ class CheckDirections(NamedTuple):
     patch_ids: Optional[np.ndarray] = None   # (D,) int32 sky patch of each direction; None for the sun
     sub_side: int = 1                        # sub-rays per patch = sub_side**2; 1 traces `directions`
     day_step: int = 1                        # sun hours: the sun sampled on every day_step-th day (quick), 1 for every day
+    cells: Optional[np.ndarray] = None       # (N, 4) the cells patch_ids names, as tregenza_patch_cells; None: Tregenza's patches
+    eye_height: float = 0.0                  # above 0: on a surface that faces up, trace from this height, in every direction (m)
 
 
 def check_directions(settings: CheckSettings) -> CheckDirections:
@@ -118,8 +132,12 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
     turned sky (:func:`sky_patches.compute_EPW_based_weights`).  With
     ``rays_per_patch`` above 1 each patch becomes ``rays_per_patch`` slots
     that share its value equally (``patch_ids``, ``sub_side``).
+
+    The metrics of the view studies: :func:`_view_directions`.
     """
     spec = CHECK_METRICS[settings.metric]
+    if spec.group == "view":
+        return _view_directions(settings)
     if settings.metric == "sun_hours":
         from .sun import get_sun_vectors, sample_period
         datetimes, _hoys = sample_period(settings, steps_per_hour=settings.sun_steps_per_hour)
@@ -179,10 +197,71 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
     return slots(values, 100.0 / horizontal)
 
 
+def _cell_directions(cells: np.ndarray, side: int, unit: str, eye_height: float) -> CheckDirections:
+    """Directions over *cells* (sin altitude low and high, azimuth low and high clockwise from +y), *side* squared sub-rays in
+    each, every direction weighted by the solid angle it stands for; all of them together are 100."""
+    sub = side * side
+    solid_angles = (cells[:, 1] - cells[:, 0]) * (cells[:, 3] - cells[:, 2])
+    sin_alt, azimuth = (cells[:, 0] + cells[:, 1]) / 2.0, (cells[:, 2] + cells[:, 3]) / 2.0
+    cos_alt = np.sqrt(1.0 - sin_alt ** 2)
+    centres = np.stack([cos_alt * np.sin(azimuth), cos_alt * np.cos(azimuth), sin_alt], axis=1)
+    ids = np.repeat(np.arange(len(cells), dtype=np.int32), sub)
+    return CheckDirections(centres[ids].astype(np.float32), solid_angles[ids] / sub, False, 100.0 / float(solid_angles.sum()), unit,
+                           ids, side, cells=cells, eye_height=eye_height)
+
+
+def _view_directions(settings: CheckSettings) -> CheckDirections:
+    """The directions of a view study's metric, each weighted by its solid angle, without a cosine. They follow the view types of
+    Ladybug's View Percent (the definitions, not its code):
+
+    * view_sphere: every direction, as Tregenza's patches and their mirror below the horizon.
+    * view_band: from :data:`VIEW_BAND_DEG` below to as much above the horizon, in cells of equal solid angle.
+    * view_horizontal: :data:`HORIZONTAL_VIEW_DIRECTIONS` level directions.
+    * sky_exposure: the sky dome, as Tregenza's patches.
+
+    100 is all of them, so a facade with nothing in front of it has 50.  Distant features have directions for each
+    (:func:`feature_directions`) and raise ValueError here.
+    """
+    from .sky_patches import tregenza_patch_cells
+    spec = CHECK_METRICS[settings.metric]
+    side = math.isqrt(settings.rays_per_patch)
+    eye_height = EYE_HEIGHT_M if spec.from_eye else 0.0
+    if settings.metric == "view_horizontal":
+        azimuths = (np.arange(HORIZONTAL_VIEW_DIRECTIONS) + 0.5) * 2.0 * math.pi / HORIZONTAL_VIEW_DIRECTIONS
+        level = np.stack([np.sin(azimuths), np.cos(azimuths), np.zeros_like(azimuths)], axis=1)
+        return CheckDirections(level.astype(np.float32), np.ones(len(level)), False, 100.0 / len(level), spec.unit, eye_height=eye_height)
+    if settings.metric == "view_band":
+        sines = np.linspace(-1.0, 1.0, VIEW_BAND_ROWS + 1) * math.sin(math.radians(VIEW_BAND_DEG))
+        edges = np.linspace(0.0, 2.0 * math.pi, VIEW_BAND_COLUMNS + 1)
+        cells = np.array([[low, high, left, right] for low, high in zip(sines[:-1], sines[1:])
+                          for left, right in zip(edges[:-1], edges[1:])])
+    elif settings.metric in ("view_sphere", "sky_exposure"):
+        cells = np.asarray(tregenza_patch_cells(), dtype=np.float64)
+        if settings.metric == "view_sphere":
+            cells = np.concatenate([cells, np.stack([-cells[:, 1], -cells[:, 0], cells[:, 2], cells[:, 3]], axis=1)])
+    else:
+        raise ValueError(f"'{settings.metric}' has directions for each feature: feature_directions")
+    return _cell_directions(cells, side, spec.unit, eye_height)
+
+
+def feature_directions(settings: CheckSettings) -> list[tuple[str, float, CheckDirections]]:
+    """For each distant feature of *settings* (``view_regions``): its name, its share of the solid angle of them all, and its
+    directions, scaled so that the whole feature is 100.  The value of view_features is the sum of share times value."""
+    from .view_regions import view_cells
+    side = max(2, math.isqrt(settings.rays_per_patch))
+    for cell_deg in FEATURE_CELL_DEGREES:
+        cells = [view_cells([region], settings.north_deg, cell_deg).cells for region in settings.view_regions]
+        if sum(len(own) for own in cells) * side * side <= MAX_FEATURE_RAYS:
+            break
+    angles = np.array([float(((own[:, 1] - own[:, 0]) * (own[:, 3] - own[:, 2])).sum()) for own in cells])
+    return [(region.name, float(angle / angles.sum()), _cell_directions(own, side, settings.spec.unit, EYE_HEIGHT_M))
+            for region, angle, own in zip(settings.view_regions, angles, cells)]
+
+
 def sky_patch_values(directions: CheckDirections) -> Optional[np.ndarray]:
     """The value each sky patch carries (the sum of its slots' values), in the order of Ladybug's Tregenza patches; None when
-    the directions are sun positions (sun_hours)."""
-    if directions.patch_ids is None:
+    the directions are not the sky's patches (the sun positions of sun_hours, the cells of a view study)."""
+    if directions.patch_ids is None or directions.cells is not None:
         return None
     return np.bincount(directions.patch_ids, weights=directions.values, minlength=int(directions.patch_ids.max()) + 1)
 
@@ -247,7 +326,10 @@ def evaluate_test_points(
     distance along the ray, starts outside it: the mesh then lies a little
     outside its own test surface, as a smoothed or voxel envelope does
     around the facades it was carved for.  A test surface deeper in a
-    solid is blocked.
+    solid is blocked.  With ``directions.eye_height`` above 0, a point whose
+    normal has an upward part above :data:`UPWARD_NORMAL_Z` is traced from
+    that height above it in every direction, behind its surface too, and an
+    origin inside a solid is blocked.
 
     Parameters
     ----------
@@ -302,7 +384,8 @@ def evaluate_test_points(
     sub_side = int(directions.sub_side)
     if sub_side > 1:
         from .sky_patches import tregenza_patch_cells
-        cells, patch_ids = tregenza_patch_cells(), directions.patch_ids
+        cells = tregenza_patch_cells() if directions.cells is None else directions.cells
+        patch_ids = directions.patch_ids
     else:
         cells, patch_ids = np.zeros((1, 4)), np.zeros(1)
     wp_cells = wp.array(cells.astype(np.float32), dtype=wp.vec4, device=wp_device)
@@ -347,7 +430,7 @@ def evaluate_test_points(
             mesh_visible_weight_kernel, dim=num_points, device=wp_device,
             inputs=[*mesh_args, use_obstacles, wp_obstacle_cells, north_rad, wp_points, wp_normals, wp_dirs, wp_values, int(directions.use_cosine),
                     sub_side, wp_cells, wp_patch_ids,
-                    start, min(start + chunk, num_dirs), float(origin_offset), _MIN_HIT, float(ray_length), out],
+                    start, min(start + chunk, num_dirs), float(origin_offset), float(directions.eye_height), UPWARD_NORMAL_Z, _MIN_HIT, float(ray_length), out],
         )
         wp.synchronize_device(wp_device)
         if progress is not None:
