@@ -60,7 +60,7 @@ def smallest_bay_area(bay_area):
     return float(np.min(bay_area[bay_area > 0])) if np.any(bay_area > 0) else 0.0
 
 
-def trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, drawn_area, uncapped, z0, footprint_area):
+def trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, drawn_area, uncapped, footprint_area):
     """*floors* trimmed to the floor area ratio and site coverage of *settings* (unchanged when neither is set), and the
     figures of the ``development`` block of plates.json (design/develop-workspace.md).
 
@@ -106,15 +106,9 @@ def trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, draw
         uncapped_capacity = sum(float(bay_area[f.kept_bays].sum()) for f in uncapped())
         if uncapped_capacity > capacity + 1e-6:
             binding = "height_limit"
-    built = [f for f in floors if f.kept_bays.any()]
-    reached = np.array([f.kept_bays for f in floors], dtype=bool).reshape(len(floors), n_bays)
     development = {
         "plot_area": plot, "max_volume_footprint_m2": footprint_area,
         "floor_area_target": target, "footprint_cap": cap,
-        "capacity_m2": capacity, "capacity_footprint_m2": capacity_footprint,
-        "capacity_storeys": int(kept.any(axis=1).sum()),
-        "footprint_m2": float(bay_area[reached.any(axis=0)].sum()), "storeys": len(built),
-        "height_m": float(max(f.zt for f in built) - z0) if built else 0.0,
         "module_m": settings.min_plate_dimension, "binding": binding,
     }
     return floors, development
@@ -185,22 +179,21 @@ def bays_by_site(sites, origin, xy, bay, n_bays):
     return np.argmin(distance, axis=1), [float(polygon.area) for polygon in polygons]
 
 
-def summed_development(per_site, settings, footprint_area, z0, floors, bay_area, reached):
+def summed_development(per_site, settings, footprint_area, form_figures):
     """The development block of all sites from each site's figures (rules per site): areas and capacities added up, a target
-    or cap only when every site has one, the binding limit when every site names the same."""
+    or cap only when every site has one, the binding limit when every site names the same. *form_figures* are the footprint,
+    storeys and height of all the sites' floors together (MassingPlan.stack_figures)."""
     def total(key):
         values = [site[key] for site in per_site]
         return None if any(value is None for value in values) else float(sum(values))
     cuts = [site["envelope_cut"] for site in per_site if site["envelope_cut"] is not None]
     bindings = {site["binding"] for site in per_site}
-    built = [f for f in floors if f.kept_bays.any()]
     return {
         "plot_area": total("plot_area"), "max_volume_footprint_m2": footprint_area,
         "floor_area_target": total("floor_area_target"), "footprint_cap": total("footprint_cap"),
         "capacity_m2": total("capacity_m2"), "capacity_footprint_m2": total("capacity_footprint_m2"),
         "capacity_storeys": max(site["capacity_storeys"] for site in per_site),
-        "footprint_m2": float(bay_area[reached.any(axis=0)].sum()), "storeys": len(built),
-        "height_m": float(max(f.zt for f in built) - z0) if built else 0.0,
+        **form_figures,
         "module_m": settings.min_plate_dimension, "binding": bindings.pop() if len(bindings) == 1 else None,
         "floor_area_m2": float(sum(site["floor_area_m2"] for site in per_site)),
         "room_floor_area_m2": float(sum(site["room_floor_area_m2"] for site in per_site)),
@@ -311,9 +304,13 @@ class MassingPlan:
                                               min_dimension=self.settings.min_plate_dimension, bay=self.bay,
                                               bay_shapes=self.bay_shapes)]
 
+    def drawn_areas(self, some_floors):
+        """The floor area of each of *some_floors* as drawn (m2)."""
+        return [sum(float(poly.area) for _p, poly in self.polygons_of(floor)) for floor in some_floors]
+
     def drawn_area(self, some_floors):
         """The floor area of *some_floors* as drawn (m2)."""
-        return sum(float(poly.area) for floor in some_floors for _p, poly in self.polygons_of(floor))
+        return float(sum(self.drawn_areas(some_floors)))
 
     def _floors_of_each_site(self, base, mask):
         """The floors of *base* with the modules of *mask*, one list per drawn site with rules per site (one list otherwise):
@@ -342,17 +339,24 @@ class MassingPlan:
                 areas[n] += sum(float(poly.area) for _p, poly in self.polygons_of(floor))
         return areas
 
-    def within_rules(self, base, inside, floor_area):
-        """The figures of what the envelope holds within the rules: the form and the extra it could still take (*inside*)."""
-        rows = np.flatnonzero(inside.any(axis=1))
-        return {"floor_area_m2": floor_area, "footprint_m2": float(self.bay_area[inside.any(axis=0)].sum()),
+    @staticmethod
+    def on_drawn_floors(mask, areas):
+        """*mask* ((F, B)) without the floors that draw no plate (*areas*, each floor's drawn m2): modules too narrow to draw one
+        add no floor area, so they are no storey either and add no height or footprint."""
+        return mask & (np.asarray(areas, dtype=np.float64) > 0.0)[:, None]
+
+    def stack_figures(self, base, mask):
+        """The footprint, the number of storeys and the height of the modules of *mask* ((F, B)) on the floors of *base*."""
+        rows = np.flatnonzero(mask.any(axis=1))
+        return {"footprint_m2": float(self.bay_area[mask.any(axis=0)].sum()),
                 "storeys": int(rows.size), "height_m": float(max(base[n].zt for n in rows) - self.z0) if rows.size else 0.0}
 
     # ------------------------------------------------------------- the form of one plot, and of all
 
     def developed(self, group_full, group_settings, uncapped, site_kept, site_base, footprint_area, with_room=True):
         """One plot (all sites, or one site) trimmed to *group_settings*: its floors, its development figures, the room it leaves
-        and the modules the envelope cuts from it ((F, B) masks). *group_full* is the envelope's full fill on the plot, *site_kept*
+        the modules the envelope cuts from it, the form on the floors that draw a plate, and that form with its room ((F, B) masks).
+        *group_full* is the envelope's full fill on the plot, *site_kept*
         the maximum volume's on it, on the floors of *site_base*.
 
         What the rules leave around the form (design/develop-workspace.md): the room, the envelope's modules the form could still
@@ -361,24 +365,30 @@ class MassingPlan:
         settings, bay_area, bay_depth = self.settings, self.bay_area, self.bay_depth
         group_floors, development = trimmed_to_the_rules(
             group_full, group_settings, bay_area=bay_area, bay_depth=bay_depth, relabel=self.relabel_on(group_full),
-            drawn_area=self.drawn_area, uncapped=uncapped, z0=self.z0, footprint_area=footprint_area)
+            drawn_area=self.drawn_area, uncapped=uncapped, footprint_area=footprint_area)
         target, cap = development["floor_area_target"], development["footprint_cap"]
         # The envelope's floor area as drawn, as the form's is: the sum of its modules' bay areas differs from the drawn plates by
         # a few m², which read as a form without rules holding more than the envelope it fills
-        development["capacity_m2"] = self.drawn_area(group_full)
+        envelope_areas, form_areas = self.drawn_areas(group_full), self.drawn_areas(group_floors)
         reached, envelope_kept = self.mask_of(group_floors), self.mask_of(group_full)
+        form = self.on_drawn_floors(reached, form_areas)
+        capacity = self.stack_figures(group_full, self.on_drawn_floors(envelope_kept, envelope_areas))
+        development.update(capacity_m2=float(sum(envelope_areas)), capacity_footprint_m2=capacity["footprint_m2"],
+                           capacity_storeys=capacity["storeys"], **self.stack_figures(group_full, form))
+        inside = form
         room = np.zeros_like(reached)
         cut = np.zeros_like(reached)
         development["room_floor_area_m2"] = 0.0
         development["envelope_cut"] = None
         if with_room and (target is not None or cap is not None):
             room = mg.grow_bays(reached, envelope_kept, bay_area, bay_depth, None, cap, settings.keep_side) & ~reached
-            development["room_floor_area_m2"] = self.drawn_modules(group_full, room, "room")[1]
-        reached_area = self.drawn_area(group_floors)
+            room_areas = self.areas_per_floor(group_full, room)
+            development["room_floor_area_m2"] = float(sum(room_areas))
+            inside = form | self.on_drawn_floors(room, room_areas)
+        reached_area = float(sum(form_areas))
         development["floor_area_m2"] = reached_area
-        # An extra module too small to draw a plate adds no floor area, and no footprint either
-        inside = reached | room if development["room_floor_area_m2"] > 0.0 else reached
-        development["within_rules"] = self.within_rules(group_full, inside, reached_area + development["room_floor_area_m2"])
+        development["within_rules"] = {"floor_area_m2": reached_area + development["room_floor_area_m2"],
+                                       **self.stack_figures(group_full, inside)}
         if target is not None and reached_area < target - 0.5 * self.smallest:
             grown = mg.grow_bays(reached, site_kept, bay_area, bay_depth, float((reached * bay_area).sum()) + target - reached_area,
                                  cap, settings.keep_side)
@@ -394,7 +404,7 @@ class MassingPlan:
             stopped_short = development["binding"] != "far" and still_short > settings.min_plate_dimension ** 2
             if cut_area > 0.0 or stopped_short:
                 development["envelope_cut"] = {"floor_area_m2": cut_area, "still_short_m2": still_short}
-        return group_floors, development, room, cut
+        return group_floors, development, room, cut, form, inside
 
     def empty_sites_of(self, plan_floors):
         """With the rules over all drawn sites as one plot, the sites where the form keeps no floor although the envelope holds
@@ -410,14 +420,14 @@ class MassingPlan:
         floors, its development figures, the extra and cut masks ((F, B)) and, with rules per site, what the transfer needs of
         each site (its form, extra and envelope masks, its coverage cap, whether it receives)."""
         if not self.sites:
-            plan_floors, development, room, cut = self.developed(
+            plan_floors, development, room, cut, _form, _inside = self.developed(
                 self.full_fill, plan_settings, self.uncapped_fill, self.mask_of(self.site_base), self.site_base,
                 float(self.footprint.area), with_room)
             development["sites"] = None
             development["empty_sites"] = self.empty_sites_of(plan_floors)
             return plan_floors, development, room, cut, []
         envelope_all = self.envelope_all
-        reached, room, cut = np.zeros_like(envelope_all), np.zeros_like(envelope_all), np.zeros_like(envelope_all)
+        form, inside, room, cut = (np.zeros_like(envelope_all) for _ in range(4))
         per_site, site_runs, floors_of_sites = [], [], []
         for index, site in enumerate(self.sites):
             rules = (plan_settings.site_rules or {}).get(site.name)
@@ -430,12 +440,13 @@ class MassingPlan:
             plot = under[:, None] & in_site[None, :]
             group_full = self.relabel_all(envelope_all & plot)
             group_settings = plan_settings.model_copy(update={**values, "plot_area": self.site_areas[index]})
-            group_floors, site_development, site_room, site_cut = self.developed(
+            group_floors, site_development, site_room, site_cut, site_form, site_inside = self.developed(
                 group_full, group_settings, functools.partial(self.uncapped_fill, index),
                 self.max_volume_all & plot, self.site_base, self.site_areas[index], with_room)
             site_reached = self.mask_of(group_floors)
             floors_of_sites.append(group_floors)
-            reached |= site_reached
+            form |= site_form
+            inside |= site_inside
             room |= site_room
             cut |= site_cut
             per_site.append({"name": site.name, **{key: site_development[key] for key in _SITE_FIGURES}})
@@ -445,10 +456,9 @@ class MassingPlan:
         # would join plates across the line between two sites (drawing pieces a site alone leaves out as too narrow), and a
         # second narrow-part pass would drop modules a site's own pass kept.
         plan_floors = mg.floors_side_by_side(self.base, floors_of_sites)
-        development = summed_development(per_site, plan_settings, float(self.footprint.area), self.z0, plan_floors, self.bay_area,
-                                         reached)
-        development["within_rules"] = self.within_rules(self.base, reached | room,
-                                                        float(sum(site["within_rules"]["floor_area_m2"] for site in per_site)))
+        development = summed_development(per_site, plan_settings, float(self.footprint.area), self.stack_figures(self.base, form))
+        development["within_rules"] = {"floor_area_m2": float(sum(site["within_rules"]["floor_area_m2"] for site in per_site)),
+                                       **self.stack_figures(self.base, inside)}
         development["sites"] = per_site
         development["empty_sites"] = None
         return plan_floors, development, room, cut, site_runs

@@ -268,11 +268,16 @@ def _earlier_comparison(out_dir: Path):
     return (key, rows) if isinstance(key, str) and isinstance(rows, list) and len(rows) == len(ALLOCATION_STEPS) else None
 
 
+# Raised when the figures of the development block change meaning, so a run does not reuse the steps an older version compared.
+# Written as development.figures_version since 2: a floor that draws no plate is no storey.
+FIGURES_VERSION = 2
+
+
 def _comparison_key(settings: MassingSettings, thresholding_run_id: str) -> str:
     """What the five steps compared depend on: the carving (its thresholding run) and every massing setting but the step itself and
     the mesh format. Two runs with the same key give the same rows, so a run that changes only the step reuses them."""
     values = settings.model_dump(mode="json", exclude={"allocation", "final_mesh_format"})
-    return json.dumps({"thresholding": thresholding_run_id, "settings": values}, sort_keys=True)
+    return json.dumps({"figures": FIGURES_VERSION, "thresholding": thresholding_run_id, "settings": values}, sort_keys=True)
 
 
 # The five steps of height or spread (app/src/settings_form/widgets/ShapeSteps.tsx), from the tallest to the lowest
@@ -458,6 +463,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
             "massing: no floor plates fit the envelope with these settings",
         )
     plates_path = out_path / "plates.json"
+    development["figures_version"] = FIGURES_VERSION
     development["build_seconds"] = float(time.perf_counter() - t0_wall)      # the app warns when a build was slow
     plates_path.write_text(json.dumps({"plates": plates, "floor_area_m2_per_floor": floor_areas,
                                        "total_floor_area_m2": total, "development": development}, indent=1),

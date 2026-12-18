@@ -877,6 +877,30 @@ def test_each_storey_gives_the_forms_floor_area_and_the_floors_cut(tmp_path):
     assert storeys[0]["bottom_m"] == pytest.approx(0.0)
 
 
+def _one_module_over_the_ground_floor(occ):
+    """The ground floor full, and above it one module in the middle of the plan, too narrow to draw a plate."""
+    cols, rows, layers = (np.flatnonzero(occ.any(axis=axes)) for axes in ((1, 2), (0, 2), (0, 1)))
+    above = np.zeros_like(occ)
+    above[cols[0] + 3:cols[0] + 7, rows[0] + 3:rows[0] + 6] = True
+    above[:, :, :layers[0] + 5] = True
+    return occ & above
+
+
+@pytest.mark.parametrize("per_site", [False, True])
+def test_a_floor_that_draws_no_plate_is_no_storey(tmp_path, per_site):
+    cfg, thr = _run_upstream(tmp_path, _box([13, 11, 8]))
+    _set_mask(thr, _one_module_over_the_ground_floor)
+    outline = [[-6.5, -5.5], [6.5, -5.5], [6.5, 5.5], [-6.5, 5.5]]
+    sites = dict(rules_per_site=True, development_sites=[{"name": "Plot", "outline": outline}]) if per_site else {}
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=3.0, floor_area_ratio=2.0, **sites)
+    dev = _plates(res)["development"]
+    assert [area > 0.0 for area in res.floor_areas] == [True, False]
+    for figures in (dev, dev["within_rules"], *(dev["by_allocation"]), *(dev["sites"] or [])):
+        assert (figures["storeys"], figures["height_m"]) == (1, 5.0)
+        assert figures["footprint_m2"] == pytest.approx(143.0)
+    assert dev["capacity_storeys"] == 1 and dev["capacity_footprint_m2"] == pytest.approx(143.0)
+
+
 def test_a_transfer_moves_what_a_short_site_misses_onto_the_extra_of_a_site_that_receives(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, _lower_half)
