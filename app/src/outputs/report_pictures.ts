@@ -54,7 +54,7 @@ export interface ReportPainter {
 
 const PICTURE_WIDTH = 1200, PICTURE_HEIGHT = 720;
 // The view looks down at about 36 degrees, so a site is lower in the picture than its sphere: the sphere's radius is cut to this share
-const SITE_FRAME_SHARE = 0.72;
+const SITE_FRAME_SHARE = 0.82;
 
 /** A painter over *geometry*; null where the browser draws no 3D. */
 export function openReportPainter(geometry: ReportGeometry): ReportPainter | null {

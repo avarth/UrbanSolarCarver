@@ -26,7 +26,7 @@ const sources = (overrides: Partial<ReportSources> = {}): ReportSources => ({
   ...overrides,
 });
 const CONTEXT: ReportContext = {
-  stages: BUILT, runInProgress: false, develop: null, drawnSites: null, massingFloors: null, surroundingsBlock: null, voxelSize: 1, north: 0, written: new Date(2026, 11, 17),
+  stages: BUILT, runInProgress: false, develop: null, drawnSites: null, massingFloors: null, surroundingsBlock: null, voxelSize: 1, keySettings: [], north: 0, written: new Date(2026, 11, 17),
   word: () => ({ settingsLine: "21 Dec, 7 to 19 h", changedSettings: [], ruleLine: "Carve amount 70 %" }), scoreUnitOf: () => "h", painter: null,
 };
 
@@ -44,7 +44,7 @@ test("the project's location, weather file, site and criteria, worded as the car
   expect(input.projectName).toBe("p");
   expect(input.version).toBe("0.12.3");
   expect(input.location).toMatchObject({ latitude: 39.74, weatherFile: "weather.epw", weatherPlace: "Golden, CO, USA" });
-  expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], testSurfaceFiles: ["surfaces.obj"] });
+  expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], terrainFiles: [], distantFeatures: [], testSurfaceFiles: ["surfaces.obj"] });
   expect(input.criteria).toHaveLength(1);
   expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve amount 70 %", outOfDate: false });
 });
@@ -70,17 +70,14 @@ test("a view criterion's line names what it keeps in view: its target sets by th
   expect(picked).toEqual([["Square"], ["Sea", "Hills"]]);
 });
 
-test("how a study's values spread, from 0 to the highest, beside an empty site; a target of 0 is no target", async () => {
+test("a study's figures in each case simulated, from the empty site on; a target of 0 is no target", async () => {
   const [entry] = STUDIES.studies;
   const studies = { ...STUDIES, studies: [{ ...entry, entry: { ...entry.entry, target: 0 } }] } as StudiesReply;
   const { studies: [gathered] } = await gatherReportInput(sources({ studies: async () => studies }), CONTEXT);
   expect(gathered.target).toBeNull();
   expect(gathered.range[1]).toBeCloseTo(4, 1);
-  const { low, high, empty, built } = gathered.spread!;
-  expect(low).toBe(0);
-  expect(high).toBeCloseTo(4, 1);
-  expect(empty.at(-1)).toBe(1);
-  expect(built.filter((share) => share > 0)).toEqual([0.5, 0.5]);
+  expect(gathered.cases.map(({ stand, statistics }) => [stand, statistics.mean, statistics.keptShare])).toEqual([["none", 4, 1], ["max_volume", 3, 0.75]]);
+  expect(gathered.measuredOn).toEqual(["surfaces.obj"]);
 });
 
 test("the pictures of what is built; one that fails is left out, and the report goes on", async () => {

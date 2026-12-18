@@ -10,7 +10,6 @@ h2 { margin: 48px 0 14px; padding-bottom: 6px; border-bottom: 2px solid #2f5d7c;
 h3 { margin: 34px 0 10px; font-size: 17px; }
 h4 { margin: 22px 0 6px; font-size: 15px; }
 p { margin: 0 0 12px; max-width: 72ch; }
-ul { margin: 0 0 12px; padding-left: 20px; }
 .about { margin-top: 6px; color: #5e6b72; }
 .notice { display: table; padding: 4px 10px; border-left: 3px solid #8a5a00; background: #fbf4e4; }
 .figures { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 22px 0 20px; padding: 0; list-style: none; }
@@ -25,6 +24,7 @@ svg text.muted { fill: #5e6b72; font-size: 12px; }
 svg text.strong { font-weight: 600; }
 .table { overflow-x: auto; margin: 0 0 18px; break-inside: avoid; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+caption { padding: 0 0 6px; text-align: left; color: #5e6b72; font-size: 13.5px; }
 th, td { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #e6eaea; }
 thead th { border-bottom: 1px solid #5e6b72; color: #5e6b72; font-weight: 600; vertical-align: bottom; }
 tbody th { font-weight: 600; }
@@ -36,6 +36,10 @@ tr.total th, tr.total td { border-top: 1px solid #5e6b72; font-weight: 600; }
 .beside { display: flex; flex-wrap: wrap; gap: 8px 36px; align-items: flex-start; }
 .beside > .table { flex: 1 1 380px; }
 .beside > figure { flex: 0 1 260px; margin: 0 0 16px; }
+.pair { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.pair > div { flex: 1 1 280px; }
+.pair strong { font-size: 14px; }
+.pair svg { margin: 0 auto; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 13.5px; }
 img + .legend, svg + .legend { margin: 8px 0 0; }
 .swatch { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; }

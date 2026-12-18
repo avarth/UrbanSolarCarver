@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { initialFormState } from "../settings_form/form_state";
 import { settingView } from "../settings_form/presentation";
 import { CRITERION_KEYS, MODES, SCHEMA } from "../workspace/project_workspace_for_test";
-import { criterionWording } from "./criterion_wording";
+import { criterionWording, settingsInWords } from "./criterion_wording";
 
 const form = initialFormState({ schema: SCHEMA, modes: MODES, settings: { mode: "time-based" }, gridPlan: null });
 const entry = (settings: Record<string, unknown>, energyWeighted = false) =>
@@ -19,4 +19,9 @@ test("a criterion worded as its card words it: the cutoff with the mode's score 
   const cooling = criterionWording(form, entry({ mode: "radiative_cooling", dew_point_celsius: 12 }), CRITERION_KEYS, unitOf);
   expect(cooling.settingsLine).toBeNull();        // the setting itself is named, not counted
   expect(cooling.changedSettings).toEqual([[settingView("dew_point_celsius", "radiative_cooling").label, "12\u00a0°C"]]);
+});
+
+test("the project's settings by name and value; a limit that is not set is left out, FAR has no unit", () => {
+  const limited = { ...form, userValues: { ...form.userValues, floor_area_ratio: 2, height_limit: null } };
+  expect(settingsInWords(limited, ["floor_area_ratio", "height_limit"])).toEqual([[settingView("floor_area_ratio", "").label, "2"]]);
 });

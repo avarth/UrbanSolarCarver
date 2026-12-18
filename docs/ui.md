@@ -624,13 +624,13 @@ Each file is one row: its name, its file type, **Out of date** when it was built
 
 The report has these parts:
 
-- **Summary**: the criteria in order with their periods, the maximum volume, the envelope and its share of it, the floor area, and a picture of the envelope.
-- **Site**: location, weather file, files, the drawn sites with area and max height, and a picture of the maximum volume, the test surfaces and the context.
-- **Criteria**: a table of the volume before and after each criterion and the shading it removed, the same as bars, and a picture of the volume each one removed. Then each criterion with its settings, its sky, the volume by score with the cutoff, and a picture of what it kept. A Views criterion has the view kept by region, by height and along its rule instead of the scores.
-- **Massing**: Develop's results table in m², a picture, each site, each storey, and the five options to scale.
-- **Studies**: each with its result card's figures, a picture, how the values spread beside an empty site, and the figures by facing.
+- **Input data**: a picture of the maximum volume, the test surfaces, the context and the terrain; their files, the distant features, the weather file and the location; the voxel size, the rules (FAR, coverage, height limit) and the floor heights; the drawn sites with area and max height; and the criteria in order, each with its mode, test surfaces, period and carving rule.
+- **Carved envelope**: the maximum volume, the envelope and its share of it, a picture, the volume before and after each criterion as a table and as bars, and a picture of the volume each one removed.
+- **Results by criterion**: for each one its volumes, cutoff and changed settings, its sky, the volume by score with the cutoff, and a picture of what it kept. A Views criterion has the view kept by region, by height and along its rule instead of the scores.
+- **Massing**: floor area against what FAR permits, a picture, Develop's results table in m², each site, each storey, and the alternatives from vertical to spread to scale, with the selected one highlighted.
+- **Simulation studies**: for each one what it was measured on and the area of those surfaces, a picture, and a table of the empty site, the maximum volume and the study's building. Where the surfaces face more than one way, two octagons give the values by orientation: flat surfaces facing up in the centre, the eight compass directions around it, with the mean and the share of the empty site's value. The building's own faces have their own pair, compared with the same faces without the shade the building casts on itself.
 
-Every criterion is reported in the same way. A part whose result is out of date is kept and says so, and a study without a result says "No result yet." When a run ends or a stage changes while the report is open, it is written again. The engine's own log is not in it: see [The run report](#the-run-report).
+The figures and tables are numbered. Every criterion is reported in the same way. A part whose result is out of date is kept and says so, and a study without a result says "No result yet." When a run ends or a stage changes while the report is open, it is written again. The engine's own log is not in it: see [The run report](#the-run-report).
 
 The view shows the carved envelope with the surroundings, the terrain and the base image; the Layers menu turns on the rest. **Download files in Outputs** in Envelope's Result step and in Develop's Massing step leads here. When the mesh format holds a setting to fix (a save refused it), the switch marks Outputs with a red "!" (screen readers hear "Outputs, 1 setting to fix"), and the reason that holds **Run analysis** or **Build envelope** in Criteria offers **Open Outputs**, which switches here with the focus on the format.
 
