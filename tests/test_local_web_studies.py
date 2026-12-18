@@ -341,7 +341,8 @@ def test_study_routes(client_with_inputs):
     listed = client.get("/api/projects/p/studies")
     assert listed.status_code == 200 and listed.json()["studies"] == []
     metrics = {metric["name"]: metric for metric in listed.json()["metrics"]}
-    assert set(metrics) == {"sun_hours", "solar_energy", "useful_solar_energy", "sky_component", "cooling_sky", "sky_view"}
+    assert set(metrics) == {"sun_hours", "solar_energy", "useful_solar_energy", "sky_component", "cooling_sky", "sky_view",
+                            "view_band", "view_horizontal", "view_sphere", "sky_exposure", "view_features"}
     assert metrics["sun_hours"]["available"] is False and metrics["sun_hours"]["needs_epw"] is True      # no weather file yet
     assert metrics["sky_component"]["available"] is True
     assert metrics["sun_hours"]["default_settings"] == {**PERIOD_21_DEC, "time_basis": "standard"} and metrics["sky_view"]["default_settings"] == {}
@@ -611,4 +612,5 @@ def test_a_metric_names_the_envelope_criterion_it_measures_when_the_names_differ
     """Simulate's metric and Envelope's criterion name the same quantity differently in three cases; the metric says which criterion."""
     labels = {info.name: info.criterion_label for info in studies.metric_infos(True, True)}
     assert labels == {"sun_hours": None, "solar_energy": None, "useful_solar_energy": "Solar heating", "sky_component": "Daylight",
-                      "cooling_sky": "Night cooling", "sky_view": None}
+                      "cooling_sky": "Night cooling", "sky_view": None, "view_band": None, "view_horizontal": None, "view_sphere": None,
+                      "sky_exposure": None, "view_features": None}
