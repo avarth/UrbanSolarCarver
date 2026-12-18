@@ -31,6 +31,10 @@ FACE_CLIP_RULE = "distance"
 # and the app leaves them out of the study's figures. A study that samples the ground or the terrain records the rule as
 # fingerprints["ground_cover"], so a result from before the points were marked is out of date.
 COVERED_POINTS = "covered_points"
+# A view study marks under this name the points it has no figure for: ground inside a neighbor, and surfaces facing none of the chosen
+# distant features (0 for every other point).
+LEFT_OUT_POINTS = "left_out_points"
+INSIDE_NEIGHBOR, FACES_AWAY = 1, 2
 GROUND_COVER_RULE = "inside"
 
 

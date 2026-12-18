@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..check_files import (COVERED_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, ground_cover_rule,
+from ..check_files import (COVERED_POINTS, LEFT_OUT_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, ground_cover_rule,
                            run_geometry_files)
 from ..check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
 from ..engine_requests import CheckRequest
@@ -378,7 +378,13 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
       follow the values), padded with spaces to a multiple of 4;
     * ``float32`` the four corners of each point's patch, x y z each, relative to ``frame``, unless ``quads`` is false;
     * ``float32`` one value per point for each column;
-    * with ``covered``, ``uint8`` 1 for each point on ground the study's building stands on (solar_check.covered_points), else 0.
+    * with ``covered``, ``uint8`` 1 for each point on ground the study's building stands on (solar_check.covered_points), else 0;
+    * with ``left_out`` (view studies), ``uint8`` per point: 1 on ground inside a neighbor, 2 on a surface that faces none of the
+      study's distant features, else 0 (solar_check.left_out_points).
+
+    The header of a view study also has ``view_from`` ("surfaces" or "building"), ``below_horizon_open`` (nothing in the project
+    blocks below the horizon) and ``features`` (the mean view of each distant feature, solar_check._feature_means; None for
+    another metric).
     """
     summary = read_summary(folder)
     if summary is None:
@@ -391,6 +397,7 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
             columns = [column for column in summary.get("columns", {}) if column in values.files]
             arrays = [values[column].astype("<f4") for column in columns]
             covered = values[COVERED_POINTS].astype(np.uint8) if COVERED_POINTS in values.files else None
+            left_out = values[LEFT_OUT_POINTS].astype(np.uint8) if LEFT_OUT_POINTS in values.files else None
     except (OSError, ValueError, KeyError):
         return None
     points_key = summary.get("points_key")
@@ -398,11 +405,14 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
     header = {"frame": frame, "point_count": int(len(quads)), "columns": columns, "unit": summary.get("unit"),
               "geometry": summary.get("geometry", "max_volume"), "geometry_point_count": geometry_point_count,
               "sun_day_step": int(summary.get("sun_day_step", 1)), "points_key": points_key, "quads": send_quads, "covered": covered is not None}
+    if summary.get("view_from") is not None:
+        header |= {"left_out": left_out is not None, "view_from": summary["view_from"],
+                   "below_horizon_open": bool(summary.get("below_horizon_open")), "features": summary.get("features")}
     header_bytes = json.dumps(header).encode("utf-8")
     header_bytes += b" " * (-len(header_bytes) % HEADER_ALIGNMENT_BYTES)
     patches = [quads.tobytes()] if send_quads else []
     return b"".join([struct.pack("<I", len(header_bytes)), header_bytes, *patches, *(array.tobytes() for array in arrays),
-                     *([] if covered is None else [covered.tobytes()])])
+                     *([] if covered is None else [covered.tobytes()]), *([] if left_out is None else [left_out.tobytes()])])
 
 
 def study_sky_patches(folder: Path) -> SkyDome | None:

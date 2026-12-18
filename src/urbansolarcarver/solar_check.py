@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Union
 
 import numpy as np
 
-from .check_files import (COVERED_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE,
+from .check_files import (COVERED_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE,
                           file_fingerprint, ground_cover_rule, run_geometry_files)
 from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
 from .compute_device import resolve_compute_device, warp_device_name
@@ -62,6 +62,8 @@ if TYPE_CHECKING:
 BASELINE = "max_volume"
 # The column traced with none of the geometries (the blocking meshes still block).
 OPEN_VARIANT = "open"
+# The site without the new building and without its neighbors: the terrain alone (view studies of test surfaces).
+WITHOUT_CONTEXT = "without_context"
 # The most test points a check samples: more would not fit the memory of the traced values (P points by D directions).
 MAX_CHECK_POINTS = 2_000_000
 # Rays per kernel launch, about: keeps every launch well under the GPU watchdog's time limit.
@@ -673,12 +675,55 @@ class SolarCheckResult(NamedTuple):
     summary: dict                   # the contents of check_summary.json
     folder: Optional[Path]          # where the files were written, None when not written
     covered: Optional[np.ndarray] = None    # (P,) bool: on ground the study's building stands on (covered_points); None when not told
+    left_out: Optional[np.ndarray] = None   # (P,) uint8, a view study's marks (left_out_points); None for other studies
 
 
-def _statistics(values: np.ndarray, baseline: Optional[np.ndarray], tolerance: float) -> dict:
-    """Minimum, 10th percentile, mean and maximum of *values*; with *baseline*, the mean change and the shares of
+def left_out_points(points: CheckPoints, context, features, geometry_count: int = 0, *, origin_offset: float = 0.01,
+                    device=None) -> np.ndarray:
+    """The points a view study has no figure for, (P,) uint8: :data:`check_files.INSIDE_NEIGHBOR` on ground inside a closed body
+    of *context* (a mesh whose bodies face out, or None; :func:`covered_points`), not told for the last *geometry_count* points,
+    the building's own; :data:`check_files.FACES_AWAY` on a surface that faces none of *features* (:func:`feature_directions`;
+    None for a metric without features)."""
+    marks = np.zeros(len(points.points), dtype=np.uint8)
+    if features is not None:
+        marks[~np.any([_faces(points, directions) for _name, _share, directions in features], axis=0)] = FACES_AWAY
+    if context is not None:
+        inside = covered_points(points, CheckGeometry("context", "Context", context, surface_tolerance=0.0),
+                                origin_offset=origin_offset, device=device)
+        inside[len(inside) - geometry_count:] = False
+        marks[inside] = INSIDE_NEIGHBOR
+    return marks
+
+
+def _faces(points: CheckPoints, directions: CheckDirections) -> np.ndarray:
+    """(P,) bool: whether the surface at each point faces the middle of one of the cells of *directions*, or faces up."""
+    centres = np.unique(directions.directions, axis=0).astype(np.float64)
+    facing = points.normals[:, 2] > UPWARD_NORMAL_Z
+    for first in range(0, len(centres), 256):
+        facing |= (points.normals @ centres[first:first + 256].T > 0.0).any(axis=1)
+    return facing
+
+
+def _feature_means(points: CheckPoints, features, values_of_feature, counted: np.ndarray) -> list:
+    """For each of *features* its name and the mean share of it in view, per column of *values_of_feature* (a list of
+    ``{column: values}``), over the *counted* points that face it: "up" on surfaces that face up, "facade" on the others; None
+    without such a point."""
+    up = points.normals[:, 2] > UPWARD_NORMAL_Z
+    means = []
+    for (name, _share, directions), columns in zip(features, values_of_feature):
+        facing = counted & _faces(points, directions)
+        means.append({"name": name, **{
+            surface: {column: float(values[where].mean()) for column, values in columns.items()} if where.any() else None
+            for surface, where in (("up", facing & up), ("facade", facing & ~up))}})
+    return means
+
+
+def _statistics(values: np.ndarray, baseline: Optional[np.ndarray], tolerance: float) -> Optional[dict]:
+    """None without values. Minimum, 10th percentile, mean and maximum of *values*; with *baseline*, the mean change and the shares of
     test points better and worse by more than *tolerance*.  Every point stands for about the same test area, so a
     share of points is a share of test area."""
+    if not len(values):
+        return None
     stats = {
         "min": float(np.min(values)),
         "p10": float(np.percentile(values, 10)),
@@ -706,6 +751,8 @@ def solar_check(
     geometry_points: Optional[CheckPoints] = None,
     reuse_points: Optional[tuple] = None,
     standing: Optional[CheckGeometry] = None,
+    context=None,
+    without_context: Optional[list] = None,
 ) -> SolarCheckResult:
     """The check's metric per test point for each of *geometries*, and with none of them ("open").
 
@@ -723,9 +770,16 @@ def solar_check(
     other columns with the geometry named ``max_volume``.  With *standing*, the geometry a study stands on the site, the points on
     the ground under it are marked (:func:`covered_points`); their values and the summary's statistics stay as they are.
 
+    A view study (``settings.view_from``) has its own cases.  Of test surfaces: "without_context" first, with the meshes of
+    *without_context* blocking instead of *blocking* (None for no such column), then "open" and the geometries; of the new
+    building: the geometries alone.  Its points without a figure are marked (:func:`left_out_points`, with *context*, the
+    neighbors' mesh), and the summary's statistics leave them and the covered ones out.  ``view_features`` traces each feature on
+    its own; the summary's ``features`` gives the mean view of each (:func:`_feature_means`) on the empty site and with the
+    geometry of ``settings.geometry``.
+
     With *out_dir*, writes there ``check_points.npz`` (the points, normals
     and the corner quads of their patches, float32 relative to ``frame``),
-    ``check_values.npz`` (one float32 array per column, and the marks of *standing* as ``covered_points``), for a sky
+    ``check_values.npz`` (one float32 array per column, and the marks of *standing* as ``covered_points`` and of a view study as ``left_out_points``), for a sky
     metric ``check_sky.json`` (the value of each sky patch,
     :func:`sky_patch_values`; removed for sun hours) and last
     ``check_summary.json``: the metric, its unit, the settings, the columns
@@ -785,41 +839,67 @@ def solar_check(
         covered = covered_points(check_points, standing, origin_offset=settings.origin_offset, device=device)
         covered[len(covered) - geometry_count:] = False         # the building's own faces
     frame = check_points.points.min(axis=0)
-    directions = check_directions(settings)
+    view_study = settings.view_from is not None
+    features = feature_directions(settings) if settings.metric == "view_features" else None
+    # What each column sums: the metric's directions, or each feature's with its share of the value.
+    parts = [(1.0, check_directions(settings))] if features is None else [(share, own) for _name, share, own in features]
+    directions = parts[0][1]
+    left_out = (left_out_points(check_points, context, features, geometry_count, origin_offset=settings.origin_offset, device=device)
+                if view_study else None)
+    counted = np.ones(len(check_points.points), dtype=bool)
+    if view_study:
+        counted = left_out == 0 if covered is None else (left_out == 0) & ~covered
 
-    obstacles = obstacle_table(settings.sky_obstacles, settings.north_deg, device)
-    columns = [(OPEN_VARIANT, None)] + [(geometry.name, geometry) for geometry in geometries]
-    per_column = launch_count(len(check_points.points), len(directions.directions))
+    obstacles = obstacle_table(settings.sky_obstacles if settings.spec.reads_sky_obstacles else None, settings.north_deg, device)
+    columns = [(geometry.name, geometry) for geometry in geometries]
+    if settings.view_from != "building":
+        columns.insert(0, (OPEN_VARIANT, None))
+    if without_context is not None:
+        columns.insert(0, (WITHOUT_CONTEXT, None))
+    blocking_of = {name: blocking_mesh for name, _geometry in columns}
+    if without_context is not None:
+        blocking_of[WITHOUT_CONTEXT] = join_blocking(without_context)[0]
+    feature_columns = (OPEN_VARIANT, settings.geometry)
+    values_of_feature = [{} for _ in features or ()]
+    per_column = sum(launch_count(len(check_points.points), len(own.directions)) for _share, own in parts)
     total = per_column * len(columns)
     values: Dict[str, np.ndarray] = {}
     timings: Dict[str, float] = {}
     for index, (name, geometry) in enumerate(columns):
         started = time.perf_counter()
         done_before = index * per_column
-        values[name] = evaluate_test_points(
-            check_points.points, check_points.normals, directions,
-            geometry.mesh if geometry else None,
-            clip_mesh=geometry.clip if geometry else None, blocking=blocking_mesh,
-            surface_tolerance=geometry.surface_tolerance if geometry else EXACT_SURFACE_TOLERANCE,
-            origin_offset=settings.origin_offset, ray_length=settings.ray_length, frame=frame, device=device,
-            obstacles=obstacles,
-            progress=lambda launch, done_before=done_before: report_progress(done_before + launch, total),
-        )
+        for part, (share, own) in enumerate(parts):
+            traced = evaluate_test_points(
+                check_points.points, check_points.normals, own,
+                geometry.mesh if geometry else None,
+                clip_mesh=geometry.clip if geometry else None, blocking=blocking_of[name],
+                surface_tolerance=geometry.surface_tolerance if geometry else EXACT_SURFACE_TOLERANCE,
+                origin_offset=settings.origin_offset, ray_length=settings.ray_length, frame=frame, device=device,
+                obstacles=obstacles,
+                progress=lambda launch, done_before=done_before: report_progress(done_before + launch, total),
+            )
+            done_before += launch_count(len(check_points.points), len(own.directions))
+            if features is None:
+                values[name] = traced
+                continue
+            values[name] = values.get(name, 0.0) + share * traced
+            if name in feature_columns:
+                values_of_feature[part][name] = traced
         timings[name] = time.perf_counter() - started
 
-    open_values = values[OPEN_VARIANT]
+    open_values = values[columns[0][0]] if OPEN_VARIANT not in values else values[OPEN_VARIANT]
     change_tolerance = 1e-3 * max(float(np.max(open_values)) if len(open_values) else 0.0, 1e-9)
     column_summaries = {}
     for name, geometry in columns:
-        compared = values[BASELINE] if BASELINE in values and name not in (OPEN_VARIANT, BASELINE) else None
+        compared = values[BASELINE][counted] if BASELINE in values and name not in (WITHOUT_CONTEXT, OPEN_VARIANT, BASELINE) else None
         column_summaries[name] = {
-            "label": geometry.label if geometry else "Without the building",
+            "label": geometry.label if geometry else "Without neighbors" if name == WITHOUT_CONTEXT else "Without the building",
             "mesh": file_fingerprint(geometry.path) if geometry else None,
             "clipped": bool(geometry is not None and geometry.clip is not None),
             "surface_tolerance_m": geometry.surface_tolerance if geometry else None,
             "triangles": int(len(geometry.mesh.faces)) if geometry else 0,
             "seconds": round(timings[name], 3),
-            "statistics": _statistics(values[name], compared, change_tolerance),
+            "statistics": _statistics(values[name][counted], compared, change_tolerance),
         }
     summary = {
         "metric": settings.metric,
@@ -833,7 +913,7 @@ def solar_check(
         "points_reused": reuse_points is not None,
         "sun_day_step": int(directions.day_step),
         "sample_spacing_m": float(settings.sample_spacing),
-        "direction_count": int(len(directions.directions)),
+        "direction_count": sum(len(own.directions) for _share, own in parts),
         "device": str(device),
         "inputs": {
             "test_surfaces": file_fingerprint(test_surface_path),
@@ -842,6 +922,8 @@ def solar_check(
         },
         "blocking_triangles": int(len(blocking_mesh.faces)) if blocking_mesh is not None else 0,
         "columns": column_summaries,
+        **({"view_from": settings.view_from, "left_out_point_count": int((left_out > 0).sum())} if view_study else {}),
+        **({"features": _feature_means(check_points, features, values_of_feature, counted)} if features is not None else {}),
         **(summary_extra or {}),
     }
 
@@ -860,14 +942,15 @@ def solar_check(
                 geometry_point_count=np.int64(geometry_count))
         # Uncompressed: two float32 columns write in a fraction of the time compressing them takes (1.3 s on 1.5 million points).
         np.savez(folder / VALUES_FILE, **{name: array.astype(np.float32) for name, array in values.items()},
-                 **({} if covered is None else {COVERED_POINTS: covered}))
+                 **({} if covered is None else {COVERED_POINTS: covered}),
+                 **({} if left_out is None else {LEFT_OUT_POINTS: left_out}))
         patch_values = sky_patch_values(directions)
         if patch_values is None:
             (folder / SKY_FILE).unlink(missing_ok=True)
         else:
             (folder / SKY_FILE).write_text(json.dumps({"weights": patch_values.tolist()}), encoding="utf-8")
         summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    return SolarCheckResult(settings, directions.unit, check_points, values, summary, folder, covered)
+    return SolarCheckResult(settings, directions.unit, check_points, values, summary, folder, covered, left_out)
 
 
 def load_solar_check(folder: Union[str, Path]) -> Optional[SolarCheckResult]:
@@ -878,13 +961,15 @@ def load_solar_check(folder: Union[str, Path]) -> Optional[SolarCheckResult]:
         return None
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     with np.load(folder / VALUES_FILE) as stored:
-        values = {name: stored[name].astype(np.float64) for name in stored.files if name != COVERED_POINTS}
+        values = {name: stored[name].astype(np.float64) for name in stored.files
+                  if name not in (COVERED_POINTS, LEFT_OUT_POINTS)}
         covered = stored[COVERED_POINTS] if COVERED_POINTS in stored.files else None
+        left_out = stored[LEFT_OUT_POINTS] if LEFT_OUT_POINTS in stored.files else None
     with np.load(folder / POINTS_FILE) as stored:
         frame = stored["frame"]
         points = CheckPoints(stored["points"].astype(np.float64) + frame, stored["normals"].astype(np.float64),
                              stored["quads"].astype(np.float64) + frame)
-    return SolarCheckResult(CheckSettings(**summary["settings"]), summary["unit"], points, values, summary, folder, covered)
+    return SolarCheckResult(CheckSettings(**summary["settings"]), summary["unit"], points, values, summary, folder, covered, left_out)
 
 
 # --- the geometries of a run ---------------------------------------------------------------------------------------
@@ -1038,7 +1123,9 @@ def simulate_study(
     and the geometry of ``settings.geometry``: ``max_volume``, ``base_volume`` (*base_volume_path*, the part of the maximum volume
     a base height keeps, design/base-height.md), or the carved ``envelope`` or ``massing`` of *run_folder*
     (:func:`run_geometries`; *voxel_size* is their surface tolerance when the manifests do not record it); "open" alone for
-    ``none``.  The context and terrain files block in both columns.  The test points are sampled in the maximum volume's
+    ``none``.  The context and terrain files block in both columns.  A view study of test surfaces has the column
+    "without_context" before them, with the terrain alone, when it has a context file and does not measure the context itself; a
+    view study of the new building has its geometry's column alone (:func:`solar_check`).  The test points are sampled in the maximum volume's
     frame, its minimum corner rounded to 1 µm, as preprocessing samples
     them.
 
@@ -1072,7 +1159,7 @@ def simulate_study(
         raise InputError(f"The study traces the {settings.geometry}, but Carve has not built the {settings.geometry}.")
     # A study on the envelope, the massing or the base volume traces the maximum volume too, as a column of its own, so its result
     # compares the two on the same points ("how much better than the full block"); the summary's geometry stays the study's.
-    if settings.geometry in ("envelope", "massing", "base_volume"):
+    if settings.geometry in ("envelope", "massing", "base_volume") and settings.view_from != "building":
         geometries = [max_volume, *geometries]
     frame = np.round(max_volume.mesh.bounds[0], 6)
     chosen = [geometry for geometry in geometries if geometry.name == settings.geometry]
@@ -1092,6 +1179,16 @@ def simulate_study(
                        if sampled is not None and reuse is None else None)
     loaded = [(path, load_optional_mesh(path, name)) for path, name in ((context_path, "context"), (terrain_path, "terrain"))]
     blocking = [mesh for _path, mesh in loaded if mesh is not None]
+    neighbors, terrain = (mesh if mesh is not None and len(mesh.faces) else None for _path, mesh in loaded)
+    view_extra, view_cases = {}, {}
+    if settings.view_from is not None:
+        view_extra = {"below_horizon_open": settings.metric in ("view_band", "view_sphere") and terrain is None}
+        if neighbors is not None and settings.view_from == "surfaces":
+            from .io import load_mesh
+            # Inside is told by bodies that face out; the blocking mesh is traced as it was drawn.
+            view_cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
+            if "context" not in settings.surfaces_from:
+                view_cases["without_context"] = [] if terrain is None else [terrain]
     digest = settings_digest(settings)
     fingerprints = {
         "test_surface": file_fingerprint(test_surface_path),
@@ -1113,8 +1210,9 @@ def simulate_study(
     return solar_check(test_surfaces, geometries, settings, blocking=blocking, sampling_frame=frame, out_dir=out_dir,
                        device=device, summary_extra={"inputs": inputs, "fingerprints": fingerprints,
                                                      "surfaces_from": list(settings.surfaces_from),
-                                                     "geometry": settings.geometry, "points_key": points_key},
-                       geometry_points=geometry_points, reuse_points=reuse, standing=chosen[0] if chosen else None)
+                                                     "geometry": settings.geometry, "points_key": points_key, **view_extra},
+                       geometry_points=geometry_points, reuse_points=reuse, standing=chosen[0] if chosen else None,
+                       **view_cases)
 
 
 def _points_key(settings: CheckSettings, test_surface_path, max_volume_path, context_path, terrain_path, ground_disc, sampled) -> str:
