@@ -23,6 +23,7 @@ name is not part of the settings compared).
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -298,7 +299,35 @@ def _leaf_state(store: ProjectStore, name: str, project_json: ProjectJson, input
     state = _state_from_record(store, name, project_json, inputs_now, stage, project_json.stage_records.get(stage), manifest, current_config)
     if state is not None:
         return state
-    return "current" if _reads_current_run(*last_thresholding, manifest.get("upstream_run_id")) else "out_of_date"
+    if not _reads_current_run(*last_thresholding, manifest.get("upstream_run_id")):
+        return "out_of_date"
+    if stage == "massing" and _counts_storeys_not_drawn(
+            resolve_stored_path(stage_folder(store.open(name) / RUN_FOLDER, stage), manifest.get("plates_path") or "plates.json")):
+        return "out_of_date"
+    return "current"
+
+
+def _counts_storeys_not_drawn(plates_path: Path) -> bool:
+    """Whether a massing of a version before 2026-12-18 counted a storey that has no floor area (modules too narrow to draw a floor
+    plate), so its storeys and height are wrong and it has to be built again. A later one names its figures_version."""
+    try:
+        stat = plates_path.stat()
+    except OSError:
+        return False
+    return _read_counts_storeys_not_drawn(plates_path, stat.st_mtime_ns, stat.st_size)
+
+
+@functools.lru_cache(maxsize=64)
+def _read_counts_storeys_not_drawn(plates_path: Path, _modified_ns: int, _size: int) -> bool:
+    """_counts_storeys_not_drawn of a file as it was at that time and size: the state is asked for often, the file can be large."""
+    try:
+        plates = json.loads(plates_path.read_text(encoding="utf-8"))
+        development, areas = plates.get("development"), plates.get("floor_area_m2_per_floor")
+        if not development or "figures_version" in development or "storeys" not in development or areas is None:
+            return False
+        return development["storeys"] != sum(area > 0.0 for area in areas)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
 
 
 def _settings_changed(store: ProjectStore, name: str, stage: str, record: StageRecord, current_config: UserConfig) -> bool:

@@ -202,6 +202,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Massing: a floor whose modules are too narrow to draw a floor plate is no longer counted as a storey, nor in the height, in the massing, its alternatives and what fits in the envelope. A stored massing with a wrong count shows as out of date until it is built again.
 - **A study of the envelope's faces no longer leaves strips of facade uncoloured.** A face past the maximum volume was told by moving each point a voxel along its normal; beside a slanted face of the maximum volume, grid-aligned facades still landed outside and were dropped (541 of 1,723 m² on the example "New building among neighbors"). The test is now the true distance, up to a voxel's diagonal. Results sampled by the earlier rule are out of date (`fingerprints.face_clip`).
 - **The study settings no longer cover Simulate's legend.** The legend moves right of the studies panel and an open study popover when they reach under it (the viewer publishes what they cover as `--viewer-covered-left`).
 - **Develop's Envelope row and Buildable form agree without rules.** The envelope's floor area summed its modules on the grid while the form's was measured on the plates as drawn, so the form read a few m² larger than the envelope it fills (921 and 924 m² in the example). Both are measured on the drawn plates now (`capacity_m2`).

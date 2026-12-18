@@ -138,6 +138,22 @@ def test_floor_height_change_reruns_massing_only(built_project):
     assert stage_status(store, name) == ALL_CURRENT
 
 
+def test_a_massing_that_counts_a_storey_without_floor_area_is_out_of_date_until_it_is_built_again(built_project):
+    """Versions before 2026-12-18 counted a floor whose modules are too narrow to draw a plate."""
+    store, name, worker = built_project
+    plates = store.open(name) / "run" / "massing" / "plates.json"
+
+    def status_with(development, areas=(62.0, 0.0, 0.0)):
+        plates.write_text(json.dumps({"plates": [], "floor_area_m2_per_floor": list(areas), "development": development}), encoding="utf-8")
+        return stage_status(store, name)["massing"]
+
+    assert status_with({"storeys": 1}) == "current"
+    assert status_with({"storeys": 1, "figures_version": 2}) == "current"
+    assert status_with({"storeys": 2}) == "out_of_date"
+    assert stage_status(store, name) == {**ALL_CURRENT, "massing": "out_of_date"}
+    assert run_and_wait(worker, name, ["massing"]).stages == ["massing"]
+
+
 def test_massing_alone_runs_while_the_envelope_is_out_of_date_and_the_envelope_keeps_its_mark(built_project):
     """Review Focus 5 (R2 5): Build massing and Build envelope each run their own stage; the other part keeps its out-of-date mark."""
     store, name, worker = built_project
