@@ -146,11 +146,11 @@ export function facingGroups(quads: Float32Array, from: number, to: number, nort
 }
 
 /** The points a study's figures count on its surfaces: those before *split* (the building's own faces come after), without the ground
- *  the building stands on (study_values_decoder covered). */
-export function countedPoints(covered: Uint8Array | undefined, split: number): Uint32Array {
+ *  the building stands on and a view study's points without a figure (study_values_decoder covered, leftOut). */
+export function countedPoints(covered: Uint8Array | undefined, split: number, leftOut?: Uint8Array): Uint32Array {
   const counted = new Uint32Array(split);
   let count = 0;
-  for (let point = 0; point < split; point++) if (covered?.[point] !== 1) counted[count++] = point;
+  for (let point = 0; point < split; point++) if (covered?.[point] !== 1 && !leftOut?.[point]) counted[count++] = point;
   return counted.slice(0, count);
 }
 

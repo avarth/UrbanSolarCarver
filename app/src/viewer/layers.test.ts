@@ -5,7 +5,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import {
   applyLayerAppearance, disposeLayer, baseVolumeLayer, buildingMassingLayer, dimmedAppearance, carvedByCriterionLayer, carvedOutlineSegments, contextLayer, inspectSurfacesLayer, LAYER_NAMES, SURROUNDING_LAYERS, maxVolumeLayer,
   keptColumnTops, pointSizeForVoxel, splitScorePoints, type InspectLayerFile,
-  setHighlightLayer, SET_HIGHLIGHT_OPACITY, storeyOfPart, studyValuesLayer, sunStudyLayer, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY, HATCH_LINE_PIXELS, HATCH_PERIOD_PIXELS,
+  setHighlightLayer, SET_HIGHLIGHT_OPACITY, storeyOfPart, studyValuesLayer, sunStudyLayer, NO_VALUE_COLOUR, testSurfacesLayer, volumeOutline, FAINT_SET_OPACITY, HATCH_LINE_PIXELS, HATCH_PERIOD_PIXELS,
   skippedSurfacesLayer, viewBandLayer, viewPointerLayer, viewStrokeLayer, viewTargetsLayer, type BandFeature, type ViewTargetPart, type ViewTargetShade,
 } from "./layers";
 import { layerHooks } from "./layer_hooks";
@@ -273,6 +273,16 @@ test("by share each point is coloured by its value over its no-build value in pe
   expect(patchColours(layer)).toEqual([magma(0), magma(0.5), magma(1), magma(1)]);
   layer.userData.recolour({ ...view, range: [50, 100] });        // the range in percent: 50 % and below take the low end's colour
   expect(patchColours(layer)).toEqual([magma(0), magma(0), magma(1), magma(1)]);
+});
+
+test("a point of a view study without a value is grey, by value and by share", () => {
+  setColourTokens();
+  const values = { ...decodeStudyValues(studyValuesOf({ open: [4, 4, 4], envelope: [0, 2, 4] })), leftOut: Uint8Array.from([2, 0, 0]) };
+  const view = { values, column: "envelope", colourBy: "value" as const, range: [0, 4] as [number, number], palette: "magma" as const, unit: "%", dimmed: false };
+  const layer = paintedStudyLayer(view, patchCorners(values, [0, 0, 0]));
+  expect(patchColours(layer)).toEqual([hexOf(NO_VALUE_COLOUR), magma(0.5), magma(1)]);
+  layer.userData.recolour({ ...view, colourBy: "share", range: [0, 100] });
+  expect(patchColours(layer)).toEqual([hexOf(NO_VALUE_COLOUR), magma(0.5), magma(1)]);
 });
 
 test("a new range or palette recolours the same layer in place", () => {
