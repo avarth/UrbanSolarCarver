@@ -45,8 +45,8 @@ def _report(tmp_path, **kwargs):
 def test_the_run_report_ends_the_criteria_with_the_chain_summary(tmp_path):
     report = _report(tmp_path)
     criteria_at, chain_at = report.index("## Criteria"), report.index("## Chain")
-    assert criteria_at < chain_at < report.index("## Preprocessing")
-    chain = report[chain_at:report.index("## Preprocessing")]
+    assert criteria_at < chain_at < report.index("## Analysis")
+    chain = report[chain_at:report.index("## Analysis")]
     # 1000 voxels of 8 m³ at the start; 800 and 400 voxels kept.
     assert "8,000.0 m³" in chain
     assert "| 1 | South daylight | 6,400.0 | 80.0 |" in chain
@@ -63,7 +63,7 @@ def test_the_chain_summary_is_left_out_when_a_criterion_has_no_voxel_size(tmp_pa
 
 def test_the_report_of_a_one_criterion_chain_has_no_chain_section_or_note(tmp_path):
     report = _report(tmp_path, criteria=CRITERIA[:1])
-    assert "## Criteria" in report and "## Chain" not in report and "Over the" not in report
+    assert "## Criteria" in report and "## Chain" not in report and "Analysis and carving of" not in report and "of the last criterion" not in report
     # 11 s for the criterion, 3 for exporting, 4 for massing.
     assert "**Total time:** 18.0s" in report
 
@@ -76,10 +76,10 @@ def test_the_total_time_note_names_the_stages_that_were_added(tmp_path):
     exporting_only = generate_run_report(run, last / "preprocessing", last / "thresholding",
                                          exporting_dir=run / "exporting").read_text(encoding="utf-8")
     neither = generate_run_report(run, last / "preprocessing", last / "thresholding").read_text(encoding="utf-8")
-    assert "- Over the 2 criteria (preprocessing and thresholding of each), exporting and massing" in both
-    assert "- Over the 2 criteria (preprocessing and thresholding of each), exporting\n" in exporting_only + "\n"
+    assert "- Analysis and carving of 2 criteria, envelope and massing" in both
+    assert "- Analysis and carving of 2 criteria, envelope\n" in exporting_only + "\n"
     assert "**Total time:** 36.0s" in exporting_only
-    assert "- Over the 2 criteria (preprocessing and thresholding of each)\n" in neither + "\n"
+    assert "- Analysis and carving of 2 criteria\n" in neither + "\n"
     assert "**Total time:** 33.0s" in neither
 
 
@@ -98,7 +98,7 @@ def test_a_missing_weather_file_or_mesh_path_is_a_hyphen(tmp_path):
     _write(last / "preprocessing/diagnostics/config_snapshot.json", {"mode": "time-based", "voxel_size": VOXEL_SIZE, "epw_path": None})
     _write(run / "exporting/diagnostics/diagnostic.json", {"vertices": 3, "triangles": 1, "timings": {"wall_seconds": 3.0}})
     report = generate_run_report(run, last / "preprocessing", last / "thresholding", exporting_dir=run / "exporting").read_text(encoding="utf-8")
-    assert "| EPW | - |" in report
+    assert "| Weather file | - |" in report
     assert "- **Output mesh:** `-`" in report
     assert "—" not in report
 
@@ -120,7 +120,7 @@ def test_a_report_without_a_chain_keeps_its_own_total_time(tmp_path):
 def test_the_criteria_table_separates_rule_and_cutoff(tmp_path):
     report = _report(tmp_path)
     assert "| # | Name | Mode | Rule | Cutoff | Voxels at start | Voxels kept |" in report
-    assert "| 1 | South daylight | Daylight (`daylight`) | Manual, carve amount (`carve_fraction`) | 278.1 | 1,000 | 800 |" in report
+    assert "| 1 | South daylight | Daylight (`daylight`) | Manual (`carve_fraction`) | 278.1 | 1,000 | 800 |" in report
     assert "| 2 | East daylight | Daylight (`daylight`) | Fixed cutoff (`cutoff`) | 0 | 800 | 400 |" in report
     assert "carve_fraction 278.1" not in report
 

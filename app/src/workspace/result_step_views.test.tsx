@@ -68,7 +68,7 @@ test("Sun hours: Shade allowed per voxel with its slider ends and the histogram,
   expect(text).not.toContain("Update the carving as I change");
   expect(rendered.container.querySelector('[role="switch"]')).toBeNull();
   expect(text).not.toContain("Update carving");
-  expect(text).toContain("Scores of the voxels");
+  expect(text).toContain("Voxel scores");
   expect(rendered.container.querySelector(".number-tile")).toBeNull();     // the card says what it removed, the top bar the last run's time
   expect(text).not.toContain("Kept here");
   expect(text).not.toContain("Last");
@@ -166,7 +166,7 @@ test("the histogram: title, Log and Linear, the cutoff label, the key, the axis 
                                            cutoffIsPreview={false} axisTitle="Shade each voxel casts, m²·h" unit="m²·h"
                                            cutoffValueText={(cutoff) => String(cutoff)} slopeLimitVoxelsRemoved={312} />);
   const text = rendered.container.textContent!;
-  expect(rendered.container.querySelector("h3")!.textContent).toBe("Scores of the voxels");
+  expect(rendered.container.querySelector("h3")!.textContent).toBe("Voxel scores");
   expect([...rendered.container.querySelectorAll(".segmented-switch button")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]))
     .toEqual([["Log", "true"], ["Linear", "false"]]);
   expect(rendered.container.querySelector(".histogram-cutoff-label")!.textContent).toBe("1.5");
@@ -235,7 +235,7 @@ test("Envelope: its settings, Build envelope and its volume, no massing; the run
   // What the envelope volume counts is said in the tile's "i".
   click(envelope.querySelector<HTMLButtonElement>('[aria-label="About envelope volume"]')!);
   expect(document.querySelector('[role="tooltip"]')!.textContent).toBe(
-    "Measured on the kept voxels the envelope mesh is built from, after small loose pieces are dropped; not on the smoothed surface.");
+    "Counted from the kept voxels after small loose pieces are dropped, not from the smoothed mesh.");
   const lastChild = rendered.container.querySelector(".envelope-step")!.lastElementChild!;
   expect(lastChild.textContent).toBe("Open the run report");
 });
@@ -270,7 +270,7 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
     press(carvingResults.querySelector("svg")!, "ArrowRight");
     expect(carvingResults.querySelector(".score-histogram-readout")).not.toBeNull();
     const carvingTexts = textBearingElementsIn(carvingResults);
-    expect(carvingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Scores of the voxels", "Kept", "1.5"]));
+    expect(carvingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Voxel scores", "Kept", "1.5"]));
     expect(carvingTexts.flatMap((element) => fadingOpacitiesOf(element, carvingResults))).toEqual([]);
     expect(getComputedStyle(carvingResults).color).toBe("var(--colour-muted)");
     expect(Number(getComputedStyle(carvingResults.querySelector(".histogram-bar")!).opacity)).toBeLessThan(1);
@@ -301,7 +301,7 @@ test("the Outputs downloads in the format chosen, out-of-date files labelled", (
   const downloads = exportDownloads({ project: "my project", meshFormat: "glb", envelopeFile: "export.glb", envelope: "out_of_date",
                                       massingFile: "plates.glb", massing: "current" });
   expect(downloads.map((download) => [named(download), download.fileName, download.outOfDate, download.note])).toEqual([
-    ["Carved envelope (GLB)", "my project envelope.glb", true, undefined],
+    ["Envelope (GLB)", "my project envelope.glb", true, undefined],
     ["Massing (GLB)", "my project massing.glb", false, undefined],
     ["Massing data (JSON)", "my project massing.json", false, undefined],
     ["Settings (YAML)", "config.yaml", false, undefined],
@@ -315,7 +315,7 @@ test("the Outputs downloads in the format chosen, out-of-date files labelled", (
 test("Outputs offers each file once its stage exists: the envelope without the massing, the massing without the envelope (R2 5)", () => {
   const labelsWith = (envelope: "current" | "missing", massing: "current" | "missing") =>
     exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope, massingFile: "plates.ply", massing }).map((download) => named(download));
-  expect(labelsWith("current", "missing")).toEqual(["Carved envelope (PLY)", "Settings (YAML)", "Whole project (ZIP)"]);
+  expect(labelsWith("current", "missing")).toEqual(["Envelope (PLY)", "Settings (YAML)", "Whole project (ZIP)"]);
   expect(labelsWith("missing", "current")).toEqual(["Massing (PLY)", "Massing data (JSON)", "Settings (YAML)", "Whole project (ZIP)"]);
 });
 
@@ -333,7 +333,7 @@ test("Outputs offers the envelope file that was built, under its own format, whe
   // OBJ was chosen while Carving was locked: stored, not built; the PLY on disk is what can be downloaded.
   const [envelope] = exportDownloads({ project: "p", meshFormat: "obj", envelopeFile: "export.ply", envelope: "out_of_date", massingFile: null, massing: "missing" });
   expect([named(envelope), envelope.address, envelope.fileName, envelope.outOfDate, envelope.note])
-    .toEqual(["Carved envelope (PLY)", "/api/projects/p/run/files/exporting/export.ply", "p envelope.ply", true, "Saved as PLY. The next envelope build saves OBJ."]);
+    .toEqual(["Envelope (PLY)", "/api/projects/p/run/files/exporting/export.ply", "p envelope.ply", true, "Saved as PLY. The next envelope build saves OBJ."]);
   expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope: "current", massingFile: null, massing: "missing" })[0].note).toBeUndefined();
   // Until the run summary names the file, no envelope file is offered.
   expect(exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: null, envelope: "current", massingFile: null, massing: "missing" }).map((download) => named(download)))
@@ -385,7 +385,7 @@ test("a failed run: the message, a link to the setting it names, and the Details
   const onGoToSetting = vi.fn();
   rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "build", runId: "r", state, refusal: null })} project="p"
                                         origin="build" mode="time-based" onGoToSetting={onGoToSetting} />);
-  expect(rendered.container.textContent).toContain("The run stopped on an error.");
+  expect(rendered.container.textContent).toContain("The run failed.");
   click([...rendered.container.querySelectorAll("button")].find((button) => button.textContent === "Go to voxel size")!);
   expect(onGoToSetting).toHaveBeenCalledWith("voxel_size", null);         // the run named no criterion
   expect(rendered.container.querySelector("summary")!.textContent).toBe("Details");
@@ -405,13 +405,13 @@ test("a failed run of another criterion names it for its own settings, not for a
   );
   const linkText = () => [...rendered!.container.querySelectorAll("button")].map((button) => button.textContent).find((text) => text!.startsWith("Go to"));
   rendered = renderForTest(view("voxel_size"));                   // a shared setting: the project's, not criterion 2's
-  expect(rendered.container.textContent).toContain("The run stopped on an error.");
+  expect(rendered.container.textContent).toContain("The run failed.");
   expect(rendered.container.textContent).not.toContain("Windows");
   expect(linkText()).toBe("Go to voxel size");
   click([...rendered.container.querySelectorAll("button")].find((button) => button.textContent === "Go to voxel size")!);
   expect(onGoToSetting).toHaveBeenCalledWith("voxel_size", null);
   rendered.rerender(view("max_slope_deg"));
-  expect(rendered.container.textContent).toContain("The run stopped on an error in the settings of Windows.");
+  expect(rendered.container.textContent).toContain("The run failed because of an error in the settings of Windows.");
   expect(linkText()).toBe("Go to steepest slope of the envelope of Windows");
 });
 
@@ -438,7 +438,7 @@ test("a run stopped because a feature holds no direction cell says which feature
   const onGoToSetting = vi.fn();
   rendered = renderForTest(<RunProgress runs={loop} project="p" origin="carving_run_analysis" mode="view" onGoToSetting={onGoToSetting} shownCriterionId="2"
                                         criterionKeys={SERVICE_CRITERION_KEYS} />);
-  expect(rendered.container.textContent).toContain("The feature Sea is too small for this run: its squares hold no direction cell. Paint more squares for it.");
+  expect(rendered.container.textContent).toContain("The feature Sea is too small for this run. Paint more squares for it.");
   click(linkNamed("Go to features to keep in view"));
   expect(onGoToSetting).toHaveBeenCalledWith("view_features", "2", "Sea");
 });
@@ -467,7 +467,7 @@ test("Cancelled, a stage chain error, the warnings of a run and Results are up t
   const chain = runReducer(initialRunState(["exporting"]), { type: "run_failed", error_type: "StageChainError", message: "x", field_errors: [] });
   rendered = renderForTest(<RunProgress runs={runs({ serial: 2, project: "p", origin: "build", runId: "r", state: chain, refusal: null })} project="p"
                                         origin="build" mode="time-based" onGoToSetting={vi.fn()} />);
-  expect(rendered.container.textContent).toBe("Results are out of date; run the analysis again");
+  expect(rendered.container.textContent).toBe("Results are out of date. Run the analysis again.");
   rendered.unmount();
   rendered = renderForTest(<RunProgress runs={runs(null, { project: "p", origin: "build", message: "Results are up to date" })} project="p"
                                         origin="build" mode="time-based" onGoToSetting={vi.fn()} />);
@@ -495,7 +495,7 @@ test("folded, the warnings of a run are one line with a toggle; how the run ende
   expect(rendered.container.querySelector(".run-issues ul")).toBeNull();
   // A failure is said in full, the warnings folded under it.
   rendered.rerender(view(runReducer(state, { type: "run_failed", error_type: "ConfigError", message: "invalid", field_errors: [] })));
-  expect(rendered.container.textContent).toContain("The run stopped on an error.");
+  expect(rendered.container.textContent).toContain("The run failed.");
   expect(rendered.container.querySelector(".run-issues-toggle")!.textContent).toBe("2 warnings");
   expect(rendered.container.querySelector(".run-issues ul")).toBeNull();
 });
@@ -1162,7 +1162,7 @@ test("the slope limit left empty is off for a view criterion under either rule, 
   const slope = settingView("max_slope_deg", "view");
   for (const threshold of [undefined, { method: "view_from_height" }, { method: "view_kept" }]) {
     const form = formFor("view", threshold === undefined ? {} : { threshold });
-    expect(emptyMeaningOf(slope, form)).toMatch(/^Left empty, it is off in /);
+    expect(emptyMeaningOf(slope, form)).toMatch(/^If empty in .+: off\.$/);
     expect(automaticValueOf(slope, form)!.text).toBe("off");
   }
 });

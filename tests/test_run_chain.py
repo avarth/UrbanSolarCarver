@@ -48,7 +48,7 @@ def test_the_report_lists_each_criterion_with_the_voxels_it_started_with_and_kep
     # The chain summary's volumes come from the voxel size each criterion's preprocessing recorded (the table itself is
     # tested in test_run_report_chain.py, from folders written by hand).
     voxel_size = json.loads((tmp_path / "run/criteria/1/preprocessing/manifest.json").read_text())["voxel_size"]
-    chain = report[report.index("## Chain"):report.index("## Preprocessing")]
+    chain = report[report.index("## Chain"):report.index("## Analysis")]
     share = 100 * second.voxels_kept / (first.voxels_kept + first.voxels_removed)
     assert chain.rstrip().endswith(f"| {second.voxels_kept * voxel_size ** 3:,.1f} | {share:.1f} |")
 

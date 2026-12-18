@@ -39,7 +39,7 @@ test("the menu has one item per mode in the order of the tiles: symbol, name and
   rendered = renderForTest(<Harness />);
   click(openButton());
   const menu = rendered.container.querySelector('[role="menu"]')!;
-  expect(menu.getAttribute("aria-label")).toBe("Mode of the new criterion");
+  expect(menu.getAttribute("aria-label")).toBe("Choose a mode");
   expect(items()).toHaveLength(7);
   expect(items().map((item) => item.querySelector(".mode-menu-name")!.textContent)).toEqual(MODE_TILES.map((tile) => tile.plain_name));
   expect(items().map((item) => item.querySelector(".mode-menu-line")!.textContent)).toEqual(MODE_TILES.map((tile) => tile.one_line));

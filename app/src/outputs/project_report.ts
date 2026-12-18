@@ -191,9 +191,10 @@ function technicalPart(input: ProjectReportInput): string[] {
   let date: string | null = null;
   const lines = input.runReport.replace(/\r\n/g, "\n").split("\n").filter((line) => {
     if (/^# /.test(line)) return false;
-    const generated = /^\*Generated (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?\*$/.exec(line.trim());
+    const generated = /^\*Generated (.*)\*$/.exec(line.trim());
     if (generated === null) return true;
-    date = dateText(new Date(`${generated[1]}T${generated[2]}`));
+    const earlier = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/.exec(generated[1]);        // as reports before December 2026 wrote it
+    date = earlier === null ? generated[1] : dateText(new Date(`${earlier[1]}T${earlier[2]}`));
     return false;
   }).map((line) => line
     // Its sections one level down; their subsections, below what the preview reads, as bold lines
@@ -210,8 +211,8 @@ function technicalPart(input: ProjectReportInput): string[] {
   return [`## ${text.technicalHeading}`, intro, body];
 }
 
-/** The run report in the app's names: its stage sections, its settings table and its cutoff; in a run of several criteria (it has a
- *  Criteria section) the sections that describe only the last criterion say so. */
+/** A run report written before December 2026 in the app's names, which a newer one has already: its stage sections, its settings
+ *  table and its cutoff; in a run of several criteria (it has a Criteria section) the sections of the last criterion say so. */
 function renamed(body: string): string {
   const chain = /^### Criteria$/m.test(body);
   const name = (engine: string) => text.technicalNames[engine] ?? engine;

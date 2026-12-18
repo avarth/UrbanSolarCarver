@@ -72,7 +72,7 @@ test("one criterion shows its row in the list, with the switch on and no drag ha
   expect(buttonIn(pinnedBar(), "Build envelope")).toBeDefined();
   expect(stepRow("Criteria").querySelector(".step-summary")).toBeNull();               // open, no setting to fix
   openStep("Result");
-  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61 % of the volume kept");
+  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, keeps 61 % of the volume");
 });
 
 test("the criteria step pins the build, and Run analysis while the analysis is out of date; Inputs has neither", async () => {
@@ -179,7 +179,7 @@ test("the Site section holds the site's geometry, then the project's test surfac
 test("the project settings show only shared settings, and no run button", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN, { north_deg: 10, voxel_size: 0.5 }));
-  expect(settingsButton().title).toBe("0.5\u00a0m voxels. Opens the settings every criterion shares.");     // the location and North are in Inputs
+  expect(settingsButton().title).toBe("0.5\u00a0m voxels. Opens the settings shared by all criteria.");     // the location and North are in Inputs
   expect(stepRow("Location").querySelector(".step-summary")!.textContent).toBe("Golden, CO, USA (weather file)");
   openProjectSettings();
   const inWindow = (setting: string) => projectSettings()!.querySelector(`[data-setting="${setting}"]`);
@@ -235,7 +235,7 @@ test("test surfaces added in the Site step go to the project's routes and are us
   // The set the criterion uses cannot be removed; the new one can
   const removeSurfaces = surfaceSetsBox()!.querySelector<HTMLButtonElement>('[aria-label="Remove surfaces.obj"]')!;
   expect(removeSurfaces.disabled).toBe(true);
-  expect(removeSurfaces.title.split("\n")).toEqual(["Used by time-based: switch it off there to remove it", "1 triangle"]);
+  expect(removeSurfaces.title.split("\n")).toEqual(["Used by time-based. Turn it off there before you remove it.", "1 triangle"]);
   expect(surfaceSetsBox()!.textContent).not.toContain("Used by time-based");     // said in the remove button's title, not in the row
   openStep("Criteria");
   openPanelSection("Test surfaces");

@@ -263,7 +263,7 @@ test("a changed value is saved without the entry; the library says Changed from 
   expect(summaryOf("library")).toBe("Changed from Apartment, zone Β");
   expect(buttonNamed("Save to library").disabled).toBe(true);
   expect(find(".typical-building-library-actions .setting-note")!.textContent)
-    .toBe("Apartment, zone Β is an example: Save as new keeps these values in the library.");
+    .toBe("Apartment, zone Β is a built-in example. Use Save as new to keep these values.");
 
   click(buttonNamed("Save as new"));
   expect(libraryDialog()!.querySelector("h2")!.textContent).toBe("Save as new");

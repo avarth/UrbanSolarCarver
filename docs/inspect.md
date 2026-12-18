@@ -8,19 +8,19 @@ USC does not decide which way a surface should face. Only you know whether a sur
 
 ## Opening and leaving the check
 
-The check hides the Inputs panel and gives the 3D view the whole window; the Inputs button of the switch **Inputs | Envelope | Develop | Simulate | Outputs** stays pressed. **Back to inputs**, a button under the Geometries panel (there too when the panel is folded), and the Inputs button return to the section you left; another mode of the switch leaves for that mode. Leaving keeps Envelope's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in every workspace; the check adds one layer, **Surface orientation**.
+The check hides the Inputs panel and gives the 3D view the whole window; the Inputs button of the switch **Inputs | Envelope | Develop | Simulate | Outputs** stays pressed. **Back to inputs**, a button under the Geometry panel (there too when the panel is folded), and the Inputs button return to the section you left; another mode of the switch leaves for that mode. Leaving keeps Envelope's step and scroll position and Simulate's selection as they were. The Layers menu and the viewer tools are the same in every workspace; the check adds one layer, **Surface orientation**.
 
 The check works while a run of the project is going. Only Save and Restore original wait for it to end, as uploads do.
 
 The first time a test surface file is imported into a project, a prompt under the Site section's **Test surfaces** box asks to check which way its surfaces face before a run. **Check geometry** opens the check with that file selected; **Not now** closes the prompt. Either answer is kept in the project (`project.json`, `inspect_prompt_answered`), so the prompt is shown once per project. Drawn and picked sets do not bring it, and neither do files of the other roles: only a test surface is read from one side.
 
-## The Geometries panel
+## The Geometry panel
 
-The **Geometries** panel floats over the top left of the 3D view and collapses to an icon. It lists the input mesh files by role: maximum volume, test surfaces, existing surroundings and terrain. The weather file has no geometry and is not listed. Each row gives the file name, its triangle count and its area. A file that cannot be read stays in the list with its problem, for example a broken export, and has nothing to select.
+The **Geometry** panel floats over the top left of the 3D view and collapses to an icon. It lists the input mesh files by role: maximum volume, test surfaces, existing surroundings and terrain. The weather file has no geometry and is not listed. Each row gives the file name, its triangle count and its area. A file that cannot be read stays in the list with its problem, for example a broken export, and has nothing to select.
 
-Pressing a row selects the file. The view frames it, in the part of the view the Geometries panel does not cover, and draws the other test surface files faint, so you see what the selected one faces. The selected row also opens the file's summary:
+Pressing a row selects the file. The view frames it, in the part of the view the Geometry panel does not cover, and draws the other test surface files faint, so you see what the selected one faces. The selected row also opens the file's summary:
 
-- **Bounds**: the minimum and maximum corner in the file's own coordinates. When a corner is more than 10 km from zero, a note says the coordinates look georeferenced and how far they are. The info "i" beside the panel's title says which point the view is drawn around, since the view uses a local origin: "The view is drawn around x -141, y -91.72, z 0 of the files' coordinates."
+- **Bounds**: the minimum and maximum corner in the file's own coordinates. When a corner is more than 10 km from zero, a note says the coordinates look georeferenced and how far they are. The info "i" beside the panel's title says which point the view is drawn around, since the view uses a local origin: "The view is centred on x -141, y -91.72, z 0 in the files' coordinates."
 - **Surfaces**, for a test surface file: how many surfaces it has (below).
 - **Surfaces a run leaves out**, for a test surface file that has any: "3 of 43 surfaces are not flat: a run leaves them out.", and
   the same for surfaces with no area. The view draws them in the error colour on the selected file. The rule is the one the run's
@@ -45,9 +45,9 @@ The maximum volume is drawn see-through, and the surroundings and the terrain gr
 
 A **surface** is a set of triangles joined by shared edges, as the engine's loader reads the file. A click in flip mode turns the whole surface under the pointer, not the single triangle. The loader makes neighbouring triangles agree in winding, so a lone triangle turned in the file would be turned back the next time the file is loaded.
 
-For the same reason a test surface file that is **closed as a whole** cannot be flipped. The loader turns every closed body outward, so its surfaces would come back the way they were. Such a file shows **This file is closed as a whole, so its surfaces cannot be flipped.** and its Flip mode and Flip all buttons are off.
+For the same reason a test surface file that is **closed as a whole** cannot be flipped. The loader turns every closed body outward, so its surfaces would come back the way they were. Such a file shows **This file is a closed mesh, so its surfaces cannot be flipped.** and its Flip mode and Flip all buttons are off.
 
-A set made in the app is not flipped either. A set picked on the context is built again from its picks whenever the context files change, and each face looks toward where it was clicked from, so a flip saved in the check would be undone at the next change. Its row says **Picked on the context: each face looks toward where it was clicked from. To turn one, pick it again from the other side.** A set drawn on the ground is built again from its outline and always faces up; its row says **Drawn on the ground: it faces up.** The check still draws both, so a picked face that looks the wrong way shows orange.
+A set made in the app is not flipped either. A set picked on the context is built again from its picks whenever the context files change, and each face looks toward where it was clicked from, so a flip saved in the check would be undone at the next change. Its row says **Picked faces look toward the side they were clicked from. To turn one, pick it again from the other side.** A set drawn on the ground is built again from its outline and always faces up; its row says **Surfaces drawn on the ground always face up.** The check still draws both, so a picked face that looks the wrong way shows orange.
 
 ## Flipping
 
@@ -120,8 +120,8 @@ they may be meant that way or flipping would not help:
 The direction the context's faces point is not trusted: a point counts as inside it whichever way its faces point. The inside
 test is the engine's winding number test (`solar_check.points_inside`).
 
-The row then says, for example, "6 of 43 surfaces face into the context: their points are always shaded, so a run cannot trust
-them.", "No surface faces into the context." or "There is no context to face into.", and the view draws the surfaces found in
+The row then says, for example, "6 of 43 surfaces face into the context. They are always shaded, so they
+have no effect.", "No surface faces into the context." or "There is no context to face into.", and the view draws the surfaces found in
 the error colour. **Flip these** stages them as flips, added to the flips staged already; Save or Discard as for any
 turn. A surface staged to turn is no longer drawn in the error colour, and once all are staged the row says so. A set picked on
 the context or drawn on the ground gets the sentence but no button, since it cannot be flipped. The result is about the file as

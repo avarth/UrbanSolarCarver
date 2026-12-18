@@ -148,7 +148,7 @@ test("with one study the button reads Run; with nothing to run it waits and says
   expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("Every study is up to date");
   rendered.unmount();
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [STUDIES[0], STUDIES[3]] })} />);
-  expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("No study can run: each says why");
+  expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("No study can run. The reason is under each one.");
 });
 
 test("an Add study the service refuses says why", async () => {

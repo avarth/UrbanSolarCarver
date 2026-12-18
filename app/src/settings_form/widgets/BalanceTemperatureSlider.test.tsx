@@ -44,7 +44,7 @@ function renderBalance(start: FormState = form(), disabled = false) {
 const balanceValues = () => Object.fromEntries(Object.entries(latest!.userValues).filter(([name]) => name.startsWith("balance_")));
 const strip = () => rendered!.container.querySelector<HTMLElement>(".scale-strip")!;
 const handle = (name: string) => rendered!.container.querySelector<HTMLElement>(`[role='slider'][aria-label='${name}']`)!;
-const lowerHandle = () => handle("Counts below"), upperHandle = () => handle("Too warm above");
+const lowerHandle = () => handle("Useful below"), upperHandle = () => handle("Overheating above");
 const bubbles = () => [...rendered!.container.querySelectorAll(".scale-strip-bubble")].map((bubble) => bubble.textContent);
 
 function pointer(type: "pointerdown" | "pointermove" | "pointerup", clientX: number) {
@@ -204,7 +204,7 @@ test("both ends pinned at an end of the track step back from it", () => {
 test("the lower handle comes first, as on the strip, so Tab reaches the ends in their order", () => {
   renderBalance();
   const handles = [...rendered!.container.querySelectorAll("[role='slider']")];
-  expect(handles.map((end) => end.getAttribute("aria-label"))).toEqual(["Counts below", "Too warm above"]);
+  expect(handles.map((end) => end.getAttribute("aria-label"))).toEqual(["Useful below", "Overheating above"]);
 });
 
 test("without harm counted the strip has one handle, named by what it sets, filled from the strip's start to it", () => {

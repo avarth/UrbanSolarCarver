@@ -112,7 +112,7 @@ test("a draft is drawn over the band and goes when it ends", () => {
   expect(scene.layers.get("view_stroke") ?? null).toBeNull();
 });
 
-test("with Fade surroundings on, the band and the stroke are drawn before everything else", () => {
+test("with Fade context on, the band and the stroke are drawn before everything else", () => {
   const scene = newScene();
   const draft = { squares: [[50, 10] as [number, number]], clears: false };
   rendered = renderForTest(<Host scene={real(scene)} shown={painting({ draft })} />);

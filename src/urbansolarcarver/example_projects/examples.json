@@ -14,7 +14,7 @@
   },
   {
     "name": "new_building",
-    "title": "New building among neighbors",
+    "title": "New building among neighbours",
     "description": "How much of a plot can be built without taking the sun from the neighbours' roofs and windows. A plot of about 18 by 17 m for one new building 29 m high among eight neighbours: their masses as context, which blocks sun and sky, and their roofs and windows as the two test surface files to protect.",
     "mode": "irradiance",
     "max_volume": [

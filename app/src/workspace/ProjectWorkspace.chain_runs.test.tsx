@@ -28,7 +28,7 @@ const NOT_RUN: CriterionStages = { preprocessing: "missing", thresholding: "miss
 const stageRows = () => [...pinnedBar().querySelectorAll(".run-stage")]
   .map((row) => `${row.querySelector(".run-stage-name")!.textContent} | ${row.querySelector(".run-stage-state")!.textContent}`);
 /** A card's result line of a mode that is not weighted, as formatNumber writes it (no-break spaces before the units). */
-const volumeLine = (percent: number) => `${100 - percent} % of the volume kept`;
+const volumeLine = (percent: number) => `Keeps ${100 - percent} % of the volume`;
 /** How often *text* is on the page in *root*. */
 const timesShown = (root: Element, text: string) => (root.textContent ?? "").split(text).length - 1;
 const editorName = () => container().querySelector(".criterion-editor-name")?.textContent ?? null;
@@ -119,7 +119,7 @@ test("a run refused for criterion 2's settings selects its card, says so in its 
   };
   await pressRunAnalysis();
   expect(chainService.requests).toContain("GET /criteria/2/settings");
-  expect(pinnedBar().textContent).toContain("The run stopped on an error.");
+  expect(pinnedBar().textContent).toContain("The run failed.");
   expect(container().querySelector('[data-setting="max_slope_deg"] .setting-error')!.textContent).toBe("Input should be less than 90");
   expect(selectedCardName()).toBe("Spring sun on windows");
   showCriterionEditor();
@@ -299,9 +299,9 @@ test("a run refused for criterion 2's settings, seen from criterion 1, names cri
     status: 422, body: { field_errors: [{ field: "max_slope_deg", message: "Input should be less than 90" }], grid_plan: null, criterion: "2" },
   };
   await pressRunAnalysis();
-  expect(pinnedBar().textContent).toContain("The run stopped on an error.");          // said in the pinned bar; criterion 2 is selected
+  expect(pinnedBar().textContent).toContain("The run failed.");          // said in the pinned bar; criterion 2 is selected
   await select("Winter sun on facades");
-  expect(pinnedBar().textContent).toContain("The run stopped on an error in the settings of Spring sun on windows.");
+  expect(pinnedBar().textContent).toContain("The run failed because of an error in the settings of Spring sun on windows.");
   togglePanelSection("Carving rule");                             // closed, so the link has to open it
   expect(panelSectionOpen("Carving rule")).toBe(false);
   const link = buttonIn(pinnedBar(), "Go to steepest slope of the envelope of Spring sun on windows");

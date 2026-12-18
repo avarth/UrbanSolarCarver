@@ -250,7 +250,7 @@ def test_the_district_example_is_inspected_within_seconds(store, example_project
 
 # ---- Saving turned surfaces and restoring the original ----
 
-CLOSED_MESSAGE = "This file is closed as a whole, and the loader always turns its bodies outward, so its surfaces cannot be flipped."
+CLOSED_MESSAGE = "This file is a closed mesh, so its surfaces always face outward and cannot be flipped."
 UNDONE_MESSAGE = "The turned file did not load as turned, so nothing was saved."
 
 
@@ -724,7 +724,7 @@ def test_a_context_file_keeps_only_its_summary(store_with_files):
     for role, file_name in (("max_volume", "volume.ply"), ("context", "town.ply")):
         kept = inspection.inspect_file(store_with_files.input_file_path("p", role, file_name), role)
         assert kept.kept_triangle_count == 0 and kept.summary.triangle_count > 0
-        with pytest.raises(ValueError, match="keeps no triangles"):
+        with pytest.raises(ValueError, match="has no triangles"):
             kept.mesh()
     facades = inspection.inspect_file(store_with_files.input_file_path("p", "test_surfaces", "facades.obj"), "test_surfaces")
     assert facades.kept_triangle_count == 4 and len(facades.mesh().faces) == 4

@@ -55,7 +55,7 @@ test("Envelope has no Export step and Develop no downloads; Outputs lists the en
   expect(container().querySelector(".develop-panel .download-list")).toBeNull();
   switchMode("outputs");
   expect(outputsPanel()!.getAttribute("aria-label")).toBe("Outputs");
-  expect(downloadLabels()).toEqual(["Carved envelope (PLY)", "Massing (PLY)", "Massing data (JSON)", "Settings (YAML)", "Whole project (ZIP)"]);
+  expect(downloadLabels()).toEqual(["Envelope (PLY)", "Massing (PLY)", "Massing data (JSON)", "Settings (YAML)", "Whole project (ZIP)"]);
   expect(outputsPanel()!.querySelector('[data-setting="final_mesh_format"]')).not.toBeNull();
 });
 
@@ -107,7 +107,7 @@ test("the 3D view and Outputs use the envelope file that was built, not a format
   expect(envelopeRequests).toEqual(["GET /run/files/exporting/export.ply"]);
   switchMode("outputs");
   const envelopeDownload = container().querySelector(".download-list li")!;
-  expect(envelopeDownload.textContent).toBe("Carved envelopePLYOut of dateSaved as PLY. The next envelope build saves OBJ.");
+  expect(envelopeDownload.textContent).toBe("EnvelopePLYOut of dateSaved as PLY. The next envelope build saves OBJ.");
 });
 
 test("a format change rebuilds both parts that exist; while it runs their old files wait: the run removes them, so a download would find none", async () => {
@@ -116,19 +116,19 @@ test("a format change rebuilds both parts that exist; while it runs their old fi
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(built, { final_mesh_format: "ply" }));
   switchMode("outputs");
-  expect(downloadButton("Carved envelope (PLY)").disabled).toBe(false);
+  expect(downloadButton("Envelope (PLY)").disabled).toBe(false);
   await chooseMeshFormat("obj");
   expect(service.runsStarted).toEqual([["exporting", "massing"]]);
   const run = FakeWebSocket.opened[0];
   run.send({ type: "stage_progress", stage: "exporting", done: 0, total: 1 });
   await settle();
-  expect(downloadButton("Carved envelope (PLY)").disabled).toBe(true);
-  expect(reasonOf(downloadButton("Carved envelope (PLY)"))).toBe("A run is in progress");
+  expect(downloadButton("Envelope (PLY)").disabled).toBe(true);
+  expect(reasonOf(downloadButton("Envelope (PLY)"))).toBe("A run is in progress");
   expect(downloadButton("Massing (PLY)").disabled).toBe(true);            // the massing is rebuilt too
   service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: { ...MASSING, export_mesh_file: "plates.obj" } };
   run.send({ type: "run_finished", stages: ["exporting", "massing"], files: [] });
   await settle();
-  expect(downloadButton("Carved envelope (OBJ)").disabled).toBe(false);
+  expect(downloadButton("Envelope (OBJ)").disabled).toBe(false);
   expect(downloadButton("Massing (OBJ)").disabled).toBe(false);
   expect(container().querySelector(".download-list .download-note")).toBeNull();     // every file is in the format chosen
 });
@@ -181,12 +181,12 @@ test("Files in Outputs, in Envelope once the envelope is built and in Develop on
   service.platesFile = PLATES;
   await openWorkspace(service, project(BOTH_BUILT));
   openStep("Result");
-  act(() => buttonIn(stepRow("Result"), "Files in Outputs").click());
+  act(() => buttonIn(stepRow("Result"), "Download files in Outputs").click());
   expect(pressedMode()).toBe("outputs");
   switchMode("develop");
   await settle();
   await openDevelopMassing();
-  act(() => buttonIn(container().querySelector(".develop-panel")!, "Files in Outputs").click());
+  act(() => buttonIn(container().querySelector(".develop-panel")!, "Download files in Outputs").click());
   expect(pressedMode()).toBe("outputs");
 });
 
@@ -195,7 +195,7 @@ test("before a build, Envelope offers no Files in Outputs", async () => {
   service = new FakeService(carvedOnly, CARVING);
   await openWorkspace(service, project(carvedOnly));
   openStep("Result");
-  expect(buttonIn(stepRow("Result"), "Files in Outputs")).toBeUndefined();
+  expect(buttonIn(stepRow("Result"), "Download files in Outputs")).toBeUndefined();
 });
 
 test("a mesh format error marks Outputs on the switch, and the reason in Criteria's pinned bar opens Outputs on the format field", async () => {
@@ -271,7 +271,7 @@ test("Files in Outputs moves the keyboard focus to the Outputs heading", async (
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
   await openWorkspace(service, project(BOTH_BUILT));
   openStep("Result");
-  act(() => buttonIn(stepRow("Result"), "Files in Outputs").click());
+  act(() => buttonIn(stepRow("Result"), "Download files in Outputs").click());
   await settle();
   expect(document.activeElement).toBe(outputsPanel()!.querySelector(".outputs-title"));
 });

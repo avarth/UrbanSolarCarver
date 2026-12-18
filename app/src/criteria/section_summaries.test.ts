@@ -23,35 +23,35 @@ test("the settings in one line: the analysis period of a mode that reads one", (
 });
 
 test("the settings in one line of a mode without a period: its starting values, or how many of the criterion's settings changed", () => {
-  expect(criterionSettingsSummary(formFor({ mode: "daylight" }), CRITERION_KEYS)).toBe("Starting values");
+  expect(criterionSettingsSummary(formFor({ mode: "daylight" }), CRITERION_KEYS)).toBe("Defaults");
   // A shared setting is the project settings': it changes nothing here.
-  expect(criterionSettingsSummary(formFor({ mode: "daylight", voxel_size: 2 }), CRITERION_KEYS)).toBe("Starting values");
+  expect(criterionSettingsSummary(formFor({ mode: "daylight", voxel_size: 2 }), CRITERION_KEYS)).toBe("Defaults");
   // A carving setting is the carving rule's.
-  expect(criterionSettingsSummary(formFor({ mode: "daylight", max_slope_deg: 45 }), CRITERION_KEYS)).toBe("Starting values");
+  expect(criterionSettingsSummary(formFor({ mode: "daylight", max_slope_deg: 45 }), CRITERION_KEYS)).toBe("Defaults");
   // The rays per sky patch are shared (2026-11-09): the project settings'.
-  expect(criterionSettingsSummary(formFor({ mode: "daylight", rays_per_patch: 1 }), CRITERION_KEYS)).toBe("Starting values");
+  expect(criterionSettingsSummary(formFor({ mode: "daylight", rays_per_patch: 1 }), CRITERION_KEYS)).toBe("Defaults");
   expect(criterionSettingsSummary(formFor({ mode: "view" }), CRITERION_KEYS, ["Sea", "Hills"])).toBe("Sea, Hills");
-  expect(criterionSettingsSummary(formFor({ mode: "view" }), CRITERION_KEYS, [])).toBe("Starting values");
-  expect(criterionSettingsSummary(formFor({ mode: "daylight" }), CRITERION_KEYS, ["Sea"])).toBe("Starting values");
+  expect(criterionSettingsSummary(formFor({ mode: "view" }), CRITERION_KEYS, [])).toBe("Defaults");
+  expect(criterionSettingsSummary(formFor({ mode: "daylight" }), CRITERION_KEYS, ["Sea"])).toBe("Defaults");
   expect(criterionSettingsSummary(formFor({ mode: "radiative_cooling", dew_point_celsius: 12 }), CRITERION_KEYS)).toBe("1 setting changed");
   expect(criterionSettingsSummary(formFor({ mode: "radiative_cooling", dew_point_celsius: 12, min_sky_elevation_deg: 10 }), CRITERION_KEYS)).toBe("2 settings changed");
 });
 
 test("the carving rule in one line: the carve amount, a fixed cutoff, Automatic, or the angle rule", () => {
-  expect(carvingRuleSummary(formFor({ mode: "daylight", carve_fraction: 0.7 }))).toBe("Carve 70 %");
-  expect(carvingRuleSummary(formFor({ mode: "daylight", carve_fraction: 0.705 }))).toBe("Carve 70.5 %");
+  expect(carvingRuleSummary(formFor({ mode: "daylight", carve_fraction: 0.7 }))).toBe("Carve amount 70 %");
+  expect(carvingRuleSummary(formFor({ mode: "daylight", carve_fraction: 0.705 }))).toBe("Carve amount 70.5 %");
   expect(carvingRuleSummary(formFor({ mode: "daylight", threshold: { method: "headtail" } }))).toBe("Automatic");
   expect(carvingRuleSummary(formFor({ mode: "daylight", threshold: { method: "cutoff", value: 0.42 } }))).toBe("Cutoff 0.42");
   expect(carvingRuleSummary(formFor({ mode: "daylight", threshold: { method: "cutoff", value: 0.42 } }), "lx")).toBe("Cutoff 0.42 lx");       // the mode's score unit
   expect(carvingRuleSummary(formFor({ mode: "time-based", threshold: { method: "cutoff", value: 1.5 } }))).toBe("Cutoff 1.5 m²·h");
   expect(carvingRuleSummary(formFor({ mode: "time-based" }))).toBe("Cutoff 0 m²·h");       // unset: the engine cuts at 0
-  expect(carvingRuleSummary(formFor({ mode: "tilted_plane" }))).toBe("Everything above the planes");
+  expect(carvingRuleSummary(formFor({ mode: "tilted_plane" }))).toBe("Removes everything above the planes");
   expect(carvingRuleSummary(formFor({ mode: "view" }))).toBe("Whole view kept");
   expect(carvingRuleSummary(formFor({ mode: "view", view_from_height_m: 0 }))).toBe("Whole view kept");
   expect(carvingRuleSummary(formFor({ mode: "view", view_from_height_m: 12 }))).toBe("Whole view kept from 12\u00a0m up");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" } }))).toBe("View kept 75\u00a0%");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" }, view_kept: 0.6 }))).toBe("View kept 60\u00a0%");
-  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: 0.4 }))).toBe("Carve 40\u00a0%");
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: 0.4 }))).toBe("Carve amount 40\u00a0%");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "headtail" } }))).toBe("Automatic");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: null }))).toBe("Manual");
 });

@@ -50,6 +50,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Interface wording.** Messages, labels, setting help and the service's errors rewritten to be shorter and plainer, with one name per thing:
+  Cutoff, test points, context, empty site, Envelope, Defaults. Renamed: a study's **Built on the site** (was Account for) and **Measure on**
+  (was Simulate), **Overhang allowed per module**, **Fade context**, the **Geometry** panel.
+- **`run_report.md` uses the app's names**: Settings, Analysis and Carving for Configuration, Preprocessing and Thresholding; Cutoff, Weather
+  file, Test point spacing, Dead band, Storeys built; periods and dates in words ("21 Dec, 10 to 14 h"). A script that reads the old headings
+  needs the new ones; `diagnostic.json` and the config keys are unchanged.
 - **The Outputs panel is as wide as the others** (341 px): its padding was outside its width, so the view moved 24 px when Outputs opened.
 - **Setup: a tile chooses, Next goes on.** On the site page a press on Sites or Maximum volume moved to the heights at once, so a Next after it skipped them; now the tile is shown pressed and Next, which waits for a choice, goes on. Without a location, page 1 says the criteria and studies that count the sun will ask for it later.
 - **The example cards say what each example shows** before what it holds, and name the criterion last ("Criterion: Solar energy").

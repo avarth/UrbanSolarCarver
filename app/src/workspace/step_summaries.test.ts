@@ -111,7 +111,7 @@ test("the project settings in a line: their settings to fix are counted apart fr
 });
 
 test("the criteria summary of one criterion joins its mode and its carving", () => {
-  expect(stepSummary("criteria", stateWith({ mode: "benefit", keptPercent: 56.2, stages: { thresholding: "current" } }))).toBe(`Solar heating, 56${NBSP}% of the volume kept`);
+  expect(stepSummary("criteria", stateWith({ mode: "benefit", keptPercent: 56.2, stages: { thresholding: "current" } }))).toBe(`Solar heating, keeps 56${NBSP}% of the volume`);
   expect(stepSummary("criteria", stateWith({ mode: "daylight", keptPercent: 56.2, stages: { thresholding: "out_of_date" } }))).toBe("Daylight, Out of date");
   expect(stepSummary("criteria", stateWith({ mode: "radiative_cooling" }))).toBe("Night cooling, Not run yet");
   expect(stepSummary("criteria", stateWith({ stages: { thresholding: "out_of_date" } }))).toBe("Sun hours, Out of date");     // no run summary read

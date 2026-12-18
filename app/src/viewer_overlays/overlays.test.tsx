@@ -191,7 +191,7 @@ test("the layers menu lists the layers that exist, with the missing-result note,
   click(rendered.container.querySelector("button")!);
   const text = rendered.container.textContent;
   expect(text).toContain("Kept voxels");
-  expect(text).toContain("No result for this stage: the last run stopped before it");
+  expect(text).toContain("No result yet, because the last run stopped before this step");
   expect(text).not.toContain("Massing");
   expect(rendered.container.querySelector("input[type='range']")).toBeNull();
   click(rendered.container.querySelector("input[type='checkbox']")!);
@@ -273,7 +273,7 @@ test("the sets under Surface sets fold under a button beside the row, open at fi
   rendered = renderForTest(menuWith([{ name: "test_surfaces", available: true, visible: true, parts: TWO_SETS }]));
   click(rendered.container.querySelector("button")!);
   const fold = rendered.container.querySelector<HTMLButtonElement>(".viewer-layer-fold")!;
-  expect(fold.getAttribute("aria-label")).toBe("Surface sets, one by one");
+  expect(fold.getAttribute("aria-label")).toBe("Show each of the surface sets");
   expect(fold.getAttribute("aria-expanded")).toBe("true");
   expect(rendered.container.querySelectorAll(".viewer-layer-parts li")).toHaveLength(2);
   click(fold);

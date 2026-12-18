@@ -57,7 +57,7 @@ test("a settings change saves; Run analysis starts a run; its events finish it; 
   expect(stepRow("Criteria").textContent).not.toContain("Run the analysis to see the carving");
   expect(dimmedCarvingLayers()).toEqual([]);
   openStep("Result");
-  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% of the volume kept");
+  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, keeps 61\u00a0% of the volume");
 });
 
 test("a save the service refuses keeps Run analysis from starting a run, and says why", async () => {
@@ -249,7 +249,7 @@ test("a page opened during a run it does not follow: Run analysis answered with 
     .map((request) => request.split("?")[0]).sort())
     .toEqual(["GET /run/score-points", "GET /run/skipped-surfaces", "GET /run/sky-patches", "GET /run/summary", "GET /run/view-squares", "GET /run/view-targets"]);
   openStep("Result");
-  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, 61\u00a0% of the volume kept");
+  expect(stepRow("Criteria").querySelector(".step-summary")!.textContent).toBe("Sun hours, keeps 61\u00a0% of the volume");
   openStep("Criteria");
   expect(stepRow("Criteria").textContent).not.toContain("Run the analysis to see the carving");
   expect(dimmedCarvingLayers()).toEqual([]);
@@ -431,7 +431,7 @@ test("Build massing in Develop sends only massing and Build envelope in Envelope
   await switchMode("develop");
   await settle();
   expect(massingOutOfDate()).toBe(true);
-  expect(develop().querySelector(".envelope-results-out-of-date")!.textContent).toContain("Out of date for the current settings");
+  expect(develop().querySelector(".envelope-results-out-of-date")!.textContent).toContain("Out of date");
 
   await act(async () => buttonIn(develop(), "Build massing").click());
   await settle();
@@ -596,7 +596,7 @@ test("the saver of the open project waits for criterion requests in flight: a by
 
 // The carving's reruns follow the project's switch in Settings > Carving (the stamp's run is in ProjectWorkspace.chain_runs).
 
-/** The switch "Update the carving as I change its settings", in the project settings window (opened first when it is closed). */
+/** The switch "Update the carving automatically", in the project settings window (opened first when it is closed). */
 const carvingUpdatesSwitch = () => (openProjectSettings(),
   projectSettings()!.querySelector<HTMLInputElement>('[data-setting="carving_updates_itself"] input[role="switch"]')!);
 
@@ -606,7 +606,7 @@ test("Settings has a Carving group whose switch is on by default; switched off, 
   const group = () => projectSettings()!.querySelector<HTMLElement>('[data-setting="carving_updates_itself"]')!;
   expect(carvingUpdatesSwitch().checked).toBe(true);
   expect(group().querySelector(".setting-group-title")!.textContent).toBe("Carving");
-  expect(group().querySelector(".switch-row")!.textContent).toBe("Update the carving as I change its settings");
+  expect(group().querySelector(".switch-row")!.textContent).toBe("Update the carving automatically");
   expect(group().querySelector(".setting-note")).toBeNull();                    // what the switch does is in its tooltip
   act(() => group().querySelector<HTMLButtonElement>(".setting-info")!.click());
   expect(group().querySelector(".setting-tooltip")!.textContent).toContain("press Update carving");

@@ -25,7 +25,7 @@ const sources = (overrides: Partial<ReportSources> = {}): ReportSources => ({
 });
 const CONTEXT: ReportContext = {
   stages: BUILT, runInProgress: false, develop: null, drawnSites: null, massingFloors: null, surroundingsBlock: null, north: 0, written: new Date(2026, 11, 17),
-  word: () => ({ settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve 70 %" }), sharedSettings: [],
+  word: () => ({ settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve amount 70 %" }), sharedSettings: [],
 };
 
 test("each study with its card, one whose values fail without a card, one not run without fetching its values", async () => {
@@ -44,7 +44,7 @@ test("the project's location, weather file, site and criteria, worded as the car
   expect(input.location).toMatchObject({ latitude: 39.74, weatherFile: "weather.epw", weatherPlace: "Golden, CO, USA" });
   expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], testSurfaceFiles: ["surfaces.obj"] });
   expect(input.criteria).toHaveLength(1);
-  expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve 70 %", outOfDate: false });
+  expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve amount 70 %", outOfDate: false });
   expect(input.runReport).toBe("# r\n");
   // A run report that cannot be read leaves the technical details out
   expect((await gatherReportInput(sources({ runReport: async () => { throw new Error("404"); } }), CONTEXT)).runReport).toBeNull();

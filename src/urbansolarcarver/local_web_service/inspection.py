@@ -80,7 +80,7 @@ class FileInspection:
     def mesh(self) -> trimesh.Trimesh:
         """A mesh of the kept triangles, made for the caller (its derived arrays are freed with it); a test surface file only."""
         if self.vertices is None or self.faces is None:
-            raise ValueError(f"The inspection of '{self.summary.file_name}' keeps no triangles.")
+            raise ValueError(f"'{self.summary.file_name}' has no triangles to show.")
         return trimesh.Trimesh(vertices=self.vertices, faces=self.faces, process=False)
 
 
@@ -175,7 +175,7 @@ def save_turned_surfaces(store: ProjectStore, name: str, file_name: str, surface
         if made_in_app is not None:
             raise ProjectError(NOT_FLIPPED_MADE_IN_APP[made_in_app], status_code=422)
         if not inspected.summary.flippable:
-            raise ProjectError("This file is closed as a whole, and the loader always turns its bodies outward, so its surfaces cannot be flipped.",
+            raise ProjectError("This file is a closed mesh, so its surfaces always face outward and cannot be flipped.",
                                status_code=422)
         surface_count = int(inspected.summary.surface_count)
         turned_surfaces = sorted(set(surfaces))

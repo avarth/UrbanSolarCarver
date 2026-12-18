@@ -252,7 +252,7 @@ test("the Sites box keeps its description in an (i) beside its name once sites a
   service.siteSource = "sites";
   service.sites = [{ name: "Site 1", points: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], height: 30 }];
   await openWorkspace(service, project(NOTHING_RUN));
-  expect(helpOf(stepRow("Site"), "sites")).toBe("The sites, each with the height a building may reach.");
+  expect(helpOf(stepRow("Site"), "sites")).toBe("Site boundaries, each with its maximum building height.");
 });
 
 test("the Base image and Distant features sections say what they are in an (i)", async () => {
@@ -292,5 +292,5 @@ test("a change of the context reads the surface sets again, so a picked set says
   Object.defineProperty(picker, "files", { value: [new File(["v 0 0 0"], "more.obj")], configurable: true });
   act(() => picker.dispatchEvent(new Event("change", { bubbles: true })));
   await settle();
-  expect(surfaceSetsBox()!.textContent).toContain("2 picked faces are gone from the context");
+  expect(surfaceSetsBox()!.textContent).toContain("2 picked faces are no longer in the context");
 });

@@ -9,7 +9,7 @@ import { escapeCell, projectReport, type ProjectReportInput, type ReportCriterio
 const NOTHING = { preprocessing: "missing", thresholding: "missing", exporting: "missing", massing: "missing" } as const;
 const BUILT = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "missing" } as const;
 const ROOFS: ReportCriterion = { name: "Solar energy on roofs", on: true, mode: "Solar energy", protects: ["roofs", "windows"],
-                                 settingsLine: "1 Jan to 31 Dec", ruleLine: "Carve 70 %", resultLine: "66 % of the volume kept", outOfDate: false };
+                                 settingsLine: "1 Jan to 31 Dec", ruleLine: "Carve amount 70 %", resultLine: "Keeps 66 % of the volume", outOfDate: false };
 const FACADES: ReportCriterion = { ...ROOFS, name: "Sun hours on facades", mode: "Sun hours", on: false, resultLine: null };
 const SUMMARY = {
   carving: null, envelope: { mesh_file: "export.ply", envelope_volume_m3: 4199 }, massing: null, criteria: [],
@@ -39,7 +39,7 @@ test("a project with nothing built: the project part, and each result part says 
 test("the criteria in a table, a switched-off one apart; the envelope's volume and share of the maximum volume", () => {
   const report = projectReport({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, FACADES] });
   expect(report).toContain("| Criterion | Mode | Protects | Period and settings | Carving rule | Result |");
-  expect(report).toContain("| Solar energy on roofs | Solar energy | roofs and windows | 1 Jan to 31 Dec | Carve 70 % | 66 % of the volume kept |");
+  expect(report).toContain("| Solar energy on roofs | Solar energy | roofs and windows | 1 Jan to 31 Dec | Carve amount 70 % | Keeps 66 % of the volume |");
   expect(report).toContain("Switched off, not used: Sun hours on facades (Sun hours).");
   expect(report).toContain(formatNumber(4199, "m³"));
   expect(report).toContain(formatNumber(6338, "m³"));
@@ -65,7 +65,7 @@ test("a study's figures in a table, and one with no result", () => {
   ];
   const report = projectReport({ ...base, stages: BUILT, summary: SUMMARY, studies });
   expect(report).toContain("### Solar energy on the neighbours");
-  expect(report).toContain("| Surroundings, with the envelope built | 700\u00a0kWh/m² | 120\u00a0kWh/m² | 80\u00a0% (maximum volume: 40\u00a0%) | – |");
+  expect(report).toContain("| Study surfaces, with the envelope built | 700\u00a0kWh/m² | 120\u00a0kWh/m² | 80\u00a0% (maximum volume: 40\u00a0%) | – |");
   expect(report).toMatch(/### Daylight\n\nMetric: Daylight\.\n\nNo result yet\./);
 });
 
@@ -180,4 +180,28 @@ Each criterion decides among the voxels the one before it kept. The Configuratio
   expect(report).toContain("### Analysis of the last criterion");
   expect(report).toContain("### Carving of the last criterion\n\n- **Cutoff:** 887.7");
   expect(projectReport({ ...base, stages: BUILT, summary: SUMMARY, runReport: RUN_REPORT })).toContain("### Settings\n");
+});
+
+test("a run report that has the app's names already is shown as it is, with its date", () => {
+  const chain = `# Urban Solar Carver run report
+
+*Generated 18 Dec 2026, 09:35*
+
+## Criteria
+
+## Settings of the last criterion
+
+| Setting | Value |
+|-----------|-------|
+| Weather file | weather.epw |
+
+## Carving of the last criterion
+
+- **Cutoff:** 887.7
+`;
+  const report = projectReport({ ...base, stages: BUILT, summary: SUMMARY, runReport: chain });
+  expect(report).toContain("Figures from the last run, 18 Dec 2026, 09:35.");
+  expect(report).not.toMatch(/run report|Generated/);
+  expect(report).toContain("### Settings of the last criterion\n\n| Setting | Value |\n|-----------|-------|\n| Weather file | weather.epw |");
+  expect(report.trimEnd().endsWith("### Carving of the last criterion\n\n- **Cutoff:** 887.7")).toBe(true);
 });

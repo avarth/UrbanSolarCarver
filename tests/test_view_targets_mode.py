@@ -436,7 +436,7 @@ def test_the_report_gives_the_targets_their_samples_and_what_was_dropped():
     assert "Church, Fountain" in text and "1,200 samples 1.5 m apart" in text and "coarsened from 1 m" in text
     assert "10,000" in text
     assert "2,000 (20.0%, 25.0% of the ray weight)" in text and "500 (5.0%, 5.0% of the ray weight)" in text
-    assert "targets themselves" in text and "Views existing buildings hide" in text
+    assert "targets themselves" in text and "Protect hidden views" in text
     assert "region" not in text
 
 

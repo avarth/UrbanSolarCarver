@@ -222,8 +222,8 @@ test("a period not set yet says so under the strips; a first change sends all si
 
 test("a period stored as one date with hours across midnight is shown as the engine runs it, every night, and not written until changed", () => {
   renderPeriod(form({ start_month: 12, start_day: 21, start_hour: 22, end_month: 12, end_day: 21, end_hour: 2 }));
-  expect(note()).toBe(`Every day, 22 to 2${NBSP}h: the hours cross midnight on a single date, so the engine runs them on every day of the year. ` +
-                      "Any change to the period makes it a single night.");
+  expect(note()).toBe(`Every day, 22 to 2${NBSP}h: hours that cross midnight on a single date run on every night of the year. ` +
+                      "Changing the period makes it a single night.");
   const yearRange = strips()[0].querySelector<HTMLElement>(".scale-strip-range")!;
   expect(rangePiecesIn(strips()[0])).toBe(1);
   expect([yearRange.style.getPropertyValue("--range-start"), yearRange.style.getPropertyValue("--range-end")]).toEqual(["0", "1"]);
@@ -248,7 +248,7 @@ const coldLine = () => document.getElementById(coldPreset().getAttribute("aria-d
 
 test("the cold period preset sets the dates the weather file gives, keeps the hours and shows as chosen", () => {
   renderPeriod(form(), false, { kind: "found", dates: { startMonth: 9, startDay: 30, endMonth: 5, endDay: 15 }, baseTemperature: 13 });
-  expect(coldLine()).toBe(`Cold period of the weather file, where the mean of the month around each day is below 13${NBSP}°C: 30 Sep to 15 May.`);
+  expect(coldLine()).toBe(`Cold period in the weather file (monthly mean below 13${NBSP}°C): 30 Sep to 15 May.`);
   expect(coldPreset().getAttribute("aria-pressed")).toBe("false");
   click(coldPreset());
   expect(periodValues()).toEqual({ start_month: 9, start_day: 30, start_hour: 10, end_month: 5, end_day: 15, end_hour: 14 });
@@ -264,13 +264,13 @@ test("the cold period preset waits for the weather file, or says no day is cold 
   rendered!.unmount();
   renderPeriod(form(), false, { kind: "none", baseTemperature: 9.5 });
   expect(coldPreset().getAttribute("aria-disabled")).toBe("true");
-  expect(coldLine()).toBe(`No month-long stretch of the weather file has a mean below 9.5${NBSP}°C (balance temperature minus dead band).`);
+  expect(coldLine()).toBe(`No month in the weather file averages below 9.5${NBSP}°C (balance temperature minus dead band).`);
   click(coldPreset());
   expect(changes).toEqual([]);
 });
 
 const FOUND: ColdPeriodState = { kind: "found", dates: { startMonth: 9, startDay: 21, endMonth: 5, endDay: 25 }, baseTemperature: 14.5 };
-const FOUND_TEXT = `Cold period of the weather file, where the mean of the month around each day is below 14.5${NBSP}°C: 21 Sep to 25 May.`;
+const FOUND_TEXT = `Cold period in the weather file (monthly mean below 14.5${NBSP}°C): 21 Sep to 25 May.`;
 const coldTooltip = () => rendered!.container.querySelector<HTMLElement>(".period-preset-tooltip");
 
 

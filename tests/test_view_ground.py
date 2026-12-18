@@ -95,7 +95,7 @@ def test_the_report_names_the_ground_and_no_context_when_only_the_ground_dropped
     from urbansolarcarver.api_core._reporting import _context_lines
     lines = _context_lines({"context_used": False, "terrain_used": False, "ground_rule_used": True,
                             "rays_total": 100, "rays_dropped": 40, "weight_dropped_share": 0.4})
-    assert "- **Used:** the ground before a view region starts" in lines
+    assert "- **Used:** the nearby ground in front of a view region" in lines
     assert not any("context blocking" in line or "not closed" in line for line in lines)
 
 

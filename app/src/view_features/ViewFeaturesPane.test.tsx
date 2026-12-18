@@ -320,10 +320,10 @@ test("Fill and Clear wait for numbers, and for an active feature", async () => {
   const container = await open([sea]);
   expect(byRole<HTMLButtonElement>(container, "button", "Fill").disabled).toBe(true);
   expect(byRole<HTMLButtonElement>(container, "button", "Clear").disabled).toBe(true);
-  expect(byRole<HTMLButtonElement>(container, "button", "Clear").title).toBe("Take the squares of this rectangle from the selected feature");
+  expect(byRole<HTMLButtonElement>(container, "button", "Clear").title).toBe("Remove the squares in this rectangle from the selected feature");
   click(byRole(container, "button", "Sea, 2 squares"));
   expect(byRole<HTMLButtonElement>(container, "button", "Fill").disabled).toBe(false);
-  expect(byRole<HTMLButtonElement>(container, "button", "Fill").title).toBe("Give the free squares of this rectangle to the selected feature");
+  expect(byRole<HTMLButtonElement>(container, "button", "Fill").title).toBe("Assign the free squares in this rectangle to the selected feature");
   expect(byRole<HTMLButtonElement>(container, "button", "Clear").disabled).toBe(false);
   type(box(container, "From (bearing, °) for Sea"), "");
   expect(byRole<HTMLButtonElement>(container, "button", "Fill").disabled).toBe(true);
@@ -1001,9 +1001,9 @@ test("with Include below the horizon off, a drag down stops at the horizon", asy
 
 // ---- New with the pane ----
 
-test("Fade surroundings is off at first, not saved, and reaches the painting", async () => {
+test("Fade context is off at first, not saved, and reaches the painting", async () => {
   const container = await openToPaint([sea, hills], 1);
-  const fade = box(container, "Fade surroundings");
+  const fade = box(container, "Fade context");
   expect(fade.checked).toBe(false);
   expect(fade.closest("label")!.title).toBe("Draws the context and the terrain faint, so the band behind them shows");
   expect(lastPainting!.fade).toBe(false);
@@ -1011,7 +1011,7 @@ test("Fade surroundings is off at first, not saved, and reaches the painting", a
   const before = orders();
   click(fade);
   await settle();
-  expect(box(container, "Fade surroundings").checked).toBe(true);
+  expect(box(container, "Fade context").checked).toBe(true);
   expect(lastPainting!.fade).toBe(true);
   expect(orders()).toEqual(before.map((order) => order - 10));
   expect(service.saved).toHaveLength(0);

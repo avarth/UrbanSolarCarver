@@ -17,13 +17,13 @@ test("a warning the app knows is said in plain words with the setting that chang
 test("beside a kept volume, carving all a view criterion decides is not called the whole volume", () => {
   const message = "Keeping the view asked for carves every voxel this criterion decides. Only the voxels it does not decide are kept.";
   expect(issueTextOf({ code: "everything_carved", message }, labelOf))
-    .toEqual({ text: "Every voxel this criterion decides was carved; only the voxels it does not decide, such as a kept volume, stay. Lower the view kept.", setting: "view_kept" });
+    .toEqual({ text: "This criterion carved everything it can. Only the parts it cannot carve, such as the base volume, remain. Lower View kept.", setting: "view_kept" });
 });
 
 test("beside a kept volume, nothing carved under Whole view speaks of the voxels the criterion decides", () => {
   const message = "No voxel this criterion decides stands on a sight line of the test points from 0 m up, so nothing is carved.";
   expect(issueTextOf({ code: "nothing_carved", message }, labelOf)).toEqual({
-    text: "Nothing was carved: no voxel this criterion decides stands on a sight line of the test points from 0 m up. The kept volume is never carved.",
+    text: "Nothing was carved. No part this criterion can carve blocks the view of the test points from 0 m up.",
     setting: "view_from_height_m",
   });
 });
@@ -36,7 +36,7 @@ test("a terrain that blocks no sight line is named in the below-horizon warning"
 });
 
 test("under the view kept rule the carved-nothing and carved-everything warnings point to the view kept", () => {
-  expect(issueTextOf({ code: "nothing_carved", message: "The view asked for is already kept without carving: 82% of the view is kept." }, labelOf))
+  expect(issueTextOf({ code: "nothing_carved", message: "The view asked for is already kept without carving: 82% of the view." }, labelOf))
     .toEqual({ text: "Nothing was carved: the volume already keeps the view asked for. Raise the view kept to carve.", setting: "view_kept" });
   expect(issueTextOf({ code: "everything_carved", message: "Keeping the view asked for removes the whole volume. Every voxel is carved." }, labelOf))
     .toEqual({ text: "Every voxel was carved: keeping this view takes the whole volume. Lower the view kept.", setting: "view_kept" });
@@ -90,7 +90,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_features",
   });
   expect(of("view_kept_not_reached", VIEW_MESSAGES.notReached)).toEqual({
-    text: "The share of the view you asked for cannot be reached. The result carves the least that keeps the most view it can: 62.3 % of the view is kept.",
+    text: "The view share you asked for cannot be reached. The result keeps the most possible, 62.3 % of the view.",
     setting: "view_kept",
   });
   expect(of("view_below_horizon_without_ground", VIEW_MESSAGES.belowHorizon)).toEqual({
@@ -107,7 +107,7 @@ test("the view warnings read in plain words and point to their setting", () => {
     setting: "view_kept",
   });
   expect(of("view_height_above_points", VIEW_MESSAGES.aboveHighestPoint)).toEqual({
-    text: "Test points are to be counted from 40 m up, but the highest test point is 30 m above the lowest, so no test point is counted and no voxel was carved for the views. Lower the height.",
+    text: "Nothing was carved for the views. Test points count from 40 m up, but the highest is only 30 m above the lowest. Lower the height.",
     setting: "view_from_height_m",
   });
   expect(of("view_counted_points_lose_view", VIEW_MESSAGES.countedLoseView)).toEqual({
@@ -133,7 +133,7 @@ test("the view warnings read in plain words and point to their setting", () => {
   expect(of("nothing_carved", "No voxel stands on a sight line of the test points from 0 m up, so nothing is carved.").text)
     .toBe("Nothing was carved: no voxel stands on a sight line of the test points from 0 m up.");
   expect(of("score_smoothing_unused", "score_smoothing=1.5 is unused: mode 'view' thresholds with 'view_from_height 0.0', which cuts heights, not scores.")).toEqual({
-    text: "score_smoothing is not used: Whole view follows the sight lines exactly, so nothing is smoothed. It applies again under Share of the view, where it can be changed.",
+    text: "score_smoothing is not used with Whole view. It applies only with Share of the view.",
     setting: "threshold",
   });
   // another rule keeps the cutoff text
@@ -159,7 +159,7 @@ test("test points blocked in a view criterion are not said to see no sky", () =>
 test("a run stopped because a feature holds no direction cell is said in plain words and names the feature", () => {
   const message = "preprocessing: view region 'Sea' holds no cell at a cell size of 0.5 by 0.5 degrees";
   expect(viewFeatureFailureOf(message)).toEqual({
-    text: "The feature Sea is too small for this run: its squares hold no direction cell. Paint more squares for it.",
+    text: "The feature Sea is too small for this run. Paint more squares for it.",
     setting: "view_features",
     feature: "Sea",
   });

@@ -51,7 +51,7 @@ const bar = () => rendered!.container.querySelector<HTMLFormElement>("form.conte
 const useButton = () => bar().querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const polygons = () => [...rendered!.container.querySelectorAll(".context-picker-pieces polygon")].map((polygon) => polygon.getAttribute("points"));
 const nameField = () => bar().querySelector<HTMLInputElement>('input[aria-label="Name of the new set"]');
-const targetSelect = () => bar().querySelector<HTMLSelectElement>('select[aria-label="Where the picked faces go"]');
+const targetSelect = () => bar().querySelector<HTMLSelectElement>('select[aria-label="Add picked faces to"]');
 
 function clickFace(scene: FakeViewerScene, faceIndex: number, point: Point3) {
   act(() => scene.clickLayer("context", { faceIndex, point: new THREE.Vector3(...point), distance: 1, object: new THREE.Object3D() } as THREE.Intersection));

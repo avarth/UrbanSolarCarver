@@ -287,7 +287,7 @@ test("an edge strip left from Night cooling is said in the other weighted modes,
   const withStrip = (mode: string, edge_taper: number) => initialFormState({ schema: SCHEMA, modes: [...MODES, ...["daylight", "radiative_cooling"].map((name) => ({ ...MODES[0], name, score_kind: "weighted_sum" as const }))],
                                                                              settings: { mode, edge_taper }, gridPlan: null });
   rendered = renderForTest(<SettingsStep form={withStrip("daylight", 2)} onChange={() => {}} disabledReason={null} />);
-  expect(rendered.container.textContent).toContain("The edge strip of 2 m set in Night cooling counts here too.");
+  expect(rendered.container.textContent).toContain("Lower weight near edges (2 m, set in Night cooling) applies here too.");
   rendered.rerender(<SettingsStep form={withStrip("daylight", 0)} onChange={() => {}} disabledReason={null} />);
   expect(rendered.container.textContent).not.toContain("The edge strip");
   rendered.rerender(<SettingsStep form={withStrip("radiative_cooling", 2)} onChange={() => {}} disabledReason={null} />);
@@ -298,10 +298,10 @@ test("after a run the grid line gives the time its scoring took, and a rough tim
   expect(gridLineOf(form())).toBe("62 voxels per side, 238 328 in total");          // no run yet: the grid alone
   const lastRun = { last_scoring_seconds: 4.8, last_scoring_voxels: 238328 };
   expect(gridLineOf(form({ ...PLAN_WITHIN_BUDGET, ...lastRun })))
-    .toBe("62 voxels per side, 238 328 in total. The last analysis took 4.8 s to score");
+    .toBe("62 voxels per side, 238 328 in total. The last analysis took 4.8 s");
   const halfTheVoxelSize = { resolution: 124, voxel_size: 1, total_voxels: 124 ** 3, extent: 62, budget_voxels: 500000000 };
   expect(gridLineOf(form({ ...halfTheVoxelSize, ...lastRun })))
-    .toBe("124 voxels per side, 1 906 624 in total. The last analysis took 4.8 s to score; at this size, about 38 s");
+    .toBe("124 voxels per side, 1 906 624 in total. The last analysis took 4.8 s. At this size it would take about 38 s");
   expect([roughDuration(0.2), roughDuration(38.4), roughDuration(250), roughDuration(5400)]).toEqual(["1 s", "38 s", "4 min", "1.5 h"]);
 });
 
