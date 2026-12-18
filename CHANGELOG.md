@@ -9,6 +9,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **View studies in Simulate**, in two kinds. *Views from test surfaces* gives the view without neighbors, on the empty site, with the maximum volume and with the envelope or massing, and how much is lost in each. *Views from the new building* gives the view from its roofs and facades. The metrics are four view types of Ladybug's View Percent (30° band, horizontal, all directions, sky exposure) and the visible part of the painted distant features. Both kinds are in the project report. Existing studies and their results are unchanged.
 - **Open report** in Outputs: a report of the project for experts and decision makers, starting with the input data, then the envelope, each criterion, the massing with its alternatives and the studies, with values by surface orientation, in tables, charts and pictures of the 3D view. It opens over the view and downloads as one HTML file, `<project> report.html`.
 - Simulate: a study's figures leave out the ground its building stands on, in the result card and in the project report. Studies of the ground or the terrain show as out of date until they run again.
 - **Outputs in cards**: 3D models (with the mesh format) and Data, one row per file with its type, its out-of-date tag and a download mark.

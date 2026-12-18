@@ -157,7 +157,7 @@
 .result-card-facings th:first-child { text-align: left; }
 .result-card-facings thead th { color: var(--colour-muted); }
 /* The card of a view study: a wider one, for the columns of its tables. */
-.view-result-card:not(.result-card-minimised) { width: 320px; max-height: calc(100% - 2 * var(--overlay-gap)); overflow-y: auto; }
+.view-result-card:not(.result-card-minimised) { width: 300px; max-height: calc(100% - 2 * var(--overlay-gap)); overflow-y: auto; }
 .view-result-card .result-card-facings { margin-top: 0; }
 .view-result-card .result-card-facings th, .view-result-card .result-card-facings td { padding: 2px 0 2px 8px; vertical-align: bottom; }
 .view-result-card .result-card-facings th:first-child { padding-left: 0; }

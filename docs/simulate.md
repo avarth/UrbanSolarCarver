@@ -14,10 +14,11 @@ The **Sky dome** (in **Backdrop**, the view toolbar's last button, off at first)
 
 A study is a metric on **study surfaces** over a period. Simulate calls them study surfaces so they are not taken for the test surfaces of the criteria, which Envelope protects. The **Studies** panel floats over the top left of the 3D view and collapses to an icon. Each row has a colour swatch, the study's name (whole, on up to two lines; the whole on hover) and one line: what it simulates while its result is current (its geometry when it simulates it, its files, then the project's surfaces it samples, for example "the massing, facades.obj, the context"), otherwise **Out of date**, **Not run yet** or the reason it cannot run (for example **Add study surfaces**). Pressing a row selects the study for the view: **one study is on the view at a time**, with the geometry it accounts for, and its test surfaces are the ones coloured. When none is selected, the first study with a result is (or the first study), so a finished run shows its values without a press. The settings button of a row opens its popover.
 
-**Add study** offers two kinds of entries in one menu:
+**Add study** offers three kinds of entries in one menu:
 
 - **Like *criterion name*** makes a study from a criterion: the metric of its mode (see the table below), its period, the mode settings the metric reads and a copy of its test surface files. No link to the criterion is kept; changing the criterion later does not change the study.
-- A **metric** makes a study with the metric's default period and no test surface files. A metric that needs the weather file is greyed until the project has one; Sun hours needs only a location, the weather file's or one typed in Inputs. Three metrics measure what an Envelope criterion of another name carves for, and say so under their name, in the menu and under the study's metric: Useful solar gains ("Called Solar heating in Envelope"), Overcast sky component (Daylight) and Cooling sky (Night cooling); the service gives it as `criterion_label` of each metric.
+- **Views** has two entries, **Views from test surfaces** and **Views from the new building** (see [View studies](#view-studies)).
+- Under **Sun and sky**, a **metric** makes a study with the metric's default period and no test surface files. A metric that needs the weather file is greyed until the project has one; Sun hours needs only a location, the weather file's or one typed in Inputs. Three metrics measure what an Envelope criterion of another name carves for, and say so under their name, in the menu and under the study's metric: Useful solar gains ("Called Solar heating in Envelope"), Overcast sky component (Daylight) and Cooling sky (Night cooling); the service gives it as `criterion_label` of each metric.
 
 The popover of a study holds:
 
@@ -64,6 +65,40 @@ Each carving mode has a metric of the same quantity, which "Like *criterion*" ta
 - **Sky view factor**: the cosine-weighted share of the view taken by the sky. An unobstructed horizontal surface has 100 %, an unobstructed wall 50 %.
 
 The three sky metrics are a percentage of what an unobstructed horizontal surface receives. Study names, units and the per-study defaults are listed by `GET /projects/{name}/studies`.
+
+## View studies
+
+A view study measures how much of the view from a surface nothing blocks. There are two kinds, chosen in **Add study** and fixed afterwards:
+
+| | Views from test surfaces | Views from the new building |
+|---|---|---|
+| Measured on | The test surface files, the context, and the terrain or the ground | The facades and roofs of what is built on the site |
+| Built on the site | Nothing, Maximum volume, Base volume, Envelope or Massing | The same without Nothing. A new study takes the envelope once it is built, the maximum volume before |
+| Result | The view in each case, and how much of it is lost | The view of the roofs and of the facades, and of the facades by compass point |
+
+The metrics are percentages, need no weather file and have no analysis period. Four of them are view types of Ladybug's View Percent component, whose name the popover gives under the metric:
+
+| Metric | Ladybug | 100 % is |
+|---|---|---|
+| Open view, 30° band (the default) | Horizontal 30-Degree Offset | The full circle, from 30° below to 30° above the horizon |
+| Open view, horizontal | Horizontal Radial | The full circle at eye level |
+| Open view, all directions | Spherical | The whole sphere |
+| Sky exposure | Sky Exposure | The whole sky dome, each direction with the same weight |
+| Distant features in view | none | All of the chosen features |
+
+Ladybug's fifth type, Sky View, is the metric Sky view factor under Sun and sky.
+
+**Where the view is taken from.** On a facade, and on any surface that does not face up, the view is taken from the test point and only the directions in front of the surface count. A facade with nothing in front of it therefore has 50 % in the first three metrics; Ladybug also counts the view behind the surface by default. On surfaces that face up (the ground, the terrain, roofs) the view is taken in all directions from eye level, 1.5 m above the point. Sky exposure is taken from the surface itself everywhere, so a facade has at most 50 %.
+
+**What blocks** is the context, the terrain and what is built on the site. The roof or terrain a person stands on blocks the view down too, so the middle of a large open roof has a little over 50 % in the 30° band. Without a terrain nothing stops the directions below the horizon, and they count as open; the result card says so for the metrics that look there. Distant features ticked **Blocks sun and sky** block Sky exposure, not the other metrics.
+
+**Distant features in view** looks for the features of the project that are switched on under **Distant features** in the popover, at the start all with painted squares. The value is the visible part of the chosen features, by solid angle, and the selected study shows them on the band in the 3D view, with the other features fainter. The metric is greyed until a feature is painted. A surface that faces none of the chosen features has no value: it is drawn in grey and is in none of the figures, and the card says how much of the surface that is.
+
+**The cases** of a study from test surfaces are the site **without neighbors** (only the terrain blocks), the **empty site** (the context too), the **maximum volume**, and what is built on the site. The case without neighbors is left out when the project has no context and when the study measures the context. In the result card, **Lost** is the share of the view taken away: for the empty site compared with the site without neighbors, for the other cases compared with the empty site. Surfaces that face up and facades have a table each, because their highest possible values differ. With two or more distant features, **By distant feature** gives the mean of each. Ground under the building or inside a neighbor is left out of the figures; inside a neighbor it is drawn in grey.
+
+A study from the new building traces only its own geometry, so it has no loss, no **% of empty site** and no comparison with the maximum volume. To compare the envelope with the maximum volume, duplicate the study and change **Built on the site**.
+
+View studies have no sky dome. A Views criterion that looks at distant features makes a study of Distant features in view from its test surfaces with **Same as *criterion***; one that looks at targets makes a Sky view factor study.
 
 ## What Simulate fixes
 
@@ -133,6 +168,7 @@ Each study's results are in `<project>/simulate/<study number>/`:
 | `check_values.npz` | One value per point for `open` (nothing built) and for the geometry the study accounts for (`max_volume`, `envelope` or `massing`; none for Nothing), and `covered_points`, true for each point on ground under the study's building (none for Nothing) |
 | `check_sky.json` | The value of each of the 145 sky patches for the study's metric, drawn as the study's sky dome; none for sun hours |
 | `check_summary.json` | The metric, unit, settings, the geometry, the point counts and the spacing, for each column its mesh, triangle count, surface tolerance and statistics (over all the points, the ground under the building too), and what the result was computed from (with the ground disc when the ground is sampled). It is written last, so a folder without it has no result |
+| `check_summary.json` of a view study | Also `view_from`, the mean of each distant feature in each case, and whether directions below the horizon count as open; `check_values.npz` then also has the column `without_context` and `left_out_points` (1 for ground inside a neighbor, 2 for a surface that faces none of the chosen features) |
 | `refusal.json` | Only for a study the engine refused: the message and the inputs it was refused with |
 | `inputs_by_content.json` | Written by the service after a run: the content digest of each file the result was computed from, with what the summary records, so a file written again with the same bytes leaves the result current |
 

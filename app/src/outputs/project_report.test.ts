@@ -186,7 +186,7 @@ test("views from test surfaces have a table of the cases for each part, and the 
                                                                          ["Empty site", "81", "5", "10.0\u00a0%"], ["Envelope", "40.5", "5", "50.0\u00a0%"]]);
   }
   const text = textOf(input);
-  expect(text).toContain("The reduction of the empty site is compared with the site without neighbors, and the reduction of the other scenarios with the empty site.");
+  expect(text).toContain(messages.report.viewReductionNote.both);
   expect(text).toContain("Reduction compared with the empty site");
   expect(text).toContain(messages.viewBelowHorizonOpen);
   expect(documentOf(input).body.innerHTML).not.toMatch(/NaN|undefined/);
