@@ -47,6 +47,7 @@ import { sceneHemisphere } from "../viewer/sky_dome";
 import { SimulateView } from "../simulate/SimulateView";
 import { useStudies } from "../simulate/use_studies";
 import { useStudyView } from "../simulate/use_study_view";
+import { featuresPickedBy } from "../simulate/study_features";
 import { useSunStudy } from "../simulate/use_sun_study";
 import { SunPanel } from "../simulate/SunPanel";
 import { NO_VIEWER_RESULTS, ViewerPane } from "../viewer_overlays/ViewerPane";
@@ -511,7 +512,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const looksAtTargets = form.mode === "view" && props.mode !== "simulate" && viewTargets.lookAt === "targets";
   // The band on request (the painted features where no criterion draws a band) is built once the user first ticks it in Backdrop
   const [viewBandRequested, setViewBandRequested] = useState(false);
+  const studyShown = props.mode === "simulate" ? studies.studies.find((study) => study.entry.id === studies.selectedId)?.entry : undefined;
   const { defaultEyeHeight, viewBand, bandOffered, bandNeedsVolume } = useViewBand({
+    studyFeatures: featuresPickedBy(studyShown), viewStudy: studyShown?.view_from != null,
     mode: form.mode, workspaceMode: props.mode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
     viewSquares: resultSteps.results.viewSquares, criterionId, bandRequested: viewBandRequested,
   });
@@ -805,7 +808,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const simulating = props.mode === "simulate";
   const designResults = resultSteps.viewer.results;
   const studyView = useStudyView({
-    studies, active: simulating, runs, northDegrees, editDisabled: runActive,
+    studies, active: simulating, runs, northDegrees, editDisabled: runActive, viewFeatures: viewFeatures.features,
   });
   const sunStudy = useSunStudy({ active: true, location: siteLocation, northDegrees: Number(storedValue(sharedForm.form, "north_deg") ?? 0) });
   const sunTool = { open: sunStudy.settings.open, onToggle: () => sunStudy.change({ open: !sunStudy.settings.open }),
@@ -813,7 +816,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const simulateView = (theme: ViewportTheme) => (
     <SimulateView studies={studies} criteria={criteria.criteria} storedTestSurfaces={files.test_surfaces} runs={runs}
                   hasSurroundings={hasContext} hasTerrain={files.terrain.length > 0}
-                  envelopeBuilt={designResults?.envelope != null} massingBuilt={designResults?.massing != null} hasBaseVolume={baseVolume.geometry !== null} carvingSpacing={carvingSpacing}
+                  envelopeBuilt={designResults?.envelope != null} massingBuilt={designResults?.massing != null} hasBaseVolume={baseVolume.geometry !== null} carvingSpacing={carvingSpacing} viewFeatures={viewFeatures.features}
                   onStoredFilesChange={() => { void testSurfaceCalls.reloadStoredFiles(); refreshStageStatus(); }} studyView={studyView}
                   theme={theme} notice={inputChangesNotice} />
   );

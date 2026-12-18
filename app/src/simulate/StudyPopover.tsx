@@ -3,7 +3,9 @@
 // one (the period control of the Criteria step), the metric's few mode settings and the test point spacing in a fold, its study
 // surfaces (what it accounts for on the plot, a select like the metric's: nothing, the max volume, the envelope or the massing; then
 // one list of switches for what it simulates: that geometry, the context, the terrain or, without one, the ground, and each test
-// surface file the project stores), Duplicate and Delete. Each change is saved at once: a text or number
+// surface file the project stores), Duplicate and Delete. A view study (entry.view_from) lists the view metrics instead of those of sun
+// and sky, and for Distant features in view a switch for each painted feature; one of the new building always has a geometry on the site
+// and measures its faces, so it has no list of surfaces. Each change is saved at once: a text or number
 // field when it is left or Enter is pressed, the other controls on the change. The popover is a non-modal dialog: the view
 // around it stays usable; Escape and Close end it, and the focus goes back to the study's settings button.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -11,6 +13,7 @@ import type { InputFileInfo, MetricInfo, StudyChange, StudyWithState } from "../
 import { messages } from "../messages";
 import { formattedNumber } from "../format_numbers";
 import { STUDY_STANDS, type StudyStand } from "../viewer/study_values";
+import { featuresPickedBy, paintedFeatures, VIEW_FEATURE_IDS, type StudyFeature } from "./study_features";
 import { standOf } from "./use_study_view";
 import { ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS, SETTING_PRESENTATIONS } from "../settings_form/presentation";
 import { AnalysisPeriod, type AnalysisPeriodField } from "../settings_form/widgets/AnalysisPeriod";
@@ -36,6 +39,8 @@ interface StudyPopoverProps {
   carvingSpacing: number;
   /** Why the study cannot be changed now (a run of the project); null when it can. */
   disabledReason: string | null;
+  /** The project's distant features: a study of Distant features in view picks among the painted ones. */
+  viewFeatures?: readonly StudyFeature[];
   /** Saves a change of the study; resolves with the reason it was refused, or null. */
   onChange: (change: StudyChange) => Promise<string | null>;
   onUseFile: (fileName: string) => Promise<string | null>;
@@ -57,8 +62,9 @@ const GEOMETRY = "geometry";
 const SAMPLE_GEOMETRY = "sample_geometry";
 const SAMPLE_SPACING = "sample_spacing";
 const QUICK = "quick";
+const NO_FEATURES: readonly StudyFeature[] = [];
 const METRICS_WITH_A_QUICK_COUNT = ["sun_hours"];
-const OWN_CONTROLS: readonly string[] = [SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING, QUICK];
+const OWN_CONTROLS: readonly string[] = [SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING, QUICK, VIEW_FEATURE_IDS];
 const SOURCE_ORDER = ["context", "terrain", "ground"];
 
 /** The study simulates the faces of the geometry it accounts for (not for nothing). */
@@ -196,20 +202,22 @@ function SwitchRow({ label, hint, checked, disabled, onChange }: { label: string
  *  project has one or the ground when it has none, then each test surface file the project stores. A source or file the study samples is
  *  shown and can be turned off even when its file has gone. */
 function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume, fileChoices, chosenFiles, disabled, onChange,
-                              onToggleFile, setNames }: {
+                              onToggleFile, setNames, viewFrom }: {
   settings: Record<string, unknown>; hasSurroundings: boolean; hasTerrain: boolean; envelopeBuilt: boolean; massingBuilt: boolean;
   hasBaseVolume: boolean;
   fileChoices: string[]; chosenFiles: string[]; disabled: boolean; onChange: (values: Record<string, unknown>) => void;
   onToggleFile: (fileName: string, on: boolean) => void;
   /** The name each stored file is shown by (its surface set's). */
   setNames: Readonly<Record<string, string>>;
+  /** Where a view study looks from; null for a study of sun and sky. */
+  viewFrom: "surfaces" | "building" | null;
 }) {
   const accountId = useId();
   const stand = standOf(settings);
   const chosen = surfacesFromOf(settings);
   const built: Record<StudyStand, boolean> = { none: true, max_volume: true, base_volume: hasBaseVolume, envelope: envelopeBuilt, massing: massingBuilt };
   // The base volume is a choice only while the project has a base height (or the study already stands it)
-  const stands = STUDY_STANDS.filter((each) => each !== "base_volume" || hasBaseVolume || stand === "base_volume");
+  const stands = STUDY_STANDS.filter((each) => (each !== "base_volume" || hasBaseVolume || stand === "base_volume") && (each !== "none" || viewFrom !== "building"));
   const sources = [
     { source: "context", available: hasSurroundings, reason: messages.studyNeedsSurroundingsFiles },
     ...(hasTerrain || chosen.includes("terrain") ? [{ source: "terrain", available: hasTerrain, reason: undefined }] : []),
@@ -231,41 +239,70 @@ function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBui
           ))}
         </select>
       </div>
-      <p className="study-subtitle">{messages.studySimulate}</p>
-      <div className="study-switches">
-        <SwitchRow label={stand === "none" ? messages.nothingToSimulate : messages.studyStands[stand]}
-                   hint={stand === "none" ? undefined : messages.studySimulateGeometryHint}
-                   checked={simulatesGeometry(settings)} disabled={disabled || stand === "none"}
-                   onChange={(on) => onChange({ [SAMPLE_GEOMETRY]: on })} />
-        {sources.map(({ source, available, reason }) => {
-          const checked = chosen.includes(source);
-          return (
-            <SwitchRow key={source} label={messages.studySurfacesFrom[source]} hint={available ? messages.studySurfacesFromHint[source] : reason}
-                       checked={checked} disabled={disabled || (!available && !checked)} onChange={(on) => toggle(source, on)} />
-          );
-        })}
-      </div>
-      <p className="study-subtitle">{messages.studyTestSurfaceFiles}</p>
-      {fileChoices.length === 0
-        ? <p className="study-note">{messages.studyNoTestSurfaceFiles}</p>
-        : (
-          <div className="study-switches study-file-switches">
-            {fileChoices.map((fileName) => (
-              <SwitchRow key={fileName} label={setNames[fileName] ?? fileName} checked={chosenFiles.includes(fileName)} disabled={disabled}
-                         onChange={(on) => onToggleFile(fileName, on)} />
-            ))}
-          </div>
-        )}
+      {viewFrom !== "building" && <>
+        <p className="study-subtitle">{messages.studySimulate}</p>
+        <div className="study-switches">
+          {viewFrom === null && (
+            <SwitchRow label={stand === "none" ? messages.nothingToSimulate : messages.studyStands[stand]}
+                       hint={stand === "none" ? undefined : messages.studySimulateGeometryHint}
+                       checked={simulatesGeometry(settings)} disabled={disabled || stand === "none"}
+                       onChange={(on) => onChange({ [SAMPLE_GEOMETRY]: on })} />
+          )}
+          {sources.map(({ source, available, reason }) => {
+            const checked = chosen.includes(source);
+            return (
+              <SwitchRow key={source} label={messages.studySurfacesFrom[source]} hint={available ? messages.studySurfacesFromHint[source] : reason}
+                         checked={checked} disabled={disabled || (!available && !checked)} onChange={(on) => toggle(source, on)} />
+            );
+          })}
+        </div>
+        <p className="study-subtitle">{messages.studyTestSurfaceFiles}</p>
+        {fileChoices.length === 0
+          ? <p className="study-note">{messages.studyNoTestSurfaceFiles}</p>
+          : (
+            <div className="study-switches study-file-switches">
+              {fileChoices.map((fileName) => (
+                <SwitchRow key={fileName} label={setNames[fileName] ?? fileName} checked={chosenFiles.includes(fileName)} disabled={disabled}
+                           onChange={(on) => onToggleFile(fileName, on)} />
+              ))}
+            </div>
+          )}
+      </>}
     </>
   );
 }
 
+/** A switch for each distant feature with painted squares, on for those the study looks for. */
+function FeaturePicks({ features, picked, disabled, onChange }: { features: readonly StudyFeature[]; picked: number[]; disabled: boolean; onChange: (ids: number[]) => void }) {
+  const titleId = useId();
+  const painted = paintedFeatures(features);
+  return (
+    <div className="study-files" role="group" aria-labelledby={titleId}>
+      <p id={titleId} className="study-files-title">{messages.viewFeaturesTitle}</p>
+      {painted.length === 0
+        ? <p className="study-note">{messages.metricNeedsDistantFeature}</p>
+        : (
+          <div className="study-switches">
+            {painted.map(({ id, name }) => (
+              <SwitchRow key={id} label={name} checked={picked.includes(id)} disabled={disabled}
+                         onChange={(on) => onChange(painted.map((feature) => feature.id).filter((each) => (each === id ? on : picked.includes(each))))} />
+            ))}
+          </div>
+        )}
+    </div>
+  );
+}
+
 export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, disabledReason,
-                               onChange, onUseFile, onRemoveFile, onDuplicate, onDelete, onClose }: StudyPopoverProps) {
+                               viewFeatures = NO_FEATURES, onChange, onUseFile, onRemoveFile, onDuplicate, onDelete, onClose }: StudyPopoverProps) {
   const { entry } = study;
   const settings = entry.settings ?? {};
   const files = entry.test_surface_files ?? [];
   const disabled = disabledReason !== null;
+  const viewFrom = entry.view_from ?? null;
+  const picked = featuresPickedBy(entry);
+  const offered = metrics.filter((info) => info.group === (viewFrom === null ? "sun_sky" : "view"));
+  const unavailable = (info: MetricInfo) => (info.group === "view" ? messages.viewMetricUnavailableOption(info.label) : messages.metricUnavailableOption(info.label, info.sun_position_only));
   const metric = metrics.find((info) => info.name === entry.metric);
   const chosenCriterionLabel = metric?.criterion_label ?? null;
   const hasPeriod = metric !== undefined && PERIOD_KEYS.every((key) => key in metric.default_settings);
@@ -311,13 +348,14 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
       <div className="study-field">
         <label htmlFor={metricId}>{messages.studyMetric}</label>
         <select id={metricId} value={entry.metric} disabled={disabled} onChange={(event) => change({ metric: event.target.value })}>
-          {metrics.map((info) => (
+          {offered.map((info) => (
             <option key={info.name} value={info.name} disabled={!info.available}>
-              {info.available ? messages.metricOption(info.label, info.unit) : messages.metricUnavailableOption(info.label, info.sun_position_only)}
+              {info.available ? messages.metricOption(info.label, info.unit) : unavailable(info)}
             </option>
           ))}
         </select>
         {chosenCriterionLabel !== null && <p className="study-field-note">{messages.metricCriterionName(chosenCriterionLabel)}</p>}
+        {metric?.ladybug_name != null && <p className="study-field-note">{messages.metricLadybugName(metric.ladybug_name)}</p>}
       </div>
       {hasPeriod && (
         <div className="study-field study-field-wide">
@@ -334,11 +372,12 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
         </div>
       )}
       <MoreSettings metric={entry.metric} settings={settings} carvingSpacing={carvingSpacing} disabled={disabled} onChange={(values) => change({ values })} />
-      <div className="study-files" role="group" aria-labelledby={filesTitleId}>
-        <p id={filesTitleId} className="study-files-title">{messages.studySurfaces}</p>
+      {picked !== null && <FeaturePicks features={viewFeatures} picked={picked} disabled={disabled} onChange={(ids) => change({ values: { [VIEW_FEATURE_IDS]: ids } })} />}
+      <div className="study-files" role={viewFrom === "building" ? undefined : "group"} aria-labelledby={viewFrom === "building" ? undefined : filesTitleId}>
+        {viewFrom !== "building" && <p id={filesTitleId} className="study-files-title">{messages.studySurfaces}</p>}
         <AccountAndSimulate settings={settings} hasSurroundings={hasSurroundings} hasTerrain={hasTerrain} envelopeBuilt={envelopeBuilt}
                             massingBuilt={massingBuilt} hasBaseVolume={hasBaseVolume} fileChoices={fileChoices} chosenFiles={files} disabled={disabled}
-                            onChange={(values) => change({ values })}
+                            viewFrom={viewFrom} onChange={(values) => change({ values })}
                             onToggleFile={(fileName, on) => void send(() => (on ? onUseFile(fileName) : onRemoveFile(fileName)))}
                             setNames={Object.fromEntries(storedFiles.map((file) => [file.name, file.shown_name ?? file.name]))} />
       </div>

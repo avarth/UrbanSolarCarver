@@ -130,6 +130,13 @@ export const messages = {
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
   // Under a metric whose Envelope criterion has another name (Useful solar gains, Solar heating): the same quantity in both workspaces
   metricCriterionName: (criterionName: string) => `Called ${criterionName} in Envelope`,
+  // The groups of the menu under the criteria, and the two kinds of view study
+  addStudyGroups: { view: "Views", sun_sky: "Sun and sky" },
+  addViewStudy: { surfaces: "Views from test surfaces", building: "Views from the new building" },
+  // The name Ladybug's View Percent component gives the same measure, under a view metric
+  metricLadybugName: (name: string) => `View Percent: ${name}`,
+  metricNeedsDistantFeature: "Paint a distant feature first",
+  viewMetricUnavailableOption: (label: string) => `${label}, paint a distant feature first`,
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
     `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Inputs)`,
   runStudies: "Run",
@@ -200,6 +207,21 @@ export const messages = {
   resultLowestTenth: (value: string) => `lowest 10 %: ${value}`,
   resultAtTarget: (value: string) => `${value} at or above the target`,
   // The result card's blocks: the study's other surfaces, and the faces of its geometry, whole and by the way they face.
+  // The card of a view study: what stands on the site in each case, and what its figures leave out
+  viewCases: { without_context: "Without neighbors", none: "Empty site" } as Record<string, string>,
+  viewSurfaces: { up: "Surfaces facing up", facade: "Facades" },
+  viewBuildingSurfaces: { up: "Roofs", facade: "Facades" },
+  viewColumns: { mean: "Mean", lowestTenth: "Lowest 10 %", lost: "Lost", atTarget: "At target" },
+  viewLostNote: {
+    both: "Lost compares the empty site with the site without neighbors, and the other cases with the empty site.",
+    neighbors: "Lost compares the empty site with the site without neighbors.",
+    building: "Lost compares each case with the empty site.",
+  },
+  viewFacesAway: (percent: string) => `${percent} of the surface faces away from the features.`,
+  viewBelowHorizonOpen: "No terrain in the project: directions below the horizon count as open.",
+  viewGroundLeftOut: "Ground under buildings is left out.",
+  viewByFeature: "By distant feature",
+  viewFeatureColumn: "Feature",
   resultSurroundings: "Study surfaces",
   resultGroundLeftOut: "The ground under the building is excluded",
   resultBuilding: { max_volume: "The maximum volume", base_volume: "The base volume", envelope: "The envelope", massing: "The massing" } as Record<string, string>,

@@ -12,7 +12,9 @@ import type { RunLoop } from "../common/run_state";
 import { RunProgress } from "../common/RunProgress";
 import { TargetLegend } from "../viewer_overlays/TargetLegend";
 import { ResultCard } from "./ResultCard";
+import { ViewResultCard } from "./ViewResultCard";
 import { StudiesPanel } from "./StudiesPanel";
+import type { StudyFeature } from "./study_features";
 import { StudyPopover } from "./StudyPopover";
 import type { StudiesHook } from "./use_studies";
 import type { StudyViewHook } from "./use_study_view";
@@ -34,6 +36,8 @@ interface SimulateViewProps {
   hasBaseVolume?: boolean;
   /** The carving's test point spacing (m), which a study follows until it has its own. */
   carvingSpacing: number;
+  /** The project's distant features, which a study of Distant features in view picks among. */
+  viewFeatures?: readonly StudyFeature[];
   runs: RunLoop;
   /** A study let a file go, which the project may then no longer store: the stored files are asked for again. */
   onStoredFilesChange: () => void;
@@ -45,7 +49,7 @@ interface SimulateViewProps {
   notice?: ReactNode;
 }
 
-export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, runs,
+export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, viewFeatures, runs,
                                onStoredFilesChange, studyView, notice }: SimulateViewProps) {
   const { project, onServiceProblem } = useProjectSession();
   const [popoverStudyId, setPopoverStudyId] = useState<string | null>(null);
@@ -87,7 +91,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
   const popover = shown === null ? null : (
     <StudyPopover key={shown.entry.id} id={popoverId} study={shown} metrics={studies.metrics} storedFiles={storedTestSurfaces}
                   hasSurroundings={hasSurroundings} hasTerrain={hasTerrain} envelopeBuilt={envelopeBuilt} massingBuilt={massingBuilt} hasBaseVolume={hasBaseVolume}
-                  carvingSpacing={carvingSpacing} disabledReason={editDisabledReason} onChange={(change) => attempt(() => studies.update(shown.entry.id, change))}
+                  carvingSpacing={carvingSpacing} viewFeatures={viewFeatures} disabledReason={editDisabledReason} onChange={(change) => attempt(() => studies.update(shown.entry.id, change))}
                   onUseFile={(fileName) => attempt(() => studies.useFile(shown.entry.id, fileName))}
                   onRemoveFile={(fileName) => attempt(async () => {
                     await studies.removeFile(shown.entry.id, fileName);
@@ -103,7 +107,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
   );
   const studyNames = Object.fromEntries(studies.studies.map((study) => [study.entry.id, study.entry.name]));
 
-  const { legend, card } = studyView;
+  const { legend, card, viewCard } = studyView;
   return (
     <>
       <div ref={view} className="simulate-view" data-covers-view-left>
@@ -121,9 +125,10 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
       {legend !== null && (
         <TargetLegend label={legend.label} unit={legend.unit} mode={legend.mode} scale={legend.scale} low={legend.low} high={legend.high}
                       palette={legend.palette} disabled={legend.disabled} onRangeEndChange={studyView.setRangeEnd}
-                      onColourByChange={studyView.setColourBy} />
+                      onColourByChange={studyView.shareOffered ? studyView.setColourBy : undefined} />
       )}
       {card !== null && <ResultCard unit={card.unit} surroundings={card.surroundings} groundLeftOut={card.groundLeftOut} maxVolumeKeptShare={card.maxVolumeKeptShare} building={card.building} sunDayStep={card.sunDayStep} />}
+      {viewCard !== null && <ViewResultCard key={studies.selectedId} card={viewCard} />}
     </>
   );
 }

@@ -101,6 +101,10 @@ interface ViewBandOptions {
   /** The user has asked for the band on request (ticked Distant features in Backdrop) since the project opened. */
   bandRequested: boolean;
   criterionId: string;
+  /** The features the selected study looks for (Distant features in view), while Simulate is open; null for any other study. */
+  studyFeatures?: readonly number[] | null;
+  /** The selected study is one of views, which the features ticked "Blocks sun and sky" do not block. */
+  viewStudy?: boolean;
 }
 
 /**
@@ -112,7 +116,8 @@ interface ViewBandOptions {
  *   sun and sky in its run, and the project's other features with squares, fainter (*ofObstacles*: the pointer says they do not
  *   block); the angle rule has no band;
  * - in Simulate the band holds those ticked features and, fainter, the others, whatever the shown criterion's mode (a Views one too),
- *   since every Simulate study uses them;
+ *   since every Simulate study of sun and sky uses them; a study of Distant features in view has the features it picks instead and,
+ *   fainter, the others, and any other view study has no band of its own;
  * - in Develop and Inspect a criterion of any mode but Views has the same band as in Simulate, with the layer switched off
  *   until the user switches it on (*startsHidden*): the band is there on request, not in the way of the massing or the surfaces.
  * A Views criterion that looks at targets picks no feature: its band holds the project's painted features, all at full strength, shown
@@ -124,14 +129,16 @@ interface ViewBandOptions {
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
 export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
-                              bandActiveId, viewSquares, criterionId, bandRequested }: ViewBandOptions) {
+                              bandActiveId, viewSquares, criterionId, bandRequested, studyFeatures = null, viewStudy = false }: ViewBandOptions) {
   const viewsCriterion = mode === "view" && workspaceMode !== "simulate";
-  const showsViews = viewsCriterion && !looksAtTargets;
+  const ofStudy = studyFeatures !== null;
+  const showsViews = ofStudy || (viewsCriterion && !looksAtTargets);
+  const picks = useKeyedValue(ofStudy ? studyFeatures : pickedFeatures, (ofStudy ? studyFeatures : pickedFeatures).join(","));
   const hasObstacles = viewFeatures.features.some(({ blocks_sun_and_sky, squares = [] }) => blocks_sun_and_sky && squares.length > 0);
   // Obstacles count only when a feature is ticked and has squares, so the eye height is not searched for when no band results.
   const carveRule = workspaceMode === "design" || workspaceMode === "inputs";
-  const obstaclesApply = carveRule ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" || mode !== "view";
-  const showsObstacles = hasObstacles && obstaclesApply;
+  const obstaclesApply = carveRule ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" ? !viewStudy : mode !== "view";
+  const showsObstacles = hasObstacles && obstaclesApply && !ofStudy;
   const hasPaintedFeatures = viewFeatures.features.some(({ squares = [] }) => squares.length > 0);
   const showsAllFeatures = viewsCriterion && looksAtTargets && hasPaintedFeatures;
   const onRequest = !showsViews && !showsObstacles && !showsAllFeatures && hasPaintedFeatures;
@@ -149,16 +156,16 @@ export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesO
     const bounds = showsViews || showsObstacles || showsAllFeatures || (onRequest && bandRequested) ? boundsOf([maxVolume]) : null;
     const bandFeatureOf = ({ id, name, colour, squares = [] }: { id: number; name: string; colour: string; squares?: [number, number][] }) => ({ id, name, colour, squares });
     const drawnFull = ({ id, blocks_sun_and_sky }: { id: number; blocks_sun_and_sky?: boolean }) =>
-      (showsViews ? pickedFeatures.includes(id) : showsObstacles ? blocks_sun_and_sky === true : true);
+      (showsViews ? picks.includes(id) : showsObstacles ? blocks_sun_and_sky === true : true);
     const features = viewFeatures.features.filter(drawnFull).map(bandFeatureOf);
-    const fainter = ({ id, blocks_sun_and_sky }: { id: number; blocks_sun_and_sky?: boolean }) => (showsViews ? !pickedFeatures.includes(id) : !blocks_sun_and_sky);
+    const fainter = ({ id, blocks_sun_and_sky }: { id: number; blocks_sun_and_sky?: boolean }) => (showsViews ? !picks.includes(id) : !blocks_sun_and_sky);
     const unpicked = showsViews || showsObstacles
       ? viewFeatures.features.filter((feature) => fainter(feature) && (feature.squares ?? []).length > 0).map(bandFeatureOf) : [];
-    const run = !showsViews || viewSquares === null ? null : stillSeenBandOf(viewSquares);
+    const run = !showsViews || ofStudy || viewSquares === null ? null : stillSeenBandOf(viewSquares);
     const hasSquares = (list: { squares: unknown[] }[]) => list.some(({ squares }) => squares.length > 0);
     if (bounds === null || sceneSphere === null || !(hasSquares(features) || unpicked.length > 0 || (run !== null && hasSquares(run.features)))) return null;
     return { features, unpicked, band: viewBandOf(sceneSphere, eyeOf(sceneSphere, bounds, viewFeatures.eyeHeightM ?? defaultEyeHeight)[2]), activeId: bandActiveId, criterionId,
              ...(run === null ? {} : { runFeatures: run.features, shades: run.shades }), ...(startsHidden ? { startsHidden } : {}), ...(showsObstacles ? { ofObstacles: true } : {}) };
-  }, [showsViews, showsObstacles, showsAllFeatures, onRequest, bandRequested, startsHidden, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, pickedFeatures, bandActiveId, viewSquares, criterionId]);
+  }, [showsViews, showsObstacles, showsAllFeatures, onRequest, bandRequested, startsHidden, maxVolume, sceneSphere, viewFeatures.features, viewFeatures.eyeHeightM, defaultEyeHeight, picks, ofStudy, bandActiveId, viewSquares, criterionId]);
   return { defaultEyeHeight, viewBand, bandOffered, bandNeedsVolume };
 }

@@ -6,10 +6,10 @@
 // and a result without test points shows no card. A study on the envelope, the massing or the base volume says under the share its
 // points keep what they would keep with the maximum volume instead, on the same points (the run traces both). The card minimises to its title bar, and the table by facing is a fold, closed at
 // first, so the card stays small over the view.
-import { useState } from "react";
 import { messages } from "../messages";
 import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { FACING_GROUPS, type FacingGroup, type StudyGeometry, type StudyStatistics } from "../viewer/study_values";
+import { ResultCardFrame } from "./ResultCardFrame";
 
 export interface ResultCardProps {
   unit: string;
@@ -44,29 +44,20 @@ const hasPoints = (statistics: StudyStatistics | null): statistics is StudyStati
 export function ResultCard({ unit, surroundings, groundLeftOut = false, maxVolumeKeptShare = null, building, sunDayStep = 1 }: ResultCardProps) {
   const others = hasPoints(surroundings) ? surroundings : null;
   const own = building !== null && hasPoints(building.statistics) ? building : null;
-  const [minimised, setMinimised] = useState(false);
   if (others === null && own === null) return null;           // a result without test points has nothing to say
   const withTarget = own !== null && own.statistics.shareAtTarget !== null;
   const facings = own === null ? [] : FACING_GROUPS.filter((group) => hasPoints(own.byFacing[group]));
   return (
-    <section className={`viewer-overlay result-card${minimised ? " result-card-minimised" : ""}`} aria-label={messages.resultCard}>
-      <div className="result-card-header">
-        <span className="result-card-title">{messages.resultCard}</span>
-        <button type="button" className="result-card-toggle" aria-expanded={!minimised}
-                aria-label={minimised ? messages.resultCardShow : messages.resultCardMinimise} title={minimised ? messages.resultCardShow : messages.resultCardMinimise}
-                onClick={() => setMinimised(!minimised)}>
-          <span aria-hidden="true">{minimised ? "+" : "\u2212"}</span>
-        </button>
-      </div>
-      {!minimised && sunDayStep > 1 && <p className="result-card-note">{messages.resultQuick(sunDayStep)}</p>}
-      {!minimised && others !== null && (
+    <ResultCardFrame>
+      {sunDayStep > 1 && <p className="result-card-note">{messages.resultQuick(sunDayStep)}</p>}
+      {others !== null && (
         <div className="result-card-block">
           {own !== null && <h3>{messages.resultSurroundings}</h3>}
           <ul>{resultLinesOf(others, unit, maxVolumeKeptShare).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
           {groundLeftOut && <p className="result-card-note">{messages.resultGroundLeftOut}</p>}
         </div>
       )}
-      {!minimised && own !== null && (
+      {own !== null && (
         <div className="result-card-block result-card-building">
           <h3>{messages.resultBuilding[own.stand]}</h3>
           <ul>{resultLinesOf(own.statistics, unit).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
@@ -100,6 +91,6 @@ export function ResultCard({ unit, surroundings, groundLeftOut = false, maxVolum
           )}
         </div>
       )}
-    </section>
+    </ResultCardFrame>
   );
 }

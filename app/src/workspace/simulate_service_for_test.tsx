@@ -22,6 +22,8 @@ export const METRICS: MetricInfo[] = [
   { group: "sun_sky", name: "sky_component", criterion_label: "Daylight", label: "Overcast sky component", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
   { group: "sun_sky", name: "cooling_sky", criterion_label: "Night cooling", label: "Cooling sky", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { dew_point_celsius: 10, bliss_k: 1.8 } },
   { group: "sun_sky", name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+  { group: "view", name: "view_band", label: "Open view, 30° band", ladybug_name: "Horizontal 30-Degree Offset", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+  { group: "view", name: "view_features", label: "Distant features in view", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { view_feature_ids: [] } },
 ];
 const METRIC_OF_MODE: Record<string, string> = { "time-based": "sun_hours", daylight: "sky_component" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -101,6 +103,11 @@ export class SimulateService extends ChainService {
     if (method === "POST" && path === "/studies") {
       const id = String(Math.max(0, ...this.studies.map((each) => Number(each.entry.id))) + 1);
       const criterion = this.entries.find((entry) => entry.id === body.from_criterion);
+      if (typeof body.view_from === "string") {
+        const view = study(id, "view_band", [], "not_run", null, body.view_from === "building" ? { geometry: "max_volume", sample_geometry: true } : {});
+        this.studies = [...this.studies, { ...view, entry: { ...view.entry, view_from: body.view_from as "surfaces" | "building" } }];
+        return json<StudyEntry>(this.studies.at(-1)!.entry);
+      }
       const metric = criterion === undefined ? String(body.metric) : METRIC_OF_MODE[String(criterion.settings!.mode)];
       const defaults = METRICS.find((info) => info.name === metric)!.default_settings;
       const settings = criterion === undefined ? defaults

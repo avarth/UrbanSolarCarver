@@ -158,9 +158,19 @@ test("an Add study the service refuses says why", async () => {
   ], onAdd })} />);
   const add = [...container().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Add study")!;
   click(add);
-  await act(async () => container().querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+  await act(async () => [...container().querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].at(-1)!.click());
   expect(onAdd).toHaveBeenCalledExactlyOnceWith({ metric: "sky_view" });
   expect(container().querySelector('[role="alert"]')!.textContent).toBe("There is no criterion '9'.");
+});
+
+test("each entry of the group Views asks for its kind of view study", async () => {
+  const onAdd = vi.fn(async () => null);
+  rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [], onAdd })} />);
+  for (const [index, from] of ["surfaces", "building"].entries()) {
+    click(button("Add study")!);
+    await act(async () => container().querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Views"] [role="menuitem"]')[index].click());
+    expect(onAdd).toHaveBeenLastCalledWith({ view_from: from });
+  }
 });
 
 test("a refused study's reason wraps in its row and is the row line's title, so its last words are read; other lines stay on one line", () => {
