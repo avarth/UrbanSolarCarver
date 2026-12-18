@@ -219,6 +219,7 @@ export const messages = {
   },
   viewFacesAway: (percent: string) => `${percent} of the surface faces away from the features.`,
   viewBelowHorizonOpen: "No terrain in the project: directions below the horizon count as open.",
+  viewOnNeighbors: "Some of the surfaces facing up are roofs of neighbors, so these surfaces are not compared with the site without neighbors.",
   viewGroundLeftOut: "Ground under buildings is left out.",
   viewByFeature: "By distant feature",
   viewFeatureColumn: "Feature",

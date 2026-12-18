@@ -24,6 +24,7 @@ export function viewNotesOf(card: ViewStudyCard): string[] {
   return [
     ...(card.facesAwayShare > 0 ? [messages.viewFacesAway(viewPercent(card.facesAwayShare * 100))] : []),
     ...(card.belowHorizonOpen && card.parts.length > 0 ? [messages.viewBelowHorizonOpen] : []),
+    ...(card.onNeighbors ? [messages.viewOnNeighbors] : []),
     ...(card.groundLeftOut ? [messages.viewGroundLeftOut] : []),
   ];
 }

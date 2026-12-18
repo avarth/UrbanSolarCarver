@@ -42,6 +42,8 @@ export interface ViewStudyCard {
   belowHorizonOpen: boolean;
   /** Points on ground under the building or under a neighbor were left out. */
   groundLeftOut: boolean;
+  /** Surfaces that face up stand on a neighbor's roof, so their table has no case without neighbors: it would remove what they stand on. */
+  onNeighbors: boolean;
 }
 
 interface Column {
@@ -78,10 +80,12 @@ export function viewStudyCardPartsOf(values: StudyValues, stand: StudyStand, nor
   }
   const shown = columnOf(stand);
   const columns = from === "building" ? header.columns.filter((column) => column === shown) : header.columns;
+  const onNeighbors = header.on_neighbors === true && columns.includes(WITHOUT_CONTEXT) && up.length > 0;
   const parts = ([["up", up], ["facade", facade]] as const).filter(([, points]) => points.length > 0).map(([surface, points]) => {
     const indices = Uint32Array.from(points);
-    const columnsHere = new Map(columns.map((column) => [column, columnAt(values.values[column], indices)]));
-    return { surface, cases: columns.map((column) => {
+    const shownHere = onNeighbors && surface === "up" ? columns.filter((column) => column !== WITHOUT_CONTEXT) : columns;
+    const columnsHere = new Map(shownHere.map((column) => [column, columnAt(values.values[column], indices)]));
+    return { surface, cases: shownHere.map((column) => {
       const compared = column === WITHOUT_CONTEXT ? undefined : columnsHere.get(column === OPEN_COLUMN ? WITHOUT_CONTEXT : OPEN_COLUMN);
       const own = columnsHere.get(column)!;
       return { case: caseOf(column), column: own, lost: compared === undefined || compared.mean <= 0 ? null : 1 - own.mean / compared.mean };
@@ -99,6 +103,7 @@ export function viewStudyCardPartsOf(values: StudyValues, stand: StudyStand, nor
     card: {
       from, unit: header.unit, features: features.length > 1 ? features : [],
       facesAwayShare: away === 0 ? 0 : away / (count - onGround), belowHorizonOpen: header.below_horizon_open === true, groundLeftOut: onGround > 0,
+      onNeighbors,
     },
     parts, byFacing,
   };

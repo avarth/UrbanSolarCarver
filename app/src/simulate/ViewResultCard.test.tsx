@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const CARD: ViewStudyCard = {
-  from: "surfaces", unit: "%", byFacing: [], features: [], facesAwayShare: 0, belowHorizonOpen: false, groundLeftOut: false,
+  from: "surfaces", unit: "%", byFacing: [], features: [], facesAwayShare: 0, belowHorizonOpen: false, groundLeftOut: false, onNeighbors: false,
   parts: [{ surface: "facade", rows: [
     { case: "without_context", mean: 50, lowestTenth: 50, lost: null, shareAtTarget: null },
     { case: "none", mean: 31, lowestTenth: 12, lost: 0.38, shareAtTarget: null },

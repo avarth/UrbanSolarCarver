@@ -683,7 +683,7 @@ def test_the_values_reply_of_a_view_study_carries_the_points_left_out_and_the_fe
     (header_length,) = struct.unpack_from("<I", data, 0)
     header = json.loads(data[4:4 + header_length])
     count = header["point_count"]
-    assert (header["left_out"], header["view_from"], header["below_horizon_open"]) == (True, "building", False)
+    assert (header["left_out"], header["view_from"], header["below_horizon_open"], header["on_neighbors"]) == (True, "building", False, False)
     assert header["features"] == result.summary["features"] and header["columns"] == ["max_volume"]
     assert len(data) == 4 + header_length + count * (48 + 4 + 1 + 1)        # corners, one column, covered, left out
     marks = np.frombuffer(data, np.uint8, count, len(data) - count)

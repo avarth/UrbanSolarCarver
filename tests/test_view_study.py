@@ -237,6 +237,45 @@ def test_ground_inside_a_neighbor_is_marked_in_view_studies_only(tmp_path, inver
     assert "left_out_points" not in _stored(solar).files and solar.left_out is None
 
 
+def _roof(height):
+    """A panel facing up over the neighbor's roof (NEIGHBOR, 30 m high), at *height*."""
+    return trimesh.Trimesh(vertices=[[20.5, -4, height], [24.5, -4, height], [24.5, 14, height], [20.5, 14, height]], faces=[[0, 1, 2], [0, 2, 3]])
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.parametrize("height", [29.95, 30.0, 30.1])
+def test_a_roof_of_a_neighbor_given_as_a_file_is_told_and_keeps_its_figures(tmp_path, height):
+    """Without its neighbor the roof would hang in the air: the result says the surfaces stand on a neighbor, so the loss of the roof
+    itself is not read as one to neighbors. A roof drawn a little too low is not ground inside the neighbor."""
+    result = _study(tmp_path, _scene(tmp_path, trimesh.util.concatenate([_roof(height), _wall()]), NEIGHBOR), "view_band")
+    assert result.summary["on_neighbors"] is True
+    assert not result.left_out.any()
+    up = result.points.normals[:, 2] > 0.7
+    assert (result.values["open"][up] > 50).all()
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.parametrize("metric, base", [("view_band", 0), ("view_band", -5), ("sky_exposure", 0)])
+def test_ground_around_a_neighbor_does_not_stand_on_it(tmp_path, metric, base):
+    neighbor = box_between([20, -5, base], [25, 15, 30])
+    result = _study(tmp_path, _scene(tmp_path, context=neighbor), metric, surfaces_from=["ground"], ground_disc=(5.0, 5.0, 40.0))
+    assert result.summary["on_neighbors"] is False and (result.left_out == 1).any()
+
+
+def test_telling_what_faces_a_feature_does_not_grow_with_points_times_directions():
+    import tracemalloc
+    from urbansolarcarver.solar_check import CheckPoints, _faces, feature_directions
+    ((_name, _share, directions),) = feature_directions(_settings("view_features", view_regions=[SEA]))
+    angles = np.linspace(0, 2 * np.pi, 300_000)
+    normals = np.column_stack([np.cos(angles), np.sin(angles), np.zeros_like(angles)])
+    tracemalloc.start()
+    facing = _faces(CheckPoints(np.zeros_like(normals), normals, np.zeros((len(normals), 4, 3))), directions)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert facing[0] and not facing[len(facing) // 2]
+    assert peak < 250e6
+
+
 @REQUIRES_WARP_CPU
 def test_a_facade_facing_away_from_every_feature_is_marked_and_a_hidden_one_reads_zero(tmp_path):
     walls = trimesh.util.concatenate([_wall(11.0), _wall(-1.0, west=True)])

@@ -395,7 +395,8 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
       study's distant features, else 0 (solar_check.left_out_points).
 
     The header of a view study also has ``view_from`` ("surfaces" or "building"), ``below_horizon_open`` (nothing in the project
-    blocks below the horizon) and ``features`` (the mean view of each distant feature, solar_check._feature_means; None for
+    blocks below the horizon), ``on_neighbors`` (surfaces that face up stand on a neighbor's roof, so their case without neighbors
+    says nothing about the neighbors) and ``features`` (the mean view of each distant feature, solar_check._feature_means; None for
     another metric).
     """
     summary = read_summary(folder)
@@ -419,7 +420,8 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
               "sun_day_step": int(summary.get("sun_day_step", 1)), "points_key": points_key, "quads": send_quads, "covered": covered is not None}
     if summary.get("view_from") is not None:
         header |= {"left_out": left_out is not None, "view_from": summary["view_from"],
-                   "below_horizon_open": bool(summary.get("below_horizon_open")), "features": summary.get("features")}
+                   "below_horizon_open": bool(summary.get("below_horizon_open")),
+                   "on_neighbors": bool(summary.get("on_neighbors")), "features": summary.get("features")}
     header_bytes = json.dumps(header).encode("utf-8")
     header_bytes += b" " * (-len(header_bytes) % HEADER_ALIGNMENT_BYTES)
     patches = [quads.tobytes()] if send_quads else []

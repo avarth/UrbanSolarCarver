@@ -103,8 +103,8 @@ interface ViewBandOptions {
   criterionId: string;
   /** The features the selected study looks for (Distant features in view), while Simulate is open; null for any other study. */
   studyFeatures?: readonly number[] | null;
-  /** The selected study is one of views, which the features ticked "Blocks sun and sky" do not block. */
-  viewStudy?: boolean;
+  /** Whether the features ticked "Blocks sun and sky" block the selected study (obstaclesBlockStudy). */
+  obstaclesBlock?: boolean;
 }
 
 /**
@@ -116,7 +116,7 @@ interface ViewBandOptions {
  *   sun and sky in its run, and the project's other features with squares, fainter (*ofObstacles*: the pointer says they do not
  *   block); the angle rule has no band;
  * - in Simulate the band holds those ticked features and, fainter, the others, whatever the shown criterion's mode (a Views one too),
- *   since every Simulate study of sun and sky uses them; a study of Distant features in view has the features it picks instead and,
+ *   since the Simulate studies of sun and sky, and Sky exposure, use them; a study of Distant features in view has the features it picks instead and,
  *   fainter, the others, and any other view study has no band of its own;
  * - in Develop and Inspect a criterion of any mode but Views has the same band as in Simulate, with the layer switched off
  *   until the user switches it on (*startsHidden*): the band is there on request, not in the way of the massing or the surfaces.
@@ -129,7 +129,7 @@ interface ViewBandOptions {
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.
  */
 export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures,
-                              bandActiveId, viewSquares, criterionId, bandRequested, studyFeatures = null, viewStudy = false }: ViewBandOptions) {
+                              bandActiveId, viewSquares, criterionId, bandRequested, studyFeatures = null, obstaclesBlock = true }: ViewBandOptions) {
   const viewsCriterion = mode === "view" && workspaceMode !== "simulate";
   const ofStudy = studyFeatures !== null;
   const showsViews = ofStudy || (viewsCriterion && !looksAtTargets);
@@ -137,7 +137,7 @@ export function useViewBand({ mode, workspaceMode, looksAtTargets, viewFeaturesO
   const hasObstacles = viewFeatures.features.some(({ blocks_sun_and_sky, squares = [] }) => blocks_sun_and_sky && squares.length > 0);
   // Obstacles count only when a feature is ticked and has squares, so the eye height is not searched for when no band results.
   const carveRule = workspaceMode === "design" || workspaceMode === "inputs";
-  const obstaclesApply = carveRule ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" ? !viewStudy : mode !== "view";
+  const obstaclesApply = carveRule ? mode !== "view" && mode !== "tilted_plane" : workspaceMode === "simulate" ? obstaclesBlock : mode !== "view";
   const showsObstacles = hasObstacles && obstaclesApply && !ofStudy;
   const hasPaintedFeatures = viewFeatures.features.some(({ squares = [] }) => squares.length > 0);
   const showsAllFeatures = viewsCriterion && looksAtTargets && hasPaintedFeatures;

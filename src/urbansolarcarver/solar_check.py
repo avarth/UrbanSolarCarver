@@ -678,11 +678,29 @@ class SolarCheckResult(NamedTuple):
     left_out: Optional[np.ndarray] = None   # (P,) uint8, a view study's marks (left_out_points); None for other studies
 
 
+#: How far below and above a surface that faces up the body of a neighbor is looked for, to tell its roof, in meters: a roof drawn
+#: this much too low or too high is still the neighbor's roof.
+ROOF_REACH = 0.2
+
+
+def points_on_neighbors(points: CheckPoints, context, geometry_count: int = 0, *, device=None) -> np.ndarray:
+    """(P,) bool: the points on the roof of a closed body of *context* (a mesh whose bodies face out, or None): they face up, the body
+    is :data:`ROOF_REACH` below them and not the same distance above. Never the last *geometry_count* points, the building's own."""
+    on = np.zeros(len(points.points), dtype=bool)
+    if context is None:
+        return on
+    up = np.flatnonzero(points.normals[:len(on) - geometry_count, 2] > UPWARD_NORMAL_Z)
+    below, above = (points.points[up] + [0.0, 0.0, height] for height in (-ROOF_REACH, ROOF_REACH))
+    on[up] = points_inside(below, context, device=device) & ~points_inside(above, context, on_surface=ON_OUTLINE, device=device)
+    return on
+
+
 def left_out_points(points: CheckPoints, context, features, geometry_count: int = 0, *, origin_offset: float = 0.01,
-                    device=None) -> np.ndarray:
+                    on_neighbors: Optional[np.ndarray] = None, device=None) -> np.ndarray:
     """The points a view study has no figure for, (P,) uint8: :data:`check_files.INSIDE_NEIGHBOR` on ground inside a closed body
     of *context* (a mesh whose bodies face out, or None; :func:`covered_points`), not told for the last *geometry_count* points,
-    the building's own; :data:`check_files.FACES_AWAY` on a surface that faces none of *features* (:func:`feature_directions`;
+    the building's own, nor for the points *on_neighbors* (:func:`points_on_neighbors`: a roof drawn a little too low);
+    :data:`check_files.FACES_AWAY` on a surface that faces none of *features* (:func:`feature_directions`;
     None for a metric without features)."""
     marks = np.zeros(len(points.points), dtype=np.uint8)
     if features is not None:
@@ -691,6 +709,8 @@ def left_out_points(points: CheckPoints, context, features, geometry_count: int 
         inside = covered_points(points, CheckGeometry("context", "Context", context, surface_tolerance=0.0),
                                 origin_offset=origin_offset, device=device)
         inside[len(inside) - geometry_count:] = False
+        if on_neighbors is not None:
+            inside &= ~on_neighbors
         marks[inside] = INSIDE_NEIGHBOR
     return marks
 
@@ -699,8 +719,10 @@ def _faces(points: CheckPoints, directions: CheckDirections) -> np.ndarray:
     """(P,) bool: whether the surface at each point faces the middle of one of the cells of *directions*, or faces up."""
     centres = np.unique(directions.directions, axis=0).astype(np.float64)
     facing = points.normals[:, 2] > UPWARD_NORMAL_Z
-    for first in range(0, len(centres), 256):
-        facing |= (points.normals @ centres[first:first + 256].T > 0.0).any(axis=1)
+    for start in range(0, len(facing), 32768):          # in blocks: points times directions can take gigabytes
+        block = slice(start, start + 32768)
+        for first in range(0, len(centres), 256):
+            facing[block] |= (points.normals[block] @ centres[first:first + 256].T > 0.0).any(axis=1)
     return facing
 
 
@@ -844,8 +866,9 @@ def solar_check(
     # What each column sums: the metric's directions, or each feature's with its share of the value.
     parts = [(1.0, check_directions(settings))] if features is None else [(share, own) for _name, share, own in features]
     directions = parts[0][1]
-    left_out = (left_out_points(check_points, context, features, geometry_count, origin_offset=settings.origin_offset, device=device)
-                if view_study else None)
+    on_neighbors = points_on_neighbors(check_points, context, geometry_count, device=device) if view_study else None
+    left_out = (left_out_points(check_points, context, features, geometry_count, origin_offset=settings.origin_offset,
+                                on_neighbors=on_neighbors, device=device) if view_study else None)
     counted = np.ones(len(check_points.points), dtype=bool)
     if view_study:
         counted = left_out == 0 if covered is None else (left_out == 0) & ~covered
@@ -922,7 +945,8 @@ def solar_check(
         },
         "blocking_triangles": int(len(blocking_mesh.faces)) if blocking_mesh is not None else 0,
         "columns": column_summaries,
-        **({"view_from": settings.view_from, "left_out_point_count": int((left_out > 0).sum())} if view_study else {}),
+        **({"view_from": settings.view_from, "left_out_point_count": int((left_out > 0).sum()),
+            "on_neighbors": bool(on_neighbors.any())} if view_study else {}),
         **({"features": _feature_means(check_points, features, values_of_feature, counted)} if features is not None else {}),
         **(summary_extra or {}),
     }

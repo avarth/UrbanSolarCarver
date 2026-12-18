@@ -171,7 +171,7 @@ test("the distant features are named by colour under the first picture; two or m
 const viewFigures = (mean: number) => ({ mean, lowestTenth: 5, shareAtTarget: null });
 const VIEWS: ReportStudy = { ...STUDY, name: "Views of the square", measures: "Open view, 30° band", period: null, card: null, cases: [], areaUnderBuilding: 0, buildingByOrientation: [], range: [0, 100],
   surfacesByOrientation: [{ orientation: "up", share: 0.5, statistics: figures(40, 0.5), emptyMean: 80 }, { orientation: "S", share: 0.5, statistics: figures(10, 0.25), emptyMean: 40 }],
-  view: { from: "surfaces", unit: "%", byFacing: [], features: [], facesAwayShare: 0, belowHorizonOpen: true, groundLeftOut: false, parts: (["up", "facade"] as const).map((surface) => ({ surface, rows: [
+  view: { from: "surfaces", unit: "%", byFacing: [], features: [], facesAwayShare: 0, belowHorizonOpen: true, groundLeftOut: false, onNeighbors: false, parts: (["up", "facade"] as const).map((surface) => ({ surface, rows: [
     { case: "without_context", ...viewFigures(90), lost: null }, { case: "none", ...viewFigures(81), lost: 0.1 }, { case: "envelope", ...viewFigures(40.5), lost: 0.5 }] })) } };
 const FROM_ENVELOPE: ReportStudy = { ...VIEWS, name: "Views from the envelope", measuredOn: [], area: 0, surfacesByOrientation: [],
   buildingByOrientation: VIEWS.surfacesByOrientation.map((row) => ({ ...row, emptyMean: null, statistics: { ...row.statistics, keptShare: null } })),

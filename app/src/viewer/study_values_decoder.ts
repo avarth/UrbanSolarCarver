@@ -32,6 +32,7 @@ export interface StudyValuesHeader {
   left_out?: boolean;                 // whether the marks of the points without a figure follow (view studies)
   view_from?: "surfaces" | "building" | null;     // the kind of a view study; absent for other studies
   below_horizon_open?: boolean;       // a view study: nothing in the project blocks the directions below the horizon
+  on_neighbors?: boolean;             // a view study: surfaces that face up stand on a neighbor's roof
   features?: FeatureMeans[] | null;   // a view study of distant features
 }
 

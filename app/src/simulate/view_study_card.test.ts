@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
+import { messages } from "../messages";
 import type { StudyValues, StudyValuesHeader } from "../viewer/study_values_decoder";
 import { viewStudyCardOf } from "./view_study_card";
+import { viewNotesOf } from "./view_study_words";
 
 // One patch each: level and facing up; upright and facing south, or north (its corners wound the other way).
 const UP = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
@@ -74,4 +76,13 @@ test("the figures by feature are given for two or more features", () => {
   const of = (features: (typeof sea)[]) => viewStudyCardOf(valuesOf([SOUTH], { max_volume: [30] }, { view_from: "building", geometry_point_count: 1, features }), "max_volume", null, 0).features;
   expect(of([sea, hill])).toEqual([sea, hill]);
   expect(of([sea])).toEqual([]);
+});
+
+test("surfaces facing up that stand on a neighbor have no case without neighbors, and the facades keep theirs", () => {
+  const columns = { without_context: [100, 50], open: [66, 40], max_volume: [60, 30] };
+  const card = viewStudyCardOf(valuesOf([UP, SOUTH], columns, { on_neighbors: true }), "max_volume", null, 0);
+  expect(card.parts.map(({ rows }) => rows.map((row) => [row.case, row.lost === null ? null : Number(row.lost.toFixed(2))]))).toEqual([
+    [["none", null], ["max_volume", 0.09]], [["without_context", null], ["none", 0.2], ["max_volume", 0.25]]]);
+  expect(viewNotesOf(card)).toContain(messages.viewOnNeighbors);
+  expect(viewNotesOf(viewStudyCardOf(valuesOf([UP, SOUTH], columns, {}), "max_volume", null, 0))).not.toContain(messages.viewOnNeighbors);
 });

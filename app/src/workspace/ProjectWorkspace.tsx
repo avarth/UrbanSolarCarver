@@ -47,7 +47,7 @@ import { sceneHemisphere } from "../viewer/sky_dome";
 import { SimulateView } from "../simulate/SimulateView";
 import { useStudies } from "../simulate/use_studies";
 import { useStudyView } from "../simulate/use_study_view";
-import { featuresPickedBy } from "../simulate/study_features";
+import { featuresPickedBy, obstaclesBlockStudy } from "../simulate/study_features";
 import { useSunStudy } from "../simulate/use_sun_study";
 import { SunPanel } from "../simulate/SunPanel";
 import { NO_VIEWER_RESULTS, ViewerPane } from "../viewer_overlays/ViewerPane";
@@ -514,7 +514,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const [viewBandRequested, setViewBandRequested] = useState(false);
   const studyShown = props.mode === "simulate" ? studies.studies.find((study) => study.entry.id === studies.selectedId)?.entry : undefined;
   const { defaultEyeHeight, viewBand, bandOffered, bandNeedsVolume } = useViewBand({
-    studyFeatures: featuresPickedBy(studyShown), viewStudy: studyShown?.view_from != null,
+    studyFeatures: featuresPickedBy(studyShown), obstaclesBlock: obstaclesBlockStudy(studyShown),
     mode: form.mode, workspaceMode: props.mode, looksAtTargets, viewFeaturesOpen, maxVolume, testSurfaces, contextGeometry, sceneSphere, viewFeatures, pickedFeatures, bandActiveId,
     viewSquares: resultSteps.results.viewSquares, criterionId, bandRequested: viewBandRequested,
   });
