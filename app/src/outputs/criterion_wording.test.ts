@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { initialFormState } from "../settings_form/form_state";
+import { settingView } from "../settings_form/presentation";
 import { CRITERION_KEYS, MODES, SCHEMA } from "../workspace/project_workspace_for_test";
 import { criterionWording } from "./criterion_wording";
 
@@ -15,5 +16,7 @@ test("a criterion worded as its card words it: the cutoff with the mode's score 
   const heating = criterionWording(form, entry({ mode: "benefit" }, true), CRITERION_KEYS, unitOf).settingsLine;
   expect(heating).toMatch(/^Energy-weighted, /);
   expect(criterionWording(form, entry({ mode: "daylight" }), CRITERION_KEYS, unitOf).settingsLine).toBeNull();       // starting values
-  expect(criterionWording(form, entry({ mode: "radiative_cooling", dew_point_celsius: 12 }), CRITERION_KEYS, unitOf).settingsLine).toBe("1 setting changed");
+  const cooling = criterionWording(form, entry({ mode: "radiative_cooling", dew_point_celsius: 12 }), CRITERION_KEYS, unitOf);
+  expect(cooling.settingsLine).toBeNull();        // the setting itself is named, not counted
+  expect(cooling.changedSettings).toEqual([[settingView("dew_point_celsius", "radiative_cooling").label, "12\u00a0°C"]]);
 });

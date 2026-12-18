@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { StudiesReply } from "../api_client/client";
 import { project } from "../workspace/project_workspace_for_test";
 import type { StudyValues } from "../viewer/study_values_decoder";
+import type { ReportPainter } from "./report_pictures";
 import { gatherReportInput, type ReportContext, type ReportSources } from "./gather_report";
 
 const BUILT = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "missing" } as const;
@@ -20,12 +21,13 @@ const sources = (overrides: Partial<ReportSources> = {}): ReportSources => ({
   studies: async () => STUDIES,
   studyValues: async (id) => { if (id === "2") throw new Error("404"); return VALUES; },
   version: async () => "0.12.3",
-  runReport: async () => "# r\n",
+  scorePoints: async () => { throw new Error("404"); },
+  sky: async () => null,
   ...overrides,
 });
 const CONTEXT: ReportContext = {
-  stages: BUILT, runInProgress: false, develop: null, drawnSites: null, massingFloors: null, surroundingsBlock: null, north: 0, written: new Date(2026, 11, 17),
-  word: () => ({ settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve amount 70 %" }), sharedSettings: [],
+  stages: BUILT, runInProgress: false, develop: null, drawnSites: null, massingFloors: null, surroundingsBlock: null, voxelSize: 1, north: 0, written: new Date(2026, 11, 17),
+  word: () => ({ settingsLine: "21 Dec, 7 to 19 h", changedSettings: [], ruleLine: "Carve amount 70 %" }), scoreUnitOf: () => "h", painter: null,
 };
 
 test("each study with its card, one whose values fail without a card, one not run without fetching its values", async () => {
@@ -45,9 +47,6 @@ test("the project's location, weather file, site and criteria, worded as the car
   expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], testSurfaceFiles: ["surfaces.obj"] });
   expect(input.criteria).toHaveLength(1);
   expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve amount 70 %", outOfDate: false });
-  expect(input.runReport).toBe("# r\n");
-  // A run report that cannot be read leaves the technical details out
-  expect((await gatherReportInput(sources({ runReport: async () => { throw new Error("404"); } }), CONTEXT)).runReport).toBeNull();
 });
 
 test("the summary or the studies failing leave their parts empty; the report is still gathered", async () => {
@@ -67,6 +66,30 @@ test("a view criterion's line names what it keeps in view: its target sets by th
                         { ...detail.criteria![0], id: "2", settings: { mode: "view" }, view_look_at: "features" as const, view_feature_ids: [4, 9] }] };
   };
   await gatherReportInput(sources({ project: withView }), { ...CONTEXT, viewFeatureNames: new Map([[4, "Sea"], [9, "Hills"]]),
-    word: (_entry, names) => { picked.push([...names]); return { settingsLine: null, ruleLine: "" }; } });
+    word: (_entry, names) => { picked.push([...names]); return { settingsLine: null, changedSettings: [], ruleLine: "" }; } });
   expect(picked).toEqual([["Square"], ["Sea", "Hills"]]);
+});
+
+test("how a study's values spread, from 0 to the highest, beside an empty site; a target of 0 is no target", async () => {
+  const [entry] = STUDIES.studies;
+  const studies = { ...STUDIES, studies: [{ ...entry, entry: { ...entry.entry, target: 0 } }] } as StudiesReply;
+  const { studies: [gathered] } = await gatherReportInput(sources({ studies: async () => studies }), CONTEXT);
+  expect(gathered.target).toBeNull();
+  expect(gathered.range[1]).toBeCloseTo(4, 1);
+  const { low, high, empty, built } = gathered.spread!;
+  expect(low).toBe(0);
+  expect(high).toBeCloseTo(4, 1);
+  expect(empty.at(-1)).toBe(1);
+  expect(built.filter((share) => share > 0)).toEqual([0.5, 0.5]);
+});
+
+test("the pictures of what is built; one that fails is left out, and the report goes on", async () => {
+  const problem = vi.spyOn(console, "error").mockImplementation(() => {});
+  const painter: ReportPainter = { site: () => { throw new Error("lost"); }, envelope: () => "data:envelope", carvedByCriterion: () => null, kept: () => null,
+                                   massing: () => "data:massing", study: (_values, stand) => `data:${stand}`, dispose: () => {} };
+  const input = await gatherReportInput(sources(), { ...CONTEXT, painter });
+  expect(input.pictures).toEqual({ site: null, envelope: "data:envelope", carvedByCriterion: null, massing: null });     // the massing is not built
+  expect(input.studies.map(({ picture }) => picture)).toEqual(["data:max_volume", null, null]);
+  expect(problem).toHaveBeenCalledOnce();
+  problem.mockRestore();
 });

@@ -3,14 +3,33 @@
 import type { CriterionEntry } from "../api_client/client";
 import { carvingRuleSummary, criterionSettingsSummary } from "../criteria/section_summaries";
 import { messages } from "../messages";
-import { BALANCE_TEMPERATURE_FIELDS } from "../settings_form/presentation";
-import { sameValue, type FormState } from "../settings_form/form_state";
+import { formattedNumber, withUnit } from "../format_numbers";
+import { ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS, SETTING_PRESENTATIONS, settingIsShownIn, settingView, toDisplayValue, unitBesideValue } from "../settings_form/presentation";
+import { defaultValue, sameValue, type FormState } from "../settings_form/form_state";
+
+const PLANE_ANGLE = "tilted_plane_angle_deg";
+
+/** A criterion in the report's words: its period, angle or features in view; the other settings the user changed, as label and value;
+ *  and its carving rule. */
+export interface CriterionWords {
+  settingsLine: string | null;
+  changedSettings: [string, string][];
+  ruleLine: string;
+}
+
+/** A setting's value as its field shows it; null for one that has no short form (a table of values). */
+function valueInWords(name: string, value: unknown, mode: string): string | null {
+  const view = settingView(name, mode), shown = toDisplayValue(name, value);
+  if (typeof shown === "boolean") return shown ? messages.report.yes : messages.report.no;
+  if (typeof shown === "number") return withUnit(formattedNumber(shown), view.display === "percent" ? messages.units.percent : unitBesideValue(view, shown));
+  return typeof shown === "string" ? shown : null;
+}
 
 /** *form*'s schema and modes with *entry*'s settings as the user's (those that differ from its mode's starting values, as a stored form
  *  reads them); its period or settings line (null at the starting values: a card's "Starting values" says nothing in a report) and its
  *  carving rule with the mode's score unit. A view criterion's line names what it keeps in view (*pickedNames*), as its card does. */
 export function criterionWording(form: FormState, entry: CriterionEntry, criterionKeys: ReadonlySet<string>, scoreUnitOf: (mode: string) => string,
-                                 pickedNames: readonly string[] = []) {
+                                 pickedNames: readonly string[] = []): CriterionWords {
   const settings = entry.settings ?? {};
   const mode = String(settings.mode ?? form.mode);
   const starting = form.startingValuesByMode[mode] ?? {};
@@ -20,6 +39,14 @@ export function criterionWording(form: FormState, entry: CriterionEntry, criteri
   const energyWeighted = entry.energy_weighted ?? false;
   const readKeys = energyWeighted ? new Set([...criterionKeys].filter((name) => !(BALANCE_TEMPERATURE_FIELDS as readonly string[]).includes(name))) : criterionKeys;
   const summary = energyWeighted ? criterionSettingsSummary(criterionForm, readKeys) : criterionSettingsSummary(criterionForm, readKeys, pickedNames);
-  const settingsLine = energyWeighted ? messages.energyWeightedSummary(summary) : summary === messages.startingValues ? null : summary;
-  return { settingsLine, ruleLine: carvingRuleSummary(criterionForm, scoreUnitOf(mode)) };
+  const changed = Object.entries(userValues).filter(([name, value]) => readKeys.has(name) && SETTING_PRESENTATIONS[name]?.step === "settings" && settingIsShownIn(name, mode)
+    && !(ANALYSIS_PERIOD_FIELDS as readonly string[]).includes(name) && name !== PLANE_ANGLE && !sameValue(value, defaultValue(criterionForm, name)));
+  // A card counts the settings changed; the report names them
+  const countsChanges = summary === messages.startingValues || summary === messages.settingsChanged(changed.length);
+  const settingsLine = energyWeighted ? messages.energyWeightedSummary(summary) : countsChanges ? null : summary;
+  const changedSettings = changed.flatMap(([name, value]): [string, string][] => {
+    const shown = valueInWords(name, value, mode);
+    return shown === null ? [] : [[settingView(name, mode).label, shown]];
+  });
+  return { settingsLine, changedSettings, ruleLine: carvingRuleSummary(criterionForm, scoreUnitOf(mode)) };
 }

@@ -1248,6 +1248,8 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .run-report-body ul { margin: 0 0 calc(var(--space-unit) * 2); padding-left: calc(var(--space-unit) * 5); }
 .run-report-body li { margin: calc(var(--space-unit) * 0.5) 0; }
 .run-report-body code { font-family: var(--font-family-code); font-size: var(--text-secondary); overflow-wrap: anywhere; }
+/* The project report, a document of its own on white in both themes */
+.project-report-frame { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: 0 0 var(--radius-large) var(--radius-large); background: #ffffff; }
 .run-report-table-scroll { max-width: none; overflow-x: auto; margin: 0 0 calc(var(--space-unit) * 3); }
 .run-report-body table { border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .run-report-body th, .run-report-body td { padding: var(--space-unit) calc(var(--space-unit) * 3) var(--space-unit) 0; text-align: start; vertical-align: top; }
@@ -1256,7 +1258,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 
 /* Export (UX 5.7) ---------------------------------------------------------------------------------------------------------- */
 
-/* Outputs' cards, as the steps' cards: the 3D models with their format, the report, and the other files */
+/* Outputs' cards, as the steps' cards: the 3D models with their format, and the other files; the report's button under them */
 .output-card {
   display: flex;
   flex-direction: column;
@@ -1267,8 +1269,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
   background: var(--colour-panel);
 }
 .output-card-title { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
-.output-card-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.output-card-actions { display: flex; gap: calc(var(--space-unit) * 2); }
+.output-report-button { align-self: flex-start; }
 
 /* One row per file, the whole row its download button: the name, the file type, out of date, and the download mark at the end */
 .download-list { display: flex; flex-direction: column; margin: 0 calc(var(--space-unit) * -1); padding: 0; list-style: none; }

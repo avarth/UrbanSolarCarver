@@ -54,7 +54,7 @@ import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
 import { InputBox, type InputRole, type RemoveInputFile } from "../common/InputBox";
-import { useResultSteps } from "./result_steps";
+import { useResultSteps, type OutputsOptions } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
 import { placeOfSetting, SaveFailureNotice, saveFailureTextOf, SettingsStep, SettingsToFix } from "../settings_form/SettingsStep";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
@@ -846,7 +846,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const developViewer = { overlayContent: null, massingLegend: true, testSurfacesCut: null };
   // Outputs has a panel of its own too: the mesh format and every file to take away, with the envelope in the view.
   const outputting = props.mode === "outputs";
-  const outputsViewer = { overlayContent: resultSteps.outputsOverlay, testSurfacesCut: null };
+  const reportOptions: OutputsOptions = {
+    sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site), height: maxHeightOf(site, siteInput.heights) })) : null,
+    terrain: files.terrain.length > 0,
+    geometry: { hemisphere: sceneSphere, maxVolume, baseVolume: baseVolume.geometry, testSurfaces, context: contextGeometry, terrain: terrainMesh.geometry },
+  };
+  const outputsViewer = { overlayContent: resultSteps.outputsOverlay(reportOptions), testSurfacesCut: null };
   const shownByDefault = props.mode === "inputs" ? LAYERS_SHOWN_IN_INPUTS : simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? layersShownInDevelop(designResults?.massing != null) : outputting ? LAYERS_SHOWN_IN_OUTPUTS : LAYERS_SHOWN_IN_STEP[viewStep];
   // The maximum volume is solid in Inputs, and in Simulate under a study that stands on it; a ghost elsewhere.
@@ -918,9 +923,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
           <h2 ref={outputsTitle} className="outputs-title" tabIndex={-1}>{messages.workspaceModes.outputs}</h2>
           {saveFailureNotice}
-          {resultSteps.outputs({ sites: siteInput.source === "sites"
-                                   ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site), height: maxHeightOf(site, siteInput.heights) })) : null,
-                                 terrain: files.terrain.length > 0 })}
+          {resultSteps.outputs()}
         </aside>
       )}
       <aside ref={panel} className="workspace-panel steps-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>

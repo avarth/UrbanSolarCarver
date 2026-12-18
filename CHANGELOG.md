@@ -9,8 +9,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Report** in Outputs: what was run, with which settings, and the results (envelope, massing, Develop figures, the studies' result cards), with criteria and study figures in tables, for experts and decision makers. Its last part, **Technical details**, is the last run's report in the app's names. It opens over the view and downloads as `<project> report.md`.
-- **Outputs in cards**: 3D models (with the mesh format), Report, and Data, one row per file with its type, its out-of-date tag and a download mark.
+- **Open report** in Outputs: a report of the project for experts and decision makers, with the site, each criterion with its settings and what it removed, the massing and the studies, in tables, charts and pictures of the 3D view. It opens over the view and downloads as one HTML file, `<project> report.html`.
+- **Outputs in cards**: 3D models (with the mesh format) and Data, one row per file with its type, its out-of-date tag and a download mark.
 - **A study on the envelope or the massing compares with the maximum volume.** Its run traces the maximum volume too, on the same points, and the result card says under the share the points keep what the full block would leave them ("the maximum volume would keep 78 %"). The engine's study result has a `max_volume` column beside the study's geometry; `result_geometries` still names the study's own.
 - **About and a ? menu.** A **?** button left of the theme button opens Documentation, Report an issue and **About Urban Solar Carver**; About also
   sits beside the version in the start screen's footer. The About window shows the app's symbol, name and version and what the software does;

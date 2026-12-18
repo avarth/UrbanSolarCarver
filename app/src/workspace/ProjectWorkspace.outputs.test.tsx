@@ -276,24 +276,28 @@ test("Files in Outputs moves the keyboard focus to the Outputs heading", async (
   expect(document.activeElement).toBe(outputsPanel()!.querySelector(".outputs-title"));
 });
 
-/** The Reports group's links in Outputs. */
-const reportCard = () => [...container().querySelectorAll(".outputs-panel .output-card")].find((card) => card.querySelector("h3")!.textContent === "Report")!;
+const openReport = async () => {
+  await act(async () => buttonIn(container().querySelector<HTMLElement>(".outputs-panel")!, "Open report").click());
+  await settle();
+};
+const reportFrame = () => container().querySelector<HTMLIFrameElement>(".run-report-panel iframe");
 
-test("Outputs has one report, between the 3D models and the data, also with nothing built; it opens over the view and downloads as '<project> report.md'", async () => {
+test("Open report is under the Data card, also with nothing built; the report opens over the view, and Download there saves '<project> report.html'", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   await switchMode("outputs");
   await settle();
-  expect([...container().querySelectorAll(".outputs-panel .output-card h3")].map((title) => title.textContent)).toEqual(["3D models", "Report", "Data"]);
-  expect(reportCard().textContent).toContain("What was run, with which settings, and the results.");
-  await act(async () => buttonIn(reportCard(), "Open").click());
-  await settle();
+  const cards = [...container().querySelectorAll(".outputs-panel .output-card")];
+  expect(cards.map((card) => card.querySelector("h3")!.textContent)).toEqual(["3D models", "Data"]);
+  expect(cards[1].nextElementSibling!.textContent).toBe("Open report");
+  await openReport();
   const panel = container().querySelector<HTMLElement>(".run-report-panel")!;
-  expect(panel.querySelector("h2")!.textContent).toBe("Report");      // the panel; the document has its own title
-  expect(panel.querySelector("h3")!.textContent).toBe("p report");
-  expect(panel.textContent).toContain("The envelope and the massing are not built yet.");
-  expect(panel.textContent).toContain("volume.obj");
-  expect(panel.textContent).not.toContain("Technical details");    // nothing has run
+  expect([...panel.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Download", "Close"]);
+  expect(reportFrame()!.getAttribute("sandbox")).toBe("allow-same-origin");       // nothing in the document runs
+  const shown = reportFrame()!.getAttribute("srcdoc")!;
+  expect(shown).toContain("<h1>p</h1>");
+  expect(shown).toContain("The envelope and the massing are not built yet.");
+  expect(shown).toContain("volume.obj");
   const created = vi.fn((_blob: Blob) => "blob:report");
   const revoked = vi.fn();
   vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL: created, revokeObjectURL: revoked }));
@@ -303,28 +307,26 @@ test("Outputs has one report, between the 3D models and the data, also with noth
     clicked.push(`${this.download} ${this.isConnected}`);
   });
   act(() => buttonIn(panel, "Download").click());
-  expect(clicked).toEqual(["p report.md true"]);
+  expect(clicked).toEqual(["p report.html true"]);
   expect(revoked).not.toHaveBeenCalled();
-  expect(await created.mock.calls[0][0].text()).toMatch(/^# p report\n/);
-  // The card's Download writes it without opening it
+  expect(await created.mock.calls[0][0].text()).toBe(shown);       // the file is what is shown
   act(() => buttonIn(panel, "Close").click());
   expect(container().querySelector(".run-report-panel")).toBeNull();
-  await act(async () => buttonIn(reportCard(), "Download").click());
-  await settle();
-  expect(clicked).toEqual(["p report.md true", "p report.md true"]);
   click.mockRestore();
   vi.unstubAllGlobals();
 });
 
-test("with a part built the report reads the run report for its technical details", async () => {
+test("with the parts built the report has their figures and pictures, and nothing of the engine's log", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
-  service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
+  service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: MASSING };      // the fake serves an OBJ envelope
   await openWorkspace(service, project(BOTH_BUILT));
   await switchMode("outputs");
   await settle();
-  await act(async () => buttonIn(reportCard(), "Open").click());
-  await settle();
-  expect(service.requests).toContain("GET /run/files/run_report.md");
+  await openReport();
+  const shown = reportFrame()!.getAttribute("srcdoc")!;
+  expect(shown).toContain("The envelope inside the maximum volume.");
+  expect(shown).toMatch(/<img src="data:/);
+  expect(service.requests).not.toContain("GET /run/files/run_report.md");
 });
 
 test("a report opened in Outputs is not over Envelope's view after a switch", async () => {
@@ -333,8 +335,7 @@ test("a report opened in Outputs is not over Envelope's view after a switch", as
   await openWorkspace(service, project(BOTH_BUILT));
   await switchMode("outputs");
   await settle();
-  await act(async () => buttonIn(reportCard(), "Open").click());
-  await settle();
+  await openReport();
   expect(container().querySelector(".run-report-panel")).not.toBeNull();
   await switchMode("design");
   await settle();

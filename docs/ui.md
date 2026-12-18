@@ -613,15 +613,24 @@ Without FAR and coverage the massing fills the envelope, as before. [Floor-plate
 
 ## Outputs
 
-The switch **Inputs | Envelope | Develop | Simulate | Outputs** in the header opens Outputs, the one place for the files to take away. Its left panel has three cards, as Envelope's steps:
+The switch **Inputs | Envelope | Develop | Simulate | Outputs** in the header opens Outputs, the one place for the files to take away. Its left panel has two cards, with **Open report** under them:
 
 - **3D models**: **Mesh file format** (PLY, OBJ, STL or GLB) and the two meshes, **Envelope** and **Massing**. A change of format rebuilds the parts that exist (the envelope, the massing or both), with the run's progress and any warnings under the format. While the carving is locked (see [Running: two phases](#running-two-phases)), the format is stored without a build, the field says so, and the next build of each part writes the chosen format. Before either part is built, a line says to build the envelope; the format can still be chosen.
-- **Report**: what was run, with which settings, and the results. **Open** shows it over the view; **Download** saves it as `<project> report.md` without opening it.
 - **Data**: **Massing data** (JSON), **Settings** (YAML) and **Whole project** (ZIP).
 
 Each file is one row: its name, its file type, **Out of date** when it was built from settings that changed since, and a download mark; the whole row downloads it. A file is offered once it exists. The envelope and the massing are the files that were built, in the format they were built in: a file built in another format says so under its row ("Saved as PLY. The next envelope build saves OBJ."). While a run rebuilds a part, its rows wait, as the run removes the old files.
 
-The report is written when it is opened, from the project as stored, the figures the panels show and, once the envelope or the massing was built, the engine's run report. Its parts: **Project** (location, weather file, sites with their max heights or the maximum volume's file, the maximum volume, context and test surfaces); **Criteria**, a table in carving order (mode, what it protects, its period and settings or "Defaults", its carving rule and what it kept, worded as its card words them, a Views criterion with what it keeps in view), the ones switched off below it, and the settings common to all criteria; **Results** (the envelope's volume and its share of the maximum volume, the massing's storeys and floor area); **Development**, with Develop's results table, each site and the five options, when a massing is built; **Studies**, each with its metric and a table of its result card's figures; and **Technical details**, the last run's figures from `run_report.md`, in the app's names (Settings, Analysis, Carving, Cutoff), without its title and with file names in place of full paths. In a run of several criteria its Settings, Analysis and Carving sections say they are the last criterion's. A part whose result is out of date is kept and says so ("Out of date: the settings changed after this was computed."), a study without a result says "No result yet.", a quick sun hours study says it counted every nth day, and a run in progress is said under the title; when a run ends or a stage changes while the report is open, it is written again. It is text only: pictures of the 3D view will come with snapshots.
+**Open report** shows the project report over the view. **Download**, beside **Close**, saves it as `<project> report.html`: one file with its pictures inside, which opens in any browser and prints.
+
+The report has these parts:
+
+- **Summary**: the criteria in order with their periods, the maximum volume, the envelope and its share of it, the floor area, and a picture of the envelope.
+- **Site**: location, weather file, files, the drawn sites with area and max height, and a picture of the maximum volume, the test surfaces and the context.
+- **Criteria**: a table of the volume before and after each criterion and the shading it removed, the same as bars, and a picture of the volume each one removed. Then each criterion with its settings, its sky, the volume by score with the cutoff, and a picture of what it kept. A Views criterion has the view kept by region, by height and along its rule instead of the scores.
+- **Massing**: Develop's results table in m², a picture, each site, each storey, and the five options to scale.
+- **Studies**: each with its result card's figures, a picture, how the values spread beside an empty site, and the figures by facing.
+
+Every criterion is reported in the same way. A part whose result is out of date is kept and says so, and a study without a result says "No result yet." When a run ends or a stage changes while the report is open, it is written again. The engine's own log is not in it: see [The run report](#the-run-report).
 
 The view shows the carved envelope with the surroundings, the terrain and the base image; the Layers menu turns on the rest. **Download files in Outputs** in Envelope's Result step and in Develop's Massing step leads here. When the mesh format holds a setting to fix (a save refused it), the switch marks Outputs with a red "!" (screen readers hear "Outputs, 1 setting to fix"), and the reason that holds **Run analysis** or **Build envelope** in Criteria offers **Open Outputs**, which switches here with the focus on the format.
 
