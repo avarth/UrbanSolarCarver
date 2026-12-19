@@ -743,7 +743,7 @@ function paletteColours(palette: StudyPalette): THREE.Color[] {
 
 /**
  * The selected study's test point patches (*corners*: study_values_decoder.patchCorners, four per point), unlit so the colours
- * read as the legend's; they are black until recolour(view) paints them for a view of these points. By value (magma) or by share (viridis): the palette between the two ends of the colour
+ * read as the legend's; they are black until recolour(view) paints them for a view of these points. By value (magma, sky for a view study) or by share (viridis): the palette between the two ends of the colour
  * range, in percent of each point's no-build value or in the study's unit; a value beyond an end takes that end's colour. By change from the maximum
  * volume: the change ramp (viridis) from no change to the largest gain, a loss in the carved colour, a change within the tolerance none. The
  * patches lie on test surfaces, so they are pulled forward in depth as those are. A new range, palette, colouring, Change or geometry

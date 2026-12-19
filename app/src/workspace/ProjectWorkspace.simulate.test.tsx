@@ -488,6 +488,8 @@ test("the study's files are switches over the project's test surface files: on u
 const scene = () => FakeViewerScene.latest!;
 const studyLayerSummary = () => scene().layers.get("study_values")?.userData.summary ?? null;
 const targetMark = () => container().querySelector<HTMLElement>('.target-legend [role="slider"][data-end="low"]')!;
+/** *hex* as the browser writes it in a style. */
+const cssColour = (hex: string) => { const probe = document.createElement("span"); probe.style.color = hex; return probe.style.color; };
 const targetBar = () => container().querySelector<HTMLElement>(".target-legend-bar")!;
 /** Colours by the value in the study's unit (the default), where the target is moved; or by the share of the value on an empty site. */
 const colourByValue = () => act(() => container().querySelector<HTMLButtonElement>(".target-legend-colour-by button:first-child")!.click());
@@ -749,8 +751,6 @@ test("the palettes are pinned: magma by value, viridis by share; none is offered
     service.studies = [study("1", "sun_hours", ["facades.obj"], "current")];
     service.valuesOf = { 1: studyValuesOf({ open: [4, 4, 4], max_volume: [1, 2, 3] }) };
   });
-  const probe = document.createElement("span");
-  const cssColour = (hex: string) => { probe.style.color = hex; return probe.style.color; };
   expect(container().querySelector(".target-legend-palette")).toBeNull();
   expect(targetBar().style.background).toContain(cssColour(studyPaletteColour("magma", 1)));
   const layer = scene().layers.get("study_values")!;
@@ -962,6 +962,7 @@ test("a view study of the new building is coloured by value alone, with its own 
   });
   await settle();
   expect(container().querySelector(".target-legend-title")!.textContent).toBe("Open view, 30° band, standing person (%)");
+  expect(targetBar().style.background).toContain(cssColour(studyPaletteColour("sky", 1)));      // a view study has its own palette
   expect(container().querySelector(".target-legend-colour-by")).toBeNull();
   expect(card()!.textContent).toContain("Maximum volume");
   expect(card()!.textContent).not.toContain("empty site");

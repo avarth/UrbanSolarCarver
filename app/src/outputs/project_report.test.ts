@@ -3,6 +3,7 @@ import type { RunSummary } from "../api_client/client";
 import { formatNumber } from "../format_numbers";
 import { messages } from "../messages";
 import type { StudyCard } from "../simulate/study_card";
+import { studyPaletteColour } from "../viewer/study_palettes";
 import { projectReport, type ProjectReportInput, type ReportCriterion, type ReportStudy } from "./project_report";
 
 const NOTHING = { preprocessing: "missing", thresholding: "missing", exporting: "missing", massing: "missing" } as const;
@@ -190,6 +191,13 @@ test("views from test surfaces have a table of the cases from their viewpoint, a
   expect(text).toContain("Reduction compared with the empty site");
   expect(text).toContain(messages.viewBelowHorizonOpen);
   expect(documentOf(input).body.innerHTML).not.toMatch(/NaN|undefined/);
+});
+
+test("the colour scales of a view study are those of views, and a solar study's are magma", () => {
+  const views = documentOf(viewReport(VIEWS)).body.innerHTML, solar = documentOf(viewReport(STUDY)).body.innerHTML;
+  expect(views).toContain(studyPaletteColour("sky", 1));
+  expect(views).not.toContain(studyPaletteColour("magma", 1));
+  expect(solar).toContain(studyPaletteColour("magma", 1));
 });
 
 test("views from the building have one octagon of their means, with no empty site and no self-shading", () => {

@@ -9,14 +9,15 @@
 // end's colour. By value the ends are the study's target (the low end, which the result card's "at target" reads) and target_max,
 // saved with the study, by default 0 and the 99th percentile of the values shown (a few high values, a roof turned to the sun, would
 // otherwise leave the rest in the middle of the palette; the bar still runs to the highest). By share they are percentages of the no-build value, 0 and 100 by
-// default, kept for each study while the app is open. The palettes are pinned (user, 2026-10-28): magma by value, viridis by share.
+// default, kept for each study while the app is open. The palettes are pinned (user, 2026-10-28): magma by value (sky for a view
+// study), viridis by share.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ApiError, getStudySkyPatches, getStudyValues, reportServiceProblem, type SkyDome, type StudyChange } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
 import type { RunLoop } from "../common/run_state";
-import type { StudyPalette } from "../viewer/study_palettes";
+import { valuePaletteOf, type StudyPalette } from "../viewer/study_palettes";
 import { columnOf, countedPoints, highestOf, percentile, valuesAt, type ColourBy, type StudyStand, type StudyView, STUDY_STANDS } from "../viewer/study_values";
 import { decodeStudyValues, MissingPatchesError, type HeldPatches, type StudyValues } from "../viewer/study_values_decoder";
 import { seenWith } from "../viewer/viewpoint";
@@ -99,9 +100,6 @@ export interface StudyViewHook {
 /** How long after the last change of a saved end it is saved: a held arrow key is one save, of the value it ended on. */
 export const TARGET_SAVE_DELAY_MILLISECONDS = 300;
 
-/** The palette of each colouring: magma by value, viridis by share of the no-build value. */
-const PALETTE_OF: Record<ColourBy, StudyPalette> = { value: "magma", share: "viridis" };
-
 /** What a study stands on the plot, from its settings: the maximum volume until one is chosen. */
 export function standOf(settings: Record<string, unknown> | undefined): StudyStand {
   const stand = settings?.geometry;
@@ -129,7 +127,7 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
   const viewFrom = selected?.entry.view_from ?? null;
   const shareOffered = viewFrom !== "building";
   const colourBy = shareOffered ? chosenColourBy : "value";
-  const palette = PALETTE_OF[colourBy];
+  const palette = colourBy === "share" ? "viridis" : valuePaletteOf(viewFrom);
   // Made before the memos that read the study: the React Compiler takes a call given part of the study as one that may change it.
   const skyDomeTitle = messages.studySkyDomeLegend(selected?.entry.metric);
   const geometry = standOf(selected?.entry.settings);

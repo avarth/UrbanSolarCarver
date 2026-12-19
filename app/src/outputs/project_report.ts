@@ -12,7 +12,7 @@ import type { ViewStudyCard } from "../simulate/view_study_card";
 import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewNotesOf, viewpointLineOf, viewWarningsOf } from "../simulate/view_study_words";
 import type { PipelineStage, StageState } from "../stages";
 import { cividis } from "../viewer/colour_scales";
-import { studyPaletteColour } from "../viewer/study_palettes";
+import { studyPaletteColour, valuePaletteOf } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
 import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
@@ -345,13 +345,16 @@ function octagon(title: string, rows: OrientationRow[], figureOf: (row: Orientat
   return { title, drawing: orientationChart(title, { up: cellOf("up"), around: COMPASS_ORIENTATIONS.map(cellOf), compass: text.octagonCompass }) };
 }
 
+/** The colour of a share of a study's colour range, as Simulate draws its values. */
+const valueColourOf = (study: ReportStudy) => (share: number) => studyPaletteColour(valuePaletteOf(study.view?.from), share);
+
 /** The mean values by orientation, and by how much they are lower than on the empty site (for the building's own faces: than without
  *  self-shading), as a pair of octagons and their table; nothing for surfaces that all face one way. Without *words* nothing is compared:
  *  one octagon, of the means. */
 function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, comparison: { compared: string; reduction: string } | null): string[] {
   const words = study.stand === "none" ? null : comparison;       // the empty site is not compared with itself
   if (rows.length < 2) return [];
-  const [low, high] = study.range, colourOf = (share: number) => studyPaletteColour("magma", share);
+  const [low, high] = study.range, colourOf = valueColourOf(study);
   const axis = text.inUnit(study.measures, unit);
   const mean = (value: number | null) => (value === null ? null : { share: high > low ? (value - low) / (high - low) : 0, figure: formattedNumber(value) });
   const reductions = rows.map(({ statistics: { keptShare } }) => reductionOf(keptShare) ?? 0);
@@ -383,7 +386,7 @@ function viewPart(study: ReportStudy, view: ViewStudyCard): string[] {
   return [
     ...viewWarningsOf(view).map((warning) => notice(warning)),
     picture(study.picture, ofBuilding ? text.viewPicture(measures, stand, seen) : text.studyPicture(measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
-            scale(text.inUnit(measures, view.unit), (share) => studyPaletteColour("magma", share), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
+            scale(text.inUnit(measures, view.unit), valueColourOf(study), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
     ...(view.rows.length === 0 ? [] : [table(header, view.rows.map((row) => [
       viewCaseName(row.case), formattedNumber(row.mean), formattedNumber(row.lowestTenth), ...(comparison === null ? [] : [finePercent(row.lost)]), ...(target === null ? [] : [finePercent(row.shareAtTarget)])]),
       { caption: ofBuilding ? text.viewPicture(measures, stand, seen) : text.viewCasesTable(measures, seen) })]),
@@ -428,7 +431,7 @@ function studyPart(study: ReportStudy): string[] {
   return [
     ...head,
     picture(study.picture, text.studyPicture(study.measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
-            scale(text.inUnit(study.measures, card.unit), (share) => studyPaletteColour("magma", share), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
+            scale(text.inUnit(study.measures, card.unit), valueColourOf(study), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
     cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.reduction, ...(target === null ? [] : [text.atTarget])],
                                     cases.map((each) => row(caseNames[each.stand] ?? each.stand, each.statistics)), { caption: text.casesTable(study.measures) }),
     ...orientationFigures(study, study.surfacesByOrientation, card.unit, text.surfacesByOrientation, { compared: text.emptySite, reduction: text.reduction }),
