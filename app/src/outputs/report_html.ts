@@ -58,8 +58,6 @@ export function scale(title: string, colourAt: (share: number) => string, low: s
     `<rect x="${index * 7}" y="0" width="8" height="10" fill="${colourAt(index / (SCALE_STEPS - 1))}"/>`).join("");
   return `<div class="scale"><b>${escapeHtml(title)}</b><svg viewBox="0 0 ${SCALE_STEPS * 7} 10" preserveAspectRatio="none" aria-hidden="true">${steps}</svg><div><span>${escapeHtml(low)}</span><span>${escapeHtml(high)}</span></div></div>`;
 }
-/** Colour scales beside each other. */
-export const scales = (each: string[]) => `<div class="scales">${each.join("")}</div>`;
 
 /** A drawing with its caption; nothing for an empty drawing. */
 export const figure = (content: string, caption: string) => (content === "" ? "" : `<figure>${content}<figcaption>${escapeHtml(caption)}</figcaption></figure>`);

@@ -232,30 +232,31 @@ test("the rules and tolerances of the view studies are in one table, each value 
   expect(rows).toContainEqual(["Directions tested", "720 per test point", "2, 3"]);
   expect(rows.filter(([name]) => name === "Origin of the view").map(([, value, studies]) => [value, studies])).toEqual([
     ["0.01 m in front of each test point, directions in front of the surface only", "2"], ["1.5 m above each test point, all directions", "3"]]);
-  expect(headings(input, "h2").at(-1)).toBe(messages.viewMethodTitle);
+  expect(headings(input, "h2").slice(-2)).toEqual([messages.viewMethodTitle, messages.report.termsHeading]);
   expect(headings({ ...input, studies: [STUDY] }, "h2")).not.toContain(messages.viewMethodTitle);
 });
 
 test("the contents list every section and part, each linked to its heading", () => {
   const page = documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY] });
   const links = [...page.querySelectorAll<HTMLAnchorElement>(".contents a")];
-  expect(links.map((link) => link.textContent)).toEqual(["Legend", "Input data", "Criteria", "Carved envelope", "Volume removed by each criterion", "Results by criterion",
-                                                         "Solar energy on roofs", "Simulation studies", "1. Solar energy on the neighbors"]);
+  expect(links.map((link) => link.textContent)).toEqual(["Input data", "Criteria", "Carved envelope", "Volume removed by each criterion", "Results by criterion",
+                                                         "Solar energy on roofs", "Simulation studies", "1. Solar energy on the neighbors", "Terms"]);
   for (const link of links) expect(page.querySelector(link.getAttribute("href")!)!.textContent).toBe(link.textContent);
 });
 
-test("the legend has the colors, scales and terms the report uses, and no others", () => {
-  const legendOf = (input: ProjectReportInput) => {
-    const html = projectReport(input), start = html.indexOf(">Legend</h2>");
-    return new DOMParser().parseFromString(html.slice(start, html.indexOf(">Input data</h2>")), "text/html").body.textContent!;
+test("the terms at the end are those the report uses, and no others", () => {
+  const termsOf = (input: ProjectReportInput) => {
+    const html = projectReport(input);
+    return new DOMParser().parseFromString(html.slice(html.indexOf(">Terms</h2>")), "text/html").body.textContent!;
   };
-  const solar = legendOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY], pictures: { ...base.pictures, site: PICTURE } });
-  for (const words of ["Test surfaces", "Context", "Removed by Solar energy on roofs", "Values of sun and sky studies", "Cutoff", "Cube of 1\u00a0m", "Shading removed", messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
-  for (const words of ["Terrain\n", "FAR", "Values of view studies", "View kept", "Without neighbors"]) expect(solar).not.toContain(words);
-  const views = legendOf(viewReport(VIEWS));
-  for (const words of ["Values of view studies", messages.report.metricDefinitions.view_band, "Without neighbors", "Empty site"]) expect(views).toContain(words);
+  const solar = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY] });
+  for (const words of ["Cutoff", "Cube of 1\u00a0m", "Shading removed", messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
+  for (const words of ["FAR", "View kept", "Without neighbors"]) expect(solar).not.toContain(words);
+  const views = termsOf(viewReport(VIEWS));
+  for (const words of [messages.report.metricDefinitions.view_band, "Without neighbors", "Empty site"]) expect(views).toContain(words);
   expect(views).not.toContain("Self-shading");
-  expect(headings(base, "h2")).not.toContain("Legend");
+  expect(headings(viewReport(VIEWS), "h2").at(-1)).toBe("Terms");
+  expect(headings(base, "h2")).not.toContain("Terms");
 });
 
 test("printed, each page has the project's name and its number, and a name cannot end the style", () => {

@@ -632,13 +632,14 @@ Each file is one row: its name, its file type, **Out of date** when it was built
 
 The report has these parts:
 
-- **Contents**, with links to the sections, and **Legend**: the colors of the 3D views and the charts, the color scales, and the terms and metrics, with a definition for each. The legend has only what the report uses.
+- **Contents**, with links to the sections.
 - **Input data**: a picture of the maximum volume, the test surfaces, the context, the terrain and the distant features on their band; with two or more test surface sets, a picture of each with its area, two a row; their files, the distant features, the weather file and the location; the voxel size, the rules (FAR, coverage, height limit) and the floor heights; the drawn sites with area and max height; and the criteria in order, each with its mode, test surfaces, period and carving rule.
 - **Carved envelope**: the maximum volume, the envelope and its share of it, a picture, the volume before and after each criterion as a table (with the shading removed, or for a Views criterion the view kept) and as bars, and a picture of the volume each one removed.
 - **Results by criterion**: for each one its volumes, cutoff and changed settings, its sky, the volume by score with the cutoff, and a picture of what it kept. A Views criterion has the view kept by region, by height and along its rule instead of the scores.
 - **Massing**: floor area against what FAR permits, a picture, Develop's results table in m², each site, each storey, and the alternatives from vertical to spread to scale, with the selected one highlighted.
 - **Simulation studies**: for each one what it was measured on and the area of those surfaces, the ground under the building that was left out, a picture, and a table of the empty site, the maximum volume and the study's building. Where the surfaces face more than one way, two octagons give the values by orientation: flat surfaces facing up in the center, the eight compass directions around it, with the mean value and the reduction compared with the empty site. The facades and roofs of the building have their own pair, with the reduction due to self-shading. The studies are numbered.
 - **Calculation settings**, with a view study that has a result: the rules and tolerances of the view studies in one table, each value with the numbers of the studies it was used in.
+- **Terms**: a definition of each term and metric that the report uses.
 
 The figures and tables are numbered. Every criterion is reported in the same way. A part whose result is out of date is kept and says so, and a study without a result says "No result yet." When a run ends or a stage changes while the report is open, it is written again. The engine's own log is not in it: see [The run report](#the-run-report).
 

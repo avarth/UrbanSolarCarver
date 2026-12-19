@@ -69,7 +69,6 @@ h2.front { margin-top: 30px; border-bottom-width: 1px; font-size: 18px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 13.5px; }
 img + .legend, svg + .legend { margin: 8px 0 0; }
 .swatch { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18); }
-.scales { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 28px; margin-bottom: 14px; }
 .scale { max-width: 340px; margin-top: 8px; font-size: 13px; }
 .scale b { font-weight: 400; }
 .scale svg { height: 10px; margin: 3px 0; }

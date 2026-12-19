@@ -1,8 +1,8 @@
 // The project report: one HTML document, with its style and pictures inside, for experts and decision makers alike. It starts with the
 // input data (geometry, weather, settings, criteria) and goes on with the results: the carved envelope, each criterion, the massing and
 // its alternatives, and the studies, in tables, the charts of the panels (report_charts.ts) and pictures of the 3D view
-// (report_pictures.ts). The contents and a legend of the colors and terms it uses come before them, and the rules and tolerances of the
-// view studies in one table after them. Nothing of the engine's log (run_report.md) is in it. A part whose result is out of date is kept and marked; a
+// (report_pictures.ts). The contents come before them, and the rules and tolerances of the view studies and the terms the report
+// uses after them, in a table each. Nothing of the engine's log (run_report.md) is in it. A part whose result is out of date is kept and marked; a
 // part without a result is left out, or says so. Titles and captions say what is shown, not what to think of it.
 import type { CriterionCarvingSummary, RunSummary, SkyDome } from "../api_client/client";
 import type { DevelopReport, StoreyRow } from "../develop/develop_figures";
@@ -18,7 +18,7 @@ import { studyPaletteColour, valuePaletteOf } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
 import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
-import { facts, figure, frontHeading, heading, keyFigures, legend, notice, numbered, pair, paragraph, pictureGrid, picture, scale, scales, swatch, table, withContents, type Cell } from "./report_html";
+import { facts, figure, frontHeading, heading, keyFigures, legend, notice, numbered, pair, paragraph, pictureGrid, picture, scale, swatch, table, withContents, type Cell } from "./report_html";
 import type { KeptPicture, SurfaceSetPicture } from "./report_pictures";
 import { pageStyle, REPORT_STYLE } from "./report_style";
 
@@ -464,37 +464,14 @@ function calculationPart(studies: ReportStudy[]): string[] {
   return rows.length === 0 ? [] : [heading(2, messages.viewMethodTitle), table(text.calculationColumns, rows, { words: true, caption: text.calculationTable })];
 }
 
-/** What the colors and the terms of the report mean: those that this report uses, and no others. */
-function legendPart(input: ProjectReportInput): string[] {
-  const { pictures, site, studies, develop } = input;
+/** The terms of the report with their definitions: those that this report uses, and no others. */
+function termsPart(input: ProjectReportInput): string[] {
+  const { studies, develop } = input;
   const run = input.criteria.filter((criterion) => criterion.on && criterion.result?.carving != null);
-  const { envelope } = builtOf(input), hasMassing = input.stages.massing !== "missing" && develop !== null;
+  const hasMassing = input.stages.massing !== "missing" && develop !== null;
   const shown = studies.filter(({ card, view }) => card !== null || view !== null), views = shown.flatMap(({ view }) => (view === null ? [] : [view]));
   const solar = shown.filter(({ card }) => card !== null);
-  const drawn = [pictures.site, pictures.envelope, pictures.carvedByCriterion, pictures.massing].some((each) => each !== null);
   const compared = solar.some(({ cases }) => cases.length > 0) || views.some((view) => viewComparisonOf(view) !== null);
-  const colours: [string, string][] = [
-    ...(drawn ? [[REPORT_COLOURS.volume, text.legendMaxVolume] as [string, string]] : []),
-    ...(drawn && envelope !== null ? [["#ffffff", text.envelope] as [string, string]] : []),
-    ...(drawn && site.testSurfaceFiles.length > 0 ? [[REPORT_COLOURS.accent, text.testSurfaces] as [string, string]] : []),
-    ...(drawn && site.contextFiles.length > 0 ? [[REPORT_COLOURS.context, text.context] as [string, string]] : []),
-    ...(drawn && site.terrainFiles.length > 0 ? [[REPORT_COLOURS.terrain, text.terrain] as [string, string]] : []),
-    ...(drawn ? site.drawnFeatures.map(({ name, colour }): [string, string] => [colour, name]) : []),
-    ...run.map(({ name, colour }): [string, string] => [colour, text.legendRemovedBy(name)]),
-  ];
-  const ofCharts: [string, string][] = [
-    ...(run.some(({ scores, result }) => scores !== null || result!.carving!.view != null)
-      ? [[REPORT_COLOURS.accent, text.legendKept], [REPORT_COLOURS.carved, text.legendRemoved]] as [string, string][] : []),
-    ...(hasMassing ? partsShown(develop.storeys?.rows ?? []).map(([, part, colour]): [string, string] => [colour, part]) : []),
-  ];
-  const gradient = (title: string, colourAt: (share: number) => string) => scale(title, colourAt, text.low, text.high);
-  const gradients = [
-    ...(run.some(({ picture: kept }) => kept?.range != null) ? [gradient(text.scaleOfVoxels, cividis)] : []),
-    ...(run.some(({ sky }) => sky !== null && sky.weights.length > 0) ? [gradient(text.scaleOfSky, skyColour)] : []),
-    ...(solar.length > 0 ? [gradient(text.scaleOfStudies, (share) => studyPaletteColour(valuePaletteOf(undefined), share))] : []),
-    ...(views.length > 0 ? [gradient(text.scaleOfViews, (share) => studyPaletteColour(valuePaletteOf("surfaces"), share))] : []),
-    ...(shown.some((study) => study.surfacesByOrientation.length > 1 || (study.card !== null && study.buildingByOrientation.length > 1)) ? [gradient(text.scaleOfReduction, shareColour)] : []),
-  ];
   const { terms } = text, voxel = input.voxelSize;
   const metrics = new Map(shown.flatMap(({ metric, measures }): [string, string][] => (Object.hasOwn(text.metricDefinitions, metric) ? [[measures, text.metricDefinitions[metric]]] : [])));
   const defined: [string, string][] = [
@@ -510,20 +487,14 @@ function legendPart(input: ProjectReportInput): string[] {
     ...(compared ? [terms.reduction] : []),
     ...(solar.some(({ buildingByOrientation }) => buildingByOrientation.length > 1) ? [terms.selfShading] : []),
   ];
-  return colours.length + ofCharts.length + gradients.length + defined.length === 0 ? [] : [
-    frontHeading(text.legendHeading),
-    ...(colours.length === 0 ? [] : [heading(4, text.legendViews), legend(colours)]),
-    ...(ofCharts.length === 0 ? [] : [heading(4, text.legendCharts), legend(ofCharts)]),
-    ...(gradients.length === 0 ? [] : [heading(4, text.legendScales), scales(gradients)]),
-    ...(defined.length === 0 ? [] : [heading(4, text.legendTerms), table(text.termColumns, defined, { words: true })]),
-  ];
+  return defined.length === 0 ? [] : [heading(2, text.termsHeading), table(text.termColumns, defined, { words: true })];
 }
 
 /** The project report as one HTML document. */
 export function projectReport(input: ProjectReportInput): string {
   const joined = (parts: string[]) => parts.filter((part) => part !== "").join("\n");
   const { html, contents } = withContents(numbered(joined([
-    ...legendPart(input), ...inputPart(input), ...envelopePart(input), ...massingPart(input), ...studiesPart(input), ...calculationPart(input.studies)])));
+    ...inputPart(input), ...envelopePart(input), ...massingPart(input), ...studiesPart(input), ...calculationPart(input.studies), ...termsPart(input)])));
   const start = joined([
     heading(1, input.projectName),
     `<p class="about">${escapeHtml(text.written(dateText(input.written), input.version))}</p>`,
