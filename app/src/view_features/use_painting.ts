@@ -1,73 +1,13 @@
-// The tools of the Distant features section of Inputs: the row of toggle buttons (Look around, Paint, Erase, Box), the check boxes "Fade
-// surroundings" and "Include below the horizon" (the pane keeps their state), undo and redo, the status line under them, and
-// usePainting, which works the chosen tool from the main view's scene. While a tool is on, the left button works it and the right button
+// Works the chosen painting tool of the drawing bar (DrawingBar.tsx) from the main view's scene. While a tool is on, the left button works it and the right button
 // orbits (ViewerScene.setToolHoldsLeftButton). Paint, Erase and Box find the square by their own ray test: where the ray leaves the band,
 // on the far wall (squareUnderRay), so the near wall and the faint surroundings in front never block a stroke. A stroke is a draft while
 // the button is down and is handed over once, on release;
-// Escape, a change of tool, the pane closing or the browser taking the pointer away gives it up.
+// Escape, a change of tool, the section closing or the browser taking the pointer away gives it up.
 import { useEffect, useEffectEvent, useState } from "react";
-import { messages } from "../messages";
 import type { PointerRay, ViewerScene } from "../viewer/scene";
 import { squareUnderRay, type ViewBand } from "../viewer/view_band";
 import type { Square } from "../viewer/view_squares";
 import { boxSquares, squaresBetween, type Stroke, type Tool } from "./painting";
-import "./view_features.css";
-
-const text = messages.paintTools;
-const TOOLS: readonly { tool: Tool; label: string; help: string }[] = [
-  { tool: "look", label: text.look, help: text.lookHelp },
-  { tool: "paint", label: text.paint, help: text.paintHelp },
-  { tool: "erase", label: text.erase, help: text.eraseHelp },
-  { tool: "box", label: text.box, help: text.boxHelp },
-];
-
-export interface PaintToolsProps {
-  tool: Tool;
-  onTool: (tool: Tool) => void;
-  /** The tools that change squares are off (no active feature, or the features have not loaded). */
-  paintingOff: boolean;
-  /** The status line under the tools (why they wait, what a stroke left to other features); null: none. */
-  note: string | null;
-  /** Why nothing can be saved now (a run is in progress): the tools that change squares give it as their title. */
-  disabledReason?: string | null;
-  canUndo: boolean;
-  canRedo: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
-  /** The toggle "Include below the horizon": whether it is on, and its change. */
-  belowHorizon: boolean;
-  onBelowHorizon: (on: boolean) => void;
-  /** The check box "Fade surroundings": whether it is on, and its change. */
-  fade: boolean;
-  onFade: (on: boolean) => void;
-}
-
-export function PaintTools({ tool, onTool, paintingOff, note, disabledReason = null, canUndo, canRedo, onUndo, onRedo, belowHorizon,
-  onBelowHorizon, fade, onFade }: PaintToolsProps) {
-  return (
-    <div className="paint-tools">
-      <div className="segmented-switch" role="group" aria-label={text.label}>
-        {TOOLS.map((entry) => (
-          <button key={entry.tool} type="button" aria-pressed={tool === entry.tool} disabled={entry.tool !== "look" && paintingOff}
-                  title={entry.tool === "look" ? entry.help : disabledReason ?? entry.help} onClick={() => onTool(entry.tool)}>{entry.label}</button>
-        ))}
-      </div>
-      <label className="paint-tools-toggle" title={text.fadeHelp}>
-        <input type="checkbox" aria-label={text.fade} checked={fade} onChange={(event) => onFade(event.target.checked)} />
-        <span>{text.fade}</span>
-      </label>
-      <label className="paint-tools-toggle" title={disabledReason ?? text.belowHorizonHelp}>
-        <input type="checkbox" aria-label={text.belowHorizon} checked={belowHorizon} disabled={disabledReason !== null} onChange={(event) => onBelowHorizon(event.target.checked)} />
-        <span>{text.belowHorizon}</span>
-      </label>
-      <div className="paint-tools-history">
-        <button type="button" className="secondary-button" disabled={!canUndo} title={text.undoHelp} onClick={onUndo}>{text.undo}</button>
-        <button type="button" className="secondary-button" disabled={!canRedo} title={text.redoHelp} onClick={onRedo}>{text.redo}</button>
-      </div>
-      {note !== null && <p className="paint-tools-note" role="status">{note}</p>}
-    </div>
-  );
-}
 
 interface PaintingOptions {
   tool: Tool;

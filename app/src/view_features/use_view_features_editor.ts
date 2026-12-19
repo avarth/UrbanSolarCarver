@@ -1,10 +1,10 @@
 // The editing of the view features while Inputs shows the Distant features section: what the section shows and does, and what the main view paints
-// (a ViewPainting, which ViewerPane draws with BandPainter). The features are the hook's (ProjectWorkspace holds it once).
+// (a ViewPainting, which ViewerPane draws with BandPainter) with the drawing bar over it (DrawingBar). The features are the hook's (ProjectWorkspace holds it once).
 //
 // A stroke is shown as a draft while the button is down and saved once on release. Undo and redo (the buttons, and the keys the pane
 // takes: Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z) step through the strokes and the fills and clears by numbers, restoring the squares of every
 // feature; the steps last while the pane is open and go when a refused save brings the stored list back. The tools change only the
-// active feature: adding gives it the squares no feature holds, and the status line under the tools says how many squares of other
+// active feature: adding gives it the squares no feature holds, and the bar's status line says how many squares of other
 // features a stroke or a Fill left as they were, until the pointer next moves to another square of the wall. The check box "Include below
 // the horizon" is off unless chosen or a feature has squares below the horizon; off, the band, the tools and a Fill keep to the horizon
 // and up, and turning it off takes the squares below the horizon from every feature (one step of undo). "Fade surroundings" is off
@@ -13,7 +13,7 @@
 // The painting tools share the main view with the site, block, ground and base image tools: choosing one of them calls *endOtherTools*,
 // and another tool turned on (*otherToolOn*) sets Look around again. So does a run starting (*disabledReason*), and the section opening.
 // While a run is in progress every control that would save is off and says why: the service refuses a save then.
-import { createElement, useMemo, useState } from "react";
+import { createElement, useMemo, useState, type ReactNode } from "react";
 import type { BufferGeometry } from "three";
 import type { ViewFeatureJson } from "../api_client/client";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
@@ -31,6 +31,7 @@ import {
   type SquaresOfFeatures, type Stroke, type Tool,
 } from "./painting";
 import type { ViewFeaturesHook } from "./use_view_features";
+import { DrawingBar, type BarTool, type DrawingBarProps } from "./DrawingBar";
 import { BandPainter } from "./use_band_painting";
 import type { ViewFeaturesPaneProps } from "./ViewFeaturesPane";
 
@@ -62,6 +63,8 @@ export interface ViewFeaturesEditor {
   painting: ViewPainting | null;
   /** Everything ViewFeaturesPane renders from, but the criteria and its closing. */
   pane: ViewFeaturesPaneProps;
+  /** The drawing bar, drawn over the main view while the section is open; null otherwise. */
+  bar: ReactNode;
   /** A tool other than Look around is on. */
   toolOn: boolean;
   /** Sets Look around (another tool of the view starts), giving up a stroke in progress. */
@@ -116,11 +119,17 @@ export function useViewFeaturesEditor({ features, activeId, onActivate, geometry
   // Look around again when another tool of the view starts, a run starts, or the pane opens or closes
   useChangedDuringRender(otherToolOn, () => { if (otherToolOn) setTool("look"); });
   useChangedDuringRender(frozen, () => { if (frozen) setTool("look"); });
-  const chooseTool = (next: Tool) => {
+  // Numbers in the bar: its fields show, and the view turns as with Look around
+  const [numbers, setNumbers] = useState(false);
+  const chooseTool = (chosen: BarTool) => {
+    setNumbers(chosen === "numbers");
+    const next: Tool = chosen === "numbers" ? "look" : chosen;
     if (next !== "look" && tool === "look") endOtherTools();
     setTool(next);
   };
   const [fade, setFade] = useState(false);
+  // Whether the pointer or the focus is in the bar
+  const [barHolds, setBarHolds] = useState({ pointer: false, focus: false });
 
   // The stroke in progress, drawn over the list as it is
   const [draft, setDraft] = useState<Stroke | null>(null);
@@ -200,6 +209,8 @@ export function useViewFeaturesEditor({ features, activeId, onActivate, geometry
     setBelowChosen(false);
     setLeftNote(null);
     setPointer(NO_POINTER);
+    setNumbers(false);
+    setBarHolds({ pointer: false, focus: false });
     if (open) setSteps(history<Step>());
   });
 
@@ -238,14 +249,17 @@ export function useViewFeaturesEditor({ features, activeId, onActivate, geometry
     shown, activeId: stored?.id ?? null, loaded: features.loaded, problem: features.problem, onReload: features.reload, disabledReason,
     onSelect: onActivate, onAdd: add, onDelete: remove,
     onChangeFeature: (changed) => replace(list.map((feature) => (feature.id === changed.id ? fieldsOnto(feature, changed) : feature))),
-    tools: {
-      tool, onTool: chooseTool, paintingOff, note, disabledReason, canUndo: !frozen && steps.canUndo(), canRedo: !frozen && steps.canRedo(),
-      onUndo: undo, onRedo: redo, belowHorizon, onBelowHorizon: switchBelowHorizon, fade, onFade: setFade,
-    },
+    onUndo: undo, onRedo: redo,
     eye: bounds === null || !canPaint ? null : {
       top: bounds[1][2] - bounds[0][2], eyeHeightM: features.eyeHeightM, defaultEyeHeightM, enclosed,
       onEyeHeight: (metres) => features.change({ eyeHeightM: metres }), disabled: !features.loaded || frozen,
     },
+    viewTakesKeys: barHolds.pointer || barHolds.focus || (tool !== "look" && pointer.inView),
+  };
+  const bar: DrawingBarProps = {
+    feature: stored, tool: numbers ? "numbers" : tool, onTool: chooseTool, paintingOff, note, disabledReason, canUndo: !frozen && steps.canUndo(),
+    canRedo: !frozen && steps.canRedo(), onUndo: undo, onRedo: redo, belowHorizon, onBelowHorizon: switchBelowHorizon, fade, onFade: setFade,
+    onHeld: (by, held) => setBarHolds((holds) => ({ ...holds, [by]: held })),
     byNumbers: {
       disabled: !features.loaded || frozen,
       onFill: (asked) => {
@@ -262,8 +276,7 @@ export function useViewFeaturesEditor({ features, activeId, onActivate, geometry
         changeSquares(withoutSquares(list, stored.id, squares));
       },
     },
-    viewTakesKeys: tool !== "look" && pointer.inView,
   };
 
-  return { painting, pane, toolOn: tool !== "look", toLook: () => setTool("look") };
+  return { painting, pane, bar: open ? createElement(DrawingBar, bar) : null, toolOn: tool !== "look", toLook: () => setTool("look") };
 }

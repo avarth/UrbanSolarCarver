@@ -21,7 +21,7 @@ function show(overrides: Partial<ViewFeaturePicksProps> = {}) {
 }
 
 const ticks = () => [...rendered!.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-const button = () => [...rendered!.container.querySelectorAll("button")].find((candidate) => candidate.textContent === "Draw features")!;
+const button = () => [...rendered!.container.querySelectorAll("button")].find((candidate) => ["Edit in Inputs", "Draw in Inputs"].includes(candidate.textContent!))!;
 
 test("a tick for each feature, with its colour, its name and its number of squares; a feature without squares says nothing is painted", () => {
   show({ picked: [5] });
@@ -48,7 +48,7 @@ test("a pick of a feature the project no longer has is dropped from what a tick 
   expect(props.onPick).toHaveBeenLastCalledWith([3, 5]);
 });
 
-test("the button Draw features opens the window", () => {
+test("the button Edit in Inputs opens the Distant features section", () => {
   const props = show();
   click(button());
   expect(props.onDraw).toHaveBeenCalledOnce();

@@ -1,31 +1,29 @@
-/* The Distant features section of Inputs (view_features/ViewFeaturesPane.tsx): the count with its (i), the list, the panel of a feature,
-   the tools and the folds of the eye height and the form "By numbers", in the side panel's section. Colours and sizes from tokens.css,
-   so the light and the dark theme both work. */
+/* The Distant features section of Inputs (view_features/ViewFeaturesPane.tsx): the count with its (i) and Add feature, the list with the
+   details of the active feature, and the eye height; and the drawing bar over the main view (DrawingBar.tsx). Colours and sizes from
+   tokens.css, so the light and the dark theme both work. */
 
 .view-features-section { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
 .view-features-head { display: flex; align-items: center; gap: var(--space-unit); }
 .view-features-count { margin: 0; }
-.view-features-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .view-features-warning { margin: 0; color: var(--colour-ink); font-size: var(--text-secondary); font-weight: 600; }
-.view-features-fold { border-top: 1px solid var(--colour-line); padding-top: calc(var(--space-unit) * 2); }
-.view-features-fold > summary { cursor: pointer; font-weight: 600; }
-.view-features-fold[open] > summary { margin-bottom: calc(var(--space-unit) * 2); }
 
 .view-features-eye { display: flex; flex-direction: column; gap: var(--space-unit); }
-.view-features-eye .feature-field-label { justify-content: flex-start; }
-.view-features-eye .setting-number { width: 90px; box-sizing: border-box; }
-.view-features-eye-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-features-eye-row { display: flex; align-items: center; gap: var(--space-unit); }
+.view-features-eye .setting-number { width: 72px; box-sizing: border-box; margin-left: auto; }
 
-.feature-list { display: flex; flex-direction: column; gap: var(--space-unit); }
-.feature-list ul { margin: 0; padding: 0; list-style: none; max-height: 168px; overflow-y: auto; border: 1px solid var(--colour-line); border-radius: var(--radius-small); }
+.feature-list { margin: 0; padding: 0; list-style: none; max-height: 340px; overflow-y: auto; border: 1px solid var(--colour-line); border-radius: var(--radius-small); }
+.feature-item + .feature-item { border-top: 1px solid var(--colour-line); }
+.feature-item-active { background: var(--colour-accent-soft); }
+.feature-line { position: relative; display: flex; align-items: center; padding-right: var(--space-unit); }
 
 .feature-row {
   display: flex;
   align-items: center;
   gap: calc(var(--space-unit) * 2);
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   box-sizing: border-box;
-  padding: var(--space-unit) calc(var(--space-unit) * 2);
+  padding: calc(var(--space-unit) * 1.5) calc(var(--space-unit) * 2);
   border: 0;
   border-left: 3px solid transparent;
   background: transparent;
@@ -40,31 +38,36 @@
 .feature-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feature-row-count { flex: none; color: var(--colour-muted); font-size: var(--text-secondary); }
 .feature-row-obstacle { flex: none; color: var(--colour-muted); font-size: var(--text-secondary); }
-.feature-add { align-self: flex-start; }
+.feature-add { margin-left: auto; }
+/* Under the swatch and not seen: the browser opens its picker at the field */
+.feature-color-field { position: absolute; left: 10px; bottom: 4px; width: 14px; height: 14px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.feature-details { display: flex; flex-direction: column; gap: var(--space-unit); padding: 0 calc(var(--space-unit) * 2) calc(var(--space-unit) * 2) 33px; font-size: var(--text-secondary); }
+.feature-details p { margin: 0; color: var(--colour-muted); }
+.feature-obstacle, .feature-obstacle-toggle { display: flex; align-items: center; gap: var(--space-unit); }
 
-.feature-panel { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); padding-top: calc(var(--space-unit) * 3); border-top: 1px solid var(--colour-line); }
-.feature-field { display: flex; flex-direction: column; gap: var(--space-unit); }
-.feature-field-label { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); }
-.feature-field-label .setting-number { width: 120px; box-sizing: border-box; }
-.feature-field-label .feature-name-field { width: 150px; }
-.feature-colour-field { width: 48px; height: 28px; padding: 0; border: 1px solid var(--colour-line); border-radius: var(--radius-small); background: transparent; }
-.feature-extent, .feature-used-by { margin: 0; }
-.feature-obstacle-toggle { display: flex; align-items: center; gap: var(--space-unit); }
-.feature-obstacle-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.feature-used-by-label { color: var(--colour-muted); }
-.feature-delete { align-self: flex-start; }
+.drawing-bar {
+  position: absolute; top: 64px; left: 50%; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 176px);
+  display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2);
+  padding: calc(var(--space-unit) * 2) calc(var(--space-unit) * 3); border-radius: var(--radius-large); pointer-events: auto;
+  background: var(--colour-panel); color: var(--colour-ink); border: 1px solid var(--colour-line); box-shadow: 0 2px 8px var(--colour-shadow);
+}
+/* Below the view's toolbar, in the middle of the view and clear of the compass. Under 1100 px the side panel lies over the left 340 px of the view, so the bar is in
+   the middle of the rest. */
+@media (max-width: 1099px) {
+  .drawing-bar { left: calc(50% + 170px); max-width: calc(100% - 340px - 24px); }
+}
+.drawing-bar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2) calc(var(--space-unit) * 3); }
+/* As wide as the row of tools, so the bar keeps its width when the fields or a status line come */
+.drawing-bar .by-numbers, .drawing-bar-note { width: 0; min-width: 100%; }
+.drawing-bar-feature { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); }
+.drawing-bar-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawing-bar .segmented-switch button { padding: var(--space-unit) calc(var(--space-unit) * 2); }
+.drawing-bar .segmented-switch button:disabled { color: var(--colour-muted); cursor: default; }
+.drawing-bar-toggle { display: flex; align-items: center; gap: var(--space-unit); font-size: var(--text-secondary); }
+.drawing-bar-history { display: flex; gap: var(--space-unit); }
+.drawing-bar-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
-.by-numbers { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
-.by-numbers-title { margin: 0; font-size: var(--text-body); font-weight: 600; }
-.by-numbers-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: calc(var(--space-unit) * 2); }
-.by-numbers-field { display: flex; flex-direction: column; gap: var(--space-unit); color: var(--colour-muted); font-size: var(--text-secondary); }
-.by-numbers-field .setting-number { width: 100%; box-sizing: border-box; color: var(--colour-ink); font-size: var(--text-body); }
-.by-numbers-buttons { display: flex; gap: calc(var(--space-unit) * 2); }
-
-/* The tools (PaintTools): the toggle buttons, the check boxes, undo and redo, and the status line under them. */
-.paint-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
-.paint-tools .segmented-switch button { padding: var(--space-unit) calc(var(--space-unit) * 2); }
-.paint-tools .segmented-switch button:disabled { color: var(--colour-muted); cursor: default; }
-.paint-tools-toggle { display: flex; align-items: center; gap: var(--space-unit); font-size: var(--text-secondary); }
-.paint-tools-history { display: flex; gap: var(--space-unit); margin-left: auto; }
-.paint-tools-note { flex-basis: 100%; margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+/* The fields of Numbers: a row of their own in the bar */
+.by-numbers { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2) calc(var(--space-unit) * 3); }
+.by-numbers-range { display: inline-flex; align-items: center; gap: var(--space-unit); }
+.by-numbers .setting-number { width: 56px; box-sizing: border-box; }

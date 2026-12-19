@@ -1790,20 +1790,24 @@ export const messages = {
     `${name}, ${squares} ${squares === 1 ? "square" : "squares"}${blocks ? ", blocks sun and sky" : ""}`,
   viewFeatureSquareCount: (squares: number) => `${squares} ${squares === 1 ? "square" : "squares"}`,
   viewFeatureName: "Name",
-  viewFeatureColour: "Colour",
+  viewFeatureColor: "Color",
+  viewFeatureActions: (name: string) => `Actions for ${name}`,
+  renameViewFeature: "Rename",
+  renameViewFeatureTitle: (name: string) => `Rename ${name}`,
+  deleteViewFeatureItem: "Delete",
   viewFeatureFieldLabel: (field: string, featureName: string) => `${field} of ${featureName}`,
   viewFeatureNameTaken: "Another feature has this name",
   viewFeatureNameEmpty: "A feature needs a name",
   viewFeatureNotNumber: "Enter a number",
   viewFeatureNoSquares: "No squares yet",
-  viewFeatureExtent: (squares: number, bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
-    `${squares} ${squares === 1 ? "square" : "squares"}, bearings ${bearingFrom}° to ${bearingTo}°, altitudes ${altitudeFrom}° to ${altitudeTo}°`,
-  viewFeatureUsedBy: "Used by",
+  viewFeatureExtent: (bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number) =>
+    `Bearings ${bearingFrom}° to ${bearingTo}°, altitudes ${altitudeFrom}° to ${altitudeTo}°`,
+  viewFeatureUsedBy: (criteria: string) => `Used by ${criteria}`,
   blocksSunAndSky: "Blocks sun and sky",
   blocksSunAndSkyHint: "For distant things, such as a mountain or a far tower. Views criteria ignore it.",
   obstacleBelowHorizon: "Below the horizon, so it blocks nothing.",
   obstacleOnlyLow: (top: number) => `Only ${top}° high, so it blocks little sun.`,
-  viewFeatureUsedByNone: "No criterion yet. Tick it in a Views criterion to keep it in view.",
+  viewFeatureUsedByNone: "Not used by a criterion yet",
   deleteViewFeature: "Delete feature",
   deleteViewFeatureTitle: "Delete this feature?",
   deleteViewFeatureExplanation: (name: string, criteria: string | null, squares: number) => {
@@ -1813,12 +1817,15 @@ export const messages = {
     return `${name} is kept in view by ${criteria}. Deleting it takes it out of there too${lostToo}. ` +
       "This cannot be undone.";
   },
-  viewFeaturesByNumbers: "By numbers",
+  viewFeaturesByNumbers: "Numbers",
   viewFeaturesByNumbersHelp: "Squares are 2 degrees wide and high: the numbers are rounded outward to them. Bearings are clockwise from true north.",
   byNumbersFrom: "From (bearing, °)",
   byNumbersTo: "To (bearing, °)",
   byNumbersBottom: "Bottom (altitude, °)",
   byNumbersTop: "Top (altitude, °)",
+  byNumbersBearing: "Bearing",
+  byNumbersAltitude: "Altitude",
+  byNumbersRangeTo: "to",
   byNumbersField: (field: string, featureName: string) => `${field} for ${featureName}`,
   byNumbersFill: "Fill",
   byNumbersClear: "Clear",
@@ -1827,15 +1834,12 @@ export const messages = {
   viewFeaturesNotLoaded: "The distant features could not be loaded.",
   viewFeaturesTryAgain: "Try again",
   // The window's 3D view (view_features/ViewFeaturesViewport.tsx)
-  viewFeaturesSkylineNote: "The grey picture is what the middle of the site sees. The analysis checks every test point.",
-  viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.",
+  viewFeaturesSkylineNote: "The gray picture on the band is what the middle of the site sees. The analysis checks every test point.",
+  viewFeaturesEyeInBuilding: "The eye is inside a building at this height, so the gray picture shows its inside. Change the eye height.",
   viewFeaturesNeedMaxVolume: "Add a maximum volume to see the band.",
-  viewFeaturesEyeHeight: "Visually offset drawn geometries",
-  viewFeaturesEyeHeightFolded: (metres: string) => `Eye height: ${metres} m`,
-  viewFeaturesEyeHeightNote: "Change the elevation of drawn geometries (useful for when geometry is hard to see). Analysis not impacted.",
-  viewFeaturesEyeHeightHelp: "How high above the base of the maximum volume the band and its grey picture are seen from, in metres, from 0 to the top of " +
-    "the maximum volume. It changes no analysis. By default the middle height of the test surfaces, or just above the building when the middle of " +
-    "the site is inside one. Empty: the default.\nSaved in the project as view_eye_height_m",
+  viewFeaturesEyeHeight: "Eye height",
+  viewFeaturesEyeHeightHelp: "How high above the base of the maximum volume the band is drawn and seen from, for when it is hard to see. It changes the " +
+    "drawing only, not the analysis. Empty: the middle height of the test surfaces, or just above the building when the middle of the site is inside one.",
   viewFeaturesEyeHeightOutOfRange: (top: string) => `Enter a height from 0 to ${top} m`,
   // The line under the window's view while the pointer is over the band
   viewFeaturesUnderPointer: (bearingFrom: number, bearingTo: number, altitudeFrom: number, altitudeTo: number, featureName: string | null) =>
@@ -1852,9 +1856,10 @@ export const messages = {
     const owner = names.length === 1 ? names[0] : "other features";
     return `${counted} to ${owner} and ${squares === 1 ? "was left as it is" : "were left as they are"}.`;
   },
-  // The tools of the window (view_features/PaintTools.tsx)
+  // The drawing bar over the main view (view_features/DrawingBar.tsx)
   paintTools: {
-    label: "Tools",
+    label: "Draw distant features",
+    tools: "Tools",
     look: "Look around",
     lookHelp: "Turn the view with the left button, move it with the right, zoom with the wheel",
     paint: "Paint",
@@ -1863,6 +1868,8 @@ export const messages = {
     eraseHelp: "Click or drag on the band to remove squares from the selected feature. The right button turns the view and the middle one moves it. Esc cancels the stroke.",
     box: "Box",
     boxHelp: "Drag a rectangle on the band to assign its free squares to the selected feature. Hold Alt as you let go to clear those squares from the selected feature instead.",
+    numbers: "Numbers",
+    numbersHelp: "Type the bearings and altitudes of a rectangle to fill or clear it",
     undo: "Undo",
     undoHelp: "Undo the last stroke, Fill or Clear (Ctrl+Z)",
     redo: "Redo",
@@ -1878,7 +1885,8 @@ export const messages = {
   viewFeaturePicks: {
     heading: "Features to keep in view",
     none: "No distant features yet.",
-    draw: "Draw features",
+    draw: "Draw in Inputs",
+    edit: "Edit in Inputs",
     nothingPainted: "nothing painted yet",
     needsPainted: "Pick at least one feature with painted squares.",
     tickLabel: (name: string) => `Keep ${name} in view`,

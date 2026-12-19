@@ -1,4 +1,4 @@
-// The distant features in the workspace: Inputs' Distant features section, which the toolbar's button, Draw features and a run's link
+// The distant features in the workspace: Inputs' Distant features section, which the toolbar's button, Edit in Inputs and a run's link
 // open; the features read once from the service and saved whole when they change, the criteria that keep a feature in view named in
 // its panel.
 import { act } from "react";
@@ -12,7 +12,7 @@ import * as skyline from "../viewer/skyline";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { click } from "../viewer_overlays/render_for_test";
 import {
-  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, pressedMode, project, settle, stepIsOpen, surfaceSetsBox, startWorkspaceTest, switchMode, typeAndLeave, unmountWorkspace,
+  CARVED, CARVING, FakeService, NOTHING_RUN, container, dimmedCarvingLayers, endWorkspaceTest, openPanelSection, openStep, openWorkspace, pressRunAnalysis, pressedMode, project, settle, stepIsOpen, surfaceSetsBox, startWorkspaceTest, switchMode, type, unmountWorkspace,
 } from "./project_workspace_for_test";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
@@ -29,6 +29,18 @@ afterEach(endWorkspaceTest);
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]] as [number, number][], blocks_sun_and_sky: false };
 const featuresPane = () => container().querySelector<HTMLElement>(".view-features-section");
+const drawingBar = () => container().querySelector<HTMLElement>(".drawing-bar");
+const barButton = (label: string) => [...drawingBar()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === label)!;
+/** Chooses *item* in the menu of the feature *name*. */
+const chooseForFeature = (name: string, item: string) => {
+  click(featuresPane()!.querySelector<HTMLButtonElement>(`button[aria-label="Actions for ${name}"]`)!);
+  click([...featuresPane()!.querySelectorAll<HTMLButtonElement>("[role=menuitem]")].find((each) => each.textContent === item)!);
+};
+const renameFeature = (name: string, next: string) => {
+  chooseForFeature(name, "Rename");
+  type(container().querySelector<HTMLInputElement>('.project-dialog input[aria-label="Name"]')!, next);
+  click([...container().querySelectorAll<HTMLButtonElement>(".project-dialog button")].find((button) => button.textContent === "Rename")!);
+};
 
 test("the Distant features section opens from its header and closes again; the features are read once", async () => {
   const service = new FakeService(NOTHING_RUN, null);
@@ -62,7 +74,7 @@ test("the Distant features section holds the list, the tools and the folds, with
   expect(featuresPane()!.closest(".inputs-panel")).not.toBeNull();
   expect(container().querySelector(".view-features-pane")).toBeNull();
   expect(container().querySelector(".view-features-pane-close")).toBeNull();
-  expect(featuresPane()!.querySelectorAll("details.view-features-fold")).toHaveLength(2);       // eye height, By numbers
+  expect(drawingBar()!.closest(".inputs-panel")).toBeNull();                                  // over the view
   expect(scene.layers.get("view_features")!.getObjectByName("band_grid")).toBeDefined();     // the band with its spotlight
   expect(scene.framedBands).toHaveLength(1);
   openStep("Site");
@@ -91,7 +103,7 @@ test("a feature added in the pane is saved to the project, and the first one is 
   openStep("Distant features");
   await settle();
   expect(featuresPane()!.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Sea");
-  typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
+  renameFeature("Sea", "Ocean");
   await settle();
   expect(service.savedViewFeatures.map((body) => body.features.map((feature) => feature.name))).toEqual([["Ocean"]]);
   await act(async () => { [...featuresPane()!.querySelectorAll("button")].find((button) => button.textContent === "Add feature")!.click(); });
@@ -129,12 +141,12 @@ test("a Views criterion's panel ticks the features it picks; ticking another sav
   expect(service.viewFeaturePicks).toEqual([[1, 2], [2]]);
 });
 
-test("a Views criterion's Draw features switches to Inputs and opens Distant features", async () => {
+test("a Views criterion's Edit in Inputs switches to Inputs and opens Distant features", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA];
   await openPicks(service, [1]);
   expect(featuresPane()).toBeNull();
-  click([...picksList().querySelectorAll("button")].find((button) => button.textContent === "Draw features")!);
+  click([...picksList().querySelectorAll("button")].find((button) => button.textContent === "Edit in Inputs")!);
   await settle();
   expect(pressedMode()).toBe("inputs");
   expect(stepIsOpen("Distant features")).toBe(true);
@@ -152,7 +164,7 @@ test("a feature deleted in the pane leaves the tick list, and the workspace read
   const projectReads = service.count("GET ");
   const statusRequests = service.count("GET /stage-status");
   click([...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.getAttribute("aria-label")?.startsWith("Sea,"))!);
-  click([...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Delete feature")!);
+  chooseForFeature("Sea", "Delete");
   click([...container().querySelectorAll<HTMLButtonElement>(".project-dialog button")].find((button) => button.textContent === "Delete feature")!);
   await settle();
   expect(service.viewFeatures.map((feature) => feature.name)).toEqual(["Hills"]);
@@ -326,7 +338,8 @@ test("a feature whose squares change puts out of date the criterion that picks i
   openStep("Distant features");
   await settle();
   expect(dimmedCarvingLayers()).toEqual([]);
-  await act(async () => { [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
+  click(barButton("Numbers"));
+  await act(async () => { barButton("Fill").click(); });
   await settle();
   expect(service.stages.preprocessing).toBe("out_of_date");
   expect(dimmedCarvingLayers().length).toBeGreaterThan(0);
@@ -513,7 +526,7 @@ test("a save of the distant features reads the studies again", async () => {
   openStep("Distant features");
   await settle();
   const reads = service.count("GET /studies");
-  typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
+  renameFeature("Sea", "Ocean");
   await settle();
   expect(service.savedViewFeatures).toHaveLength(1);
   expect(service.count("GET /studies")).toBe(reads + 1);
@@ -525,7 +538,7 @@ const horizonZOfBand = () => {
   return Math.min(...Array.from({ length: positions.count }, (_, index) => positions.getZ(index)));
 };
 const eyeOfPane = () => FakeViewerScene.latest!.skylines.at(-1)!.eye;
-const eyeField = () => featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Visually offset drawn geometries"]')!;
+const eyeField = () => featuresPane()!.querySelector<HTMLInputElement>('.view-features-eye input')!;
 // A maximum volume 20 m high on z = 0, and a test surface from 4 to 8 m: the default eye height is 6 m
 async function openViewProjectWithPane(service: FakeService, context: string | null = null) {
   service.viewFeatures = [SEA];
@@ -677,7 +690,7 @@ test("a rename in the pane reaches the results at once: the table and the tick l
   const summaries = service.count("GET /run/summary"), squares = viewSquaresRequests(service);
   service.summary = summaryNaming("Ocean");
   service.viewSquares = { features: [{ ...RUN_SQUARES.features[0], name: "Ocean" }] };
-  typeAndLeave(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!, "Ocean");
+  renameFeature("Sea", "Ocean");
   await settle();
   expect(service.count("GET /run/summary")).toBe(summaries + 1);
   expect(viewSquaresRequests(service)).toBe(squares + 1);
@@ -685,7 +698,8 @@ test("a rename in the pane reaches the results at once: the table and the tick l
   expect(regionsTable()!.querySelector(".view-kept-swatch-none")).toBeNull();          // the feature's colour, found by its name
   expect(tick("Ocean").closest("label")!.textContent).toContain("Ocean");
   // A change of squares names nothing anew: no fetch of the results
-  await act(async () => { [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Fill")!.click(); });
+  click(barButton("Numbers"));
+  await act(async () => { barButton("Fill").click(); });
   await settle();
   expect(service.savedViewFeatures).toHaveLength(2);
   expect(service.count("GET /run/summary")).toBe(summaries + 1);
@@ -700,15 +714,16 @@ test("while a run is in progress the pane's controls that save are off and say w
   await openWorkspace(service, { ...opened, criteria: [{ ...opened.criteria![0], view_feature_ids: [1] }] });
   openStep("Distant features");
   await settle();
-  const button = (label: string) => [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent === label)!;
+  const button = (label: string) => sectionButton(label);
+  click(button("Numbers"));
   expect(button("Paint").disabled).toBe(false);
   await pressRunAnalysis();
   expect(service.runsStarted).toHaveLength(1);
-  for (const label of ["Paint", "Add feature", "Delete feature", "Fill"]) {
+  for (const label of ["Paint", "Add feature", "Fill"]) {
     expect(button(label).disabled, label).toBe(true);
     expect(button(label).title, label).toBe("A run is in progress");
   }
-  expect(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Name of Sea"]')!.disabled).toBe(true);
+  expect(featuresPane()!.querySelector<HTMLInputElement>('input[aria-label="Color of Sea"]')!.disabled).toBe(true);
 });
 
 // What a Views criterion looks at, and the surface sets it picks as targets (criteria/ViewTargetPicks.tsx).
@@ -921,7 +936,9 @@ function rayToBand(bearing: number, altitude: number) {
   const azimuth = (bearing * Math.PI) / 180;
   return { origin: band.eye, direction: [Math.sin(azimuth), Math.cos(azimuth), Math.tan((altitude * Math.PI) / 180)] as [number, number, number] };
 }
-const sectionButton = (label: string) => [...featuresPane()!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent === label)!;
+/** A button of the section or of its drawing bar over the view. */
+const sectionButton = (label: string) =>
+  [...container().querySelectorAll<HTMLButtonElement>(".view-features-section button, .drawing-bar button")].find((candidate) => candidate.textContent === label)!;
 
 /** Opens the section from the toolbar and turns Paint on. */
 async function paintOn(service: FakeService) {

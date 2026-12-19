@@ -20,7 +20,7 @@ import type { PointerRay, ViewerScene } from "../viewer/scene";
 import { exitOf, type ViewBand } from "../viewer/view_band";
 import { GRID, type Square } from "../viewer/view_squares";
 import { pointerLine, type BandPainting, type Stroke } from "./painting";
-import { usePainting } from "./PaintTools";
+import { usePainting } from "./use_painting";
 
 /** How far the band is drawn before the rest while the surroundings are faint; the stroke one step after it. */
 const BAND_FIRST = 10;

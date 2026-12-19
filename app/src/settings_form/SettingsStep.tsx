@@ -327,6 +327,8 @@ function WeatherChangeNotice({ suggestion, onDismiss, form, onChange, disabled }
 }
 
 interface SettingsStepProps {
+  /** The groups' titles are left out (a Views criterion, whose one setting here follows the features it looks at). */
+  untitled?: boolean;
   form: FormState;
   onChange: (values: Record<string, unknown>) => void;
   /** Why the settings cannot be changed now (a run is in progress: the service refuses to save); null when they can. */
@@ -382,7 +384,7 @@ function edgeStripOutsideItsField(form: FormState): number | null {
 
 export function SettingsStep({ form, onChange, disabledReason, coldPeriod = null, hemisphere = "northern",
                                weatherChangeNotice, inputRoles = NO_INPUT_ROLES, withoutInputs = "hidden", settingShown, groupOrder = [], stepErrors = form.stepErrors,
-                               showsDisabledReason = true, groupLeads = {}, fieldExtras: extrasGiven = {} }: SettingsStepProps) {
+                               showsDisabledReason = true, groupLeads = {}, untitled = false, fieldExtras: extrasGiven = {} }: SettingsStepProps) {
   const positionOf = (title: string) => groupOrder.includes(title) ? groupOrder.indexOf(title) : groupOrder.length;
   const groups = settingsForStep("settings", form.mode, withoutInputs === "hidden" ? inputRoles : null, settingShown)
     .sort((first, second) => positionOf(first.title) - positionOf(second.title));
@@ -402,7 +404,7 @@ export function SettingsStep({ form, onChange, disabledReason, coldPeriod = null
       {stepErrors.map((error) => <p key={error} className="setting-error step-error"><WarningIcon /><span>{error}</span></p>)}
       {groups.map((group) => (
         <SettingGroup key={group.title} group={group} form={form} onChange={onChange} disabled={disabledReason !== null} fieldExtras={fieldExtras}
-                      lead={groupLeads[group.title]} />
+                      lead={groupLeads[group.title]} untitled={untitled} />
       ))}
       {edgeStripCarriedOver !== null && (settingShown?.("edge_taper") ?? true) && <p className="step-reason">{messages.edgeStripCarriedOver(edgeStripCarriedOver)}</p>}
     </div>

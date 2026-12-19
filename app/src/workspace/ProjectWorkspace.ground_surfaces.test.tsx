@@ -99,7 +99,8 @@ test("after a fill in the Distant features section, Ctrl+Z in the ground editor 
   await openWith(service, [GROUND_SET]);
   openStep("Distant features");
   await settle();
-  await press([...container().querySelectorAll<HTMLButtonElement>(".view-features-section button")].find((candidate) => candidate.textContent === "Fill")!);
+  await press([...container().querySelectorAll<HTMLButtonElement>(".drawing-bar button")].find((candidate) => candidate.textContent === "Numbers")!);
+  await press([...container().querySelectorAll<HTMLButtonElement>(".drawing-bar button")].find((candidate) => candidate.textContent === "Fill")!);
   const featureSaves = service.savedViewFeatures.length;
   expect(featureSaves).toBeGreaterThan(0);                       // a step the features could undo
   openStep("Site");

@@ -8,7 +8,7 @@
 // is under the Settings header, open or closed. In Solar heating, Settings starts with Which hours count: Cold hours (the balance
 // temperature rule) or Energy-weighted, which hides the balance temperature and shows the typical building's box, whose Edit
 // building opens its window (TypicalBuildingSheet). In Views, Settings starts with View from, then the tick list of the project's view features
-// (ViewFeaturePicks), whose Draw features button opens the window where they are made, under Look at (ViewLookAt): Distant features or
+// (ViewFeaturePicks), whose Edit in Inputs button opens the window where they are made, under Look at (ViewLookAt): Distant features or
 // Targets, whose tick list is the project's surface sets (ViewTargetPicks). A set cannot be a target and a test surface of the same criterion.
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { InputFileInfo, ViewLookAt as ViewLookAtChoice } from "../api_client/client";
@@ -229,7 +229,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
           )}
           <SettingsStep form={form} stepErrors={props.stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={props.inputRoles}
                         coldPeriod={energyWeighted ? null : props.coldPeriod} hemisphere={props.hemisphere}
-                        settingShown={(name) => readKeys.has(name) && name !== VIEWPOINT_SETTING}
+                        settingShown={(name) => readKeys.has(name) && name !== VIEWPOINT_SETTING} untitled={form.mode === "view"}
                         showsDisabledReason={false} />
         </>
       ), (
