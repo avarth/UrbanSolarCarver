@@ -92,7 +92,7 @@ test("page 2 offers Sites and Maximum volume; Sites saves the way in, and Next, 
   expect(setupButton("Start")).toBeDefined();
 });
 
-test("with Maximum volume the heights page has no max height, and nothing is saved for the way in", async () => {
+test("with Maximum volume the heights page grays out the max height, and nothing is saved for the way in", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWithSetup(service);
   act(() => setupButton("Next").click());
@@ -103,7 +103,7 @@ test("with Maximum volume the heights page has no max height, and nothing is sav
   expect(service.count("PUT /max-volume-source")).toBe(0);
   const heights = setup()!.querySelector(".heights-settings")!;
   expect(heights.querySelector('[data-setting="base_height"]')).not.toBeNull();
-  expect(heights.querySelector('[data-setting="max_height"]')).toBeNull();
+  expect(heights.querySelector<HTMLInputElement>('[data-setting="max_height"] input')!.disabled).toBe(true);
 });
 
 test("Start closes the window and tells so; with Sites Inputs shows the Site section with drawing on", async () => {

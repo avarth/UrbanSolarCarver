@@ -25,6 +25,8 @@ import "./settings_form.css";
 /** What a step adds under one of its fields: quiet lines, under its error too (the grid and the sample spacing under Voxel
  *  size), and the error in the step's own words in place of the engine's message (the grid over the budget). */
 export interface SettingFieldExtras {
+  /** A line of the page's own at the end of the tooltip (the project's person under View from). */
+  tooltipLine?: string;
   notes?: ReactNode[];
   errorContent?: ReactNode;
   /** The cold period of the weather file, for the period control's preset in Solar heating; null or absent in the other modes. */
@@ -61,7 +63,7 @@ export interface SettingFieldProps {
 // The words shown for the options of a choice the engine names in code.
 const CHOICE_NAMES: Record<string, Record<string, string>> = {
   plate_stacking: { supported: messages.switchedOn, free: messages.switchedOff }, time_basis: messages.timeBasisChoices, rays_per_patch: messages.raysPerPatchChoices,
-  keep_side: messages.keepSideChoices,
+  keep_side: messages.keepSideChoices, viewpoint: messages.viewpoints,
 };
 
 /** The messages of the last rejected save for the settings *view* draws (the six of the analysis period), or undefined. */
@@ -360,7 +362,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
           : <label id={labelId} htmlFor={inputId} className="setting-label">{label}</label>}
         <SettingTooltip settingLabel={label} help={help} defaultText={defaultTextOf(view, form, isShadowTolerated)}
                         configName={view.widget === "analysis_period" ? messages.analysisPeriodConfigNames : view.name}
-                        extraLine={(view.name === "voxel_size" ? gridLineOf(form) : emptyMeaningOf(view, form)) ?? undefined} />
+                        extraLine={(view.name === "voxel_size" ? gridLineOf(form) : emptyMeaningOf(view, form)) ?? extras?.tooltipLine} />
       </div>
       {controlElement}
       {error !== undefined && <p id={errorId} className="setting-error"><WarningIcon /><span>{refusedInput ?? extras?.errorContent ?? error}</span></p>}

@@ -41,3 +41,14 @@ test("a reply without patches takes the held patches of its points key, and refu
   expect(() => decodeStudyValues(lean, { pointsKey: "k0", quads: full.quads })).toThrow(MissingPatchesError);
   expect(() => decodeStudyValues(lean, { pointsKey: "k1", quads: new Float32Array(12) })).toThrow(MissingPatchesError);     // another count
 });
+
+test("the marks of a view study follow those of the covered points", () => {
+  const header = { frame: [0, 0, 0], point_count: 2, columns: ["open"], unit: "%", covered: true, left_out: true, view_from: "surfaces" };
+  const packed = new Uint8Array(packedStudyValues(header, [...ONE_SQUARE, ...ONE_SQUARE], [[4, 5]]));
+  const withMarks = (marks: number[]) => Uint8Array.from([...packed, ...marks]).buffer;
+  const decoded = decodeStudyValues(withMarks([1, 0, 0, 2]));
+  expect(Array.from(decoded.covered!)).toEqual([1, 0]);
+  expect(Array.from(decoded.leftOut!)).toEqual([0, 2]);
+  expect(decoded.header.view_from).toBe("surfaces");
+  expect("leftOut" in decodeStudyValues(studyValuesOf({ open: [4] }))).toBe(false);
+});

@@ -7,16 +7,17 @@ import {
 const names = (views: { name: string }[]) => views.map((view) => view.name);
 
 test("essential settings of the Settings step per mode", () => {
+  const PERSON = ["person_height_m", "standing_max_slope_deg"];           // the project's in every mode: view studies read them too
   const essentialNames = (mode: string) => settingsForStep("settings", mode).flatMap((group) => names(group.essential));
-  expect(essentialNames("time-based")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "start_month", "voxel_size"]);
+  expect(essentialNames("time-based")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "start_month", "voxel_size", ...PERSON]);
   expect(essentialNames("benefit")).toContain("balance_temperature");
-  expect(essentialNames("tilted_plane")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "tilted_plane_angle_deg", "voxel_size"]);
-  expect(essentialNames("radiative_cooling")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "dew_point_celsius", "voxel_size"]);
+  expect(essentialNames("tilted_plane")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "tilted_plane_angle_deg", "voxel_size", ...PERSON]);
+  expect(essentialNames("radiative_cooling")).toEqual(["latitude", "longitude", "time_zone", "north_deg", "dew_point_celsius", "voxel_size", ...PERSON]);
 });
 
 test("the Settings step groups, their folds and their fold labels", () => {
   const groups = settingsForStep("settings", "time-based");
-  expect(groups.map((group) => group.title)).toEqual(["Location", "When", "Detail"]);     // no mode specific settings: left out
+  expect(groups.map((group) => group.title)).toEqual(["Location", "When", "Detail", "View settings"]);     // no mode specific settings: left out
   const [, when, detail] = groups;
   expect(names(when.folded)).toEqual(["time_basis", "sun_steps_per_hour", "min_altitude"]);
   expect(when.foldLabel).toBe("More sun settings");

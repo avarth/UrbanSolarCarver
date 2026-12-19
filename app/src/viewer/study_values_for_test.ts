@@ -17,7 +17,7 @@ export function packedStudyValues(header: object, quads: number[], columns: numb
 /** One unit square patch per point along x, at height 0 in a frame at the origin, facing up, with *columns* by name (each one value
  * per point); the last *geometryPointCount* points are on the faces of the study's geometry. */
 export function studyValuesOf(columns: Record<string, number[]>, unit = "h", geometryPointCount = 0, geometry?: string, sunDayStep = 1,
-                              pointsKey?: string, withQuads = true): ArrayBuffer {
+                              pointsKey?: string, withQuads = true, extraHeader: object = {}): ArrayBuffer {
   const names = Object.keys(columns);
   const count = columns[names[0]].length;
   const quads = Array.from({ length: count }, (_, point) => [point, 0, 0, point + 1, 0, 0, point + 1, 1, 0, point, 1, 0]).flat();
@@ -25,5 +25,14 @@ export function studyValuesOf(columns: Record<string, number[]>, unit = "h", geo
   const stand = geometry ?? names.find((name) => name !== "open") ?? "none";
   const keyed = pointsKey === undefined ? {} : { points_key: pointsKey, quads: withQuads };
   return packedStudyValues({ frame: [0, 0, 0], point_count: count, columns: names, unit, geometry_point_count: geometryPointCount, geometry: stand,
-                             sun_day_step: sunDayStep, ...keyed }, withQuads ? quads : [], names.map((name) => columns[name]));
+                             sun_day_step: sunDayStep, ...keyed, ...extraHeader }, withQuads ? quads : [], names.map((name) => columns[name]));
+}
+
+/** The values of a view study, as studyValuesOf makes them, with *header* (view_from, features): those from the surface are *columns*, those of a
+ * standing person *standing* (the same when absent); for each point its left-out mark and whether it is steep (0 and level when absent). */
+export function viewStudyValuesOf(columns: Record<string, number[]>, header: object, marks: { leftOut?: number[]; steep?: number[]; standing?: Record<string, number[]> } = {}): ArrayBuffer {
+  const count = Object.values(columns)[0].length, none = new Array<number>(count).fill(0);
+  const packed = new Uint8Array(studyValuesOf(columns, "%", 0, undefined, 1, undefined, true, { ...header, left_out: true, standing: true }));
+  const eyes = new Uint8Array(Float32Array.from(Object.keys(columns).flatMap((name) => (marks.standing ?? columns)[name])).buffer);
+  return Uint8Array.from([...packed, ...eyes, ...(marks.leftOut ?? none), ...(marks.steep ?? none)]).buffer;
 }

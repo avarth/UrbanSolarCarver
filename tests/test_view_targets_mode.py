@@ -348,7 +348,8 @@ def test_a_target_run_writes_a_measure_of_its_samples_that_reads_back_the_same(t
     assert view["rays_dropped_by_context"] == run.result.ray_drop.rays_dropped > 0
     assert view["weight_dropped_by_context_share"] == pytest.approx(run.result.ray_drop.weight_dropped_share)
     from urbansolarcarver.api_core._reporting import _view_setup_lines
-    targets_line, rays_line = _view_setup_lines(view)
+    targets_line, rays_line, viewpoint_line = _view_setup_lines(view)
+    assert "in front of it" in viewpoint_line
     assert "West, East" in targets_line and f"{run.result.ray_drop.rays_total:,}" in rays_line
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 COLOUR_PATTERN = re.compile(r"#[0-9A-Fa-f]{6}")     # how a colour is written in project.json: "#RRGGBB"
 
@@ -93,10 +93,19 @@ class StudyEntry(BaseModel):
     named_by_user: bool = False         # False: the name follows the metric and the period (see studies.py)
     colour: str                         # "#RRGGBB", from the criteria palette
     metric: str                         # a key of check_settings.CHECK_METRICS
+    # A view study: of the views from test surfaces and surroundings, or from the faces of the new building. Chosen when it is added;
+    # None for a sun and sky study. It decides the metrics the study can take (CheckSettings.view_from).
+    view_from: Literal["surfaces", "building"] | None = None
     settings: dict = Field(default_factory=dict)    # the period and the mode settings the metric reads (studies.STUDY_SETTING_KEYS)
     target: float | None = Field(None, allow_inf_nan=False)     # in the metric's unit; the low end of the colour scale by value
     target_max: float | None = Field(None, allow_inf_nan=False)     # in the metric's unit; the high end of the colour scale by value
     test_surface_files: list[str] = Field(default_factory=list)     # file names in inputs/test_surfaces/
+
+    @field_validator("settings")
+    @classmethod
+    def _without_a_person_of_its_own(cls, settings: dict) -> dict:
+        """The standing person is the project's since 2026-12-19: a copy a study stored before would hide it."""
+        return {key: value for key, value in settings.items() if key not in ("person_height_m", "standing_max_slope_deg")}
 
 
 class StoredFileRecord(BaseModel):
@@ -717,6 +726,8 @@ class ViewCellsSummary(BaseModel):
     cell_deg: float                     # the cell size used, in degrees
     cell_deg_wanted: float | None = None    # the size asked for, only when the cells were made larger to stay within the cell limit
     protect_hidden_views: bool
+    viewpoint: Literal["surface", "standing"] | None = None     # where the sight lines start; None from an older run
+    person_height_m: float | None = None    # standing: the eyes above the test surface
     points_top_m: float | None = None   # the height of the highest test point above the lowest one
     points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates; None from an older run
 
@@ -728,6 +739,8 @@ class ViewTargetsSummary(BaseModel):
     spacing: float                      # metres between samples
     spacing_wanted: float | None = None     # the spacing asked for (one voxel), only when the samples were spread to stay within the limit
     protect_hidden_views: bool
+    viewpoint: Literal["surface", "standing"] | None = None     # where the sight lines start; None from an older run
+    person_height_m: float | None = None    # standing: the eyes above the test surface
     points_top_m: float | None = None   # the height of the highest test point above the lowest one
     points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates
 
@@ -1006,14 +1019,16 @@ class CriterionOrderRequest(BaseModel):
 
 
 class AddStudyRequest(BaseModel):
-    """The body of a request to add a study: from a metric (its defaults), or like a criterion (its metric, period, mode settings and files)."""
+    """The body of a request to add a study: from a metric (its defaults), like a criterion (its metric, period, mode settings and files),
+    or a view study of one kind."""
     metric: str | None = None
     from_criterion: str | None = None   # the id of a criterion
+    view_from: Literal["surfaces", "building"] | None = None
 
     @model_validator(mode="after")
     def _exactly_one(self) -> "AddStudyRequest":
-        if (self.metric is None) == (self.from_criterion is None):
-            raise ValueError("Give either a metric or a criterion to copy, not both and not neither.")
+        if [self.metric, self.from_criterion, self.view_from].count(None) != 2:
+            raise ValueError("Give one of a metric, a criterion to copy and a kind of view study.")
         return self
 
 
@@ -1038,11 +1053,13 @@ class MetricInfo(BaseModel):
     unit: str
     needs_epw: bool
     sun_position_only: bool             # it reads only the location from the weather file, so a typed location serves in its place
-    available: bool                     # its inputs exist: the weather file when it needs one, or a typed location for sun_position_only
+    available: bool                     # its inputs exist: the weather file when it needs one, or a typed location for sun_position_only; a painted distant feature for view_features
     default_settings: dict              # the period and the mode settings a new study of this metric starts with
     # The Envelope criterion that carves for this quantity, by the name its tile gives ("Solar heating" for Useful solar gains), when that
     # name differs from the metric's and one criterion has it as its metric; None otherwise
     criterion_label: str | None = None
+    group: Literal["sun", "sky", "view"]    # "view": a metric of the view studies (StudyEntry.view_from), which take no other
+    ladybug_name: str | None = None     # the view type of Ladybug's View Percent it follows
 
 
 StudyState = Literal["current", "out_of_date", "not_run", "refused"]
@@ -1054,6 +1071,9 @@ class StudyWithState(BaseModel):
     # refused: it cannot run (reason says why); not_run: no result; out_of_date: a file or setting it was computed from changed
     state: StudyState
     reason: str | None = None
+    # A view study: the share (0 to 1) of the area of its surfaces that is steeper than its standing_max_slope_deg, which suits a
+    # facade or window and no standing person; None for another study or without a surface to read
+    steep_share: float | None = None
     geometries: list[str] = Field(default_factory=list)    # the geometry of the last result: the one the study accounted for (max_volume, base_volume, envelope or massing), none for nothing
 
 

@@ -2,8 +2,8 @@
 // closed, and the settings to fix in each. Carving rule starts open; Test surfaces, Mode and Settings start closed (Test surfaces opens when the criterion has none).
 import { messages } from "../messages";
 import { periodFromSettings, periodInWords, type AnalysisPeriodField } from "../settings_form/analysis_period";
-import { defaultValue, sameValue, shownValue, type FormState } from "../settings_form/form_state";
-import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, unitBesideValue } from "../settings_form/presentation";
+import { defaultValue, sameValue, settingIsRead, shownValue, type FormState } from "../settings_form/form_state";
+import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, settingView, unitBesideValue } from "../settings_form/presentation";
 import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
 import { carvingRuleOf, manualCarveAmountOf, thresholdControlOf } from "./CarvingStep";
 import { formattedNumber, withUnit } from "../format_numbers";
@@ -51,7 +51,7 @@ export function criterionSettingsSummary(form: FormState, criterionKeys: Readonl
   if (form.mode === "view" && pickedFeatureNames.length > 0) return pickedFeatureNames.join(", ");
   const changedFields = new Set(Object.entries(form.userValues)
     .filter(([name, value]) => criterionKeys.has(name) && SETTING_PRESENTATIONS[name]?.step === "settings" && settingIsShownIn(name, form.mode)
-      && !sameValue(value, defaultValue(form, name)))
+      && settingIsRead(form, settingView(name, form.mode)) && !sameValue(value, defaultValue(form, name)))
     .map(([name]) => fieldSettingOf(name)));
   return changedFields.size === 0 ? messages.startingValues : messages.settingsChanged(changedFields.size);
 }

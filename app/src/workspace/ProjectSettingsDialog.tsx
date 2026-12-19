@@ -67,12 +67,12 @@ interface ProjectSettingsDialogProps {
 
 export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChange, disabledReason, inputRoles, onClose, contentRef, heights, carving }: ProjectSettingsDialogProps) {
   // Drawn into the page's body, as the typical building's window: inside the panel its backdrop could not cover the view's overlays.
-  // One column: the detail and the context, then the carving and the heights.
+  // One column: the detail, the context and the views, then the carving and the heights.
   return createPortal(
     <DialogFrame title={messages.projectSettingsTitle} busy={false} onClose={onClose} closeLabel={messages.closeProjectSettings} titleTakesFocus>
       <div ref={contentRef} className="project-settings">
         <SettingsStep form={form} stepErrors={stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles} withoutInputs="disabled"
-                      settingShown={(name) => placeOfSetting(name, criterionKeys) === "project_settings"} groupOrder={["Detail", "Context"]} />
+                      settingShown={(name) => placeOfSetting(name, criterionKeys) === "project_settings"} groupOrder={["Detail", "Context", "View settings"]} />
         {carving}
         {heights}
       </div>

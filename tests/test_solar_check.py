@@ -281,7 +281,7 @@ def test_check_settings_take_the_modes_metric_and_period_from_a_config():
     benefit = user_config(**common, mode="benefit", epw_path="w.epw", start_month=10, start_day=15,
                           start_hour=7, end_month=4, end_day=15, end_hour=19)
     assert CheckSettings.for_config(benefit).metric == "useful_solar_energy"
-    assert metrics_available("tilted_plane", has_weather_file=False) == ["sky_view", "sky_component", "cooling_sky"]
+    assert metrics_available("tilted_plane", has_weather_file=False) == ["sky_view", "sky_component", "cooling_sky", "sky_exposure"]
     assert metrics_available("irradiance", has_weather_file=True)[0] == "solar_energy"
 
 
@@ -516,7 +516,8 @@ def test_simulate_study_records_the_fingerprints_and_the_settings_digest(tmp_pat
     assert saved["context"] == file_fingerprint(context) and saved["context"]["size"] > 0
     assert saved["terrain"] is None and saved["weather"] is None and saved["geometries"] == {}
     # An empty surfaces_from, an unset location and no obstacles are left out, so the results written before them keep their digest.
-    left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone", "sky_obstacles"}
+    left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone", "sky_obstacles", "view_from", "view_regions",
+                "viewpoint", "include_unsuitable", "person_height_m", "standing_max_slope_deg"}
     assert saved["settings_digest"] == hashlib.sha256(
         json.dumps(settings.model_dump(exclude=left_out), sort_keys=True).encode("utf-8")).hexdigest()
     assert result.summary["inputs"]["blocking"] == [saved["context"]]
@@ -1080,3 +1081,67 @@ def test_simulate_without_obstacles_is_unchanged():
     plain = evaluate_test_points(*args, surface_tolerance=0.5, device="cpu")
     explicit = evaluate_test_points(*args, surface_tolerance=0.5, device="cpu", obstacles=None)
     assert np.array_equal(plain, explicit)
+
+
+# --- the settings of view studies ----------------------------------------------------------------------------------
+
+VIEW_METRICS = ["view_band", "view_horizontal", "view_sphere", "view_features"]
+SEA = {"name": "Sea", "outlines": [[[80, -2], [100, -2], [100, 2], [80, 2]]]}
+
+
+def _built(**values):
+    from urbansolarcarver.check_settings import build_check_settings
+    return build_check_settings(values)
+
+
+def test_the_view_metrics_are_a_group_of_their_own_and_a_carving_mode_offers_none_of_them():
+    from urbansolarcarver.check_settings import CHECK_METRICS, metrics_available
+    assert [name for name, spec in CHECK_METRICS.items() if spec.group == "view"] == VIEW_METRICS
+    assert not any(CHECK_METRICS[name].reads_sky_obstacles for name in VIEW_METRICS) and CHECK_METRICS["sky_exposure"].reads_sky_obstacles
+    assert [name for name, spec in CHECK_METRICS.items() if spec.group == "sun"] == ["sun_hours", "solar_energy", "useful_solar_energy"]
+    assert not set(VIEW_METRICS) & set(metrics_available("daylight", True))
+
+
+def test_view_metrics_need_a_kind_and_the_others_refuse_one():
+    from urbansolarcarver.errors import ConfigError
+    with pytest.raises(ConfigError, match="view_from"):
+        _built(metric="view_band")
+    with pytest.raises(ConfigError, match="view_from"):
+        _built(metric="sky_view", view_from="surfaces")
+
+
+@pytest.mark.parametrize("changes", [
+    {"view_from": "surfaces", "sample_geometry": True},
+    {"view_from": "building", "sample_geometry": False},
+    {"view_from": "building", "sample_geometry": True, "geometry": "none"},
+    {"view_from": "building", "sample_geometry": True, "surfaces_from": ["context"]},
+])
+def test_a_view_study_measures_only_what_its_kind_allows(changes):
+    from urbansolarcarver.errors import ConfigError
+    with pytest.raises(ConfigError, match="Study settings are not valid"):
+        _built(metric="view_band", **changes)
+    assert _built(metric="view_band", view_from="surfaces", surfaces_from=["context"]).view_from == "surfaces"
+    assert _built(metric="view_band", view_from="building", sample_geometry=True).view_from == "building"
+
+
+def test_distant_features_need_regions_and_no_other_metric_takes_them():
+    from urbansolarcarver.errors import ConfigError
+    with pytest.raises(ConfigError, match="view_regions"):
+        _built(metric="view_features", view_from="surfaces")
+    with pytest.raises(ConfigError, match="view_regions"):
+        _built(metric="view_band", view_from="surfaces", view_regions=[SEA])
+
+
+def test_the_digest_of_an_existing_study_is_unchanged_by_the_view_settings():
+    """The digest these settings had before view studies: a change of it would make every stored result out of date."""
+    from urbansolarcarver.check_settings import settings_digest
+    assert settings_digest(_built(metric="sky_view")) == "edc3a36dfb556959bdd7f5cf04f47a181e7e2ff09166d8cb0322cf6db94b0f3d"
+
+
+def test_renaming_or_recolouring_a_feature_keeps_the_digest_and_repainting_changes_it():
+    from urbansolarcarver.check_settings import settings_digest
+
+    def digest(region):
+        return settings_digest(_built(metric="view_features", view_from="surfaces", view_regions=[region]))
+    assert digest(SEA) == digest({**SEA, "name": "Bay", "colour": "#112233"})
+    assert digest(SEA) != digest({**SEA, "outlines": [[[80, -2], [120, -2], [120, 2], [80, 2]]]})

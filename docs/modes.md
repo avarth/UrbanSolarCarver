@@ -382,13 +382,15 @@ view_regions:
 
 **What the forms look like.** Sight lines to a distant horizon are nearly level, so only the lowest part of the volume, at the height of the test points, scores. `carve_above` then removes what stands above a carved voxel in its column. Without terrain, a view clears whole columns, as a corridor toward the region. With terrain and a thing below the horizon, the forms are height caps: a column may rise up to the sight line over the ground and no higher.
 
-**Views is not a Simulate metric.** A Simulate study made from a view criterion shows the sky view factor.
+**Where the view is taken from** (`viewpoint`, `surface` by default). `surface` is a facade or window: the sight lines start at the test surface and only those in front of it count. A level surface, such as ground, then sees only what lies above the horizon, and the run warns of test points on surfaces up to `standing_max_slope_deg` from level (`view_surfaces_suit_standing`). `standing` is a person standing on the test surface: the sight lines start `person_height_m` above it (1.5 m by default, up to 10) and go in all directions. Test points on surfaces steeper than `standing_max_slope_deg` (20 by default) are left out and reported (`view_surfaces_too_steep`). When all are steeper the run completes with a warning (`view_no_surface_to_stand_on`): the criterion protects no view and carves nothing. The height of `view_from_height_m` is still measured on the surface, not at the eyes. The setting works the same for distant features and for targets. In a chain, `person_height_m` and `standing_max_slope_deg` are shared: they are set once at the top of the config, for every criterion.
 
-**Use case**: sight lines from windows and facades that look toward the sea, a skyline or a landmark. A test surface facing up sees only what lies above the horizon, and from its own plane, not from eye height.
+**In Simulate**, the metric Distant features in view measures what a criterion of distant features protects; a study made from a criterion that looks at targets shows the sky view factor. See [View studies](simulate.md#view-studies).
+
+**Use case**: sight lines toward the sea, a skyline or a landmark, from windows and facades or from people on a square or a street.
 
 **In the app**, the regions are distant features painted as squares on a band around the model in the Distant features section of Inputs, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as `view_regions`; see [A Views criterion](ui.md#a-views-criterion).
 
-**Key parameters**: `view_regions`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
+**Key parameters**: `view_regions`, `viewpoint`, `person_height_m`, `standing_max_slope_deg`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
 
 ### View targets: nearby things given as geometry
 
@@ -443,7 +445,7 @@ Rays are built and traced in parts of at most 20 million, so memory does not gro
 
 **In the app**, a Views criterion chooses **Look at** distant features or targets and ticks its targets among the project's surface sets; see [A Views criterion](ui.md#a-views-criterion).
 
-**Key parameters**: `view_targets`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
+**Key parameters**: `view_targets`, `viewpoint`, `person_height_m`, `standing_max_slope_deg`, `view_from_height_m`, `view_kept`, `protect_hidden_views`
 
 ## radiative_cooling (experimental)
 

@@ -8,7 +8,7 @@
 // fields), which share a row, with their messages under it.
 import { useContext, useId, useState, type ReactNode } from "react";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
-import { shownValue, type FormState } from "./form_state";
+import { settingIsRead, type FormState } from "./form_state";
 import type { SettingGroupView, SettingView } from "./presentation";
 import { fieldErrorOf, SettingField, type SettingFieldExtras } from "./SettingField";
 import { SettingToFocusContext } from "./setting_to_focus";
@@ -57,7 +57,7 @@ export function SettingGroup({ group, form, onChange, disabled = false, fieldExt
   // Opened in the same render, so the step can move the focus into the fold once it is drawn.
   useChangedDuringRender(unfoldRequest, () => { if (unfoldRequest > 0) setUnfoldedByUser(true); });
   const foldId = useId();
-  const isShown = (view: SettingView) => view.shownWhenOn === undefined || shownValue(form, view.shownWhenOn) !== false;
+  const isShown = (view: SettingView) => settingIsRead(form, view);
   const folded = group.folded.filter(isShown);
   const foldHoldsAnError = folded.some((view) => fieldErrorOf(form, view) !== undefined) || (foldLead?.holdsAnError ?? false);
   // A link to a setting in the fold opens it in the render that asks, also when that render first draws the group (its section opens

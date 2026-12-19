@@ -157,6 +157,12 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
     case "score_smoothing_unused":
       // Its field is hidden under Whole view: the link goes to the rule, where Share of the view brings the smoothing back.
       return { text: words.scoreSmoothingUnused(labelOf("score_smoothing")), setting: "threshold" };
+    case "view_no_surface_to_stand_on":
+      return { text: words.viewNoSurfaceToStandOn(n[0]), setting: "viewpoint" };
+    case "view_surfaces_too_steep":
+      return { text: words.viewSurfacesTooSteep(n[0], n[1], n[2]), setting: "standing_max_slope_deg" };
+    case "view_surfaces_suit_standing":
+      return { text: words.viewSurfacesSuitStanding(n[0], n[1], n[2]), setting: "viewpoint" };
     case "view_height_above_points": {
       const height = between(message, "kept from ", " m up"), top = between(message, "highest test point (", " m above");
       if (height === null || top === null) break;

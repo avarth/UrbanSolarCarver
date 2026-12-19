@@ -247,6 +247,6 @@ test("Simulate: a study picks nothing itself; a set picked in the Site step is o
   await switchMode("simulate");
   await settle();
   await openStudySettings("Sky view factor");
-  const picked = [...studyPopover()!.querySelectorAll<HTMLElement>(".study-file-switches label")].find((label) => label.textContent!.includes("Picked 1"))!;
+  const picked = [...studyPopover()!.querySelectorAll<HTMLElement>(".study-switches label")].find((label) => label.textContent!.includes("Picked 1"))!;
   expect(picked.querySelector("input")!.checked).toBe(false);
 });

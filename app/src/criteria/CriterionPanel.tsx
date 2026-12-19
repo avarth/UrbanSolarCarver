@@ -7,7 +7,7 @@
 // that is off needs neither test surfaces nor a weather file, and its closed Carving rule reads Off. The notice of a new weather file
 // is under the Settings header, open or closed. In Solar heating, Settings starts with Which hours count: Cold hours (the balance
 // temperature rule) or Energy-weighted, which hides the balance temperature and shows the typical building's box, whose Edit
-// building opens its window (TypicalBuildingSheet). In Views, Settings starts with the tick list of the project's view features
+// building opens its window (TypicalBuildingSheet). In Views, Settings starts with View from, then the tick list of the project's view features
 // (ViewFeaturePicks), whose Draw features button opens the window where they are made, under Look at (ViewLookAt): Distant features or
 // Targets, whose tick list is the project's surface sets (ViewTargetPicks). A set cannot be a target and a test surface of the same criterion.
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -17,6 +17,7 @@ import { plainModeName } from "../modes";
 import type { ColdPeriodState, Hemisphere } from "../settings_form/analysis_period";
 import { shownValue, type FormState } from "../settings_form/form_state";
 import { BALANCE_TEMPERATURE_FIELDS, settingView } from "../settings_form/presentation";
+import { SettingField } from "../settings_form/SettingField";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { useDialogRequest } from "../common/dialogs";
 import { SettingsStep, WeatherChangeRegion, type WeatherChangeNoticeContent } from "../settings_form/SettingsStep";
@@ -29,6 +30,8 @@ import type { TypicalBuildingHook } from "./use_typical_building";
 import {
   carvingRuleSummary, criterionSettingsSummary, PANEL_SECTIONS, settingsToFixBySection, testSurfacesSummary, type PanelSectionId,
 } from "./section_summaries";
+import { standingPersonLine } from "../common/standing_person_line";
+import { standingPersonOf, VIEWPOINT_SETTING } from "../viewer/viewpoint";
 import "../theme/panels.css";
 
 export interface CriterionPanelProps extends PanelSections {
@@ -216,6 +219,8 @@ export function CriterionPanel(props: CriterionPanelProps) {
             <WhichHoursCount hoursCounted={hoursCounted} disabled={disabledReason !== null} sheetOpen={sheetOpen} sheetId={sheetId}
                              onToggleSheet={() => setSheetOpen((open) => !open)} editButton={editButton} />
           )}
+          {form.mode === "view" && <SettingField view={settingView(VIEWPOINT_SETTING, form.mode)} form={form} onChange={onChange} disabled={disabledReason !== null}
+                                                  extras={{ tooltipLine: standingPersonLine(standingPersonOf((name) => shownValue(form, name))) }} />}
           {viewTargets !== undefined && <ViewLookAt lookAt={viewTargets.lookAt} onChange={viewTargets.onLookAt} disabled={disabledReason !== null} />}
           {viewFeatures !== undefined && !looksAtTargets && <ViewFeaturePicks {...viewFeatures} />}
           {viewTargets !== undefined && looksAtTargets && (
@@ -224,7 +229,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
           )}
           <SettingsStep form={form} stepErrors={props.stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={props.inputRoles}
                         coldPeriod={energyWeighted ? null : props.coldPeriod} hemisphere={props.hemisphere}
-                        settingShown={(name) => readKeys.has(name)}
+                        settingShown={(name) => readKeys.has(name) && name !== VIEWPOINT_SETTING}
                         showsDisabledReason={false} />
         </>
       ), (

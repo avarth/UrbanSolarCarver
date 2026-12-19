@@ -351,6 +351,17 @@ if _warp_available:
         return s
 
     @wp.func
+    def _faces_away(n: wp.vec3, d: wp.vec3) -> int:
+        """1 when a surface with normal *n* does not face direction *d*, else 0.
+
+        A zero normal is a person standing at the point: no surface bounds
+        what they see, so every direction counts, and every voxel is in
+        front (`_in_front`)."""
+        if wp.dot(n, d) <= 0.0 and wp.length_sq(n) > 0.0:
+            return 1
+        return 0
+
+    @wp.func
     def _in_front(s: _DDAState, grid_origin: wp.vec3, cell_size: float,
                   o: wp.vec3, n: wp.vec3) -> int:
         """1 if the whole current voxel lies in front of the ray's source
@@ -360,8 +371,11 @@ if _warp_available:
         a facade sits inside the boundary voxels of its own mass); see
         `_skin_without_mass_behind` for when skin still counts.  The voxel is
         entirely in front when its centre is further in front than its
-        half-extent along *n*.
+        half-extent along *n*.  With a zero normal (a standing person) there
+        is no plane and every voxel is in front.
         """
+        if wp.length_sq(n) == 0.0:
+            return 1
         c = wp.vec3(
             grid_origin[0] + (float(s.vx) + 0.5) * cell_size,
             grid_origin[1] + (float(s.vy) + 0.5) * cell_size,
@@ -610,7 +624,7 @@ if _warp_available:
         if front_test == 1:  # the normals array is a 1-element placeholder otherwise
             n = point_normals[pt]
         d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+        if sub_side > 0 and _faces_away(n, d) == 1:
             return  # the surface does not face this part of the patch
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
@@ -686,7 +700,7 @@ if _warp_available:
         if front_test == 1:  # the normals array is a 1-element placeholder otherwise
             n = point_normals[pt]
         d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+        if sub_side > 0 and _faces_away(n, d) == 1:
             return
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
@@ -772,7 +786,7 @@ if _warp_available:
         if front_test == 1:  # the normals array is a 1-element placeholder otherwise
             n = point_normals[pt]
         d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+        if sub_side > 0 and _faces_away(n, d) == 1:
             return
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
@@ -912,7 +926,7 @@ if _warp_available:
         if front_test == 1:  # the normals array is a 1-element placeholder otherwise
             n = point_normals[pt]
         d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+        if sub_side > 0 and _faces_away(n, d) == 1:
             return  # not a ray of this point: it neither reaches the sky nor is blocked
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
@@ -1001,7 +1015,7 @@ if _warp_available:
         if front_test == 1:  # the normals array is a 1-element placeholder otherwise
             n = point_normals[pt]
         d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+        if sub_side > 0 and _faces_away(n, d) == 1:
             return  # not a ray of this point: it neither reaches the sky nor is blocked
         if incidence == 1:
             w = w * wp.max(wp.dot(n, d), 0.0)
@@ -1086,7 +1100,7 @@ if _warp_available:
         if sub_side > 0:  # the patch ids are a 1-element placeholder otherwise
             pid = ray_patch_ids[r]
         d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and wp.dot(n, d) <= 0.0:
+        if sub_side > 0 and _faces_away(n, d) == 1:
             return
         res_sq = resolution * resolution
         half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
@@ -1353,7 +1367,7 @@ if _warp_available:
         pid = patch_ids[r]
         n = normals[pt]
         d = _sky_sub_ray_direction(patch_cells[pid], sub_side, pt, pid, k)
-        if wp.dot(n, d) <= 0.0:
+        if _faces_away(n, d) == 1:
             status[r * sub + k] = wp.uint8(2)
             return
         w = patch_weights[pid] / float(sub)
@@ -1511,6 +1525,7 @@ if _warp_available:
         d_start: int,                        # this launch's directions: [d_start, d_end)
         d_end: int,
         origin_offset: float,                # origin moved this far along the normal (m)
+        eye_height: float,                   # > 0: a point is seen from this far straight above it, all around (m)
         min_hit: float,                      # crossings closer than this to the origin are ignored (m)
         max_t: float,                        # ray length (m)
         out: wp.array(dtype=wp.float64),     # (P,) visible weight, accumulated across launches
@@ -1532,18 +1547,27 @@ if _warp_available:
         and outside follow the faces' orientation (closed meshes with
         outward normals); a start inside is judged by :func:`_check_start`,
         with each mesh's own tolerance.
+
+        With eye_height above 0, a point is a person standing there: its
+        rays start at that height and go every
+        way, behind the surface too, and a start inside a solid is blocked
+        whatever its tolerance.
         """
         i = wp.tid()
         n = normals[i]
         o = points[i] + n * origin_offset
+        standing = int(0)
+        if eye_height > 0.0:
+            standing = 1
+            o = points[i] + wp.vec3(0.0, 0.0, eye_height)
         near_mesh = int(0)
         near_clip = int(0)
         near_blocking = int(0)
-        if has_mesh != 0:
+        if has_mesh != 0 and standing == 0:
             near_mesh = _check_near_surface(mesh_id, o, n, mesh_tolerance)
-        if has_clip != 0:
+        if has_clip != 0 and standing == 0:
             near_clip = _check_near_surface(clip_id, o, n, clip_tolerance)
-        if has_blocking != 0:
+        if has_blocking != 0 and standing == 0:
             near_blocking = _check_near_surface(blocking_id, o, n, blocking_tolerance)
         sub = sub_side * sub_side
         acc = wp.float64(0.0)
@@ -1553,6 +1577,8 @@ if _warp_available:
                 pid = patch_ids[k]
                 d = _sky_sub_ray_direction(patch_cells[pid], sub_side, i, pid, k - (k // sub) * sub)
             c = wp.dot(n, d)
+            if standing == 1:
+                c = 1.0
             if c <= 0.0:
                 continue
             if use_obstacles == 1:

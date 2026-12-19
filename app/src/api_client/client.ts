@@ -71,8 +71,9 @@ export type BaseImageReply = Schemas["BaseImageReply"];
 export type BaseImageAlignment = Schemas["BaseImageAlignment"];
 export type RestoreBaseImageRequest = Schemas["RestoreBaseImageRequest"];
 
-/** What a new study starts from: a metric (its defaults, no files), or a criterion (its metric, period, mode settings and files). */
-export type StudySource = { metric: string } | { from_criterion: string };
+/** What a new study starts from: a metric (its defaults, no files), a criterion (its metric, period, mode settings and files), or one of
+ * the two kinds of view study (from test surfaces, or from the new building). */
+export type StudySource = { metric: string } | { from_criterion: string } | { view_from: "surfaces" | "building" };
 /** A change of a study: what is not given stays; a target of null removes the target. */
 export type StudyChange = Schemas["UpdateStudyRequest"];
 

@@ -83,10 +83,19 @@
 .studies-panel-actions .run-button-area { flex: 1 1 6rem; }
 
 .add-study-menu [role="menuitem"] { display: flex; justify-content: space-between; gap: calc(var(--space-unit) * 3); }
-.add-study-menu-unit { color: var(--colour-muted); }
 .add-study-menu-name { display: flex; flex-direction: column; text-align: start; }
 .add-study-menu-criterion { color: var(--colour-muted); font-size: var(--text-secondary); }
+.add-study-menu ul ul [role="menuitem"] { padding-left: calc(var(--space-unit) * 6); }
+.add-study-menu ul ul { margin: 0; padding: 0; list-style: none; }
+.study-label-row, .viewpoint-switch-label { display: flex; align-items: center; gap: var(--space-unit); }
 .study-field-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+
+/* Where a view study looks from, in its settings and on its result card. */
+.study-viewpoint { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
+.viewpoint-switch { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-unit); }
+.view-result-card .viewpoint-switch > span { color: var(--colour-muted); font-size: var(--text-secondary); }
+.view-include { display: flex; align-items: center; gap: var(--space-unit); font-size: var(--text-secondary); }
+.view-warning { margin: 0; color: var(--colour-error); font-size: var(--text-secondary); }
 
 /* The popover of a study: beside the panel, as tall as the window lets it be, scrolling inside. */
 .study-popover {
@@ -107,7 +116,9 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 18%, transparent);
 }
 .study-popover-header { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); }
-.study-popover-header h3 { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.study-name { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: var(--radius-small); background: none; color: inherit; font: inherit;
+  font-weight: 600; text-overflow: ellipsis; }
+.study-name:hover:not(:disabled), .study-name:focus { border-color: var(--colour-line); }
 .study-popover p { margin: 0; }
 
 .study-field { display: flex; flex-direction: column; gap: var(--space-unit); }
@@ -116,11 +127,11 @@
 .study-more-settings { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
 .study-more-settings > summary { cursor: pointer; }
 .study-more-settings[open] > summary { margin-bottom: calc(var(--space-unit) * 2); }
+.study-files { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
 .study-files-title { font-weight: 600; }
 /* A study's surfaces: what it accounts for (one of four, as one bar), switches for what it simulates, then its additional files. */
-.study-subtitle { margin: calc(var(--space-unit) * 3) 0 var(--space-unit); color: var(--colour-muted); font-size: var(--text-secondary); }
 .study-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.study-file-switches .study-switch-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.study-switch-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .study-switches { display: flex; flex-direction: column; gap: var(--space-unit); }
 .study-field.study-switch-row { flex-direction: row; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); cursor: pointer; }
 .study-switch-row .setting-switch { flex: none; margin: 0; }
@@ -154,6 +165,16 @@
 .result-card-facings th, .result-card-facings td { padding: 1px 0; text-align: right; font-weight: 400; }
 .result-card-facings th:first-child { text-align: left; }
 .result-card-facings thead th { color: var(--colour-muted); }
+/* The card of a view study: a wider one, for the columns of its tables. */
+.view-result-card:not(.result-card-minimised) { width: 300px; max-height: calc(100% - 2 * var(--overlay-gap)); overflow-y: auto; }
+.view-result-card .result-card-facings { margin-top: 0; }
+.view-result-card .result-card-facings th, .view-result-card .result-card-facings td { padding: 2px 0 2px 8px; vertical-align: bottom; }
+.view-result-card .result-card-facings th:first-child { padding-left: 0; }
+.view-result-card .result-card-note { margin: 8px 0 0; }
+.view-result-card .view-card-viewpoint { margin: 4px 0 8px; }
+.view-result-card .view-warning, .view-result-card .view-include { margin: 0 0 6px; }
+.result-card .view-method ul { padding-left: 16px; list-style: disc; color: var(--colour-muted); }
+.view-method li { margin-top: 4px; }
 .viewer-pane:has(.result-card) .viewer-legend { bottom: 124px; }
 .viewer-pane:has(.result-card-minimised) .viewer-legend { bottom: 56px; }
 .viewer-pane:has(.result-card-building:not(:has(.result-card-facings-fold[open]))) .viewer-legend { bottom: 200px; }

@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from typing import NamedTuple, Optional
 
+import numpy as np
+
 from .run_context import report_issue
 from .stage_settings import stage_folder
 
@@ -31,7 +33,25 @@ FACE_CLIP_RULE = "distance"
 # and the app leaves them out of the study's figures. A study that samples the ground or the terrain records the rule as
 # fingerprints["ground_cover"], so a result from before the points were marked is out of date.
 COVERED_POINTS = "covered_points"
+# A view study marks under this name the points it has no figure for: ground inside a neighbor, and surfaces facing none of the chosen
+# distant features (0 for every other point).
+LEFT_OUT_POINTS = "left_out_points"
+INSIDE_NEIGHBOR, FACES_AWAY = 1, 2
+# A view study keeps the values from the surface under each column's name and those of a standing person under this and the name,
+# and marks under STEEP_POINTS the points whose surface is steeper than its standing_max_slope_deg.
+STANDING_PREFIX = "standing_"
+STEEP_POINTS = "steep_points"
+# A face of the context or the new building whose unit normal points down more than this is not measured.
+DOWNWARD_NORMAL_Z = -0.9
 GROUND_COVER_RULE = "inside"
+
+
+def slopes_of(normals: np.ndarray) -> np.ndarray:
+    """How far each surface is from level and facing up, in degrees: 0 for a floor, 90 for a wall, 180 facing down. Rounded to a
+    thousandth, so a surface drawn at the limit is not told by float32 noise."""
+    normals = np.asarray(normals, dtype=np.float64)
+    up = normals[:, 2] / np.maximum(np.linalg.norm(normals, axis=1), 1e-12)
+    return np.round(np.degrees(np.arccos(np.clip(up, -1.0, 1.0))), 3)
 
 
 def ground_cover_rule(geometry: str, surfaces_from) -> "str | None":

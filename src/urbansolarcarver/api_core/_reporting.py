@@ -188,6 +188,12 @@ def _view_setup_lines(view: dict) -> list:
     else:
         lines = [_view_cells_line(view)]
         hidden = _HIDDEN_VIEWS_LINE
+    if view.get("viewpoint") == "standing":
+        left_out = view.get("points_left_out") or 0
+        lines.append(f"- **Viewpoint:** a standing person, {view['person_height_m']:g} m above the test surfaces, in every direction"
+                     + (f"; {left_out} test points on surfaces steeper than {view['standing_max_slope_deg']:g}° are left out" if left_out else ""))
+    elif view.get("viewpoint") == "surface":
+        lines.append("- **Viewpoint:** the test surface (a facade or window), in front of it")
     if view.get("protect_hidden_views"):
         lines.append(hidden)
     return lines

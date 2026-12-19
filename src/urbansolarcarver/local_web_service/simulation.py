@@ -16,8 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ..check_files import (COVERED_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE, ground_cover_rule,
-                           run_geometry_files)
+from ..check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, LEFT_OUT_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
+                           ground_cover_rule, run_geometry_files, slopes_of)
 from ..check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
 from ..engine_requests import CheckRequest
 from ..errors import ConfigError
@@ -29,8 +29,9 @@ from .projects import RUN_FOLDER, ProjectStore
 from .site_input import BASE_VOLUME_PATH
 from . import test_surfaces
 from .stage_records import envelope_voxel_size
-from .studies import GEOMETRY, SAMPLE_GEOMETRY, SURFACES_FROM, joined_study_surfaces_path, study_folder
-from .view_features import sky_obstacles_of
+from .studies import (FEATURES_METRIC, GEOMETRY, PERSON_SETTING_KEYS, SAMPLE_GEOMETRY, SURFACES_FROM, VIEW_FEATURE_IDS,
+                      joined_study_surfaces_path, study_folder)
+from .view_features import regions_of_picks, sky_obstacles_of
 
 SIMULATE_STAGE = "simulate"     # the one stage of a simulation, not one of PIPELINE_STAGES
 REFUSAL_FILE = "refusal.json"   # in simulate/<id>: the engine refused the study with these inputs
@@ -59,6 +60,10 @@ BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
 # A study that traces the base volume waits for a base height (design/base-height.md).
 SET_BASE_HEIGHT = "Set a base height in Settings"
+# A study of distant features in view waits for one that is painted, and picked.
+PAINT_FEATURE, PICK_FEATURE = "Paint a distant feature first", "Pick a distant feature"
+# A view study waits until the user says where the view is taken from.
+CHOOSE_VIEWPOINT = "Choose where the view is taken from"
 # The share of the scene's longer plan side that is the radius of the compass ring and the ground disc (app: viewer/sky_dome.ts,
 # HEMISPHERE_RADIUS_SHARE); the radius is at least the scene's height.
 SCENE_RADIUS_SHARE = 0.75
@@ -77,8 +82,8 @@ def _rays_criterion(store: ProjectStore, name: str) -> str | None:
 
 def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSettings:
     """The check settings of a study: north, ray length, the typed location and the rays per sky patch from the shared settings (4
-    without one), the test point spacing of the carving, the study's metric and
-    settings (the period, its time basis, the mode settings), and the weather file when the metric reads one and the project has
+    without one), the standing person's height and slope limit, the test point spacing of the carving, the study's metric and
+    settings (the period, its time basis, the mode settings, the regions of the distant features it looks for), and the weather file when the metric reads one and the project has
     it. The lowest sun altitude is CheckSettings' default.
 
     Raises ConfigError, naming the fields, when they are not valid (a metric that needs the weather file and has none among them).
@@ -89,17 +94,22 @@ def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSe
     values = {key: project_settings[key] for key in SHARED_SETTING_KEYS if project_settings.get(key) is not None}
     # The rays per sky patch are the project's: a criterion's settings leave them out when its mode traces no sky patch (the
     # angle rule, sun hours), so they are read from the shared settings, then from the criterion (a project that stored them there).
-    shared_rays = store._stored_shared_settings(store.open(name), name).get("rays_per_patch")
-    values["rays_per_patch"] = shared_rays or project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
+    shared = store._stored_shared_settings(store.open(name), name)
+    values.update({key: shared[key] for key in PERSON_SETTING_KEYS if shared.get(key) is not None})      # the same person in every study
+    values["rays_per_patch"] = shared.get("rays_per_patch") or project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
     values["sample_spacing"] = resolve_grid_step(project_settings.get("grid_step"), voxel_size)     # unless the study has its own
     spec = CHECK_METRICS.get(study.metric)
     weather_path = store.weather_file_path(name)
     if spec is not None and spec.needs_epw and weather_path is not None:
         values["epw_path"] = str(weather_path)
-    obstacles = sky_obstacles_of(store.read_project_json(name).view_features)
-    if obstacles:
+    features = store.read_project_json(name).view_features
+    obstacles = sky_obstacles_of(features)
+    if obstacles and (spec is None or spec.reads_sky_obstacles):
         values["sky_obstacles"] = obstacles
-    values.update(study.settings, metric=study.metric)
+    values.update(study.settings, metric=study.metric, view_from=study.view_from)
+    feature_ids = values.pop(VIEW_FEATURE_IDS, None)
+    if feature_ids is not None:
+        values["view_regions"] = regions_of_picks(features, feature_ids)[0]
     return build_check_settings(values)
 
 
@@ -188,11 +198,88 @@ def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
             return ADD_WEATHER_FILE
         if store.site_location(name) is None:
             return SET_LOCATION
+    if study.metric == FEATURES_METRIC:
+        features = store.read_project_json(name).view_features
+        if not any(feature.squares for feature in features):
+            return PAINT_FEATURE
+        if not regions_of_picks(features, study.settings.get(VIEW_FEATURE_IDS) or [])[0]:
+            return PICK_FEATURE
     try:
-        study_settings(store, name, study)
+        settings = study_settings(store, name, study)
     except ConfigError as error:
         return error.errors[0].message if error.errors else str(error)
+    if study.view_from is not None and settings.viewpoint is None:
+        return CHOOSE_VIEWPOINT
     return None
+
+
+# The slope and area of the faces of each file steep_share read, by its path, size, time and how it is sampled (_file_slopes).
+_FILE_SLOPES: dict[tuple[str, int, int, str], tuple[np.ndarray, np.ndarray] | None] = {}
+
+
+def _file_slopes(path: Path, source: str) -> tuple[np.ndarray, np.ndarray] | None:
+    """The slope from level (degrees) and the area of each face a study samples of the mesh file at *path*, None when it cannot be
+    read: *source* "files" for a test surface file (every face), "bodies" for the context or the new building (bodies that face
+    out, without the faces that face down) and "terrain" (turned to face up), as solar_check.study_surfaces reads them."""
+    state = _file_state(path)
+    if state is None:
+        return None
+    key = (str(path), state[0], state[1], source)
+    if key not in _FILE_SLOPES:
+        for older in [each for each in _FILE_SLOPES if each[0] == key[0] and each[3] == source]:
+            del _FILE_SLOPES[older]         # the file as it was before it was written again
+        try:
+            mesh = load_mesh(str(path), fix_normals=source == "bodies")
+            normals, areas = np.asarray(mesh.face_normals, dtype=float), np.asarray(mesh.area_faces, dtype=float)
+            if source == "terrain" and float((normals[:, 2] * areas).sum()) < 0.0:
+                normals = -normals
+            kept = normals[:, 2] > DOWNWARD_NORMAL_Z if source == "bodies" else np.ones(len(areas), dtype=bool)
+            _FILE_SLOPES[key] = slopes_of(normals[kept]), areas[kept]
+        except Exception:       # unreadable: the run says so
+            _FILE_SLOPES[key] = None
+    return _FILE_SLOPES[key]
+
+
+def steep_share(store: ProjectStore, name: str, study: StudyEntry, settings: CheckSettings | None = None) -> float | None:
+    """The share (0 to 1) of the area of a view study's surfaces that is steeper than its standing_max_slope_deg, read from the files
+    before a run: its test surface file, the sources of surfaces_from and the faces of its geometry. None for another study, with
+    settings that are not valid or without a surface."""
+    if study.view_from is None:
+        return None
+    if settings is None:
+        try:
+            settings = study_settings(store, name, study)
+        except ConfigError:
+            return None
+    project_folder = store.open(name)
+    files = [(project_folder / joined_study_surfaces_path(study.id), "files")] if study.test_surface_files else []
+    files += [(project_folder / OPTIONAL_SERVICE_PATHS[source][1], "terrain" if source == "terrain" else "bodies")
+              for source in settings.surfaces_from if source in OPTIONAL_SERVICE_PATHS]
+    if settings.sample_geometry and settings.geometry != "none":
+        own = {"max_volume": project_folder / SERVICE_PATHS["max_volume_path"], "base_volume": project_folder / BASE_VOLUME_PATH}
+        files += [(Path(path), "bodies") for path in
+                  ([own[settings.geometry]] if settings.geometry in own else
+                   [geometry.path for geometry in run_geometry_files(project_folder / RUN_FOLDER, only=settings.geometry)])]
+    faces = [found for path, source in files if (found := _file_slopes(path, source)) is not None]
+    if "ground" in settings.surfaces_from and (circle := scene_circle(store, name)) is not None:
+        faces.append((np.zeros(1), np.array([np.pi * circle[2] ** 2])))
+    if not faces:
+        return None
+    steep = np.concatenate([slopes for slopes, _areas in faces]) > settings.standing_max_slope_deg
+    areas = np.concatenate([areas for _slopes, areas in faces])
+    if not areas.sum() > 0.0 or steep.all() or not steep.any():
+        return None if not areas.sum() > 0.0 else float(steep.all())
+    return float(areas[steep].sum() / areas.sum())
+
+
+def shown_steep_share(store: ProjectStore, name: str, study: StudyEntry, state: StudyState) -> float | None:
+    """The steep share the page shows: the one the result counted while it is current, without the ground under buildings and the
+    covered faces; before a run, the one read from the files (steep_share)."""
+    if study.view_from is not None and state == "current":
+        counted = (read_summary(study_folder(store.open(name), study.id)) or {}).get("steep_share")
+        if counted is not None:
+            return float(counted)
+    return steep_share(store, name, study)
 
 
 def study_request(store: ProjectStore, name: str, study: StudyEntry, device: str = "auto") -> CheckRequest:
@@ -221,7 +308,7 @@ def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[Stud
     ``refused`` when refusal_of says so, or when the engine refused it with the inputs it would be given now (refusal.json);
     ``not_run`` without a result; ``out_of_date`` when a file the result was computed from changed, appeared or went (the envelope or
     the massing built or removed), when its settings changed, or when the surface tolerance of a geometry did; else ``current``. A
-    file is compared by its content when the service recorded what the files held beside this summary (INPUTS_BY_CONTENT_FILE), else
+    view study none of whose surfaces suits its viewpoint runs like any other: the page warns that nothing is counted. A file is compared by its content when the service recorded what the files held beside this summary (INPUTS_BY_CONTENT_FILE), else
     by its size and time, as the engine's summary records them.
     """
     reason = refusal_of(store, name, study)
@@ -233,13 +320,18 @@ def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[Stud
     refusal = _read_json(folder / REFUSAL_FILE)
     if refusal is not None and refusal.get("inputs") == inputs_now:
         return "refused", str(refusal.get("message", ""))
+    return _result_state(folder, request, inputs_now), None
+
+
+def _result_state(folder: Path, request: CheckRequest, inputs_now: dict) -> StudyState:
+    """Whether the result in *folder* is the one of *request* (study_state)."""
     summary = read_summary(folder)
     if summary is None:
-        return "not_run", None
+        return "not_run"
     recorded = _read_json(folder / INPUTS_BY_CONTENT_FILE)
     if recorded is not None and recorded.get("summary_inputs") == _inputs_of_summary(summary):
-        return ("out_of_date" if recorded.get("inputs") != inputs_by_content(request) else "current"), None
-    return ("out_of_date" if _inputs_of_summary(summary) != inputs_now else "current"), None
+        return "out_of_date" if recorded.get("inputs") != inputs_by_content(request) else "current"
+    return "out_of_date" if _inputs_of_summary(summary) != inputs_now else "current"
 
 
 def inputs_by_content(request: CheckRequest) -> dict:
@@ -378,7 +470,18 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
       follow the values), padded with spaces to a multiple of 4;
     * ``float32`` the four corners of each point's patch, x y z each, relative to ``frame``, unless ``quads`` is false;
     * ``float32`` one value per point for each column;
-    * with ``covered``, ``uint8`` 1 for each point on ground the study's building stands on (solar_check.covered_points), else 0.
+    * with ``standing`` (view studies), ``float32`` one value per point for each column again, of a standing person; the values
+      before them are those from the surface;
+    * with ``covered``, ``uint8`` 1 for each point on ground the study's building stands on (solar_check.covered_points), else 0;
+    * with ``left_out`` (view studies), ``uint8`` per point: 1 on ground inside a neighbor, 2 on a surface that faces none of the
+      study's distant features, else 0 (solar_check.left_out_points), then ``uint8`` 1 for each point on a surface too steep for a
+      standing person, else 0 (solar_check.steep_points).
+
+    The header of a view study also has ``view_from`` ("surfaces" or "building"), ``below_horizon_open`` (nothing in the project
+    blocks below the horizon), ``on_neighbors`` (surfaces that face up stand on a neighbor's roof, so their case without neighbors
+    says nothing about the neighbors), ``unsupported_slope_count`` (sloped points with nothing under them, whose slope blocks nothing),
+    ``method`` (the rules and tolerances of the calculation, solar_check._method) and ``features`` (the mean view of each distant feature, solar_check._feature_means; None for
+    another metric).
     """
     summary = read_summary(folder)
     if summary is None:
@@ -391,6 +494,9 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
             columns = [column for column in summary.get("columns", {}) if column in values.files]
             arrays = [values[column].astype("<f4") for column in columns]
             covered = values[COVERED_POINTS].astype(np.uint8) if COVERED_POINTS in values.files else None
+            left_out = values[LEFT_OUT_POINTS].astype(np.uint8) if LEFT_OUT_POINTS in values.files else None
+            steep = values[STEEP_POINTS].astype(np.uint8) if STEEP_POINTS in values.files else None
+            standing = [values[STANDING_PREFIX + column].astype("<f4") for column in columns] if steep is not None else []
     except (OSError, ValueError, KeyError):
         return None
     points_key = summary.get("points_key")
@@ -398,11 +504,16 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
     header = {"frame": frame, "point_count": int(len(quads)), "columns": columns, "unit": summary.get("unit"),
               "geometry": summary.get("geometry", "max_volume"), "geometry_point_count": geometry_point_count,
               "sun_day_step": int(summary.get("sun_day_step", 1)), "points_key": points_key, "quads": send_quads, "covered": covered is not None}
+    if summary.get("view_from") is not None:
+        header |= {"left_out": left_out is not None, "standing": steep is not None, "view_from": summary["view_from"],
+                   "below_horizon_open": bool(summary.get("below_horizon_open")),
+                   "on_neighbors": bool(summary.get("on_neighbors")), "features": summary.get("features"),
+                   "unsupported_slope_count": summary.get("unsupported_slope_count"), "method": summary.get("method")}
     header_bytes = json.dumps(header).encode("utf-8")
     header_bytes += b" " * (-len(header_bytes) % HEADER_ALIGNMENT_BYTES)
     patches = [quads.tobytes()] if send_quads else []
-    return b"".join([struct.pack("<I", len(header_bytes)), header_bytes, *patches, *(array.tobytes() for array in arrays),
-                     *([] if covered is None else [covered.tobytes()])])
+    return b"".join([struct.pack("<I", len(header_bytes)), header_bytes, *patches, *(array.tobytes() for array in (*arrays, *standing)),
+                     *(marks.tobytes() for marks in (covered, left_out, steep) if marks is not None)])
 
 
 def study_sky_patches(folder: Path) -> SkyDome | None:

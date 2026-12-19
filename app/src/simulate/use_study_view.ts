@@ -17,16 +17,20 @@ import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
 import type { RunLoop } from "../common/run_state";
 import type { StudyPalette } from "../viewer/study_palettes";
-import { columnOf, highestOf, percentile, type ColourBy, type StudyStand, type StudyView, STUDY_STANDS } from "../viewer/study_values";
+import { columnOf, countedPoints, highestOf, percentile, valuesAt, type ColourBy, type StudyStand, type StudyView, STUDY_STANDS } from "../viewer/study_values";
 import { decodeStudyValues, MissingPatchesError, type HeldPatches, type StudyValues } from "../viewer/study_values_decoder";
+import { seenWith } from "../viewer/viewpoint";
 
-/** How many studies keep their patches for the next read. */
-const HELD_PATCH_STUDIES = 3;
 import type { StudiesHook } from "./use_studies";
 import { studyCardFromParts, studyCardPartsOf, type StudyCard } from "./study_card";
+import { viewStudyCardFromParts, viewStudyCardPartsOf, withFeatureNames, type ViewStudyCard } from "./view_study_card";
+import { featuresPickedBy, namesOfPicked, type StudyFeature } from "./study_features";
 
 const NOT_FOUND = 404;
+/** How many studies keep their patches for the next read. */
+const HELD_PATCH_STUDIES = 3;
 const FULL_SHARE: [number, number] = [0, 100];
+const NO_FEATURES: readonly StudyFeature[] = [];
 
 interface StudyViewSource {
   studies: StudiesHook;
@@ -37,6 +41,8 @@ interface StudyViewSource {
   editDisabled: boolean;
   /** The project's north (degrees clockwise from +y): the facades of the study's geometry are grouped by the compass point they face. */
   northDegrees: number;
+  /** The project's distant features: the card of a study that looks for several names them as they are called now. */
+  viewFeatures?: readonly StudyFeature[];
 }
 
 /** The legend's content: the scale the bar spans, the two ends of the colour range on it, and what it is coloured by. */
@@ -77,9 +83,14 @@ export interface StudyViewHook {
   skyDomeTitle: string;
   /** The selected study measures the sky but its result has no sky patches (run before they were kept): its dome needs a run. */
   skyDomeMissing: boolean;
-  /** The legend and the result card; null when the view draws nothing. */
+  /** The legend and the result card; null when the view draws nothing. A study of sun and sky has *card*, a view study *viewCard*. */
   legend: StudyLegend | null;
   card: StudyCard | null;
+  viewCard: ViewStudyCard | null;
+  /** The selected study has no result to draw: the view says so, with why it cannot run (null: it only has to be run). Null when it has. */
+  withoutResult: { reason: string | null } | null;
+  /** The colouring can be switched to the share of the empty site: not for a view study of the new building, which has no empty site. */
+  shareOffered: boolean;
   /** Moves the low or the high end of the colour range (null: back to its default); by value it is saved with the selected study once
    * the gesture ends. */
   setRangeEnd: (end: "low" | "high", value: number | null) => void;
@@ -97,11 +108,15 @@ export function standOf(settings: Record<string, unknown> | undefined): StudySta
   return STUDY_STANDS.find((each) => each === stand) ?? "max_volume";
 }
 
-export function useStudyView({ studies, active, runs, editDisabled, northDegrees }: StudyViewSource): StudyViewHook {
+/** The values of a view study's *result* as its *settings* show them, made again only when one of the two changes. */
+function useSeenValues(result: StudyValues | null, settings: Record<string, unknown> | undefined) {
+  return useMemo(() => (result === null ? null : seenWith(result, settings)), [result, settings]);
+}
+
+export function useStudyView({ studies, active, runs, editDisabled, northDegrees, viewFeatures = NO_FEATURES }: StudyViewSource): StudyViewHook {
   const { token, project, onServiceProblem } = useProjectSession();
-  const [colourBy, setColourBy] = useState<ColourBy>("value");
+  const [chosenColourBy, setColourBy] = useState<ColourBy>("value");
   const [shownOnView, setShownOnView] = useState(true);
-  const palette = PALETTE_OF[colourBy];
   // By share: each study's range, while the app is open.
   const [shareRanges, setShareRanges] = useState<Record<string, [number, number]>>({});
   const [loaded, setLoaded] = useState<{ id: string; values: StudyValues } | null>(null);
@@ -111,6 +126,10 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
 
   const selected = studies.studies.find((study) => study.entry.id === studies.selectedId) ?? null;
   const selectedId = selected?.entry.id ?? null;
+  const viewFrom = selected?.entry.view_from ?? null;
+  const shareOffered = viewFrom !== "building";
+  const colourBy = shareOffered ? chosenColourBy : "value";
+  const palette = PALETTE_OF[colourBy];
   // Made before the memos that read the study: the React Compiler takes a call given part of the study as one that may change it.
   const skyDomeTitle = messages.studySkyDomeLegend(selected?.entry.metric);
   const geometry = standOf(selected?.entry.settings);
@@ -167,7 +186,10 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
     return () => { wanted = false; };
   }, [active, token, project, selectedId, hasResult, running]);
 
-  const values = hasResult && loaded !== null && loaded.id === selectedId ? loaded.values : null;
+  const result = hasResult && loaded !== null && loaded.id === selectedId ? loaded.values : null;
+  // A view study's values are those from its viewpoint, which switches without a run; nothing is drawn until one is chosen
+  const seen = useSeenValues(viewFrom === null ? null : result, selected?.entry.settings);
+  const values = viewFrom === null ? result : seen;
   const column = columnOf(geometry);
   // A result of another geometry than the study accounts for now (run before the study changed) is not drawn, even when it has the
   // column (every result has "open"): nothing is drawn until the study runs again, and the stamp says it is out of date.
@@ -182,14 +204,23 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
   const targetMax = savedEnd("target_max");
 
   // The points on the study's geometry are the last ones; the card has them apart, and by the way they face.
-  const parts = useMemo(() => (shown === null || values === null ? null : studyCardPartsOf(values, shown, geometry, northDegrees)),
-    [shown, values, geometry, northDegrees]);
+  const parts = useMemo(() => (shown === null || values === null || viewFrom !== null ? null : studyCardPartsOf(values, shown, geometry, northDegrees)),
+    [shown, values, viewFrom, geometry, northDegrees]);
   const card = useMemo((): StudyCard | null => (parts === null || values === null ? null : studyCardFromParts(parts, values, geometry, target)),
     [parts, target, geometry, values]);
-  const highest = useMemo(() => (shown === null ? 0 : highestOf(shown)), [shown]);
+  const viewParts = useMemo(() => (shown === null || seen === null ? null : viewStudyCardPartsOf(seen, geometry, northDegrees)),
+    [shown, seen, geometry, northDegrees]);
+  const viewCard = useMemo((): ViewStudyCard | null => {
+    if (viewParts === null) return null;
+    const made = viewStudyCardFromParts(viewParts, target);
+    return selected?.state === "current" ? withFeatureNames(made, namesOfPicked(featuresPickedBy(selected.entry), viewFeatures)) : made;
+  }, [viewParts, target, selected, viewFeatures]);
+  // The points of a view study without a figure (drawn grey) set no end of the colours
+  const valued = useMemo(() => (shown === null ? null : values?.leftOut == null ? shown : valuesAt(shown, countedPoints(undefined, shown.length, values.leftOut))), [shown, values]);
+  const highest = useMemo(() => (valued === null ? 0 : highestOf(valued)), [valued]);
   /** The default high end by value: the 99th percentile. */
-  const defaultHigh = useMemo(() => (shown === null || shown.length === 0 ? 0
-    : Number(percentile(Float32Array.from(shown).sort(), 0.99).toPrecision(6))), [shown]);
+  const defaultHigh = useMemo(() => (valued === null || valued.length === 0 ? 0
+    : Number(percentile(Float32Array.from(valued).sort(), 0.99).toPrecision(6))), [valued]);
 
   // The colour range on the scale shown.
   const byShare = colourBy === "share";
@@ -200,7 +231,8 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
   const scale: [number, number] = byShare ? FULL_SHARE : [0, Math.max(highest, valueHigh, target ?? 0)];
 
   const unit = values?.header.unit ?? "";
-  const label = studies.metrics.find((metric) => metric.name === selected?.entry.metric)?.label ?? "";
+  const metricLabel = studies.metrics.find((metric) => metric.name === selected?.entry.metric)?.label ?? "";
+  const label = seen === null ? metricLabel : `${metricLabel}, ${messages.viewpointLegend[seen.viewpoint]}`;
   const drawn = shownOnView && values !== null && shown !== null && selected !== null;
   // A saved end shows at once; it is saved once a gesture ends: TARGET_SAVE_DELAY_MILLISECONDS after the last change (a drag gives
   // one change, at its release; held or repeated keys many). The saves go one after another, so the service applies them in order.
@@ -248,10 +280,13 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
     waitingForRun: active && running && hasResult && values === null,
     studyOutOfDate: active && shownOnView && selected?.state === "out_of_date",       // a hidden study shows no stamp
     skyDome: drawn && loadedSky?.id === selectedId ? loadedSky.dome : null,
-    skyDomeMissing: drawn && loadedSky?.id === selectedId && loadedSky.dome === null && selected?.entry.metric !== "sun_hours",
+    skyDomeMissing: drawn && loadedSky?.id === selectedId && loadedSky.dome === null && selected?.entry.metric !== "sun_hours" && viewFrom === null,
     skyDomeTitle,
     view: drawn ? { values, column, colourBy, range: [low, high], palette, unit, dimmed: selected.state === "out_of_date" } : null,
-    legend: drawn ? { label, unit, mode: colourBy, scale, low, high, palette, disabled: !byShare && editDisabled } : null,
+    legend: drawn && valued !== null && valued.length > 0 ? { label, unit, mode: colourBy, scale, low, high, palette, disabled: !byShare && editDisabled } : null,
     card: drawn ? card : null,
+    viewCard: drawn ? viewCard : null,
+    withoutResult: active && shownOnView && !running && selected !== null && !hasResult ? { reason: selected.state === "refused" ? selected.reason ?? null : null } : null,
+    shareOffered,
   };
 }

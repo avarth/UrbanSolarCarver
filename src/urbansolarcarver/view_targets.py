@@ -200,7 +200,7 @@ def target_ray_set(device, points, normals, samples: TargetSamples, sample_range
     """The rays from each test point to each sample of ``sample_range[0]`` to ``sample_range[1] - 1``, on *device*.
 
     A ray goes to the jittered end of its sample (see the module docstring) and is kept when the point's surface faces it
-    (``dot(n_point, d) > 0``) and the sample's face faces the point (``dot(n_sample, -d) > 0``), *d* being the direction to
+    (``dot(n_point, d) > 0``, or its normal is zero: a standing person) and the sample's face faces the point (``dot(n_sample, -d) > 0``), *d* being the direction to
     the end.  Rays of points whose *point_weights* (edge_taper) entry is 0 are dropped.  Rays are ordered by sample, then
     by point.  ``patch_ids`` index the whole sample list, ``patch_weights`` are those of all the samples, ``lengths`` the
     distance from the point to the end (not capped by the ``ray_length`` setting), and there are no sub-rays.
@@ -271,7 +271,9 @@ def _chunk_rays(origins_f64, normals_f64, weights_t, samples: TargetSamples, low
     distances = vectors.norm(dim=-1)
     unit = vectors / distances.clamp_min(1e-300)[..., None]
 
-    keep = ((unit * normals_f64[None, :]).sum(dim=-1) > 0.0) & ((unit * sample_normals[:, None]).sum(dim=-1) < 0.0)
+    # A zero normal is a person standing at the point, who looks every way.
+    keep = ((unit * normals_f64[None, :]).sum(dim=-1) > 0.0) | (normals_f64 == 0.0).all(dim=-1)[None, :]
+    keep &= ((unit * sample_normals[:, None]).sum(dim=-1) < 0.0)
     keep &= distances > 0.0
     if weights_t is not None:
         keep &= (weights_t > 0.0)[None, :]

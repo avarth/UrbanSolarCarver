@@ -90,3 +90,46 @@ test("the pictures of what is built; one that fails is left out, and the report 
   expect(problem).toHaveBeenCalledOnce();
   problem.mockRestore();
 });
+
+/** Four unit patches: two facing up, one facing south and one facing north. */
+const VIEW_QUADS = Float32Array.from([0, 1, 2, 3].flatMap((point) => (point < 2 ? [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0] : point === 2 ? [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1] : [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1])));
+const STEEP = Uint8Array.from([0, 0, 1, 1]);
+const feature = (name: string, open: number) => ({ name, surface: { suitable: { open }, all: { open } }, standing: { suitable: { open }, all: { open } } });
+const viewStudies = (from: string, settings: object, state = "current") => ({ studies: [{ entry: { id: "1", name: "Views", colour: "#123456", metric: "view_features", view_from: from, settings, test_surface_files: [] }, state, geometries: [] }],
+                                                           metrics: [{ name: "view_features", label: "Distant features in view", unit: "%", group: "view" }] }) as unknown as StudiesReply;
+
+test("a view study has the card of views, and no mean counts the points it leaves out", async () => {
+  const values: StudyValues = {
+    header: { frame: [0, 0, 0], point_count: 4, columns: ["open", "max_volume"], unit: "%", geometry: "max_volume", geometry_point_count: 0, view_from: "surfaces",
+              features: [feature("Old name", 80), feature("Hill", 10)] },
+    quads: VIEW_QUADS, values: { open: Float32Array.from([80, 0, 40, 0]), max_volume: Float32Array.from([40, 0, 10, 0]) }, leftOut: Uint8Array.from([0, 1, 0, 2]),
+    standing: { open: Float32Array.from([90, 0, 70, 60]), max_volume: Float32Array.from([50, 0, 30, 20]) }, steep: STEEP,
+  };
+  const read = (state: string, settings: object = {}) => gatherReportInput(sources({ studies: async () => viewStudies("surfaces", { view_feature_ids: [4, 9], viewpoint: "surface", ...settings }, state), studyValues: async () => values }),
+                                                    { ...CONTEXT, viewFeatureNames: new Map([[4, "Sea"], [9, "Hill"]]) });
+  const { studies: [gathered] } = await read("current");
+  expect(gathered.card).toBeNull();
+  expect(gathered.view!.rows.map((row) => row.mean)).toEqual([40, 10]);
+  expect(gathered.area).toBe(1);
+  expect(gathered.areaUnderBuilding).toBe(1);       // the ground inside a neighbor, not the surface that faces away nor the one that does not suit
+  expect(gathered.surfacesByOrientation.map(({ orientation, statistics }) => [orientation, statistics.mean])).toEqual([["S", 10]]);
+  expect(gathered.areaUnsuitable).toBe(1);
+  const [standing] = (await read("current", { viewpoint: "standing" })).studies;
+  expect([standing.view!.viewpoint, standing.view!.rows.map((row) => row.mean), standing.area, standing.areaUnderBuilding]).toEqual(["standing", [90, 50], 1, 1]);
+  const [included] = (await read("current", { viewpoint: "standing", include_unsuitable: true })).studies;
+  expect([included.view!.included, included.area]).toEqual([true, 3]);
+  expect((await read("current", { viewpoint: undefined })).studies[0].view).toBeNull();
+  expect(gathered.view!.features.map(({ name }) => name)).toEqual(["Sea", "Hill"]);
+  expect((await read("out_of_date")).studies[0].view!.features[0].name).toBe("Old name");
+});
+
+test("a study of the building leaves the faces without a figure out of its orientations", async () => {
+  const values: StudyValues = {
+    header: { frame: [0, 0, 0], point_count: 4, columns: ["envelope"], unit: "%", geometry: "envelope", geometry_point_count: 4, view_from: "building" },
+    quads: VIEW_QUADS, values: { envelope: Float32Array.from([80, 60, 40, 0]) }, leftOut: Uint8Array.from([0, 0, 0, 2]),
+    standing: { envelope: Float32Array.from([95, 85, 75, 65]) }, steep: STEEP,
+  };
+  const { studies: [gathered] } = await gatherReportInput(sources({ studies: async () => viewStudies("building", { geometry: "envelope", sample_geometry: true, viewpoint: "surface", include_unsuitable: true }), studyValues: async () => values }), CONTEXT);
+  expect(gathered.buildingByOrientation.map(({ orientation, statistics }) => [orientation, statistics.mean])).toEqual([["up", 70], ["S", 40]]);
+  expect(gathered.areaUnderBuilding).toBe(0);
+});

@@ -27,6 +27,7 @@ const STUDY_SKY_PATCH_VALUE_OF_METRIC: Record<string, string> = {
   sky_component: "Share of the overcast sky in each patch",
   cooling_sky: "Share of the night sky cooling in each patch",
   sky_view: "Share of the sky in each patch",
+  sky_exposure: "Share of the sky in each patch",
 };
 
 // What the score of a voxel measures in each mode, for the histogram axis and the kept voxels legend (UX 5.5, 8.1). The unit is
@@ -123,13 +124,69 @@ export const messages = {
   studiesShownOnViewHint: "Show the selected study's results in the 3D view",
   addStudy: "Add study",
   addStudyMenuTitle: "New study",
-  likeCriterion: (criterionName: string) => `Same as ${criterionName}`,
   metricNeedsWeatherFile: "Add a weather file in Inputs",
   // A metric that reads only the sun positions (Sun hours) asks for the location, which a typed one or a weather file gives
   metricNeedsLocation: "Set the location in Inputs",
   metricOption: (label: string, unit: string) => `${label} (${unit})`,
   // Under a metric whose Envelope criterion has another name (Useful solar gains, Solar heating): the same quantity in both workspaces
   metricCriterionName: (criterionName: string) => `Called ${criterionName} in Envelope`,
+  // The menu of Add study: the kinds of study of sun and of sky, the two kinds of view study, and the fold of the criteria
+  addSolarStudy: { sun: "Sun", sky: "Sky" },
+  addSolarStudyHint: { sun: "Sun hours, solar energy, useful solar gains", sky: "Sky view factor, sky exposure, overcast sky, cooling sky" },
+  sameAsCriterion: "Same as a criterion",
+  addViewStudy: { surfaces: "Views from test surfaces", building: "Views from the new building" },
+  // The name Ladybug's View Percent component gives the same measure, under a view metric
+  metricLadybugName: (name: string) => `View Percent: ${name}`,
+  // Open view is one metric with a range of directions, which the service lists as three
+  viewOpen: "Open view",
+  viewRange: "Range",
+  viewRanges: { view_band: "30° above and below the horizon", view_horizontal: "Horizontal", view_sphere: "All directions" } as Record<string, string>,
+  // Where a view study looks from (viewer/viewpoint.ts): chosen by the user, in the settings of the study and on its result card
+  viewpointLabel: "View from",
+  viewpoints: { standing: "Standing person", surface: "Facade or window" } as Record<string, string>,
+  viewpointHints: { standing: "From eye height above the surface, in all directions. For ground, terraces and flat roofs.",
+                    surface: "From the surface itself, only in front of it. For facades and windows." } as Record<string, string>,
+  // The project's numbers behind View from, in its tooltip in a study and in a criterion
+  standingPersonLine: (height: string, slope: string) => `Now: person height ${height}, slope limit ${slope}°. Change them in Project settings, under View settings.`,
+  // The name of the slope limit in the report, where no View settings heading says which slope limit it is
+  viewSlopeLimitInReport: "View slope limit",
+  viewpointChoose: "Choose where the view is taken from. The study does not run before that.",
+  viewpointLine: { standing: (height: string) => `Standing person, eyes ${height} above the surface`, surface: () => "Facade or window, only in front of the surface" } as Record<string, (height: string) => string>,
+  viewpointLegend: { standing: "standing person", surface: "facade or window" } as Record<string, string>,
+  viewUnsuitable: {
+    standing: (percent: string, slope: string, included: boolean) =>
+      `${percent} of this area is steeper than ${slope}°, so it does not suit a standing person. ${included ? "It is counted anyway." : "It is left out."}`,
+    surface: (percent: string, slope: string, included: boolean) =>
+      `${percent} of this area is ${slope}° from level or flatter, so it does not suit a facade or window. ${included ? "It is counted anyway." : "It is left out."}`,
+  } as Record<string, (percent: string, slope: string, included: boolean) => string>,
+  aboutPercent: (percent: string) => `About ${percent}`,
+  viewNoneSuitable: {
+    standing: (slope: string) => `Every surface is steeper than ${slope}°, so none suits a standing person and none is counted.`,
+    surface: (slope: string) => `Every surface is ${slope}° from level or flatter, so none suits a facade or window and none is counted.`,
+  },
+  viewIncludeUnsuitable: "Include them anyway",
+  viewUnsupportedSlope: (percent: string) =>
+    `${percent} of this area slopes with no terrain or building under it. The view there passes through the slope, so its values are too high.`,
+  // The rules and tolerances of a view study's calculation, under its result
+  viewMethodTitle: "How this was calculated",
+  viewMethod: {
+    fromPerson: (height: string) => `The view is taken from ${height} above each point, in all directions.`,
+    fromSurface: (offset: string) => `The view is taken from ${offset} in front of each point, only in the directions in front of the surface.`,
+    directions: (count: string) => `The view is checked in ${count} directions.`,
+    highest: { standing: "With nothing in the way, the open view is 100\u00a0%.",
+               surface: "A facade with nothing in the way has an open view of 50\u00a0%, because half of the directions are behind it." } as Record<string, string>,
+    suitable: (slope: string) => `Surfaces up to ${slope}° from level suit a standing person, and steeper ones suit a facade or window.`,
+    spacing: (spacing: string) => `The points are about ${spacing} apart, and each counts the same in the averages.`,
+    downward: (degrees: string) => `Faces of buildings and context that face down, within ${degrees}° of straight down, are not measured.`,
+    ground: (slope: string) => `Ground under a building or a neighbor is left out. A surface counts as ground up to ${slope}° from level.`,
+    neighborRoof: (reach: string) => `A surface within ${reach} of a neighbor's roof stands on that roof and is not left out.`,
+    skin: (tolerance: string, ofVoxels: boolean) => `A point up to ${tolerance} inside the new building counts as on its surface${ofVoxels ? ", because the faces follow the voxels" : ""}.`,
+    belowHorizon: "Without terrain, directions below the horizon count as open.",
+    featureCells: (width: string, height: string, lines: string) => `Distant features are divided into cells of ${width}° by ${height}°, and ${lines} lines of sight are checked in each.`,
+    rayLength: (length: string) => `Obstacles farther than ${length} are not checked.`,
+  },
+  metricNeedsDistantFeature: "Paint a distant feature first",
+  viewMetricUnavailableOption: (label: string) => `${label}, paint a distant feature first`,
   metricUnavailableOption: (label: string, sunPositionOnly: boolean) =>
     `${label}, needs ${sunPositionOnly ? "the location" : "a weather file"} (Inputs)`,
   runStudies: "Run",
@@ -165,10 +222,8 @@ export const messages = {
   studyAccountFor: "Built on the site",
   studyAccountForHint: "What stands on the site during the study. The context and the terrain always cast shade.",
   buildGeometryFirst: { envelope: "Build the envelope first, in Envelope", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
-  studySimulate: "Measure on",
   studySimulateGeometryHint: "Adds test points on its own facades and roofs",
   nothingToSimulate: "Nothing is built on the site",
-  studyTestSurfaceFiles: "Test surface files",
   studyQuick: "Quick count",
   studyQuickHint: "On: samples every n-th day (at most about 240 sun positions, about a second). Off: counts every hour of every day.",
   resultQuick: (step: number) => `Quick count, every ${ordinalOf(step)} day only`,
@@ -193,6 +248,7 @@ export const messages = {
   rangeEndHint: "Drag to move. Values past this end get its colour. Press Delete to reset.",
   resultCard: "Result",
   studyShownWhenRunEnds: "Shown when the run ends",
+  studyWithoutResult: (reason: string | null) => `This study has no result yet. ${reason === null ? "Run it to see its values." : `${String(reason).replace(/\.$/, "")}.`}`,
   resultKept: (percent: string) => `keeps ${percent} of the value on an empty site`,
   // The same points with the maximum volume standing instead, for a study on the envelope, the massing or the base volume
   resultKeptByMaxVolume: (percent: string) => `the maximum volume would keep ${percent}`,
@@ -200,6 +256,20 @@ export const messages = {
   resultLowestTenth: (value: string) => `lowest 10 %: ${value}`,
   resultAtTarget: (value: string) => `${value} at or above the target`,
   // The result card's blocks: the study's other surfaces, and the faces of its geometry, whole and by the way they face.
+  // The card of a view study: what stands on the site in each case, and what its figures leave out
+  viewCases: { without_context: "Without neighbors", none: "Empty site" } as Record<string, string>,
+  viewColumns: { mean: "Mean", lowestTenth: "Lowest 10 %", lost: "Lost", atTarget: "At target" },
+  viewLostNote: {
+    both: "Lost compares the empty site with the site without neighbors, and the other cases with the empty site.",
+    neighbors: "Lost compares the empty site with the site without neighbors.",
+    building: "Lost compares each case with the empty site.",
+  },
+  viewFacesAway: (percent: string) => `${percent} of the surface faces away from the features.`,
+  viewBelowHorizonOpen: "No terrain in the project: directions below the horizon count as open.",
+  viewOnNeighbors: "Some of the surfaces facing up are roofs of neighbors, so these surfaces are not compared with the site without neighbors.",
+  viewGroundLeftOut: "Ground under buildings is left out.",
+  viewByFeature: "By distant feature",
+  viewFeatureColumn: "Feature",
   resultSurroundings: "Study surfaces",
   resultGroundLeftOut: "The ground under the building is excluded",
   resultBuilding: { max_volume: "The maximum volume", base_volume: "The base volume", envelope: "The envelope", massing: "The massing" } as Record<string, string>,
@@ -269,6 +339,7 @@ export const messages = {
     cutoff: "Cutoff",
     volumeAxis: "Volume, m³",
     scoresCaption: "Voxels grouped by how much sun or sky they block from the test surfaces. Voxels above the cutoff are removed.",
+    keptPictureView: "Remaining volume. The colours show how much of the view each voxel hides.",
     keptPicture: "Remaining volume. The colours show how much sun or sky each voxel blocks.",
     keptPictureHeights: "Remaining volume. The colours show the height of the highest test point whose view each voxel blocks.",
     compass: ["N", "E", "S", "W"],
@@ -303,6 +374,8 @@ export const messages = {
 
     studiesHeading: "Simulation studies",
     studiesLead: "Each study simulates the sun, solar energy or sky view on selected surfaces and compares the results with and without the new building.",
+    // With a view study among them
+    studiesLeadWithViews: "Each study simulates the sun, solar energy, the sky or the view. Studies on selected surfaces compare the results with and without the new building; views from the new building are calculated on its own facades and roofs.",
     quantity: "Quantity",
     measuredOn: "Measured on",
     leftOut: "Excluded",
@@ -322,10 +395,25 @@ export const messages = {
     withoutOwnShade: "Without self-shading",
     selfShading: "Reduction due to self-shading",
     atTarget: "At or above the target",
+    // View studies (design/view-study.md): their scenarios include the site without neighbors, and views from the building have no comparison
+    unsuitableSurfaces: "Surfaces that do not suit the viewpoint",
+    groundUnderBuildings: "Ground under buildings",
+    ownFaces: (stand: string) => `Roofs and facades of ${stand}`,
+    viewFrom: "View from",
+    viewSeen: { standing: "seen by a standing person", surface: "seen from a facade or window" } as Record<string, string>,
+    viewPicture: (quantity: string, stand: string, seen: string) => `${quantity} from ${stand}, ${seen}.`,
+    viewCasesTable: (quantity: string, seen: string) => `${quantity} in each scenario, ${seen}.`,
+    viewReduction: "Reduction",
+    viewReductionNote: {
+      both: "The reduction of the empty site is relative to the site without neighbors; the reduction of the other scenarios is relative to the empty site.",
+      neighbors: "The reduction of the empty site is relative to the site without neighbors.",
+      building: "The reduction of each scenario is relative to the empty site.",
+    },
+    viewFeaturesTable: (quantity: string) => `${quantity} by distant feature.`,
     facesOf: (stand: string) => `Facades and roofs of ${stand} by orientation`,
     surfacesByOrientation: "Study surfaces by orientation",
     meanOf: (quantity: string) => `Mean ${quantity.toLowerCase()}`,
-    octagonCaption: "Values by surface orientation; the centre refers to flat surfaces facing up (roofs, ground).",
+    octagonCaption: "Values by surface orientation; the centre refers to surfaces facing up (roofs, ground).",
     octagonCompass: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
     orientation: "Orientation",
     surfaceShare: "Percentage of area",
@@ -743,10 +831,10 @@ export const messages = {
   maxHeight: "Max height",
   forAllSites: "All sites",
   perSite: "Per site",
-  heightsHelp: "The volume up to the base height is never carved: use it for existing or permitted buildings to see how much more can "
-    + "be built. Max height is the most that can be built. Both are measured from each site's lowest corner.",
-  meshBaseHelp: "The volume up to the base height is never carved: use it for existing or permitted buildings to see how much more can "
-    + "be built above them. Measured from the lowest point of the maximum volume.",
+  baseHeightHelp: (fromSites: boolean) => "The volume up to the base height is never carved. Use it for existing or permitted buildings, to see how much more can be built above them. "
+    + (fromSites ? "Measured from each site's lowest corner." : "Measured from the lowest point of the maximum volume."),
+  maxHeightHelp: "The most that can be built. Measured from each site's lowest corner.",
+  maxHeightOnlyForSites: "Only for sites. The imported maximum volume sets its own height.",
   heightNeedsValue: "Give the max height for all sites.",
   heightNotPositive: "A height must be more than 0 m.",
   siteNameOf: (siteName: string) => `Name of ${siteName}`,
@@ -975,7 +1063,7 @@ export const messages = {
       `${blocked} of ${total} test points keep no view: they lie inside the context or below the terrain, or the features they face are hidden by existing buildings or the terrain. Check the test surfaces there.`,
     viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
       `${blocked} of ${total} test points keep no view: they lie below the terrain, or the features they face are hidden by the terrain. Check the test surfaces there.`,
-    viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
+    viewNoOpenRays: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features, the test surfaces and View from.",
     viewKeptNotReached: (reached: string) =>
       `The view share you asked for cannot be reached. The result keeps the most possible, ${reached} % of the view.`,
     viewBelowHorizonWithoutGround: (featureName: string) =>
@@ -987,6 +1075,12 @@ export const messages = {
     viewFromHeightUnused: (label: string) => `${label} is not used: the carving rule is not Whole view.`,
     scoreSmoothingUnused: (label: string) =>
       `${label} is not used with Whole view. It applies only with Share of the view.`,
+    viewNoSurfaceToStandOn: (slope: string) =>
+      `Every test surface is steeper than ${slope}°, so none suits a standing person. This criterion protects no view and carves nothing. Choose Facade or window under View from.`,
+    viewSurfacesTooSteep: (count: string, all: string, slope: string) =>
+      `${count} of ${all} test points are on surfaces steeper than ${slope}°, where nobody stands. Their view is not protected.`,
+    viewSurfacesSuitStanding: (count: string, all: string, slope: string) =>
+      `${count} of ${all} test points are on surfaces ${slope}° from level or flatter, such as ground. From there only the directions above the surface count. For the view of people, set View from to Standing person.`,
     viewHeightAbovePoints: (height: string, top: string) =>
       `Nothing was carved for the views. Test points count from ${height} m up, but the highest is only ${top} m above the lowest. Lower the height.`,
     viewCountedPointsLoseView: (height: string, kept: string) =>

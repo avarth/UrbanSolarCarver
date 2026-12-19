@@ -9,8 +9,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **View studies in Simulate**, in two kinds. *Views from test surfaces* gives the view without neighbors, on the empty site, with the maximum volume and with the envelope or massing, and how much is lost in each. *Views from the new building* gives the view from its roofs and facades. The metrics are three view types of Ladybug's View Percent (30° band, horizontal, all directions) and the visible part of the painted distant features. **View from** sets the viewpoint, a standing person or a facade or window, and can be switched on the result without a new run. Surfaces that do not suit the viewpoint are left out with a warning, and **How this was calculated** lists the rules and tolerances. Both kinds are in the project report.
+- **Sky exposure**, a metric of sky studies: the share of the sky dome a surface sees.
+- **View from in a Views criterion**: the sight lines start from a facade or window, as before, or from a standing person at a person height (`viewpoint`). **Person height** and **Slope limit** are one pair for the whole project, in Project settings under View settings (`person_height_m`, `standing_max_slope_deg`, shared by the chain).
+- Simulate: a study's settings start with its metric and surfaces, with every surface in one list, and follow the study selected in the list. A selected study without a result says so in the view, with the reason.
 - **Open report** in Outputs: a report of the project for experts and decision makers, starting with the input data, then the envelope, each criterion, the massing with its alternatives and the studies, with values by surface orientation, in tables, charts and pictures of the 3D view. It opens over the view and downloads as one HTML file, `<project> report.html`.
 - Simulate: a study's figures leave out the ground its building stands on, in the result card and in the project report. Studies of the ground or the terrain show as out of date until they run again.
+- Project settings, Heights: with an imported maximum volume **Max height** is grayed out, with the reason in its (i), where it was left out.
 - **Outputs in cards**: 3D models (with the mesh format) and Data, one row per file with its type, its out-of-date tag and a download mark.
 - **A study on the envelope or the massing compares with the maximum volume.** Its run traces the maximum volume too, on the same points, and the result card says under the share the points keep what the full block would leave them ("the maximum volume would keep 78 %"). The engine's study result has a `max_volume` column beside the study's geometry; `result_geometries` still names the study's own.
 - **About and a ? menu.** A **?** button left of the theme button opens Documentation, Report an issue and **About Urban Solar Carver**; About also
@@ -51,6 +56,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Add study is shorter**: Sun, Sky, the two kinds of view study, and the criteria under Same as a criterion. The metric is chosen in the study's settings.
 - **Interface wording.** Messages, labels, setting help and the service's errors rewritten to be shorter and plainer, with one name per thing:
   Cutoff, test points, context, empty site, Envelope, Defaults. Renamed: a study's **Built on the site** (was Account for) and **Measure on**
   (was Simulate), **Overhang allowed per module**, **Fade context**, the **Geometry** panel.

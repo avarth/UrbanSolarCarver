@@ -1015,6 +1015,32 @@
         "description": "Directions that block sun and sky for every test point in every mode but view and tilted_plane: things too far away to model as context. Each a name and outlines of [bearing, altitude] corners in degrees.",
         "title": "Sky Obstacles"
       },
+      "viewpoint": {
+        "default": "surface",
+        "description": "view mode: where the sight lines start. surface: at the test surface, toward what is in front of it (a facade or a window). standing: at the eyes of a person standing on it, person_height_m above it, in every direction",
+        "enum": [
+          "standing",
+          "surface"
+        ],
+        "title": "Viewpoint",
+        "type": "string"
+      },
+      "person_height_m": {
+        "default": 1.5,
+        "description": "view mode with viewpoint standing: the height of the person's eyes above the test surface (m)",
+        "exclusiveMinimum": 0.0,
+        "maximum": 10.0,
+        "title": "Person Height M",
+        "type": "number"
+      },
+      "standing_max_slope_deg": {
+        "default": 20.0,
+        "description": "view mode: test surfaces at most this far from level (degrees) suit a standing person, steeper ones a facade or window. With viewpoint standing the steeper ones are left out; with surface the flatter ones give a warning",
+        "maximum": 90.0,
+        "minimum": 0.0,
+        "title": "Standing Max Slope Deg",
+        "type": "number"
+      },
       "protect_hidden_views": {
         "default": false,
         "description": "view mode: also protect the views that existing buildings already hide. On: the context hides no sight line of this criterion, while the terrain and each region's starts_at_m still do. The context still removes its voxels and counts as solid. Off: a view the context already hides does not count",
@@ -1198,6 +1224,7 @@
     "view_from_height_m",
     "view_kept",
     "view_regions",
-    "view_targets"
+    "view_targets",
+    "viewpoint"
   ]
 }

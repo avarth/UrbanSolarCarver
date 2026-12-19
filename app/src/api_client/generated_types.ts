@@ -1255,8 +1255,8 @@ export interface paths {
         put?: never;
         /**
          * Add Study
-         * @description Add a study from a metric (its default period and settings, no test surface files), or like a criterion (its metric, period,
-         *     mode settings and test surface file names). Neither or both is 422.
+         * @description Add a study from a metric (its default period and settings, no test surface files), like a criterion (its metric, period,
+         *     mode settings and test surface file names), or a view study of a kind. None or more than one is 422.
          */
         post: operations["add_study"];
         delete?: never;
@@ -1869,13 +1869,16 @@ export interface components {
     schemas: {
         /**
          * AddStudyRequest
-         * @description The body of a request to add a study: from a metric (its defaults), or like a criterion (its metric, period, mode settings and files).
+         * @description The body of a request to add a study: from a metric (its defaults), like a criterion (its metric, period, mode settings and files),
+         *     or a view study of one kind.
          */
         AddStudyRequest: {
             /** Metric */
             metric?: string | null;
             /** From Criterion */
             from_criterion?: string | null;
+            /** View From */
+            view_from?: ("surfaces" | "building") | null;
         };
         /**
          * BaseImageAlignment
@@ -2121,7 +2124,7 @@ export interface components {
         };
         /**
          * CreateCriterionRequest
-         * @description The body of a request to add a criterion: its mode, and optionally its name (default: from the mode and its first test surface).
+         * @description The body of a request to add a criterion: its mode, and optionally its name (default: from the mode and its test surface files).
          */
         CreateCriterionRequest: {
             /** Mode */
@@ -2557,6 +2560,13 @@ export interface components {
             };
             /** Criterion Label */
             criterion_label?: string | null;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "sun" | "sky" | "view";
+            /** Ladybug Name */
+            ladybug_name?: string | null;
         };
         /**
          * MissingInputsReply
@@ -3030,6 +3040,8 @@ export interface components {
             colour: string;
             /** Metric */
             metric: string;
+            /** View From */
+            view_from?: ("surfaces" | "building") | null;
             /** Settings */
             settings?: {
                 [key: string]: unknown;
@@ -3054,6 +3066,8 @@ export interface components {
             state: "current" | "out_of_date" | "not_run" | "refused";
             /** Reason */
             reason?: string | null;
+            /** Steep Share */
+            steep_share?: number | null;
             /** Geometries */
             geometries?: string[];
         };
@@ -3362,6 +3376,10 @@ export interface components {
             cell_deg_wanted?: number | null;
             /** Protect Hidden Views */
             protect_hidden_views: boolean;
+            /** Viewpoint */
+            viewpoint?: ("surface" | "standing") | null;
+            /** Person Height M */
+            person_height_m?: number | null;
             /** Points Top M */
             points_top_m?: number | null;
             /** Points Lowest Z */
@@ -3593,6 +3611,10 @@ export interface components {
             spacing_wanted?: number | null;
             /** Protect Hidden Views */
             protect_hidden_views: boolean;
+            /** Viewpoint */
+            viewpoint?: ("surface" | "standing") | null;
+            /** Person Height M */
+            person_height_m?: number | null;
             /** Points Top M */
             points_top_m?: number | null;
             /** Points Lowest Z */

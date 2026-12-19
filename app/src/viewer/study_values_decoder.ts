@@ -3,8 +3,41 @@
 // multiple of 4; float32 the four corners of each point's patch (x, y, z each, relative to the header's frame); float32 one value
 // per point for each column, in the header's order. The patches are left out (header quads false) when the page asked with the
 // points key of patches it holds: they are then taken from those.
-// With covered in the header, a uint8 per point follows: 1 on ground the study's building stands on.
+// With covered in the header, a uint8 per point follows: 1 on ground the study's building stands on. With left_out (view studies),
+// another: INSIDE_NEIGHBOR or FACES_AWAY for a point without a figure, else 0. A view study has its values twice: those from the surface,
+// then with standing in the header those of a standing person, and after the marks a uint8 that is 1 on a surface too steep for one.
 import { toLocal, type Point3 } from "./local_origin";
+
+/** The marks of a view study's points without a figure: ground inside a neighbor, and a surface that faces none of the chosen features. */
+export const INSIDE_NEIGHBOR = 1, FACES_AWAY = 2;
+
+/** Mean shares of a distant feature in view, per column of the values; null without a point to take them over. */
+export type MeansByColumn = Record<string, number> | null;
+
+/** The mean share of a distant feature in view from each viewpoint: over the surfaces that suit it, and over all of them. */
+export interface FeatureMeans {
+  name: string;
+  surface: { suitable: MeansByColumn; all: MeansByColumn };
+  standing: { suitable: MeansByColumn; all: MeansByColumn };
+}
+
+/** The rules and tolerances a view study was computed with (solar_check._method), in meters and degrees. */
+export interface ViewMethod {
+  person_height_m: number;
+  standing_max_slope_deg: number;
+  sample_spacing_m: number;
+  origin_offset_m: number;
+  surface_tolerance_m: number | null;
+  ray_length_m: number;
+  roof_reach_m: number;
+  ground_max_slope_deg: number;
+  /** Faces whose normal is this close to straight down are not measured. */
+  downward_within_deg: number;
+  direction_count: number;
+  feature_cell_deg: number | null;
+  feature_cell_height_deg: number | null;
+  lines_per_cell: number | null;
+}
 
 export interface StudyValuesHeader {
   frame: Point3;              // world coordinates the corners are relative to
@@ -17,6 +50,15 @@ export interface StudyValuesHeader {
   points_key?: string | null;         // what the points were made from; null for a result that does not record it
   quads?: boolean;                    // whether the patches follow the header (absent: they do)
   covered?: boolean;                  // whether the marks of the covered points follow the values (absent: they do not)
+  left_out?: boolean;                 // whether the marks of the points without a figure follow (view studies)
+  view_from?: "surfaces" | "building" | null;     // the kind of a view study; absent for other studies
+  below_horizon_open?: boolean;       // a view study: nothing in the project blocks the directions below the horizon
+  on_neighbors?: boolean;             // a view study: surfaces that face up stand on a neighbor's roof
+  features?: FeatureMeans[] | null;   // a view study of distant features
+  standing?: boolean;                 // a view study: the values of a standing person and the steep marks are there
+  // a view study: sloped points with no terrain or building under them, of those that suit a standing person and of all
+  unsupported_slope_count?: { suitable: number; all: number } | null;
+  method?: ViewMethod | null;         // a view study
 }
 
 /** Patches the page holds, with the points key they came with. */
@@ -34,6 +76,11 @@ export interface StudyValues {
   values: Record<string, Float32Array>;
   /** 1 for each point on ground the study's building stands on, which its figures leave out; absent when the result has no marks. */
   covered?: Uint8Array;
+  /** The mark of each point of a view study (INSIDE_NEIGHBOR, FACES_AWAY, or 0); absent for other studies. */
+  leftOut?: Uint8Array;
+  /** A view study: the values of a standing person (values has those from the surface), and 1 for each point too steep for one. */
+  standing?: Record<string, Float32Array>;
+  steep?: Uint8Array;
 }
 
 const LENGTH_FIELD_BYTES = 4;
@@ -53,12 +100,23 @@ export function decodeStudyValues(buffer: ArrayBuffer, held?: HeldPatches): Stud
     quads = new Float32Array(buffer, offset, count * QUAD_FLOATS);
     offset += count * QUAD_FLOATS * FLOAT_BYTES;
   }
-  const values: Record<string, Float32Array> = {};
-  for (const column of header.columns) {
-    values[column] = new Float32Array(buffer, offset, count);
-    offset += count * FLOAT_BYTES;
-  }
-  return { header, quads, values, ...(header.covered === true ? { covered: new Uint8Array(buffer, offset, count) } : {}) };
+  const readColumns = () => {
+    const columns: Record<string, Float32Array> = {};
+    for (const column of header.columns) {
+      columns[column] = new Float32Array(buffer, offset, count);
+      offset += count * FLOAT_BYTES;
+    }
+    return columns;
+  };
+  const readMarks = () => {
+    offset += count;
+    return new Uint8Array(buffer, offset - count, count);
+  };
+  const values = readColumns();
+  const standing = header.standing === true ? { standing: readColumns() } : {};
+  const covered = header.covered === true ? { covered: readMarks() } : {};
+  const leftOut = header.left_out === true ? { leftOut: readMarks() } : {};
+  return { header, quads, values, ...standing, ...covered, ...leftOut, ...(header.standing === true ? { steep: readMarks() } : {}) };
 }
 
 /** The four corners of each point's patch (in order around it), relative to the scene's local origin. */

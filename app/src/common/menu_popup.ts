@@ -20,10 +20,10 @@ function placeUnder(anchor: HTMLElement, align: MenuAlign): CSSProperties {
  * The state of a menu behind (or under) an anchor. `place` is null while the menu is closed; `popup` goes on the element that holds the
  * items, and `onMenuKeyDown` on the element with role "menu". `show` opens it; `hide(true)` closes it and focuses the anchor, which
  * `onHide` is also told about (a menu that is shown only while open, as ModeMenu, takes itself away then). `startOpen`: open at once,
- * the anchor being in the page already.
+ * the anchor being in the page already. `contents`: what the menu's height follows; it is placed again when this changes.
  */
-export function useMenuPopup(anchor: RefObject<HTMLElement | null>, align: MenuAlign, options: { startOpen?: boolean; onHide?: (focusAnchor: boolean) => void } = {}) {
-  const { startOpen = false, onHide } = options;
+export function useMenuPopup(anchor: RefObject<HTMLElement | null>, align: MenuAlign, options: { startOpen?: boolean; onHide?: (focusAnchor: boolean) => void; contents?: unknown } = {}) {
+  const { startOpen = false, onHide, contents } = options;
   const [place, setPlace] = useState<CSSProperties | null>(() => (startOpen ? placeUnder(anchor.current!, align) : null));
   const popup = useRef<HTMLDivElement>(null);
   const open = place !== null;
@@ -42,11 +42,13 @@ export function useMenuPopup(anchor: RefObject<HTMLElement | null>, align: MenuA
     const menuHeight = popup.current!.offsetHeight;
     const roomBelow = window.innerHeight - box.bottom - GAP_UNDER_ANCHOR_PIXELS;
     const roomAbove = box.top - GAP_UNDER_ANCHOR_PIXELS;
-    if (menuHeight > roomBelow && roomAbove > roomBelow) setPlace((current) => ({ ...current, top: box.top - GAP_UNDER_ANCHOR_PIXELS - menuHeight }));
+    const above = menuHeight > roomBelow && roomAbove > roomBelow;
+    const top = above ? Math.max(WINDOW_MARGIN_PIXELS, roomAbove - menuHeight) : box.bottom + GAP_UNDER_ANCHOR_PIXELS;
+    setPlace((current) => ({ ...current, top }));
     // A menu that would run past the right of the window moves left, as far as it takes.
     const widestLeft = window.innerWidth - popup.current!.offsetWidth - WINDOW_MARGIN_PIXELS;
     if (align === "start" && box.left > widestLeft) setPlace((current) => ({ ...current, left: Math.max(WINDOW_MARGIN_PIXELS, widestLeft) }));
-  }, [open, anchor, align]);
+  }, [open, anchor, align, contents]);
 
   const hideByItself = useEffectEvent(() => hide(false));
   useEffect(() => {
@@ -56,7 +58,9 @@ export function useMenuPopup(anchor: RefObject<HTMLElement | null>, align: MenuA
       const target = event.target instanceof Node ? event.target : null;
       if (!(popup.current?.contains(target) || anchor.current?.contains(target))) hideByItself();
     };
-    const hideOnMove = () => hideByItself();
+    const hideOnMove = (event: Event) => {
+      if (!(event.target instanceof Node && popup.current?.contains(event.target))) hideByItself();       // the menu's own scrolling leaves it open
+    };
     document.addEventListener("pointerdown", hideOnPressElsewhere);
     window.addEventListener("scroll", hideOnMove, true);       // capture: a scrolling list moves the anchor too
     window.addEventListener("resize", hideOnMove);

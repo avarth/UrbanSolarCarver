@@ -57,6 +57,26 @@ test("a view criterion shows the tick list of features in its settings, before t
   expect(follows(picks, find('[data-setting="protect_hidden_views"]')!)).toBe(true);
 });
 
+test("a view criterion chooses where it looks from; its tooltip says the project's numbers", () => {
+  const settingsShown = () => [...rendered!.container.querySelectorAll("[data-setting]")].map((field) => field.getAttribute("data-setting"));
+  const onChange = vi.fn();
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, onChange })} />);
+  expect(settingsShown()[0]).toBe("viewpoint");                      // before what is looked at
+  expect(follows(find('[data-setting="viewpoint"]')!, find(".view-feature-picks")!)).toBe(true);
+  expect(settingsShown().filter((name) => ["viewpoint", "person_height_m", "standing_max_slope_deg"].includes(name!))).toEqual(["viewpoint"]);
+  click(find('[data-setting="viewpoint"] .setting-info')!);
+  expect(find(".setting-tooltip-extra")!.textContent).toBe("Now: person height 1.5\u00a0m, slope limit 20°. Change them in Project settings, under View settings.");
+  const choices = [...rendered.container.querySelectorAll<HTMLButtonElement>('[data-setting="viewpoint"] .segmented-switch button')];
+  expect(choices.map((choice) => [choice.textContent, choice.getAttribute("aria-pressed")])).toEqual([["Standing person", "false"], ["Facade or window", "true"]]);
+  click(choices[0]);
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ viewpoint: "standing" });
+  rendered.unmount();
+  const form = formFor("view");
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: { ...form, userValues: { ...form.userValues, person_height_m: 1.7 } }, viewFeatures: PICKS })} />);
+  click(find('[data-setting="viewpoint"] .setting-info')!);
+  expect(find(".setting-tooltip-extra")!.textContent).toContain("person height 1.7\u00a0m");
+});
+
 test("a criterion of another mode shows no tick list", () => {
   rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("daylight"), viewFeatures: PICKS })} />);
   expect(find(".view-feature-picks")).toBeNull();

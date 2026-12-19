@@ -9,11 +9,14 @@ import { plainModeName } from "../modes";
 import { periodFromSettings, periodInWords, type AnalysisPeriodField } from "../settings_form/analysis_period";
 import { ANALYSIS_PERIOD_FIELDS } from "../settings_form/presentation";
 import { studyCardOf } from "../simulate/study_card";
+import { featuresPickedBy } from "../simulate/study_features";
+import { viewStudyCardOf, withFeatureNames } from "../simulate/view_study_card";
 import { standOf } from "../simulate/use_study_view";
 import type { PipelineStage, StageState } from "../stages";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { columnOf, countedPoints, highestOf, percentile, statisticsOf, STUDY_STANDS, valuesAt, type StudyStand } from "../viewer/study_values";
-import type { StudyValues } from "../viewer/study_values_decoder";
+import { INSIDE_NEIGHBOR, type StudyValues } from "../viewer/study_values_decoder";
+import { seenWith, UNSUITABLE } from "../viewer/viewpoint";
 import type { CriterionWords } from "./criterion_wording";
 import type { ProjectReportInput, ReportCriterion, ReportStudy } from "./project_report";
 import { patchArea, valuesByOrientation } from "./orientations";
@@ -83,13 +86,15 @@ function scoresOf(points: ScorePoints | null, cutoff: number, mode: string): Rep
 
 const sorted = (values: Float32Array) => Float32Array.from(values).sort();
 
-/** The values off the study's building (the surfaces it is measured on, without the ground the building stands on) in each case simulated: the empty site, the maximum volume, and
+/** The values off the study's building (the surfaces it is measured on, without the ground the building stands on and a view study's points without a figure) in each case simulated: the empty site, the maximum volume, and
  *  what the study stands on the site; and the same surfaces and the building's own by the way they face. */
-function casesOfStudy(values: StudyValues, stand: StudyStand, target: number | null, northDegrees: number): Pick<ReportStudy, "cases" | "area" | "areaUnderBuilding" | "surfacesByOrientation" | "buildingByOrientation"> {
-  const { header: { point_count: all, geometry_point_count: onBuilding }, quads } = values;
+function casesOfStudy(values: StudyValues, stand: StudyStand, target: number | null, northDegrees: number): Pick<ReportStudy, "cases" | "area" | "areaUnderBuilding" | "areaUnsuitable" | "surfacesByOrientation" | "buildingByOrientation"> {
+  const { header: { point_count: all, geometry_point_count: onBuilding }, quads, leftOut } = values;
   const split = all - (stand === "none" ? 0 : onBuilding ?? 0);
   const column = (each: StudyStand) => values.values[columnOf(each)] as Float32Array | undefined;
-  const counted = countedPoints(values.covered, split), onFaces = Uint32Array.from({ length: all - split }, (_, index) => split + index);
+  const counted = countedPoints(values.covered, split, leftOut), onFaces = countedPoints(undefined, all, leftOut).filter((point) => point >= split);
+  // The surfaces that do not suit the viewpoint or face no chosen feature are left out of the figures too, but they are not under a building
+  const underBuilding = countedPoints(undefined, split).filter((point) => values.covered?.[point] === 1 || leftOut?.[point] === INSIDE_NEIGHBOR);
   const area = patchArea(quads, counted);
   const open = column("none"), shown = column(stand);
   const byOrientation = (points: Uint32Array) => (shown === undefined ? [] : valuesByOrientation(quads, shown, open, points, northDegrees));
@@ -98,14 +103,16 @@ function casesOfStudy(values: StudyValues, stand: StudyStand, target: number | n
       const held = column(each);
       return held === undefined ? [] : [{ stand: each, statistics: statisticsOf(valuesAt(held, counted), target, open === undefined ? undefined : valuesAt(open, counted)) }];
     }),
-    area, areaUnderBuilding: counted.length === split ? 0 : patchArea(quads, countedPoints(undefined, split)) - area,
+    area, areaUnderBuilding: patchArea(quads, underBuilding),
+    areaUnsuitable: patchArea(quads, countedPoints(undefined, all).filter((point) => leftOut?.[point] === UNSUITABLE)),
     surfacesByOrientation: byOrientation(counted), buildingByOrientation: byOrientation(onFaces),
   };
 }
 
 /** The ends of the picture's colours, as the Simulate view sets them: from the target (or 0) to the saved high end, or the 99th percentile. */
 function colourRangeOf(values: StudyValues, stand: StudyStand, target: number | null, savedHigh: number | null): [number, number] {
-  const shown = values.values[columnOf(stand)] ?? new Float32Array(0), low = target ?? 0;
+  const column = values.values[columnOf(stand)] ?? new Float32Array(0), low = target ?? 0;
+  const shown = values.leftOut === undefined ? column : valuesAt(column, countedPoints(undefined, column.length, values.leftOut));
   if (savedHigh !== null && savedHigh > low) return [low, savedHigh];
   const high = shown.length === 0 ? 0 : percentile(sorted(shown), 0.99);
   return [low, high > low ? high : Math.max(highestOf(shown), low)];
@@ -144,16 +151,20 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
   for (const { entry, state } of studies?.studies ?? []) {
     const metric = studies!.metrics.find((each) => each.name === entry.metric);
     const target = entry.target != null && entry.target > 0 ? entry.target : null;        // at 0 every surface is at the target
-    const values = state === "current" || state === "out_of_date" ? await orNull(() => sources.studyValues(entry.id)) : null;
+    const ofViews = entry.view_from != null;
+    const result = state === "current" || state === "out_of_date" ? await orNull(() => sources.studyValues(entry.id)) : null;
+    const seen = result === null || !ofViews ? null : seenWith(result, entry.settings), values = ofViews ? seen : result;
     const stand: StudyStand = STUDY_STANDS.find((each) => each === values?.header.geometry) ?? standOf(entry.settings);
     const period = periodFromSettings(Object.fromEntries(ANALYSIS_PERIOD_FIELDS.map((name) => [name, entry.settings?.[name] ?? null])) as Record<AnalysisPeriodField, number | null>);
     const range: [number, number] = values === null ? [0, 0] : colourRangeOf(values, stand, target, entry.target_max ?? null);
+    const featureNames = state !== "current" ? [] : (featuresPickedBy(entry) ?? []).flatMap((id) => context.viewFeatureNames?.get(id) ?? []);
     const measuredSources = (entry.settings?.surfaces_from ?? []) as string[];
     reportStudies.push({
       name: entry.name, measures: metric?.label ?? entry.metric, state, stand, period: period === null ? null : periodInWords(period), target, range,
       measuredOn: [...measuredSources.map((source) => messages.studySurfacesFrom[source] ?? source), ...shownNamesOf(entry.test_surface_files)],
-      card: values === null ? null : studyCardOf(values, stand, target, context.north),
-      ...(values === null ? { cases: [], area: 0, areaUnderBuilding: 0, surfacesByOrientation: [], buildingByOrientation: [] } : casesOfStudy(values, stand, target, context.north)),
+      card: values === null || ofViews ? null : studyCardOf(values, stand, target, context.north),
+      view: seen === null ? null : withFeatureNames(viewStudyCardOf(seen, stand, target, context.north), featureNames),
+      ...(values === null ? { cases: [], area: 0, areaUnderBuilding: 0, areaUnsuitable: 0, surfacesByOrientation: [], buildingByOrientation: [] } : casesOfStudy(values, stand, target, context.north)),
       picture: painter === null || values === null ? null : drawnOrNull(() => painter.study(values, stand, range)),
     });
   }

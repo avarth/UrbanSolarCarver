@@ -114,19 +114,19 @@ function RunFailure({ record, mode, onGoToSetting, shownCriterionId, criterionNa
   // The sentences about the criterion's features are the app's own, and are said at once: the refusal's, and the stop of a run whose
   // feature is too small.
   const featureSentences = failure.field_errors.filter((fieldError) => fieldError.field === VIEW_FEATURES_SETTING).map((fieldError) => fieldError.message);
-  const tooSmall = viewFeatureFailureOf(failure.message);
-  if (tooSmall !== null) featureSentences.push(tooSmall.text);
+  const stopped = viewFeatureFailureOf(failure.message);
+  if (stopped !== null) featureSentences.push(stopped.text);
   const aboutCriterion = namedSettings.length === 0 || namedSettings.some(isCriterionSetting);
   const otherName = criterion !== null && criterion !== shownCriterionId && aboutCriterion ? criterionNames?.[criterion] ?? null : null;
   return (
     <div className="run-outcome run-outcome-error">
       <p>{otherName === null ? messages.runFailed : messages.runFailedForCriterion(otherName)}</p>
       {featureSentences.map((sentence) => <p key={sentence}>{sentence}</p>)}
-      {[...new Set([...namedSettings, ...(tooSmall === null ? [] : [VIEW_FEATURES_SETTING])])].map((name) => {
+      {[...new Set([...namedSettings, ...(stopped === null || stopped.setting === null ? [] : [stopped.setting])])].map((name) => {
         const label = shownLabelOf(name, mode);
         const ofCriterion = isCriterionSetting(name);
         return (
-          <button key={name} type="button" className="link-button" onClick={() => goTo(onGoToSetting, name, ofCriterion ? criterion : null, name === VIEW_FEATURES_SETTING ? tooSmall?.feature : undefined)}>
+          <button key={name} type="button" className="link-button" onClick={() => goTo(onGoToSetting, name, ofCriterion ? criterion : null, name === VIEW_FEATURES_SETTING ? stopped?.feature : undefined)}>
             {otherName === null || !ofCriterion ? messages.goToSetting(label) : messages.goToSettingOf(label, otherName)}
           </button>
         );
