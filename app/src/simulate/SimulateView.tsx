@@ -39,7 +39,6 @@ interface SimulateViewProps {
   carvingSpacing: number;
   /** The project's standing person, whom the view studies look from. */
   person: StandingPerson;
-  onOpenProjectSettings: () => void;
   /** The project's distant features, which a study of Distant features in view picks among. */
   viewFeatures?: readonly StudyFeature[];
   runs: RunLoop;
@@ -53,7 +52,7 @@ interface SimulateViewProps {
   notice?: ReactNode;
 }
 
-export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, person, onOpenProjectSettings, viewFeatures, runs,
+export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, person, viewFeatures, runs,
                                onStoredFilesChange, studyView, notice }: SimulateViewProps) {
   const { project, onServiceProblem } = useProjectSession();
   const [popoverStudyId, setPopoverStudyId] = useState<string | null>(null);
@@ -115,7 +114,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
   const popover = shown === null ? null : (
     <StudyPopover key={shown.entry.id} id={popoverId} takesFocus={!followed} study={shown} metrics={studies.metrics} storedFiles={storedTestSurfaces}
                   hasSurroundings={hasSurroundings} hasTerrain={hasTerrain} envelopeBuilt={envelopeBuilt} massingBuilt={massingBuilt} hasBaseVolume={hasBaseVolume}
-                  carvingSpacing={carvingSpacing} person={person} onOpenProjectSettings={onOpenProjectSettings} viewFeatures={viewFeatures} disabledReason={editDisabledReason} onChange={(change) => attempt(() => studies.update(shown.entry.id, change))}
+                  carvingSpacing={carvingSpacing} person={person} viewFeatures={viewFeatures} disabledReason={editDisabledReason} onChange={(change) => attempt(() => studies.update(shown.entry.id, change))}
                   onUseFile={(fileName) => attempt(() => studies.useFile(shown.entry.id, fileName))}
                   onRemoveFile={(fileName) => attempt(async () => {
                     await studies.removeFile(shown.entry.id, fileName);

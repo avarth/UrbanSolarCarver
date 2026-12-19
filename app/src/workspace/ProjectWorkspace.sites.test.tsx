@@ -212,10 +212,12 @@ test("a project with a mesh maximum volume shows its max height grayed out, empt
   const maxRow = heights.querySelector<HTMLElement>('[data-setting="max_height"]')!, maxField = maxRow.querySelector("input")!;
   expect([maxField.disabled, maxField.value]).toEqual([true, ""]);
   expect(maxRow.querySelector(".segmented-switch")).toBeNull();
-  const reason = document.getElementById(maxField.getAttribute("aria-describedby")!)!;
-  expect(reason.textContent).toBe("Only for sites. The imported maximum volume sets its own height.");
+  expect(heights.querySelectorAll("p")).toHaveLength(0);              // the explanations are in the tooltips
+  act(() => maxRow.querySelector<HTMLButtonElement>(".setting-info")!.click());
+  expect(maxRow.querySelector('[role="tooltip"]')!.textContent).toBe("Only for sites. The imported maximum volume sets its own height.");
   expect(heights.querySelector<HTMLInputElement>('[data-setting="base_height"] input')!.disabled).toBe(false);
   expect(heights.querySelector('[data-setting="base_height"] .segmented-switch')).toBeNull();
+  act(() => heights.querySelector<HTMLButtonElement>('[data-setting="base_height"] .setting-info')!.click());
   expect(heights.textContent).toContain("Measured from the lowest point of the maximum volume");
 });
 

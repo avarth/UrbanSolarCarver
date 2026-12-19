@@ -30,7 +30,7 @@ import type { TypicalBuildingHook } from "./use_typical_building";
 import {
   carvingRuleSummary, criterionSettingsSummary, PANEL_SECTIONS, settingsToFixBySection, testSurfacesSummary, type PanelSectionId,
 } from "./section_summaries";
-import { StandingPersonNote } from "../common/StandingPersonNote";
+import { standingPersonLine } from "../common/standing_person_line";
 import { standingPersonOf, VIEWPOINT_SETTING } from "../viewer/viewpoint";
 import "../theme/panels.css";
 
@@ -47,8 +47,6 @@ export interface CriterionPanelProps extends PanelSections {
   onToggleTestSurface: (fileName: string, on: boolean) => Promise<string | null>;
   /** Opens the Site section, where the sets are added. */
   onOpenSite: () => void;
-  /** Opens Project settings, which holds the numbers said under View from. */
-  onOpenProjectSettings: () => void;
   /** The settings the panel shows: the criterion's, with the shared ones they are read with. */
   form: FormState;
   /** The messages of the criterion's last save that name no setting. */
@@ -221,9 +219,8 @@ export function CriterionPanel(props: CriterionPanelProps) {
             <WhichHoursCount hoursCounted={hoursCounted} disabled={disabledReason !== null} sheetOpen={sheetOpen} sheetId={sheetId}
                              onToggleSheet={() => setSheetOpen((open) => !open)} editButton={editButton} />
           )}
-          {form.mode === "view" && <SettingField view={settingView(VIEWPOINT_SETTING, form.mode)} form={form} onChange={onChange} disabled={disabledReason !== null} />}
-          {form.mode === "view" && <StandingPersonNote viewpoint={shownValue(form, VIEWPOINT_SETTING) === "standing" ? "standing" : "surface"}
-                                                       person={standingPersonOf((name) => shownValue(form, name))} onChangeInProjectSettings={props.onOpenProjectSettings} />}
+          {form.mode === "view" && <SettingField view={settingView(VIEWPOINT_SETTING, form.mode)} form={form} onChange={onChange} disabled={disabledReason !== null}
+                                                  extras={{ tooltipLine: standingPersonLine(standingPersonOf((name) => shownValue(form, name))) }} />}
           {viewTargets !== undefined && <ViewLookAt lookAt={viewTargets.lookAt} onChange={viewTargets.onLookAt} disabled={disabledReason !== null} />}
           {viewFeatures !== undefined && !looksAtTargets && <ViewFeaturePicks {...viewFeatures} />}
           {viewTargets !== undefined && looksAtTargets && (

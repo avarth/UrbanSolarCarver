@@ -125,7 +125,8 @@ test("a metric that Envelope names otherwise gives the criterion's name under it
   await openSimulate();
   await chooseAddStudy("Sky");
   expect(studyPopover()).not.toBeNull();       // a new study opens its settings
-  expect(studyPopover()!.querySelector(".study-field-note")!.textContent).toBe("Called Daylight in Envelope");
+  act(() => studyPopover()!.querySelector<HTMLButtonElement>(".setting-info")!.click());
+  expect(studyPopover()!.querySelector('[role="tooltip"]')!.textContent).toBe("Called Daylight in Envelope");
 });
 
 test("with a typed location and no weather file Sun starts from Sun hours, and the study offers the others only with the file", async () => {

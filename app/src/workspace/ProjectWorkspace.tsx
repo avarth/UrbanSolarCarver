@@ -712,7 +712,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     firstMode={modeToChoose ? <FirstMode onChoose={chooseFirstMode} disabledReason={inputsDisabledReason} /> : null}
                     panelProblem={workspaceCriteria.panelProblem} panel={
         <CriterionPanel key={criterionId} {...panelSections} testSurfaces={criterionTestSurfaces} criterionOn={criterionOn} testSurfaceDrawingProblems={testSurfacesMesh.drawingProblems}
-                        surfaceSets={files.test_surfaces} onOpenSite={() => goToInputs("site")} onOpenProjectSettings={() => setSettingsOpen(true)}
+                        surfaceSets={files.test_surfaces} onOpenSite={() => goToInputs("site")}
                         onToggleTestSurface={(fileName, on) => (on ? testSurfaceCalls.use(fileName) : testSurfaceCalls.remove(fileName))} form={form}
                         stepErrors={criterionForm.form.stepErrors} criterionKeys={criterionKeys}
                         onChange={changeSettings} disabledReason={inputsDisabledReason}
@@ -818,7 +818,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <SimulateView studies={studies} criteria={criteria.criteria} storedTestSurfaces={files.test_surfaces} runs={runs}
                   hasSurroundings={hasContext} hasTerrain={files.terrain.length > 0}
                   envelopeBuilt={designResults?.envelope != null} massingBuilt={designResults?.massing != null} hasBaseVolume={baseVolume.geometry !== null} carvingSpacing={carvingSpacing}
-                  person={standingPersonOf((name) => shownValue(form, name))} onOpenProjectSettings={() => setSettingsOpen(true)} viewFeatures={viewFeatures.features}
+                  person={standingPersonOf((name) => shownValue(form, name))} viewFeatures={viewFeatures.features}
                   onStoredFilesChange={() => { void testSurfaceCalls.reloadStoredFiles(); refreshStageStatus(); }} studyView={studyView}
                   theme={theme} notice={inputChangesNotice} />
   );

@@ -98,9 +98,7 @@
 .height-row-label { min-width: 7em; }
 .height-row-value { display: flex; align-items: center; gap: var(--space-unit); }
 .height-row-value input { width: 5.5em; font: inherit; text-align: right; }
-.height-row-unused .height-row-label, .height-row-unused .height-row-value { opacity: 0.55; }
-.height-row-reason { flex-basis: 100%; margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.heights-help { color: var(--colour-muted); font-size: var(--text-secondary); margin: 0; }
+.height-row-unused .height-row-name, .height-row-unused .height-row-value { opacity: 0.55; }
 .site-row-height { width: 100%; box-sizing: border-box; font: inherit; text-align: right; }
 
 /* Drawn context blocks in the Context box (design/context-blocks.md), as the Sites table: the name, the height in m, the menu */

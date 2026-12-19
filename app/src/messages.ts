@@ -146,14 +146,10 @@ export const messages = {
   viewpoints: { standing: "Standing person", surface: "Facade or window" } as Record<string, string>,
   viewpointHints: { standing: "From eye height above the surface, in all directions. For ground, terraces and flat roofs.",
                     surface: "From the surface itself, only in front of it. For facades and windows." } as Record<string, string>,
-  // The project's numbers behind View from, under it in a study and in a criterion
-  standingPersonNote: {
-    standing: (height: string, slope: string) => `The eyes are ${height} above the surface. Surfaces up to ${slope}° from level suit a standing person.`,
-    surface: (_height: string, slope: string) => `Surfaces steeper than ${slope}° from level suit a facade or window.`,
-  } as Record<string, (height: string, slope: string) => string>,
+  // The project's numbers behind View from, in its tooltip in a study and in a criterion
+  standingPersonLine: (height: string, slope: string) => `Now: person height ${height}, slope limit ${slope}°. Change them in Project settings, under View settings.`,
   // The name of the slope limit in the report, where no View settings heading says which slope limit it is
   viewSlopeLimitInReport: "View slope limit",
-  changeInProjectSettings: "Change in Project settings",
   viewpointChoose: "Choose where the view is taken from. The study does not run before that.",
   viewpointLine: { standing: (height: string) => `Standing person, eyes ${height} above the surface`, surface: () => "Facade or window, only in front of the surface" } as Record<string, (height: string) => string>,
   viewpointLegend: { standing: "standing person", surface: "facade or window" } as Record<string, string>,
@@ -835,10 +831,9 @@ export const messages = {
   maxHeight: "Max height",
   forAllSites: "All sites",
   perSite: "Per site",
-  heightsHelp: "The volume up to the base height is never carved: use it for existing or permitted buildings to see how much more can "
-    + "be built. Max height is the most that can be built. Both are measured from each site's lowest corner.",
-  meshBaseHelp: "The volume up to the base height is never carved: use it for existing or permitted buildings to see how much more can "
-    + "be built above them. Measured from the lowest point of the maximum volume.",
+  baseHeightHelp: (fromSites: boolean) => "The volume up to the base height is never carved. Use it for existing or permitted buildings, to see how much more can be built above them. "
+    + (fromSites ? "Measured from each site's lowest corner." : "Measured from the lowest point of the maximum volume."),
+  maxHeightHelp: "The most that can be built. Measured from each site's lowest corner.",
   maxHeightOnlyForSites: "Only for sites. The imported maximum volume sets its own height.",
   heightNeedsValue: "Give the max height for all sites.",
   heightNotPositive: "A height must be more than 0 m.",

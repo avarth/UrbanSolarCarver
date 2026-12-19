@@ -22,7 +22,7 @@ import { ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS, SETTING_PRESENTATIO
 import { AnalysisPeriod, type AnalysisPeriodField } from "../settings_form/widgets/AnalysisPeriod";
 import { BalanceTemperatureSlider } from "../settings_form/widgets/BalanceTemperatureSlider";
 import { useDialogRequest } from "../common/dialogs";
-import { StandingPersonNote } from "../common/StandingPersonNote";
+import { SettingTooltip } from "../settings_form/SettingTooltip";
 
 interface StudyPopoverProps {
   id: string;
@@ -43,9 +43,8 @@ interface StudyPopoverProps {
   hasBaseVolume?: boolean;
   /** The carving's test point spacing (m), which a study follows until it has its own. */
   carvingSpacing: number;
-  /** The project's standing person (Project settings), said under View from; its slope limit is the one of the warning about unsuitable surfaces. */
+  /** The project's standing person (Project settings), said in the tooltip of View from; its slope limit is the one of the warning about unsuitable surfaces. */
   person: StandingPerson;
-  onOpenProjectSettings: () => void;
   /** Why the study cannot be changed now (a run of the project); null when it can. */
   disabledReason: string | null;
   /** The project's distant features: a study of Distant features in view picks among the painted ones. */
@@ -298,23 +297,22 @@ function FeaturePicks({ features, picked, disabled, onChange }: { features: read
 }
 
 /** Where a view study looks from and, before the run, how much of its area does not suit the choice. */
-function ViewpointSettings({ settings, steepShare, person, onOpenProjectSettings, disabled, onChange }: { settings: Record<string, unknown>; steepShare: number | null; person: StandingPerson; onOpenProjectSettings: () => void;
+function ViewpointSettings({ settings, steepShare, person, disabled, onChange }: { settings: Record<string, unknown>; steepShare: number | null; person: StandingPerson;
                                                                                      disabled: boolean; onChange: (values: Record<string, unknown>) => void }) {
   const viewpoint = viewpointOf(settings), included = settings[INCLUDE_UNSUITABLE] === true;
   const warning = viewpoint === null || steepShare === null ? null
     : unsuitableText(viewpoint, viewpoint === "standing" ? steepShare : 1 - steepShare, person.maxSlope, included, true);
   return (
     <div className="study-viewpoint">
-      <ViewpointSwitch viewpoint={viewpoint} disabled={disabled} onChange={(chosen) => onChange({ [VIEWPOINT_SETTING]: chosen })} />
-      <p className="study-field-note">{viewpoint === null ? messages.viewpointChoose : messages.viewpointHints[viewpoint]}</p>
-      {viewpoint !== null && <StandingPersonNote viewpoint={viewpoint} person={person} onChangeInProjectSettings={onOpenProjectSettings} />}
+      <ViewpointSwitch viewpoint={viewpoint} person={person} disabled={disabled} onChange={(chosen) => onChange({ [VIEWPOINT_SETTING]: chosen })} />
+      {viewpoint === null && <p className="study-field-note">{messages.viewpointChoose}</p>}
       {warning !== null && <p className="view-warning">{warning}</p>}
       {viewpoint !== null && (warning !== null || included) && <IncludeUnsuitable included={included} disabled={disabled} onChange={(include) => onChange({ [INCLUDE_UNSUITABLE]: include })} />}
     </div>
   );
 }
 
-export function StudyPopover({ id, takesFocus = true, study, metrics, storedFiles, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, person, onOpenProjectSettings, disabledReason,
+export function StudyPopover({ id, takesFocus = true, study, metrics, storedFiles, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, person, disabledReason,
                                viewFeatures = NO_FEATURES, onChange, onUseFile, onRemoveFile, onDuplicate, onDelete, onClose }: StudyPopoverProps) {
   const { entry } = study;
   const settings = entry.settings ?? {};
@@ -329,6 +327,8 @@ export function StudyPopover({ id, takesFocus = true, study, metrics, storedFile
   const ofOpenView = OPEN_VIEWS.includes(entry.metric);
   const nameOf = (info: MetricInfo) => (OPEN_VIEWS.includes(info.name) ? messages.viewOpen : info.label);
   const chosenCriterionLabel = metric?.criterion_label ?? null;
+  // What the metric is called elsewhere: in Envelope, or in Ladybug
+  const metricHelp = chosenCriterionLabel !== null ? messages.metricCriterionName(chosenCriterionLabel) : metric?.ladybug_name != null ? messages.metricLadybugName(metric.ladybug_name) : null;
   const hasPeriod = metric !== undefined && PERIOD_KEYS.every((key) => key in metric.default_settings);
   const [nameTyped, setNameTyped] = useState<string | null>(null);
   const { problem, send } = useDialogRequest(() => {});
@@ -366,7 +366,10 @@ export function StudyPopover({ id, takesFocus = true, study, metrics, storedFile
         </button>
       </div>
       <div className="study-field">
-        <label htmlFor={metricId}>{messages.studyMetric}</label>
+        <span className="study-label-row">
+          <label htmlFor={metricId}>{messages.studyMetric}</label>
+          {metricHelp !== null && <SettingTooltip settingLabel={messages.studyMetric} help={metricHelp} />}
+        </span>
         <select id={metricId} value={ofOpenView ? OPEN_VIEWS[0] : entry.metric} disabled={disabled} onChange={(event) => change({ metric: event.target.value })}>
           {offered.map((info) => (
             <option key={info.name} value={info.name} disabled={!info.available}>
@@ -380,8 +383,6 @@ export function StudyPopover({ id, takesFocus = true, study, metrics, storedFile
             {metrics.filter((info) => OPEN_VIEWS.includes(info.name)).map((info) => <option key={info.name} value={info.name}>{messages.viewRanges[info.name]}</option>)}
           </select>
         </>}
-        {chosenCriterionLabel !== null && <p className="study-field-note">{messages.metricCriterionName(chosenCriterionLabel)}</p>}
-        {metric?.ladybug_name != null && <p className="study-field-note">{messages.metricLadybugName(metric.ladybug_name)}</p>}
       </div>
       <div className="study-files" role={viewFrom === "building" ? undefined : "group"} aria-labelledby={viewFrom === "building" ? undefined : filesTitleId}>
         {viewFrom !== "building" && <p id={filesTitleId} className="study-files-title">{messages.studySurfaces}</p>}
@@ -391,7 +392,7 @@ export function StudyPopover({ id, takesFocus = true, study, metrics, storedFile
                             onToggleFile={(fileName, on) => void send(() => (on ? onUseFile(fileName) : onRemoveFile(fileName)))}
                             setNames={Object.fromEntries(storedFiles.map((file) => [file.name, file.shown_name ?? file.name]))} />
       </div>
-      {viewFrom !== null && <ViewpointSettings settings={settings} steepShare={study.steep_share ?? null} person={person} onOpenProjectSettings={onOpenProjectSettings} disabled={disabled} onChange={(values) => change({ values })} />}
+      {viewFrom !== null && <ViewpointSettings settings={settings} steepShare={study.steep_share ?? null} person={person} disabled={disabled} onChange={(values) => change({ values })} />}
       {picked !== null && <FeaturePicks features={viewFeatures} picked={picked} disabled={disabled} onChange={(ids) => change({ values: { [VIEW_FEATURE_IDS]: ids } })} />}
       {hasPeriod && (
         <div className="study-field study-field-wide">

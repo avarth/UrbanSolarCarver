@@ -21,7 +21,7 @@ A study is a metric on **study surfaces** over a period. Simulate calls them stu
 - **Views from test surfaces** and **Views from the new building** (see [View studies](#view-studies)).
 - **Same as a criterion** opens the list of criteria. The study takes the metric of the criterion's mode (see the table below), its period, the mode settings the metric reads and a copy of its test surface files. No link to the criterion is kept; changing the criterion later does not change the study.
 
-Three metrics measure what an Envelope criterion of another name carves for, and say so under the study's metric: Useful solar gains ("Called Solar heating in Envelope"), Overcast sky component (Daylight) and Cooling sky (Night cooling); the service gives it as `criterion_label` of each metric.
+Three metrics measure what an Envelope criterion of another name carves for, and say so in the (i) of the study's metric: Useful solar gains ("Called Solar heating in Envelope"), Overcast sky component (Daylight) and Cooling sky (Night cooling); the service gives it as `criterion_label` of each metric.
 
 The popover of a study holds:
 
@@ -83,7 +83,7 @@ A view study measures how much of the view from a surface nothing blocks. There 
 | Built on the site | Nothing, Maximum volume, Base volume, Envelope or Massing | The same without Nothing. A new study takes the envelope once it is built, the maximum volume before |
 | Result | The view in each case, and how much of it is lost | The view of the building, and of its faces by compass point |
 
-The metrics are percentages, need no weather file and have no analysis period. There are two, **Open view** and **Distant features in view**. Open view has a **Range**, each a view type of Ladybug's View Percent component, whose name the popover gives under the metric:
+The metrics are percentages, need no weather file and have no analysis period. There are two, **Open view** and **Distant features in view**. Open view has a **Range**, each a view type of Ladybug's View Percent component, whose name the (i) of the metric gives:
 
 | Metric | Ladybug | 100 % is |
 |---|---|---|
@@ -105,7 +105,7 @@ Ladybug's two other types, Sky Exposure and Sky View, are the metrics Sky exposu
 | Highest open view, with nothing in the way | 100 % | 50 % for a facade, as half of the directions are behind the surface. Ladybug also counts those by default |
 | Suits | Surfaces up to 20° from level: ground, streets, terraces, flat roofs | Surfaces steeper than 20° |
 
-A run calculates both, so the same switch on the result card changes the view, the figures and the legend at once, without another run. **Person height** and the 20° (**Slope limit**) are in Project settings, under **View settings**, and are the same for every view study and Views criterion. The popover says their values under the choice, with **Change in Project settings**. A change puts the view studies out of date.
+A run calculates both, so the same switch on the result card changes the view, the figures and the legend at once, without another run. **Person height** and the 20° (**Slope limit**) are in Project settings, under **View settings**, and are the same for every view study and Views criterion. The (i) of **View from** gives their values. A change puts the view studies out of date.
 
 **Surfaces that do not suit the choice.** Before the run the popover says about how much of the area does not suit it (read from the surfaces, with the ground under buildings still in; from the result once there is a current one), for example "About 35 % of this area is steeper than 20°, so it does not suit a standing person. It is left out." Those surfaces are drawn in grey and are in none of the figures. **Include them anyway** counts them; the warning stays. When no surface suits the choice the study still runs, with a warning that none is counted; its result has no figures until the other choice is picked or they are included.
 
