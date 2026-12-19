@@ -51,7 +51,7 @@ export function ViewFeaturePicks({ features, loaded, picked, onPick, onDraw, dis
       )}
       {problem !== null && <p className="setting-error" role="alert">{problem}</p>}
       {features.length > 0 && !hasPainted && <p className="view-feature-picks-needs">{text.needsPainted}</p>}
-      <button type="button" className="secondary-button view-feature-picks-draw" onClick={onDraw}>{text.draw}</button>
+      <button type="button" className="secondary-button view-feature-picks-draw" onClick={onDraw}>{features.length === 0 ? text.draw : text.edit}</button>
     </div>
   );
 }

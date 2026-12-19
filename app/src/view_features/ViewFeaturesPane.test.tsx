@@ -9,6 +9,7 @@ import { landingOf, squareUnderRay, viewBandOf } from "../viewer/view_band";
 import type { Square } from "../viewer/view_squares";
 import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
 import type { ViewPainting } from "../viewer_overlays/ViewerPane";
+import { messages } from "../messages";
 import { useViewFeatures } from "./use_view_features";
 import { useViewFeaturesEditor } from "./use_view_features_editor";
 import { ViewFeaturesPane } from "./ViewFeaturesPane";
@@ -98,6 +99,7 @@ function Host({ criteria = CRITERIA, startsOn = null, maxVolume = null, context 
   return (
     <>
       <ViewFeaturesPane {...editor.pane} criteria={criteria} />
+      {editor.bar}
       {editor.painting !== null && <View painting={editor.painting} />}
     </>
   );
@@ -125,6 +127,29 @@ const lastSaved = () => service.saved[service.saved.length - 1];
 const squaresOf = (body: ViewFeaturesBody, id: number) => body.features.find((feature) => feature.id === id)!.squares;
 const field = (container: HTMLElement, label: string, name: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${label} of ${name}"]`)!;
 const box = (container: HTMLElement, label: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+const eyeField = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".view-features-eye input")!;
+/** The text of the "i" beside *label*. */
+const aboutText = (container: HTMLElement, label: string) => {
+  const info = container.querySelector<HTMLButtonElement>(`.setting-info[aria-label="${messages.aboutSetting(label)}"]`)!;
+  click(info);
+  const shown = container.querySelector('[role="tooltip"]')!.textContent!;
+  click(info);
+  return shown;
+};
+/** Chooses *item* in the menu of the feature *name*. */
+const chooseFor = (container: HTMLElement, name: string, item: string) => {
+  click(byRole(container, "button", `Actions for ${name}`));
+  click(byRole(container, "menuitem", item));
+};
+const nameInDialog = (container: HTMLElement) => container.querySelector<HTMLInputElement>('.project-dialog input[aria-label="Name"]')!;
+/** Renames the feature *name* to *next* in its dialog. */
+const rename = (container: HTMLElement, name: string, next: string) => {
+  chooseFor(container, name, "Rename");
+  type(nameInDialog(container), next);
+  click(byRole(container.querySelector<HTMLElement>(".project-dialog")!, "button", "Rename"));
+};
+/** Shows the fields of Numbers in the drawing bar. */
+const openNumbers = (container: HTMLElement) => click(byRole(container, "button", "Numbers"));
 const rowNames = (container: HTMLElement) => [...container.querySelectorAll(".feature-row-name")].map((row) => row.textContent);
 
 /** The middle of *square* where its sight line lands on the band. */
@@ -151,7 +176,7 @@ function strokeDrawn(): { added: number; taken: number } | null {
   return { added: added.geometry.getAttribute("position").count / 6, taken: taken.geometry.getAttribute("position").count / 4 };
 }
 
-// ---- The list, the panel of a feature and By numbers (as in the window) ----
+// ---- The list, the details of a feature and Numbers ----
 
 test("the list shows each feature's colour, name and number of squares, the active one marked", async () => {
   const container = await open([sea, hills], 2);
@@ -190,24 +215,26 @@ test("Add feature gives the next free name and the first unused colour, saves, a
   expect(lastSaved().features.map((feature) => feature.id)).toEqual([1, 2, 3, 4]);
 });
 
-test("a rename saves when the field is left; a name another feature has is refused in the field and nothing is sent", async () => {
+test("Rename in a feature's menu saves the name; an empty name or one another feature has is refused in the dialog and nothing is sent", async () => {
   const container = await open([sea, hills], 1);
-  typeAndLeave(field(container, "Name", "Sea"), "Ocean");
+  rename(container, "Sea", "Ocean");
   await settle();
   expect(lastSaved().features[0].name).toBe("Ocean");
+  expect(container.querySelector(".project-dialog")).toBeNull();
   const saves = service.saved.length;
-  typeAndLeave(field(container, "Name", "Ocean"), "hills");
+  rename(container, "Ocean", "hills");
   await settle();
   expect(container.querySelector("[role=alert]")!.textContent).toBe("Another feature has this name");
-  expect(field(container, "Name", "Ocean").getAttribute("aria-invalid")).toBe("true");
-  expect(service.saved).toHaveLength(saves);
-  typeAndLeave(field(container, "Name", "Ocean"), "  ");
+  expect(nameInDialog(container).getAttribute("aria-invalid")).toBe("true");
+  type(nameInDialog(container), "  ");
   expect(container.querySelector("[role=alert]")!.textContent).toBe("A feature needs a name");
+  expect(byRole<HTMLButtonElement>(container.querySelector(".project-dialog")!, "button", "Rename").disabled).toBe(true);
+  expect(service.saved).toHaveLength(saves);
 });
 
 test("a colour saves when the picker is left", async () => {
   const container = await open([sea, hills], 1);
-  typeAndLeave(field(container, "Colour", "Sea"), "#112233");
+  typeAndLeave(field(container, "Color", "Sea"), "#112233");
   await settle();
   expect(lastSaved().features[0].colour).toBe("#112233");
 });
@@ -225,7 +252,7 @@ test("a feature with squares below the horizon has no section Below the horizon,
   expect(container.textContent).not.toContain("Below the horizon");
   expect(container.querySelector('input[aria-label^="Begins at"], input[aria-label^="At level"]')).toBeNull();
   expect(container.textContent).not.toContain("No test point counts");
-  expect([...container.querySelectorAll(".feature-panel input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Sea", "Colour of Sea", "Blocks sun and sky of Sea"]);
+  expect([...container.querySelectorAll(".feature-details input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Blocks sun and sky of Sea"]);
   const band = scene().layers.get("view_features")!;
   expect(band.children.filter((child) => child.name.startsWith("view_")).map((child) => child.name)).toEqual(["view_feature_1"]);
   expect(band.children.some((child) => child.name.includes("limit") || child.name.includes("uncounted"))).toBe(false);
@@ -239,6 +266,7 @@ test("the line of what a Fill left goes when another feature is selected, and on
     type(box(container, "Top (altitude, °) for Hills"), "2");
     click(byRole(container, "button", "Fill"));
   };
+  openNumbers(container);
   fill("6");                                                            // gives Hills [2, 15], leaves Sea's two
   await settle();
   expect(container.textContent).toContain(left);
@@ -258,13 +286,13 @@ test("the line of what a Fill left goes when another feature is selected, and on
   expect(container.textContent).not.toContain(left);
 });
 
-test("the eye field says what it is: the height the band is drawn for, not where the test points are", async () => {
-  await openWithMaxVolume([sea]);
-  const eye = box(rendered!.container, "Visually offset drawn geometries");
-  expect(eye.title).toMatch(/middle height of the test surfaces/);
-  expect(eye.title).toMatch(/view_eye_height_m$/);
-  expect(rendered!.container.querySelector(".view-features-eye-note")!.textContent).toBe(
-    "Change the elevation of drawn geometries (useful for when geometry is hard to see). Analysis not impacted.");
+test("Eye height says in its (i) that it changes the drawing and not the analysis, and what the gray picture is", async () => {
+  const container = await openWithMaxVolume([sea]);
+  const about = aboutText(container, "Eye height");
+  expect(about).toContain("It changes the drawing only, not the analysis.");
+  expect(about).toContain("the middle height of the test surfaces");
+  expect(about).toContain("The gray picture on the band is what the middle of the site sees.");
+  expect(container.querySelector(".view-features-section")!.textContent).not.toContain("gray picture");      // not in the panel
 });
 
 test("there is no button to look from a test surface", async () => {
@@ -272,30 +300,34 @@ test("there is no button to look from a test surface", async () => {
   expect([...container.querySelectorAll("button")].some((button) => /Look from|middle of the site/.test(button.textContent ?? ""))).toBe(false);
 });
 
-test("the panel gives the square count with its bearings and altitudes, and names the criteria that keep the feature in view", async () => {
+test("the row under the active feature gives its bearings and altitudes, and names the criteria that keep the feature in view", async () => {
   const container = await open([sea, hills], 1);
-  expect(container.querySelector(".feature-extent")!.textContent).toBe("2 squares, bearings 0° to 4°, altitudes 0° to 2°");
+  expect(container.querySelector(".feature-extent")!.textContent).toBe("Bearings 0° to 4°, altitudes 0° to 2°");
   expect(container.querySelector(".feature-used-by")!.textContent).toBe("Used by Views 1 and Views 2");
   click(byRole(container, "button", "Hills, 1 square"));
   expect(container.querySelector(".feature-used-by")!.textContent).toBe("Used by Views 2");
   click(byRole(container, "button", "Add feature"));
   await settle();
-  expect(container.querySelector(".feature-used-by")!.textContent).toBe("Used by No criterion yet. Tick it in a Views criterion to keep it in view.");
+  expect(container.querySelector(".feature-used-by")!.textContent).toBe("Not used by a criterion yet");
   expect(container.querySelector(".feature-extent")!.textContent).toBe("No squares yet");
 });
 
-test("every field's accessible name holds the feature's name", async () => {
+test("every field's accessible name holds the feature's name, and the drawing bar names the feature drawn", async () => {
   const container = await open([sea, hills], 1);
-  const names = [...container.querySelectorAll(".feature-panel input, .by-numbers input")].map((input) => input.getAttribute("aria-label"));
-  expect(names).toEqual(["Name of Sea", "Colour of Sea", "Blocks sun and sky of Sea",
+  openNumbers(container);
+  const names = () => [...container.querySelectorAll(".feature-details input, .by-numbers input")].map((input) => input.getAttribute("aria-label"));
+  expect(names()).toEqual(["Blocks sun and sky of Sea",
     "From (bearing, °) for Sea", "To (bearing, °) for Sea", "Bottom (altitude, °) for Sea", "Top (altitude, °) for Sea"]);
+  expect(container.querySelector(".drawing-bar-feature")!.textContent).toBe("Sea");
   click(byRole(container, "button", "Hills, 1 square"));
-  expect([...container.querySelectorAll(".feature-panel input, .by-numbers input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Name of Hills", "Colour of Hills", "Blocks sun and sky of Hills",
+  expect(names()).toEqual(["Blocks sun and sky of Hills",
     "From (bearing, °) for Hills", "To (bearing, °) for Hills", "Bottom (altitude, °) for Hills", "Top (altitude, °) for Hills"]);
+  expect(container.querySelector(".drawing-bar-feature")!.textContent).toBe("Hills");
 });
 
-test("By numbers: Fill gives the active feature the free squares of the rectangle and says which it left; Clear takes the active feature's only", async () => {
+test("Numbers: Fill gives the active feature the free squares of the rectangle and says which it left; Clear takes the active feature's only", async () => {
   const container = await openToPaint([sea, hills], 2);
+  openNumbers(container);
   const [from, to, bottom, top] = ["From (bearing, °)", "To (bearing, °)", "Bottom (altitude, °)", "Top (altitude, °)"].map((label) => box(container, `${label} for Hills`));
   type(from, "0");
   type(to, "6");
@@ -304,7 +336,7 @@ test("By numbers: Fill gives the active feature the free squares of the rectangl
   click(byRole(container, "button", "Fill"));
   await settle();
   expect(lastSaved().features).toEqual([sea, { ...hills, squares: [[2, 15], [10, 16]] }]);
-  expect(container.querySelector(".feature-extent")!.textContent).toBe("2 squares, bearings 4° to 22°, altitudes 0° to 4°");
+  expect(container.querySelector(".feature-extent")!.textContent).toBe("Bearings 4° to 22°, altitudes 0° to 4°");
   expect(container.textContent).toContain("2 squares belong to Sea and were left as they are.");
   click(byRole(container, "button", "Clear"));
   await settle();
@@ -318,6 +350,7 @@ test("By numbers: Fill gives the active feature the free squares of the rectangl
 
 test("Fill and Clear wait for numbers, and for an active feature", async () => {
   const container = await open([sea]);
+  openNumbers(container);
   expect(byRole<HTMLButtonElement>(container, "button", "Fill").disabled).toBe(true);
   expect(byRole<HTMLButtonElement>(container, "button", "Clear").disabled).toBe(true);
   expect(byRole<HTMLButtonElement>(container, "button", "Clear").title).toBe("Remove the squares in this rectangle from the selected feature");
@@ -351,7 +384,7 @@ test("a feature no criterion keeps in view asks first while it has squares, and 
   rendered = renderForTest(<Host criteria={[{ id: "1", name: "Views 1", view_feature_ids: [1] }]} startsOn={2} />);
   await settle();
   const container = rendered.container;
-  click(byRole(container, "button", "Delete feature"));
+  chooseFor(container, "Hills", "Delete");
   const dialog = container.querySelector<HTMLElement>(".project-dialog")!;
   expect(dialog.textContent).toContain("Deleting Hills loses its 1 square. This cannot be undone.");
   expect(dialog.textContent).not.toContain("kept in view");
@@ -363,7 +396,7 @@ test("a feature no criterion keeps in view asks first while it has squares, and 
   expect(document.activeElement).toBe(byRole(container, "button", "Lake, 0 squares"));
   expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Lake");
   // Lake has no squares: deleted at once. The last row's delete moves the focus to the one before; the only one left, to the button that adds
-  click(byRole(container, "button", "Delete feature"));
+  chooseFor(container, "Lake", "Delete");
   await settle();
   expect(container.querySelector(".project-dialog")).toBeNull();
   expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Sea"]);
@@ -372,7 +405,7 @@ test("a feature no criterion keeps in view asks first while it has squares, and 
 
 test("the only feature deleted leaves the focus on Add feature", async () => {
   const container = await open([{ ...hills, squares: [] }], 2, []);
-  click(byRole(container, "button", "Delete feature"));
+  chooseFor(container, "Hills", "Delete");
   await settle();
   expect(rowNames(container)).toEqual([]);
   expect(container.querySelector(".view-features-count")!.textContent).toBe("No distant features yet");
@@ -381,7 +414,7 @@ test("the only feature deleted leaves the focus on Add feature", async () => {
 
 test("deleting a feature that criteria keep in view asks first and names them; Cancel changes nothing", async () => {
   const container = await open([sea, hills], 1);
-  click(byRole(container, "button", "Delete feature"));
+  chooseFor(container, "Sea", "Delete");
   const dialog = container.querySelector<HTMLElement>(".project-dialog")!;
   expect(dialog.textContent).toContain("Sea is kept in view by Views 1 and Views 2. Deleting it takes it out of there too, and its 2 squares are lost. " +
     "This cannot be undone.");
@@ -389,7 +422,7 @@ test("deleting a feature that criteria keep in view asks first and names them; C
   click(byRole(dialog, "button", "Cancel"));
   expect(container.querySelector(".project-dialog")).toBeNull();
   expect(service.saved).toHaveLength(0);
-  click(byRole(container, "button", "Delete feature"));
+  chooseFor(container, "Sea", "Delete");
   click(byRole(container.querySelector<HTMLElement>(".project-dialog")!, "button", "Delete feature"));
   await settle();
   expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Hills"]);
@@ -398,18 +431,23 @@ test("deleting a feature that criteria keep in view asks first and names them; C
 
 test("while a run is in progress every control that saves is off and says why; looking around and choosing a feature still work", async () => {
   const container = await openToPaint([sea, hills], 1);
+  openNumbers(container);
   const button = (label: string) => byRole<HTMLButtonElement>(container, "button", label);
   click(button("Fill"));                              // a step to undo, made before the run
   await settle();
   const saves = service.saved.length;
   rendered!.rerender(<Host startsOn={1} maxVolume={MAX_VOLUME} disabledReason="A run is in progress" />);
-  for (const label of ["Paint", "Erase", "Box", "Add feature", "Delete feature", "Fill", "Clear", "Undo", "Redo"]) {
+  for (const label of ["Paint", "Erase", "Box", "Add feature", "Fill", "Clear", "Undo", "Redo"]) {
     expect(button(label).disabled, label).toBe(true);
   }
-  for (const label of ["Paint", "Fill", "Add feature", "Delete feature"]) expect(button(label).title, label).toBe("A run is in progress");
-  for (const label of ["Name", "Colour"]) expect(field(container, label, "Sea").disabled, label).toBe(true);
-  expect(box(container, "Visually offset drawn geometries").disabled).toBe(true);
-  expect(container.querySelector(".paint-tools-note")!.textContent).toBe("A run is in progress");
+  for (const label of ["Paint", "Fill", "Add feature"]) expect(button(label).title, label).toBe("A run is in progress");
+  expect(field(container, "Color", "Sea").disabled).toBe(true);
+  click(button("Actions for Sea"));
+  expect([...container.querySelectorAll("[role=menuitem]")].map((item) => [item.textContent, item.getAttribute("aria-disabled")])).toEqual([["Rename", "true"], ["Color", "true"], ["Delete", "true"]]);
+  expect(container.querySelector(".action-menu-reason")!.textContent).toBe("A run is in progress");
+  click(button("Actions for Sea"));
+  expect(eyeField(container).disabled).toBe(true);
+  expect(container.querySelector(".drawing-bar-note")!.textContent).toBe("A run is in progress");
   expect(button("Look around").disabled).toBe(false);
   click(button("Hills, 1 square"));
   expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Hills");
@@ -434,7 +472,7 @@ test("a change shows at once, before the service has answered, and two adds in a
 
 test("a colour is saved when the picker reports its final value, and not again when the field is then left", async () => {
   const container = await open([sea, hills], 1);
-  const colour = field(container, "Colour", "Sea");
+  const colour = field(container, "Color", "Sea");
   type(colour, "#445566");
   expect(service.saved).toHaveLength(0);
   act(() => { colour.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -457,6 +495,7 @@ test("while the features are not read, Add feature, Fill and Clear wait and noth
   rendered = renderForTest(<Host />);
   await settle();
   const container = rendered.container;
+  openNumbers(container);
   expect(container.querySelector("[role=alert]")!.textContent).toBe("The distant features could not be loaded.");
   expect(container.querySelector(".view-features-count")).toBeNull();     // it does not say there are none before it knows
   for (const label of ["Add feature", "Fill", "Clear"]) expect(byRole<HTMLButtonElement>(container, "button", label).disabled).toBe(true);
@@ -499,7 +538,7 @@ test("with a maximum volume, the eye height typed in the pane is saved with the 
   await openToPaint([sea], null);
   const band = scene().layers.get("view_features")!;
   expect(band.children.filter((child) => child.name === "view_feature_1")).toHaveLength(1);
-  const eye = box(rendered!.container, "Visually offset drawn geometries");
+  const eye = eyeField(rendered!.container);
   expect(eye.value).toBe("10");
   expect(eye.disabled).toBe(false);
   typeAndLeave(eye, "4");
@@ -519,17 +558,16 @@ test("the eye height cannot be typed before the features have loaded", async () 
     return answer(address, init);
   }));
   rendered = renderForTest(<Host maxVolume={MAX_VOLUME} />);
-  expect(box(rendered.container, "Visually offset drawn geometries").disabled).toBe(true);
+  expect(eyeField(rendered.container).disabled).toBe(true);
   release();
   await settle();
-  expect(box(rendered.container, "Visually offset drawn geometries").disabled).toBe(false);
+  expect(eyeField(rendered.container).disabled).toBe(false);
 });
 
 test("the eye height field shows the default without saving it; a height out of range is refused in the field; emptied, it goes back to the default", async () => {
   const container = await openWithMaxVolume([sea]);
-  const eye = box(container, "Visually offset drawn geometries");
+  const eye = eyeField(container);
   expect(eye.value).toBe("10");
-  expect(eye.title).toMatch(/changes no analysis/);
   type(eye, "3");
   expect(service.saved).toHaveLength(0);                     // only when the field is left
   typeAndLeave(eye, "3");
@@ -548,14 +586,11 @@ test("the eye height field shows the default without saving it; a height out of 
 });
 
 test("when the eye stands inside a building the pane says so, and the band draws no grey picture", async () => {
-  const note = "The grey picture is what the middle of the site sees.";
-  const inside = "The eye is inside a building at this height, so the grey picture shows its inside. Change the eye height.";
+  const inside = "The eye is inside a building at this height, so the gray picture shows its inside. Change the eye height.";
   const container = await openToPaint([sea], 1);
-  expect(container.textContent).toContain(note);
   expect(container.textContent).not.toContain(inside);
   rendered!.rerender(<Host startsOn={1} maxVolume={MAX_VOLUME} context={new THREE.BoxGeometry(20, 20, 20).translate(5, 5, 10)} />);
   expect(container.textContent).toContain(inside);
-  expect(container.textContent).not.toContain(note);
   const wall = scene().layers.get("view_features")!.children.find((child) => child.name === "band_skyline") as THREE.Mesh;
   expect((wall.material as THREE.ShaderMaterial).uniforms.skyline.value).toBeNull();
 });
@@ -582,6 +617,7 @@ test("Include below the horizon is off without squares there and on with them; t
 
 test("with Include below the horizon off, a Fill by numbers leaves out the squares below the horizon and says so; on, it fills them", async () => {
   const container = await openWithMaxVolume([sea, hills]);
+  openNumbers(container);
   const [from, to, bottom, top] = ["From (bearing, °)", "To (bearing, °)", "Bottom (altitude, °)", "Top (altitude, °)"].map((label) => box(container, `${label} for Sea`));
   type(from, "20");
   type(to, "22");
@@ -613,7 +649,7 @@ test("Blocks sun and sky is off for a feature without the field, and ticking it 
   const container = await open([old as ViewFeatureJson, hills], 1);
   expect(tick(container, "Sea").checked).toBe(false);
   expect(tick(container, "Sea").closest("label")!.textContent).toBe("Blocks sun and sky");
-  expect(tick(container, "Sea").closest("label")!.title).toBe("For distant things, such as a mountain or a far tower. Views criteria ignore it.");
+  expect(aboutText(container, "Blocks sun and sky")).toBe("For distant things, such as a mountain or a far tower. Views criteria ignore it.");
   click(tick(container, "Sea"));
   await settle();
   expect(lastSaved().features[0]).toEqual({ ...old, blocks_sun_and_sky: true });
@@ -795,15 +831,17 @@ test("Undo brings back the squares as they were before the stroke and saves them
   expect(lastSaved().features).toEqual([sea, hills]);
   // and not while typing in a field
   const saves = service.saved.length;
-  const name = container.querySelector<HTMLInputElement>('input[aria-label="Name of Hills"]')!;
-  act(() => name.focus());
-  pressKey(name, "y", { ctrlKey: true });
+  openNumbers(container);
+  const from = box(container, "From (bearing, °) for Hills");
+  act(() => from.focus());
+  pressKey(from, "y", { ctrlKey: true });
   await settle();
   expect(service.saved).toHaveLength(saves);
 });
 
-test("a By numbers Fill is a step of undo too, and a refused save brings the stored list back with no step left", async () => {
+test("a Fill of Numbers is a step of undo too, and a refused save brings the stored list back with no step left", async () => {
   const container = await openToPaint([sea, hills], 2);
+  openNumbers(container);
   click(byRole(container, "button", "Fill"));            // the form's first rectangle: bearings 0 to 10, altitudes 0 to 10
   await settle();
   expect(byRole<HTMLButtonElement>(container, "button", "Undo").disabled).toBe(false);
@@ -857,21 +895,22 @@ test("a cancelled pointer gives the stroke up and saves nothing; a left button l
   expect(strokeDrawn()).toBeNull();
 });
 
-test("a rename committed while a stroke is open saves the name with the stored squares; the release then saves the stroke as one step", async () => {
+test("a color picked while a stroke is open is saved with the stored squares; the release then saves the stroke as one step", async () => {
   const container = await openToPaint([sea, hills], 2);
   tool(container, "Paint");
-  const name = container.querySelector<HTMLInputElement>('input[aria-label="Name of Hills"]')!;
-  type(name, "Peaks");
+  const color = field(container, "Color", "Hills");
+  type(color, "#445566");
   down([20, 15]);                                     // a free square, given to Hills in the draft
-  act(() => name.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  act(() => { color.dispatchEvent(new Event("change", { bubbles: true })); });
   await settle();
-  expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks" }]);
+  const colored = { ...hills, colour: "#445566" };
+  expect(lastSaved().features).toEqual([sea, colored]);
   up([20, 15]);
   await settle();
-  expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks", squares: [[10, 16], [20, 15]] }]);
+  expect(lastSaved().features).toEqual([sea, { ...colored, squares: [[10, 16], [20, 15]] }]);
   click(byRole(container, "button", "Undo"));
   await settle();
-  expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks" }]);
+  expect(lastSaved().features).toEqual([sea, colored]);
   expect(byRole<HTMLButtonElement>(container, "button", "Undo").disabled).toBe(true);
 });
 
@@ -916,14 +955,14 @@ test("undo after a rename keeps the new name; after a delete it does not bring t
   down([20, 15]);
   up([20, 15]);
   await settle();
-  typeAndLeave(container.querySelector<HTMLInputElement>('input[aria-label="Name of Hills"]')!, "Peaks");
+  rename(container, "Hills", "Peaks");
   await settle();
   click(byRole(container, "button", "Undo"));
   await settle();
   expect(lastSaved().features).toEqual([sea, { ...hills, name: "Peaks" }]);
   click(byRole(container, "button", "Redo"));
   await settle();
-  click(byRole(container, "button", "Delete feature"));                         // Peaks, which no criterion keeps: it has a square, so it asks
+  chooseFor(container, "Peaks", "Delete");                         // Peaks, which no criterion keeps: it has a square, so it asks
   click(byRole(container.querySelector<HTMLElement>(".project-dialog")!, "button", "Delete feature"));
   await settle();
   expect(lastSaved().features.map((feature) => feature.name)).toEqual(["Sea"]);
@@ -1042,12 +1081,13 @@ test("a run started while Paint is on sets Look around, which stays after the ru
   expect(scene().toolHoldsLeftButton).toBe(false);
 });
 
-test("without a maximum volume there is no painting, the tools wait and say why, and the list and By numbers work", async () => {
+test("without a maximum volume there is no painting, the tools wait and say why, and the list and Numbers work", async () => {
   const container = await open([sea, hills], 2);
+  openNumbers(container);
   expect(lastPainting).toBeNull();
   for (const name of ["Paint", "Erase", "Box"]) expect(byRole<HTMLButtonElement>(container, "button", name).disabled).toBe(true);
-  expect(container.querySelector(".paint-tools-note")!.textContent).toBe("Add a maximum volume to see the band.");
-  expect(container.querySelector('input[aria-label="Visually offset drawn geometries"]')).toBeNull();
+  expect(container.querySelector(".drawing-bar-note")!.textContent).toBe("Add a maximum volume to see the band.");
+  expect(eyeField(container)).toBeNull();
   click(byRole(container, "button", "Sea, 2 squares"));
   expect(container.querySelector(".feature-row[aria-current=true] .feature-row-name")!.textContent).toBe("Sea");
   type(box(container, "From (bearing, °) for Sea"), "20");
@@ -1081,11 +1121,39 @@ test("Ctrl+Z undoes a stroke with the pointer in the view only while a painting 
   expect(lastSaved().features).toEqual([sea, hills]);
 });
 
-test("Eye height and By numbers start folded; the folded Eye height row shows the height", async () => {
+test("the fields of Numbers show only while it is chosen, and the view then turns as with Look around", async () => {
   const container = await openToPaint([sea], 1);
-  const folds = [...container.querySelectorAll<HTMLDetailsElement>(".view-features-section details")];
-  expect(folds.map((fold) => [fold.querySelector("summary")!.textContent, fold.open])).toEqual([["Eye height: 10 m", false], ["By numbers", false]]);
-  typeAndLeave(box(container, "Visually offset drawn geometries"), "4.5");
+  const pressed = () => [...container.querySelectorAll(".drawing-bar [aria-pressed=true]")].map((each) => each.textContent);
+  expect([pressed(), container.querySelector(".by-numbers")]).toEqual([["Look around"], null]);
+  tool(container, "Paint");
+  openNumbers(container);
+  expect(pressed()).toEqual(["Numbers"]);
+  expect(container.querySelectorAll(".by-numbers input")).toHaveLength(4);
+  expect(scene().toolHoldsLeftButton).toBe(false);
+  tool(container, "Paint");
+  expect([pressed(), container.querySelector(".by-numbers")]).toEqual([["Paint"], null]);
+});
+
+test("the panel holds the features and the eye height, the bar the tools", async () => {
+  const container = await openToPaint([sea, hills], 1);
+  const panel = container.querySelector<HTMLElement>(".view-features-section")!;
+  expect([...panel.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+    "About distant features", "Add feature", "Sea, 2 squares", "Actions for Sea", "About blocks sun and sky", "Hills, 1 square", "Actions for Hills", "About eye height"]);
+  expect(panel.querySelector(".feature-item-active .feature-details")).not.toBeNull();
+  expect(panel.querySelectorAll(".feature-details")).toHaveLength(1);
+});
+
+test("Ctrl+Z with the pointer over the drawing bar undoes, with Look around on too", async () => {
+  const container = await openToPaint([sea, hills], 2);
+  openNumbers(container);
+  click(byRole(container, "button", "Fill"));
   await settle();
-  expect(folds[0].querySelector("summary")!.textContent).toBe("Eye height: 4.5 m");
+  const saves = service.saved.length;
+  pressKey(document.body, "z", { ctrlKey: true });
+  await settle();
+  expect(service.saved).toHaveLength(saves);
+  act(() => { container.querySelector(".drawing-bar")!.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })); });
+  pressKey(document.body, "z", { ctrlKey: true });
+  await settle();
+  expect(lastSaved().features).toEqual([sea, hills]);
 });

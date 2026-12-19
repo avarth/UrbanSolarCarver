@@ -297,7 +297,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     focusCheckGeometryOnReturn.current = false;
     checkGeometryButton.current?.focus();
   }, [props.mode]);
-  // Draw features and a run's link to a feature lie in Envelope's panel, which hides as Inputs opens: the focus follows to the active
+  // Edit in Inputs and a run's link to a feature lie in Envelope's panel, which hides as Inputs opens: the focus follows to the active
   // feature's row in the Distant features section (to Add feature while there is none), not to the page's start.
   const [featuresFocusRequest, setFeaturesFocusRequest] = useState(0);
   useEffect(() => {
@@ -654,7 +654,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     snapTo: { maxVolume, context: contextGeometry, sites: siteInput.sites, blocks: contextBlocks.blocks },
   });
   // The tool of the view while Inputs is open: the aligner of the base image, the block editor, the editor of the test surfaces drawn on
-  // the ground, the site editor, or the picker of a site or block to edit, the first that applies. Picking on the surroundings comes
+  // the ground, the site editor, the picker of a site or block to edit, or the drawing bar of the distant features, the first that applies. Picking on the surroundings comes
   // before them all.
   const groundTool = ground.editorTool;
   const groundEditor = groundTool === null ? null : (scene: ViewerScene) => (
@@ -663,7 +663,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
                 onChangeSite={(_, site) => ground.change(site)} onClose={ground.close} onDrawHole={ground.startHole}
                 onUndo={ground.undo} onRedo={ground.redo} canUndo={ground.canUndo} canRedo={ground.canRedo} refusal={ground.refusal} flatElevation />
   );
-  const sceneTool = baseImageTool.aligner ?? blockEditor ?? (inputsToolsOpen ? groundEditor ?? siteEditor ?? sitePicker : null);
+  const sceneTool = baseImageTool.aligner ?? blockEditor ?? (inputsToolsOpen ? groundEditor ?? siteEditor ?? sitePicker : null)
+    ?? (viewFeaturesEditor.bar === null ? null : () => viewFeaturesEditor.bar);
   const removeSurfaceSet: RemoveInputFile = async (role, fileName, dropTargetPicks) => {
     const problem = await removeFile(role, fileName, dropTargetPicks);
     if (dropTargetPicks === true && problem === null) viewFeaturePicks.refresh();

@@ -176,7 +176,7 @@ test("Base image in Inputs names the image in its summary and holds the panel", 
   expect(stepRow("Base image").querySelector(".step-content")!.textContent).toContain("plan.png");
 });
 
-test("Distant features in Inputs counts them in its summary and holds the painting pane's list and tools", async () => {
+test("Distant features in Inputs counts them in its summary and holds their list, with the drawing bar over the view", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [{ id: 1, name: "Sea", colour: "#3d85c6", squares: [[0, 15]], blocks_sun_and_sky: false },
                           { id: 2, name: "Hills", colour: "#6aa84f", squares: [], blocks_sun_and_sky: true }];
@@ -187,7 +187,7 @@ test("Distant features in Inputs counts them in its summary and holds the painti
   openStep("Distant features");
   await settle();
   expect([...stepRow("Distant features").querySelectorAll(".feature-row-name")].map((item) => item.textContent)).toEqual(["Sea", "Hills"]);
-  expect(buttonIn(stepRow("Distant features"), "Paint")).toBeDefined();
+  expect(buttonIn(container().querySelector<HTMLElement>(".drawing-bar")!, "Paint")).toBeDefined();
 });
 
 test("Distant features without any says so, and Add feature is there to start", async () => {

@@ -1,20 +1,16 @@
 // The Distant features section of Inputs (design/inputs-panels.md), where the project's view features are made, whichever Views
-// criterion keeps them in view; the main view paints them (use_view_features_editor.ts gives both this section and that painting). Top
-// to bottom: how many features there are with an (i) that says what they are, the list, the panel of the active feature, the tools
-// (PaintTools) with their status line and the note on the grey picture, then folded: the eye height and the form that fills squares by
-// numbers.
-// Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo while the pointer or the focus is in the pane and the focus is not in a text field, or
+// criterion keeps them in view; the main view paints them, with the tools in a bar over it (DrawingBar.tsx; use_view_features_editor.ts gives
+// this section, the bar and that painting). Top to bottom: how many features there are with an (i) that says what they are and Add feature,
+// the list with the active feature's details under its row, and the eye height.
+// Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo while the pointer or the focus is in the pane or in the bar and the focus is not in a text field, or
 // while a painting tool is on and the pointer is in the view (*viewTakesKeys*); otherwise they go where they went before.
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { ViewFeatureJson } from "../api_client/client";
 import { messages } from "../messages";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
-import type { Square } from "../viewer/view_squares";
-import { ByNumbers } from "./ByNumbers";
-import { EyeHeightField, metresText } from "./EyeHeightField";
+import { EyeHeightField } from "./EyeHeightField";
+import { FeatureDetails } from "./FeatureDetails";
 import { FeatureList } from "./FeatureList";
-import { FeaturePanel } from "./FeaturePanel";
-import { PaintTools, type PaintToolsProps } from "./PaintTools";
 import "./view_features.css";
 
 export interface ViewFeaturesPaneProps {
@@ -33,13 +29,13 @@ export interface ViewFeaturesPaneProps {
   onChangeFeature: (changed: ViewFeatureJson) => void;
   /** Deletes the feature; returns the id of the one now active, null when none is left. */
   onDelete: (id: number) => number | null;
-  tools: PaintToolsProps;
+  onUndo: () => void;
+  onRedo: () => void;
   /** The eye height, and whether the eye is inside a building; null without a maximum volume (nothing is painted). */
   eye: {
     top: number; eyeHeightM: number | null; defaultEyeHeightM: number; onEyeHeight: (metres: number | null) => void; disabled: boolean; enclosed: boolean;
   } | null;
-  byNumbers: { disabled: boolean; onFill: (squares: Square[]) => void; onClear: (squares: Square[]) => void };
-  /** A painting tool is on and the pointer is in the view: the keys of undo and redo come here. */
+  /** A painting tool is on and the pointer is in the view, or the drawing bar holds the pointer or the focus: the keys of undo and redo come here. */
   viewTakesKeys: boolean;
 }
 
@@ -48,7 +44,7 @@ const FIELDS_THAT_TYPE_NOT = new Set(["checkbox", "radio", "button", "submit", "
 const typesText = (element: Element | null) => element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
   || (element instanceof HTMLInputElement && !FIELDS_THAT_TYPE_NOT.has(element.type)) || (element instanceof HTMLElement && element.isContentEditable);
 
-export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, disabledReason, onSelect, onAdd, onChangeFeature, onDelete, tools, eye, byNumbers,
+export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, disabledReason, onSelect, onAdd, onChangeFeature, onDelete, onUndo, onRedo, eye,
   viewTakesKeys, criteria }: ViewFeaturesPaneProps & {
   /** The project's criteria, to name those that keep a feature in view. */
   criteria: readonly { id: string; name: string; view_feature_ids?: number[] }[];
@@ -65,8 +61,8 @@ export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, d
   const remove = (id: number) => { focusAfterDelete.current = onDelete(id) ?? "add"; };
 
   const pointerInside = useRef(false);
-  const undoKey = useEffectEvent(() => tools.onUndo());
-  const redoKey = useEffectEvent(() => tools.onRedo());
+  const undoKey = useEffectEvent(() => onUndo());
+  const redoKey = useEffectEvent(() => onRedo());
   const fromView = useEffectEvent(() => viewTakesKeys);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -85,7 +81,7 @@ export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, d
     return () => document.removeEventListener("keydown", keys);
   }, []);
 
-  const active = shown.find((feature) => feature.id === activeId) ?? null;
+  const usedByOf = (id: number) => criteria.filter((criterion) => (criterion.view_feature_ids ?? []).includes(id)).map((criterion) => criterion.name);
   return (
     <div ref={body} className="view-features-section"
          onPointerEnter={() => { pointerInside.current = true; }} onPointerLeave={() => { pointerInside.current = false; }}>
@@ -93,35 +89,19 @@ export function ViewFeaturesPane({ shown, activeId, loaded, problem, onReload, d
         {/* Not before the features are read: it does not say there are none before it knows */}
         {loaded && <p className="view-features-count">{shown.length === 0 ? messages.distantFeaturesNone : messages.featureCount(shown.length)}</p>}
         <SettingTooltip settingLabel={messages.viewFeaturesTitle} help={messages.distantFeaturesHelp} />
+        <button type="button" className="secondary-button feature-add" data-add-feature disabled={!loaded || disabledReason !== null}
+                title={disabledReason ?? undefined} onClick={onAdd}>{messages.addViewFeature}</button>
       </div>
-      <FeatureList features={shown} activeId={active?.id ?? null} onSelect={onSelect} onAdd={onAdd} disabled={!loaded || disabledReason !== null}
-                   disabledReason={disabledReason} />
+      <FeatureList features={shown} activeId={activeId} onSelect={onSelect} onChange={onChangeFeature} onDelete={remove} usedByOf={usedByOf} disabledReason={disabledReason}
+                   detailsOf={(feature) => <FeatureDetails feature={feature} usedBy={usedByOf(feature.id)} onChange={onChangeFeature} disabledReason={disabledReason} />} />
       {problem !== null && <p className="setting-error view-features-problem" role="alert">{problem}</p>}
       {!loaded && problem !== null && (
         <button type="button" className="secondary-button" onClick={onReload}>{messages.viewFeaturesTryAgain}</button>
       )}
-      {active !== null && (
-        <FeaturePanel key={active.id} feature={active} otherNames={shown.filter((feature) => feature.id !== active.id).map((feature) => feature.name)}
-                      usedBy={criteria.filter((criterion) => (criterion.view_feature_ids ?? []).includes(active.id)).map((criterion) => criterion.name)}
-                      onChange={onChangeFeature} onDelete={() => remove(active.id)} disabledReason={disabledReason} />
-      )}
-      <PaintTools {...tools} />
       {eye !== null && (
-        <p className={eye.enclosed ? "view-features-warning" : "view-features-note"} role={eye.enclosed ? "status" : undefined}>
-          {eye.enclosed ? messages.viewFeaturesEyeInBuilding : messages.viewFeaturesSkylineNote}
-        </p>
+        <EyeHeightField top={eye.top} eyeHeightM={eye.eyeHeightM} defaultEyeHeightM={eye.defaultEyeHeightM} onEyeHeight={eye.onEyeHeight} disabled={eye.disabled} />
       )}
-      {eye !== null && (
-        <details className="view-features-fold">
-          <summary>{messages.viewFeaturesEyeHeightFolded(metresText(eye.eyeHeightM ?? eye.defaultEyeHeightM))}</summary>
-          <EyeHeightField top={eye.top} eyeHeightM={eye.eyeHeightM} defaultEyeHeightM={eye.defaultEyeHeightM} onEyeHeight={eye.onEyeHeight} disabled={eye.disabled} />
-        </details>
-      )}
-      <details className="view-features-fold">
-        <summary title={messages.viewFeaturesByNumbersHelp}>{messages.viewFeaturesByNumbers}</summary>
-        <ByNumbers featureName={active?.name ?? null} disabled={byNumbers.disabled} disabledReason={disabledReason} onFill={byNumbers.onFill}
-                   onClear={byNumbers.onClear} heading={false} />
-      </details>
+      {eye?.enclosed && <p className="view-features-warning" role="status">{messages.viewFeaturesEyeInBuilding}</p>}
     </div>
   );
 }
