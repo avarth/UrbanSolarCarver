@@ -1,6 +1,7 @@
 // A criterion's period (or angle, or settings changed) and carving rule, worded as its card's Settings and Carving rule sections word
 // them (CriterionPanel), from its stored settings: the project report's line for each criterion.
 import type { CriterionEntry } from "../api_client/client";
+import { STANDING_SLOPE, VIEWPOINT_SETTING } from "../viewer/viewpoint";
 import { carvingRuleSummary, criterionSettingsSummary } from "../criteria/section_summaries";
 import { messages } from "../messages";
 import { formattedNumber, withUnit } from "../format_numbers";
@@ -54,10 +55,10 @@ export function criterionWording(form: FormState, entry: CriterionEntry, criteri
   const settingsLine = energyWeighted ? messages.energyWeightedSummary(summary) : countsChanges ? null : summary;
   // Where a view criterion looks from is named also at its defaults
   const viewpoint = VIEWPOINT_SETTINGS.filter((name) => settingIsShownIn("viewpoint", mode) && (name !== "person_height_m" || shownValue(criterionForm, "viewpoint") === "standing") && settingIsRead(criterionForm, settingView(name, mode)))
-    .map((name): [string, unknown] => [name, shownValue(criterionForm, name)]);
+    .map((name): [string, unknown] => [name, shownValue(name === VIEWPOINT_SETTING ? criterionForm : form, name)]);       // the person is the project's
   const changedSettings = [...viewpoint, ...changed.filter(([name]) => !VIEWPOINT_SETTINGS.includes(name))].flatMap(([name, value]): [string, string][] => {
     const shown = valueInWords(name, value, mode);
-    return shown === null ? [] : [[settingView(name, mode).label, shown]];
+    return shown === null ? [] : [[name === STANDING_SLOPE ? messages.viewSlopeLimitInReport : settingView(name, mode).label, shown]];
   });
   return { settingsLine, changedSettings, ruleLine: carvingRuleSummary(criterionForm, scoreUnitOf(mode)) };
 }

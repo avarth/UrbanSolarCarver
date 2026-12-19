@@ -1,6 +1,6 @@
 {
   "steps": {
-    "settings": ["Location", "When", "Mode specific", "Context", "Detail", "Views"],
+    "settings": ["Location", "When", "Mode specific", "Context", "Detail", "View settings"],
     "carving": ["How much to carve"],
     "envelope_and_massing": ["Envelope"],
     "develop": ["Plot", "Form", "Floors"],
@@ -117,12 +117,12 @@
     "person_height_m": {
       "label": "Person height", "unit": "m",
       "help": "Height of a standing person's eyes above the surface. Used where View from is Standing person, in view studies and Views criteria.",
-      "step": "settings", "group": "Views", "essential": "all", "slider": { "low": 0.5, "high": 2.5, "step": 0.1 }
+      "step": "settings", "group": "View settings", "essential": "all", "slider": { "low": 0.5, "high": 2.5, "step": 0.1 }
     },
     "standing_max_slope_deg": {
-      "label": "Steepest surface a person can stand on", "unit": "°",
-      "help": "Angle from level. Surfaces up to this angle (ground, terraces, flat roofs) suit a standing person; steeper ones suit a facade or window. View studies and Views criteria warn about test surfaces that do not suit their View from.",
-      "step": "settings", "group": "Views", "essential": "all", "slider": { "low": 5, "high": 45, "step": 1 }
+      "label": "Slope limit", "unit": "°",
+      "help": "Steepest surface a person can stand on, as an angle from level. Surfaces up to this angle (ground, terraces, flat roofs) suit a standing person; steeper ones suit a facade or window. View studies and Views criteria warn about test surfaces that do not suit their View from.",
+      "step": "settings", "group": "View settings", "essential": "all", "slider": { "low": 5, "high": 45, "step": 1 }
     },
     "voxel_size": {
       "label": "Voxel size", "unit": "m",

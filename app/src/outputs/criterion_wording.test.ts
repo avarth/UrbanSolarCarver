@@ -21,14 +21,14 @@ test("a criterion worded as its card words it: the cutoff with the mode's score 
   expect(cooling.changedSettings).toEqual([[settingView("dew_point_celsius", "radiative_cooling").label, "12\u00a0°C"]]);
 });
 
-const LIMIT = ["Steepest surface a person can stand on", "20\u00a0°"];
+const LIMIT = ["View slope limit", "20\u00a0°"];
 
-test("a view criterion names where it looks from, and the person height only for a standing person", () => {
-  const of = (settings: object) => criterionWording(form, entry({ mode: "view", ...settings }), CRITERION_KEYS, () => "", ["Sea"]);
+test("a view criterion names where it looks from, and the project's person height only for a standing person", () => {
+  const of = (settings: object, project: object = {}) => criterionWording({ ...form, userValues: { ...form.userValues, ...project } }, entry({ mode: "view", ...settings }), CRITERION_KEYS, () => "", ["Sea"]);
   expect(of({}).changedSettings).toEqual([["View from", "Facade or window"], LIMIT]);
   expect(of({ viewpoint: "standing" }).changedSettings).toEqual([["View from", "Standing person"], ["Person height", "1.5\u00a0m"], LIMIT]);
-  expect(of({ viewpoint: "standing", person_height_m: 1.7 }).changedSettings).toEqual([["View from", "Standing person"], ["Person height", "1.7\u00a0m"], LIMIT]);
-  expect(of({ viewpoint: "surface", person_height_m: 1.7 }).changedSettings).toEqual([["View from", "Facade or window"], LIMIT]);
+  expect(of({ viewpoint: "standing" }, { person_height_m: 1.7, standing_max_slope_deg: 15 }).changedSettings).toEqual([["View from", "Standing person"], ["Person height", "1.7\u00a0m"], [LIMIT[0], "15\u00a0°"]]);
+  expect(of({ viewpoint: "surface" }, { person_height_m: 1.7 }).changedSettings).toEqual([["View from", "Facade or window"], LIMIT]);
   expect(of({ viewpoint: "standing" }).settingsLine).toBe("Sea");
   expect(criterionWording(form, entry({ mode: "view", viewpoint: "standing" }), CRITERION_KEYS, () => "").settingsLine).toBeNull();
 });

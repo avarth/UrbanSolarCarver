@@ -151,6 +151,8 @@ export const messages = {
     standing: (height: string, slope: string) => `The eyes are ${height} above the surface. Surfaces up to ${slope}° from level suit a standing person.`,
     surface: (_height: string, slope: string) => `Surfaces steeper than ${slope}° from level suit a facade or window.`,
   } as Record<string, (height: string, slope: string) => string>,
+  // The name of the slope limit in the report, where no View settings heading says which slope limit it is
+  viewSlopeLimitInReport: "View slope limit",
   changeInProjectSettings: "Change in Project settings",
   viewpointChoose: "Choose where the view is taken from. The study does not run before that.",
   viewpointLine: { standing: (height: string) => `Standing person, eyes ${height} above the surface`, surface: () => "Facade or window, only in front of the surface" } as Record<string, (height: string) => string>,

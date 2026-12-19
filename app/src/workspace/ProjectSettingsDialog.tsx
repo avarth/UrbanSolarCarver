@@ -72,7 +72,7 @@ export function ProjectSettingsDialog({ form, stepErrors, criterionKeys, onChang
     <DialogFrame title={messages.projectSettingsTitle} busy={false} onClose={onClose} closeLabel={messages.closeProjectSettings} titleTakesFocus>
       <div ref={contentRef} className="project-settings">
         <SettingsStep form={form} stepErrors={stepErrors} onChange={onChange} disabledReason={disabledReason} inputRoles={inputRoles} withoutInputs="disabled"
-                      settingShown={(name) => placeOfSetting(name, criterionKeys) === "project_settings"} groupOrder={["Detail", "Context", "Views"]} />
+                      settingShown={(name) => placeOfSetting(name, criterionKeys) === "project_settings"} groupOrder={["Detail", "Context", "View settings"]} />
         {carving}
         {heights}
       </div>
