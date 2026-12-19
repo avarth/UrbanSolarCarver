@@ -111,7 +111,7 @@ A run calculates both, so the same switch on the result card changes the view, t
 
 **Sloped surfaces for a standing person.** The eyes are above the point, and the view passes over the terrain or the building the surface belongs to. A sloped test surface that lies on neither, for example one imported without its terrain, blocks nothing itself, so the view passes through the slope and the values are too high. The card warns of it with the share of the counted area, from 1 % up; it looks 0.5 m below the surface, on slopes of more than 1°.
 
-**How this was calculated**, closed at first under the result and in the project report, lists the rules with the values used:
+**Calculation settings**, closed at first under the result and in one table of the project report, lists the rules with the values used:
 
 - the person height, or the 1 cm the view starts in front of a facade, and the slope limit;
 - the number of directions checked;

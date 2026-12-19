@@ -160,7 +160,7 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
     const featureNames = state !== "current" ? [] : (featuresPickedBy(entry) ?? []).flatMap((id) => context.viewFeatureNames?.get(id) ?? []);
     const measuredSources = (entry.settings?.surfaces_from ?? []) as string[];
     reportStudies.push({
-      name: entry.name, measures: metric?.label ?? entry.metric, state, stand, period: period === null ? null : periodInWords(period), target, range,
+      name: entry.name, metric: entry.metric, measures: metric?.label ?? entry.metric, state, stand, period: period === null ? null : periodInWords(period), target, range,
       measuredOn: [...measuredSources.map((source) => messages.studySurfacesFrom[source] ?? source), ...shownNamesOf(entry.test_surface_files)],
       card: values === null || ofViews ? null : studyCardOf(values, stand, target, context.north),
       view: seen === null ? null : withFeatureNames(viewStudyCardOf(seen, stand, target, context.north), featureNames),

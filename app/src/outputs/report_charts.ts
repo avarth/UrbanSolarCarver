@@ -118,7 +118,8 @@ export interface CurveSeries {
   shares: number[];
 }
 
-/** Shares (0 to 100 %) along a value, one line each named at its end, with a named line at the value chosen. */
+/** Shares (0 to 100 %) along a value, one line each named at its end, with a named line at the value chosen when
+ *  it is on the axis. */
 export function curvesChart({ name, places, series, axis, mark }:
   { name: string; places: number[]; series: CurveSeries[]; axis: string; mark: { at: number; label: string } }): string {
   if (places.length < 2) return "";
@@ -137,8 +138,9 @@ export function curvesChart({ name, places, series, axis, mark }:
     ...[0, 0.5, 1].flatMap((share) => [line(left, y(share), WIDTH - right, y(share), REPORT_COLOURS.line), label(left - 8, y(share) + 4, `${share * 100}\u00a0%`, { anchor: "end", muted: true })]),
     ...Array.from({ length: Math.max(0, Math.floor(high / step + 1e-9) - first + 1) }, (_, index) => (first + index) * step)
       .map((tick) => label(x(tick), floor + 18, formattedNumber(tick), { anchor: "middle", muted: true })),
-    line(x(mark.at), top - 8, x(mark.at), floor, REPORT_COLOURS.ink, ` stroke-width="1.5" stroke-dasharray="6 4"`),
-    label(x(mark.at) + (x(mark.at) > WIDTH * 0.6 ? -6 : 6), top - 12, mark.label, { anchor: x(mark.at) > WIDTH * 0.6 ? "end" : "start", strong: true }),
+    ...(mark.at < low || mark.at > high ? [] : [
+      line(x(mark.at), top - 8, x(mark.at), floor, REPORT_COLOURS.ink, ` stroke-width="1.5" stroke-dasharray="6 4"`),
+      label(x(mark.at) + (x(mark.at) > WIDTH * 0.6 ? -6 : 6), top - 12, mark.label, { anchor: x(mark.at) > WIDTH * 0.6 ? "end" : "start", strong: true })]),
     ...series.flatMap(({ name: lineName, colour, shares }, index) => [
       `<polyline fill="none" stroke="${colour}" stroke-width="2" stroke-linejoin="round" points="${shares.map((share, at) => `${place(x(places[at]))},${place(y(share))}`).join(" ")}"/>`,
       label(WIDTH - right + 8, ends[index], lineName)]),

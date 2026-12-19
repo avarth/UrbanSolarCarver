@@ -1,5 +1,19 @@
 // The style sheet of the project report, inside the document so that the one file reads the same in the app, in a browser and printed.
 // Always light: a report is read and printed on white.
+import { messages } from "../messages";
+
+// A name as a string of the style sheet: every letter but plain ones by its code
+const inStyle = (value: string) => `"${[...value].map((letter) => (/[A-Za-z0-9 ]/.test(letter) ? letter : `\\${letter.codePointAt(0)!.toString(16)} `)).join("")}"`;
+
+/** The style of the pages when printed: the project's name and the page number at the foot of each (Chrome and Edge from version 131 on),
+ *  and nothing at the top, where the browser would print the date and the title again. */
+export function pageStyle(projectName: string): string {
+  const [before, between] = messages.report.pageParts;
+  return `@page { size: A4; margin: 16mm 14mm 18mm; font: 8.5pt "Segoe UI", system-ui, sans-serif; color: #5e6b72;
+  @bottom-left { content: ${inStyle(projectName)}; } @bottom-right { content: "${before}" counter(page) "${between}" counter(pages); }
+  @top-left { content: " "; } @top-center { content: " "; } @top-right { content: " "; } }`;
+}
+
 export const REPORT_STYLE = `
 :root { color-scheme: light; }
 * { box-sizing: border-box; }
@@ -45,17 +59,31 @@ figure:has(.grid) { break-inside: auto; }
 .grid > div { break-inside: avoid; }
 .grid img { margin-bottom: 5px; }
 .grid span { color: #5e6b72; }
+h2.front { margin-top: 30px; border-bottom-width: 1px; font-size: 18px; }
+.contents { margin: 0 0 8px; padding: 0; list-style: none; columns: 2; column-gap: 40px; font-size: 14px; }
+.contents li { break-inside: avoid; padding: 2px 0; }
+.contents .level-2 { font-weight: 600; break-after: avoid; }
+.contents .level-3 { padding-left: 16px; }
+.contents a { color: inherit; text-decoration: none; }
+.contents a:hover { text-decoration: underline; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 13.5px; }
 img + .legend, svg + .legend { margin: 8px 0 0; }
-.swatch { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; }
+.swatch { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18); }
+.scales { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 28px; margin-bottom: 14px; }
 .scale { max-width: 340px; margin-top: 8px; font-size: 13px; }
-.scale i { display: block; height: 10px; margin: 3px 0; }
+.scale b { font-weight: 400; }
+.scale svg { height: 10px; margin: 3px 0; }
 .scale div { display: flex; justify-content: space-between; }
-@page { margin: 16mm 14mm; }
 @media print {
-  body { font-size: 10.5pt; }
+  body { font-size: 10pt; }
   main { max-width: none; padding: 0; }
-  h2, h3, h4 { break-after: avoid; }
+  h2 { margin-top: 0; break-before: page; }
+  h2.front { margin-top: 18px; break-before: auto; }
+  h2, h3, h4, caption, .notice { break-after: avoid; }
+  thead { display: table-header-group; }
+  tr, .scale, .figures li { break-inside: avoid; }
+  p { orphans: 3; widows: 3; }
+  figure img { width: auto; max-width: 100%; max-height: 98mm; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 `;

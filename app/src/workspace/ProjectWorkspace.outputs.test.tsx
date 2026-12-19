@@ -292,11 +292,11 @@ test("Open report is under the Data card, also with nothing built; the report op
   expect(cards[1].nextElementSibling!.textContent).toBe("Open report");
   await openReport();
   const panel = container().querySelector<HTMLElement>(".run-report-panel")!;
-  expect([...panel.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Download", "Close"]);
-  expect(reportFrame()!.getAttribute("sandbox")).toBe("allow-same-origin");       // nothing in the document runs
+  expect([...panel.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Print or save as PDF", "Download Word", "Download HTML", "Close"]);
+  expect(reportFrame()!.getAttribute("sandbox")).toBe("allow-same-origin allow-modals");       // nothing in the document runs
   const shown = reportFrame()!.getAttribute("srcdoc")!;
   expect(shown).toContain("<h1>p</h1>");
-  expect(shown).toContain("The envelope is not built yet.");
+  expect(shown).toContain("The envelope has not been built.");
   expect(shown).toContain("volume.obj");
   const created = vi.fn((_blob: Blob) => "blob:report");
   const revoked = vi.fn();
@@ -306,10 +306,27 @@ test("Open report is under the Data card, also with nothing built; the report op
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
     clicked.push(`${this.download} ${this.isConnected}`);
   });
-  act(() => buttonIn(panel, "Download").click());
+  act(() => buttonIn(panel, "Download HTML").click());
   expect(clicked).toEqual(["p report.html true"]);
   expect(revoked).not.toHaveBeenCalled();
   expect(await created.mock.calls[0][0].text()).toBe(shown);       // the file is what is shown
+  await act(async () => buttonIn(panel, "Download Word").click());
+  await settle();
+  expect(clicked[1]).toBe("p report.docx true");
+  // A link of the contents goes to its heading: in the frame its address would be read as one of the app's
+  const page = document.implementation.createHTMLDocument();
+  page.body.innerHTML = `<a href="#part"><b>Part</b></a><h2 id="part">Part</h2>`;
+  const shownPart = vi.fn();
+  page.querySelector("h2")!.scrollIntoView = shownPart;
+  Object.defineProperty(reportFrame()!, "contentDocument", { configurable: true, value: page });
+  act(() => { reportFrame()!.dispatchEvent(new Event("load")); });
+  const followed = new MouseEvent("click", { bubbles: true, cancelable: true });
+  page.querySelector("b")!.dispatchEvent(followed);
+  expect([shownPart.mock.calls.length, followed.defaultPrevented]).toEqual([1, true]);
+  const printed = vi.fn();
+  reportFrame()!.contentWindow!.print = printed;
+  act(() => buttonIn(panel, "Print or save as PDF").click());
+  expect(printed).toHaveBeenCalledOnce();
   act(() => buttonIn(panel, "Close").click());
   expect(container().querySelector(".run-report-panel")).toBeNull();
   click.mockRestore();
@@ -324,7 +341,7 @@ test("with the parts built the report has their figures and pictures, and nothin
   await settle();
   await openReport();
   const shown = reportFrame()!.getAttribute("srcdoc")!;
-  expect(shown).toContain("The carved envelope (white) inside the maximum volume");
+  expect(shown).toContain("Carved envelope (white) within the maximum volume");
   expect(shown).toMatch(/<img src="data:/);
   expect(service.requests).not.toContain("GET /run/files/run_report.md");
 });

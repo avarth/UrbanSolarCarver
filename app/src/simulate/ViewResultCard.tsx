@@ -106,7 +106,7 @@ export function ViewResultCard({ card, disabled, onViewpoint, onInclude, problem
       {method.length > 0 && (
         <details className="result-card-facings-fold view-method">
           <summary>{messages.viewMethodTitle}</summary>
-          <ul>{method.map((rule) => <li key={rule}>{rule}</li>)}</ul>
+          <dl>{method.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         </details>
       )}
     </ResultCardFrame>

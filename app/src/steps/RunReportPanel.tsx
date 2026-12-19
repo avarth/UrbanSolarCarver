@@ -18,12 +18,16 @@ interface ReportPanelProps {
   problem: string | null;
   /** Saves the report; null while there is none to save. */
   onDownload: (() => void) | null;
+  /** What Download is called where a report has more than one file. */
+  downloadLabel?: string;
+  /** Other buttons, before Download. */
+  actions?: ReactNode;
   onClose: () => void;
   /** The report; nothing while it is read or written. */
   children: ReactNode;
 }
 
-export function ReportPanel({ title, problem, onDownload, onClose, children }: ReportPanelProps) {
+export function ReportPanel({ title, problem, onDownload, downloadLabel = messages.downloadReport, actions = null, onClose, children }: ReportPanelProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const openedFrom = useRef<Element | null>(document.activeElement);
   useEffect(() => {
@@ -39,8 +43,9 @@ export function ReportPanel({ title, problem, onDownload, onClose, children }: R
       <header className="run-report-header">
         <h2>{title}</h2>
         <div className="run-report-actions">
+          {onDownload !== null && actions}
           {onDownload !== null && (
-            <button type="button" className="secondary-button" onClick={onDownload}>{messages.downloadReport}</button>
+            <button type="button" className="secondary-button" onClick={onDownload}>{downloadLabel}</button>
           )}
           <button ref={closeButton} type="button" className="secondary-button" onClick={onClose}>{messages.closePanel}</button>
         </div>

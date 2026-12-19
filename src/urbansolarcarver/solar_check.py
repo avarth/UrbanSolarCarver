@@ -1039,7 +1039,7 @@ def solar_check(
 
 
 def _method(settings: CheckSettings, geometries, parts, of_features: bool) -> dict:
-    """The rules and tolerances a view study was computed with, which the app lists under "How this was calculated": *parts*, the
+    """The rules and tolerances a view study was computed with, which the app lists under "Calculation settings": *parts*, the
     directions of the metric or of each distant feature (*of_features*)."""
     cell = {"feature_cell_deg": None, "feature_cell_height_deg": None, "lines_per_cell": None}
     if of_features:

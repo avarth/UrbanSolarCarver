@@ -87,7 +87,7 @@ test("the card names its viewpoint and switches it", () => {
   show({ ...CARD, viewpoint: "standing" }, { onViewpoint });
   const [standing, facade] = [...rendered!.container.querySelectorAll<HTMLButtonElement>(".viewpoint-switch button")];
   expect([standing.textContent, standing.getAttribute("aria-pressed"), facade.textContent, facade.getAttribute("aria-pressed")]).toEqual(["Standing person", "true", "Facade or window", "false"]);
-  expect(text(rendered!.container.querySelector(".view-card-viewpoint")!.textContent)).toBe("Standing person, eyes 1.5 m above the surface");
+  expect(text(rendered!.container.querySelector(".view-card-viewpoint")!.textContent)).toBe("Standing person, eye height 1.5 m");
   click(standing);
   expect(onViewpoint).not.toHaveBeenCalled();
   click(facade);
@@ -117,6 +117,6 @@ test("how it was calculated is a closed section with the rules and the values us
                             ground_max_slope_deg: 45.6, feature_cell_deg: null } });
   const fold = rendered!.container.querySelector<HTMLDetailsElement>(".view-method")!;
   expect(fold.open).toBe(false);
-  expect(fold.querySelector("summary")!.textContent).toBe("How this was calculated");
-  expect(fold.querySelectorAll("li").length).toBeGreaterThan(5);
+  expect(fold.querySelector("summary")!.textContent).toBe("Calculation settings");
+  expect(fold.querySelectorAll("dt").length).toBeGreaterThan(5);
 });

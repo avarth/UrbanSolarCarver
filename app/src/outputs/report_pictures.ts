@@ -17,6 +17,7 @@ import { voxelCentres, type ScorePoints } from "../viewer/score_points_decoder";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { viewBandOnRing, type ViewBand } from "../viewer/view_band";
 import { columnOf, type StudyStand } from "../viewer/study_values";
+import { PICTURE_HEIGHT, PICTURE_WIDTH } from "./report_html";
 import { patchCorners, type StudyValues } from "../viewer/study_values_decoder";
 
 /** The geometry the pictures draw, as the workspace holds it; each null when the project has none. */
@@ -65,7 +66,6 @@ export interface ReportPainter {
   dispose: () => void;
 }
 
-const PICTURE_WIDTH = 1200, PICTURE_HEIGHT = 720;
 // The view looks down at about 36 degrees, so a site is lower in the picture than its sphere: the sphere's radius is cut to this share
 const SITE_FRAME_SHARE = 0.82;
 

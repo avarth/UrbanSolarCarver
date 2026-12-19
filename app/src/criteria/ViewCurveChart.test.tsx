@@ -50,7 +50,7 @@ test("a curve against the view kept draws one line, for the volume, and a mark a
   expect(container.querySelectorAll(".view-curve-line")).toHaveLength(1);
   expect([...container.querySelectorAll(".view-curve-line-label")].map((label) => text(label))).toEqual(["Volume"]);
   expect(container.querySelectorAll(".view-curve-chosen")).toHaveLength(1);
-  expect(text(container.querySelector(".view-curve-axis-title"))).toContain("Share of the view");
+  expect(text(container.querySelector(".view-curve-axis-title"))).toContain("Required share of the view");
 });
 
 test("the caption about the slope limit shows only when the curve is from before it", () => {

@@ -624,15 +624,21 @@ The switch **Inputs | Envelope | Develop | Simulate | Outputs** in the header op
 
 Each file is one row: its name, its file type, **Out of date** when it was built from settings that changed since, and a download mark; the whole row downloads it. A file is offered once it exists. The envelope and the massing are the files that were built, in the format they were built in: a file built in another format says so under its row ("Saved as PLY. The next envelope build saves OBJ."). While a run rebuilds a part, its rows wait, as the run removes the old files.
 
-**Open report** shows the project report over the view. **Download**, beside **Close**, saves it as `<project> report.html`: one file with its pictures inside, which opens in any browser and prints.
+**Open report** shows the project report over the view. Three buttons beside **Close** save it:
+
+- **Print or save as PDF** opens the browser's print dialog, where the destination can be a printer or a PDF. Each main section starts on a new page. In Chrome and Edge (version 131 or newer) every page has the project's name and its page number at the foot.
+- **Download Word** saves `<project> report.docx`, with Word's own headings, captions and tables, page numbers and the charts as pictures.
+- **Download HTML** saves `<project> report.html`: one file with its pictures inside, which opens in any browser.
 
 The report has these parts:
 
+- **Contents**, with links to the sections, and **Legend**: the colors of the 3D views and the charts, the color scales, and the terms and metrics, with a definition for each. The legend has only what the report uses.
 - **Input data**: a picture of the maximum volume, the test surfaces, the context, the terrain and the distant features on their band; with two or more test surface sets, a picture of each with its area, two a row; their files, the distant features, the weather file and the location; the voxel size, the rules (FAR, coverage, height limit) and the floor heights; the drawn sites with area and max height; and the criteria in order, each with its mode, test surfaces, period and carving rule.
 - **Carved envelope**: the maximum volume, the envelope and its share of it, a picture, the volume before and after each criterion as a table (with the shading removed, or for a Views criterion the view kept) and as bars, and a picture of the volume each one removed.
 - **Results by criterion**: for each one its volumes, cutoff and changed settings, its sky, the volume by score with the cutoff, and a picture of what it kept. A Views criterion has the view kept by region, by height and along its rule instead of the scores.
 - **Massing**: floor area against what FAR permits, a picture, Develop's results table in m², each site, each storey, and the alternatives from vertical to spread to scale, with the selected one highlighted.
-- **Simulation studies**: for each one what it was measured on and the area of those surfaces, the ground under the building that was left out, a picture, and a table of the empty site, the maximum volume and the study's building. Where the surfaces face more than one way, two octagons give the values by orientation: flat surfaces facing up in the centre, the eight compass directions around it, with the mean value and the reduction compared with the empty site. The facades and roofs of the building have their own pair, with the reduction due to self-shading.
+- **Simulation studies**: for each one what it was measured on and the area of those surfaces, the ground under the building that was left out, a picture, and a table of the empty site, the maximum volume and the study's building. Where the surfaces face more than one way, two octagons give the values by orientation: flat surfaces facing up in the center, the eight compass directions around it, with the mean value and the reduction compared with the empty site. The facades and roofs of the building have their own pair, with the reduction due to self-shading. The studies are numbered.
+- **Calculation settings**, with a view study that has a result: the rules and tolerances of the view studies in one table, each value with the numbers of the studies it was used in.
 
 The figures and tables are numbered. Every criterion is reported in the same way. A part whose result is out of date is kept and says so, and a study without a result says "No result yet." When a run ends or a stage changes while the report is open, it is written again. The engine's own log is not in it: see [The run report](#the-run-report).
 

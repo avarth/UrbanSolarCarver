@@ -1,7 +1,8 @@
 // The project report: one HTML document, with its style and pictures inside, for experts and decision makers alike. It starts with the
 // input data (geometry, weather, settings, criteria) and goes on with the results: the carved envelope, each criterion, the massing and
 // its alternatives, and the studies, in tables, the charts of the panels (report_charts.ts) and pictures of the 3D view
-// (report_pictures.ts). Nothing of the engine's log (run_report.md) is in it. A part whose result is out of date is kept and marked; a
+// (report_pictures.ts). The contents and a legend of the colors and terms it uses come before them, and the rules and tolerances of the
+// view studies in one table after them. Nothing of the engine's log (run_report.md) is in it. A part whose result is out of date is kept and marked; a
 // part without a result is left out, or says so. Titles and captions say what is shown, not what to think of it.
 import type { CriterionCarvingSummary, RunSummary, SkyDome } from "../api_client/client";
 import type { DevelopReport, StoreyRow } from "../develop/develop_figures";
@@ -9,16 +10,17 @@ import { formatNumber, formatPercent, formattedNumber, withUnit } from "../forma
 import { messages } from "../messages";
 import type { StudyCard } from "../simulate/study_card";
 import type { ViewStudyCard } from "../simulate/view_study_card";
-import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewNotesOf, viewpointLineOf, viewWarningsOf } from "../simulate/view_study_words";
+import { viewCaseName, viewPercent, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewpointLineOf, viewSurfaceNotesOf, viewWarningsOf } from "../simulate/view_study_words";
 import type { PipelineStage, StageState } from "../stages";
+import { DEFAULT_STANDING_SLOPE } from "../viewer/viewpoint";
 import { cividis } from "../viewer/colour_scales";
 import { studyPaletteColour, valuePaletteOf } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
 import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
-import { facts, figure, heading, keyFigures, legend, list, notice, numbered, pair, paragraph, pictureGrid, picture, scale, swatch, table, type Cell } from "./report_html";
+import { facts, figure, frontHeading, heading, keyFigures, legend, notice, numbered, pair, paragraph, pictureGrid, picture, scale, scales, swatch, table, withContents, type Cell } from "./report_html";
 import type { KeptPicture, SurfaceSetPicture } from "./report_pictures";
-import { REPORT_STYLE } from "./report_style";
+import { pageStyle, REPORT_STYLE } from "./report_style";
 
 /** A criterion as its card words it, with its run's figures, scores, sky and picture. */
 export interface ReportCriterion {
@@ -47,6 +49,8 @@ export interface ReportCriterion {
 
 export interface ReportStudy {
   name: string;
+  /** The metric's name ("solar_energy"), which its definition is found by. */
+  metric: string;
   /** What the study measures, by its metric's label ("Solar energy"). */
   measures: string;
   state: "current" | "out_of_date" | "not_run" | "refused";
@@ -196,6 +200,7 @@ function viewFigures(criterion: ReportCriterion): string[] {
   const several = view.regions.length > 1;
   const curve = view.curve ?? null, byHeight = curve?.against === "height_m";
   const along = (value: number) => (byHeight ? value : value * 100);
+  const selected = curve === null ? "" : byHeight ? withUnit(formattedNumber(curve.chosen), units.metres) : percent(curve.chosen);
   return [
     table([targets ? messages.viewKeptResultsOfTargets.regionColumn : words.regionColumn, text.viewBefore, text.viewKept],
           [...view.regions.map((region) => [region.name, share(region.view_kept_start), share(region.view_kept)]),
@@ -211,8 +216,8 @@ function viewFigures(criterion: ReportCriterion): string[] {
       series: [{ name: curveWords.viewLine, colour: REPORT_COLOURS.accent, shares: curve.points.map((point) => point.view_kept) },
                { name: curveWords.volumeLine, colour: REPORT_COLOURS.carved, shares: curve.points.map((point) => point.volume_kept) }],
       axis: byHeight ? curveWords.axisHeight : targets ? messages.viewCurveOfTargets.axisShare : curveWords.axisShare,
-      mark: { at: along(curve.chosen), label: curveWords.chosenAt(byHeight ? withUnit(formattedNumber(curve.chosen), units.metres) : percent(curve.chosen)) },
-    }), curveWords.title),
+      mark: { at: along(curve.chosen), label: curveWords.chosenAt(selected) },
+    }), text.viewCurve(selected)),
   ];
 }
 
@@ -259,7 +264,6 @@ function envelopePart(input: ProjectReportInput): string[] {
   const shareOrNone = (share: number | null) => (share === null ? NONE : percent(share));
   const figures = [...rowIf(maxVolume !== null, cubic(maxVolume), () => text.maxVolume),
                    ...rowIf(envelope !== null, cubic(envelope), () => (share === null ? text.envelope : text.envelopeShare(percent(share))))];
-  const voxel = input.voxelSize === null ? null : withUnit(formattedNumber(input.voxelSize), units.metres);
   return [
     heading(2, text.envelopeHeading),
     figures.length === 0 ? "" : keyFigures(figures),
@@ -270,7 +274,7 @@ function envelopePart(input: ProjectReportInput): string[] {
       table([...text.stepColumns, ...(shading ? [text.shadingRemoved] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
         ...(shading ? [shareOrNone(shadingOf(each))] : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
-        { caption: `${text.stepsTable}${shading ? ` ${text.shadingNote}` : ""}${views ? ` ${text.viewNote}` : ""}${voxel === null ? "" : ` ${text.resolution(voxel)}`}` }),
+        { caption: text.stepsTable }),
       volumeFigure(run),
     ]),
     picture(input.pictures.carvedByCriterion, text.carvedPicture, legend(on.map(({ colour, name }) => [colour, name]))),
@@ -369,22 +373,26 @@ function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: st
   for (const each of reduced) each.drawing += scale(each.title, shareColour, percent(0), percent(top));
   return [
     heading(4, name),
-    figure(pair([means, ...reduced]), text.octagonCaption),
+    figure(pair([means, ...reduced]), text.octagonCaption(study.measures)),
     table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), text.inUnit(text.lowestTenth, unit), ...(words === null ? [] : [text.inUnit(words.compared, unit), words.reduction])],
           rows.map(({ orientation, share, statistics, emptyMean }) => [text.orientationNames[orientation], percent(share), formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth),
-                                                                      ...(words === null ? [] : [emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(reductionOf(statistics.keptShare))])]), { caption: text.orientationTable }),
+                                                                      ...(words === null ? [] : [emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(reductionOf(statistics.keptShare))])]), { caption: text.orientationTable(study.measures) }),
   ];
 }
 
+/** The surfaces left out of a view study because they do not suit its viewpoint, with their slope, area and share. */
+const unsuitableLine = (view: ViewStudyCard, area: number) =>
+  text.withArea(text.unsuitableSurfaces[view.viewpoint](formattedNumber(view.method?.standing_max_slope_deg ?? DEFAULT_STANDING_SLOPE)), `${square(area)}, ${viewPercent(view.unsuitableShare * 100)}`);
+
 /** The results of a view study from its viewpoint: its scenarios in one table (a study of the building has one), then the distant features,
- *  the notes, the orientations and how it was calculated. */
+ *  the notes and the orientations. The surfaces left out are among the facts above them, so a warning says only what else is questionable. */
 function viewPart(study: ReportStudy, view: ViewStudyCard): string[] {
   const { target, measures } = study, stand = standName(study.stand), ofBuilding = view.from === "building";
-  const comparison = viewComparisonOf(view), seen = text.viewSeen[view.viewpoint], method = viewMethodOf(view);
+  const comparison = viewComparisonOf(view), seen = messages.viewpointLegend[view.viewpoint];
   const header = [text.caseColumn, text.inUnit(text.mean, view.unit), text.inUnit(text.lowestTenth, view.unit), ...(comparison === null ? [] : [text.viewReduction]), ...(target === null ? [] : [text.atTarget])];
   const cases = viewFeatureCasesOf(view);
   return [
-    ...viewWarningsOf(view).map((warning) => notice(warning)),
+    ...viewWarningsOf(view, study.areaUnsuitable > 0 && view.rows.length > 0).map((warning) => notice(warning)),
     picture(study.picture, ofBuilding ? text.viewPicture(measures, stand, seen) : text.studyPicture(measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
             scale(text.inUnit(measures, view.unit), valueColourOf(study), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
     ...(view.rows.length === 0 ? [] : [table(header, view.rows.map((row) => [
@@ -393,32 +401,33 @@ function viewPart(study: ReportStudy, view: ViewStudyCard): string[] {
     ...(comparison === null ? [] : [paragraph(text.viewReductionNote[comparison])]),
     ...(cases.length === 0 || view.features.length === 0 ? [] : [table([messages.viewFeatureColumn, ...cases.map((each) => text.inUnit(viewCaseName(each.case), view.unit))], view.features.map((feature) =>
       [feature.name, ...cases.map(({ column }) => { const mean = feature.means?.[column]; return mean == null ? NONE : formattedNumber(mean); })]), { caption: text.viewFeaturesTable(measures) })]),
-    ...viewNotesOf(view).map((note) => paragraph(note)),
+    ...viewSurfaceNotesOf(view).map((note) => paragraph(note)),
     ...orientationFigures(study, study.surfacesByOrientation, view.unit, text.surfacesByOrientation, { compared: text.emptySite, reduction: text.reduction }),
     ...orientationFigures(study, study.buildingByOrientation, view.unit, text.facesOf(stand), null),
-    ...(method.length === 0 ? [] : [heading(4, messages.viewMethodTitle), list(method)]),
   ];
 }
 
-function studyPart(study: ReportStudy): string[] {
+function studyPart(study: ReportStudy, index: number): string[] {
   const { card, view, target, cases } = study;
   const building = card?.building?.statistics;
   const measured = listed(study.measuredOn);
   const unit = card?.unit ?? view?.unit ?? null;
   const head = [
-    heading(3, study.name),
+    heading(3, `${index + 1}. ${study.name}`),
     study.state === "out_of_date" && unit !== null ? notice(text.outOfDate) : "",
     facts([
       [text.quantity, unit === null ? study.measures : text.inUnit(study.measures, unit)],
       ...rowIf(study.measuredOn.length > 0, text.measuredOn, () => (study.area > 0 ? text.withArea(measured, square(study.area)) : measured)),
-      ...rowIf(view !== null, text.viewFrom, () => viewpointLineOf(view!)),
       ...rowIf(view?.from === "building", text.measuredOn, () => text.ownFaces(standName(study.stand))),
+      ...rowIf(view !== null, text.viewFrom, () => viewpointLineOf(view!)),
       ...rowIf(study.areaUnderBuilding > 0, text.leftOut, () => text.withArea(view === null ? text.groundUnderBuilding : text.groundUnderBuildings, square(study.areaUnderBuilding))),
-      ...rowIf(study.areaUnsuitable > 0, text.leftOut, () => text.withArea(text.unsuitableSurfaces, square(study.areaUnsuitable))),
-      [text.builtOnSite, messages.studyStands[study.stand] ?? study.stand],
+      ...rowIf(study.areaUnsuitable > 0 && view !== null, text.leftOut, () => unsuitableLine(view!, study.areaUnsuitable)),
+      ...rowIf(view?.belowHorizonOpen === true, text.belowHorizon, () => text.belowHorizonOpen),
+      [text.builtOnSite, study.stand === "none" ? text.none : messages.studyStands[study.stand] ?? study.stand],
       ...rowIf(study.period !== null, text.period, () => study.period!),
       ...rowIf(target !== null && unit !== null, text.target, () => withUnit(formattedNumber(target!), unit!)),
       ...rowIf(card !== null && card.sunDayStep > 1, text.counted, () => messages.resultQuick(card!.sunDayStep)),
+      ...rowIf(view !== null && view.method !== null, text.rules, () => text.rulesPlace(messages.viewMethodTitle)),
     ]),
   ];
   if (view !== null && (view.rows.length > 0 || view.facesAwayShare > 0 || view.unsuitableShare > 0)) return [...head, ...viewPart(study, view)];
@@ -442,15 +451,86 @@ function studyPart(study: ReportStudy): string[] {
 const studiesPart = (input: ProjectReportInput) =>
   (input.studies.length === 0 ? [] : [heading(2, text.studiesHeading), paragraph(input.studies.some(({ view }) => view !== null) ? text.studiesLeadWithViews : text.studiesLead), ...input.studies.flatMap(studyPart)]);
 
+/** The rules and tolerances of the view studies in one table: each value once, with the numbers of the studies it was used in. */
+function calculationPart(studies: ReportStudy[]): string[] {
+  const rules = new Map<string, Map<string, number[]>>();
+  studies.forEach(({ view }, index) => {
+    for (const [name, value] of view === null ? [] : viewMethodOf(view)) {
+      const values = rules.get(name) ?? new Map<string, number[]>();
+      rules.set(name, values.set(value, [...values.get(value) ?? [], index + 1]));
+    }
+  });
+  const rows = [...rules].flatMap(([name, values]) => [...values].map(([value, numbers]) => [name, value, numbers.join(", ")]));
+  return rows.length === 0 ? [] : [heading(2, messages.viewMethodTitle), table(text.calculationColumns, rows, { words: true, caption: text.calculationTable })];
+}
+
+/** What the colors and the terms of the report mean: those that this report uses, and no others. */
+function legendPart(input: ProjectReportInput): string[] {
+  const { pictures, site, studies, develop } = input;
+  const run = input.criteria.filter((criterion) => criterion.on && criterion.result?.carving != null);
+  const { envelope } = builtOf(input), hasMassing = input.stages.massing !== "missing" && develop !== null;
+  const shown = studies.filter(({ card, view }) => card !== null || view !== null), views = shown.flatMap(({ view }) => (view === null ? [] : [view]));
+  const solar = shown.filter(({ card }) => card !== null);
+  const drawn = [pictures.site, pictures.envelope, pictures.carvedByCriterion, pictures.massing].some((each) => each !== null);
+  const compared = solar.some(({ cases }) => cases.length > 0) || views.some((view) => viewComparisonOf(view) !== null);
+  const colours: [string, string][] = [
+    ...(drawn ? [[REPORT_COLOURS.volume, text.legendMaxVolume] as [string, string]] : []),
+    ...(drawn && envelope !== null ? [["#ffffff", text.envelope] as [string, string]] : []),
+    ...(drawn && site.testSurfaceFiles.length > 0 ? [[REPORT_COLOURS.accent, text.testSurfaces] as [string, string]] : []),
+    ...(drawn && site.contextFiles.length > 0 ? [[REPORT_COLOURS.context, text.context] as [string, string]] : []),
+    ...(drawn && site.terrainFiles.length > 0 ? [[REPORT_COLOURS.terrain, text.terrain] as [string, string]] : []),
+    ...(drawn ? site.drawnFeatures.map(({ name, colour }): [string, string] => [colour, name]) : []),
+    ...run.map(({ name, colour }): [string, string] => [colour, text.legendRemovedBy(name)]),
+  ];
+  const ofCharts: [string, string][] = [
+    ...(run.some(({ scores, result }) => scores !== null || result!.carving!.view != null)
+      ? [[REPORT_COLOURS.accent, text.legendKept], [REPORT_COLOURS.carved, text.legendRemoved]] as [string, string][] : []),
+    ...(hasMassing ? partsShown(develop.storeys?.rows ?? []).map(([, part, colour]): [string, string] => [colour, part]) : []),
+  ];
+  const gradient = (title: string, colourAt: (share: number) => string) => scale(title, colourAt, text.low, text.high);
+  const gradients = [
+    ...(run.some(({ picture: kept }) => kept?.range != null) ? [gradient(text.scaleOfVoxels, cividis)] : []),
+    ...(run.some(({ sky }) => sky !== null && sky.weights.length > 0) ? [gradient(text.scaleOfSky, skyColour)] : []),
+    ...(solar.length > 0 ? [gradient(text.scaleOfStudies, (share) => studyPaletteColour(valuePaletteOf(undefined), share))] : []),
+    ...(views.length > 0 ? [gradient(text.scaleOfViews, (share) => studyPaletteColour(valuePaletteOf("surfaces"), share))] : []),
+    ...(shown.some((study) => study.surfacesByOrientation.length > 1 || (study.card !== null && study.buildingByOrientation.length > 1)) ? [gradient(text.scaleOfReduction, shareColour)] : []),
+  ];
+  const { terms } = text, voxel = input.voxelSize;
+  const metrics = new Map(shown.flatMap(({ metric, measures }): [string, string][] => (Object.hasOwn(text.metricDefinitions, metric) ? [[measures, text.metricDefinitions[metric]]] : [])));
+  const defined: [string, string][] = [
+    ...(run.length > 0 && voxel !== null ? [terms.voxel(withUnit(formattedNumber(voxel), units.metres))] : []),
+    ...(run.some(({ scores }) => scores !== null) ? [terms.cutoff] : []),
+    ...(run.some(({ modeKey, result }) => modeKey !== "view" && result!.carving!.obstruction_fraction_carved !== null) ? [terms.shading] : []),
+    ...(run.some(({ modeKey }) => modeKey === "view") ? [terms.viewKept] : []),
+    ...(hasMassing ? [terms.far, terms.footprint] : []),
+    ...metrics,
+    ...(compared ? [terms.emptySite] : []),
+    ...(views.some(({ rows }) => rows.some((row) => row.case === "without_context")) ? [terms.withoutNeighbors] : []),
+    ...(shown.length > 0 ? [terms.mean, terms.lowestTenth] : []),
+    ...(compared ? [terms.reduction] : []),
+    ...(solar.some(({ buildingByOrientation }) => buildingByOrientation.length > 1) ? [terms.selfShading] : []),
+  ];
+  return colours.length + ofCharts.length + gradients.length + defined.length === 0 ? [] : [
+    frontHeading(text.legendHeading),
+    ...(colours.length === 0 ? [] : [heading(4, text.legendViews), legend(colours)]),
+    ...(ofCharts.length === 0 ? [] : [heading(4, text.legendCharts), legend(ofCharts)]),
+    ...(gradients.length === 0 ? [] : [heading(4, text.legendScales), scales(gradients)]),
+    ...(defined.length === 0 ? [] : [heading(4, text.legendTerms), table(text.termColumns, defined, { words: true })]),
+  ];
+}
+
 /** The project report as one HTML document. */
 export function projectReport(input: ProjectReportInput): string {
-  const parts = [
+  const joined = (parts: string[]) => parts.filter((part) => part !== "").join("\n");
+  const { html, contents } = withContents(numbered(joined([
+    ...legendPart(input), ...inputPart(input), ...envelopePart(input), ...massingPart(input), ...studiesPart(input), ...calculationPart(input.studies)])));
+  const start = joined([
     heading(1, input.projectName),
     `<p class="about">${escapeHtml(text.written(dateText(input.written), input.version))}</p>`,
     input.runInProgress ? notice(text.runInProgress) : "",
-    ...inputPart(input), ...envelopePart(input), ...massingPart(input), ...studiesPart(input),
-  ];
+    frontHeading(text.contents), contents,
+  ]);
   return ["<!DOCTYPE html>", `<html lang="en">`, "<head>", `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`,
-          `<title>${escapeHtml(text.title(input.projectName))}</title>`, `<style>${REPORT_STYLE}</style>`, "</head>", "<body>", "<main>",
-          numbered(parts.filter((part) => part !== "").join("\n")), "</main>", "</body>", "</html>", ""].join("\n");
+          `<title>${escapeHtml(text.title(input.projectName))}</title>`, `<style>${REPORT_STYLE}${pageStyle(input.projectName)}</style>`, "</head>", "<body>", "<main>",
+          start, html, "</main>", "</body>", "</html>", ""].join("\n");
 }
