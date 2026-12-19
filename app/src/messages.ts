@@ -839,6 +839,7 @@ export const messages = {
     + "be built. Max height is the most that can be built. Both are measured from each site's lowest corner.",
   meshBaseHelp: "The volume up to the base height is never carved: use it for existing or permitted buildings to see how much more can "
     + "be built above them. Measured from the lowest point of the maximum volume.",
+  maxHeightOnlyForSites: "Only for sites. The imported maximum volume sets its own height.",
   heightNeedsValue: "Give the max height for all sites.",
   heightNotPositive: "A height must be more than 0 m.",
   siteNameOf: (siteName: string) => `Name of ${siteName}`,

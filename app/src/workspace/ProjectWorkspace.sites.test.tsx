@@ -203,13 +203,18 @@ test("a max height for all sites starts from the first site's height when switch
   expect(panel().querySelector('[aria-label="Max height of Site 1"]')).toBeNull();
 });
 
-test("a project with a mesh maximum volume has the base height only", async () => {
+test("a project with a mesh maximum volume shows its max height grayed out, empty, with the reason", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   openProjectSettings();
   await settle();
   const heights = projectSettings()!.querySelector(".heights-settings")!;
-  expect(heights.querySelector('[data-setting="max_height"]')).toBeNull();
+  const maxRow = heights.querySelector<HTMLElement>('[data-setting="max_height"]')!, maxField = maxRow.querySelector("input")!;
+  expect([maxField.disabled, maxField.value]).toEqual([true, ""]);
+  expect(maxRow.querySelector(".segmented-switch")).toBeNull();
+  const reason = document.getElementById(maxField.getAttribute("aria-describedby")!)!;
+  expect(reason.textContent).toBe("Only for sites. The imported maximum volume sets its own height.");
+  expect(heights.querySelector<HTMLInputElement>('[data-setting="base_height"] input')!.disabled).toBe(false);
   expect(heights.querySelector('[data-setting="base_height"] .segmented-switch')).toBeNull();
   expect(heights.textContent).toContain("Measured from the lowest point of the maximum volume");
 });
