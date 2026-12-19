@@ -1,20 +1,19 @@
-// The settings of one study, in a popover beside the studies panel (simulate design, section 4): its name (a change renames it),
-// its metric (a select; the metrics whose inputs are missing are greyed with the reason), the analysis period when the metric has
-// one (the period control of the Criteria step), the metric's few mode settings and the test point spacing in a fold, its study
-// surfaces (what it accounts for on the plot, a select like the metric's: nothing, the max volume, the envelope or the massing; then
-// one list of switches for what it simulates: that geometry, the context, the terrain or, without one, the ground, and each test
-// surface file the project stores), Duplicate and Delete. A view study (entry.view_from) lists the view metrics instead of those of sun
-// and sky, and for Distant features in view a switch for each painted feature; one of the new building always has a geometry on the site
-// and measures its faces, so it has no list of surfaces. A view study asks where the view is taken from, with neither choice made at
-// first, and warns of the surfaces that do not suit the choice. Open view is one metric with a Range. Each change is saved at once: a text or number
-// field when it is left or Enter is pressed, the other controls on the change. The popover is a non-modal dialog: the view
-// around it stays usable; Escape and Close end it, and the focus goes back to the study's settings button.
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+// The settings of one study, in a popover beside the studies panel (simulate design, section 4), in the order a study is set up: its name (the
+// title, typed over to rename), its metric (a select; the metrics whose inputs are missing are greyed with the reason), its study surfaces (one
+// list of switches for what it measures: each test surface file the project stores, the context, the terrain or the ground, and what is built
+// on the site; then the select of what is built: nothing, the max volume, the envelope or the massing), the analysis period when the metric has
+// one, and the metric's few mode settings and the test point spacing in a fold; Duplicate and Delete come last. A view study (entry.view_from)
+// lists the view metrics, and after the surfaces asks where the view is taken from, with neither choice made at first, and warns of the surfaces
+// that do not suit the choice; Distant features in view adds a switch for each painted feature. One of the new building always has a geometry on
+// the site and measures its faces, so it has no list of surfaces. Open view is one metric with a Range. Each change is saved at once: a text or
+// number field when it is left or Enter is pressed, the other controls on the change. The popover is a non-modal dialog: the view around it stays
+// usable; Escape and Close end it, and the focus goes back to the study's settings button.
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { InputFileInfo, MetricInfo, StudyChange, StudyWithState } from "../api_client/client";
 import { messages } from "../messages";
 import { formattedNumber } from "../format_numbers";
 import { STUDY_STANDS, type StudyStand } from "../viewer/study_values";
-import { DEFAULT_PERSON_HEIGHT, DEFAULT_STANDING_SLOPE, INCLUDE_UNSUITABLE, PERSON_HEIGHT, STANDING_SLOPE, VIEW_SETTINGS, VIEWPOINT_SETTING, viewpointOf } from "../viewer/viewpoint";
+import { INCLUDE_UNSUITABLE, VIEW_SETTINGS, viewpointOf, VIEWPOINT_SETTING, type StandingPerson } from "../viewer/viewpoint";
 import { IncludeUnsuitable, ViewpointSwitch } from "./ViewpointSwitch";
 import { unsuitableText } from "./view_study_words";
 import { featuresPickedBy, paintedFeatures, VIEW_FEATURE_IDS, type StudyFeature } from "./study_features";
@@ -23,9 +22,12 @@ import { ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS, SETTING_PRESENTATIO
 import { AnalysisPeriod, type AnalysisPeriodField } from "../settings_form/widgets/AnalysisPeriod";
 import { BalanceTemperatureSlider } from "../settings_form/widgets/BalanceTemperatureSlider";
 import { useDialogRequest } from "../common/dialogs";
+import { StandingPersonNote } from "../common/StandingPersonNote";
 
 interface StudyPopoverProps {
   id: string;
+  /** The focus goes to the name when it opens; not when it follows the study selected in the list. */
+  takesFocus?: boolean;
   study: StudyWithState;
   metrics: MetricInfo[];
   /** The test surface files the project stores (every criterion's and study's), with their triangle counts. */
@@ -41,6 +43,9 @@ interface StudyPopoverProps {
   hasBaseVolume?: boolean;
   /** The carving's test point spacing (m), which a study follows until it has its own. */
   carvingSpacing: number;
+  /** The project's standing person (Project settings), said under View from; its slope limit is the one of the warning about unsuitable surfaces. */
+  person: StandingPerson;
+  onOpenProjectSettings: () => void;
   /** Why the study cannot be changed now (a run of the project); null when it can. */
   disabledReason: string | null;
   /** The project's distant features: a study of Distant features in view picks among the painted ones. */
@@ -203,10 +208,10 @@ function SwitchRow({ label, hint, checked, disabled, onChange }: { label: string
   );
 }
 
-/** What the study accounts for on the plot (a select of four; the envelope and the massing wait until Envelope and Develop built them), and one list of
- *  switches for what it simulates: that geometry's faces, the context (waiting for the project's surroundings files), the terrain when the
- *  project has one or the ground when it has none, then each test surface file the project stores. A source or file the study samples is
- *  shown and can be turned off even when its file has gone. */
+/** The surfaces the study measures, one list of switches: each test surface file the project stores, the context (waiting for the project's
+ *  files), the terrain when the project has one or the ground when it has none, then the faces of what is built on the site. Under them what
+ *  that is (a select; the envelope and the massing wait until Envelope and Develop built them). A view study of the new building has the
+ *  select alone. A source or file the study samples is shown and can be turned off even when its file has gone. */
 function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume, fileChoices, chosenFiles, disabled, onChange,
                               onToggleFile, setNames, viewFrom }: {
   settings: Record<string, unknown>; hasSurroundings: boolean; hasTerrain: boolean; envelopeBuilt: boolean; massingBuilt: boolean;
@@ -233,6 +238,28 @@ function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBui
     onChange({ [SURFACES_FROM]: SOURCE_ORDER.filter((each) => (each === source ? on : chosen.includes(each))) });
   return (
     <>
+      {viewFrom !== "building" && (
+        <div className="study-switches">
+          {fileChoices.map((fileName) => (
+            <SwitchRow key={`file ${fileName}`} label={setNames[fileName] ?? fileName} checked={chosenFiles.includes(fileName)} disabled={disabled}
+                       onChange={(on) => onToggleFile(fileName, on)} />
+          ))}
+          {fileChoices.length === 0 && <p className="study-note">{messages.studyNoTestSurfaceFiles}</p>}
+          {sources.map(({ source, available, reason }) => {
+            const checked = chosen.includes(source);
+            return (
+              <SwitchRow key={source} label={messages.studySurfacesFrom[source]} hint={available ? messages.studySurfacesFromHint[source] : reason}
+                         checked={checked} disabled={disabled || (!available && !checked)} onChange={(on) => toggle(source, on)} />
+            );
+          })}
+          {viewFrom === null && (
+            <SwitchRow label={stand === "none" ? messages.nothingToSimulate : messages.studyStands[stand]}
+                       hint={stand === "none" ? undefined : messages.studySimulateGeometryHint}
+                       checked={simulatesGeometry(settings)} disabled={disabled || stand === "none"}
+                       onChange={(on) => onChange({ [SAMPLE_GEOMETRY]: on })} />
+          )}
+        </div>
+      )}
       <div className="study-field">
         <label htmlFor={accountId} title={messages.studyAccountForHint}>{messages.studyAccountFor}</label>
         <select id={accountId} className="study-account-for" value={stand} disabled={disabled}
@@ -245,35 +272,6 @@ function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBui
           ))}
         </select>
       </div>
-      {viewFrom !== "building" && <>
-        <p className="study-subtitle">{messages.studySimulate}</p>
-        <div className="study-switches">
-          {viewFrom === null && (
-            <SwitchRow label={stand === "none" ? messages.nothingToSimulate : messages.studyStands[stand]}
-                       hint={stand === "none" ? undefined : messages.studySimulateGeometryHint}
-                       checked={simulatesGeometry(settings)} disabled={disabled || stand === "none"}
-                       onChange={(on) => onChange({ [SAMPLE_GEOMETRY]: on })} />
-          )}
-          {sources.map(({ source, available, reason }) => {
-            const checked = chosen.includes(source);
-            return (
-              <SwitchRow key={source} label={messages.studySurfacesFrom[source]} hint={available ? messages.studySurfacesFromHint[source] : reason}
-                         checked={checked} disabled={disabled || (!available && !checked)} onChange={(on) => toggle(source, on)} />
-            );
-          })}
-        </div>
-        <p className="study-subtitle">{messages.studyTestSurfaceFiles}</p>
-        {fileChoices.length === 0
-          ? <p className="study-note">{messages.studyNoTestSurfaceFiles}</p>
-          : (
-            <div className="study-switches study-file-switches">
-              {fileChoices.map((fileName) => (
-                <SwitchRow key={fileName} label={setNames[fileName] ?? fileName} checked={chosenFiles.includes(fileName)} disabled={disabled}
-                           onChange={(on) => onToggleFile(fileName, on)} />
-              ))}
-            </div>
-          )}
-      </>}
     </>
   );
 }
@@ -299,32 +297,24 @@ function FeaturePicks({ features, picked, disabled, onChange }: { features: read
   );
 }
 
-/** Where a view study looks from, with the numbers that go with it and, before the run, how much of its area does not suit the choice. */
-function ViewpointSettings({ settings, steepShare, disabled, onChange }: { settings: Record<string, unknown>; steepShare: number | null; disabled: boolean;
-                                                                           onChange: (values: Record<string, unknown>) => void }) {
-  const viewpoint = viewpointOf(settings);
-  const numberOf = (setting: string, otherwise: number) => {
-    const value = settings[setting];
-    return typeof value === "number" ? value : otherwise;
-  };
-  const slope = numberOf(STANDING_SLOPE, DEFAULT_STANDING_SLOPE), included = settings[INCLUDE_UNSUITABLE] === true;
+/** Where a view study looks from and, before the run, how much of its area does not suit the choice. */
+function ViewpointSettings({ settings, steepShare, person, onOpenProjectSettings, disabled, onChange }: { settings: Record<string, unknown>; steepShare: number | null; person: StandingPerson; onOpenProjectSettings: () => void;
+                                                                                     disabled: boolean; onChange: (values: Record<string, unknown>) => void }) {
+  const viewpoint = viewpointOf(settings), included = settings[INCLUDE_UNSUITABLE] === true;
   const warning = viewpoint === null || steepShare === null ? null
-    : unsuitableText(viewpoint, viewpoint === "standing" ? steepShare : 1 - steepShare, slope, included, true);
+    : unsuitableText(viewpoint, viewpoint === "standing" ? steepShare : 1 - steepShare, person.maxSlope, included, true);
   return (
     <div className="study-viewpoint">
       <ViewpointSwitch viewpoint={viewpoint} disabled={disabled} onChange={(chosen) => onChange({ [VIEWPOINT_SETTING]: chosen })} />
       <p className="study-field-note">{viewpoint === null ? messages.viewpointChoose : messages.viewpointHints[viewpoint]}</p>
-      {viewpoint === "standing" && <NumberField setting={PERSON_HEIGHT} label={messages.viewPersonHeight} value={numberOf(PERSON_HEIGHT, DEFAULT_PERSON_HEIGHT)} disabled={disabled}
-                                                onSave={(number) => onChange({ [PERSON_HEIGHT]: number })} />}
-      {viewpoint !== null && <NumberField setting={STANDING_SLOPE} label={messages.viewSlopeLimit[viewpoint]} value={slope} disabled={disabled}
-                                          onSave={(number) => onChange({ [STANDING_SLOPE]: number })} />}
+      {viewpoint !== null && <StandingPersonNote viewpoint={viewpoint} person={person} onChangeInProjectSettings={onOpenProjectSettings} />}
       {warning !== null && <p className="view-warning">{warning}</p>}
       {viewpoint !== null && (warning !== null || included) && <IncludeUnsuitable included={included} disabled={disabled} onChange={(include) => onChange({ [INCLUDE_UNSUITABLE]: include })} />}
     </div>
   );
 }
 
-export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, disabledReason,
+export function StudyPopover({ id, takesFocus = true, study, metrics, storedFiles, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, person, onOpenProjectSettings, disabledReason,
                                viewFeatures = NO_FEATURES, onChange, onUseFile, onRemoveFile, onDuplicate, onDelete, onClose }: StudyPopoverProps) {
   const { entry } = study;
   const settings = entry.settings ?? {};
@@ -343,8 +333,6 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
   const [nameTyped, setNameTyped] = useState<string | null>(null);
   const { problem, send } = useDialogRequest(() => {});
   const nameInput = useRef<HTMLInputElement>(null);
-  const titleId = useId();
-  const nameId = useId();
   const metricId = useId();
   const rangeId = useId();
   const periodLabelId = useId();
@@ -353,7 +341,8 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
   // The files a study can simulate: every test surface file the project stores, and any the study lists that has gone.
   const fileChoices = [...storedFiles.map((file) => file.name), ...files.filter((name) => !storedFiles.some((file) => file.name === name))];
 
-  useEffect(() => nameInput.current?.focus(), []);
+  const focusName = useEffectEvent(() => { if (takesFocus) nameInput.current?.focus(); });
+  useEffect(() => focusName(), []);
 
   const change = (requested: StudyChange) => void send(() => onChange(requested));
   const saveName = () => {
@@ -368,17 +357,13 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
   };
 
   return (
-    <div id={id} className="study-popover" role="dialog" aria-labelledby={titleId} onKeyDown={closeOnEscape}>
+    <div id={id} className="study-popover" role="dialog" aria-label={messages.studySettingsOf(entry.name)} onKeyDown={closeOnEscape}>
       <div className="study-popover-header">
-        <h3 id={titleId}>{entry.name}</h3>
+        <input ref={nameInput} type="text" className="study-name" aria-label={messages.studyName} title={entry.name} value={nameTyped ?? entry.name} disabled={disabled}
+               onChange={(event) => setNameTyped(event.target.value)} onBlur={saveName} onKeyDown={(event) => { if (event.key === "Enter") saveName(); }} />
         <button type="button" className="study-popover-close" aria-label={messages.closeStudySettings} title={messages.closeStudySettings} onClick={onClose}>
           <span aria-hidden="true">×</span>
         </button>
-      </div>
-      <div className="study-field">
-        <label htmlFor={nameId}>{messages.studyName}</label>
-        <input ref={nameInput} id={nameId} type="text" value={nameTyped ?? entry.name} disabled={disabled} onChange={(event) => setNameTyped(event.target.value)}
-               onBlur={saveName} onKeyDown={(event) => { if (event.key === "Enter") saveName(); }} />
       </div>
       <div className="study-field">
         <label htmlFor={metricId}>{messages.studyMetric}</label>
@@ -398,7 +383,16 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
         {chosenCriterionLabel !== null && <p className="study-field-note">{messages.metricCriterionName(chosenCriterionLabel)}</p>}
         {metric?.ladybug_name != null && <p className="study-field-note">{messages.metricLadybugName(metric.ladybug_name)}</p>}
       </div>
-      {viewFrom !== null && <ViewpointSettings settings={settings} steepShare={study.steep_share ?? null} disabled={disabled} onChange={(values) => change({ values })} />}
+      <div className="study-files" role={viewFrom === "building" ? undefined : "group"} aria-labelledby={viewFrom === "building" ? undefined : filesTitleId}>
+        {viewFrom !== "building" && <p id={filesTitleId} className="study-files-title">{messages.studySurfaces}</p>}
+        <AccountAndSimulate settings={settings} hasSurroundings={hasSurroundings} hasTerrain={hasTerrain} envelopeBuilt={envelopeBuilt}
+                            massingBuilt={massingBuilt} hasBaseVolume={hasBaseVolume} fileChoices={fileChoices} chosenFiles={files} disabled={disabled}
+                            viewFrom={viewFrom} onChange={(values) => change({ values })}
+                            onToggleFile={(fileName, on) => void send(() => (on ? onUseFile(fileName) : onRemoveFile(fileName)))}
+                            setNames={Object.fromEntries(storedFiles.map((file) => [file.name, file.shown_name ?? file.name]))} />
+      </div>
+      {viewFrom !== null && <ViewpointSettings settings={settings} steepShare={study.steep_share ?? null} person={person} onOpenProjectSettings={onOpenProjectSettings} disabled={disabled} onChange={(values) => change({ values })} />}
+      {picked !== null && <FeaturePicks features={viewFeatures} picked={picked} disabled={disabled} onChange={(ids) => change({ values: { [VIEW_FEATURE_IDS]: ids } })} />}
       {hasPeriod && (
         <div className="study-field study-field-wide">
           <span id={periodLabelId}>{labelOf(ANALYSIS_PERIOD_FIELDS[0])}</span>
@@ -414,15 +408,6 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
         </div>
       )}
       <MoreSettings metric={entry.metric} settings={settings} carvingSpacing={carvingSpacing} disabled={disabled} onChange={(values) => change({ values })} />
-      {picked !== null && <FeaturePicks features={viewFeatures} picked={picked} disabled={disabled} onChange={(ids) => change({ values: { [VIEW_FEATURE_IDS]: ids } })} />}
-      <div className="study-files" role={viewFrom === "building" ? undefined : "group"} aria-labelledby={viewFrom === "building" ? undefined : filesTitleId}>
-        {viewFrom !== "building" && <p id={filesTitleId} className="study-files-title">{messages.studySurfaces}</p>}
-        <AccountAndSimulate settings={settings} hasSurroundings={hasSurroundings} hasTerrain={hasTerrain} envelopeBuilt={envelopeBuilt}
-                            massingBuilt={massingBuilt} hasBaseVolume={hasBaseVolume} fileChoices={fileChoices} chosenFiles={files} disabled={disabled}
-                            viewFrom={viewFrom} onChange={(values) => change({ values })}
-                            onToggleFile={(fileName, on) => void send(() => (on ? onUseFile(fileName) : onRemoveFile(fileName)))}
-                            setNames={Object.fromEntries(storedFiles.map((file) => [file.name, file.shown_name ?? file.name]))} />
-      </div>
       {problem !== null && <p className="studies-panel-problem" role="alert">{problem}</p>}
       <div className="study-popover-actions">
         <button type="button" className="secondary-button study-duplicate" disabled={disabled} onClick={() => void send(onDuplicate)}>{messages.duplicateStudy}</button>

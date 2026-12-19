@@ -16,12 +16,12 @@ afterEach(() => {
 const FEATURES = [{ id: 1, name: "Sea", colour: "#3366aa", squares: [[44, 15]] as [number, number][] }, { id: 2, name: "Hill", colour: "#446644", squares: [[90, 15]] as [number, number][] },
                   { id: 3, name: "Not painted", colour: "#444444", squares: [] }];
 
-function open(entry: Partial<StudyEntry>, { metrics = METRICS, onChange = async () => null, steepShare = null }: { metrics?: MetricInfo[]; steepShare?: number | null; onChange?: (change: object) => Promise<null> } = {}) {
+function open(entry: Partial<StudyEntry>, { metrics = METRICS, onChange = async () => null, steepShare = null, onOpenProjectSettings = () => {} }: { onOpenProjectSettings?: () => void; metrics?: MetricInfo[]; steepShare?: number | null; onChange?: (change: object) => Promise<null> } = {}) {
   const study = { entry: { id: "1", name: "Study", named_by_user: false, colour: "#336699", metric: "view_band", settings: {}, target: null, test_surface_files: [], ...entry },
                   state: "not_run" as const, reason: null, geometries: [], steep_share: steepShare };
   rendered = renderForTest(
     <StudyPopover id="p" study={study} metrics={metrics} storedFiles={[{ name: "facades.obj", triangle_count: 1 }]} hasSurroundings hasTerrain={false} envelopeBuilt massingBuilt
-                  hasBaseVolume={false} carvingSpacing={1} disabledReason={null} viewFeatures={FEATURES} onChange={onChange} onUseFile={async () => null} onRemoveFile={async () => null}
+                  hasBaseVolume={false} carvingSpacing={1} person={{ height: 1.5, maxSlope: 20 }} onOpenProjectSettings={onOpenProjectSettings} disabledReason={null} viewFeatures={FEATURES} onChange={onChange} onUseFile={async () => null} onRemoveFile={async () => null}
                   onDuplicate={async () => null} onDelete={async () => null} onClose={() => {}} />);
 }
 const container = () => rendered!.container;
@@ -34,14 +34,14 @@ test("a study of test surfaces lists the view metrics, what stands on the site, 
   expect(optionsOf(1)).toEqual(["30° above and below the horizon", "All directions"]);
   expect(container().querySelector(".study-field-note")!.textContent).toBe("View Percent: Horizontal 30-Degree Offset");
   expect(optionsOf(2)).toEqual(["Nothing", "Maximum volume", "Envelope", "Massing"]);
-  expect(switches()).toEqual([["Context", false], ["Ground", false], ["facades.obj", false]]);
+  expect(switches()).toEqual([["facades.obj", false], ["Context", false], ["Ground", false]]);
 });
 
 test("a study of the new building always has a geometry and measures nothing else", () => {
   open({ view_from: "building", settings: { geometry: "envelope", sample_geometry: true } });
   expect(optionsOf(2)).toEqual(["Maximum volume", "Envelope", "Massing"]);
   expect(switches()).toEqual([]);
-  expect(container().textContent).not.toContain("Measure on");
+  expect(container().textContent).not.toContain("Study surfaces");
 });
 
 test("distant features in view has a switch for each painted feature", () => {
@@ -64,7 +64,7 @@ test("a study of the sky lists the metrics of the sky alone, with no viewpoint, 
   open({ metric: "sky_view" });
   expect(optionsOf(0)).toEqual(["Overcast sky component (%)", "Cooling sky (%)", "Sky view factor (%)"]);
   expect(container().querySelector(".viewpoint-switch")).toBeNull();
-  expect(switches()[0]).toEqual(["Maximum volume", false]);
+  expect(switches()).toEqual([["facades.obj", false], ["Context", false], ["Ground", false], ["Maximum volume", false]]);
 });
 
 test("the Range of Open view is another metric of the service, named Open view all the same", () => {
@@ -79,38 +79,47 @@ test("the Range of Open view is another metric of the service, named Open view a
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ metric: "view_band" });
 });
 
-const fields = () => [...container().querySelectorAll<HTMLInputElement>(".study-viewpoint .study-field input")].map((input) => [input.labels![0].textContent, input.value]);
 const pressed = () => [...container().querySelectorAll(".viewpoint-switch button")].map((button) => button.getAttribute("aria-pressed"));
-const PERSON = { person_height_m: 1.5, standing_max_slope_deg: 20 };
+const note = () => container().querySelector(".standing-person-note")?.textContent ?? null;
 
-test("a new view study has neither viewpoint chosen, says so, and shows none of their numbers", () => {
+test("a new view study has neither viewpoint chosen, and says so", () => {
   const onChange = vi.fn(async () => null);
-  open({ view_from: "surfaces", settings: PERSON }, { onChange, steepShare: 0.4 });
+  open({ view_from: "surfaces", settings: {} }, { onChange, steepShare: 0.4 });
   expect(pressed()).toEqual(["false", "false"]);
   expect(container().querySelector(".study-viewpoint")!.textContent).toContain("Choose where the view is taken from");
-  expect(fields()).toEqual([]);
+  expect(note()).toBeNull();
   expect(container().querySelector(".view-warning")).toBeNull();
   expect(container().querySelector(".study-more-settings")!.textContent).not.toContain("person");
   click(container().querySelector<HTMLButtonElement>(".viewpoint-switch button")!);
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ values: { viewpoint: "standing" } });
 });
 
-test("a standing person has a height and a slope limit, a facade the limit alone, and each warns of its unsuitable share before the run", () => {
-  open({ view_from: "surfaces", settings: { ...PERSON, viewpoint: "standing" } }, { steepShare: 0.35 });
+test("each viewpoint says the project's numbers behind it, with no field for them, and warns of its unsuitable share before the run", () => {
+  open({ view_from: "surfaces", settings: { viewpoint: "standing" } }, { steepShare: 0.35 });
   expect(pressed()).toEqual(["true", "false"]);
-  expect(fields()).toEqual([["Person height", "1.5"], ["Steepest surface for a person", "20"]]);
+  expect(note()).toBe("The eyes are 1.5\u00a0m above the surface. Surfaces up to 20° from level suit a standing person. Change in Project settings");
+  expect(container().querySelectorAll(".study-viewpoint .study-field")).toHaveLength(0);
   expect(container().querySelector(".view-warning")!.textContent).toContain("About 35\u00a0% of this area is steeper than 20°");
   rendered!.unmount();
-  const onChange = vi.fn(async () => null);
-  open({ view_from: "surfaces", settings: { ...PERSON, viewpoint: "surface" } }, { steepShare: 0.35, onChange });
-  expect(fields()).toEqual([["Flattest surface for a facade", "20"]]);
+  const onChange = vi.fn(async () => null), onOpenProjectSettings = vi.fn();
+  open({ view_from: "surfaces", settings: { viewpoint: "surface" } }, { steepShare: 0.35, onChange, onOpenProjectSettings });
+  expect(note()).toContain("Surfaces steeper than 20° from level suit a facade or window.");
+  click(container().querySelector<HTMLButtonElement>(".standing-person-note button")!);
+  expect(onOpenProjectSettings).toHaveBeenCalledOnce();
   expect(container().querySelector(".view-warning")!.textContent).toContain("About 65\u00a0% of this area is 20° from level or flatter");
   click(container().querySelector<HTMLInputElement>(".view-include input")!);
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ values: { include_unsuitable: true } });
 });
 
 test("surfaces that all suit the viewpoint give no warning and nothing to include", () => {
-  open({ view_from: "surfaces", settings: { ...PERSON, viewpoint: "standing" } }, { steepShare: 0 });
+  open({ view_from: "surfaces", settings: { viewpoint: "standing" } }, { steepShare: 0 });
   expect(container().querySelector(".view-warning")).toBeNull();
   expect(container().querySelector(".view-include")).toBeNull();
+});
+
+test("the surfaces come right after the metric, then where the view is taken from, the features, and the folded settings last", () => {
+  open({ view_from: "surfaces", metric: "view_features", settings: { viewpoint: "standing", view_feature_ids: [1] } });
+  const parts = [...container().querySelector(".study-popover")!.children].map((part) => part.querySelector(".study-files-title, .viewpoint-switch > span, summary, select, .study-duplicate, .study-name"))
+    .map((part) => (part!.tagName === "SELECT" ? "Metric" : part!.tagName === "INPUT" ? "Name" : part!.textContent));
+  expect(parts).toEqual(["Name", "Metric", "Study surfaces", "View from", "Distant features", "More settings", "Duplicate study"]);
 });

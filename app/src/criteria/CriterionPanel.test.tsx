@@ -24,7 +24,7 @@ function panelProps(overrides: Partial<CriterionPanelProps> = {}): CriterionPane
   return {
     openSections: new Set(PANEL_SECTIONS), onToggleSection: () => {}, onOpenSections: () => {},
     testSurfaces: [{ name: "windows.ply", triangle_count: 12 }],
-    surfaceSets: [{ name: "roofs.ply", triangle_count: 4 }, { name: "windows.ply", triangle_count: 12 }], onToggleTestSurface: async () => null, onOpenSite: () => {},
+    surfaceSets: [{ name: "roofs.ply", triangle_count: 4 }, { name: "windows.ply", triangle_count: 12 }], onToggleTestSurface: async () => null, onOpenSite: () => {}, onOpenProjectSettings: () => {},
     form: formFor("time-based"), stepErrors: [], criterionKeys: CRITERION_KEYS, onChange: () => {}, disabledReason: null,
     weatherDropZone: null, carvingRule: <div className="carving-rule-for-test">carving rule</div>,
     ...overrides,
@@ -57,21 +57,24 @@ test("a view criterion shows the tick list of features in its settings, before t
   expect(follows(picks, find('[data-setting="protect_hidden_views"]')!)).toBe(true);
 });
 
-test("a view criterion chooses where it looks from; the person height goes with a standing person, the slope limit with both", () => {
+test("a view criterion chooses where it looks from; the project's numbers are said under it, not asked there", () => {
   const settingsShown = () => [...rendered!.container.querySelectorAll("[data-setting]")].map((field) => field.getAttribute("data-setting"));
   const onChange = vi.fn();
   rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, onChange })} />);
-  expect(settingsShown()).toContain("viewpoint");
-  expect(settingsShown()).toContain("standing_max_slope_deg");
-  expect(settingsShown()).not.toContain("person_height_m");
+  expect(settingsShown()[0]).toBe("viewpoint");                      // before what is looked at
+  expect(follows(find('[data-setting="viewpoint"]')!, find(".view-feature-picks")!)).toBe(true);
+  expect(settingsShown().filter((name) => ["viewpoint", "person_height_m", "standing_max_slope_deg"].includes(name!))).toEqual(["viewpoint"]);
+  expect(find(".standing-person-note")!.textContent).toBe("Surfaces steeper than 20° from level suit a facade or window. Change in Project settings");
   const choices = [...rendered.container.querySelectorAll<HTMLButtonElement>('[data-setting="viewpoint"] .segmented-switch button')];
   expect(choices.map((choice) => [choice.textContent, choice.getAttribute("aria-pressed")])).toEqual([["Standing person", "false"], ["Facade or window", "true"]]);
   click(choices[0]);
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ viewpoint: "standing" });
   rendered.unmount();
-  const form = formFor("view");
-  rendered = renderForTest(<CriterionPanel {...panelProps({ form: { ...form, userValues: { ...form.userValues, viewpoint: "standing" } }, viewFeatures: PICKS })} />);
-  expect(settingsShown()).toEqual(expect.arrayContaining(["viewpoint", "person_height_m", "standing_max_slope_deg"]));
+  const form = formFor("view"), onOpenProjectSettings = vi.fn();
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: { ...form, userValues: { ...form.userValues, viewpoint: "standing", person_height_m: 1.7 } }, viewFeatures: PICKS, onOpenProjectSettings })} />);
+  expect(find(".standing-person-note")!.textContent).toContain("The eyes are 1.7\u00a0m above the surface. Surfaces up to 20° from level suit a standing person.");
+  click(find(".standing-person-note button")!);
+  expect(onOpenProjectSettings).toHaveBeenCalledOnce();
 });
 
 test("a criterion of another mode shows no tick list", () => {

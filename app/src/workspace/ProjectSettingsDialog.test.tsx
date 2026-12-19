@@ -37,12 +37,14 @@ test("the window shows only the shared settings, with the grid line under Voxel 
   expect(dialog()!.textContent).not.toContain("These settings apply to every criterion");
 });
 
-test("the window is one column: Detail and Context, then the carving and the heights", () => {
+test("the window is one column: Detail, Context and Views, then the carving and the heights", () => {
   renderDialog({ carving: <div data-setting="carving_updates_itself" />, heights: <div data-setting="heights" /> });
   expect(dialog()!.querySelectorAll(".project-settings-column")).toHaveLength(0);
   const titles = [...dialog()!.querySelectorAll(".setting-group-title")].map((title) => title.textContent);
-  expect(titles).toEqual(["Detail", "Context"]);
+  expect(titles).toEqual(["Detail", "Context", "Views"]);
   const content = dialog()!.querySelector<HTMLElement>(".project-settings")!;
+  expect(field("person_height_m")!.textContent).toContain("Person height");
+  expect(field("standing_max_slope_deg")!.textContent).toContain("Steepest surface a person can stand on");
   const shown = [...content.querySelectorAll<HTMLElement>("[data-setting]")].map((element) => element.dataset.setting);
   expect(shown.indexOf("carving_updates_itself")).toBeGreaterThan(shown.indexOf("voxel_size"));
   expect(shown.indexOf("heights")).toBeGreaterThan(shown.indexOf("carving_updates_itself"));

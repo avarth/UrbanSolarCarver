@@ -21,7 +21,7 @@ test("a criterion worded as its card words it: the cutoff with the mode's score 
   expect(cooling.changedSettings).toEqual([[settingView("dew_point_celsius", "radiative_cooling").label, "12\u00a0°C"]]);
 });
 
-const LIMIT = ["Steepest surface for a person", "20\u00a0°"];
+const LIMIT = ["Steepest surface a person can stand on", "20\u00a0°"];
 
 test("a view criterion names where it looks from, and the person height only for a standing person", () => {
   const of = (settings: object) => criterionWording(form, entry({ mode: "view", ...settings }), CRITERION_KEYS, () => "", ["Sea"]);

@@ -115,7 +115,9 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--colour-shadow) 18%, transparent);
 }
 .study-popover-header { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); }
-.study-popover-header h3 { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.study-name { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: var(--radius-small); background: none; color: inherit; font: inherit;
+  font-weight: 600; text-overflow: ellipsis; }
+.study-name:hover:not(:disabled), .study-name:focus { border-color: var(--colour-line); }
 .study-popover p { margin: 0; }
 
 .study-field { display: flex; flex-direction: column; gap: var(--space-unit); }
@@ -124,11 +126,11 @@
 .study-more-settings { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
 .study-more-settings > summary { cursor: pointer; }
 .study-more-settings[open] > summary { margin-bottom: calc(var(--space-unit) * 2); }
+.study-files { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
 .study-files-title { font-weight: 600; }
 /* A study's surfaces: what it accounts for (one of four, as one bar), switches for what it simulates, then its additional files. */
-.study-subtitle { margin: calc(var(--space-unit) * 3) 0 var(--space-unit); color: var(--colour-muted); font-size: var(--text-secondary); }
 .study-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
-.study-file-switches .study-switch-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.study-switch-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .study-switches { display: flex; flex-direction: column; gap: var(--space-unit); }
 .study-field.study-switch-row { flex-direction: row; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); cursor: pointer; }
 .study-switch-row .setting-switch { flex: none; margin: 0; }

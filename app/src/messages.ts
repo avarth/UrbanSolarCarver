@@ -146,11 +146,15 @@ export const messages = {
   viewpoints: { standing: "Standing person", surface: "Facade or window" } as Record<string, string>,
   viewpointHints: { standing: "From eye height above the surface, in all directions. For ground, terraces and flat roofs.",
                     surface: "From the surface itself, only in front of it. For facades and windows." } as Record<string, string>,
+  // The project's numbers behind View from, under it in a study and in a criterion
+  standingPersonNote: {
+    standing: (height: string, slope: string) => `The eyes are ${height} above the surface. Surfaces up to ${slope}° from level suit a standing person.`,
+    surface: (_height: string, slope: string) => `Surfaces steeper than ${slope}° from level suit a facade or window.`,
+  } as Record<string, (height: string, slope: string) => string>,
+  changeInProjectSettings: "Change in Project settings",
   viewpointChoose: "Choose where the view is taken from. The study does not run before that.",
   viewpointLine: { standing: (height: string) => `Standing person, eyes ${height} above the surface`, surface: () => "Facade or window, only in front of the surface" } as Record<string, (height: string) => string>,
   viewpointLegend: { standing: "standing person", surface: "facade or window" } as Record<string, string>,
-  viewPersonHeight: "Person height",
-  viewSlopeLimit: { standing: "Steepest surface for a person", surface: "Flattest surface for a facade" } as Record<string, string>,
   viewUnsuitable: {
     standing: (percent: string, slope: string, included: boolean) =>
       `${percent} of this area is steeper than ${slope}°, so it does not suit a standing person. ${included ? "It is counted anyway." : "It is left out."}`,
@@ -220,10 +224,8 @@ export const messages = {
   studyAccountFor: "Built on the site",
   studyAccountForHint: "What stands on the site during the study. The context and the terrain always cast shade.",
   buildGeometryFirst: { envelope: "Build the envelope first, in Envelope", massing: "Build the massing in Develop", base_volume: "Set a base height in Settings" } as Record<string, string>,
-  studySimulate: "Measure on",
   studySimulateGeometryHint: "Adds test points on its own facades and roofs",
   nothingToSimulate: "Nothing is built on the site",
-  studyTestSurfaceFiles: "Test surface files",
   studyQuick: "Quick count",
   studyQuickHint: "On: samples every n-th day (at most about 240 sun positions, about a second). Off: counts every hour of every day.",
   resultQuick: (step: number) => `Quick count, every ${ordinalOf(step)} day only`,
@@ -248,6 +250,7 @@ export const messages = {
   rangeEndHint: "Drag to move. Values past this end get its colour. Press Delete to reset.",
   resultCard: "Result",
   studyShownWhenRunEnds: "Shown when the run ends",
+  studyWithoutResult: (reason: string | null) => `This study has no result yet. ${reason === null ? "Run it to see its values." : `${String(reason).replace(/\.$/, "")}.`}`,
   resultKept: (percent: string) => `keeps ${percent} of the value on an empty site`,
   // The same points with the maximum volume standing instead, for a study on the envelope, the massing or the base volume
   resultKeptByMaxVolume: (percent: string) => `the maximum volume would keep ${percent}`,

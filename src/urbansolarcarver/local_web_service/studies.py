@@ -44,10 +44,10 @@ SAMPLING_SETTING_KEYS = (SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACIN
 # Distant features in view: the ids of the project's distant features it looks for (CheckSettings.view_regions are made from them).
 VIEW_FEATURE_IDS, FEATURES_METRIC = "view_feature_ids", "view_features"
 # The settings of any view study: the viewpoint shown (none until the user picks one, and no run without it), whether the surfaces that
-# do not suit it are shown too, and the person's height and the slope limit the run is computed with.
+# do not suit it are shown too. The person's height and the slope limit are the project's (PERSON_SETTING_KEYS, simulation.study_settings).
 VIEWPOINT, INCLUDE_UNSUITABLE = "viewpoint", "include_unsuitable"
 PERSON_SETTING_KEYS = ("person_height_m", "standing_max_slope_deg")
-VIEW_SETTING_KEYS = (VIEWPOINT, INCLUDE_UNSUITABLE, *PERSON_SETTING_KEYS)
+VIEW_SETTING_KEYS = (VIEWPOINT, INCLUDE_UNSUITABLE)
 # A new view study, and the name of what each kind sees from.
 DEFAULT_VIEW_METRIC = "view_band"
 GEOMETRY_NAMES = {"max_volume": "the maximum volume", "base_volume": "the base volume", "envelope": "the envelope", "massing": "the massing"}
@@ -98,7 +98,7 @@ def settings_keys_of(metric: str) -> tuple[str, ...]:
 def default_study_settings(metric: str, painted: Sequence[int] = ()) -> dict:
     """The settings a new study of this metric starts with: the starting period of the mode the metric takes it from with the
     standard time basis, and the defaults of the mode settings it reads (the field defaults of CheckSettings); for distant features in view, every feature that
-    has squares (*painted*, their ids); for a view study, the person's height and the slope limit, and no viewpoint: the user picks it."""
+    has squares (*painted*, their ids); for a view study no viewpoint: the user picks it."""
     spec = CHECK_METRICS[metric]
     settings: dict = {}
     if spec.needs_period:
@@ -109,8 +109,6 @@ def default_study_settings(metric: str, painted: Sequence[int] = ()) -> dict:
         settings[key] = CheckSettings.model_fields[key].default
     if metric == FEATURES_METRIC:
         settings[VIEW_FEATURE_IDS] = list(painted)
-    if spec.group == "view":
-        settings.update({key: CheckSettings.model_fields[key].default for key in PERSON_SETTING_KEYS})
     return settings
 
 
@@ -122,10 +120,9 @@ def painted_features(project_json: ProjectJson) -> list[int]:
 def default_view_settings(view_from: str, envelope_built: bool) -> dict:
     """The settings a new view study starts with: one of the new building sees from the faces of the envelope, or of the maximum volume
     until the envelope is built; one of test surfaces has the maximum volume standing, as every study without the setting."""
-    person = default_study_settings(DEFAULT_VIEW_METRIC)
     if view_from == "surfaces":
-        return person
-    return {**person, SAMPLE_GEOMETRY: True, GEOMETRY: "envelope" if envelope_built else "max_volume"}
+        return default_study_settings(DEFAULT_VIEW_METRIC)
+    return {**default_study_settings(DEFAULT_VIEW_METRIC), SAMPLE_GEOMETRY: True, GEOMETRY: "envelope" if envelope_built else "max_volume"}
 
 
 def criterion_label_of(metric: str) -> str | None:
@@ -172,8 +169,8 @@ def study_from_criterion(entry: CriterionEntry) -> tuple[str, dict, list[str], s
     defaults with the criterion's own values for the keys the metric reads, and a copy of its file names. A Views criterion that looks at distant features gives a view study of test surfaces that looks for the same
     features from the criterion's viewpoint. No link is kept."""
     if is_views_criterion(entry) and entry.view_look_at == "features":
-        settings = {**default_study_settings(FEATURES_METRIC, entry.view_feature_ids), VIEWPOINT: UserConfig.model_fields[VIEWPOINT].default}
-        settings.update({key: entry.settings[key] for key in (VIEWPOINT, *PERSON_SETTING_KEYS) if entry.settings.get(key) is not None})
+        settings = {**default_study_settings(FEATURES_METRIC, entry.view_feature_ids),
+                    VIEWPOINT: entry.settings.get(VIEWPOINT) or UserConfig.model_fields[VIEWPOINT].default}
         return FEATURES_METRIC, settings, list(entry.test_surface_files), "surfaces"
     metric = DEFAULT_CHECK_METRIC[canonical_mode_name(entry.settings.get("mode"))]
     settings = default_study_settings(metric)

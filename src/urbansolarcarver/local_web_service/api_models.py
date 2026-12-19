@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 COLOUR_PATTERN = re.compile(r"#[0-9A-Fa-f]{6}")     # how a colour is written in project.json: "#RRGGBB"
 
@@ -100,6 +100,12 @@ class StudyEntry(BaseModel):
     target: float | None = Field(None, allow_inf_nan=False)     # in the metric's unit; the low end of the colour scale by value
     target_max: float | None = Field(None, allow_inf_nan=False)     # in the metric's unit; the high end of the colour scale by value
     test_surface_files: list[str] = Field(default_factory=list)     # file names in inputs/test_surfaces/
+
+    @field_validator("settings")
+    @classmethod
+    def _without_a_person_of_its_own(cls, settings: dict) -> dict:
+        """The standing person is the project's since 2026-12-19: a copy a study stored before would hide it."""
+        return {key: value for key, value in settings.items() if key not in ("person_height_m", "standing_max_slope_deg")}
 
 
 class StoredFileRecord(BaseModel):

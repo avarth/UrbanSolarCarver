@@ -18,7 +18,7 @@ import threading
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import get_args
+from typing import Annotated, get_args
 
 import trimesh
 import yaml
@@ -161,7 +161,9 @@ def _validated_field(key: str, value):
     """*value* checked as the engine's config field *key* takes it; ConfigError naming the field when it does not."""
     from pydantic import TypeAdapter
     try:
-        return TypeAdapter(UserConfig.model_fields[key].annotation).validate_python(value)
+        field = UserConfig.model_fields[key]
+        annotation = Annotated[(field.annotation, *field.metadata)] if field.metadata else field.annotation     # with its bounds
+        return TypeAdapter(annotation).validate_python(value)
     except ValidationError as error:
         message = error.errors()[0].get("msg", str(error))
         raise ConfigError(f"{key}: {message}", [ConfigFieldError(key, message)]) from error

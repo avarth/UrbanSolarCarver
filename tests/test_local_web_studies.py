@@ -626,18 +626,17 @@ def _paint(store, name, *features):
         ViewFeatureJson(id=number, name=title, colour="#3366aa", squares=squares) for number, title, squares in features]))
 
 
-PERSON = {"person_height_m": 1.5, "standing_max_slope_deg": 20.0}      # a new view study, with no viewpoint until one is picked
 SEA, HILL, EMPTY = (1, "Sea", [(44, 15)]), (2, "Hill", [(100, 16)]), (3, "Not painted yet", [])
 
 
 def test_add_a_view_study_of_each_kind_with_its_defaults_and_name(project_with_inputs):
     store, name = project_with_inputs
     surfaces = store.add_study(name, view_from="surfaces")
-    assert (surfaces.metric, surfaces.view_from, surfaces.settings, surfaces.test_surface_files) == ("view_band", "surfaces", PERSON, [])
+    assert (surfaces.metric, surfaces.view_from, surfaces.settings, surfaces.test_surface_files) == ("view_band", "surfaces", {}, [])
     assert surfaces.name == "Open view, 30° band, from test surfaces"
     building = store.add_study(name, view_from="building")
     assert (building.metric, building.view_from) == ("view_band", "building")
-    assert building.settings == {**PERSON, "sample_geometry": True, "geometry": "max_volume"}
+    assert building.settings == {"sample_geometry": True, "geometry": "max_volume"}
     assert building.name == "Open view, 30° band, from the maximum volume"
     assert store.add_study(name, metric="sky_view").view_from is None
     with pytest.raises(ProjectError):
@@ -684,9 +683,9 @@ def test_a_study_that_turns_to_distant_features_starts_with_every_painted_one(pr
     _paint(store, name, SEA, HILL, EMPTY)
     study = store.add_study(name, view_from="surfaces")
     changed = store.update_study(name, study.id, metric="view_features")
-    assert changed.settings == {**PERSON, "view_feature_ids": [1, 2]} and changed.name == "Distant features in view, from test surfaces"
-    assert store.update_study(name, study.id, values={"view_feature_ids": [2]}).settings == {**PERSON, "view_feature_ids": [2]}
-    assert store.update_study(name, study.id, metric="view_band").settings == PERSON
+    assert changed.settings == {"view_feature_ids": [1, 2]} and changed.name == "Distant features in view, from test surfaces"
+    assert store.update_study(name, study.id, values={"view_feature_ids": [2]}).settings == {"view_feature_ids": [2]}
+    assert store.update_study(name, study.id, metric="view_band").settings == {}
     with pytest.raises(ProjectError):
         store.update_study(name, study.id, values={"view_feature_ids": [2]})        # not a setting of an open view
     for wrong in ("2", [2, 2], ["sea"], None):
@@ -706,17 +705,19 @@ def test_like_a_views_criterion_of_features_makes_a_view_study_with_its_picks_an
     store, name = project_with_inputs
     _paint(store, name, SEA, HILL)
     study = store.add_study(name, from_criterion=_views_criterion(store, name))
-    assert (study.metric, study.view_from, study.settings) == ("view_features", "surfaces", {**PERSON, "viewpoint": "surface", "view_feature_ids": [2]})
+    assert (study.metric, study.view_from, study.settings) == ("view_features", "surfaces", {"viewpoint": "surface", "view_feature_ids": [2]})
     assert study.test_surface_files == ["surface.ply"]
 
 
-def test_like_a_views_criterion_of_a_standing_person_takes_its_viewpoint_and_height(project_with_inputs):
+def test_like_a_views_criterion_of_a_standing_person_takes_its_viewpoint(project_with_inputs):
     store, name = project_with_inputs
     _paint(store, name, SEA, HILL)
     criterion = _views_criterion(store, name)
-    store.update_criterion(name, criterion, values={"viewpoint": "standing", "person_height_m": 1.7})
+    store.update_criterion(name, criterion, values={"viewpoint": "standing"})
     study = store.add_study(name, from_criterion=criterion)
-    assert (study.settings["viewpoint"], study.settings["person_height_m"], study.settings["standing_max_slope_deg"]) == ("standing", 1.7, 20.0)
+    assert study.settings["viewpoint"] == "standing"
+    with pytest.raises(ProjectError, match="person_height_m"):          # the project's, not a study's
+        store.update_study(name, study.id, values={"person_height_m": 1.7})
 
 
 def test_like_a_views_criterion_of_targets_still_makes_a_sky_view_factor_study(project_with_inputs):

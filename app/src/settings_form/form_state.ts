@@ -14,7 +14,7 @@ export const SAVE_DELAY_MILLISECONDS = 400;
 
 // A threshold is a cutoff on one mode's scores (m²·h in time-based, relative scores in the weighted modes, which may also
 // name a method the others cannot use), so it never carries over to another mode.
-const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold", "protect_hidden_views", "view_kept", "view_from_height_m", "viewpoint", "person_height_m", "standing_max_slope_deg"]);
+const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold", "protect_hidden_views", "view_kept", "view_from_height_m", "viewpoint"]);
 
 /** One property of the engine's config schema (GET schema), as much of it as the form reads. */
 export interface SchemaProperty {

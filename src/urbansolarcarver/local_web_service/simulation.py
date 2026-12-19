@@ -29,7 +29,7 @@ from .projects import RUN_FOLDER, ProjectStore
 from .site_input import BASE_VOLUME_PATH
 from . import test_surfaces
 from .stage_records import envelope_voxel_size
-from .studies import (FEATURES_METRIC, GEOMETRY, SAMPLE_GEOMETRY, SURFACES_FROM, VIEW_FEATURE_IDS,
+from .studies import (FEATURES_METRIC, GEOMETRY, PERSON_SETTING_KEYS, SAMPLE_GEOMETRY, SURFACES_FROM, VIEW_FEATURE_IDS,
                       joined_study_surfaces_path, study_folder)
 from .view_features import regions_of_picks, sky_obstacles_of
 
@@ -82,7 +82,7 @@ def _rays_criterion(store: ProjectStore, name: str) -> str | None:
 
 def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSettings:
     """The check settings of a study: north, ray length, the typed location and the rays per sky patch from the shared settings (4
-    without one), the test point spacing of the carving, the study's metric and
+    without one), the standing person's height and slope limit, the test point spacing of the carving, the study's metric and
     settings (the period, its time basis, the mode settings, the regions of the distant features it looks for), and the weather file when the metric reads one and the project has
     it. The lowest sun altitude is CheckSettings' default.
 
@@ -94,8 +94,9 @@ def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSe
     values = {key: project_settings[key] for key in SHARED_SETTING_KEYS if project_settings.get(key) is not None}
     # The rays per sky patch are the project's: a criterion's settings leave them out when its mode traces no sky patch (the
     # angle rule, sun hours), so they are read from the shared settings, then from the criterion (a project that stored them there).
-    shared_rays = store._stored_shared_settings(store.open(name), name).get("rays_per_patch")
-    values["rays_per_patch"] = shared_rays or project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
+    shared = store._stored_shared_settings(store.open(name), name)
+    values.update({key: shared[key] for key in PERSON_SETTING_KEYS if shared.get(key) is not None})      # the same person in every study
+    values["rays_per_patch"] = shared.get("rays_per_patch") or project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
     values["sample_spacing"] = resolve_grid_step(project_settings.get("grid_step"), voxel_size)     # unless the study has its own
     spec = CHECK_METRICS.get(study.metric)
     weather_path = store.weather_file_path(name)

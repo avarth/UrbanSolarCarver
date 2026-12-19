@@ -991,7 +991,7 @@ def test_a_study_with_no_surface_that_suits_its_viewpoint_runs(service):
     assert state_of(store, "p", study) == ("current", None)
 
 
-def test_switching_the_viewpoint_keeps_the_result_and_its_range_and_the_persons_height_needs_a_run(service):
+def test_switching_the_viewpoint_keeps_the_result_and_its_range_and_the_projects_person_needs_a_run(service):
     _client, worker, _engine = service
     store = worker.store
     study = view_study(store, "p", "building", viewpoint="standing")
@@ -1000,10 +1000,25 @@ def test_switching_the_viewpoint_keeps_the_result_and_its_range_and_the_persons_
     store.update_study("p", study, values={"viewpoint": "surface"})
     assert state_of(store, "p", study) == ("current", None)
     assert (store.studies("p")[0].target, store.studies("p")[0].target_max) == (10.0, 60.0)
-    store.update_study("p", study, values={"person_height_m": 1.7})
-    assert state_of(store, "p", study) == ("out_of_date", None) and store.studies("p")[0].target is None
+    store.write_shared_settings("p", {"person_height_m": 1.7, "standing_max_slope_deg": 15})
+    settings = simulation.study_settings(store, "p", store.studies("p")[0])
+    assert (settings.person_height_m, settings.standing_max_slope_deg) == (1.7, 15.0)
+    assert state_of(store, "p", study) == ("out_of_date", None)
     store.update_study("p", study, metric="view_sphere")
-    assert store.studies("p")[0].settings["viewpoint"] == "surface" and store.studies("p")[0].settings["person_height_m"] == 1.7
+    assert store.studies("p")[0].settings["viewpoint"] == "surface"
+
+
+def test_a_view_study_that_stored_its_own_person_follows_the_projects_and_can_be_changed(service):
+    _client, worker, _engine = service
+    store = worker.store
+    study = view_study(store, "p", "building", viewpoint="standing")
+    path = store.open("p") / "project.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    stored["studies"][0]["settings"].update(person_height_m=1.5, standing_max_slope_deg=20.0)
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    store.write_shared_settings("p", {"person_height_m": 1.7})
+    assert simulation.study_settings(store, "p", store.studies("p")[0]).person_height_m == 1.7
+    assert "person_height_m" not in store.update_study("p", study, values={"viewpoint": "surface"}).settings
 
 
 def test_a_project_written_before_view_studies_opens_with_its_studies_current(service):

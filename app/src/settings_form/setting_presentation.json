@@ -1,6 +1,6 @@
 {
   "steps": {
-    "settings": ["Location", "When", "Mode specific", "Context", "Detail"],
+    "settings": ["Location", "When", "Mode specific", "Context", "Detail", "Views"],
     "carving": ["How much to carve"],
     "envelope_and_massing": ["Envelope"],
     "develop": ["Plot", "Form", "Floors"],
@@ -104,27 +104,25 @@
       "help": "Sky lower than this angle is not protected. 0 protects the whole sky.",
       "step": "settings", "group": "Mode specific", "essential": false, "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 85, "step": 1 }
     },
+    "viewpoint": {
+      "label": "View from", "unit": "choice",
+      "help": "Standing person: from eye height above the test surface (Person height in Project settings), in all directions; surfaces too steep to stand on are left out. Facade or window: from the test surface itself, only in front of it.",
+      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"], "widget": "segmented"
+    },
     "protect_hidden_views": {
       "label": "Protect hidden views", "unit": "on/off",
       "help": "On: views already hidden by existing buildings still count, but not those hidden by the terrain. Off: views hidden by existing buildings do not count.",
       "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"]
     },
-    "viewpoint": {
-      "label": "View from", "unit": "choice",
-      "help": "Standing person: from eye height above the test surface, in all directions; surfaces too steep to stand on are left out. Facade or window: from the test surface itself, only in front of it.",
-      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"], "widget": "segmented"
-    },
     "person_height_m": {
       "label": "Person height", "unit": "m",
-      "help": "Height of the eyes above the test surface.",
-      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"], "shown_with_value": { "viewpoint": "standing" },
-      "slider": { "low": 0.5, "high": 2.5, "step": 0.1 }
+      "help": "Height of a standing person's eyes above the surface. Used where View from is Standing person, in view studies and Views criteria.",
+      "step": "settings", "group": "Views", "essential": "all", "slider": { "low": 0.5, "high": 2.5, "step": 0.1 }
     },
     "standing_max_slope_deg": {
-      "label": "Steepest surface for a person", "unit": "°",
-      "help": "For a standing person, steeper test surfaces are left out. For a facade or window, the run warns about test surfaces that are not steeper.",
-      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"],
-      "slider": { "low": 5, "high": 45, "step": 1 }
+      "label": "Steepest surface a person can stand on", "unit": "°",
+      "help": "Angle from level. Surfaces up to this angle (ground, terraces, flat roofs) suit a standing person; steeper ones suit a facade or window. View studies and Views criteria warn about test surfaces that do not suit their View from.",
+      "step": "settings", "group": "Views", "essential": "all", "slider": { "low": 5, "high": 45, "step": 1 }
     },
     "voxel_size": {
       "label": "Voxel size", "unit": "m",

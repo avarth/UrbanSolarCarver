@@ -114,10 +114,10 @@ def uses_typical_building(entry: CriterionEntry) -> bool:
     return entry.energy_weighted and canonical_mode_name(entry.settings.get("mode")) == "benefit"
 
 
-# Settings a criterion stored before they became shared by the chain (rays_per_patch, 2026-11-09). A project that has one in a
+# Settings a criterion stored before they became shared by the chain (rays_per_patch, 2026-11-09; the standing person, 2026-12-19). A project that has one in a
 # criterion gives the chain the value of its first criterion that is on (the first when none is), the one Simulate read; the criteria's
 # copies are left out of what is read and written, and the next save of a criterion drops them.
-LIFTED_TO_SHARED = ("rays_per_patch",)
+LIFTED_TO_SHARED = ("rays_per_patch", "person_height_m", "standing_max_slope_deg")
 
 
 def criterion_own(settings: Mapping[str, Any]) -> dict:
@@ -295,9 +295,10 @@ def flat_settings(shared_and_paths: dict, entry: CriterionEntry | None, for_engi
             flat.setdefault("epw_path", SERVICE_PATHS["epw_path"])
         else:
             flat.pop("epw_path", None)
-        # A shared mode setting the criterion's mode does not read is left out, as the engine's chain loader does (no warning about it)
+        # A shared mode setting the criterion's mode does not read is left out, as the engine's chain loader does (no warning about it);
+        # the browser gets them all, since Project settings shows the standing person whatever the criterion
         spec = MODES.get(canonical_mode_name(entry.settings.get("mode")))
-        if spec is not None:
+        if spec is not None and for_engine:
             for key in LIFTED_TO_SHARED:
                 if key not in spec.extra_params:
                     flat.pop(key, None)

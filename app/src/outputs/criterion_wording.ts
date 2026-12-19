@@ -53,7 +53,7 @@ export function criterionWording(form: FormState, entry: CriterionEntry, criteri
   const countsChanges = summary === messages.startingValues || summary === messages.settingsChanged(changed.length);
   const settingsLine = energyWeighted ? messages.energyWeightedSummary(summary) : countsChanges ? null : summary;
   // Where a view criterion looks from is named also at its defaults
-  const viewpoint = VIEWPOINT_SETTINGS.filter((name) => settingIsShownIn(name, mode) && settingIsRead(criterionForm, settingView(name, mode)))
+  const viewpoint = VIEWPOINT_SETTINGS.filter((name) => settingIsShownIn("viewpoint", mode) && (name !== "person_height_m" || shownValue(criterionForm, "viewpoint") === "standing") && settingIsRead(criterionForm, settingView(name, mode)))
     .map((name): [string, unknown] => [name, shownValue(criterionForm, name)]);
   const changedSettings = [...viewpoint, ...changed.filter(([name]) => !VIEWPOINT_SETTINGS.includes(name))].flatMap(([name, value]): [string, string][] => {
     const shown = valueInWords(name, value, mode);

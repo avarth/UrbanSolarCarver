@@ -10,7 +10,7 @@ import { messages } from "../messages";
 import type { ViewportTheme } from "../viewer/colour_scales";
 import type { RunLoop } from "../common/run_state";
 import { RunProgress } from "../common/RunProgress";
-import { INCLUDE_UNSUITABLE, VIEWPOINT_SETTING } from "../viewer/viewpoint";
+import { INCLUDE_UNSUITABLE, VIEWPOINT_SETTING, type StandingPerson } from "../viewer/viewpoint";
 import { TargetLegend } from "../viewer_overlays/TargetLegend";
 import { ResultCard } from "./ResultCard";
 import { ViewResultCard } from "./ViewResultCard";
@@ -37,6 +37,9 @@ interface SimulateViewProps {
   hasBaseVolume?: boolean;
   /** The carving's test point spacing (m), which a study follows until it has its own. */
   carvingSpacing: number;
+  /** The project's standing person, whom the view studies look from. */
+  person: StandingPerson;
+  onOpenProjectSettings: () => void;
   /** The project's distant features, which a study of Distant features in view picks among. */
   viewFeatures?: readonly StudyFeature[];
   runs: RunLoop;
@@ -50,7 +53,7 @@ interface SimulateViewProps {
   notice?: ReactNode;
 }
 
-export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, viewFeatures, runs,
+export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, person, onOpenProjectSettings, viewFeatures, runs,
                                onStoredFilesChange, studyView, notice }: SimulateViewProps) {
   const { project, onServiceProblem } = useProjectSession();
   const [popoverStudyId, setPopoverStudyId] = useState<string | null>(null);
@@ -87,7 +90,19 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
     setPopoverStudyId(null);
     if (id !== null) settingsButtonOf(id)?.focus();
   };
-  const add = (source: StudySource) => attempt(async () => setPopoverStudyId((await studies.add(source)).id));
+  // The settings left open are those of the study in the view: selecting another study shows its own, and leaves the focus on its row.
+  const [followed, setFollowed] = useState(false);
+  const selectStudy = (id: string) => {
+    studies.select(id);
+    if (popoverStudyId === null || popoverStudyId === id) return;
+    setFollowed(true);
+    setPopoverStudyId(id);
+  };
+  const openPopover = (id: string) => {
+    setFollowed(false);
+    setPopoverStudyId(id);
+  };
+  const add = (source: StudySource) => attempt(async () => openPopover((await studies.add(source)).id));
 
   // The viewpoint of the study in the view, switched on its result card
   const changeShown = (values: Record<string, unknown>) => {
@@ -98,15 +113,15 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
 
   const shown = studies.studies.find((study) => study.entry.id === popoverStudyId) ?? null;
   const popover = shown === null ? null : (
-    <StudyPopover key={shown.entry.id} id={popoverId} study={shown} metrics={studies.metrics} storedFiles={storedTestSurfaces}
+    <StudyPopover key={shown.entry.id} id={popoverId} takesFocus={!followed} study={shown} metrics={studies.metrics} storedFiles={storedTestSurfaces}
                   hasSurroundings={hasSurroundings} hasTerrain={hasTerrain} envelopeBuilt={envelopeBuilt} massingBuilt={massingBuilt} hasBaseVolume={hasBaseVolume}
-                  carvingSpacing={carvingSpacing} viewFeatures={viewFeatures} disabledReason={editDisabledReason} onChange={(change) => attempt(() => studies.update(shown.entry.id, change))}
+                  carvingSpacing={carvingSpacing} person={person} onOpenProjectSettings={onOpenProjectSettings} viewFeatures={viewFeatures} disabledReason={editDisabledReason} onChange={(change) => attempt(() => studies.update(shown.entry.id, change))}
                   onUseFile={(fileName) => attempt(() => studies.useFile(shown.entry.id, fileName))}
                   onRemoveFile={(fileName) => attempt(async () => {
                     await studies.removeFile(shown.entry.id, fileName);
                     onStoredFilesChange();
                   })}
-                  onDuplicate={() => attempt(async () => setPopoverStudyId((await studies.duplicate(shown.entry.id)).id))}
+                  onDuplicate={() => attempt(async () => openPopover((await studies.duplicate(shown.entry.id)).id))}
                   onDelete={() => attempt(async () => {
                     await studies.remove(shown.entry.id);
                     setPopoverStudyId(null);
@@ -122,15 +137,17 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
       <div ref={view} className="simulate-view" data-covers-view-left>
         <StudiesPanel studies={studies.studies} selectedId={studies.selectedId} criteria={criteria} metrics={studies.metrics}
                       runDisabledReason={runDisabledReason} editDisabledReason={editDisabledReason} popoverStudyId={shown === null ? null : popoverStudyId}
-                      popoverId={popoverId} onSelect={studies.select} onAdd={add} onRun={(studyId) => void runs.startSimulation(project, studyId)}
+                      popoverId={popoverId} onSelect={selectStudy} onAdd={add} onRun={(studyId) => void runs.startSimulation(project, studyId)}
                       onToggleSettings={(id) => {
                         if (popoverStudyId !== id) studies.select(id);       // the study whose settings are open is the one in the view
-                        setPopoverStudyId(popoverStudyId === id ? null : id);
+                        if (popoverStudyId === id) setPopoverStudyId(null);
+                        else openPopover(id);
                       }} loadProblem={studies.loadProblem} popover={popover} notice={notice}
                       shownOnView={studyView.shownOnView} onShownOnViewChange={studyView.setShownOnView}
                       runFeedback={<RunProgress runs={runs} project={project} origin="simulate" mode="" onGoToSetting={() => {}} studyNames={studyNames} foldWarnings />} />
       </div>
       {studyView.waitingForRun && <p className="viewer-overlay study-view-note" role="status">{messages.studyShownWhenRunEnds}</p>}
+      {studyView.withoutResult !== null && <p className="viewer-overlay study-view-note" role="status">{messages.studyWithoutResult(studyView.withoutResult.reason)}</p>}
       {legend !== null && (
         <TargetLegend label={legend.label} unit={legend.unit} mode={legend.mode} scale={legend.scale} low={legend.low} high={legend.high}
                       palette={legend.palette} disabled={legend.disabled} onRangeEndChange={studyView.setRangeEnd}

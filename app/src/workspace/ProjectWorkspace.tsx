@@ -45,6 +45,7 @@ import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf } from "../settings_form/present
 import type { ViewerScene, ViewportTheme } from "../viewer/scene";
 import { sceneHemisphere } from "../viewer/sky_dome";
 import { SimulateView } from "../simulate/SimulateView";
+import { standingPersonOf } from "../viewer/viewpoint";
 import { useStudies } from "../simulate/use_studies";
 import { useStudyView } from "../simulate/use_study_view";
 import { featuresPickedBy, obstaclesBlockStudy } from "../simulate/study_features";
@@ -236,10 +237,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
   });
   // The studies are read again when the sites, their heights or the source of the maximum volume change: a study on the base volume
   // waits once there is no base height, and the others go out of date (also when the change is made in Settings while in Simulate).
-  // So they are when the site's location or the weather file changes: Sun hours, which waits for a location, can then be added and run.
+  // So they are when a project setting is saved (the voxel size, the standing person), and when the site's location or the weather file changes: Sun hours, which waits for a location, can then be added and run.
   const refreshStudiesAfterInputs = useEffectEvent(() => void studies.refresh());
   const studyInputsKey = JSON.stringify([siteInput.heights, siteInput.sites, siteInput.source,       // the values, not the objects read again
-                                         weather.site.location, weather.fileRevision]);
+                                         weather.site.location, weather.fileRevision, sharedForm.form.stored.values]);
   const studyInputsSeen = useRef<string | null>(null);
   useEffect(() => {
     if (studyInputsSeen.current !== null && studyInputsSeen.current !== studyInputsKey) refreshStudiesAfterInputs();
@@ -711,7 +712,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     firstMode={modeToChoose ? <FirstMode onChoose={chooseFirstMode} disabledReason={inputsDisabledReason} /> : null}
                     panelProblem={workspaceCriteria.panelProblem} panel={
         <CriterionPanel key={criterionId} {...panelSections} testSurfaces={criterionTestSurfaces} criterionOn={criterionOn} testSurfaceDrawingProblems={testSurfacesMesh.drawingProblems}
-                        surfaceSets={files.test_surfaces} onOpenSite={() => goToInputs("site")}
+                        surfaceSets={files.test_surfaces} onOpenSite={() => goToInputs("site")} onOpenProjectSettings={() => setSettingsOpen(true)}
                         onToggleTestSurface={(fileName, on) => (on ? testSurfaceCalls.use(fileName) : testSurfaceCalls.remove(fileName))} form={form}
                         stepErrors={criterionForm.form.stepErrors} criterionKeys={criterionKeys}
                         onChange={changeSettings} disabledReason={inputsDisabledReason}
@@ -816,7 +817,8 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const simulateView = (theme: ViewportTheme) => (
     <SimulateView studies={studies} criteria={criteria.criteria} storedTestSurfaces={files.test_surfaces} runs={runs}
                   hasSurroundings={hasContext} hasTerrain={files.terrain.length > 0}
-                  envelopeBuilt={designResults?.envelope != null} massingBuilt={designResults?.massing != null} hasBaseVolume={baseVolume.geometry !== null} carvingSpacing={carvingSpacing} viewFeatures={viewFeatures.features}
+                  envelopeBuilt={designResults?.envelope != null} massingBuilt={designResults?.massing != null} hasBaseVolume={baseVolume.geometry !== null} carvingSpacing={carvingSpacing}
+                  person={standingPersonOf((name) => shownValue(form, name))} onOpenProjectSettings={() => setSettingsOpen(true)} viewFeatures={viewFeatures.features}
                   onStoredFilesChange={() => { void testSurfaceCalls.reloadStoredFiles(); refreshStageStatus(); }} studyView={studyView}
                   theme={theme} notice={inputChangesNotice} />
   );

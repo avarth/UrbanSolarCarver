@@ -87,6 +87,8 @@ export interface StudyViewHook {
   legend: StudyLegend | null;
   card: StudyCard | null;
   viewCard: ViewStudyCard | null;
+  /** The selected study has no result to draw: the view says so, with why it cannot run (null: it only has to be run). Null when it has. */
+  withoutResult: { reason: string | null } | null;
   /** The colouring can be switched to the share of the empty site: not for a view study of the new building, which has no empty site. */
   shareOffered: boolean;
   /** Moves the low or the high end of the colour range (null: back to its default); by value it is saved with the selected study once
@@ -281,9 +283,10 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
     skyDomeMissing: drawn && loadedSky?.id === selectedId && loadedSky.dome === null && selected?.entry.metric !== "sun_hours" && viewFrom === null,
     skyDomeTitle,
     view: drawn ? { values, column, colourBy, range: [low, high], palette, unit, dimmed: selected.state === "out_of_date" } : null,
-    legend: drawn ? { label, unit, mode: colourBy, scale, low, high, palette, disabled: !byShare && editDisabled } : null,
+    legend: drawn && valued !== null && valued.length > 0 ? { label, unit, mode: colourBy, scale, low, high, palette, disabled: !byShare && editDisabled } : null,
     card: drawn ? card : null,
     viewCard: drawn ? viewCard : null,
+    withoutResult: active && shownOnView && !running && selected !== null && !hasResult ? { reason: selected.state === "refused" ? selected.reason ?? null : null } : null,
     shareOffered,
   };
 }

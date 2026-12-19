@@ -10,11 +10,21 @@ export const VIEWPOINTS: readonly Viewpoint[] = ["standing", "surface"];
 /** The mark of a point whose surface does not suit the viewpoint, beside INSIDE_NEIGHBOR and FACES_AWAY. */
 export const UNSUITABLE = 3;
 
-/** The study settings of the viewpoint, and the engine's defaults of the two numbers (check_settings.py). */
+/** The study settings of the viewpoint; the project's settings of a standing person (Project settings), and the engine's defaults of them. */
 export const VIEWPOINT_SETTING = "viewpoint", INCLUDE_UNSUITABLE = "include_unsuitable";
 export const PERSON_HEIGHT = "person_height_m", STANDING_SLOPE = "standing_max_slope_deg";
-export const VIEW_SETTINGS: readonly string[] = [VIEWPOINT_SETTING, INCLUDE_UNSUITABLE, PERSON_HEIGHT, STANDING_SLOPE];
+export const VIEW_SETTINGS: readonly string[] = [VIEWPOINT_SETTING, INCLUDE_UNSUITABLE];
 export const DEFAULT_PERSON_HEIGHT = 1.5, DEFAULT_STANDING_SLOPE = 20;
+
+/** A standing person, as Project settings has them: the height of the eyes (m), and the steepest surface they stand on (degrees). */
+export interface StandingPerson {
+  height: number;
+  maxSlope: number;
+}
+
+/** The standing person of the project's settings, read with *shown* (the value a setting has, its default when it is not set). */
+export const standingPersonOf = (shown: (setting: string) => unknown): StandingPerson =>
+  ({ height: Number(shown(PERSON_HEIGHT) ?? DEFAULT_PERSON_HEIGHT), maxSlope: Number(shown(STANDING_SLOPE) ?? DEFAULT_STANDING_SLOPE) });
 
 /** The viewpoint chosen in a study's settings; null until the user picks one. */
 export function viewpointOf(settings: Record<string, unknown> | undefined): Viewpoint | null {

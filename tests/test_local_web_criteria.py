@@ -567,6 +567,18 @@ def test_rays_per_patch_is_kept_and_checked_when_the_first_criterion_does_not_tr
         store.write_shared_settings(name, {**shared, "rays_per_patch": 5})
 
 
+def test_the_standing_person_is_the_projects_and_is_kept_and_checked_without_a_views_criterion(project_with_inputs):
+    """Studies read it too, so Project settings shows and saves it whatever the criteria are."""
+    store, name = project_with_inputs
+    store.write_shared_settings(name, {"person_height_m": 1.7})
+    assert store.read_settings(name, "1")["person_height_m"] == 1.7
+    assert "person_height_m" not in store.load_project_config(name, "1").model_fields_set        # daylight does not read it
+    with pytest.raises(ConfigError, match="person_height_m"):
+        store.write_shared_settings(name, {"person_height_m": -1})
+    views = store.add_criterion(name, "view")
+    assert store.load_project_config(name, views.id).person_height_m == 1.7
+
+
 def test_the_carving_switch_is_kept_in_project_json_and_set_during_a_run_too(client_with_inputs):
     client = client_with_inputs
     assert client.get("/api/projects/p").json()["carving_updates_itself"] is True          # on until the user turns it off
