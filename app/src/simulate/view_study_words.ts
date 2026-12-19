@@ -25,6 +25,7 @@ export function viewComparisonOf(card: ViewStudyCard): "both" | "neighbors" | "b
  *  files before a run, where the ground under buildings is not yet left out. */
 export function unsuitableText(viewpoint: Viewpoint, share: number, maxSlope: number, included: boolean, estimated = false): string | null {
   if (share <= 0) return null;
+  if (share === 1 && !included) return messages.viewNoneSuitable[viewpoint](formattedNumber(maxSlope));
   const shown = share < 1 && share > 0.99 ? 99 : share * 100;
   return messages.viewUnsuitable[viewpoint](estimated && share < 1 ? messages.aboutPercent(viewPercent(shown)) : viewPercent(shown), formattedNumber(maxSlope), included);
 }

@@ -158,6 +158,10 @@ export const messages = {
       `${percent} of this area is ${slope}° from level or flatter, so it does not suit a facade or window. ${included ? "It is counted anyway." : "It is left out."}`,
   } as Record<string, (percent: string, slope: string, included: boolean) => string>,
   aboutPercent: (percent: string) => `About ${percent}`,
+  viewNoneSuitable: {
+    standing: (slope: string) => `Every surface is steeper than ${slope}°, so none suits a standing person and none is counted.`,
+    surface: (slope: string) => `Every surface is ${slope}° from level or flatter, so none suits a facade or window and none is counted.`,
+  },
   viewIncludeUnsuitable: "Include them anyway",
   viewUnsupportedSlope: (percent: string) =>
     `${percent} of this area slopes with no terrain or building under it. The view there passes through the slope, so its values are too high.`,

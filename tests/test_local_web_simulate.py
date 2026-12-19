@@ -978,21 +978,16 @@ def test_a_new_view_study_waits_for_a_viewpoint_and_tells_what_suits_it(service)
         assert state_of(store, "p", study)[0] == "not_run"
 
 
-def test_nothing_that_suits_the_viewpoint_refuses_the_study_until_it_is_included(service):
+def test_a_study_with_no_surface_that_suits_its_viewpoint_runs(service):
+    """The page warns that nothing is counted (simulate/view_study_words.ts); the run computes both viewpoints all the same."""
     _client, worker, _engine = service
     store = worker.store
     study = view_study(store, "p", "surfaces", files=("plane.ply",), viewpoint="surface", include_unsuitable=False)
-    entry = store.studies("p")[0]
-    assert simulation.steep_share(store, "p", entry) == 0.0
-    state, reason = state_of(store, "p", study)
-    assert state == "refused" and "Choose Standing person" in reason
-    store.update_study("p", study, values={"include_unsuitable": True})
-    assert state_of(store, "p", study)[0] == "not_run"
-    store.update_study("p", study, values={"viewpoint": "standing", "include_unsuitable": False})
-    assert state_of(store, "p", study)[0] == "not_run"
-    # The result of a run holds both viewpoints: switching to the one nothing suits keeps it, so it can be switched back
+    assert simulation.steep_share(store, "p", store.studies("p")[0]) == 0.0
+    assert state_of(store, "p", study) == ("not_run", None)
     simulate_and_wait(worker)
-    store.update_study("p", study, values={"viewpoint": "surface"})
+    assert state_of(store, "p", study) == ("current", None)
+    store.update_study("p", study, values={"viewpoint": "standing"})
     assert state_of(store, "p", study) == ("current", None)
 
 

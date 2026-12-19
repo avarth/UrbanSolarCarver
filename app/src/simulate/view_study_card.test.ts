@@ -49,7 +49,7 @@ test("a standing person counts the level surfaces with the values of their eyes,
 test("surfaces that all suit the other viewpoint leave no figure, and the card says so", () => {
   const card = viewStudyCardOf(seen("standing", [SOUTH], { open: [40] }, { geometry: "none", method: METHOD }), "none", null, 0);
   expect(card.rows).toEqual([]);
-  expect(viewWarningsOf(card)).toEqual(["100\u00a0% of this area is steeper than 20°, so it does not suit a standing person. It is left out."]);
+  expect(viewWarningsOf(card)).toEqual(["Every surface is steeper than 20°, so none suits a standing person and none is counted."]);
 });
 
 test("a case that sees nothing at all has no share lost against it", () => {
@@ -114,6 +114,9 @@ test("surfaces facing up that stand on a neighbor have no case without neighbors
 test("the warning of unsuitable surfaces gives the share, the limit and whether they are counted", () => {
   expect(unsuitableText("standing", 0.35, 25, false)).toBe("35\u00a0% of this area is steeper than 25°, so it does not suit a standing person. It is left out.");
   expect(unsuitableText("surface", 0.35, 20, true)).toBe("35\u00a0% of this area is 20° from level or flatter, so it does not suit a facade or window. It is counted anyway.");
+  expect(unsuitableText("standing", 1, 20, false, true)).toBe("Every surface is steeper than 20°, so none suits a standing person and none is counted.");
+  expect(unsuitableText("surface", 1, 20, false)).toBe("Every surface is 20° from level or flatter, so none suits a facade or window and none is counted.");
+  expect(unsuitableText("surface", 1, 20, true)).toContain("It is counted anyway.");
   expect(unsuitableText("standing", 0, 20, false)).toBeNull();
   expect(unsuitableText("standing", 0.004, 20, false)).toContain("0.4\u00a0%");
   expect(unsuitableText("standing", 0.998, 20, false)).toContain("99\u00a0%");

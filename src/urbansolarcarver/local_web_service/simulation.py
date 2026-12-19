@@ -62,10 +62,8 @@ BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
 SET_BASE_HEIGHT = "Set a base height in Settings"
 # A study of distant features in view waits for one that is painted, and picked.
 PAINT_FEATURE, PICK_FEATURE = "Paint a distant feature first", "Pick a distant feature"
-# A view study waits until the user says where the view is taken from, and for a surface that suits it.
+# A view study waits until the user says where the view is taken from.
 CHOOSE_VIEWPOINT = "Choose where the view is taken from"
-NOTHING_LEVEL = "Every surface is steeper than {limit:g}°, so none suits a standing person. Choose Facade or window, or include them anyway"
-NOTHING_STEEP = "Every surface is {limit:g}° from level or flatter, so none is a facade or window. Choose Standing person, or include them anyway"
 # The share of the scene's longer plan side that is the radius of the compass ring and the ground disc (app: viewer/sky_dome.ts,
 # HEMISPHERE_RADIUS_SHARE); the radius is at least the scene's height.
 SCENE_RADIUS_SHARE = 0.75
@@ -214,20 +212,6 @@ def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
     return None
 
 
-def unsuitable_refusal(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
-    """Why a view study that could run otherwise (refusal_of) has nothing to show from its viewpoint: no surface suits it, and those
-    that do not are not included. None for another study."""
-    if study.view_from is None:
-        return None
-    settings = study_settings(store, name, study)
-    share = None if settings.include_unsuitable else steep_share(store, name, study, settings)
-    if share is None:
-        return None
-    if settings.viewpoint == "standing":
-        return NOTHING_LEVEL.format(limit=settings.standing_max_slope_deg) if share == 1.0 else None
-    return NOTHING_STEEP.format(limit=settings.standing_max_slope_deg) if share == 0.0 else None
-
-
 # The slope and area of the faces of each file steep_share read, by its path, size, time and how it is sampled (_file_slopes).
 _FILE_SLOPES: dict[tuple[str, int, int, str], tuple[np.ndarray, np.ndarray] | None] = {}
 
@@ -323,9 +307,7 @@ def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[Stud
     ``refused`` when refusal_of says so, or when the engine refused it with the inputs it would be given now (refusal.json);
     ``not_run`` without a result; ``out_of_date`` when a file the result was computed from changed, appeared or went (the envelope or
     the massing built or removed), when its settings changed, or when the surface tolerance of a geometry did; else ``current``. A
-    view study none of whose surfaces suits its viewpoint (unsuitable_refusal) is refused too, unless its result is current: a run
-    computes both viewpoints, so the result stays and the viewpoint can be switched back on it. A
-    file is compared by its content when the service recorded what the files held beside this summary (INPUTS_BY_CONTENT_FILE), else
+    view study none of whose surfaces suits its viewpoint runs like any other: the page warns that nothing is counted. A file is compared by its content when the service recorded what the files held beside this summary (INPUTS_BY_CONTENT_FILE), else
     by its size and time, as the engine's summary records them.
     """
     reason = refusal_of(store, name, study)
@@ -337,9 +319,7 @@ def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[Stud
     refusal = _read_json(folder / REFUSAL_FILE)
     if refusal is not None and refusal.get("inputs") == inputs_now:
         return "refused", str(refusal.get("message", ""))
-    state = _result_state(folder, request, inputs_now)
-    unsuitable = None if state == "current" else unsuitable_refusal(store, name, study)
-    return (state, None) if unsuitable is None else ("refused", unsuitable)
+    return _result_state(folder, request, inputs_now), None
 
 
 def _result_state(folder: Path, request: CheckRequest, inputs_now: dict) -> StudyState:
