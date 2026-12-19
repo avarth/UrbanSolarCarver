@@ -166,8 +166,9 @@ test("an Add study the service refuses says why", async () => {
 test("each entry of the views asks for its kind of view study", async () => {
   const onAdd = vi.fn(async () => null);
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [], onAdd })} />);
-  for (const [label, from] of [["Views from test surfaces", "surfaces"], ["Views from the new building", "building"]]) {
+  for (const [label, from] of [["From test surfaces", "surfaces"], ["From the new building", "building"]]) {
     click(button("Add study")!);
+    click(container().querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="Views"]')!);
     await act(async () => container().querySelector<HTMLButtonElement>(`[role="menuitem"][aria-label="${label}"]`)!.click());
     expect(onAdd).toHaveBeenLastCalledWith({ view_from: from });
   }

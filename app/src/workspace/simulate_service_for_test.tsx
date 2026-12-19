@@ -225,13 +225,16 @@ export const addStudyMenuItems = () => [...container().querySelectorAll<HTMLButt
 
 const addStudyMenuItem = (label: string) => [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')].find((item) => item.getAttribute("aria-label") === label)!;
 
+/** Opens the fold of the view studies in the open Add study menu. */
+export const openViews = () => act(() => addStudyMenuItem("Views").click());
+
 /** Opens the fold of the criteria in the open Add study menu. */
 export const openSameAsCriterion = () => act(() => addStudyMenuItem("Same as a criterion").click());
 
-/** Chooses *label* in the menu of Add study; *ofCriterion*: among the criteria, in their fold. */
-export async function chooseAddStudy(label: string, ofCriterion = false) {
+/** Chooses *label* in the menu of Add study; *fold*: the fold it is in, opened first. */
+export async function chooseAddStudy(label: string, fold?: "Views" | "Same as a criterion") {
   act(() => addStudyButton().click());
-  if (ofCriterion) openSameAsCriterion();
+  if (fold !== undefined) act(() => addStudyMenuItem(fold).click());
   await act(async () => addStudyMenuItem(label).click());
   await settle();
 }

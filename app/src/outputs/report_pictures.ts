@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { CriterionCarvingSummary } from "../api_client/client";
 import { carvedVoxelsByCriterion, type CarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
 import { colourToken } from "../viewer/colour_scales";
+import { valuePaletteOf } from "../viewer/study_palettes";
 import {
   buildingMassingLayer, carvedByCriterionLayer, contextLayer, envelopeLayer, keptVoxelColouring, keptVoxelsLayer, massingOutsideLayer, massingReceivedLayer,
   massingRoomLayer, baseVolumeLayer, maxVolumeLayer, splitScorePoints, studyValuesLayer, terrainLayer, testSurfacesLayer, viewBandLayer, type BandFeature, type LayerName,
@@ -173,7 +174,7 @@ export function openReportPainter(geometry: ReportGeometry): ReportPainter | nul
       const column = columnOf(stand);
       if (values.values[column] === undefined || values.header.point_count === 0) return null;
       const patches = studyValuesLayer(patchCorners(values, geometry.origin));
-      layerHooks(patches).recolour?.({ values, column, colourBy: "value", range, palette: "magma", unit: values.header.unit, dimmed: false });
+      layerHooks(patches).recolour?.({ values, column, colourBy: "value", range, palette: valuePaletteOf(values.header.view_from), unit: values.header.unit, dimmed: false });
       return take({
         max_volume: stand === "none" || stand === "max_volume" ? maxVolume(stand === "none" ? "ghost" : "solid") : null,
         base_volume: stand === "base_volume" ? geometry.baseVolume && baseVolumeLayer(geometry.baseVolume.clone(), "solid") : null,

@@ -1,9 +1,12 @@
 // The palettes Simulate colours a study's values with (user, 2026-10-28: pinned, magma by value, viridis by share of the
 // no-build value and for Change): matplotlib's perceptually even colormaps, 256 entries each (matplotlib 3.10.5). Each runs
 // from dark to light without a grey middle; viridis is the one most readable with the common colour vision deficiencies.
-// Written by a script from matplotlib's tables; do not edit by hand.
+// The values of a view study take sky instead (user, 2026-12-19): dark navy for a blocked view to light sky blue for an open one,
+// made for this app in OKLCH with even steps of lightness, 0.20 to 0.95. It stays blue with the common colour vision deficiencies,
+// apart from the grey context and the grey of the points without a value.
+// Written by scripts, from matplotlib's tables and the OKLCH ramp; do not edit by hand.
 
-export type StudyPalette = "magma" | "viridis";
+export type StudyPalette = "magma" | "viridis" | "sky";
 
 const HEX: Record<StudyPalette, string> = {
   magma:
@@ -40,10 +43,30 @@ const HEX: Record<StudyPalette, string> = {
     "84d44b 86d549 89d548 8bd646 8ed645 90d743 93d741 95d840 98d83e 9bd93c 9dd93b a0da39 a2da37 a5db36 a8db34 aadc32 " +
     "addc30 b0dd2f b2dd2d b5de2b b8de29 bade28 bddf26 c0df25 c2df23 c5e021 c8e020 cae11f cde11d d0e11c d2e21b d5e21a " +
     "d8e219 dae319 dde318 dfe318 e2e418 e5e419 e7e419 eae51a ece51b efe51c f1e51d f4e61e f6e620 f8e621 fbe723 fde725",
+  sky:
+    "0f1231 0f1332 101333 101435 101436 111538 111539 12163b 12163c 12173e 13173f 131841 141942 141944 141a45 151a47 " +
+    "151b48 151b4a 161c4b 161d4d 161d4e 171e50 171e51 171f53 182054 182056 182157 182259 19225a 19235c 19235d 1a245f " +
+    "1a2560 1a2562 1a2663 1a2765 1b2766 1b2868 1b2969 1b2a6a 1c2a6c 1c2b6d 1c2c6f 1c2c70 1c2d72 1c2e73 1d2f74 1d2f76 " +
+    "1d3077 1d3179 1d327a 1d337b 1d337d 1e347e 1e357f 1e3681 1e3782 1e3783 1e3884 1e3986 1e3a87 1e3b88 1e3c89 1f3d8b " +
+    "1f3d8c 1f3e8d 1f3f8e 1f408f 1f4191 1f4292 1f4393 1f4494 1f4595 1f4696 204797 204898 204899 20499a 204a9b 204b9c " +
+    "204c9d 204d9e 214e9f 214fa0 2150a1 2151a2 2152a3 2153a4 2154a5 2155a6 2156a7 2157a8 2158a9 2159aa 215aab 215bac " +
+    "215cac 215dad 215eae 215faf 2160b0 2161b1 2162b2 2163b3 2164b4 2165b5 2066b6 2067b7 2068b8 2069b9 206aba 206bba " +
+    "206dbb 1f6ebc 1f6fbd 1f70be 1f71bf 1f72c0 1e73c1 1e74c2 1e75c3 1e76c3 1d77c4 1d78c5 1d79c6 1d7ac7 1c7bc8 1c7cc9 " +
+    "1c7dca 1b7eca 1b80cb 1b81cc 1a82cd 1a83ce 1a84cf 1985cf 1986d0 1987d1 1888d2 1889d3 188ad4 178bd4 178dd5 168ed6 " +
+    "168fd7 1690d8 1591d8 1592d9 1493da 1494db 1395db 1396dc 1397dd 1299de 129ade 129bdf 129ce0 129de1 129ee1 129fe2 " +
+    "13a0e2 13a1e3 14a2e4 15a4e4 16a5e5 17a6e5 18a7e6 1aa8e6 1ba9e6 1caae7 1eabe7 1face8 21ade8 22afe8 24b0e9 26b1e9 " +
+    "27b2e9 29b3ea 2bb4ea 2db5ea 2eb6eb 30b7eb 32b8eb 34b9eb 36baec 37bbec 39bcec 3bbdec 3dbfed 3fc0ed 41c1ed 42c2ed " +
+    "44c3ee 46c4ee 48c5ee 4ac6ee 4bc7ef 4dc8ef 4fc9ef 51caef 52cbf0 54ccf0 56cdf0 57cef0 59cff1 5bd0f1 5cd1f1 5ed2f2 " +
+    "60d3f2 61d4f2 63d5f3 65d6f3 67d7f3 68d8f3 6ad9f4 6cdaf4 6edbf4 6fdcf5 71ddf5 73ddf5 75def5 77dff6 78e0f6 7ae1f6 " +
+    "7ce2f7 7ee3f7 80e4f7 82e5f8 83e6f8 85e7f8 87e8f8 89e9f9 8beaf9 8deaf9 8febfa 90ecfa 92edfa 94eefb 96effb 98f0fb " +
+    "9af1fc 9cf2fc 9ef2fc a0f3fd a1f4fd a3f5fd a5f6fe a7f7fe a9f8fe abf8ff aef9ff b2faff b5faff b8fbff bbfbff befcff",
 };
 
 const TABLES = Object.fromEntries(Object.entries(HEX).map(([name, hexes]) => [name, hexes.split(" ").map((hex) => `#${hex}`)])) as
   Record<StudyPalette, string[]>;
+
+/** The palette of the values of a study, *viewFrom* being its kind when it is a view study: sky for views, magma for the rest. */
+export const valuePaletteOf = (viewFrom: "surfaces" | "building" | null | undefined): StudyPalette => (viewFrom == null ? "magma" : "sky");
 
 /** The colour of *palette* at t in [0, 1], looked up as matplotlib does (256 bins); t outside is clamped to the ends. */
 export function studyPaletteColour(palette: StudyPalette, t: number): string {

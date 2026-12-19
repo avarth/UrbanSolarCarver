@@ -134,7 +134,9 @@ export const messages = {
   addSolarStudy: { sun: "Sun", sky: "Sky" },
   addSolarStudyHint: { sun: "Sun hours, solar energy, useful solar gains", sky: "Sky view factor, sky exposure, overcast sky, cooling sky" },
   sameAsCriterion: "Same as a criterion",
-  addViewStudy: { surfaces: "Views from test surfaces", building: "Views from the new building" },
+  addViewStudies: "Views",
+  addViewStudiesHint: "Open view, distant features in view",
+  addViewStudy: { surfaces: "From test surfaces", building: "From the new building" },
   // The name Ladybug's View Percent component gives the same measure, under a view metric
   metricLadybugName: (name: string) => `View Percent: ${name}`,
   // Open view is one metric with a range of directions, which the service lists as three

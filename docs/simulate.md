@@ -18,7 +18,7 @@ A study is a metric on **study surfaces** over a period. Simulate calls them stu
 
 - **Sun**: Sun hours, Solar energy or Useful solar gains. A new study starts from Sun hours. The metrics that need the weather file are greyed until the project has one; Sun hours needs only a location, the weather file's or one typed in Inputs.
 - **Sky**: Sky view factor, Sky exposure, Overcast sky component or Cooling sky.
-- **Views from test surfaces** and **Views from the new building** (see [View studies](#view-studies)).
+- **Views**, which opens **From test surfaces** and **From the new building** (see [View studies](#view-studies)).
 - **Same as a criterion** opens the list of criteria. The study takes the metric of the criterion's mode (see the table below), its period, the mode settings the metric reads and a copy of its test surface files. No link to the criterion is kept; changing the criterion later does not change the study.
 
 Three metrics measure what an Envelope criterion of another name carves for, and say so in the (i) of the study's metric: Useful solar gains ("Called Solar heating in Envelope"), Overcast sky component (Daylight) and Cooling sky (Night cooling); the service gives it as `criterion_label` of each metric.
@@ -175,7 +175,7 @@ A study's values spread mostly with the way each surface faces: on Allatini's So
 
 **The colour range.** Two marks on the legend set the low and the high end of the colours. The palette runs between them, and a value beyond an end takes that end's colour, so the colours can spread over the values that matter (the facades between 200 and 800 kWh/m², say, rather than 0 to the roofs' 1,550). Drag a mark, or press on the bar to move the nearer one; or focus a mark and use the arrow keys (1 % of the bar), Page Up and Page Down (10 %) and Home and End; Delete puts it back to its default. The ends cannot pass each other. By value the low end is the study's **target** and the high end its upper end, both saved with the study (by default 0 and the 99th percentile of the values shown, so a few high values, a roof turned to the sun, do not leave the rest in the middle of the palette; the bar still runs to the highest value); the result card's last line, for example "92 % at or above the target", counts the points at or above the low end. By share the ends are percentages, 0 and 100 by default, kept for each study while the app is open.
 
-**The palettes** are fixed: Magma by value, Viridis by share. Both are matplotlib's perceptually even palettes, from dark to light without a grey middle (Viridis is the one most readable with the common colour vision deficiencies), so the two colourings do not look alike.
+**The palettes** are fixed: Magma by value, Viridis by share. Both are matplotlib's perceptually even palettes, from dark to light without a grey middle (Viridis is the one most readable with the common colour vision deficiencies), so the two colourings do not look alike. The values of [view studies](#view-studies) have a palette of their own, from dark navy for a blocked view to light sky blue for an open one, also in even steps of lightness; by share they are in Viridis like the others. The report uses the same palettes.
 
 The **result card** in the bottom right corner is for the selected study. It gives:
 
