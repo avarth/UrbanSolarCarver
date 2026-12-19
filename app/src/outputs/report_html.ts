@@ -10,8 +10,9 @@ export type Cell = string | Html;
 const printed = (cell: Cell) => (typeof cell === "string" ? escapeHtml(cell) : cell.html);
 
 export const heading = (level: 1 | 2 | 3 | 4, content: Cell) => `<h${level}>${printed(content)}</h${level}>`;
+/** A section heading of the first pages: printed, it does not start a page. */
+export const frontHeading = (content: string) => `<h2 class="front">${escapeHtml(content)}</h2>`;
 export const paragraph = (value: string) => `<p>${escapeHtml(value)}</p>`;
-export const list = (items: string[]) => `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
 export const notice = (value: string) => `<p class="notice">${escapeHtml(value)}</p>`;
 export const swatch = (colour: string, name: string): Html =>
   ({ html: `<span class="swatch" style="background:${escapeHtml(colour)}"></span>${escapeHtml(name)}` });
@@ -36,9 +37,13 @@ export const facts = (rows: [string, string][]) => `<div class="table"><table cl
 export const pair = (drawings: { title: string; drawing: string }[]) => `<div class="pair">${
   drawings.map(({ title, drawing }) => `<div><strong>${escapeHtml(title)}</strong>${drawing}</div>`).join("")}</div>`;
 
+/** The size of the pictures of the 3D view, in pixels. */
+export const PICTURE_WIDTH = 1200, PICTURE_HEIGHT = 720;
+const image = (address: string, name: string) => `<img src="${escapeHtml(address)}" alt="${escapeHtml(name)}" width="${PICTURE_WIDTH}" height="${PICTURE_HEIGHT}">`;
+
 /** Pictures two a row, each with its name and a note under it. */
 export const pictureGrid = (pictures: { image: string; name: string; note: string }[]) => `<div class="grid">${
-  pictures.map(({ image, name, note }) => `<div><img src="${escapeHtml(image)}" alt="${escapeHtml(name)}"><strong>${escapeHtml(name)}</strong> <span>${escapeHtml(note)}</span></div>`).join("")}</div>`;
+  pictures.map(({ image: address, name, note }) => `<div>${image(address, name)}<strong>${escapeHtml(name)}</strong> <span>${escapeHtml(note)}</span></div>`).join("")}</div>`;
 
 /** Large figures in a row, each with what it is under it. */
 export const keyFigures = (figures: [string, string][]) => `<ul class="figures">${
@@ -46,21 +51,34 @@ export const keyFigures = (figures: [string, string][]) => `<ul class="figures">
 
 export const legend = (entries: [string, string][]) => `<ul class="legend">${entries.map(([colour, name]) => `<li>${swatch(colour, name).html}</li>`).join("")}</ul>`;
 
-/** A colour scale: its title, the colours from low to high, and the two ends. */
+const SCALE_STEPS = 48;
+/** A colour scale: its title, the colours from low to high as a drawing (so that the Word file has it too), and the two ends. */
 export function scale(title: string, colourAt: (share: number) => string, low: string, high: string): string {
-  const stops = Array.from({ length: 9 }, (_, index) => colourAt(index / 8)).join(",");
-  return `<div class="scale">${escapeHtml(title)}<i style="background:linear-gradient(to right,${stops})"></i><div><span>${escapeHtml(low)}</span><span>${escapeHtml(high)}</span></div></div>`;
+  const steps = Array.from({ length: SCALE_STEPS }, (_, index) =>
+    `<rect x="${index * 7}" y="0" width="8" height="10" fill="${colourAt(index / (SCALE_STEPS - 1))}"/>`).join("");
+  return `<div class="scale"><b>${escapeHtml(title)}</b><svg viewBox="0 0 ${SCALE_STEPS * 7} 10" preserveAspectRatio="none" aria-hidden="true">${steps}</svg><div><span>${escapeHtml(low)}</span><span>${escapeHtml(high)}</span></div></div>`;
 }
 
 /** A drawing with its caption; nothing for an empty drawing. */
 export const figure = (content: string, caption: string) => (content === "" ? "" : `<figure>${content}<figcaption>${escapeHtml(caption)}</figcaption></figure>`);
 
 /** A picture of the 3D view with what is under it (a legend, a scale) and its caption; nothing without a picture. */
-export const picture = (image: string | null, caption: string, under = "") =>
-  (image === null ? "" : figure(`<img src="${escapeHtml(image)}" alt="${escapeHtml(caption)}">${under}`, caption));
+export const picture = (address: string | null, caption: string, under = "") =>
+  (address === null ? "" : figure(`${image(address, caption)}${under}`, caption));
 
 /** Numbers the captions of the figures and the tables in the order they come. */
 export function numbered(html: string): string {
   let figures = 0, tables = 0;
   return html.replace(/<figcaption>|<caption>/g, (tag) => (tag === "<caption>" ? `${tag}${messages.report.tableNumber(++tables)} ` : `${tag}${messages.report.figureNumber(++figures)} `));
+}
+
+/** Gives the headings of the sections and their parts an address, and lists them. */
+export function withContents(html: string): { html: string; contents: string } {
+  const entries: string[] = [];
+  const addressed = html.replace(/<h([23])([^>]*)>(.*?)<\/h\1>/g, (_, level: string, extra: string, content: string) => {
+    const address = `section-${entries.length + 1}`;
+    entries.push(`<li class="level-${level}"><a href="#${address}">${content.replace(/<[^>]*>/g, "")}</a></li>`);
+    return `<h${level}${extra} id="${address}">${content}</h${level}>`;
+  });
+  return { html: addressed, contents: `<nav><ul class="contents">${entries.join("")}</ul></nav>` };
 }

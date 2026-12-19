@@ -193,9 +193,9 @@ test("a target run says of the view targets' surface where a run of features say
 
 test("the chart of a target run under the share rule names the share of the view targets' surface", () => {
   const container = show({ ...TARGETS, curve: SHARE_CURVE });
-  expect(text(container.querySelector(".view-curve-axis-title"))).toBe("Share of the view targets' surface asked, %");
-  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("View kept and volume kept against the share of the view targets' surface asked");
-  expect([...container.querySelectorAll(".view-curve thead th")].map((cell) => text(cell))[0]).toBe("Share of the view targets' surface asked");
+  expect(text(container.querySelector(".view-curve-axis-title"))).toBe("Required share of the view targets' surface, %");
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("View kept and volume kept against the required share of the view targets' surface");
+  expect([...container.querySelectorAll(".view-curve thead th")].map((cell) => text(cell))[0]).toBe("Required share of the view targets' surface");
   rendered!.unmount();
-  expect(text(show({ ...VIEW, curve: SHARE_CURVE }).querySelector(".view-curve-axis-title"))).toBe("Share of the view asked, %");
+  expect(text(show({ ...VIEW, curve: SHARE_CURVE }).querySelector(".view-curve-axis-title"))).toBe("Required share of the view, %");
 });

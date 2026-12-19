@@ -30,9 +30,10 @@ export function unsuitableText(viewpoint: Viewpoint, share: number, maxSlope: nu
   return messages.viewUnsuitable[viewpoint](estimated && share < 1 ? messages.aboutPercent(viewPercent(shown)) : viewPercent(shown), formattedNumber(maxSlope), included);
 }
 
-/** What makes the figures of *card* questionable: surfaces that do not suit the viewpoint, and slopes with nothing under them. */
-export function viewWarningsOf(card: ViewStudyCard): string[] {
-  const unsuitable = unsuitableText(card.viewpoint, card.unsuitableShare, card.method?.standing_max_slope_deg ?? DEFAULT_STANDING_SLOPE, card.included);
+/** What makes the figures of *card* questionable: surfaces that do not suit the viewpoint, and slopes with nothing under them.
+ *  *exclusionsListed*: the page already lists the surfaces left out, so only those that are counted are warned of. */
+export function viewWarningsOf(card: ViewStudyCard, exclusionsListed = false): string[] {
+  const unsuitable = exclusionsListed && !card.included ? null : unsuitableText(card.viewpoint, card.unsuitableShare, card.method?.standing_max_slope_deg ?? DEFAULT_STANDING_SLOPE, card.included);
   return [...(unsuitable === null ? [] : [unsuitable]),
           ...(card.unsupportedShare >= 0.01 ? [messages.viewUnsupportedSlope(viewPercent(card.unsupportedShare * 100))] : [])];
 }
@@ -42,8 +43,8 @@ export function viewpointLineOf(card: ViewStudyCard): string {
   return messages.viewpointLine[card.viewpoint](withUnit(formattedNumber(card.method?.person_height_m ?? DEFAULT_PERSON_HEIGHT), messages.units.metres));
 }
 
-/** The rules and tolerances *card* was calculated with, a sentence each; none for a result that does not record them. */
-export function viewMethodOf(card: ViewStudyCard): string[] {
+/** The rules and tolerances *card* was calculated with, as names and values; none for a result that does not record them. */
+export function viewMethodOf(card: ViewStudyCard): [string, string][] {
   const { method } = card, words = messages.viewMethod;
   if (method === null) return [];
   const metres = (value: number) => withUnit(formattedNumber(value), messages.units.metres);
@@ -62,12 +63,19 @@ export function viewMethodOf(card: ViewStudyCard): string[] {
   ];
 }
 
+/** What a reader of the figures of *card* has to know of its surfaces: those that face away, and those on roofs of neighbors. */
+export function viewSurfaceNotesOf(card: ViewStudyCard): string[] {
+  return [
+    ...(card.facesAwayShare > 0 ? [messages.viewFacesAway(viewPercent(card.facesAwayShare * 100))] : []),
+    ...(card.onNeighbors ? [messages.viewOnNeighbors] : []),
+  ];
+}
+
 /** What the figures of *card* leave out or take as open. */
 export function viewNotesOf(card: ViewStudyCard): string[] {
   return [
-    ...(card.facesAwayShare > 0 ? [messages.viewFacesAway(viewPercent(card.facesAwayShare * 100))] : []),
+    ...viewSurfaceNotesOf(card),
     ...(card.belowHorizonOpen && card.rows.length > 0 ? [messages.viewBelowHorizonOpen] : []),
-    ...(card.onNeighbors ? [messages.viewOnNeighbors] : []),
     ...(card.groundLeftOut ? [messages.viewGroundLeftOut] : []),
   ];
 }

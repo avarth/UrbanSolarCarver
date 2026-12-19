@@ -134,16 +134,16 @@ test("a slope with nothing under it is a warning for a standing person alone", (
 test("how it was calculated gives the rules of the viewpoint with the values used", () => {
   const of = (viewpoint: Viewpoint, header: Partial<StudyValuesHeader> = {}, method: object = {}) =>
     viewStudyCardOf(seen(viewpoint, [UP, SOUTH], { open: [40, 40] }, { geometry: "none", method: { ...METHOD, ...method }, ...header }), "none", null, 0);
-  const standing = viewMethodOf(of("standing", {}, { person_height_m: 1.7, standing_max_slope_deg: 15 })).join(" ").replaceAll("\u00a0", " ");
-  expect(standing).toContain("1.7 m above each point, in all directions");
-  expect(standing).toContain("up to 15° from level");
+  const standing = viewMethodOf(of("standing", {}, { person_height_m: 1.7, standing_max_slope_deg: 15 })).flat().join(" ").replaceAll("\u00a0", " ");
+  expect(standing).toContain("1.7 m above each test point, all directions");
+  expect(standing).toContain("View slope limit 15°");
   expect(standing).toContain("100 %");
-  const facade = viewMethodOf(of("surface", { below_horizon_open: true }, { surface_tolerance_m: 1.73 })).join(" ").replaceAll("\u00a0", " ");
-  for (const said of ["0.01 m in front of each point", "50 %", "0.2 m", "45.6°", "1.73 m inside the new building counts as on its surface.", "720 directions", "within 25.8° of straight down", "below the horizon count as open", "3\u202f000 m"]) expect(facade).toContain(said);
-  expect(facade).not.toContain("cells of");
-  const features = viewMethodOf(of("surface", {}, { feature_cell_deg: 0.5, feature_cell_height_deg: 0.25, lines_per_cell: 4 })).join(" ");
-  expect(features).toContain("cells of 0.5° by 0.25°, and 4 lines of sight");
+  const facade = viewMethodOf(of("surface", { below_horizon_open: true }, { surface_tolerance_m: 1.73 })).flat().join(" ").replaceAll("\u00a0", " ");
+  for (const said of ["0.01 m in front of each test point", "50 %", "0.2 m", "45.6°", "1.73 m inside the new building count as on its surface.", "720 per test point", "within 25.8° of vertical", "Below the horizon Counted as open", "3\u202f000 m"]) expect(facade).toContain(said);
+  expect(facade).not.toContain("cells");
+  const features = viewMethodOf(of("surface", {}, { feature_cell_deg: 0.5, feature_cell_height_deg: 0.25, lines_per_cell: 4 })).flat().join(" ");
+  expect(features).toContain("Distant feature cells 0.5° by 0.25°, with 4 lines of sight");
   expect(features).not.toContain("50\u00a0%");
-  expect(viewpointLineOf(of("standing", {}, { person_height_m: 1.7 }))).toBe("Standing person, eyes 1.7\u00a0m above the surface");
+  expect(viewpointLineOf(of("standing", {}, { person_height_m: 1.7 }))).toBe("Standing person, eye height 1.7\u00a0m");
   expect(viewMethodOf(viewStudyCardOf(seen("surface", [SOUTH], { open: [40] }), "none", null, 0))).toEqual([]);
 });

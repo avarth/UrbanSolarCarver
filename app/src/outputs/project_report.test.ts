@@ -37,7 +37,7 @@ const CARD: StudyCard = {
   surroundings: { mean: 700, lowestTenth: 120, shareAtTarget: null, keptShare: 0.8 }, building: null,
 };
 const figures = (mean: number, keptShare: number) => ({ mean, lowestTenth: 0, shareAtTarget: null, keptShare });
-const STUDY: ReportStudy = { name: "Solar energy on the neighbours", measures: "Solar energy", state: "current", stand: "envelope", period: "1 Jan to 31 Dec", target: null,
+const STUDY: ReportStudy = { name: "Solar energy on the neighbors", metric: "solar_energy", measures: "Solar energy", state: "current", stand: "envelope", period: "1 Jan to 31 Dec", target: null,
                              card: CARD, picture: PICTURE, range: [0, 1400], measuredOn: ["Ground"], area: 11772, areaUnderBuilding: 297, areaUnsuitable: 0, surfacesByOrientation: [], view: null,
                              cases: [{ stand: "none", statistics: figures(1067, 1) }, { stand: "max_volume", statistics: figures(1021, 0.9562) }, { stand: "envelope", statistics: figures(1027, 0.9621) }],
                              buildingByOrientation: [{ orientation: "up", share: 0.2, statistics: figures(1292, 0.81), emptyMean: 1596 }, { orientation: "N", share: 0.8, statistics: figures(144, 0.87), emptyMean: 165 }] };
@@ -53,8 +53,8 @@ const headings = (input: ProjectReportInput, level: string) => [...documentOf(in
 test("a project with nothing built: its input data and that nothing is built yet, no massing or studies", () => {
   const text = textOf(base);
   expect(headings(base, "h1")).toEqual(["p"]);
-  expect(headings(base, "h2")).toEqual(["Input data", "Carved envelope"]);
-  for (const words of ["17 December 2026, 15:30, Urban Solar Carver 0.12.3", "The envelope is not built yet.", "Voxel size1\u00a0m", "TerrainNone", "Thessaloniki", "max_volume.ply"]) expect(text).toContain(words);
+  expect(headings(base, "h2")).toEqual(["Contents", "Input data", "Carved envelope"]);
+  for (const words of ["17 December 2026, 15:30, Urban Solar Carver 0.12.3", "The envelope has not been built.", "Voxel size1\u00a0m", "TerrainNone", "Thessaloniki", "max_volume.ply"]) expect(text).toContain(words);
   expect(textOf({ ...base, version: "" })).toMatch(/17 December 2026, 15:30\n/);
 });
 
@@ -86,7 +86,7 @@ test("a criterion switched off is named apart; one that has not run says so", ()
 test("a part out of date is kept and marked, with the envelope's share of its own volume, not the carving's since", () => {
   const summary = { ...SUMMARY, chain: { ...SUMMARY.chain!, share_of_max_volume_kept: 0.32 } } as RunSummary;
   const text = textOf({ ...base, stages: { ...BUILT, exporting: "out_of_date" }, summary, criteria: [ROOFS] });
-  expect(text).toContain("Out of date: the settings changed after this was computed.");
+  expect(text).toContain("Out of date: settings have changed since this result was calculated.");
   expect(text).toContain("Carved envelope, 66\u00a0% of the maximum volume");
 });
 
@@ -96,7 +96,7 @@ test("a study's cases in one table with a decimal, its building by orientation; 
   expect(rowsOf(captioned(input, "Solar energy on the study surfaces"))).toEqual([
     ["Scenario", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Reduction compared with the empty site"],
     ["Empty site", "1\u202f067", "0", "0.0\u00a0%"], ["Maximum volume", "1\u202f021", "0", "4.4\u00a0%"], ["Envelope", "1\u202f027", "0", "3.8\u00a0%"]]);
-  expect(rowsOf(captioned(input, messages.report.orientationTable)).slice(1).map(([name, , mean]) => [name, mean])).toEqual([["Facing up", "1\u202f292"], ["North", "144"]]);
+  expect(rowsOf(captioned(input, messages.report.orientationTable("Solar energy"))).slice(1).map(([name, , mean]) => [name, mean])).toEqual([["Facing up", "1\u202f292"], ["North", "144"]]);
   const text = textOf(input);
   expect(text).toContain(`Ground (${formatNumber(11772, "m²")})`);
   expect(text).toContain(`ExcludedGround under the building (${formatNumber(297, "m²")})`);
@@ -125,9 +125,9 @@ test("the drawn sites in a table; a context that blocks nothing says so; a run i
   const site = { ...base.site, maxVolumeFiles: [], drawnSites: [{ name: "Plot A", height: 21, area: 420 }] };
   const input = { ...base, site, surroundingsBlock: false, runInProgress: true };
   expect(rowsOf(captioned(input, messages.report.sitesTable))).toEqual([["Site", "Area", "Max height"], ["Plot A", formatNumber(420, "m²"), "21\u00a0m"]]);
-  expect(textOf(input)).toContain("neighbors.ply (its shading is not taken into account)");
+  expect(textOf(input)).toContain("neighbors.ply (excluded from the shading calculation)");
   expect(textOf(input)).toContain("A run is in progress.");
-  expect(textOf({ ...base, surroundingsBlock: true })).not.toContain("not taken into account");
+  expect(textOf({ ...base, surroundingsBlock: true })).not.toContain("excluded from the shading");
 });
 
 test("one file: the style and pictures are inside it, and names cannot add markup", () => {
@@ -151,10 +151,9 @@ test("a Views criterion has what it kept of the view by region, by height and al
     ["Shading removed", "View kept"], ["88\u00a0%", "–"], ["–", "60\u00a0%"]]);
   const alone = captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.stepsTable);
   expect(rowsOf(alone)[0].slice(5)).toEqual(["View kept"]);
-  expect(alone.caption!.textContent).not.toContain("Shading");
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
   expect(captions).toContain(messages.report.viewByHeight);
-  expect(captions).toContain(messages.viewCurve.title);
+  expect(captions).toContain(messages.report.viewCurve("60\u00a0%"));
   expect(captions).not.toContain(messages.report.scoresCaption);
   expect(page.body.innerHTML).not.toMatch(/NaN|undefined/);
 });
@@ -172,7 +171,7 @@ test("the distant features are named by colour under the first picture; two or m
 const METHOD = { downward_within_deg: 25.8, direction_count: 720, feature_cell_height_deg: null, lines_per_cell: null, person_height_m: 1.5, standing_max_slope_deg: 20, sample_spacing_m: 1, origin_offset_m: 0.01, surface_tolerance_m: null, ray_length_m: 3000, roof_reach_m: 0.2,
                  ground_max_slope_deg: 45.6, feature_cell_deg: null };
 const viewFigures = (mean: number) => ({ mean, lowestTenth: 5, shareAtTarget: null });
-const VIEWS: ReportStudy = { ...STUDY, name: "Views of the square", measures: "Open view, 30° band", period: null, card: null, cases: [], areaUnderBuilding: 0, buildingByOrientation: [], range: [0, 100],
+const VIEWS: ReportStudy = { ...STUDY, name: "Views of the square", metric: "view_band", measures: "Open view, 30° band", period: null, card: null, cases: [], areaUnderBuilding: 0, buildingByOrientation: [], range: [0, 100],
   surfacesByOrientation: [{ orientation: "up", share: 0.5, statistics: figures(40, 0.5), emptyMean: 80 }, { orientation: "S", share: 0.5, statistics: figures(10, 0.25), emptyMean: 40 }],
   view: { from: "surfaces", viewpoint: "surface", unit: "%", byFacing: [], features: [], unsuitableShare: 0, included: false, unsupportedShare: 0, method: METHOD, facesAwayShare: 0, belowHorizonOpen: true, groundLeftOut: false, onNeighbors: false, rows: [
     { case: "without_context", ...viewFigures(90), lost: null }, { case: "none", ...viewFigures(81), lost: 0.1 }, { case: "envelope", ...viewFigures(40.5), lost: 0.5 }] } };
@@ -184,12 +183,12 @@ const viewReport = (study: ReportStudy) => ({ ...base, stages: BUILT, summary: S
 
 test("views from test surfaces have a table of the cases from their viewpoint, and the orientations compared with the empty site", () => {
   const input = viewReport(VIEWS);
-  expect(rowsOf(captioned(input, "Open view, 30° band in each scenario, seen from a facade or window"))).toEqual([["Scenario", "Mean, %", "Lowest 10\u00a0%, %", "Reduction"], ["Without neighbors", "90", "5", "–"],
+  expect(rowsOf(captioned(input, "Open view, 30° band, by scenario (facade or window)"))).toEqual([["Scenario", "Mean, %", "Lowest 10\u00a0%, %", "Reduction"], ["Without neighbors", "90", "5", "–"],
                                                                          ["Empty site", "81", "5", "10.0\u00a0%"], ["Envelope", "40.5", "5", "50.0\u00a0%"]]);
   const text = textOf(input);
   expect(text).toContain(messages.report.viewReductionNote.both);
   expect(text).toContain("Reduction compared with the empty site");
-  expect(text).toContain(messages.viewBelowHorizonOpen);
+  expect(text).toContain(`Below the horizon${messages.report.belowHorizonOpen}`);
   expect(documentOf(input).body.innerHTML).not.toMatch(/NaN|undefined/);
 });
 
@@ -202,10 +201,10 @@ test("the colour scales of a view study are those of views, and a solar study's 
 
 test("views from the building have one octagon of their means, with no empty site and no self-shading", () => {
   const input = viewReport(FROM_ENVELOPE), text = textOf(input);
-  expect(rowsOf(captioned(input, "Open view, 30° band from the envelope, seen by a standing person"))).toEqual([["Scenario", "Mean, %", "Lowest 10\u00a0%, %"], ["Envelope", "40", "5"]]);
+  expect(rowsOf(captioned(input, "Open view, 30° band, from the envelope (standing person)"))).toEqual([["Scenario", "Mean, %", "Lowest 10\u00a0%, %"], ["Envelope", "40", "5"]]);
   expect(documentOf(input).body.innerHTML.match(/aria-label="Mean open view/g)).toHaveLength(1);
-  expect(text.slice(text.indexOf("Views from the envelope"))).not.toMatch(/self-shading|empty site/i);
-  expect(rowsOf(captioned(input, "Open view, 30° band by distant feature"))).toEqual([["Feature", "Envelope, %"], ["Sea", "12"], ["Hill", "–"]]);
+  expect(text.slice(text.lastIndexOf("1. Views from the envelope"))).not.toMatch(/self-shading|empty site/i);
+  expect(rowsOf(captioned(input, "Open view, 30° band, by distant feature"))).toEqual([["Feature", "Envelope, %"], ["Sea", "12"], ["Hill", "–"]]);
   expect(documentOf(input).body.innerHTML).not.toMatch(/NaN|undefined/);
 });
 
@@ -215,15 +214,55 @@ test("a view study whose every surface faces away says so in place of the tables
   expect(text).not.toContain("No result yet.");
 });
 
-test("a view study names its viewpoint, warns of the surfaces that do not suit it, and says how it was calculated", () => {
-  const document = documentOf(viewReport({ ...FROM_ENVELOPE, areaUnsuitable: 40, view: { ...FROM_ENVELOPE.view!, unsuitableShare: 0.35 } }));
-  const text = document.body.textContent!.replaceAll("\u00a0", " ");
-  expect(text).toContain("Surfaces that do not suit the viewpoint (40 m²)");
-  expect(text).toContain("Standing person, eyes 1.5 m above the surface");
-  expect([...document.querySelectorAll(".notice")].map((notice) => notice.textContent).join()).toContain("does not suit a standing person. It is left out.");
-  expect([...document.querySelectorAll("h4")].map((heading) => heading.textContent)).toContain(messages.viewMethodTitle);
-  expect(text).toContain("1.5 m above each point, in all directions");
+test("a view study names its viewpoint and what is left out of it, and warns of what is counted all the same", () => {
+  const unsuitable = { ...FROM_ENVELOPE, areaUnsuitable: 40, view: { ...FROM_ENVELOPE.view!, unsuitableShare: 0.35 } };
+  const noticesOf = (study: ReportStudy) => [...documentOf(viewReport(study)).querySelectorAll(".notice")].map((notice) => notice.textContent).join();
+  const text = textOf(viewReport(unsuitable)).replaceAll("\u00a0", " ");
+  expect(text).toContain("ExcludedSurfaces steeper than 20°, unsuitable for a standing person (40 m², 35 %)");
+  expect(text).toContain("Standing person, eye height 1.5 m");
+  expect(noticesOf(unsuitable)).toBe("");
+  expect(noticesOf({ ...unsuitable, areaUnsuitable: 0, view: { ...unsuitable.view, included: true } })).toContain("It is counted anyway.");
   expect(textOf(viewReport({ ...VIEWS, surfacesByOrientation: [], view: { ...VIEWS.view!, rows: [], unsuitableShare: 1 } }))).not.toContain("No result yet.");
+});
+
+test("the rules and tolerances of the view studies are in one table, each value once with the numbers of its studies", () => {
+  const input = { ...base, stages: BUILT, summary: SUMMARY, studies: [STUDY, VIEWS, FROM_ENVELOPE] };
+  const rows = rowsOf(captioned(input, messages.report.calculationTable)).map((row) => row.map((cell) => cell!.replaceAll("\u00a0", " ")));
+  expect(rows[0]).toEqual(["Setting", "Value", "Studies"]);
+  expect(rows).toContainEqual(["Directions tested", "720 per test point", "2, 3"]);
+  expect(rows.filter(([name]) => name === "Origin of the view").map(([, value, studies]) => [value, studies])).toEqual([
+    ["0.01 m in front of each test point, directions in front of the surface only", "2"], ["1.5 m above each test point, all directions", "3"]]);
+  expect(headings(input, "h2").slice(-2)).toEqual([messages.viewMethodTitle, messages.report.termsHeading]);
+  expect(headings({ ...input, studies: [STUDY] }, "h2")).not.toContain(messages.viewMethodTitle);
+});
+
+test("the contents list every section and part, each linked to its heading", () => {
+  const page = documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY] });
+  const links = [...page.querySelectorAll<HTMLAnchorElement>(".contents a")];
+  expect(links.map((link) => link.textContent)).toEqual(["Input data", "Criteria", "Carved envelope", "Volume removed by each criterion", "Results by criterion",
+                                                         "Solar energy on roofs", "Simulation studies", "1. Solar energy on the neighbors", "Terms"]);
+  for (const link of links) expect(page.querySelector(link.getAttribute("href")!)!.textContent).toBe(link.textContent);
+});
+
+test("the terms at the end are those the report uses, and no others", () => {
+  const termsOf = (input: ProjectReportInput) => {
+    const html = projectReport(input);
+    return new DOMParser().parseFromString(html.slice(html.indexOf(">Terms</h2>")), "text/html").body.textContent!;
+  };
+  const solar = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY] });
+  for (const words of ["Cutoff", "Cube of 1\u00a0m", "Shading removed", messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
+  for (const words of ["FAR", "View kept", "Without neighbors"]) expect(solar).not.toContain(words);
+  const views = termsOf(viewReport(VIEWS));
+  for (const words of [messages.report.metricDefinitions.view_band, "Without neighbors", "Empty site"]) expect(views).toContain(words);
+  expect(views).not.toContain("Self-shading");
+  expect(headings(viewReport(VIEWS), "h2").at(-1)).toBe("Terms");
+  expect(headings(base, "h2")).not.toContain("Terms");
+});
+
+test("printed, each page has the project's name and its number, and a name cannot end the style", () => {
+  const html = projectReport({ ...base, projectName: 'A "b"</style>' });
+  expect(html).toContain("counter(page)");
+  expect(html).toContain('content: "A \\22 b\\22 \\3c \\2f style\\3e "');
 });
 
 test("the studies' lead speaks of views only when a study has them", () => {

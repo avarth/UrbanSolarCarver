@@ -173,8 +173,10 @@
 .view-result-card .result-card-note { margin: 8px 0 0; }
 .view-result-card .view-card-viewpoint { margin: 4px 0 8px; }
 .view-result-card .view-warning, .view-result-card .view-include { margin: 0 0 6px; }
-.result-card .view-method ul { padding-left: 16px; list-style: disc; color: var(--colour-muted); }
-.view-method li { margin-top: 4px; }
+.view-method dl { margin: 4px 0 0; }
+.view-method dl > div { display: grid; grid-template-columns: 38% 1fr; gap: 10px; padding: 3px 0; border-top: 1px solid var(--colour-line); }
+.view-method dt { color: var(--colour-muted); }
+.view-method dd { margin: 0; }
 .viewer-pane:has(.result-card) .viewer-legend { bottom: 124px; }
 .viewer-pane:has(.result-card-minimised) .viewer-legend { bottom: 56px; }
 .viewer-pane:has(.result-card-building:not(:has(.result-card-facings-fold[open]))) .viewer-legend { bottom: 200px; }
