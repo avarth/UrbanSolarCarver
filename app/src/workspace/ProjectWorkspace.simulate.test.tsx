@@ -16,7 +16,7 @@ import {
   settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 import {
-  addStudyButton, addStudyMenuItems, chooseAddStudy, openSameAsCriterion, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
+  addStudyButton, addStudyMenuItems, chooseAddStudy, openSameAsCriterion, openViews, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
   studyLine, studyNames, studyPopover, studyRow, studyRows, studiesPanel,
 } from "./simulate_service_for_test";
 
@@ -99,21 +99,22 @@ test("a new project's Simulate shows an empty panel with Add study and no Run", 
   expect(runButton()).toBeUndefined();
 });
 
-test("Add study offers sun, sky and the two kinds of view study, and the criteria in a fold; Sun waits for its inputs", async () => {
+test("Add study offers sun and sky, and the two kinds of view study and the criteria each in a fold, one open at a time; Sun waits for its inputs", async () => {
   await openSimulate(undefined, (service) => { service.hasWeatherFile = false; });
   act(() => addStudyButton().click());
   expect(addStudyButton().getAttribute("aria-expanded")).toBe("true");
   const entries = [
     { label: "Sun", disabled: true },
     { label: "Sky", disabled: false },
-    { label: "Views from test surfaces", disabled: false },
-    { label: "Views from the new building", disabled: false },
+    { label: "Views", disabled: false },
     { label: "Same as a criterion", disabled: false },
   ];
   expect(addStudyMenuItems()).toEqual(entries);
   openSameAsCriterion();
   expect(addStudyMenuItems()).toEqual([...entries, { label: "Winter sun on facades", disabled: false }]);
-  openSameAsCriterion();
+  openViews();
+  expect(addStudyMenuItems()).toEqual([...entries.slice(0, 3), { label: "From test surfaces", disabled: false }, { label: "From the new building", disabled: false }, entries[3]]);
+  openViews();
   expect(addStudyMenuItems()).toEqual(entries);
   const sun = container().querySelector<HTMLButtonElement>('.add-study-menu [role="menuitem"]')!;
   expect(document.getElementById(sun.getAttribute("aria-describedby")!)!.textContent).toBe("Set the location in Inputs");      // Sun hours reads only the sun's position
@@ -147,7 +148,7 @@ test("with a typed location and no weather file the Sun panel reads the sun", as
 
 test("Same as a criterion, Winter sun on facades, adds a study with the criterion's files and selects it", async () => {
   await openSimulate();
-  await chooseAddStudy("Winter sun on facades", true);
+  await chooseAddStudy("Winter sun on facades", "Same as a criterion");
   expect(simulateService.requests).toContain("POST /studies");
   expect(studyNames()).toEqual(["Sun hours, 21 Dec"]);
   expect(selectedStudyName()).toBe("Sun hours, 21 Dec");
@@ -964,7 +965,7 @@ test("a view study of the new building is coloured by value alone, with its own 
   expect(container().querySelector(".target-legend-colour-by")).toBeNull();
   expect(card()!.textContent).toContain("Maximum volume");
   expect(card()!.textContent).not.toContain("empty site");
-  await chooseAddStudy("Views from test surfaces");
+  await chooseAddStudy("From test surfaces", "Views");
   expect(simulateService.studies.at(-1)!.entry.view_from).toBe("surfaces");
 });
 

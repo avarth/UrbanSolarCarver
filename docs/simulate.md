@@ -18,7 +18,7 @@ A study is a metric on **study surfaces** over a period. Simulate calls them stu
 
 - **Sun**: Sun hours, Solar energy or Useful solar gains. A new study starts from Sun hours. The metrics that need the weather file are greyed until the project has one; Sun hours needs only a location, the weather file's or one typed in Inputs.
 - **Sky**: Sky view factor, Sky exposure, Overcast sky component or Cooling sky.
-- **Views from test surfaces** and **Views from the new building** (see [View studies](#view-studies)).
+- **Views**, which opens **From test surfaces** and **From the new building** (see [View studies](#view-studies)).
 - **Same as a criterion** opens the list of criteria. The study takes the metric of the criterion's mode (see the table below), its period, the mode settings the metric reads and a copy of its test surface files. No link to the criterion is kept; changing the criterion later does not change the study.
 
 Three metrics measure what an Envelope criterion of another name carves for, and say so in the (i) of the study's metric: Useful solar gains ("Called Solar heating in Envelope"), Overcast sky component (Daylight) and Cooling sky (Night cooling); the service gives it as `criterion_label` of each metric.
