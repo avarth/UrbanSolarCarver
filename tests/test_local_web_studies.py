@@ -626,17 +626,18 @@ def _paint(store, name, *features):
         ViewFeatureJson(id=number, name=title, colour="#3366aa", squares=squares) for number, title, squares in features]))
 
 
+PERSON = {"person_height_m": 1.5, "standing_max_slope_deg": 20.0}      # a new view study, with no viewpoint until one is picked
 SEA, HILL, EMPTY = (1, "Sea", [(44, 15)]), (2, "Hill", [(100, 16)]), (3, "Not painted yet", [])
 
 
 def test_add_a_view_study_of_each_kind_with_its_defaults_and_name(project_with_inputs):
     store, name = project_with_inputs
     surfaces = store.add_study(name, view_from="surfaces")
-    assert (surfaces.metric, surfaces.view_from, surfaces.settings, surfaces.test_surface_files) == ("view_band", "surfaces", {}, [])
+    assert (surfaces.metric, surfaces.view_from, surfaces.settings, surfaces.test_surface_files) == ("view_band", "surfaces", PERSON, [])
     assert surfaces.name == "Open view, 30° band, from test surfaces"
     building = store.add_study(name, view_from="building")
     assert (building.metric, building.view_from) == ("view_band", "building")
-    assert building.settings == {"sample_geometry": True, "geometry": "max_volume"}
+    assert building.settings == {**PERSON, "sample_geometry": True, "geometry": "max_volume"}
     assert building.name == "Open view, 30° band, from the maximum volume"
     assert store.add_study(name, metric="sky_view").view_from is None
     with pytest.raises(ProjectError):
@@ -646,9 +647,9 @@ def test_add_a_view_study_of_each_kind_with_its_defaults_and_name(project_with_i
 def test_a_view_study_is_named_by_its_metric_and_the_geometry_it_is_seen_from(project_with_inputs):
     store, name = project_with_inputs
     building = store.add_study(name, view_from="building").id
-    assert store.update_study(name, building, metric="sky_exposure").name == "Sky exposure, from the maximum volume"
-    assert store.update_study(name, building, values={"geometry": "massing"}).name == "Sky exposure, from the massing"
-    assert [study.name for study in store.studies(name)] == ["Sky exposure, from the massing"]
+    assert store.update_study(name, building, metric="view_sphere").name == "Open view, all directions, from the maximum volume"
+    assert store.update_study(name, building, values={"geometry": "massing"}).name == "Open view, all directions, from the massing"
+    assert [study.name for study in store.studies(name)] == ["Open view, all directions, from the massing"]
 
 
 def test_a_study_changes_only_between_the_metrics_of_its_own_group(project_with_inputs):
@@ -683,9 +684,9 @@ def test_a_study_that_turns_to_distant_features_starts_with_every_painted_one(pr
     _paint(store, name, SEA, HILL, EMPTY)
     study = store.add_study(name, view_from="surfaces")
     changed = store.update_study(name, study.id, metric="view_features")
-    assert changed.settings == {"view_feature_ids": [1, 2]} and changed.name == "Distant features in view, from test surfaces"
-    assert store.update_study(name, study.id, values={"view_feature_ids": [2]}).settings == {"view_feature_ids": [2]}
-    assert store.update_study(name, study.id, metric="view_band").settings == {}
+    assert changed.settings == {**PERSON, "view_feature_ids": [1, 2]} and changed.name == "Distant features in view, from test surfaces"
+    assert store.update_study(name, study.id, values={"view_feature_ids": [2]}).settings == {**PERSON, "view_feature_ids": [2]}
+    assert store.update_study(name, study.id, metric="view_band").settings == PERSON
     with pytest.raises(ProjectError):
         store.update_study(name, study.id, values={"view_feature_ids": [2]})        # not a setting of an open view
     for wrong in ("2", [2, 2], ["sea"], None):
@@ -705,8 +706,17 @@ def test_like_a_views_criterion_of_features_makes_a_view_study_with_its_picks_an
     store, name = project_with_inputs
     _paint(store, name, SEA, HILL)
     study = store.add_study(name, from_criterion=_views_criterion(store, name))
-    assert (study.metric, study.view_from, study.settings) == ("view_features", "surfaces", {"view_feature_ids": [2]})
+    assert (study.metric, study.view_from, study.settings) == ("view_features", "surfaces", {**PERSON, "viewpoint": "surface", "view_feature_ids": [2]})
     assert study.test_surface_files == ["surface.ply"]
+
+
+def test_like_a_views_criterion_of_a_standing_person_takes_its_viewpoint_and_height(project_with_inputs):
+    store, name = project_with_inputs
+    _paint(store, name, SEA, HILL)
+    criterion = _views_criterion(store, name)
+    store.update_criterion(name, criterion, values={"viewpoint": "standing", "person_height_m": 1.7})
+    study = store.add_study(name, from_criterion=criterion)
+    assert (study.settings["viewpoint"], study.settings["person_height_m"], study.settings["standing_max_slope_deg"]) == ("standing", 1.7, 20.0)
 
 
 def test_like_a_views_criterion_of_targets_still_makes_a_sky_view_factor_study(project_with_inputs):
@@ -733,7 +743,7 @@ def test_duplicating_a_view_study_keeps_its_kind_and_picks(project_with_inputs):
 def test_the_metric_list_tells_the_groups_ladybugs_names_and_whether_a_feature_is_painted():
     def infos(painted):
         return {info.name: info for info in studies.metric_infos(True, True, painted)}
-    assert infos(False)["sky_view"].group == "sun_sky" and infos(False)["sky_view"].ladybug_name is None
+    assert infos(False)["sky_view"].group == "sky" and infos(False)["sky_view"].ladybug_name is None
     assert infos(False)["view_band"].group == "view" and infos(False)["view_band"].ladybug_name == "Horizontal 30-Degree Offset"
     assert infos(False)["view_features"].available is False and infos(True)["view_features"].available is True
     assert infos(False)["view_band"].available is True

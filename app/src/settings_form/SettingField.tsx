@@ -61,7 +61,7 @@ export interface SettingFieldProps {
 // The words shown for the options of a choice the engine names in code.
 const CHOICE_NAMES: Record<string, Record<string, string>> = {
   plate_stacking: { supported: messages.switchedOn, free: messages.switchedOff }, time_basis: messages.timeBasisChoices, rays_per_patch: messages.raysPerPatchChoices,
-  keep_side: messages.keepSideChoices,
+  keep_side: messages.keepSideChoices, viewpoint: messages.viewpoints,
 };
 
 /** The messages of the last rejected save for the settings *view* draws (the six of the analysis period), or undefined. */

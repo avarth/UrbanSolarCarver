@@ -9,14 +9,14 @@ import { formatNumber, formatPercent, formattedNumber, withUnit } from "../forma
 import { messages } from "../messages";
 import type { StudyCard } from "../simulate/study_card";
 import type { ViewStudyCard } from "../simulate/view_study_card";
-import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewNotesOf } from "../simulate/view_study_words";
+import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewNotesOf, viewpointLineOf, viewWarningsOf } from "../simulate/view_study_words";
 import type { PipelineStage, StageState } from "../stages";
 import { cividis } from "../viewer/colour_scales";
 import { studyPaletteColour } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
 import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
-import { facts, figure, heading, keyFigures, legend, notice, numbered, pair, paragraph, pictureGrid, picture, scale, swatch, table, type Cell } from "./report_html";
+import { facts, figure, heading, keyFigures, legend, list, notice, numbered, pair, paragraph, pictureGrid, picture, scale, swatch, table, type Cell } from "./report_html";
 import type { KeptPicture, SurfaceSetPicture } from "./report_pictures";
 import { REPORT_STYLE } from "./report_style";
 
@@ -61,6 +61,8 @@ export interface ReportStudy {
   area: number;
   /** The area of the ground the study's building stands on, left out of the figures and of *area*; 0 for none. */
   areaUnderBuilding: number;
+  /** The area left out of a view study because it does not suit the viewpoint, m². */
+  areaUnsuitable: number;
   /** The figures on those surfaces in each case simulated, from the empty site on; empty without a result. */
   cases: { stand: StudyStand; statistics: StudyStatistics }[];
   surfacesByOrientation: OrientationRow[];
@@ -241,7 +243,7 @@ function criterionPart(criterion: ReportCriterion, north: number): string[] {
       + columnsChart({ name: scoreTitle, bins: scores.bins, colours: [REPORT_COLOURS.accent, REPORT_COLOURS.carved], axis: scoreTitle, countAxis: text.volumeAxis,
                        mark: { at: scores.cutoff, label: messages.cutoffSummary(cutoff!) } }), text.scoresCaption),
     ...viewFigures(criterion),
-    picture(kept?.image ?? null, heights ? text.keptPictureHeights : text.keptPicture, kept?.range == null ? ""
+    picture(kept?.image ?? null, heights ? text.keptPictureHeights : criterion.modeKey === "view" ? text.keptPictureView : text.keptPicture, kept?.range == null ? ""
       : scale(heights ? messages.keptVoxelsHeightTitle : scoreTitle, cividis, formattedNumber(kept.range[0]), formattedNumber(kept.range[1]))),
   ];
 }
@@ -346,7 +348,8 @@ function octagon(title: string, rows: OrientationRow[], figureOf: (row: Orientat
 /** The mean values by orientation, and by how much they are lower than on the empty site (for the building's own faces: than without
  *  self-shading), as a pair of octagons and their table; nothing for surfaces that all face one way. Without *words* nothing is compared:
  *  one octagon, of the means. */
-function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, words: { compared: string; reduction: string } | null): string[] {
+function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: string, name: string, comparison: { compared: string; reduction: string } | null): string[] {
+  const words = study.stand === "none" ? null : comparison;       // the empty site is not compared with itself
   if (rows.length < 2) return [];
   const [low, high] = study.range, colourOf = (share: number) => studyPaletteColour("magma", share);
   const axis = text.inUnit(study.measures, unit);
@@ -355,7 +358,7 @@ function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: st
   const top = Math.max(0.1, Math.ceil(Math.max(...reductions) * 10 - 1e-9) / 10);        // the colours run to the next 10 %
   const means = octagon(text.meanOf(study.measures), rows, (row) => mean(row.statistics.mean), colourOf);
   means.drawing += scale(axis, colourOf, formattedNumber(low), formattedNumber(high));
-  const reduced = words === null || study.stand === "none" ? [] : [
+  const reduced = words === null ? [] : [
     octagon(words.reduction, rows, ({ statistics: { keptShare } }) => {
       const reduction = reductionOf(keptShare);
       return reduction === null ? null : { share: reduction / top, figure: percent(reduction) };
@@ -370,30 +373,27 @@ function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: st
   ];
 }
 
-/** The results of a view study: from test surfaces its cases, a table for the surfaces that face up and one for the facades; from the
- *  building its roofs and facades, with nothing to compare them with. Then the distant features, the orientations and the notes. */
+/** The results of a view study from its viewpoint: its scenarios in one table (a study of the building has one), then the distant features,
+ *  the notes, the orientations and how it was calculated. */
 function viewPart(study: ReportStudy, view: ViewStudyCard): string[] {
   const { target, measures } = study, stand = standName(study.stand), ofBuilding = view.from === "building";
-  const comparison = viewComparisonOf(view);
-  const header = (first: string) => [first, text.inUnit(text.mean, view.unit), text.inUnit(text.lowestTenth, view.unit), ...(comparison === null ? [] : [text.viewReduction]), ...(target === null ? [] : [text.atTarget])];
-  const row = (name: string, { mean, lowestTenth, lost, shareAtTarget }: ViewStudyCard["parts"][number]["rows"][number]): string[] => [
-    name, formattedNumber(mean), formattedNumber(lowestTenth), ...(comparison === null ? [] : [finePercent(lost)]), ...(target === null ? [] : [finePercent(shareAtTarget)])];
-  const names = ofBuilding ? messages.viewBuildingSurfaces : messages.viewSurfaces;
+  const comparison = viewComparisonOf(view), seen = text.viewSeen[view.viewpoint], method = viewMethodOf(view);
+  const header = [text.caseColumn, text.inUnit(text.mean, view.unit), text.inUnit(text.lowestTenth, view.unit), ...(comparison === null ? [] : [text.viewReduction]), ...(target === null ? [] : [text.atTarget])];
   const cases = viewFeatureCasesOf(view);
-  const featureColumns = view.parts.flatMap(({ surface }) => cases.map((each) => ({ surface, column: each.column,
-    title: text.inUnit(ofBuilding ? names[surface] : view.parts.length > 1 ? `${names[surface]}, ${viewCaseName(each.case).toLowerCase()}` : viewCaseName(each.case), view.unit) })));
   return [
-    picture(study.picture, ofBuilding ? text.viewPicture(measures, stand) : text.studyPicture(measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
+    ...viewWarningsOf(view).map((warning) => notice(warning)),
+    picture(study.picture, ofBuilding ? text.viewPicture(measures, stand, seen) : text.studyPicture(measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
             scale(text.inUnit(measures, view.unit), (share) => studyPaletteColour("magma", share), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
-    ...(view.parts.length === 0 ? [] : ofBuilding
-      ? [table(header(text.surfaceColumn), view.parts.flatMap(({ surface, rows }) => rows.map((each) => row(names[surface], each))), { caption: text.viewPicture(measures, stand) })]
-      : view.parts.map(({ surface, rows }) => table(header(text.caseColumn), rows.map((each) => row(viewCaseName(each.case), each)), { caption: text.viewCasesTable[surface](measures) }))),
+    ...(view.rows.length === 0 ? [] : [table(header, view.rows.map((row) => [
+      viewCaseName(row.case), formattedNumber(row.mean), formattedNumber(row.lowestTenth), ...(comparison === null ? [] : [finePercent(row.lost)]), ...(target === null ? [] : [finePercent(row.shareAtTarget)])]),
+      { caption: ofBuilding ? text.viewPicture(measures, stand, seen) : text.viewCasesTable(measures, seen) })]),
     ...(comparison === null ? [] : [paragraph(text.viewReductionNote[comparison])]),
-    ...(featureColumns.length === 0 ? [] : [table([messages.viewFeatureColumn, ...featureColumns.map(({ title }) => title)], view.features.map((feature) =>
-      [feature.name, ...featureColumns.map(({ surface, column }) => { const mean = feature[surface]?.[column]; return mean == null ? NONE : formattedNumber(mean); })]), { caption: text.viewFeaturesTable(measures) })]),
+    ...(cases.length === 0 || view.features.length === 0 ? [] : [table([messages.viewFeatureColumn, ...cases.map((each) => text.inUnit(viewCaseName(each.case), view.unit))], view.features.map((feature) =>
+      [feature.name, ...cases.map(({ column }) => { const mean = feature.means?.[column]; return mean == null ? NONE : formattedNumber(mean); })]), { caption: text.viewFeaturesTable(measures) })]),
     ...viewNotesOf(view).map((note) => paragraph(note)),
     ...orientationFigures(study, study.surfacesByOrientation, view.unit, text.surfacesByOrientation, { compared: text.emptySite, reduction: text.reduction }),
     ...orientationFigures(study, study.buildingByOrientation, view.unit, text.facesOf(stand), null),
+    ...(method.length === 0 ? [] : [heading(4, messages.viewMethodTitle), list(method)]),
   ];
 }
 
@@ -408,15 +408,17 @@ function studyPart(study: ReportStudy): string[] {
     facts([
       [text.quantity, unit === null ? study.measures : text.inUnit(study.measures, unit)],
       ...rowIf(study.measuredOn.length > 0, text.measuredOn, () => (study.area > 0 ? text.withArea(measured, square(study.area)) : measured)),
+      ...rowIf(view !== null, text.viewFrom, () => viewpointLineOf(view!)),
       ...rowIf(view?.from === "building", text.measuredOn, () => text.ownFaces(standName(study.stand))),
       ...rowIf(study.areaUnderBuilding > 0, text.leftOut, () => text.withArea(view === null ? text.groundUnderBuilding : text.groundUnderBuildings, square(study.areaUnderBuilding))),
+      ...rowIf(study.areaUnsuitable > 0, text.leftOut, () => text.withArea(text.unsuitableSurfaces, square(study.areaUnsuitable))),
       [text.builtOnSite, messages.studyStands[study.stand] ?? study.stand],
       ...rowIf(study.period !== null, text.period, () => study.period!),
       ...rowIf(target !== null && unit !== null, text.target, () => withUnit(formattedNumber(target!), unit!)),
       ...rowIf(card !== null && card.sunDayStep > 1, text.counted, () => messages.resultQuick(card!.sunDayStep)),
     ]),
   ];
-  if (view !== null && (view.parts.length > 0 || view.facesAwayShare > 0)) return [...head, ...viewPart(study, view)];
+  if (view !== null && (view.rows.length > 0 || view.facesAwayShare > 0 || view.unsuitableShare > 0)) return [...head, ...viewPart(study, view)];
   if (card === null || study.state === "not_run" || study.state === "refused" || (cases.length === 0 && building == null)) return [...head, paragraph(text.noResult)];
   const caseNames: Record<string, string> = { ...messages.studyStands, none: text.emptySite };
   const buildingFaces = text.facesOf(standName(study.stand));

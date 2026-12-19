@@ -137,6 +137,9 @@ class PreprocessingSettings(_StageSettings):
     view_regions: Optional[List[ViewRegion]]
     view_targets: Optional[List[ViewTarget]]
     protect_hidden_views: bool
+    viewpoint: str
+    person_height_m: float
+    standing_max_slope_deg: float
     sky_obstacles: Optional[List[SkyObstacle]]
 
     @classmethod
@@ -150,13 +153,16 @@ class PreprocessingSettings(_StageSettings):
     def effective_values(self) -> dict:
         """Every field except the mode-specific ones this mode does not read, ``context_blocks_rays`` where it has no
         effect (no context or terrain, or tilted_plane, which traces no rays to the sky), ``rays_per_patch`` for a
-        view criterion with targets (a target ray has no sub-rays), and the site's location for a mode that reads neither the
+        view criterion with targets (a target ray has no sub-rays), the person's height and the slope limit of a view
+        criterion that looks from the surface (the limit then only warns), and the site's location for a mode that reads neither the
         sun nor a sky matrix."""
         unread = set(_MODE_SPECIFIC_FIELDS - MODES[self.mode].extra_params)
         if (self.context_path is None and self.terrain_path is None) or self.mode == "tilted_plane":
             unread.add("context_blocks_rays")
         if self.mode == "view" and self.view_targets:
             unread.add("rays_per_patch")
+        if self.viewpoint != "standing":
+            unread.update({"person_height_m", "standing_max_slope_deg"})
         if not MODES[self.mode].needs_epw:
             # No sun and no sky matrix: where the site is changes nothing in the run (daylight, night cooling, views, angle rule)
             unread.update({"latitude", "longitude", "time_zone"})

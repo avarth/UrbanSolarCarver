@@ -11,6 +11,7 @@ const printed = (cell: Cell) => (typeof cell === "string" ? escapeHtml(cell) : c
 
 export const heading = (level: 1 | 2 | 3 | 4, content: Cell) => `<h${level}>${printed(content)}</h${level}>`;
 export const paragraph = (value: string) => `<p>${escapeHtml(value)}</p>`;
+export const list = (items: string[]) => `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
 export const notice = (value: string) => `<p class="notice">${escapeHtml(value)}</p>`;
 export const swatch = (colour: string, name: string): Html =>
   ({ html: `<span class="swatch" style="background:${escapeHtml(colour)}"></span>${escapeHtml(name)}` });

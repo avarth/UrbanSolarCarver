@@ -15,9 +15,9 @@ test("only a study of distant features in view has picks", () => {
   expect(featuresPickedBy(undefined)).toBeNull();
 });
 
-test("the features that block sun and sky block the studies of sun and sky and Sky exposure, not the other views", () => {
+test("the features that block sun and sky block the studies of sun and sky, not the views", () => {
   expect(obstaclesBlockStudy(undefined)).toBe(true);
-  expect(obstaclesBlockStudy({ metric: "sky_view" })).toBe(true);
-  expect(obstaclesBlockStudy({ metric: "sky_exposure", view_from: "surfaces" })).toBe(true);
-  expect(obstaclesBlockStudy({ metric: "view_band", view_from: "building" })).toBe(false);
+  expect(obstaclesBlockStudy({})).toBe(true);
+  expect(obstaclesBlockStudy({ view_from: null })).toBe(true);
+  expect(obstaclesBlockStudy({ view_from: "building" })).toBe(false);
 });

@@ -9,9 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from ..check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, CheckSettings, build_check_settings
+from ..check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, SHOWN_VIEWPOINT_SETTINGS, CheckSettings, build_check_settings
 from ..errors import ConfigError
 from ..mode_registry import MODES, canonical_mode_name
+from ..pydantic_schemas import UserConfig
 from .api_models import CriterionEntry, MetricInfo, ProjectJson, StudyEntry
 from .criteria import MODE_LABELS, free_colour
 from .project_names import ProjectError
@@ -42,12 +43,17 @@ QUICK_METRICS = ("sun_hours",)
 SAMPLING_SETTING_KEYS = (SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING)
 # Distant features in view: the ids of the project's distant features it looks for (CheckSettings.view_regions are made from them).
 VIEW_FEATURE_IDS, FEATURES_METRIC = "view_feature_ids", "view_features"
+# The settings of any view study: the viewpoint shown (none until the user picks one, and no run without it), whether the surfaces that
+# do not suit it are shown too, and the person's height and the slope limit the run is computed with.
+VIEWPOINT, INCLUDE_UNSUITABLE = "viewpoint", "include_unsuitable"
+PERSON_SETTING_KEYS = ("person_height_m", "standing_max_slope_deg")
+VIEW_SETTING_KEYS = (VIEWPOINT, INCLUDE_UNSUITABLE, *PERSON_SETTING_KEYS)
 # A new view study, and the name of what each kind sees from.
 DEFAULT_VIEW_METRIC = "view_band"
 GEOMETRY_NAMES = {"max_volume": "the maximum volume", "base_volume": "the base volume", "envelope": "the envelope", "massing": "the massing"}
 # Every key a study's settings can hold.
 STUDY_SETTING_KEYS = (*PERIOD_SETTING_KEYS, "balance_temperature", "balance_offset", "include_harm", "dew_point_celsius", "bliss_k",
-                      *SAMPLING_SETTING_KEYS, QUICK, VIEW_FEATURE_IDS)
+                      *SAMPLING_SETTING_KEYS, QUICK, VIEW_FEATURE_IDS, *VIEW_SETTING_KEYS)
 MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 NOT_SENT = object()     # an update that does not mention the target (None means: no target)
 # A weather file name for the validation of settings, which does not read the file.
@@ -85,13 +91,14 @@ def settings_keys_of(metric: str) -> tuple[str, ...]:
     spacing."""
     spec = CHECK_METRICS[metric]
     return (*(PERIOD_SETTING_KEYS if spec.needs_period else ()), *METRIC_MODE_SETTING_KEYS.get(metric, ()), *SAMPLING_SETTING_KEYS,
-            *((QUICK,) if metric in QUICK_METRICS else ()), *((VIEW_FEATURE_IDS,) if metric == FEATURES_METRIC else ()))
+            *((QUICK,) if metric in QUICK_METRICS else ()), *((VIEW_FEATURE_IDS,) if metric == FEATURES_METRIC else ()),
+            *(VIEW_SETTING_KEYS if spec.group == "view" else ()))
 
 
 def default_study_settings(metric: str, painted: Sequence[int] = ()) -> dict:
     """The settings a new study of this metric starts with: the starting period of the mode the metric takes it from with the
     standard time basis, and the defaults of the mode settings it reads (the field defaults of CheckSettings); for distant features in view, every feature that
-    has squares (*painted*, their ids)."""
+    has squares (*painted*, their ids); for a view study, the person's height and the slope limit, and no viewpoint: the user picks it."""
     spec = CHECK_METRICS[metric]
     settings: dict = {}
     if spec.needs_period:
@@ -102,6 +109,8 @@ def default_study_settings(metric: str, painted: Sequence[int] = ()) -> dict:
         settings[key] = CheckSettings.model_fields[key].default
     if metric == FEATURES_METRIC:
         settings[VIEW_FEATURE_IDS] = list(painted)
+    if spec.group == "view":
+        settings.update({key: CheckSettings.model_fields[key].default for key in PERSON_SETTING_KEYS})
     return settings
 
 
@@ -113,9 +122,10 @@ def painted_features(project_json: ProjectJson) -> list[int]:
 def default_view_settings(view_from: str, envelope_built: bool) -> dict:
     """The settings a new view study starts with: one of the new building sees from the faces of the envelope, or of the maximum volume
     until the envelope is built; one of test surfaces has the maximum volume standing, as every study without the setting."""
+    person = default_study_settings(DEFAULT_VIEW_METRIC)
     if view_from == "surfaces":
-        return {}
-    return {SAMPLE_GEOMETRY: True, GEOMETRY: "envelope" if envelope_built else "max_volume"}
+        return person
+    return {**person, SAMPLE_GEOMETRY: True, GEOMETRY: "envelope" if envelope_built else "max_volume"}
 
 
 def criterion_label_of(metric: str) -> str | None:
@@ -160,13 +170,20 @@ def default_study_name(metric: str, settings: Mapping, view_from: str | None = N
 def study_from_criterion(entry: CriterionEntry) -> tuple[str, dict, list[str], str | None]:
     """The metric, settings, test surface file names and kind of view study (None for a sun and sky study) of a study like this criterion: the mode's default metric, the metric's
     defaults with the criterion's own values for the keys the metric reads, and a copy of its file names. A Views criterion that looks at distant features gives a view study of test surfaces that looks for the same
-    features. No link is kept."""
+    features from the criterion's viewpoint. No link is kept."""
     if is_views_criterion(entry) and entry.view_look_at == "features":
-        return FEATURES_METRIC, {VIEW_FEATURE_IDS: list(entry.view_feature_ids)}, list(entry.test_surface_files), "surfaces"
+        settings = {**default_study_settings(FEATURES_METRIC, entry.view_feature_ids), VIEWPOINT: UserConfig.model_fields[VIEWPOINT].default}
+        settings.update({key: entry.settings[key] for key in (VIEWPOINT, *PERSON_SETTING_KEYS) if entry.settings.get(key) is not None})
+        return FEATURES_METRIC, settings, list(entry.test_surface_files), "surfaces"
     metric = DEFAULT_CHECK_METRIC[canonical_mode_name(entry.settings.get("mode"))]
     settings = default_study_settings(metric)
     settings.update({key: entry.settings[key] for key in settings if entry.settings.get(key) is not None})
     return metric, settings, list(entry.test_surface_files), None
+
+
+def _computed(settings: Mapping) -> dict:
+    """The settings without those that only choose what is shown of a view study."""
+    return {key: value for key, value in settings.items() if key not in SHOWN_VIEWPOINT_SETTINGS}
 
 
 def _checked_feature_ids(ids) -> list[int]:
@@ -253,7 +270,7 @@ def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | No
     if new_metric != entry.metric:
         defaults = default_study_settings(new_metric, painted)
         settings = {**{key: settings.get(key, default) for key, default in defaults.items()},
-                    **{key: settings[key] for key in SAMPLING_SETTING_KEYS if key in settings}}
+                    **{key: settings[key] for key in (*SAMPLING_SETTING_KEYS, *VIEW_SETTING_KEYS) if key in settings}}
         if "time_basis" in settings and not _takes_time_basis(new_metric, settings["time_basis"]):
             settings["time_basis"] = defaults["time_basis"]
     if new_metric != entry.metric or values is not None:
@@ -263,7 +280,8 @@ def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | No
         settings = checked_study_settings(new_metric, merged, entry.view_from)
     # The ends of the colour range are in the study's unit and fit its last result: new settings or a new metric clear them, so
     # the next run shows its own range (user, 2026-11-01). An end sent with the change is set below.
-    if new_metric != entry.metric or settings != entry.settings:
+    # The viewpoint shown changes no value, so the range stays.
+    if new_metric != entry.metric or _computed(settings) != _computed(entry.settings):
         entry.target = entry.target_max = None
     entry.metric, entry.settings = new_metric, settings
     if new_name is not None:

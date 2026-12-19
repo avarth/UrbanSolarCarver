@@ -28,12 +28,11 @@ export function studyValuesOf(columns: Record<string, number[]>, unit = "h", geo
                              sun_day_step: sunDayStep, ...keyed, ...extraHeader }, withQuads ? quads : [], names.map((name) => columns[name]));
 }
 
-/** The values of a view study, as studyValuesOf makes them, with *header* (view_from, features) and, for each point, its left-out mark. */
-export function viewStudyValuesOf(columns: Record<string, number[]>, header: object, leftOut?: number[]): ArrayBuffer {
-  const packed = studyValuesOf(columns, "%", 0, undefined, 1, undefined, true, { ...header, ...(leftOut === undefined ? {} : { left_out: true }) });
-  if (leftOut === undefined) return packed;
-  const marked = new Uint8Array(packed.byteLength + leftOut.length);
-  marked.set(new Uint8Array(packed));
-  marked.set(leftOut, packed.byteLength);
-  return marked.buffer;
+/** The values of a view study, as studyValuesOf makes them, with *header* (view_from, features): those from the surface are *columns*, those of a
+ * standing person *standing* (the same when absent); for each point its left-out mark and whether it is steep (0 and level when absent). */
+export function viewStudyValuesOf(columns: Record<string, number[]>, header: object, marks: { leftOut?: number[]; steep?: number[]; standing?: Record<string, number[]> } = {}): ArrayBuffer {
+  const count = Object.values(columns)[0].length, none = new Array<number>(count).fill(0);
+  const packed = new Uint8Array(studyValuesOf(columns, "%", 0, undefined, 1, undefined, true, { ...header, left_out: true, standing: true }));
+  const eyes = new Uint8Array(Float32Array.from(Object.keys(columns).flatMap((name) => (marks.standing ?? columns)[name])).buffer);
+  return Uint8Array.from([...packed, ...eyes, ...(marks.leftOut ?? none), ...(marks.steep ?? none)]).buffer;
 }

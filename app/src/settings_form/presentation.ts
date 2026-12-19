@@ -44,6 +44,8 @@ export interface SettingPresentation {
   modes?: string[];
   shown_with_inputs?: string[];
   shown_when_on?: string;
+  /** The settings with the value each must have for this one to be read; the form draws it only then. */
+  shown_with_value?: Record<string, string>;
   display?: DisplayConversion;
   widget?: WidgetName;
   slider?: SliderRange;
@@ -68,6 +70,8 @@ export interface SettingView {
   help: string;
   /** The on/off setting without which this one does nothing, so it is not drawn while that is off. */
   shownWhenOn?: string;
+  /** The settings with the value each must have for this one to be read; it is drawn only then. */
+  shownWithValue?: Record<string, string>;
   /** Drawn side by side with the neighbouring settings that name the same row (SettingGroup). */
   row?: string;
   widget?: WidgetName;
@@ -127,6 +131,7 @@ export function settingView(name: string, mode: string): SettingView {
     label: presentation.label_for_modes?.[mode] ?? presentation.label,
     unit: presentation.unit_for_modes?.[mode] ?? presentation.unit,
     shownWhenOn: presentation.shown_when_on,
+    shownWithValue: presentation.shown_with_value,
     row: presentation.row,
     unitOne: presentation.unit_one,
     help: presentation.help_for_modes?.[mode] ?? presentation.help,

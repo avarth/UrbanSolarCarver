@@ -109,6 +109,23 @@
       "help": "On: views already hidden by existing buildings still count, but not those hidden by the terrain. Off: views hidden by existing buildings do not count.",
       "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"]
     },
+    "viewpoint": {
+      "label": "View from", "unit": "choice",
+      "help": "Standing person: from eye height above the test surface, in all directions; surfaces too steep to stand on are left out. Facade or window: from the test surface itself, only in front of it.",
+      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"], "widget": "segmented"
+    },
+    "person_height_m": {
+      "label": "Person height", "unit": "m",
+      "help": "Height of the eyes above the test surface.",
+      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"], "shown_with_value": { "viewpoint": "standing" },
+      "slider": { "low": 0.5, "high": 2.5, "step": 0.1 }
+    },
+    "standing_max_slope_deg": {
+      "label": "Steepest surface for a person", "unit": "°",
+      "help": "For a standing person, steeper test surfaces are left out. For a facade or window, the run warns about test surfaces that are not steeper.",
+      "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"],
+      "slider": { "low": 5, "high": 45, "step": 1 }
+    },
     "voxel_size": {
       "label": "Voxel size", "unit": "m",
       "help": "Edge of the cubes the volume is divided into. Smaller is finer and slower: halving it makes 8 times as many voxels and 4 times as many test points.",

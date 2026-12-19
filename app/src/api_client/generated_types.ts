@@ -2564,7 +2564,7 @@ export interface components {
              * Group
              * @enum {string}
              */
-            group: "sun_sky" | "view";
+            group: "sun" | "sky" | "view";
             /** Ladybug Name */
             ladybug_name?: string | null;
         };
@@ -3066,6 +3066,8 @@ export interface components {
             state: "current" | "out_of_date" | "not_run" | "refused";
             /** Reason */
             reason?: string | null;
+            /** Steep Share */
+            steep_share?: number | null;
             /** Geometries */
             geometries?: string[];
         };
@@ -3374,6 +3376,10 @@ export interface components {
             cell_deg_wanted?: number | null;
             /** Protect Hidden Views */
             protect_hidden_views: boolean;
+            /** Viewpoint */
+            viewpoint?: ("surface" | "standing") | null;
+            /** Person Height M */
+            person_height_m?: number | null;
             /** Points Top M */
             points_top_m?: number | null;
             /** Points Lowest Z */
@@ -3605,6 +3611,10 @@ export interface components {
             spacing_wanted?: number | null;
             /** Protect Hidden Views */
             protect_hidden_views: boolean;
+            /** Viewpoint */
+            viewpoint?: ("surface" | "standing") | null;
+            /** Person Height M */
+            person_height_m?: number | null;
             /** Points Top M */
             points_top_m?: number | null;
             /** Points Lowest Z */

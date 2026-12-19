@@ -685,8 +685,12 @@ def test_the_values_reply_of_a_view_study_carries_the_points_left_out_and_the_fe
     count = header["point_count"]
     assert (header["left_out"], header["view_from"], header["below_horizon_open"], header["on_neighbors"]) == (True, "building", False, False)
     assert header["features"] == result.summary["features"] and header["columns"] == ["max_volume"]
-    assert len(data) == 4 + header_length + count * (48 + 4 + 1 + 1)        # corners, one column, covered, left out
-    marks = np.frombuffer(data, np.uint8, count, len(data) - count)
+    assert len(data) == 4 + header_length + count * (48 + 4 + 4 + 1 + 1 + 1)    # corners, one column from each viewpoint, covered, left out, steep
+    assert header["standing"] is True and header["method"] == result.summary["method"] and header["unsupported_slope_count"] == {"suitable": 0, "all": 0}
+    standing = np.frombuffer(data, "<f4", count, 4 + header_length + count * 52)
+    assert np.array_equal(standing, result.standing_values["max_volume"].astype("<f4"))
+    assert np.array_equal(np.frombuffer(data, np.uint8, count, len(data) - count), result.steep.astype(np.uint8))
+    marks = np.frombuffer(data, np.uint8, count, len(data) - 2 * count)
     assert np.array_equal(marks, result.left_out) and set(marks) == {0, 2}
 
 
@@ -880,7 +884,8 @@ def paint(store, name, *features):
 
 def view_study(store, name, view_from, metric="view_band", files=(), **values):
     study = store.add_study(name, view_from=view_from)
-    store.update_study(name, study.id, metric=metric, values=values)
+    chosen = {"viewpoint": "surface", "include_unsuitable": True} if metric != "sky_exposure" else {}
+    store.update_study(name, study.id, metric=metric, values={**chosen, **values})
     for file_name in files:
         store.use_study_test_surface(name, study.id, file_name)
     return study.id
@@ -895,6 +900,7 @@ def test_a_building_study_starts_on_the_envelope_once_it_is_built_and_waits_for_
     write_fake_chain_run(store, "p", ["1"])
     write_envelope_as_exported(project_folder)
     study = store.add_study("p", view_from="building")
+    store.update_study("p", study.id, values={"viewpoint": "standing"})
     assert study.settings["geometry"] == "envelope" and study.name == "Open view, 30° band, from the envelope"
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
     assert state_of(store, "p", study.id) == ("current", None)
@@ -952,10 +958,57 @@ def test_ticking_a_feature_as_an_obstacle_puts_sky_exposure_out_of_date_and_not_
     store = worker.store
     paint(store, "p", (1, "Hill", [(44, 16)], False))
     band = view_study(store, "p", "building")
-    sky = view_study(store, "p", "building", metric="sky_exposure")
+    sky = add_study(store, "p", metric="sky_exposure")
     simulate_and_wait(worker)
     paint(store, "p", (1, "Hill", [(44, 16)], True))
     assert state_of(store, "p", band) == ("current", None) and state_of(store, "p", sky) == ("out_of_date", None)
+
+
+def test_a_new_view_study_waits_for_a_viewpoint_and_tells_what_suits_it(service):
+    """The maximum volume of the project is a box: its roof suits a standing person and its walls a facade or window."""
+    client, worker, _engine = service
+    store = worker.store
+    study = store.add_study("p", view_from="building").id
+    assert store.studies("p")[0].settings.get("viewpoint") is None
+    assert state_of(store, "p", study) == ("refused", simulation.CHOOSE_VIEWPOINT)
+    share = client.get("/api/projects/p/studies").json()["studies"][0]["steep_share"]
+    assert 0 < share < 1
+    for viewpoint in ("standing", "surface"):
+        store.update_study("p", study, values={"viewpoint": viewpoint})
+        assert state_of(store, "p", study)[0] == "not_run"
+
+
+def test_nothing_that_suits_the_viewpoint_refuses_the_study_until_it_is_included(service):
+    _client, worker, _engine = service
+    store = worker.store
+    study = view_study(store, "p", "surfaces", files=("plane.ply",), viewpoint="surface", include_unsuitable=False)
+    entry = store.studies("p")[0]
+    assert simulation.steep_share(store, "p", entry) == 0.0
+    state, reason = state_of(store, "p", study)
+    assert state == "refused" and "Choose Standing person" in reason
+    store.update_study("p", study, values={"include_unsuitable": True})
+    assert state_of(store, "p", study)[0] == "not_run"
+    store.update_study("p", study, values={"viewpoint": "standing", "include_unsuitable": False})
+    assert state_of(store, "p", study)[0] == "not_run"
+    # The result of a run holds both viewpoints: switching to the one nothing suits keeps it, so it can be switched back
+    simulate_and_wait(worker)
+    store.update_study("p", study, values={"viewpoint": "surface"})
+    assert state_of(store, "p", study) == ("current", None)
+
+
+def test_switching_the_viewpoint_keeps_the_result_and_its_range_and_the_persons_height_needs_a_run(service):
+    _client, worker, _engine = service
+    store = worker.store
+    study = view_study(store, "p", "building", viewpoint="standing")
+    simulate_and_wait(worker)
+    store.update_study("p", study, target=10.0, target_max=60.0)
+    store.update_study("p", study, values={"viewpoint": "surface"})
+    assert state_of(store, "p", study) == ("current", None)
+    assert (store.studies("p")[0].target, store.studies("p")[0].target_max) == (10.0, 60.0)
+    store.update_study("p", study, values={"person_height_m": 1.7})
+    assert state_of(store, "p", study) == ("out_of_date", None) and store.studies("p")[0].target is None
+    store.update_study("p", study, metric="view_sphere")
+    assert store.studies("p")[0].settings["viewpoint"] == "surface" and store.studies("p")[0].settings["person_height_m"] == 1.7
 
 
 def test_a_project_written_before_view_studies_opens_with_its_studies_current(service):

@@ -15,14 +15,15 @@ const PERIOD = { start_month: 12, start_day: 21, start_hour: 10, end_month: 12, 
 
 /** The metrics as the service lists them, every one available; SimulateService marks those that need a weather file unavailable without one. */
 export const METRICS: MetricInfo[] = [
-  { group: "sun_sky", name: "sun_hours", label: "Sun hours", unit: "h", needs_epw: true, sun_position_only: true, available: true, default_settings: PERIOD },
-  { group: "sun_sky", name: "solar_energy", label: "Solar energy", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true, default_settings: PERIOD },
-  { group: "sun_sky", name: "useful_solar_energy", criterion_label: "Solar heating", label: "Useful solar gains", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true,
+  { group: "sun", name: "sun_hours", label: "Sun hours", unit: "h", needs_epw: true, sun_position_only: true, available: true, default_settings: PERIOD },
+  { group: "sun", name: "solar_energy", label: "Solar energy", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true, default_settings: PERIOD },
+  { group: "sun", name: "useful_solar_energy", criterion_label: "Solar heating", label: "Useful solar gains", unit: "kWh/m²", needs_epw: true, sun_position_only: false, available: true,
     default_settings: { ...PERIOD, balance_temperature: 15, balance_offset: 2, include_harm: false } },
-  { group: "sun_sky", name: "sky_component", criterion_label: "Daylight", label: "Overcast sky component", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
-  { group: "sun_sky", name: "cooling_sky", criterion_label: "Night cooling", label: "Cooling sky", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { dew_point_celsius: 10, bliss_k: 1.8 } },
-  { group: "sun_sky", name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+  { group: "sky", name: "sky_component", criterion_label: "Daylight", label: "Overcast sky component", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+  { group: "sky", name: "cooling_sky", criterion_label: "Night cooling", label: "Cooling sky", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { dew_point_celsius: 10, bliss_k: 1.8 } },
+  { group: "sky", name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
   { group: "view", name: "view_band", label: "Open view, 30° band", ladybug_name: "Horizontal 30-Degree Offset", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+  { group: "view", name: "view_sphere", label: "Open view, all directions", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
   { group: "view", name: "view_features", label: "Distant features in view", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: { view_feature_ids: [] } },
 ];
 const METRIC_OF_MODE: Record<string, string> = { "time-based": "sun_hours", daylight: "sky_component" };
@@ -220,12 +221,18 @@ export const runButton = () => [...studiesPanel().querySelectorAll<HTMLButtonEle
 
 /** The items of the open Add study menu, with whether each can be chosen. */
 export const addStudyMenuItems = () => [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')]
-  .map((item) => ({ label: item.querySelector(".add-study-menu-label")!.textContent, disabled: item.getAttribute("aria-disabled") === "true" }));
+  .map((item) => ({ label: item.getAttribute("aria-label"), disabled: item.getAttribute("aria-disabled") === "true" }));
 
-export async function chooseAddStudy(label: string) {
+const addStudyMenuItem = (label: string) => [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')].find((item) => item.getAttribute("aria-label") === label)!;
+
+/** Opens the fold of the criteria in the open Add study menu. */
+export const openSameAsCriterion = () => act(() => addStudyMenuItem("Same as a criterion").click());
+
+/** Chooses *label* in the menu of Add study; *ofCriterion*: among the criteria, in their fold. */
+export async function chooseAddStudy(label: string, ofCriterion = false) {
   act(() => addStudyButton().click());
-  await act(async () => [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')]
-    .find((item) => item.querySelector(".add-study-menu-label")!.textContent === label)!.click());
+  if (ofCriterion) openSameAsCriterion();
+  await act(async () => addStudyMenuItem(label).click());
   await settle();
 }
 

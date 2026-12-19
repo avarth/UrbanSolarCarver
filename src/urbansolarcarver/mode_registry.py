@@ -210,7 +210,8 @@ MODES: Dict[str, ModeSpec] = {
         score_kind="weighted_sum",
         weight_unit="share of the view (sums to 1)",
         score_unit="m²",
-        extra_params=_SKY_PATCH_RAYS | {"view_regions", "view_targets", "protect_hidden_views"},
+        extra_params=_SKY_PATCH_RAYS | {"view_regions", "view_targets", "protect_hidden_views",
+                                          "viewpoint", "person_height_m", "standing_max_slope_deg"},
         description=(
             "Views from the test surfaces toward distant features or nearby "
             "targets. A distant feature is a range of bearing and altitude, "

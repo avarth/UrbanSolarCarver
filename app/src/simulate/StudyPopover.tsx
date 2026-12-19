@@ -5,7 +5,8 @@
 // one list of switches for what it simulates: that geometry, the context, the terrain or, without one, the ground, and each test
 // surface file the project stores), Duplicate and Delete. A view study (entry.view_from) lists the view metrics instead of those of sun
 // and sky, and for Distant features in view a switch for each painted feature; one of the new building always has a geometry on the site
-// and measures its faces, so it has no list of surfaces. Each change is saved at once: a text or number
+// and measures its faces, so it has no list of surfaces. A view study asks where the view is taken from, with neither choice made at
+// first, and warns of the surfaces that do not suit the choice. Open view is one metric with a Range. Each change is saved at once: a text or number
 // field when it is left or Enter is pressed, the other controls on the change. The popover is a non-modal dialog: the view
 // around it stays usable; Escape and Close end it, and the focus goes back to the study's settings button.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -13,6 +14,9 @@ import type { InputFileInfo, MetricInfo, StudyChange, StudyWithState } from "../
 import { messages } from "../messages";
 import { formattedNumber } from "../format_numbers";
 import { STUDY_STANDS, type StudyStand } from "../viewer/study_values";
+import { DEFAULT_PERSON_HEIGHT, DEFAULT_STANDING_SLOPE, INCLUDE_UNSUITABLE, PERSON_HEIGHT, STANDING_SLOPE, VIEW_SETTINGS, VIEWPOINT_SETTING, viewpointOf } from "../viewer/viewpoint";
+import { IncludeUnsuitable, ViewpointSwitch } from "./ViewpointSwitch";
+import { unsuitableText } from "./view_study_words";
 import { featuresPickedBy, paintedFeatures, VIEW_FEATURE_IDS, type StudyFeature } from "./study_features";
 import { standOf } from "./use_study_view";
 import { ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS, SETTING_PRESENTATIONS } from "../settings_form/presentation";
@@ -64,7 +68,9 @@ const SAMPLE_SPACING = "sample_spacing";
 const QUICK = "quick";
 const NO_FEATURES: readonly StudyFeature[] = [];
 const METRICS_WITH_A_QUICK_COUNT = ["sun_hours"];
-const OWN_CONTROLS: readonly string[] = [SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING, QUICK, VIEW_FEATURE_IDS];
+const OWN_CONTROLS: readonly string[] = [SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING, QUICK, VIEW_FEATURE_IDS, ...VIEW_SETTINGS];
+// The metrics that are one, Open view, over a range of directions each.
+const OPEN_VIEWS = Object.keys(messages.viewRanges);
 const SOURCE_ORDER = ["context", "terrain", "ground"];
 
 /** The study simulates the faces of the geometry it accounts for (not for nothing). */
@@ -83,7 +89,7 @@ function labelOf(setting: string): string {
 }
 
 /** A number saved when the field is left or Enter is pressed, when it is a number and not the stored one. */
-function NumberField({ setting, value, disabled, onSave }: { setting: string; value: number; disabled: boolean; onSave: (value: number) => void }) {
+function NumberField({ setting, label = labelOf(setting), value, disabled, onSave }: { setting: string; label?: string; value: number; disabled: boolean; onSave: (value: number) => void }) {
   const [typed, setTyped] = useState<string | null>(null);
   const inputId = useId();
   const unit = SETTING_PRESENTATIONS[setting]?.unit ?? "";
@@ -94,7 +100,7 @@ function NumberField({ setting, value, disabled, onSave }: { setting: string; va
   };
   return (
     <div className="study-field">
-      <label htmlFor={inputId}>{labelOf(setting)}</label>
+      <label htmlFor={inputId}>{label}</label>
       <span className="study-field-value">
         <input id={inputId} type="number" className="setting-number" step="any" value={typed ?? String(value)} disabled={disabled}
                onChange={(event) => setTyped(event.target.value)} onBlur={save}
@@ -293,6 +299,31 @@ function FeaturePicks({ features, picked, disabled, onChange }: { features: read
   );
 }
 
+/** Where a view study looks from, with the numbers that go with it and, before the run, how much of its area does not suit the choice. */
+function ViewpointSettings({ settings, steepShare, disabled, onChange }: { settings: Record<string, unknown>; steepShare: number | null; disabled: boolean;
+                                                                           onChange: (values: Record<string, unknown>) => void }) {
+  const viewpoint = viewpointOf(settings);
+  const numberOf = (setting: string, otherwise: number) => {
+    const value = settings[setting];
+    return typeof value === "number" ? value : otherwise;
+  };
+  const slope = numberOf(STANDING_SLOPE, DEFAULT_STANDING_SLOPE), included = settings[INCLUDE_UNSUITABLE] === true;
+  const warning = viewpoint === null || steepShare === null ? null
+    : unsuitableText(viewpoint, viewpoint === "standing" ? steepShare : 1 - steepShare, slope, included, true);
+  return (
+    <div className="study-viewpoint">
+      <ViewpointSwitch viewpoint={viewpoint} disabled={disabled} onChange={(chosen) => onChange({ [VIEWPOINT_SETTING]: chosen })} />
+      <p className="study-field-note">{viewpoint === null ? messages.viewpointChoose : messages.viewpointHints[viewpoint]}</p>
+      {viewpoint === "standing" && <NumberField setting={PERSON_HEIGHT} label={messages.viewPersonHeight} value={numberOf(PERSON_HEIGHT, DEFAULT_PERSON_HEIGHT)} disabled={disabled}
+                                                onSave={(number) => onChange({ [PERSON_HEIGHT]: number })} />}
+      {viewpoint !== null && <NumberField setting={STANDING_SLOPE} label={messages.viewSlopeLimit[viewpoint]} value={slope} disabled={disabled}
+                                          onSave={(number) => onChange({ [STANDING_SLOPE]: number })} />}
+      {warning !== null && <p className="view-warning">{warning}</p>}
+      {viewpoint !== null && (warning !== null || included) && <IncludeUnsuitable included={included} disabled={disabled} onChange={(include) => onChange({ [INCLUDE_UNSUITABLE]: include })} />}
+    </div>
+  );
+}
+
 export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume = false, carvingSpacing, disabledReason,
                                viewFeatures = NO_FEATURES, onChange, onUseFile, onRemoveFile, onDuplicate, onDelete, onClose }: StudyPopoverProps) {
   const { entry } = study;
@@ -301,9 +332,12 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
   const disabled = disabledReason !== null;
   const viewFrom = entry.view_from ?? null;
   const picked = featuresPickedBy(entry);
-  const offered = metrics.filter((info) => info.group === (viewFrom === null ? "sun_sky" : "view"));
   const unavailable = (info: MetricInfo) => (info.group === "view" ? messages.viewMetricUnavailableOption(info.label) : messages.metricUnavailableOption(info.label, info.sun_position_only));
   const metric = metrics.find((info) => info.name === entry.metric);
+  // The metrics of the study's kind: of sun, of sky or of views, Open view once
+  const offered = metrics.filter((info) => info.group === metric?.group && (!OPEN_VIEWS.includes(info.name) || info.name === OPEN_VIEWS[0]));
+  const ofOpenView = OPEN_VIEWS.includes(entry.metric);
+  const nameOf = (info: MetricInfo) => (OPEN_VIEWS.includes(info.name) ? messages.viewOpen : info.label);
   const chosenCriterionLabel = metric?.criterion_label ?? null;
   const hasPeriod = metric !== undefined && PERIOD_KEYS.every((key) => key in metric.default_settings);
   const [nameTyped, setNameTyped] = useState<string | null>(null);
@@ -312,6 +346,7 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
   const titleId = useId();
   const nameId = useId();
   const metricId = useId();
+  const rangeId = useId();
   const periodLabelId = useId();
   const periodInputId = useId();
   const filesTitleId = useId();
@@ -347,16 +382,23 @@ export function StudyPopover({ id, study, metrics, storedFiles, hasSurroundings,
       </div>
       <div className="study-field">
         <label htmlFor={metricId}>{messages.studyMetric}</label>
-        <select id={metricId} value={entry.metric} disabled={disabled} onChange={(event) => change({ metric: event.target.value })}>
+        <select id={metricId} value={ofOpenView ? OPEN_VIEWS[0] : entry.metric} disabled={disabled} onChange={(event) => change({ metric: event.target.value })}>
           {offered.map((info) => (
             <option key={info.name} value={info.name} disabled={!info.available}>
-              {info.available ? messages.metricOption(info.label, info.unit) : unavailable(info)}
+              {info.available ? messages.metricOption(nameOf(info), info.unit) : unavailable(info)}
             </option>
           ))}
         </select>
+        {ofOpenView && <>
+          <label htmlFor={rangeId}>{messages.viewRange}</label>
+          <select id={rangeId} value={entry.metric} disabled={disabled} onChange={(event) => change({ metric: event.target.value })}>
+            {metrics.filter((info) => OPEN_VIEWS.includes(info.name)).map((info) => <option key={info.name} value={info.name}>{messages.viewRanges[info.name]}</option>)}
+          </select>
+        </>}
         {chosenCriterionLabel !== null && <p className="study-field-note">{messages.metricCriterionName(chosenCriterionLabel)}</p>}
         {metric?.ladybug_name != null && <p className="study-field-note">{messages.metricLadybugName(metric.ladybug_name)}</p>}
       </div>
+      {viewFrom !== null && <ViewpointSettings settings={settings} steepShare={study.steep_share ?? null} disabled={disabled} onChange={(values) => change({ values })} />}
       {hasPeriod && (
         <div className="study-field study-field-wide">
           <span id={periodLabelId}>{labelOf(ANALYSIS_PERIOD_FIELDS[0])}</span>

@@ -40,6 +40,10 @@ def schema_to_json(model: BaseModel, *, indent: int = 2) -> str:
     """Serialize a Pydantic model to a JSON string."""
     return model.model_dump_json(indent=indent)
 
+# ---------- Viewpoint of a standing person (the view mode and the view studies) ----------
+DEFAULT_PERSON_HEIGHT_M, MAX_PERSON_HEIGHT_M = 1.5, 10.0
+DEFAULT_STANDING_SLOPE_DEG = 20.0
+
 # ---------- Threshold specification ----------
 class ThresholdSpec(BaseModel):
     """Canonical thresholding strategy: how per-voxel scores become a mask.
@@ -826,6 +830,28 @@ class UserConfig(BaseModel):
     def _no_obstacles_is_none(cls, v: Optional[List[SkyObstacle]]) -> Optional[List[SkyObstacle]]:
         return v or None
 
+    viewpoint: Literal["standing", "surface"] = Field(
+        "surface",
+        description=(
+            "view mode: where the sight lines start. surface: at the test surface, toward what is in front of it (a facade or "
+            "a window). standing: at the eyes of a person standing on it, person_height_m above it, in every direction"
+        ),
+    )
+    person_height_m: float = Field(
+        DEFAULT_PERSON_HEIGHT_M,
+        gt=0.0,
+        le=MAX_PERSON_HEIGHT_M,
+        description="view mode with viewpoint standing: the height of the person's eyes above the test surface (m)",
+    )
+    standing_max_slope_deg: float = Field(
+        DEFAULT_STANDING_SLOPE_DEG,
+        ge=0.0,
+        le=90.0,
+        description=(
+            "view mode: test surfaces at most this far from level (degrees) suit a standing person, steeper ones a facade or "
+            "window. With viewpoint standing the steeper ones are left out; with surface the flatter ones give a warning"
+        ),
+    )
     protect_hidden_views: bool = Field(
         False,
         description=(

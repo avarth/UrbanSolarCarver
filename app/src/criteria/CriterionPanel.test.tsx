@@ -57,6 +57,23 @@ test("a view criterion shows the tick list of features in its settings, before t
   expect(follows(picks, find('[data-setting="protect_hidden_views"]')!)).toBe(true);
 });
 
+test("a view criterion chooses where it looks from; the person height goes with a standing person, the slope limit with both", () => {
+  const settingsShown = () => [...rendered!.container.querySelectorAll("[data-setting]")].map((field) => field.getAttribute("data-setting"));
+  const onChange = vi.fn();
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, onChange })} />);
+  expect(settingsShown()).toContain("viewpoint");
+  expect(settingsShown()).toContain("standing_max_slope_deg");
+  expect(settingsShown()).not.toContain("person_height_m");
+  const choices = [...rendered.container.querySelectorAll<HTMLButtonElement>('[data-setting="viewpoint"] .segmented-switch button')];
+  expect(choices.map((choice) => [choice.textContent, choice.getAttribute("aria-pressed")])).toEqual([["Standing person", "false"], ["Facade or window", "true"]]);
+  click(choices[0]);
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ viewpoint: "standing" });
+  rendered.unmount();
+  const form = formFor("view");
+  rendered = renderForTest(<CriterionPanel {...panelProps({ form: { ...form, userValues: { ...form.userValues, viewpoint: "standing" } }, viewFeatures: PICKS })} />);
+  expect(settingsShown()).toEqual(expect.arrayContaining(["viewpoint", "person_height_m", "standing_max_slope_deg"]));
+});
+
 test("a criterion of another mode shows no tick list", () => {
   rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("daylight"), viewFeatures: PICKS })} />);
   expect(find(".view-feature-picks")).toBeNull();

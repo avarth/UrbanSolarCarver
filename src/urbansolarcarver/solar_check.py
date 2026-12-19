@@ -23,8 +23,9 @@ analytic sky weight for the sky metrics, which are normalised by an
 unobstructed horizontal surface; a sub-ray carries an equal share of its
 patch's value.  The metrics of the view studies weight every direction by
 its solid angle alone; their directions lie in cells of their own
-(:func:`_view_directions`, :func:`feature_directions`), and on a surface
-that faces up they are traced from a standing person's eyes.
+(:func:`_view_directions`, :func:`feature_directions`).  A view study
+traces every point twice: from the surface, the directions in front of it,
+and from the eyes of a person standing on it, in every direction.
 
 :func:`evaluate_test_points` traces every direction a test point faces
 against a mesh with Warp's BVH ray queries
@@ -47,8 +48,9 @@ from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Union
 
 import numpy as np
 
-from .check_files import (COVERED_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, SKY_FILE, SUMMARY_FILE, VALUES_FILE,
-                          file_fingerprint, ground_cover_rule, run_geometry_files)
+from .check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, SKY_FILE,
+                          STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
+                          file_fingerprint, ground_cover_rule, run_geometry_files, slopes_of)
 from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
 from .compute_device import resolve_compute_device, warp_device_name
 from .run_context import active_context, report_issue, report_progress
@@ -74,12 +76,13 @@ _MIN_HIT = 1e-3
 QUICK_SUN_POSITIONS = 240
 # The fewest segments of the ground disc's polygon (ground_disc).
 GROUND_DISC_MIN_SEGMENTS = 64
-# A face of the surroundings whose normal points this far down (z component) is a bottom, left out of a study's surfaces.
-DOWNWARD_NORMAL_Z = -0.9
 # A point whose normal has an upward part above this is on ground a building can stand on (covered_points).
 UPWARD_NORMAL_Z = 0.7
-# The eyes of a standing person above a surface that faces up (m): the view studies measure from there (CheckMetric.from_eye).
-EYE_HEIGHT_M = 1.5
+# The two viewpoints of a view study (CheckSettings.viewpoint).
+VIEWPOINTS = ("surface", "standing")
+# Under a standing person the ground is looked for this far below the surface (m), on surfaces more than this far from level and from a
+# wall (degrees): a level surface hides nothing at eye height, and a wall has nothing under it.
+GROUND_REACH, LEVEL_DEG = 0.5, 1.0
 # The band of view_band, to each side of the horizon (degrees), and the columns and rows its cells are cut in.
 VIEW_BAND_DEG, VIEW_BAND_COLUMNS, VIEW_BAND_ROWS = 30.0, 30, 6
 # The directions of view_horizontal, evenly around the horizon.
@@ -106,7 +109,7 @@ class CheckDirections(NamedTuple):
     sub_side: int = 1                        # sub-rays per patch = sub_side**2; 1 traces `directions`
     day_step: int = 1                        # sun hours: the sun sampled on every day_step-th day (quick), 1 for every day
     cells: Optional[np.ndarray] = None       # (N, 4) the cells patch_ids names, as tregenza_patch_cells; None: Tregenza's patches
-    eye_height: float = 0.0                  # above 0: on a surface that faces up, trace from this height, in every direction (m)
+    eye_height: float = 0.0                  # above 0: trace from this height straight above the point, in every direction (m)
 
 
 def check_directions(settings: CheckSettings) -> CheckDirections:
@@ -134,6 +137,8 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
     turned sky (:func:`sky_patches.compute_EPW_based_weights`).  With
     ``rays_per_patch`` above 1 each patch becomes ``rays_per_patch`` slots
     that share its value equally (``patch_ids``, ``sub_side``).
+
+    * sky_exposure: the solid angle alone, no cosine; 100 is the whole dome.
 
     The metrics of the view studies: :func:`_view_directions`.
     """
@@ -186,6 +191,8 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
 
     if settings.metric in ("solar_energy", "useful_solar_energy"):
         return slots(_patch_radiation(settings), 1.0)
+    if settings.metric == "sky_exposure":
+        return slots(solid_angles, 100.0 / float(solid_angles.sum()))._replace(use_cosine=False)
     if settings.metric == "sky_component":
         values = solid_angles * (1.0 + 2.0 * sin_alt) / 3.0
     elif settings.metric == "cooling_sky":
@@ -199,7 +206,7 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
     return slots(values, 100.0 / horizontal)
 
 
-def _cell_directions(cells: np.ndarray, side: int, unit: str, eye_height: float) -> CheckDirections:
+def _cell_directions(cells: np.ndarray, side: int, unit: str) -> CheckDirections:
     """Directions over *cells* (sin altitude low and high, azimuth low and high clockwise from +y), *side* squared sub-rays in
     each, every direction weighted by the solid angle it stands for; all of them together are 100."""
     sub = side * side
@@ -209,7 +216,7 @@ def _cell_directions(cells: np.ndarray, side: int, unit: str, eye_height: float)
     centres = np.stack([cos_alt * np.sin(azimuth), cos_alt * np.cos(azimuth), sin_alt], axis=1)
     ids = np.repeat(np.arange(len(cells), dtype=np.int32), sub)
     return CheckDirections(centres[ids].astype(np.float32), solid_angles[ids] / sub, False, 100.0 / float(solid_angles.sum()), unit,
-                           ids, side, cells=cells, eye_height=eye_height)
+                           ids, side, cells=cells)
 
 
 def _view_directions(settings: CheckSettings) -> CheckDirections:
@@ -219,31 +226,34 @@ def _view_directions(settings: CheckSettings) -> CheckDirections:
     * view_sphere: every direction, as Tregenza's patches and their mirror below the horizon.
     * view_band: from :data:`VIEW_BAND_DEG` below to as much above the horizon, in cells of equal solid angle.
     * view_horizontal: :data:`HORIZONTAL_VIEW_DIRECTIONS` level directions.
-    * sky_exposure: the sky dome, as Tregenza's patches.
 
-    100 is all of them, so a facade with nothing in front of it has 50.  Distant features have directions for each
+    100 is all of them, so a facade with nothing in front of it has 50.  They are traced from the surface; :func:`standing_directions`
+    gives the same directions from a person's eyes.  Distant features have directions for each
     (:func:`feature_directions`) and raise ValueError here.
     """
     from .sky_patches import tregenza_patch_cells
     spec = CHECK_METRICS[settings.metric]
     side = math.isqrt(settings.rays_per_patch)
-    eye_height = EYE_HEIGHT_M if spec.from_eye else 0.0
     if settings.metric == "view_horizontal":
         azimuths = (np.arange(HORIZONTAL_VIEW_DIRECTIONS) + 0.5) * 2.0 * math.pi / HORIZONTAL_VIEW_DIRECTIONS
         level = np.stack([np.sin(azimuths), np.cos(azimuths), np.zeros_like(azimuths)], axis=1)
-        return CheckDirections(level.astype(np.float32), np.ones(len(level)), False, 100.0 / len(level), spec.unit, eye_height=eye_height)
+        return CheckDirections(level.astype(np.float32), np.ones(len(level)), False, 100.0 / len(level), spec.unit)
     if settings.metric == "view_band":
         sines = np.linspace(-1.0, 1.0, VIEW_BAND_ROWS + 1) * math.sin(math.radians(VIEW_BAND_DEG))
         edges = np.linspace(0.0, 2.0 * math.pi, VIEW_BAND_COLUMNS + 1)
         cells = np.array([[low, high, left, right] for low, high in zip(sines[:-1], sines[1:])
                           for left, right in zip(edges[:-1], edges[1:])])
-    elif settings.metric in ("view_sphere", "sky_exposure"):
+    elif settings.metric == "view_sphere":
         cells = np.asarray(tregenza_patch_cells(), dtype=np.float64)
-        if settings.metric == "view_sphere":
-            cells = np.concatenate([cells, np.stack([-cells[:, 1], -cells[:, 0], cells[:, 2], cells[:, 3]], axis=1)])
+        cells = np.concatenate([cells, np.stack([-cells[:, 1], -cells[:, 0], cells[:, 2], cells[:, 3]], axis=1)])
     else:
         raise ValueError(f"'{settings.metric}' has directions for each feature: feature_directions")
-    return _cell_directions(cells, side, spec.unit, eye_height)
+    return _cell_directions(cells, side, spec.unit)
+
+
+def standing_directions(directions: CheckDirections, settings: CheckSettings) -> CheckDirections:
+    """*directions* from the eyes of a person standing at each point, ``settings.person_height_m`` above it, in every direction."""
+    return directions._replace(eye_height=float(settings.person_height_m))
 
 
 def feature_directions(settings: CheckSettings) -> list[tuple[str, float, CheckDirections]]:
@@ -256,7 +266,7 @@ def feature_directions(settings: CheckSettings) -> list[tuple[str, float, CheckD
         if sum(len(own) for own in cells) * side * side <= MAX_FEATURE_RAYS:
             break
     angles = np.array([float(((own[:, 1] - own[:, 0]) * (own[:, 3] - own[:, 2])).sum()) for own in cells])
-    return [(region.name, float(angle / angles.sum()), _cell_directions(own, side, settings.spec.unit, EYE_HEIGHT_M))
+    return [(region.name, float(angle / angles.sum()), _cell_directions(own, side, settings.spec.unit))
             for region, angle, own in zip(settings.view_regions, angles, cells)]
 
 
@@ -328,10 +338,9 @@ def evaluate_test_points(
     distance along the ray, starts outside it: the mesh then lies a little
     outside its own test surface, as a smoothed or voxel envelope does
     around the facades it was carved for.  A test surface deeper in a
-    solid is blocked.  With ``directions.eye_height`` above 0, a point whose
-    normal has an upward part above :data:`UPWARD_NORMAL_Z` is traced from
-    that height above it in every direction, behind its surface too, and an
-    origin inside a solid is blocked.
+    solid is blocked.  With ``directions.eye_height`` above 0, every point is
+    traced from that height straight above it in every direction, behind its
+    surface too, and an origin inside a solid is blocked.
 
     Parameters
     ----------
@@ -432,7 +441,7 @@ def evaluate_test_points(
             mesh_visible_weight_kernel, dim=num_points, device=wp_device,
             inputs=[*mesh_args, use_obstacles, wp_obstacle_cells, north_rad, wp_points, wp_normals, wp_dirs, wp_values, int(directions.use_cosine),
                     sub_side, wp_cells, wp_patch_ids,
-                    start, min(start + chunk, num_dirs), float(origin_offset), float(directions.eye_height), UPWARD_NORMAL_Z, _MIN_HIT, float(ray_length), out],
+                    start, min(start + chunk, num_dirs), float(origin_offset), float(directions.eye_height), _MIN_HIT, float(ray_length), out],
         )
         wp.synchronize_device(wp_device)
         if progress is not None:
@@ -676,6 +685,9 @@ class SolarCheckResult(NamedTuple):
     folder: Optional[Path]          # where the files were written, None when not written
     covered: Optional[np.ndarray] = None    # (P,) bool: on ground the study's building stands on (covered_points); None when not told
     left_out: Optional[np.ndarray] = None   # (P,) uint8, a view study's marks (left_out_points); None for other studies
+    # A view study: the values of a standing person (``values`` has those from the surface), and the points too steep for one
+    standing_values: Optional[Dict[str, np.ndarray]] = None
+    steep: Optional[np.ndarray] = None      # (P,) bool (steep_points)
 
 
 #: How far below and above a surface that faces up the body of a neighbor is looked for, to tell its roof, in meters: a roof drawn
@@ -716,9 +728,9 @@ def left_out_points(points: CheckPoints, context, features, geometry_count: int 
 
 
 def _faces(points: CheckPoints, directions: CheckDirections) -> np.ndarray:
-    """(P,) bool: whether the surface at each point faces the middle of one of the cells of *directions*, or faces up."""
+    """(P,) bool: whether the surface at each point faces the middle of one of the cells of *directions*."""
     centres = np.unique(directions.directions, axis=0).astype(np.float64)
-    facing = points.normals[:, 2] > UPWARD_NORMAL_Z
+    facing = np.zeros(len(points.normals), dtype=bool)
     for start in range(0, len(facing), 32768):          # in blocks: points times directions can take gigabytes
         block = slice(start, start + 32768)
         for first in range(0, len(centres), 256):
@@ -726,17 +738,38 @@ def _faces(points: CheckPoints, directions: CheckDirections) -> np.ndarray:
     return facing
 
 
-def _feature_means(points: CheckPoints, features, values_of_feature, counted: np.ndarray) -> list:
-    """For each of *features* its name and the mean share of it in view, per column of *values_of_feature* (a list of
-    ``{column: values}``), over the *counted* points that face it: "up" on surfaces that face up, "facade" on the others; None
+def steep_points(points: CheckPoints, max_slope_deg: float) -> np.ndarray:
+    """(P,) bool: the points whose surface is more than *max_slope_deg* from level, which suit no standing person."""
+    return slopes_of(points.normals) > max_slope_deg
+
+
+def unsupported_slopes(points: CheckPoints, settings: CheckSettings, blocking=None, *, mesh=None, device=None) -> np.ndarray:
+    """(P,) bool: the points on slopes facing up with nothing under them (*blocking*, *mesh*): such a slope does not block the view
+    uphill of a standing person.  Level surfaces are not told, since they hide nothing at eye height, nor walls."""
+    none_under = np.zeros(len(points.points), dtype=bool)
+    slopes = slopes_of(points.normals)
+    sloped = np.flatnonzero((slopes > LEVEL_DEG) & (slopes < 90.0 - LEVEL_DEG))
+    if len(sloped):
+        height = float(settings.person_height_m)
+        down = CheckDirections(np.array([[0.0, 0.0, -1.0]], dtype=np.float32), np.ones(1), False, 1.0, "", eye_height=height)
+        none_under[sloped] = evaluate_test_points(points.points[sloped], points.normals[sloped], down, mesh, blocking=blocking,
+                                                  ray_length=height + GROUND_REACH, device=device) > 0.5
+    return none_under
+
+
+def _feature_means(points: CheckPoints, features, values_of_feature: dict, steep: np.ndarray, on_ground: np.ndarray) -> list:
+    """For each of *features* its name and, for each viewpoint, the mean share of it in view per column of
+    ``values_of_feature[viewpoint]`` (a list of ``{column: values}``): "suitable" over the points that suit the viewpoint and "all"
+    over every point, without those *on_ground* under a building and, from the surface, those that do not face the feature; None
     without such a point."""
-    up = points.normals[:, 2] > UPWARD_NORMAL_Z
     means = []
-    for (name, _share, directions), columns in zip(features, values_of_feature):
-        facing = counted & _faces(points, directions)
-        means.append({"name": name, **{
-            surface: {column: float(values[where].mean()) for column, values in columns.items()} if where.any() else None
-            for surface, where in (("up", facing & up), ("facade", facing & ~up))}})
+    for part, (name, _share, directions) in enumerate(features):
+        seen = {"surface": ~on_ground & _faces(points, directions), "standing": ~on_ground}
+        suits = {"surface": steep, "standing": ~steep}
+        means.append({"name": name, **{viewpoint: {
+            which: {column: float(values[where].mean()) for column, values in values_of_feature[viewpoint][part].items()} if where.any() else None
+            for which, where in (("suitable", seen[viewpoint] & suits[viewpoint]), ("all", seen[viewpoint]))}
+            for viewpoint in VIEWPOINTS}})
     return means
 
 
@@ -794,10 +827,13 @@ def solar_check(
 
     A view study (``settings.view_from``) has its own cases.  Of test surfaces: "without_context" first, with the meshes of
     *without_context* blocking instead of *blocking* (None for no such column), then "open" and the geometries; of the new
-    building: the geometries alone.  Its points without a figure are marked (:func:`left_out_points`, with *context*, the
-    neighbors' mesh), and the summary's statistics leave them and the covered ones out.  ``view_features`` traces each feature on
-    its own; the summary's ``features`` gives the mean view of each (:func:`_feature_means`) on the empty site and with the
-    geometry of ``settings.geometry``.
+    building: the geometries alone.  Each column is traced from both viewpoints, the surface (``values``) and a standing person
+    (``standing_values``), so either can be shown without a run.  Its points without a figure are marked
+    (:func:`left_out_points`, with *context*, the neighbors' mesh) and so are those too steep for a person (:func:`steep_points`);
+    the summary's statistics are given for each viewpoint over the points that suit it, without the marked and the covered ones.
+    ``view_features`` traces each feature on its own; the summary's ``features`` gives the mean view of each
+    (:func:`_feature_means`) on the empty site and with the geometry of ``settings.geometry``, and ``method`` the rules and
+    tolerances the result was computed with.
 
     With *out_dir*, writes there ``check_points.npz`` (the points, normals
     and the corner quads of their patches, float32 relative to ``frame``),
@@ -869,9 +905,12 @@ def solar_check(
     on_neighbors = points_on_neighbors(check_points, context, geometry_count, device=device) if view_study else None
     left_out = (left_out_points(check_points, context, features, geometry_count, origin_offset=settings.origin_offset,
                                 on_neighbors=on_neighbors, device=device) if view_study else None)
-    counted = np.ones(len(check_points.points), dtype=bool)
+    steep = steep_points(check_points, settings.standing_max_slope_deg) if view_study else None
+    # What the statistics count: every point, or those that suit the viewpoint and have a figure from it
+    counted = {"surface": np.ones(len(check_points.points), dtype=bool)}
     if view_study:
-        counted = left_out == 0 if covered is None else (left_out == 0) & ~covered
+        on_ground = left_out == INSIDE_NEIGHBOR if covered is None else (left_out == INSIDE_NEIGHBOR) | covered
+        counted = {"surface": steep & (left_out == 0) & ~on_ground, "standing": ~steep & ~on_ground}
 
     obstacles = obstacle_table(settings.sky_obstacles if settings.spec.reads_sky_obstacles else None, settings.north_deg, device)
     columns = [(geometry.name, geometry) for geometry in geometries]
@@ -883,17 +922,21 @@ def solar_check(
     if without_context is not None:
         blocking_of[WITHOUT_CONTEXT] = join_blocking(without_context)[0]
     feature_columns = (OPEN_VARIANT, settings.geometry)
-    values_of_feature = [{} for _ in features or ()]
-    per_column = sum(launch_count(len(check_points.points), len(own.directions)) for _share, own in parts)
+    viewpoints = VIEWPOINTS if view_study else VIEWPOINTS[:1]
+    values_of_feature = {viewpoint: [{} for _ in features or ()] for viewpoint in viewpoints}
+    per_column = sum(launch_count(len(check_points.points), len(own.directions)) for _share, own in parts) * len(viewpoints)
     total = per_column * len(columns)
-    values: Dict[str, np.ndarray] = {}
+    of_viewpoint: Dict[str, Dict[str, np.ndarray]] = {viewpoint: {} for viewpoint in viewpoints}
+    values = of_viewpoint["surface"]
     timings: Dict[str, float] = {}
     for index, (name, geometry) in enumerate(columns):
         started = time.perf_counter()
         done_before = index * per_column
-        for part, (share, own) in enumerate(parts):
+        for viewpoint, part in ((viewpoint, part) for viewpoint in viewpoints for part in range(len(parts))):
+            share, own = parts[part]
+            column_values = of_viewpoint[viewpoint]
             traced = evaluate_test_points(
-                check_points.points, check_points.normals, own,
+                check_points.points, check_points.normals, own if viewpoint == "surface" else standing_directions(own, settings),
                 geometry.mesh if geometry else None,
                 clip_mesh=geometry.clip if geometry else None, blocking=blocking_of[name],
                 surface_tolerance=geometry.surface_tolerance if geometry else EXACT_SURFACE_TOLERANCE,
@@ -903,18 +946,33 @@ def solar_check(
             )
             done_before += launch_count(len(check_points.points), len(own.directions))
             if features is None:
-                values[name] = traced
+                column_values[name] = traced
                 continue
-            values[name] = values.get(name, 0.0) + share * traced
+            column_values[name] = column_values.get(name, 0.0) + share * traced
             if name in feature_columns:
-                values_of_feature[part][name] = traced
+                values_of_feature[viewpoint][part][name] = traced
         timings[name] = time.perf_counter() - started
 
-    open_values = values[columns[0][0]] if OPEN_VARIANT not in values else values[OPEN_VARIANT]
-    change_tolerance = 1e-3 * max(float(np.max(open_values)) if len(open_values) else 0.0, 1e-9)
+
+    def statistics_of(viewpoint: str, name: str) -> Optional[dict]:
+        own, where = of_viewpoint[viewpoint], counted[viewpoint]
+        open_values = own[columns[0][0]] if OPEN_VARIANT not in own else own[OPEN_VARIANT]
+        compared = own[BASELINE][where] if BASELINE in own and name not in (WITHOUT_CONTEXT, OPEN_VARIANT, BASELINE) else None
+        return _statistics(own[name][where], compared, 1e-3 * max(float(np.max(open_values)) if len(open_values) else 0.0, 1e-9))
+
+    view_summary = {}
+    if view_study:
+        unsupported = ~on_ground & unsupported_slopes(check_points, settings, blocking_mesh, device=device,
+                                                      mesh=standing.mesh if standing is not None else None)
+        view_summary = {
+            "view_from": settings.view_from, "left_out_point_count": int((left_out > 0).sum()),
+            "steep_point_count": int(steep.sum()), "steep_share": float(steep[~on_ground].mean()) if (~on_ground).any() else None,
+            "on_neighbors": bool(on_neighbors.any()),
+            "unsupported_slope_count": {"suitable": int((unsupported & ~steep).sum()), "all": int(unsupported.sum())},
+            "method": _method(settings, geometries, parts, features is not None)}
+
     column_summaries = {}
     for name, geometry in columns:
-        compared = values[BASELINE][counted] if BASELINE in values and name not in (WITHOUT_CONTEXT, OPEN_VARIANT, BASELINE) else None
         column_summaries[name] = {
             "label": geometry.label if geometry else "Without neighbors" if name == WITHOUT_CONTEXT else "Without the building",
             "mesh": file_fingerprint(geometry.path) if geometry else None,
@@ -922,7 +980,8 @@ def solar_check(
             "surface_tolerance_m": geometry.surface_tolerance if geometry else None,
             "triangles": int(len(geometry.mesh.faces)) if geometry else 0,
             "seconds": round(timings[name], 3),
-            "statistics": _statistics(values[name][counted], compared, change_tolerance),
+            "statistics": ({viewpoint: statistics_of(viewpoint, name) for viewpoint in viewpoints} if view_study
+                           else statistics_of("surface", name)),
         }
     summary = {
         "metric": settings.metric,
@@ -936,7 +995,7 @@ def solar_check(
         "points_reused": reuse_points is not None,
         "sun_day_step": int(directions.day_step),
         "sample_spacing_m": float(settings.sample_spacing),
-        "direction_count": sum(len(own.directions) for _share, own in parts),
+        "direction_count": sum(len(own.directions) for _share, own in parts) * len(viewpoints),
         "device": str(device),
         "inputs": {
             "test_surfaces": file_fingerprint(test_surface_path),
@@ -945,9 +1004,8 @@ def solar_check(
         },
         "blocking_triangles": int(len(blocking_mesh.faces)) if blocking_mesh is not None else 0,
         "columns": column_summaries,
-        **({"view_from": settings.view_from, "left_out_point_count": int((left_out > 0).sum()),
-            "on_neighbors": bool(on_neighbors.any())} if view_study else {}),
-        **({"features": _feature_means(check_points, features, values_of_feature, counted)} if features is not None else {}),
+        **view_summary,
+        **({"features": _feature_means(check_points, features, values_of_feature, steep, on_ground)} if features is not None else {}),
         **(summary_extra or {}),
     }
 
@@ -967,14 +1025,36 @@ def solar_check(
         # Uncompressed: two float32 columns write in a fraction of the time compressing them takes (1.3 s on 1.5 million points).
         np.savez(folder / VALUES_FILE, **{name: array.astype(np.float32) for name, array in values.items()},
                  **({} if covered is None else {COVERED_POINTS: covered}),
-                 **({} if left_out is None else {LEFT_OUT_POINTS: left_out}))
+                 **({} if not view_study else {LEFT_OUT_POINTS: left_out, STEEP_POINTS: steep,
+                                               **{STANDING_PREFIX + name: array.astype(np.float32)
+                                                  for name, array in of_viewpoint["standing"].items()}}))
         patch_values = sky_patch_values(directions)
         if patch_values is None:
             (folder / SKY_FILE).unlink(missing_ok=True)
         else:
             (folder / SKY_FILE).write_text(json.dumps({"weights": patch_values.tolist()}), encoding="utf-8")
         summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    return SolarCheckResult(settings, directions.unit, check_points, values, summary, folder, covered, left_out)
+    return SolarCheckResult(settings, directions.unit, check_points, values, summary, folder, covered, left_out,
+                            of_viewpoint.get("standing"), steep)
+
+
+def _method(settings: CheckSettings, geometries, parts, of_features: bool) -> dict:
+    """The rules and tolerances a view study was computed with, which the app lists under "How this was calculated": *parts*, the
+    directions of the metric or of each distant feature (*of_features*)."""
+    cell = {"feature_cell_deg": None, "feature_cell_height_deg": None, "lines_per_cell": None}
+    if of_features:
+        directions = parts[0][1]
+        cells = directions.cells
+        cell = {"feature_cell_deg": round(float(np.degrees(cells[:, 3] - cells[:, 2]).max()), 3),
+                "feature_cell_height_deg": round(float(np.degrees(np.arcsin(cells[:, 1]) - np.arcsin(cells[:, 0])).max()), 3),
+                "lines_per_cell": directions.sub_side ** 2}
+    return {"person_height_m": float(settings.person_height_m), "standing_max_slope_deg": float(settings.standing_max_slope_deg),
+            "sample_spacing_m": float(settings.sample_spacing), "origin_offset_m": float(settings.origin_offset),
+            "surface_tolerance_m": max([float(geometry.surface_tolerance) for geometry in geometries], default=None),
+            "ray_length_m": float(settings.ray_length), "roof_reach_m": ROOF_REACH,
+            "ground_max_slope_deg": round(math.degrees(math.acos(UPWARD_NORMAL_Z)), 1),
+            "downward_within_deg": round(math.degrees(math.acos(-DOWNWARD_NORMAL_Z)), 1),
+            "direction_count": sum(len(own.directions) for _share, own in parts), **cell}
 
 
 def load_solar_check(folder: Union[str, Path]) -> Optional[SolarCheckResult]:
@@ -986,14 +1066,18 @@ def load_solar_check(folder: Union[str, Path]) -> Optional[SolarCheckResult]:
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     with np.load(folder / VALUES_FILE) as stored:
         values = {name: stored[name].astype(np.float64) for name in stored.files
-                  if name not in (COVERED_POINTS, LEFT_OUT_POINTS)}
+                  if name not in (COVERED_POINTS, LEFT_OUT_POINTS, STEEP_POINTS) and not name.startswith(STANDING_PREFIX)}
+        seen_standing = {name.removeprefix(STANDING_PREFIX): stored[name].astype(np.float64) for name in stored.files
+                         if name.startswith(STANDING_PREFIX)}
+        steep = stored[STEEP_POINTS] if STEEP_POINTS in stored.files else None
         covered = stored[COVERED_POINTS] if COVERED_POINTS in stored.files else None
         left_out = stored[LEFT_OUT_POINTS] if LEFT_OUT_POINTS in stored.files else None
     with np.load(folder / POINTS_FILE) as stored:
         frame = stored["frame"]
         points = CheckPoints(stored["points"].astype(np.float64) + frame, stored["normals"].astype(np.float64),
                              stored["quads"].astype(np.float64) + frame)
-    return SolarCheckResult(CheckSettings(**summary["settings"]), summary["unit"], points, values, summary, folder, covered, left_out)
+    return SolarCheckResult(CheckSettings(**summary["settings"]), summary["unit"], points, values, summary, folder, covered, left_out,
+                            seen_standing or None, steep)
 
 
 # --- the geometries of a run ---------------------------------------------------------------------------------------

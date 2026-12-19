@@ -281,7 +281,7 @@ def test_check_settings_take_the_modes_metric_and_period_from_a_config():
     benefit = user_config(**common, mode="benefit", epw_path="w.epw", start_month=10, start_day=15,
                           start_hour=7, end_month=4, end_day=15, end_hour=19)
     assert CheckSettings.for_config(benefit).metric == "useful_solar_energy"
-    assert metrics_available("tilted_plane", has_weather_file=False) == ["sky_view", "sky_component", "cooling_sky"]
+    assert metrics_available("tilted_plane", has_weather_file=False) == ["sky_view", "sky_component", "cooling_sky", "sky_exposure"]
     assert metrics_available("irradiance", has_weather_file=True)[0] == "solar_energy"
 
 
@@ -516,7 +516,8 @@ def test_simulate_study_records_the_fingerprints_and_the_settings_digest(tmp_pat
     assert saved["context"] == file_fingerprint(context) and saved["context"]["size"] > 0
     assert saved["terrain"] is None and saved["weather"] is None and saved["geometries"] == {}
     # An empty surfaces_from, an unset location and no obstacles are left out, so the results written before them keep their digest.
-    left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone", "sky_obstacles", "view_from", "view_regions"}
+    left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone", "sky_obstacles", "view_from", "view_regions",
+                "viewpoint", "include_unsuitable", "person_height_m", "standing_max_slope_deg"}
     assert saved["settings_digest"] == hashlib.sha256(
         json.dumps(settings.model_dump(exclude=left_out), sort_keys=True).encode("utf-8")).hexdigest()
     assert result.summary["inputs"]["blocking"] == [saved["context"]]
@@ -1084,7 +1085,7 @@ def test_simulate_without_obstacles_is_unchanged():
 
 # --- the settings of view studies ----------------------------------------------------------------------------------
 
-VIEW_METRICS = ["view_band", "view_horizontal", "view_sphere", "sky_exposure", "view_features"]
+VIEW_METRICS = ["view_band", "view_horizontal", "view_sphere", "view_features"]
 SEA = {"name": "Sea", "outlines": [[[80, -2], [100, -2], [100, 2], [80, 2]]]}
 
 
@@ -1096,8 +1097,8 @@ def _built(**values):
 def test_the_view_metrics_are_a_group_of_their_own_and_a_carving_mode_offers_none_of_them():
     from urbansolarcarver.check_settings import CHECK_METRICS, metrics_available
     assert [name for name, spec in CHECK_METRICS.items() if spec.group == "view"] == VIEW_METRICS
-    assert [CHECK_METRICS[name].from_eye for name in VIEW_METRICS] == [True, True, True, False, True]
-    assert [CHECK_METRICS[name].reads_sky_obstacles for name in VIEW_METRICS] == [False, False, False, True, False]
+    assert not any(CHECK_METRICS[name].reads_sky_obstacles for name in VIEW_METRICS) and CHECK_METRICS["sky_exposure"].reads_sky_obstacles
+    assert [name for name, spec in CHECK_METRICS.items() if spec.group == "sun"] == ["sun_hours", "solar_energy", "useful_solar_energy"]
     assert not set(VIEW_METRICS) & set(metrics_available("daylight", True))
 
 

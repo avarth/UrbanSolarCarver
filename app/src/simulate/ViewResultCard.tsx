@@ -1,13 +1,14 @@
-// The result card of a view study (design/view-study.md), in the place of the other studies' card: a table of the cases the study
-// compares, one for the surfaces that face up and one for the facades, with the mean, the lowest 10 %, what each case loses and, with a
-// target, the share of points at or above it. A study of the new building has one case, so its table has the roofs and the facades as
-// rows, and the facades by compass point under it. Two or more distant features have a table of their means. The notes say how Lost is
-// compared and what the figures leave out.
-import { Fragment } from "react";
+// The result card of a view study (design/view-study.md), in the place of the other studies' card: the viewpoint, switched here without a
+// run, with a warning about the surfaces that do not suit it; a table of the cases the study compares, with the mean, the lowest 10 %,
+// what each case loses and, with a target, the share of points at or above it; for the new building its faces by the way they face. Two
+// or more distant features have a table of their means. The notes say how Lost is compared and what the figures leave out, and How this was
+// calculated lists the rules and tolerances.
 import { messages } from "../messages";
 import { ResultCardFrame } from "./ResultCardFrame";
+import type { Viewpoint } from "../viewer/viewpoint";
+import { IncludeUnsuitable, ViewpointSwitch } from "./ViewpointSwitch";
 import type { ViewCaseRow, ViewStudyCard } from "./view_study_card";
-import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewNotesOf, viewPercent } from "./view_study_words";
+import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewNotesOf, viewpointLineOf, viewPercent, viewWarningsOf } from "./view_study_words";
 
 type Figures = Pick<ViewCaseRow, "mean" | "lowestTenth" | "shareAtTarget"> & { lost?: number | null };
 
@@ -40,59 +41,58 @@ function FiguresTable({ title, label, rows }: { title: string; label: string; ro
   );
 }
 
-function FeatureTables({ card, names }: { card: ViewStudyCard; names: Record<"up" | "facade", string> }) {
+function FeatureTable({ card }: { card: ViewStudyCard }) {
   const cases = viewFeatureCasesOf(card);
-  const surfaces = card.parts.map(({ surface }) => surface).filter((surface) => card.features.some((feature) => feature[surface] !== null));
   return (
     <details className="result-card-facings-fold">
       <summary>{messages.viewByFeature}</summary>
-      {surfaces.map((surface) => (
-        <Fragment key={surface}>
-          {surfaces.length > 1 && <p className="result-card-note">{names[surface]}</p>}
-          <table className="result-card-facings" aria-label={`${messages.viewByFeature}, ${names[surface]}`}>
-            <thead>
-              <tr>
-                <th scope="col">{messages.viewFeatureColumn}</th>
-                {cases.map((each) => <th key={each.case} scope="col">{viewCaseName(each.case)}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {card.features.map((feature, index) => (
-                <tr key={index}>
-                  <th scope="row">{feature.name}</th>
-                  {cases.map(({ case: each, column }) => {
-                    const mean = feature[surface]?.[column];
-                    return <td key={each}>{mean == null ? "" : viewPercent(mean)}</td>;
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Fragment>
-      ))}
+      <table className="result-card-facings" aria-label={messages.viewByFeature}>
+        <thead>
+          <tr>
+            <th scope="col">{messages.viewFeatureColumn}</th>
+            {cases.map((each) => <th key={each.case} scope="col">{viewCaseName(each.case)}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {card.features.map((feature, index) => (
+            <tr key={index}>
+              <th scope="row">{feature.name}</th>
+              {cases.map(({ case: each, column }) => {
+                const mean = feature.means?.[column];
+                return <td key={each}>{mean == null ? "" : viewPercent(mean)}</td>;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </details>
   );
 }
 
-export function ViewResultCard({ card }: { card: ViewStudyCard }) {
-  const notes = viewNotesOf(card);
-  if (card.parts.length === 0 && notes.length === 0) return null;           // a result without test points has nothing to say
+interface ViewResultCardProps {
+  card: ViewStudyCard;
+  /** The study cannot be changed now (a run of the project), so the viewpoint stays. */
+  disabled: boolean;
+  onViewpoint: (viewpoint: Viewpoint) => void;
+  onInclude: (include: boolean) => void;
+  /** Why the last change of the viewpoint was refused; absent: none. */
+  problem?: string | null;
+}
+
+export function ViewResultCard({ card, disabled, onViewpoint, onInclude, problem = null }: ViewResultCardProps) {
+  const notes = viewNotesOf(card), warnings = viewWarningsOf(card), method = viewMethodOf(card);
+  if (card.rows.length === 0 && notes.length === 0 && warnings.length === 0) return null;           // a result without test points has nothing to say
   const comparison = viewComparisonOf(card);
-  const ofBuilding = card.from === "building";
-  const names = ofBuilding ? messages.viewBuildingSurfaces : messages.viewSurfaces;
-  const onSite = card.parts[0]?.rows[0]?.case;
   return (
     <ResultCardFrame className="view-result-card">
-      {ofBuilding && onSite !== undefined && (
-        <FiguresTable title={viewCaseName(onSite)} label={viewCaseName(onSite)}
-                      rows={card.parts.flatMap(({ surface, rows }) => rows.map((row) => ({ ...row, name: names[surface] })))} />
+      <ViewpointSwitch viewpoint={card.viewpoint} disabled={disabled} onChange={onViewpoint} />
+      <p className="result-card-note view-card-viewpoint">{viewpointLineOf(card)}</p>
+      {warnings.map((warning) => <p key={warning} className="view-warning">{warning}</p>)}
+      {card.unsuitableShare > 0 && <IncludeUnsuitable included={card.included} disabled={disabled} onChange={onInclude} />}
+      {problem !== null && <p className="view-warning" role="alert">{problem}</p>}
+      {card.rows.length > 0 && (
+        <FiguresTable title={messages.studyAccountFor} label={messages.viewpoints[card.viewpoint]} rows={card.rows.map((row) => ({ ...row, name: viewCaseName(row.case) }))} />
       )}
-      {!ofBuilding && card.parts.map(({ surface, rows }) => (
-        <div key={surface} className="result-card-block">
-          {card.parts.length > 1 && <h3>{names[surface]}</h3>}
-          <FiguresTable title={messages.studyAccountFor} label={names[surface]} rows={rows.map((row) => ({ ...row, name: viewCaseName(row.case) }))} />
-        </div>
-      ))}
       {card.byFacing.length > 0 && (
         <details className="result-card-facings-fold" open>
           <summary>{messages.resultByFacing}</summary>
@@ -100,9 +100,15 @@ export function ViewResultCard({ card }: { card: ViewStudyCard }) {
                         rows={card.byFacing.map(({ facing, ...figures }) => ({ ...figures, name: messages.resultFacings[facing] }))} />
         </details>
       )}
-      {card.features.length > 1 && card.parts.length > 0 && <FeatureTables card={card} names={names} />}
+      {card.features.length > 1 && card.rows.length > 0 && <FeatureTable card={card} />}
       {comparison !== null && <p className="result-card-note">{messages.viewLostNote[comparison]}</p>}
       {notes.map((note) => <p key={note} className="result-card-note">{note}</p>)}
+      {method.length > 0 && (
+        <details className="result-card-facings-fold view-method">
+          <summary>{messages.viewMethodTitle}</summary>
+          <ul>{method.map((rule) => <li key={rule}>{rule}</li>)}</ul>
+        </details>
+      )}
     </ResultCardFrame>
   );
 }

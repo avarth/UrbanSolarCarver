@@ -24,6 +24,7 @@ from ..pydantic_schemas import PreprocessingManifest
 from ..errors import InputError
 from ..run_context import Issue, RunContext, report_issue, stage_context
 from ..stage_settings import PreprocessingSettings, RunOptions
+from ..check_files import slopes_of
 from ..carving import carve_with_sky_patch_rays, carve_with_sun_rays, carve_with_planes
 from ..sky_obstacles import obstacle_table
 from ..context_geometry import (
@@ -258,6 +259,43 @@ _NO_CONTEXT_REPORT = {
 def _protects_hidden_views(settings: PreprocessingSettings) -> bool:
     """Whether the context hides no sight line of this run: a view criterion with ``protect_hidden_views`` on."""
     return settings.mode == "view" and bool(settings.protect_hidden_views)
+
+
+def _seen_from(settings: PreprocessingSettings, points, normals, point_weights):
+    """Where the sight lines of a view criterion start: ``(points, normals, point weights)``, and the points left out.
+
+    From the surface (a facade or window) the test points as they are, with a warning when some lie on surfaces that suit a
+    standing person (``standing_max_slope_deg``).  Standing, the eyes ``person_height_m`` above each point with a zero normal,
+    which stands for looking every way (``warp_kernels._faces_away``); a point on a steeper surface gets weight 0, so it sends no
+    sight line, and is reported.  With every surface steeper the criterion protects nothing, which is a warning too.
+    """
+    steep = slopes_of(normals) > settings.standing_max_slope_deg
+    limit = f"{settings.standing_max_slope_deg:g} degrees"
+    if settings.viewpoint != "standing":
+        flat = int((~steep).sum())
+        if flat:
+            report_issue(
+                "view_surfaces_suit_standing",
+                f"preprocessing: {flat} of {len(steep)} test points lie on surfaces at most {limit} from level, such as ground "
+                f"or a flat roof, and this criterion looks from a facade or window: only what is in front of the surface counts, so "
+                f"a level one sees nothing below the horizon. For the view of people there, choose a standing person.")
+        return points, normals, point_weights, 0
+    left_out = int(steep.sum())
+    if left_out == len(steep):
+        report_issue(
+            "view_no_surface_to_stand_on",
+            f"preprocessing: every test surface is steeper than {limit}, so there is no surface for a standing person. All of them "
+            f"are left out: this criterion protects no view and carves nothing. Choose a facade or window as its viewpoint, or "
+            f"raise the slope limit.")
+    elif left_out:
+        report_issue(
+            "view_surfaces_too_steep",
+            f"preprocessing: {left_out} of {len(steep)} test points lie on surfaces steeper than {limit}, where nobody stands. "
+            f"They are left out of this criterion: their view is not protected.")
+    if left_out:
+        point_weights = np.where(steep, 0.0, 1.0 if point_weights is None else np.asarray(point_weights)).astype(np.float32)
+    eyes = points + np.array([0.0, 0.0, settings.person_height_m], dtype=points.dtype)
+    return eyes, np.zeros_like(normals), point_weights, left_out
 
 
 def _ray_drop_report(ray_drop) -> dict:
@@ -629,6 +667,11 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         else:
             point_weights = sample_weights
 
+    # A view criterion's sight lines start at its viewpoint; the test points written stay on the surfaces.
+    surface_points, surface_normals, points_left_out = pts, norms, 0
+    if mode == "view":
+        pts, norms, point_weights, points_left_out = _seen_from(settings, pts, norms, point_weights)
+
     view_cells, run_cells, view_targets = None, None, None
     if mode == "view" and target_meshes:
         # Samples about one voxel apart on the targets, the ends of the sight lines.
@@ -696,9 +739,11 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         # Per voxel, the height above the lowest test point of the highest one whose sight line crosses it.
         view_heights_path = out_path / "view_heights.npy"
         np.save(view_heights_path, np.asarray(view_heights, dtype=np.float32), allow_pickle=False)
-        view_points_top_m = float(pts[:, 2].max() - pts[:, 2].min())
+        # The highest test point whose view counts: one left out for a standing person protects nothing at any height.
+        counted = np.ones(len(pts), dtype=bool) if point_weights is None else np.asarray(point_weights) > 0
+        view_points_top_m = float(pts[counted if counted.any() else slice(None), 2].max() - pts[:, 2].min())
         # The lowest test point in the model's coordinates: the datum of the heights, which the app names where a height is set.
-        view_points_lowest_z = float(pts[:, 2].min() + frame[2])
+        view_points_lowest_z = float(surface_points[:, 2].min() + frame[2])
     if view_cells is not None or view_targets is not None:
         view_measure_path = out_path / "view_measure.npz"
         # The mass the skin rule read: the max volume plus context and ground when the run has them.
@@ -741,8 +786,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     # Persist test points and normals for diagnostics and GH visualization
     test_points_path = out_path / "test_points.npy"
     test_normals_path = out_path / "test_normals.npy"
-    np.save(test_points_path, pts.astype(np.float64) + frame, allow_pickle=False)
-    np.save(test_normals_path, norms, allow_pickle=False)
+    np.save(test_points_path, surface_points.astype(np.float64) + frame, allow_pickle=False)
+    np.save(test_normals_path, surface_normals, allow_pickle=False)
 
     # Persist voxel grid so thresholding and exporting can reuse it without
     # re-voxelizing
@@ -877,6 +922,11 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         }
         if view_targets.spacing != view_targets.spacing_wanted:
             summary["view"]["spacing_wanted"] = float(view_targets.spacing_wanted)
+    if mode == "view":
+        summary["view"] |= {"viewpoint": settings.viewpoint, "points_left_out": points_left_out}
+        if settings.viewpoint == "standing":
+            summary["view"] |= {"person_height_m": float(settings.person_height_m),
+                                "standing_max_slope_deg": float(settings.standing_max_slope_deg)}
     if settings.mode == "radiative_cooling" and settings.min_sky_elevation_deg > 0.0:
         summary["min_sky_elevation_deg"] = float(settings.min_sky_elevation_deg)
     if settings.mode == "benefit" and settings.simulated_weights_path:

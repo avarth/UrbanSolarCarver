@@ -27,7 +27,6 @@ export function namesOfPicked(picked: number[] | null, features: readonly StudyF
   return (picked ?? []).flatMap((id) => painted.filter((feature) => feature.id === id).map(({ name }) => name));
 }
 
-/** Whether the distant features ticked "Blocks sun and sky" block the study: those of sun and sky (also with no study selected) and Sky
- *  exposure, not the other metrics of views. */
-export const obstaclesBlockStudy = (entry: { metric: string; view_from?: string | null } | undefined) =>
-  entry?.view_from == null || entry.metric === "sky_exposure";
+/** Whether the distant features ticked "Blocks sun and sky" block the study: those of sun and sky (also with no study selected), not those
+ *  of views. */
+export const obstaclesBlockStudy = (entry: { view_from?: string | null } | undefined) => entry?.view_from == null;

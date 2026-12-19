@@ -720,6 +720,8 @@ class ViewCellsSummary(BaseModel):
     cell_deg: float                     # the cell size used, in degrees
     cell_deg_wanted: float | None = None    # the size asked for, only when the cells were made larger to stay within the cell limit
     protect_hidden_views: bool
+    viewpoint: Literal["surface", "standing"] | None = None     # where the sight lines start; None from an older run
+    person_height_m: float | None = None    # standing: the eyes above the test surface
     points_top_m: float | None = None   # the height of the highest test point above the lowest one
     points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates; None from an older run
 
@@ -731,6 +733,8 @@ class ViewTargetsSummary(BaseModel):
     spacing: float                      # metres between samples
     spacing_wanted: float | None = None     # the spacing asked for (one voxel), only when the samples were spread to stay within the limit
     protect_hidden_views: bool
+    viewpoint: Literal["surface", "standing"] | None = None     # where the sight lines start; None from an older run
+    person_height_m: float | None = None    # standing: the eyes above the test surface
     points_top_m: float | None = None   # the height of the highest test point above the lowest one
     points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates
 
@@ -1048,7 +1052,7 @@ class MetricInfo(BaseModel):
     # The Envelope criterion that carves for this quantity, by the name its tile gives ("Solar heating" for Useful solar gains), when that
     # name differs from the metric's and one criterion has it as its metric; None otherwise
     criterion_label: str | None = None
-    group: Literal["sun_sky", "view"]   # "view": a metric of the view studies (StudyEntry.view_from); a study keeps to one group
+    group: Literal["sun", "sky", "view"]    # "view": a metric of the view studies (StudyEntry.view_from), which take no other
     ladybug_name: str | None = None     # the view type of Ladybug's View Percent it follows
 
 
@@ -1061,6 +1065,9 @@ class StudyWithState(BaseModel):
     # refused: it cannot run (reason says why); not_run: no result; out_of_date: a file or setting it was computed from changed
     state: StudyState
     reason: str | None = None
+    # A view study: the share (0 to 1) of the area of its surfaces that is steeper than its standing_max_slope_deg, which suits a
+    # facade or window and no standing person; None for another study or without a surface to read
+    steep_share: float | None = None
     geometries: list[str] = Field(default_factory=list)    # the geometry of the last result: the one the study accounted for (max_volume, base_volume, envelope or massing), none for nothing
 
 

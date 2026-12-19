@@ -1,30 +1,33 @@
 import { expect, test } from "vitest";
 import { messages } from "../messages";
-import type { StudyValues, StudyValuesHeader } from "../viewer/study_values_decoder";
+import type { FeatureMeans, StudyValues, StudyValuesHeader } from "../viewer/study_values_decoder";
+import { seenFrom, type Viewpoint } from "../viewer/viewpoint";
 import { viewStudyCardOf } from "./view_study_card";
-import { viewNotesOf } from "./view_study_words";
+import { unsuitableText, viewMethodOf, viewNotesOf, viewpointLineOf, viewWarningsOf } from "./view_study_words";
 
 // One patch each: level and facing up; upright and facing south, or north (its corners wound the other way).
 const UP = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
 const SOUTH = [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1];
 const NORTH = [0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0];
+const METHOD = { downward_within_deg: 25.8, direction_count: 720, feature_cell_height_deg: null, lines_per_cell: null, person_height_m: 1.5, standing_max_slope_deg: 20, sample_spacing_m: 1, origin_offset_m: 0.01, surface_tolerance_m: null, ray_length_m: 3000,
+                 roof_reach_m: 0.2, ground_max_slope_deg: 45.6, feature_cell_deg: null };
 
-function valuesOf(patches: number[][], columns: Record<string, number[]>, header: Partial<StudyValuesHeader> = {}, marks: Partial<StudyValues> = {}): StudyValues {
-  return {
+const arrays = (columns: Record<string, number[]>) => Object.fromEntries(Object.entries(columns).map(([name, values]) => [name, Float32Array.from(values)]));
+/** Values seen from *viewpoint*; a standing person has those of *standing* (the same when absent). */
+function seen(viewpoint: Viewpoint, patches: number[][], columns: Record<string, number[]>, header: Partial<StudyValuesHeader> = {}, marks: Partial<StudyValues> = {},
+              included = false, standing = columns) {
+  return seenFrom({
     header: { frame: [0, 0, 0], point_count: patches.length, columns: Object.keys(columns), unit: "%", geometry: "envelope", geometry_point_count: 0,
               view_from: "surfaces", below_horizon_open: false, features: null, ...header },
-    quads: Float32Array.from(patches.flat()),
-    values: Object.fromEntries(Object.entries(columns).map(([name, values]) => [name, Float32Array.from(values)])),
+    quads: Float32Array.from(patches.flat()), values: arrays(columns), standing: arrays(standing), steep: Uint8Array.from(patches.map((patch) => (patch === UP ? 0 : 1))),
     ...marks,
-  };
+  }, viewpoint, included);
 }
 
 test("each case of a facade study has its mean, and what it loses against the case it is compared with", () => {
-  const card = viewStudyCardOf(valuesOf([SOUTH, SOUTH], { without_context: [50, 50], open: [32, 30], max_volume: [17, 17], envelope: [26, 26] }), "envelope", 30, 0);
-  expect(card.from).toBe("surfaces");
-  expect(card.parts).toHaveLength(1);
-  expect(card.parts[0].surface).toBe("facade");
-  const rows = card.parts[0].rows;
+  const card = viewStudyCardOf(seen("surface", [SOUTH, SOUTH], { without_context: [50, 50], open: [32, 30], max_volume: [17, 17], envelope: [26, 26] }), "envelope", 30, 0);
+  expect([card.from, card.viewpoint]).toEqual(["surfaces", "surface"]);
+  const { rows } = card;
   expect(rows.map((row) => row.case)).toEqual(["without_context", "none", "max_volume", "envelope"]);
   expect(rows.map((row) => row.mean)).toEqual([50, 31, 17, 26]);
   expect(rows.map((row) => row.lost === null ? null : Number(row.lost.toFixed(2)))).toEqual([null, 0.38, 0.45, 0.16]);
@@ -32,57 +35,112 @@ test("each case of a facade study has its mean, and what it loses against the ca
   expect(rows[1].lowestTenth).toBeCloseTo(30.2);
 });
 
-test("surfaces that face up and facades have a table each, and the empty site loses nothing to neighbors that are not there", () => {
-  const card = viewStudyCardOf(valuesOf([UP, SOUTH, SOUTH], { open: [100, 50, 40], max_volume: [60, 20, 40] }, { geometry: "max_volume" }), "max_volume", null, 0);
-  expect(card.parts.map((part) => [part.surface, part.rows.map((row) => row.mean)])).toEqual([["up", [100, 60]], ["facade", [45, 30]]]);
-  expect(card.parts[0].rows.map((row) => row.lost)).toEqual([null, expect.closeTo(0.4)]);
-  expect(card.parts[0].rows[0].shareAtTarget).toBeNull();
+test("a standing person counts the level surfaces with the values of their eyes, a facade the steep ones with its own", () => {
+  const of = (viewpoint: Viewpoint, included = false) =>
+    viewStudyCardOf(seen(viewpoint, [UP, SOUTH, SOUTH], { open: [50, 40, 30] }, { geometry: "none" }, {}, included, { open: [90, 80, 70] }), "none", null, 0);
+  expect(of("standing").rows[0].mean).toBe(90);
+  expect(of("standing").unsuitableShare).toBeCloseTo(2 / 3);
+  expect(of("surface").rows[0].mean).toBe(35);
+  expect(of("surface").unsuitableShare).toBeCloseTo(1 / 3);
+  expect(of("standing", true).rows[0].mean).toBe(80);
+  expect(of("standing", true)).toMatchObject({ included: true, unsuitableShare: expect.closeTo(2 / 3) });
+});
+
+test("surfaces that all suit the other viewpoint leave no figure, and the card says so", () => {
+  const card = viewStudyCardOf(seen("standing", [SOUTH], { open: [40] }, { geometry: "none", method: METHOD }), "none", null, 0);
+  expect(card.rows).toEqual([]);
+  expect(viewWarningsOf(card)).toEqual(["100\u00a0% of this area is steeper than 20°, so it does not suit a standing person. It is left out."]);
 });
 
 test("a case that sees nothing at all has no share lost against it", () => {
-  const card = viewStudyCardOf(valuesOf([SOUTH], { open: [0], max_volume: [0] }), "max_volume", null, 0);
-  expect(card.parts[0].rows[1].lost).toBeNull();
+  expect(viewStudyCardOf(seen("surface", [SOUTH], { open: [0], max_volume: [0] }), "max_volume", null, 0).rows[1].lost).toBeNull();
 });
 
 test("the points left out are in no figure, and the share that faces away counts the rest alone", () => {
-  // Under the building, inside a neighbor, facing away, and two that count.
-  const card = viewStudyCardOf(valuesOf([UP, UP, SOUTH, NORTH, NORTH], { open: [0, 0, 0, 60, 40], max_volume: [0, 0, 0, 30, 20] }, {},
-    { covered: Uint8Array.from([1, 0, 0, 0, 0]), leftOut: Uint8Array.from([0, 1, 2, 0, 0]) }), "max_volume", null, 0);
-  expect(card.parts.map((part) => part.surface)).toEqual(["facade"]);
-  expect(card.parts[0].rows[0].mean).toBe(50);
+  // Under the building, inside a neighbor, facing away, and two that count; the two level ones do not suit a facade but are left out already.
+  const points = [[UP, UP, SOUTH, NORTH, NORTH], { open: [0, 0, 0, 60, 40], max_volume: [0, 0, 0, 30, 20] }, {},
+                  { covered: Uint8Array.from([1, 0, 0, 0, 0]), leftOut: Uint8Array.from([0, 1, 2, 0, 0]) }] as const;
+  const card = viewStudyCardOf(seen("surface", [...points[0]], points[1] as never, points[2], points[3]), "max_volume", null, 0);
+  expect(card.rows[0].mean).toBe(50);
   expect(card.facesAwayShare).toBeCloseTo(1 / 3);
+  expect(card.unsuitableShare).toBe(0);
   expect(card.groundLeftOut).toBe(true);
 });
 
+test("a person looks all around, so no surface faces away from the features for them", () => {
+  const card = viewStudyCardOf(seen("standing", [UP, UP], { open: [0, 0] }, { geometry: "none" }, { leftOut: Uint8Array.from([2, 2]) }, false, { open: [40, 20] }), "none", null, 0);
+  expect([card.facesAwayShare, card.rows[0].mean]).toEqual([0, 30]);
+});
+
 test("a study whose every point faces away has no table", () => {
-  const card = viewStudyCardOf(valuesOf([SOUTH, SOUTH], { open: [0, 0], max_volume: [0, 0] }, {}, { leftOut: Uint8Array.from([2, 2]) }), "max_volume", 10, 0);
-  expect(card.parts).toEqual([]);
+  const card = viewStudyCardOf(seen("surface", [SOUTH, SOUTH], { open: [0, 0], max_volume: [0, 0] }, {}, { leftOut: Uint8Array.from([2, 2]) }), "max_volume", 10, 0);
+  expect(card.rows).toEqual([]);
   expect(card.facesAwayShare).toBe(1);
 });
 
-test("a study of the building has its roofs and its facades, and the facades by compass point", () => {
-  const card = viewStudyCardOf(valuesOf([UP, SOUTH, SOUTH, NORTH], { envelope: [90, 40, 20, 10] }, { view_from: "building", geometry_point_count: 4, below_horizon_open: true }),
-    "envelope", 30, 0);
-  expect(card.parts).toEqual([
-    { surface: "up", rows: [{ case: "envelope", mean: 90, lowestTenth: 90, lost: null, shareAtTarget: 1 }] },
-    { surface: "facade", rows: [{ case: "envelope", mean: expect.closeTo(70 / 3), lowestTenth: 12, lost: null, shareAtTarget: expect.closeTo(1 / 3) }] },
-  ]);
-  expect(card.byFacing).toEqual([{ facing: "N", mean: 10, lowestTenth: 10, shareAtTarget: 0 }, { facing: "S", mean: 30, lowestTenth: 22, shareAtTarget: 0.5 }]);
-  expect(card.belowHorizonOpen).toBe(true);
+test("a study of the building has its faces by the way they face, and its roofs among them when they are included", () => {
+  const building = [[UP, SOUTH, SOUTH, NORTH], { envelope: [90, 40, 20, 10] }, { view_from: "building", geometry_point_count: 4, below_horizon_open: true }] as const;
+  const of = (viewpoint: Viewpoint, included = false) => viewStudyCardOf(seen(viewpoint, [...building[0]], building[1] as never, building[2], {}, included), "envelope", 30, 0);
+  const facades = of("surface");
+  expect(facades.rows).toEqual([{ case: "envelope", mean: expect.closeTo(70 / 3), lowestTenth: 12, lost: null, shareAtTarget: expect.closeTo(1 / 3) }]);
+  expect(facades.byFacing).toEqual([{ facing: "N", mean: 10, lowestTenth: 10, shareAtTarget: 0 }, { facing: "S", mean: 30, lowestTenth: 22, shareAtTarget: 0.5 }]);
+  expect(facades.belowHorizonOpen).toBe(true);
+  expect(of("surface", true).byFacing.map(({ facing }) => facing)).toEqual(["roof", "N", "S"]);
+  expect(of("standing").byFacing).toEqual([]);          // the roofs alone, which the table has already
 });
 
-test("the figures by feature are given for two or more features", () => {
-  const sea = { name: "Sea", up: null, facade: { max_volume: 40 } }, hill = { name: "Hill", up: null, facade: { max_volume: 20 } };
-  const of = (features: (typeof sea)[]) => viewStudyCardOf(valuesOf([SOUTH], { max_volume: [30] }, { view_from: "building", geometry_point_count: 1, features }), "max_volume", null, 0).features;
-  expect(of([sea, hill])).toEqual([sea, hill]);
-  expect(of([sea])).toEqual([]);
+test("the figures by feature are those of the viewpoint, for two or more features", () => {
+  const feature = (name: string, mean: number): FeatureMeans => ({ name, surface: { suitable: { max_volume: mean }, all: { max_volume: mean + 1 } }, standing: { suitable: null, all: { max_volume: mean + 2 } } });
+  const of = (viewpoint: Viewpoint, features: FeatureMeans[], included = false) =>
+    viewStudyCardOf(seen(viewpoint, [SOUTH], { max_volume: [30] }, { view_from: "building", geometry_point_count: 1, features }, {}, included), "max_volume", null, 0).features.map(({ means }) => means?.max_volume);
+  const both = [feature("Sea", 40), feature("Hill", 20)];
+  expect(of("surface", both)).toEqual([40, 20]);
+  expect(of("surface", both, true)).toEqual([41, 21]);
+  expect(of("standing", both)).toEqual([undefined, undefined]);
+  expect(of("standing", both, true)).toEqual([42, 22]);
+  expect(of("surface", [both[0]])).toEqual([]);
 });
 
-test("surfaces facing up that stand on a neighbor have no case without neighbors, and the facades keep theirs", () => {
+test("surfaces facing up that stand on a neighbor have no case without neighbors, which would take away what they stand on", () => {
   const columns = { without_context: [100, 50], open: [66, 40], max_volume: [60, 30] };
-  const card = viewStudyCardOf(valuesOf([UP, SOUTH], columns, { on_neighbors: true }), "max_volume", null, 0);
-  expect(card.parts.map(({ rows }) => rows.map((row) => [row.case, row.lost === null ? null : Number(row.lost.toFixed(2))]))).toEqual([
-    [["none", null], ["max_volume", 0.09]], [["without_context", null], ["none", 0.2], ["max_volume", 0.25]]]);
-  expect(viewNotesOf(card)).toContain(messages.viewOnNeighbors);
-  expect(viewNotesOf(viewStudyCardOf(valuesOf([UP, SOUTH], columns, {}), "max_volume", null, 0))).not.toContain(messages.viewOnNeighbors);
+  const of = (viewpoint: Viewpoint, onNeighbors = true) => viewStudyCardOf(seen(viewpoint, [UP, SOUTH], columns, { on_neighbors: onNeighbors }), "max_volume", null, 0);
+  expect(of("standing").rows.map((row) => row.case)).toEqual(["none", "max_volume"]);
+  expect(of("surface").rows.map((row) => row.case)).toEqual(["without_context", "none", "max_volume"]);
+  expect(viewNotesOf(of("standing"))).toContain(messages.viewOnNeighbors);
+  expect(viewNotesOf(of("surface"))).not.toContain(messages.viewOnNeighbors);
+  expect(viewNotesOf(of("standing", false))).not.toContain(messages.viewOnNeighbors);
+});
+
+test("the warning of unsuitable surfaces gives the share, the limit and whether they are counted", () => {
+  expect(unsuitableText("standing", 0.35, 25, false)).toBe("35\u00a0% of this area is steeper than 25°, so it does not suit a standing person. It is left out.");
+  expect(unsuitableText("surface", 0.35, 20, true)).toBe("35\u00a0% of this area is 20° from level or flatter, so it does not suit a facade or window. It is counted anyway.");
+  expect(unsuitableText("standing", 0, 20, false)).toBeNull();
+  expect(unsuitableText("standing", 0.004, 20, false)).toContain("0.4\u00a0%");
+  expect(unsuitableText("standing", 0.998, 20, false)).toContain("99\u00a0%");
+});
+
+test("a slope with nothing under it is a warning for a standing person alone", () => {
+  const of = (viewpoint: Viewpoint) => viewWarningsOf(viewStudyCardOf(seen(viewpoint, [UP, UP], { open: [40, 40] }, { geometry: "none", unsupported_slope_count: { suitable: 1, all: 1 } }, {}, true), "none", null, 0));
+  expect(of("standing")).toEqual([messages.viewUnsupportedSlope("50\u00a0%")]);
+  expect(of("surface").join()).not.toContain("slopes with no terrain");
+  // Of the surfaces counted: one of one while the facade is left out, and the steep slope too once it is included
+  const mixed = (included: boolean) => viewStudyCardOf(seen("standing", [UP, SOUTH, SOUTH], { open: [40, 40, 40] }, { geometry: "none", unsupported_slope_count: { suitable: 1, all: 2 } }, {}, included), "none", null, 0);
+  expect([mixed(false).unsupportedShare, mixed(true).unsupportedShare]).toEqual([1, 2 / 3]);
+});
+
+test("how it was calculated gives the rules of the viewpoint with the values used", () => {
+  const of = (viewpoint: Viewpoint, header: Partial<StudyValuesHeader> = {}, method: object = {}) =>
+    viewStudyCardOf(seen(viewpoint, [UP, SOUTH], { open: [40, 40] }, { geometry: "none", method: { ...METHOD, ...method }, ...header }), "none", null, 0);
+  const standing = viewMethodOf(of("standing", {}, { person_height_m: 1.7, standing_max_slope_deg: 15 })).join(" ").replaceAll("\u00a0", " ");
+  expect(standing).toContain("1.7 m above each point, in all directions");
+  expect(standing).toContain("up to 15° from level");
+  expect(standing).toContain("100 %");
+  const facade = viewMethodOf(of("surface", { below_horizon_open: true }, { surface_tolerance_m: 1.73 })).join(" ").replaceAll("\u00a0", " ");
+  for (const said of ["0.01 m in front of each point", "50 %", "0.2 m", "45.6°", "1.73 m inside the new building counts as on its surface.", "720 directions", "within 25.8° of straight down", "below the horizon count as open", "3\u202f000 m"]) expect(facade).toContain(said);
+  expect(facade).not.toContain("cells of");
+  const features = viewMethodOf(of("surface", {}, { feature_cell_deg: 0.5, feature_cell_height_deg: 0.25, lines_per_cell: 4 })).join(" ");
+  expect(features).toContain("cells of 0.5° by 0.25°, and 4 lines of sight");
+  expect(features).not.toContain("50\u00a0%");
+  expect(viewpointLineOf(of("standing", {}, { person_height_m: 1.7 }))).toBe("Standing person, eyes 1.7\u00a0m above the surface");
+  expect(viewMethodOf(viewStudyCardOf(seen("surface", [SOUTH], { open: [40] }), "none", null, 0))).toEqual([]);
 });

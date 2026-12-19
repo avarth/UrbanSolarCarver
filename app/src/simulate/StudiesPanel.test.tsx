@@ -154,21 +154,21 @@ test("with one study the button reads Run; with nothing to run it waits and says
 test("an Add study the service refuses says why", async () => {
   const onAdd = vi.fn(async () => "There is no criterion '9'.");
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [], criteria: [], metrics: [
-    { group: "sun_sky", name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
+    { group: "sky", name: "sky_view", label: "Sky view factor", unit: "%", needs_epw: false, sun_position_only: false, available: true, default_settings: {} },
   ], onAdd })} />);
   const add = [...container().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Add study")!;
   click(add);
-  await act(async () => [...container().querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].at(-1)!.click());
+  await act(async () => container().querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="Sky"]')!.click());
   expect(onAdd).toHaveBeenCalledExactlyOnceWith({ metric: "sky_view" });
   expect(container().querySelector('[role="alert"]')!.textContent).toBe("There is no criterion '9'.");
 });
 
-test("each entry of the group Views asks for its kind of view study", async () => {
+test("each entry of the views asks for its kind of view study", async () => {
   const onAdd = vi.fn(async () => null);
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [], onAdd })} />);
-  for (const [index, from] of ["surfaces", "building"].entries()) {
+  for (const [label, from] of [["Views from test surfaces", "surfaces"], ["Views from the new building", "building"]]) {
     click(button("Add study")!);
-    await act(async () => container().querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Views"] [role="menuitem"]')[index].click());
+    await act(async () => container().querySelector<HTMLButtonElement>(`[role="menuitem"][aria-label="${label}"]`)!.click());
     expect(onAdd).toHaveBeenLastCalledWith({ view_from: from });
   }
 });

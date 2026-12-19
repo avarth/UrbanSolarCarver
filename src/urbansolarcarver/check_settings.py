@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from .errors import ConfigError, ConfigFieldError
 from .mode_registry import MODES
-from .pydantic_schemas import SkyObstacle, ViewRegion, resolve_grid_step
+from .pydantic_schemas import (DEFAULT_PERSON_HEIGHT_M, DEFAULT_STANDING_SLOPE_DEG, MAX_PERSON_HEIGHT_M, SkyObstacle, ViewRegion,
+                               resolve_grid_step)
 from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 
 
@@ -48,13 +49,10 @@ class CheckMetric:
         The metric reads only the location from the weather file (the sun
         positions), so a typed location serves in its place.
     group : str
-        ``"sun_sky"``, or ``"view"`` for a metric of the view studies
+        ``"sun"``, ``"sky"``, or ``"view"`` for a metric of the view studies
         (``CheckSettings.view_from``).
     ladybug_name : str or None
         The view type of Ladybug's View Percent that the metric follows.
-    from_eye : bool
-        On a surface that faces up, measured from a standing person's eyes,
-        in every direction (``solar_check.EYE_HEIGHT_M``).
     reads_sky_obstacles : bool
         Distant features that block sun and sky block it too.
     """
@@ -67,17 +65,15 @@ class CheckMetric:
     period_from_mode: Optional[str]
     description: str
     sun_position_only: bool = False
-    group: Literal["sun_sky", "view"] = "sun_sky"
+    group: Literal["sun", "sky", "view"] = "sky"
     ladybug_name: Optional[str] = None
-    from_eye: bool = False
     reads_sky_obstacles: bool = True
 
 
-def _view_metric(name: str, label: str, description: str, ladybug_name: Optional[str] = None, from_eye: bool = True,
-                 reads_sky_obstacles: bool = False) -> CheckMetric:
+def _view_metric(name: str, label: str, description: str, ladybug_name: Optional[str] = None) -> CheckMetric:
     """A metric of the view studies: a percentage that needs no weather file and no period."""
-    return CheckMetric(name, label, "%", False, False, None, description, group="view", ladybug_name=ladybug_name, from_eye=from_eye,
-                       reads_sky_obstacles=reads_sky_obstacles)
+    return CheckMetric(name, label, "%", False, False, None, description, group="view", ladybug_name=ladybug_name,
+                       reads_sky_obstacles=False)
 
 
 CHECK_METRICS: Dict[str, CheckMetric] = {
@@ -85,17 +81,19 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
         "sun_hours", "Sun hours", "h", True, True, "time-based",
         "Hours of direct sun on the surface in the period, counted at the sun positions of each hour "
         "that are above the lowest sun altitude and in front of the surface.",
-        sun_position_only=True,
+        sun_position_only=True, group="sun",
     ),
     "solar_energy": CheckMetric(
         "solar_energy", "Solar energy", "kWh/m²", True, True, "irradiance",
         "Direct and diffuse solar energy the surface receives in the period (Perez sky from the weather "
         "file, cosine of incidence included, no ground reflection).",
+        group="sun",
     ),
     "useful_solar_energy": CheckMetric(
         "useful_solar_energy", "Useful solar gains", "kWh/m²", True, True, "benefit",
         "Solar energy the surface receives in the hours that need heating (the gains that heat the building), "
         "with the balance temperature, dead band and weights of Solar heating.",
+        group="sun",
     ),
     "sky_component": CheckMetric(
         "sky_component", "Overcast sky component", "%", False, False, None,
@@ -112,6 +110,12 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
         "Share of the surface's view taken by the sky, cosine-weighted: 100 % for an unobstructed "
         "horizontal surface, 50 % for an unobstructed wall.",
     ),
+    "sky_exposure": CheckMetric(
+        "sky_exposure", "Sky exposure", "%", False, False, None,
+        "Share of the sky dome that is visible from the surface, every part of the sky counting the same: 100 % for an "
+        "unobstructed horizontal surface, 50 % for an unobstructed wall.",
+        ladybug_name="Sky Exposure",
+    ),
     "view_band": _view_metric(
         "view_band", "Open view, 30° band",
         "Share of the view around a point, from 30° below to 30° above the horizon, that nothing blocks.",
@@ -126,11 +130,6 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
         "view_sphere", "Open view, all directions",
         "Share of all the directions around a point that nothing blocks.",
         "Spherical",
-    ),
-    "sky_exposure": _view_metric(
-        "sky_exposure", "Sky exposure",
-        "Share of the sky dome that is visible, every part of the sky counting the same.",
-        "Sky Exposure", from_eye=False, reads_sky_obstacles=True,
     ),
     "view_features": _view_metric(
         "view_features", "Distant features in view",
@@ -150,6 +149,10 @@ DEFAULT_CHECK_METRIC: Mapping[str, str] = {
 }
 
 _PERIOD_FIELDS = ("start_month", "start_day", "start_hour", "end_month", "end_day", "end_hour")
+
+
+# The settings of a view study that choose what is shown of its result and change no value of it.
+SHOWN_VIEWPOINT_SETTINGS = ("viewpoint", "include_unsuitable")
 
 
 class CheckSettings(BaseModel):
@@ -208,6 +211,14 @@ class CheckSettings(BaseModel):
     view_from: Optional[Literal["surfaces", "building"]] = Field(
         None, description="A view study of the test surfaces and surroundings, or of the faces of the geometry that stands")
     view_regions: Optional[List[ViewRegion]] = Field(None, description="view_features: the regions of the view looked for")
+    # A view study is computed from both viewpoints: a standing person above each point, looking every way, and the surface itself,
+    # looking in front of it. These two say which one is shown and whether the surfaces that do not suit it are; they change no value.
+    viewpoint: Optional[Literal["standing", "surface"]] = Field(
+        None, description="View studies: the viewpoint shown, a standing person or the surface (a facade or window)")
+    include_unsuitable: bool = Field(False, description="View studies: also show the surfaces that do not suit the viewpoint")
+    person_height_m: float = Field(DEFAULT_PERSON_HEIGHT_M, gt=0.0, le=MAX_PERSON_HEIGHT_M, description="View studies: the eyes of a standing person above the surface (m)")
+    standing_max_slope_deg: float = Field(DEFAULT_STANDING_SLOPE_DEG, ge=0.0, le=90.0, description=(
+        "View studies: surfaces at most this far from level suit a standing person, steeper ones a facade or window (°)"))
 
     @field_validator("sun_steps_per_hour")
     @classmethod
@@ -281,7 +292,8 @@ class CheckSettings(BaseModel):
         spec = CHECK_METRICS[metric]
         values = {"metric": metric}
         for name in cls.model_fields:
-            if name not in ("metric", "sun_steps_per_hour", "view_regions") and hasattr(config, name):
+            if name not in ("metric", "sun_steps_per_hour", "view_regions", "viewpoint", "person_height_m",
+                            "standing_max_slope_deg") and hasattr(config, name):
                 values[name] = getattr(config, name)
         if spec.needs_period and any(values.get(name) is None for name in _PERIOD_FIELDS):
             starting = MODES[spec.period_from_mode].starting_values
@@ -305,6 +317,9 @@ def settings_digest(settings: CheckSettings) -> str:
     if not settings.sky_obstacles:
         left_out.add("sky_obstacles")
     left_out.update(name for name in ("view_from", "view_regions") if not getattr(settings, name))
+    left_out.update(SHOWN_VIEWPOINT_SETTINGS)
+    if settings.view_from is None:
+        left_out.update(("person_height_m", "standing_max_slope_deg"))
     values = settings.model_dump(exclude=left_out)
     if settings.sky_obstacles:
         # An obstacle's name is only a label: its outlines are what block, so a rename leaves the digest as it was.
@@ -330,5 +345,5 @@ def build_check_settings(values: Mapping[str, object]) -> CheckSettings:
 def metrics_available(mode: str, has_weather_file: bool) -> list[str]:
     """The sun and sky metrics a project in *mode* can show, the mode's default first."""
     default = DEFAULT_CHECK_METRIC[mode]
-    names = [default] + [name for name, spec in CHECK_METRICS.items() if name != default and spec.group == "sun_sky"]
+    names = [default] + [name for name, spec in CHECK_METRICS.items() if name != default and spec.group != "view"]
     return [name for name in names if has_weather_file or not CHECK_METRICS[name].needs_epw]

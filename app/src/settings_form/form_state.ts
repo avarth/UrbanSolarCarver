@@ -7,14 +7,14 @@ import { configErrorOf, type ConfigErrorReply, type GridPlanReply, type ModeInfo
 import { gridIsOverBudget } from "./grid_budget";
 import { errorOfHiddenSetting, shownConfigErrorOf } from "./engine_errors";
 import { engineIgnoresIn } from "./engine_modes";
-import { SETTING_PRESENTATIONS, settingIsShownIn } from "./presentation";
+import { SETTING_PRESENTATIONS, settingIsShownIn, type SettingView } from "./presentation";
 import { useLatest } from "../hooks/use_latest";
 
 export const SAVE_DELAY_MILLISECONDS = 400;
 
 // A threshold is a cutoff on one mode's scores (m²·h in time-based, relative scores in the weighted modes, which may also
 // name a method the others cannot use), so it never carries over to another mode.
-const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold", "protect_hidden_views", "view_kept", "view_from_height_m"]);
+const SETTINGS_OF_ONE_MODE_ONLY = new Set(["threshold", "protect_hidden_views", "view_kept", "view_from_height_m", "viewpoint", "person_height_m", "standing_max_slope_deg"]);
 
 /** One property of the engine's config schema (GET schema), as much of it as the form reads. */
 export interface SchemaProperty {
@@ -456,3 +456,10 @@ export function useSettingsForm(token: string, project: string, start: FormStart
 }
 
 export type SettingsForm = ReturnType<typeof useSettingsForm>;
+
+/** Whether the engine reads the setting of *view* with the form's other settings: not while its switch is off, nor with another value of
+ *  the setting it goes with (the person height with the view from a facade). */
+export function settingIsRead(form: FormState, view: Pick<SettingView, "shownWhenOn" | "shownWithValue">): boolean {
+  return (view.shownWhenOn === undefined || shownValue(form, view.shownWhenOn) !== false)
+    && Object.entries(view.shownWithValue ?? {}).every(([name, value]) => shownValue(form, name) === value);
+}

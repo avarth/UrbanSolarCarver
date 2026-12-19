@@ -19,15 +19,16 @@ import type { RunLoop } from "../common/run_state";
 import type { StudyPalette } from "../viewer/study_palettes";
 import { columnOf, countedPoints, highestOf, percentile, valuesAt, type ColourBy, type StudyStand, type StudyView, STUDY_STANDS } from "../viewer/study_values";
 import { decodeStudyValues, MissingPatchesError, type HeldPatches, type StudyValues } from "../viewer/study_values_decoder";
+import { seenWith } from "../viewer/viewpoint";
 
-/** How many studies keep their patches for the next read. */
-const HELD_PATCH_STUDIES = 3;
 import type { StudiesHook } from "./use_studies";
 import { studyCardFromParts, studyCardPartsOf, type StudyCard } from "./study_card";
 import { viewStudyCardFromParts, viewStudyCardPartsOf, withFeatureNames, type ViewStudyCard } from "./view_study_card";
 import { featuresPickedBy, namesOfPicked, type StudyFeature } from "./study_features";
 
 const NOT_FOUND = 404;
+/** How many studies keep their patches for the next read. */
+const HELD_PATCH_STUDIES = 3;
 const FULL_SHARE: [number, number] = [0, 100];
 const NO_FEATURES: readonly StudyFeature[] = [];
 
@@ -105,6 +106,11 @@ export function standOf(settings: Record<string, unknown> | undefined): StudySta
   return STUDY_STANDS.find((each) => each === stand) ?? "max_volume";
 }
 
+/** The values of a view study's *result* as its *settings* show them, made again only when one of the two changes. */
+function useSeenValues(result: StudyValues | null, settings: Record<string, unknown> | undefined) {
+  return useMemo(() => (result === null ? null : seenWith(result, settings)), [result, settings]);
+}
+
 export function useStudyView({ studies, active, runs, editDisabled, northDegrees, viewFeatures = NO_FEATURES }: StudyViewSource): StudyViewHook {
   const { token, project, onServiceProblem } = useProjectSession();
   const [chosenColourBy, setColourBy] = useState<ColourBy>("value");
@@ -178,7 +184,10 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
     return () => { wanted = false; };
   }, [active, token, project, selectedId, hasResult, running]);
 
-  const values = hasResult && loaded !== null && loaded.id === selectedId ? loaded.values : null;
+  const result = hasResult && loaded !== null && loaded.id === selectedId ? loaded.values : null;
+  // A view study's values are those from its viewpoint, which switches without a run; nothing is drawn until one is chosen
+  const seen = useSeenValues(viewFrom === null ? null : result, selected?.entry.settings);
+  const values = viewFrom === null ? result : seen;
   const column = columnOf(geometry);
   // A result of another geometry than the study accounts for now (run before the study changed) is not drawn, even when it has the
   // column (every result has "open"): nothing is drawn until the study runs again, and the stamp says it is out of date.
@@ -197,8 +206,8 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
     [shown, values, viewFrom, geometry, northDegrees]);
   const card = useMemo((): StudyCard | null => (parts === null || values === null ? null : studyCardFromParts(parts, values, geometry, target)),
     [parts, target, geometry, values]);
-  const viewParts = useMemo(() => (shown === null || values === null || viewFrom === null ? null : viewStudyCardPartsOf(values, geometry, northDegrees)),
-    [shown, values, viewFrom, geometry, northDegrees]);
+  const viewParts = useMemo(() => (shown === null || seen === null ? null : viewStudyCardPartsOf(seen, geometry, northDegrees)),
+    [shown, seen, geometry, northDegrees]);
   const viewCard = useMemo((): ViewStudyCard | null => {
     if (viewParts === null) return null;
     const made = viewStudyCardFromParts(viewParts, target);
@@ -220,7 +229,8 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
   const scale: [number, number] = byShare ? FULL_SHARE : [0, Math.max(highest, valueHigh, target ?? 0)];
 
   const unit = values?.header.unit ?? "";
-  const label = studies.metrics.find((metric) => metric.name === selected?.entry.metric)?.label ?? "";
+  const metricLabel = studies.metrics.find((metric) => metric.name === selected?.entry.metric)?.label ?? "";
+  const label = seen === null ? metricLabel : `${metricLabel}, ${messages.viewpointLegend[seen.viewpoint]}`;
   const drawn = shownOnView && values !== null && shown !== null && selected !== null;
   // A saved end shows at once; it is saved once a gesture ends: TARGET_SAVE_DELAY_MILLISECONDS after the last change (a drag gives
   // one change, at its release; held or repeated keys many). The saves go one after another, so the service applies them in order.

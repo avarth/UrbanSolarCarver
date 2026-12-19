@@ -914,6 +914,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
             for study in store.studies(name):
                 state, reason = simulation.study_state(store, name, study)
                 studies.append(StudyWithState(entry=study, state=state, reason=reason,
+                                              steep_share=simulation.shown_steep_share(store, name, study, state),
                                               geometries=simulation.result_geometries(store, name, study.id)))
             return StudiesReply(studies=studies, metrics=metric_infos(store.weather_file_path(name) is not None,
                                                                       store.site_location(name) is not None,

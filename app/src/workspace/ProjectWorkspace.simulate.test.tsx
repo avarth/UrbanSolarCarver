@@ -16,7 +16,7 @@ import {
   settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
 import {
-  addStudyButton, addStudyMenuItems, chooseAddStudy, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
+  addStudyButton, addStudyMenuItems, chooseAddStudy, openSameAsCriterion, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
   studyLine, studyNames, studyPopover, studyRow, studyRows, studiesPanel,
 } from "./simulate_service_for_test";
 
@@ -99,50 +99,43 @@ test("a new project's Simulate shows an empty panel with Add study and no Run", 
   expect(runButton()).toBeUndefined();
 });
 
-test("Add study lists the criteria first as Like <name>, then the two kinds of view study, then the metrics of sun and sky, Sun hours disabled without a weather file", async () => {
+test("Add study offers sun, sky and the two kinds of view study, and the criteria in a fold; Sun waits for its inputs", async () => {
   await openSimulate(undefined, (service) => { service.hasWeatherFile = false; });
   act(() => addStudyButton().click());
   expect(addStudyButton().getAttribute("aria-expanded")).toBe("true");
-  expect(addStudyMenuItems()).toEqual([
-    { label: "Same as Winter sun on facades", disabled: false },
+  const entries = [
+    { label: "Sun", disabled: true },
+    { label: "Sky", disabled: false },
     { label: "Views from test surfaces", disabled: false },
     { label: "Views from the new building", disabled: false },
-    { label: "Sun hours", disabled: true },
-    { label: "Solar energy", disabled: true },
-    { label: "Useful solar gains", disabled: true },
-    { label: "Overcast sky component", disabled: false },
-    { label: "Cooling sky", disabled: false },
-    { label: "Sky view factor", disabled: false },
-  ]);
-  const items = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')];
-  const [sunHours, solarEnergy] = [items[3], items[4]];
-  expect([...container().querySelectorAll('.add-study-menu [role="group"]')].map((group) => group.getAttribute("aria-label"))).toEqual(["Views", "Sun and sky"]);
-  const reasonOf = (item: HTMLButtonElement) => document.getElementById(item.getAttribute("aria-describedby")!)!.textContent;
-  expect(reasonOf(sunHours)).toBe("Set the location in Inputs");           // Sun hours reads only the sun's position: a location serves
-  expect(reasonOf(solarEnergy)).toBe("Add a weather file in Inputs");
-  await act(async () => sunHours.click());       // a disabled item adds nothing
+    { label: "Same as a criterion", disabled: false },
+  ];
+  expect(addStudyMenuItems()).toEqual(entries);
+  openSameAsCriterion();
+  expect(addStudyMenuItems()).toEqual([...entries, { label: "Winter sun on facades", disabled: false }]);
+  openSameAsCriterion();
+  expect(addStudyMenuItems()).toEqual(entries);
+  const sun = container().querySelector<HTMLButtonElement>('.add-study-menu [role="menuitem"]')!;
+  expect(document.getElementById(sun.getAttribute("aria-describedby")!)!.textContent).toBe("Set the location in Inputs");      // Sun hours reads only the sun's position
+  await act(async () => sun.click());       // a disabled item adds nothing
   expect(simulateService.requests).not.toContain("POST /studies");
 });
 
-test("a metric that Envelope names otherwise gives the criterion's name under its own, in the menu and under the study's metric", async () => {
+test("a metric that Envelope names otherwise gives the criterion's name under it in the study's settings", async () => {
   await openSimulate();
-  act(() => addStudyButton().click());
-  const notes = [...container().querySelectorAll('.add-study-menu [role="menuitem"]')]
-    .map((item) => item.querySelector(".add-study-menu-criterion")?.textContent ?? null);
-  expect(notes).toEqual([null, null, null, null, null, "Called Solar heating in Envelope", "Called Daylight in Envelope", "Called Night cooling in Envelope", null]);
-  act(() => addStudyButton().click());       // closes the menu; Add study opens it again
-  await chooseAddStudy("Overcast sky component");
+  await chooseAddStudy("Sky");
   expect(studyPopover()).not.toBeNull();       // a new study opens its settings
   expect(studyPopover()!.querySelector(".study-field-note")!.textContent).toBe("Called Daylight in Envelope");
 });
 
-test("with a typed location and no weather file Add study offers Sun hours, and Solar energy still asks for the file", async () => {
+test("with a typed location and no weather file Sun starts from Sun hours, and the study offers the others only with the file", async () => {
   await openSimulate(undefined, (service) => { service.hasWeatherFile = false; service.hasTypedLocation = true; });
   act(() => addStudyButton().click());
-  expect(addStudyMenuItems().filter((item) => item.disabled).map((item) => item.label)).toEqual(["Solar energy", "Useful solar gains"]);
-  const solarEnergy = [...container().querySelectorAll<HTMLButtonElement>('.add-study-menu [role="menuitem"]')][4];
-  expect(document.getElementById(solarEnergy.getAttribute("aria-describedby")!)!.textContent).toBe("Add a weather file in Inputs");
-  expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
+  expect(addStudyMenuItems().filter((item) => item.disabled)).toEqual([]);
+  act(() => addStudyButton().click());
+  await chooseAddStudy("Sun");
+  const options = [...studyPopover()!.querySelector("select")!.options].map((option) => [option.textContent!.replaceAll("\u00a0", " "), option.disabled]);
+  expect(options).toEqual([["Sun hours (h)", false], ["Solar energy, needs a weather file (Inputs)", true], ["Useful solar gains, needs a weather file (Inputs)", true]]);
 });
 
 test("with a typed location and no weather file the Sun panel reads the sun", async () => {
@@ -151,9 +144,9 @@ test("with a typed location and no weather file the Sun panel reads the sun", as
   expect(simulateService.requests).toContain("GET /sun-positions?from=12-21&to=12-21&start=0&end=1440&step=5&time_basis=standard");
 });
 
-test("Same as Winter sun on facades adds a study with the criterion's files and selects it", async () => {
+test("Same as a criterion, Winter sun on facades, adds a study with the criterion's files and selects it", async () => {
   await openSimulate();
-  await chooseAddStudy("Same as Winter sun on facades");
+  await chooseAddStudy("Winter sun on facades", true);
   expect(simulateService.requests).toContain("POST /studies");
   expect(studyNames()).toEqual(["Sun hours, 21 Dec"]);
   expect(selectedStudyName()).toBe("Sun hours, 21 Dec");
@@ -382,8 +375,8 @@ test("a change of the heights in Settings reads the studies again, so a study on
 });
 
 test("a study's metric list names Inputs for what a metric lacks, without a weather file", async () => {
-  await openSimulate(undefined, (service) => { service.hasWeatherFile = false; service.studies = [study("1", "sky_view", ["facades.obj"], "current")]; });
-  await openStudySettings("Sky view factor");
+  await openSimulate(undefined, (service) => { service.hasWeatherFile = false; service.studies = [study("1", "solar_energy", ["facades.obj"], "current")]; });
+  await openStudySettings("Solar energy, 21 Dec");
   const options = [...studyPopover()!.querySelectorAll<HTMLOptionElement>("select:not(.study-account-for) option")].filter((option) => option.disabled);
   expect(options.map((option) => option.textContent)).toEqual([
     "Sun hours, needs the location (Inputs)", "Solar energy, needs a weather file (Inputs)", "Useful solar gains, needs a weather file (Inputs)",
@@ -403,7 +396,7 @@ test("a location typed in Inputs reads the studies again, so Sun hours no longer
   expect(simulateService.count("GET /studies")).toBeGreaterThan(readsBefore);
   await switchMode("simulate");
   act(() => addStudyButton().click());
-  expect(addStudyMenuItems().find((item) => item.label === "Sun hours")!.disabled).toBe(false);
+  expect(addStudyMenuItems().find((item) => item.label === "Sun")!.disabled).toBe(false);
   expect(container().querySelector(".add-study-menu")!.textContent).not.toContain("Set the location");
 });
 
@@ -558,7 +551,7 @@ test("selecting another study draws its values; only one study is drawn", async 
   colourByValue();
   expect(stamp()).toBeNull();
   // A study that has not run has nothing to draw.
-  await chooseAddStudy("Cooling sky");
+  await chooseAddStudy("Sky");
   expect(simulateService.requests).not.toContain("GET /studies/3/values");
   expect(studyLayerSummary()).toBeNull();
   expect(container().querySelector(".result-card")).toBeNull();
@@ -914,34 +907,68 @@ test("the switch beside Studies hides the selected study from the view and shows
   expect(studyLayerSummary()).toBe("3 points");
 });
 
-test("a view study of the new building is added from the menu, coloured by value alone, with its own card and no sky dome", async () => {
+const viewStudy = (from: "surfaces" | "building", metric: string, state: "current" | "out_of_date", settings: object) => {
+  const made = study("1", metric, from === "surfaces" ? ["facades.obj"] : [], state, null, { ...settings });
+  return { ...made, entry: { ...made.entry, view_from: from } };
+};
+const card = () => container().querySelector(".view-result-card");
+
+test("a view study of the new building is coloured by value alone, with its own card and no sky dome, and a new view study is added from the menu", async () => {
   await openSimulate(undefined, (service) => {
     service.valuesOf = { "1": viewStudyValuesOf({ max_volume: [80, 40] }, { view_from: "building" }) };
-    const view = study("1", "view_band", [], "current", null, { geometry: "max_volume", sample_geometry: true });
-    service.studies = [{ ...view, entry: { ...view.entry, view_from: "building" } }];
+    service.studies = [viewStudy("building", "view_band", "current", { geometry: "max_volume", sample_geometry: true, viewpoint: "standing" })];
   });
   await settle();
-  expect(container().querySelector(".target-legend")).not.toBeNull();
+  expect(container().querySelector(".target-legend-title")!.textContent).toBe("Open view, 30° band, standing person (%)");
   expect(container().querySelector(".target-legend-colour-by")).toBeNull();
-  const card = container().querySelector(".result-card")!;
-  expect(card.textContent).toContain("Roofs");
-  expect(card.textContent).not.toContain("empty site");
+  expect(card()!.textContent).toContain("Maximum volume");
+  expect(card()!.textContent).not.toContain("empty site");
   await chooseAddStudy("Views from test surfaces");
   expect(simulateService.studies.at(-1)!.entry.view_from).toBe("surfaces");
+});
+
+test("switching the viewpoint on the card saves it and shows the other values of the same result, with no new run", async () => {
+  await openSimulate(undefined, (service) => {
+    service.valuesOf = { "1": viewStudyValuesOf({ open: [10, 30, 20] }, { view_from: "surfaces" }, { steep: [0, 1, 1], standing: { open: [90, 70, 60] } }) };
+    service.studies = [viewStudy("surfaces", "view_band", "current", { geometry: "none", viewpoint: "standing" })];
+  });
+  await settle();
+  const mean = () => card()!.querySelector("tbody td")!.textContent!.replace("\u00a0", " ");
+  expect(mean()).toBe("90 %");
+  expect(card()!.querySelector(".view-warning")!.textContent).toContain("67\u00a0% of this area is steeper than 20°");
+  const reads = simulateService.count("GET /studies/1/values");
+  await clickAndSettle([...card()!.querySelectorAll<HTMLButtonElement>(".viewpoint-switch button")][1]);
+  expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { values: { viewpoint: "surface" } } });
+  expect(mean()).toBe("25 %");
+  expect(container().querySelector(".target-legend-title")!.textContent).toContain("facade or window");
+  expect(simulateService.simulationsStarted).toBe(0);
+  expect(simulateService.count("GET /studies/1/values")).toBe(reads);
+  await clickAndSettle(card()!.querySelector<HTMLInputElement>(".view-include input")!);
+  expect(mean()).toBe("20 %");
+  expect(card()!.querySelector(".view-warning")!.textContent).toContain("It is counted anyway.");
+});
+
+test("a view study without a viewpoint draws nothing", async () => {
+  await openSimulate(undefined, (service) => {
+    service.valuesOf = { "1": viewStudyValuesOf({ open: [10] }, { view_from: "surfaces" }) };
+    service.studies = [viewStudy("surfaces", "view_band", "out_of_date", { geometry: "none" })];
+  });
+  await settle();
+  expect(card()).toBeNull();
+  expect(studyLayerSummary()).toBeNull();
 });
 
 test("a study of distant features names them as they are called in its result, and its grey points do not lower the high end of the colours", async () => {
   await openSimulate(undefined, (service) => {
     const away = Array<number>(300).fill(0);
-    const header = { view_from: "surfaces", features: [{ name: "Sea", up: { open: 80 }, facade: null }, { name: "Hill", up: { open: 2 }, facade: null }] };
-    service.valuesOf = { "1": viewStudyValuesOf({ open: [80, 2, ...away] }, header, [0, 0, ...away.map(() => 2)]) };
-    const view = study("1", "view_features", ["facades.obj"], "out_of_date", null, { geometry: "none", view_feature_ids: [1, 2] });
-    service.studies = [{ ...view, entry: { ...view.entry, view_from: "surfaces" } }];
+    const means = (open: number) => ({ surface: { suitable: { open }, all: { open } }, standing: { suitable: null, all: null } });
+    const header = { view_from: "surfaces", features: [{ name: "Sea", ...means(80) }, { name: "Hill", ...means(2) }] };
+    service.valuesOf = { "1": viewStudyValuesOf({ open: [80, 2, ...away] }, header, { leftOut: [0, 0, ...away.map(() => 2)], steep: [1, 1, ...away.map(() => 1)] }) };
+    service.studies = [viewStudy("surfaces", "view_features", "out_of_date", { geometry: "none", view_feature_ids: [1, 2], viewpoint: "surface" })];
   });
   await settle();
   expect(Number(container().querySelector('.target-legend-mark[data-end="high"]')!.getAttribute("aria-valuenow"))).toBeGreaterThan(70);
   expect(container().querySelector(".target-legend-colour-by")).not.toBeNull();
-  const card = container().querySelector(".view-result-card")!;
-  expect(card.textContent).toContain("Sea");
-  expect(card.textContent).toContain("99 % of the surface faces away from the features.".replace(" %", "\u00a0%"));
+  expect(card()!.textContent).toContain("Sea");
+  expect(card()!.textContent).toContain("99 % of the surface faces away from the features.".replace(" %", "\u00a0%"));
 });

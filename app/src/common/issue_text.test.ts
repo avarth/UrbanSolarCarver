@@ -86,7 +86,7 @@ const VIEW_MESSAGES = {
 test("the view warnings read in plain words and point to their setting", () => {
   const of = (code: string, message: string) => issueTextOf({ code, message }, labelOf);
   expect(of("view_no_open_rays", VIEW_MESSAGES.noOpenRays)).toEqual({
-    text: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features and the test surfaces.",
+    text: "No test point sees any feature, so nothing was carved. A surface facing up sees nothing below the horizon, and existing buildings may hide the rest. Check the features, the test surfaces and View from.",
     setting: "view_features",
   });
   expect(of("view_kept_not_reached", VIEW_MESSAGES.notReached)).toEqual({
@@ -164,4 +164,19 @@ test("a run stopped because a feature holds no direction cell is said in plain w
     feature: "Sea",
   });
   expect(viewFeatureFailureOf("preprocessing: the config is not valid")).toBeNull();
+});
+
+test("test surfaces that do not suit the viewpoint of a view criterion are counted, and the setting to change is named", () => {
+  const steep = issueTextOf({ code: "view_surfaces_too_steep", message: "preprocessing: 12 of 400 test points lie on surfaces steeper than 20 degrees, where nobody stands." }, labelOf);
+  expect(steep.text).toBe("12 of 400 test points are on surfaces steeper than 20°, where nobody stands. Their view is not protected.");
+  expect(steep.setting).toBe("standing_max_slope_deg");
+  const level = issueTextOf({ code: "view_surfaces_suit_standing", message: "preprocessing: 30 of 400 test points lie on surfaces at most 20 degrees from level, such as ground" }, labelOf);
+  expect(level.text).toMatch(/^30 of 400 test points are on surfaces 20° from level or flatter/);
+  expect(level.setting).toBe("viewpoint");
+});
+
+test("a standing person on steep surfaces alone is a warning that the criterion protects nothing, and names the viewpoint", () => {
+  const issue = issueTextOf({ code: "view_no_surface_to_stand_on", message: "preprocessing: every test surface is steeper than 20 degrees, so there is no surface for a standing person." }, labelOf);
+  expect(issue.text).toBe("Every test surface is steeper than 20°, so none suits a standing person. This criterion protects no view and carves nothing. Choose Facade or window under View from.");
+  expect(issue.setting).toBe("viewpoint");
 });
