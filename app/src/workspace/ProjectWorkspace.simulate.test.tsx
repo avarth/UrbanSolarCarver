@@ -173,7 +173,7 @@ test("Run posts /simulate, shows progress, and refreshes the studies when it fin
   simulation.send({ type: "run_finished", stages: ["simulate"], files: [] });
   await settle();
   expect(simulateService.count("GET /studies")).toBe(studiesReads + 1);
-  expect(studyLine("Sun hours, 21 Dec")).toBe("facades.obj");
+  expect(studyLine("Sun hours, 21 Dec")).toBe("On facades.obj");
   expect(studyLayerSummary()).toBe("3 points");      // the result is on the view without pressing the study
   expect(simulateService.runsStarted).toEqual([]);       // no pipeline run
 });
@@ -309,7 +309,7 @@ test("a study accounts for one geometry, waits for one Envelope has not built, a
   }, { exporting: "current" });
   await openStudySettings("Sky view factor");
   expect([...accountForSelect().options].map((option) => [option.textContent, option.disabled]))
-    .toEqual([["Nothing", false], ["Maximum volume", false], ["Envelope", false], ["Massing (build the massing in Develop)", true]]);
+    .toEqual([["Empty site", false], ["Maximum volume", false], ["Envelope", false], ["Massing (build the massing in Develop)", true]]);
   expect(accountForSelect().value).toBe("max_volume");                               // until another is chosen
   expect(geometrySwitch()).toEqual({ label: "Maximum volume", checked: false, disabled: false });
   await chooseAccountFor("envelope");
@@ -351,12 +351,12 @@ const typeIn = async (field: HTMLInputElement, text: string) => {
 
 test("a study on the base volume of a project without a base height shows its choice waiting, with the reason", async () => {
   await openSimulate(undefined, (service) => {
-    service.studies = [study("1", "sky_view", ["facades.obj"], "refused", "Set a base height in Settings", { geometry: "base_volume" })];
+    service.studies = [study("1", "sky_view", ["facades.obj"], "refused", "Set a base height in Project settings", { geometry: "base_volume" })];
   });
   await openStudySettings("Sky view factor");
   const select = accountForSelect();
   expect(select.value).toBe("base_volume");
-  expect(select.options[select.selectedIndex].textContent).toBe("Base volume (set a base height in Settings)");
+  expect(select.options[select.selectedIndex].textContent).toBe("Base volume (set a base height in Project settings)");
 });
 
 test("a change of the heights in Settings reads the studies again, so a study on the base volume says it waits", async () => {
@@ -365,14 +365,14 @@ test("a change of the heights in Settings reads the studies again, so a study on
     service.studies = [study("1", "sky_view", ["facades.obj"], "current", null, { geometry: "base_volume" })];
   });
   const readsBefore = simulateService.count("GET /studies");
-  simulateService.studies = [study("1", "sky_view", ["facades.obj"], "refused", "Set a base height in Settings", { geometry: "base_volume" })];
+  simulateService.studies = [study("1", "sky_view", ["facades.obj"], "refused", "Set a base height in Project settings", { geometry: "base_volume" })];
   openProjectSettings();
   await settle();
   await typeIn(projectSettings()!.querySelector<HTMLInputElement>('[data-setting="base_height"] input')!, "0");
   closeProjectSettings();
   await settle();
   expect(simulateService.count("GET /studies")).toBeGreaterThan(readsBefore);
-  expect(studyRow("Sky view factor").textContent).toContain("Set a base height in Settings");
+  expect(studyRow("Sky view factor").textContent).toContain("Set a base height in Project settings");
 });
 
 test("a study's metric list names Inputs for what a metric lacks, without a weather file", async () => {
@@ -407,7 +407,7 @@ test("a study's spacing follows the carving until typed, and Follow the carving 
   const spacing = () => studyPopover()!.querySelector<HTMLInputElement>(".study-spacing input")!;
   expect(spacing().value).toBe("");
   expect(spacing().placeholder).toBe("0.5");               // half the voxel size of 1 m
-  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Same as in the analysis");
+  expect(studyPopover()!.querySelector(".study-spacing-note")!.textContent).toBe("Same as in Envelope");
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(spacing(), "2");
     spacing().dispatchEvent(new Event("input", { bubbles: true }));
@@ -426,7 +426,7 @@ test("a sun hours study has a Quick count switch, and a quick result says on how
     service.valuesOf = { 1: studyValuesOf({ open: [4, 4], max_volume: [1, 2] }, "h", 0, undefined, 22) };
   });
   await selectStudy("Sun hours, 21 Dec");
-  expect(container().querySelector(".result-card-note")!.textContent).toBe("Quick count, every 22nd day only");
+  expect(container().querySelector(".result-card-note")!.textContent).toBe("Quick calculation from every 22nd day");
   await openStudySettings("Sun hours, 21 Dec");
   const quick = studyPopover()!.querySelector<HTMLInputElement>(".study-quick input")!;
   expect(quick.checked).toBe(false);
@@ -447,21 +447,22 @@ test("Duplicate study adds a copy, selects it and opens its settings", async () 
   expect(studyPopover()!.querySelector<HTMLInputElement>(".study-name")!.value).toBe("Sky view factor copy");
 });
 
-test("with surroundings and a terrain, the study can sample both, and its line names them once its result is current", async () => {
+test("with surroundings and a terrain, the study can sample the context and the ground, which says it follows the terrain", async () => {
   await openSimulate(undefined, (service) => {
     service.surroundingsFiles = [{ name: "city.obj", triangle_count: 12 }];
     service.terrainFiles = [{ name: "hill.obj", triangle_count: 8 }];
-    service.studies = [study("1", "sky_view", ["facades.obj"], "current", null, { surfaces_from: ["terrain"] })];
+    service.studies = [study("1", "sky_view", ["facades.obj"], "current", null, { surfaces_from: ["ground"] })];
   });
-  expect(studyLine("Sky view factor")).toBe("facades.obj, the terrain");
+  expect(studyLine("Sky view factor")).toBe("On facades.obj and the ground");
   await openStudySettings("Sky view factor");
   expect(surfacesFromBoxes()).toEqual([
-    { label: "Context", checked: false, disabled: false }, { label: "Terrain", checked: true, disabled: false },
+    { label: "Context", checked: false, disabled: false }, { label: "Ground", checked: true, disabled: false },
   ]);
+  expect(surfaceSwitch("Ground").closest("label")!.title).toBe("The terrain around the site, within the circle of the compass");
   await act(async () => surfaceSwitch("Context").click());
   await settle();
-  expect(simulateService.studyPatches).toEqual([{ id: "1", body: { values: { surfaces_from: ["context", "terrain"] } } }]);
-  await act(async () => surfaceSwitch("Terrain").click());
+  expect(simulateService.studyPatches).toEqual([{ id: "1", body: { values: { surfaces_from: ["context", "ground"] } } }]);
+  await act(async () => surfaceSwitch("Ground").click());
   await settle();
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { values: { surfaces_from: ["context"] } } });
   // The sources are not fields of More settings, which holds the spacing alone for this metric.
@@ -494,7 +495,8 @@ const targetBar = () => container().querySelector<HTMLElement>(".target-legend-b
 /** Colours by the value in the study's unit (the default), where the target is moved; or by the share of the value on an empty site. */
 const colourByValue = () => act(() => container().querySelector<HTMLButtonElement>(".target-legend-colour-by button:first-child")!.click());
 const colourByShare = () => act(() => container().querySelector<HTMLButtonElement>(".target-legend-colour-by button:last-child")!.click());
-const cardLines = () => [...container().querySelectorAll(".result-card-line")].map((line) => line.textContent);
+/** The rows of the result card's tables, the figures of each in one line. */
+const cardLines = () => [...container().querySelectorAll(".result-card tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent!.replace(/\s/g, " ")).join(" | "));
 const stamp = () => container().querySelector(".viewer-out-of-date");
 /** A sun hours study's settings: the default period, then what a test adds (its geometry, its faces). */
 const SUN_HOURS_SETTINGS = { start_month: 12, start_day: 21, start_hour: 10, end_month: 12, end_day: 21, end_hour: 14, time_basis: "standard" };
@@ -544,7 +546,7 @@ test("selecting another study draws its values; only one study is drawn", async 
   expect(simulateService.requests).toContain("GET /studies/1/values");
   expect(studyLayerSummary()).toBe("3 points");
   expect(scene().visibleLayers.has("study_values")).toBe(true);
-  expect(cardLines()).toEqual(["keeps 50 % of the value on an empty site", "mean 2 h", "lowest 10 %: 1.2 h"]);
+  expect(cardLines()).toEqual(["Empty site | 4 | 4 | ", "Maximum volume | 2 | 1.2 | 50.0 %"]);
   await selectStudy("Sky view factor");
   expect(simulateService.requests).toContain("GET /studies/2/values");
   expect(studyLayerSummary()).toBe("2 points");      // the one layer now holds the second study's values
@@ -587,7 +589,7 @@ test("a study on the envelope draws it see-through with its values, the criteria
   expect([...scene().visibleLayers].sort()).toEqual(["envelope", "study_values"]);
   expect(scene().dimmed.size).toBe(0);         // the envelope out of date in Design is not dimmed here
   expect(scene().envelopeSeeThrough).toBe(true);
-  expect(cardLines()).toEqual(["keeps 88 % of the value on an empty site", "the maximum volume would keep 50 %", "mean 3.5 h", "lowest 10 %: 3.1 h"]);
+  expect(cardLines()).toEqual(["Empty site | 4 | 4 | ", "Maximum volume | 2 | 2 | 50.0 %", "Envelope | 3.5 | 3.1 | 12.5 %"]);
   expect(stamp()).toBeNull();
 
   // Back in Design the steps' layers and the envelope's own look come back, without the study.
@@ -612,7 +614,7 @@ test("a study on nothing draws its no-build values with the maximum volume as a 
   expect([...scene().visibleLayers].sort()).toEqual(["max_volume", "study_values"]);
   const maxVolume = scene().layers.get("max_volume")!.children[0] as THREE.Mesh;
   expect((maxVolume.material as THREE.Material).opacity).toBeLessThan(1);
-  expect(cardLines()).toEqual(["keeps 100 % of the value on an empty site", "mean 3 h", "lowest 10 %: 2.2 h"]);
+  expect(cardLines()).toEqual(["Empty site | 3 | 2.2"]);
 });
 
 test("a result of another geometry than the study accounts for now is not drawn until it runs again", async () => {
@@ -636,9 +638,8 @@ test("a study that samples its geometry's faces has a block for them on the resu
   await selectStudy("Sun hours, 21 Dec");
   expect(studyLayerSummary()).toBe("4 points");
   expect([...container().querySelectorAll(".result-card h3")].map((heading) => heading.textContent)).toEqual(["Study surfaces", "The maximum volume"]);
-  expect(cardLines()).toEqual(["keeps 75 % of the value on an empty site", "mean 3 h", "lowest 10 %: 2.2 h",
-                               "keeps 75 % of the value on an empty site", "mean 4.5 h", "lowest 10 %: 3.3 h"]);
-  expect([...container().querySelectorAll(".result-card-facing")].map((row) => row.getAttribute("data-facing"))).toEqual(["roof"]);
+  expect(cardLines()).toEqual(["Empty site | 4 | 4 | ", "Maximum volume | 3 | 2.2 | 25.0 %", "All faces | 4.5 | 3.3 | 25.0 %"]);
+  expect(container().querySelector(".result-card-facings-fold")).toBeNull();         // all of one orientation: the row above says it all
 });
 
 test("dragging the target mark or pressing arrow keys moves the target and saves it with the study", async () => {
@@ -662,13 +663,13 @@ test("dragging the target mark or pressing arrow keys moves the target and saves
   await settle();
   // Shown at once: the mark, the card, and the same layer recoloured in place (points below the target muted).
   expect(targetMark().getAttribute("aria-valuenow")).toBe("5");
-  expect(cardLines()).toEqual(["keeps 50 % of the value on an empty site", "mean 4 h", "lowest 10 %: 0.6 h", "50 % at or above the target"]);
+  expect(cardLines()).toEqual(["Empty site | 8 | 8 |  | 100 %", "Maximum volume | 4 | 0.6 | 50.0 % | 50 %"]);
   expect(scene().layers.get("study_values")).toBe(layer);
   expect(colours.version).toBeGreaterThan(coloursVersion);
   expect(scene().redraws).toBeGreaterThan(redraws);
   await waitForTargetSave();
   expect(simulateService.studyPatches).toEqual([{ id: "1", body: { target: 5 } }]);
-  expect(studyLine("Sun hours, 21 Dec")).toBe("facades.obj");             // the target leaves the result current
+  expect(studyLine("Sun hours, 21 Dec")).toBe("On facades.obj");             // the target leaves the result current
 
   // Several key presses, as a held arrow key gives: the mark moves at each, and the target is saved once, at the value it ended on.
   act(() => targetMark().focus());
@@ -687,7 +688,7 @@ test("dragging the target mark or pressing arrow keys moves the target and saves
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { target: null } });
   expect(simulateService.studyPatches).toHaveLength(3);
   expect(targetMark().getAttribute("aria-valuetext")).toBe("0 h");          // no target: the low end is back at 0
-  expect(cardLines()).toHaveLength(3);
+  expect(cardLines()).toEqual(["Empty site | 8 | 8 | ", "Maximum volume | 4 | 0.6 | 50.0 %"]);      // no column for a target
 });
 
 test("a saved high end at or below the target counts as none: the colours run from the target to the 99th percentile", async () => {
@@ -852,7 +853,7 @@ test("the open sun tool reads the sun again when North is changed and saved", as
   await switchMode("inputs");
   openLocation();
   await settle();
-  typeAndLeave(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "30");
+  typeAndLeave(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[inputmode]')!, "30");
   await waitForTheSave();
   await settle();
   expect(simulateService.sharedSettings.north_deg).toBe(30);
@@ -978,7 +979,7 @@ test("switching the viewpoint on the card saves it and shows the other values of
   await settle();
   const mean = () => card()!.querySelector("tbody td")!.textContent!.replace("\u00a0", " ");
   expect(mean()).toBe("90 %");
-  expect(card()!.querySelector(".view-warning")!.textContent).toContain("67\u00a0% of this area is steeper than 20°");
+  expect(card()!.querySelector(".view-warning")!.textContent).toContain("67\u00a0% of the area is excluded, because it is steeper than 20°");
   const reads = simulateService.count("GET /studies/1/values");
   await clickAndSettle([...card()!.querySelectorAll<HTMLButtonElement>(".viewpoint-switch button")][1]);
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { values: { viewpoint: "surface" } } });
@@ -988,7 +989,7 @@ test("switching the viewpoint on the card saves it and shows the other values of
   expect(simulateService.count("GET /studies/1/values")).toBe(reads);
   await clickAndSettle(card()!.querySelector<HTMLInputElement>(".view-include input")!);
   expect(mean()).toBe("20 %");
-  expect(card()!.querySelector(".view-warning")!.textContent).toContain("It is counted anyway.");
+  expect(card()!.querySelector(".view-warning")!.textContent).toContain("The results include surfaces within 20° of horizontal");
 });
 
 test("a view study without a viewpoint draws nothing", async () => {

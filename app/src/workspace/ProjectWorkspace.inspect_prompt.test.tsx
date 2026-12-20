@@ -39,7 +39,7 @@ test("the first test surface file imported brings the prompt; Not now closes it 
   await openUnanswered(service);
   expect(prompt()).toBeNull();                                   // nothing imported yet
   await importTestSurfaces("windows.obj");
-  expect(prompt()!.textContent).toContain("Check which way the surfaces of windows.obj face before a run.");
+  expect(prompt()!.textContent).toContain("Check the orientation of the surfaces in windows.obj before you run the analysis.");
   click(buttonIn(prompt()!, "Not now"));
   await settle();
   expect(prompt()).toBeNull();

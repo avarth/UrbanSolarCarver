@@ -299,7 +299,7 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
       list: {
         criteria: criteria.criteria,
         selectedId: criteria.selectedId,
-        lineOf: (entry) => cardLineOf(statusOf(entry), summaryCriteria.find((summary) => summary.id === entry.id)),
+        lineOf: (entry) => cardLineOf(statusOf(entry), summaryCriteria.find((summary) => summary.id === entry.id), active[0]?.id === entry.id),
         runningId,
         disabledReason,
         ...selection.requests,

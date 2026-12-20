@@ -16,10 +16,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - Views criterion: the button to the distant features reads **Edit in Inputs**, and the heading Mode specific over a single setting is gone.
 - Simulate: a study's settings start with its metric and surfaces, with every surface in one list, and follow the study selected in the list. A selected study without a result says so in the view, with the reason.
 - **Open report** in Outputs: a report of the project for experts and decision makers, starting with the input data, then the envelope, each criterion, the massing with its alternatives and the studies, with values by surface orientation, in tables, charts and pictures of the 3D view. It starts with its contents and ends with the definitions of the terms it uses. It opens over the view, prints with numbered pages (also to a PDF), and downloads as a Word file or as one HTML file.
-- Simulate: a study's figures leave out the ground its building stands on, in the result card and in the project report. Studies of the ground or the terrain show as out of date until they run again.
+- Simulate: the figures of a study exclude the ground under its building, in the result card and in the project report.
 - Project settings, Heights: with an imported maximum volume **Max height** is grayed out, with the reason in its (i), where it was left out.
 - **Outputs in cards**: 3D models (with the mesh format) and Data, one row per file with its type, its out-of-date tag and a download mark.
-- **A study on the envelope or the massing compares with the maximum volume.** Its run traces the maximum volume too, on the same points, and the result card says under the share the points keep what the full block would leave them ("the maximum volume would keep 78 %"). The engine's study result has a `max_volume` column beside the study's geometry; `result_geometries` still names the study's own.
+- **A study on the envelope or the massing compares with the maximum volume.** Its run traces the maximum volume too, on the same points, and the result card has a row for it. The engine's study result has a `max_volume` column beside the study's geometry; `result_geometries` still names the study's own.
 - **About and a ? menu.** A **?** button left of the theme button opens Documentation, Report an issue and **About Urban Solar Carver**; About also
   sits beside the version in the start screen's footer. The About window shows the app's symbol, name and version and what the software does;
   buttons to the docs, GitHub, Zenodo and the issues; the author with affiliation, email and ORCID; the published article to cite, with Copy
@@ -58,6 +58,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Texts of the app.** The labels, hints, warnings and messages of every screen are rewritten in plain sentences, with one name for each thing and American spelling. Some names are new: **Required view** (the setting called View kept), **Include test points from** (Count test points from), **Quick calculation** (Quick count), **Removed voxels** (Carved voxels), **View remaining** (Still seen), and in Develop **Permitted by planning limits**, **Maximum in the envelope**, **Within planning limits** and **Intermediate** (Between).
+- Simulate: the result card of a sun or sky study is a table of the cases (the empty site, the maximum volume and what the study has on the site) with the mean, the lowest 10 %, the reduction compared with the empty site and the share of points at the target. The building's own faces have a table of their own.
+- Simulate: a study of one or two distant features is named after them ("View of Sea, from test surfaces"), and the list of studies gives the surfaces of each study by their names in Inputs.
+- Report: alternatives of the massing that are nearly the same are described in one sentence, without a chart and a table, and the terms explain the carve amount, the balance temperature and the grid module where the report uses them.
+- Number fields accept a decimal point or a comma and always show a point, whatever the language of the computer.
 - **Add study is shorter**: Sun, Sky, the two kinds of view study, and the criteria under Same as a criterion. The metric is chosen in the study's settings.
 - **Interface wording.** Messages, labels, setting help and the service's errors rewritten to be shorter and plainer, with one name per thing:
   Cutoff, test points, context, empty site, Envelope, Defaults. Renamed: a study's **Built on the site** (was Account for) and **Measure on**
@@ -210,6 +215,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Simulate: the **Ground** of a study follows the terrain when the project has one, within the circle of the compass; it was a flat disc that could lie under the terrain, beside a **Terrain** switch of its own, which is gone. Points are spaced evenly in plan. Before, a smooth, finely meshed terrain was refused ("No test points were sampled"), finely meshed parts counted more in the mean, and the size of the terrain file changed the figures. Studies that measured the ground or the terrain of a project with a terrain need a new run; one that had Terrain on has Ground on now.
+- Simulate: studies of sun and sky on the ground exclude the ground inside the neighboring buildings, which counted as points without sun and lowered the mean and the lowest 10 %. This changes their results where the ground is sampled; earlier results of sun and sky studies with a context show as out of date until they run again.
+- After an update the browser could show the previous version of the app until the page was reloaded. It now checks for a newer page each time.
 - Massing: a floor whose modules are too narrow to draw a floor plate is no longer counted as a storey, nor in the height, in the massing, its alternatives and what fits in the envelope. A stored massing with a wrong count shows as out of date until it is built again.
 - **A study of the envelope's faces no longer leaves strips of facade uncoloured.** A face past the maximum volume was told by moving each point a voxel along its normal; beside a slanted face of the maximum volume, grid-aligned facades still landed outside and were dropped (541 of 1,723 m² on the example "New building among neighbors"). The test is now the true distance, up to a voxel's diagonal. Results sampled by the earlier rule are out of date (`fingerprints.face_clip`).
 - **The study settings no longer cover Simulate's legend.** The legend moves right of the studies panel and an open study popover when they reach under it (the viewer publishes what they cover as `--viewer-covered-left`).

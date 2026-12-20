@@ -6,7 +6,7 @@
 
 Urban Solar Carver is an application for urban design and planning. It finds the shape of the maximum developable volume on
 a site that keeps the sunlight, daylight and solar energy of the surrounding buildings. It answers urban form questions such as:
-how much extra volume can we build here without harming the neighbours? It is intended for urban designers, planners,
+how much extra volume can we build here without harming the neighbors? It is intended for urban designers, planners,
 architects and decision makers, and runs locally in a web browser, on an NVIDIA graphics card if one is available or on the
 processor.
 

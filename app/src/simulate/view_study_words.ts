@@ -27,7 +27,7 @@ export function unsuitableText(viewpoint: Viewpoint, share: number, maxSlope: nu
   if (share <= 0) return null;
   if (share === 1 && !included) return messages.viewNoneSuitable[viewpoint](formattedNumber(maxSlope));
   const shown = share < 1 && share > 0.99 ? 99 : share * 100;
-  return messages.viewUnsuitable[viewpoint](estimated && share < 1 ? messages.aboutPercent(viewPercent(shown)) : viewPercent(shown), formattedNumber(maxSlope), included);
+  return messages.viewUnsuitable[viewpoint](estimated && share < 1 ? messages.aboutPercent(viewPercent(shown), !included) : viewPercent(shown), formattedNumber(maxSlope), included);
 }
 
 /** What makes the figures of *card* questionable: surfaces that do not suit the viewpoint, and slopes with nothing under them.
@@ -76,7 +76,7 @@ export function viewNotesOf(card: ViewStudyCard): string[] {
   return [
     ...viewSurfaceNotesOf(card),
     ...(card.belowHorizonOpen && card.rows.length > 0 ? [messages.viewBelowHorizonOpen] : []),
-    ...(card.groundLeftOut ? [messages.viewGroundLeftOut] : []),
+    ...(card.groundLeftOut ? [messages.resultGroundLeftOut] : []),
   ];
 }
 

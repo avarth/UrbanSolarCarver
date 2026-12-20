@@ -51,6 +51,7 @@ export interface StudyValuesHeader {
   quads?: boolean;                    // whether the patches follow the header (absent: they do)
   covered?: boolean;                  // whether the marks of the covered points follow the values (absent: they do not)
   left_out?: boolean;                 // whether the marks of the points without a figure follow (view studies)
+  ground_on_terrain?: boolean;        // the study measured the ground, and that is the project's terrain
   view_from?: "surfaces" | "building" | null;     // the kind of a view study; absent for other studies
   below_horizon_open?: boolean;       // a view study: nothing in the project blocks the directions below the horizon
   on_neighbors?: boolean;             // a view study: surfaces that face up stand on a neighbor's roof

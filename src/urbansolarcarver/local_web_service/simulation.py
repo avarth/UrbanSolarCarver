@@ -49,8 +49,8 @@ DEFAULT_RAYS_PER_PATCH = CheckSettings.model_fields["rays_per_patch"].default
 RECORDED_FILE_KEYS = ("test_surface", "max_volume", "weather", "context", "terrain")
 ADD_STUDY_SURFACES = "Add study surfaces"
 ADD_MAX_VOLUME = "Add a maximum volume"
-# A study that samples the surroundings or the terrain (its settings' surfaces_from) waits for the project's file of that role.
-ADD_SOURCE_FILE = {"context": "Add context", "terrain": "Add a terrain"}
+# A study that samples the surroundings (its settings' surfaces_from) waits for the project's file of that role.
+ADD_SOURCE_FILE = {"context": "Add context"}
 ADD_WEATHER_FILE = "Add a weather file"
 # A metric that reads only the sun positions asks for the location, which a typed one or the file gives.
 SET_LOCATION = "Set the location in Inputs"
@@ -59,7 +59,7 @@ BUILD_ENVELOPE = "Build the envelope first, in Envelope"
 BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
 # A study that traces the base volume waits for a base height (design/base-height.md).
-SET_BASE_HEIGHT = "Set a base height in Settings"
+SET_BASE_HEIGHT = "Set a base height in Project settings"
 # A study of distant features in view waits for one that is painted, and picked.
 PAINT_FEATURE, PICK_FEATURE = "Paint a distant feature first", "Pick a distant feature"
 # A view study waits until the user says where the view is taken from.
@@ -220,7 +220,7 @@ _FILE_SLOPES: dict[tuple[str, int, int, str], tuple[np.ndarray, np.ndarray] | No
 def _file_slopes(path: Path, source: str) -> tuple[np.ndarray, np.ndarray] | None:
     """The slope from level (degrees) and the area of each face a study samples of the mesh file at *path*, None when it cannot be
     read: *source* "files" for a test surface file (every face), "bodies" for the context or the new building (bodies that face
-    out, without the faces that face down) and "terrain" (turned to face up), as solar_check.study_surfaces reads them."""
+    out, without the faces that face down), as solar_check.study_surfaces reads them."""
     state = _file_state(path)
     if state is None:
         return None
@@ -231,13 +231,40 @@ def _file_slopes(path: Path, source: str) -> tuple[np.ndarray, np.ndarray] | Non
         try:
             mesh = load_mesh(str(path), fix_normals=source == "bodies")
             normals, areas = np.asarray(mesh.face_normals, dtype=float), np.asarray(mesh.area_faces, dtype=float)
-            if source == "terrain" and float((normals[:, 2] * areas).sum()) < 0.0:
-                normals = -normals
             kept = normals[:, 2] > DOWNWARD_NORMAL_Z if source == "bodies" else np.ones(len(areas), dtype=bool)
             _FILE_SLOPES[key] = slopes_of(normals[kept]), areas[kept]
         except Exception:       # unreadable: the run says so
             _FILE_SLOPES[key] = None
     return _FILE_SLOPES[key]
+
+
+# The same of the terrain within the circle a study samples, by its path, size, time and the circle.
+_TERRAIN_SLOPES: dict[tuple, tuple[np.ndarray, np.ndarray] | None] = {}
+
+
+def _terrain_slopes(path: Path, circle: tuple[float, float, float]) -> tuple[np.ndarray, np.ndarray] | None:
+    """The slope (degrees) of each triangle of the terrain at *path* and its area in plan within *circle* (centre x, centre y, radius),
+    which is how solar_check.terrain_points counts it; None when it cannot be read."""
+    import shapely
+    state = _file_state(path)
+    if state is None:
+        return None
+    key = (str(path), *state, *_rounded_disc(circle))
+    if key not in _TERRAIN_SLOPES:
+        for older in [each for each in _TERRAIN_SLOPES if each[0] == key[0]]:
+            del _TERRAIN_SLOPES[older]
+        try:
+            mesh = load_mesh(str(path), fix_normals=False)
+            corners, (x, y, radius) = np.asarray(mesh.triangles, dtype=float), circle
+            near = np.all((corners[:, :, :2].max(axis=1) >= [x - radius, y - radius]) & (corners[:, :, :2].min(axis=1) <= [x + radius, y + radius]), axis=1)
+            normals = np.asarray(mesh.face_normals, dtype=float)
+            normals = np.where(normals[:, 2:3] < 0.0, -normals, normals)
+            kept = near & (normals[:, 2] > 1e-6)            # a wall has no area in plan
+            within = shapely.intersection(shapely.polygons(corners[kept][:, :, :2]), shapely.Point(x, y).buffer(radius))
+            _TERRAIN_SLOPES[key] = slopes_of(normals[kept]), shapely.area(within)
+        except Exception:       # unreadable: the run says so
+            _TERRAIN_SLOPES[key] = None
+    return _TERRAIN_SLOPES[key]
 
 
 def steep_share(store: ProjectStore, name: str, study: StudyEntry, settings: CheckSettings | None = None) -> float | None:
@@ -253,7 +280,7 @@ def steep_share(store: ProjectStore, name: str, study: StudyEntry, settings: Che
             return None
     project_folder = store.open(name)
     files = [(project_folder / joined_study_surfaces_path(study.id), "files")] if study.test_surface_files else []
-    files += [(project_folder / OPTIONAL_SERVICE_PATHS[source][1], "terrain" if source == "terrain" else "bodies")
+    files += [(project_folder / OPTIONAL_SERVICE_PATHS[source][1], "bodies")
               for source in settings.surfaces_from if source in OPTIONAL_SERVICE_PATHS]
     if settings.sample_geometry and settings.geometry != "none":
         own = {"max_volume": project_folder / SERVICE_PATHS["max_volume_path"], "base_volume": project_folder / BASE_VOLUME_PATH}
@@ -262,7 +289,9 @@ def steep_share(store: ProjectStore, name: str, study: StudyEntry, settings: Che
                    [geometry.path for geometry in run_geometry_files(project_folder / RUN_FOLDER, only=settings.geometry)])]
     faces = [found for path, source in files if (found := _file_slopes(path, source)) is not None]
     if "ground" in settings.surfaces_from and (circle := scene_circle(store, name)) is not None:
-        faces.append((np.zeros(1), np.array([np.pi * circle[2] ** 2])))
+        terrain = project_folder / OPTIONAL_SERVICE_PATHS["terrain"][1]
+        ground = _terrain_slopes(terrain, circle) if terrain.is_file() else (np.zeros(1), np.array([np.pi * circle[2] ** 2]))
+        faces += [] if ground is None else [ground]
     if not faces:
         return None
     steep = np.concatenate([slopes for slopes, _areas in faces]) > settings.standing_max_slope_deg
@@ -285,7 +314,7 @@ def shown_steep_share(store: ProjectStore, name: str, study: StudyEntry, state: 
 def study_request(store: ProjectStore, name: str, study: StudyEntry, device: str = "auto") -> CheckRequest:
     """The engine request that runs the study into simulate/<id>: its joined test surface file (None when it has no files), the
     joined maximum volume, the run folder (whose envelope or massing a study on it traces, current in Carve or not), the context and
-    terrain when they exist, and the ground disc (scene_circle) when the study samples the ground.
+    terrain when they exist, and the circle of ground (scene_circle) when the study samples the ground.
 
     Raises ConfigError when the study's settings are not valid (refusal_of says so first).
     """
@@ -429,9 +458,12 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
             "geometries": states,
             "surface_tolerances": tolerances,
             "ground_disc": _rounded_disc(request.ground_disc),
+            # The ground is the terrain where there is one, else a flat disc
+            "ground_on": "terrain" if "ground" in settings.surfaces_from and request.terrain_path is not None else None,
             # Sampling the faces of the envelope or the massing, clipped by the maximum volume (FACE_CLIP_RULE)
             "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None,
-            "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from)}
+            "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
+                                              neighbors=settings.view_from is None and request.context_path is not None)}
 
 
 def _rounded_disc(disc) -> list[float] | None:
@@ -451,6 +483,7 @@ def _inputs_of_summary(summary: dict) -> dict | None:
             "geometries": {name: _recorded_state(fingerprint) for name, fingerprint in geometries.items()},
             "surface_tolerances": {name: (columns.get(name) or {}).get("surface_tolerance_m") for name in geometries},
             "ground_disc": fingerprints.get("ground_disc"),
+            "ground_on": fingerprints.get("ground_on"),
             "face_clip": fingerprints.get("face_clip"),
             "ground_cover": fingerprints.get("ground_cover")}
 
@@ -467,12 +500,12 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
       ``geometry_point_count``: how many of the points, the last ones, are on the faces of that geometry, ``sun_day_step``: a quick
       sun hours result sampled the sun on every that many days, 1 otherwise, ``points_key``: what the points were made from, None
       for a result that does not record it, ``quads``: whether the patches follow, ``covered``: whether the marks of the covered points
-      follow the values), padded with spaces to a multiple of 4;
+      follow the values, ``ground_on_terrain``: whether the study measured the ground and that is the project's terrain), padded with spaces to a multiple of 4;
     * ``float32`` the four corners of each point's patch, x y z each, relative to ``frame``, unless ``quads`` is false;
     * ``float32`` one value per point for each column;
     * with ``standing`` (view studies), ``float32`` one value per point for each column again, of a standing person; the values
       before them are those from the surface;
-    * with ``covered``, ``uint8`` 1 for each point on ground the study's building stands on (solar_check.covered_points), else 0;
+    * with ``covered``, ``uint8`` 1 for each point on ground under the study's building or a neighbor (solar_check.covered_points), else 0;
     * with ``left_out`` (view studies), ``uint8`` per point: 1 on ground inside a neighbor, 2 on a surface that faces none of the
       study's distant features, else 0 (solar_check.left_out_points), then ``uint8`` 1 for each point on a surface too steep for a
       standing person, else 0 (solar_check.steep_points).
@@ -503,7 +536,8 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
     send_quads = points_key is None or known_points_key != points_key
     header = {"frame": frame, "point_count": int(len(quads)), "columns": columns, "unit": summary.get("unit"),
               "geometry": summary.get("geometry", "max_volume"), "geometry_point_count": geometry_point_count,
-              "sun_day_step": int(summary.get("sun_day_step", 1)), "points_key": points_key, "quads": send_quads, "covered": covered is not None}
+              "sun_day_step": int(summary.get("sun_day_step", 1)), "points_key": points_key, "quads": send_quads, "covered": covered is not None,
+              "ground_on_terrain": bool(summary.get("ground_on_terrain"))}
     if summary.get("view_from") is not None:
         header |= {"left_out": left_out is not None, "standing": steep is not None, "view_from": summary["view_from"],
                    "below_horizon_open": bool(summary.get("below_horizon_open")),
@@ -537,5 +571,5 @@ def nothing_to_run_message(studies: list[StudyEntry], refusals: list[tuple[Study
     if not studies:
         return NO_STUDY
     if refusals:
-        return "No study can run. " + " ".join(f"{study.name}: {reason}." for study, reason in refusals)
+        return "Nothing to run. " + " ".join(f"{study.name}: {reason}." for study, reason in refusals)
     return f"{studies[0].name} is up to date." if len(studies) == 1 else "Every study is up to date."

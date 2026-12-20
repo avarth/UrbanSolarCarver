@@ -93,7 +93,7 @@ export function Legend({ content, theme }: LegendProps) {
             {massingParts.map((part) => (
               <li key={part}>
                 <span className={`viewer-criterion-swatch viewer-massing-swatch-${part}`} aria-hidden="true" />
-                <span><strong>{messages.massingLegend[part][0]}</strong> {messages.massingLegend[part][1]}</span>
+                <span>{messages.massingLegend[part]}</span>
               </li>
             ))}
           </ul>

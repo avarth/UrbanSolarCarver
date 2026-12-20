@@ -38,8 +38,8 @@ test("the Settings step groups, their folds and their fold labels", () => {
   // right beside it.
   const coolingModeGroup = settingsForStep("settings", "radiative_cooling").find((group) => group.title === "Mode specific")!;
   expect(names(coolingModeGroup.folded)).toEqual(["min_sky_elevation_deg", "edge_taper"]);
-  expect(coolingModeGroup.folded.at(-1)!.help).toBe("Test points closer than this to the edge of a test surface count less (from 0 at "
-    + "the edge to full at this distance), so a cooling street or courtyard does not clear the mass right beside it. 0 = off.");
+  expect(coolingModeGroup.folded.at(-1)!.help).toBe("Gives less weight to test points closer than this to the edge of a test surface. "
+    + "This limits carving directly beside a street or courtyard. 0 turns it off.");
   for (const mode of ["time-based", "irradiance", "benefit", "daylight", "tilted_plane"]) expect(settingIsShownIn("edge_taper", mode), mode).toBe(false);
   for (const hidden of ["grid_step", "margin_frac"]) {
     expect(settingsForStep("settings", "radiative_cooling").flatMap((group) => [...names(group.essential), ...names(group.folded)])).not.toContain(hidden);

@@ -65,7 +65,7 @@ test("one strip from 10 to 30 °C whose two handles are the ends of the dead ban
   expect(lowerHandle().getAttribute("aria-valuetext")).toBe(degrees(13));
   expect(upperHandle().getAttribute("aria-valuetext")).toBe(degrees(17));
   expect(bubbles()).toEqual([degrees(13), degrees(17)]);
-  // The scale: a tick a degree, labelled every 5 °C, as the hour strip of the analysis period is every 6 h.
+  // The scale: a tick a degree, labelled every 5 °C, as the hour strip of The analysis period is every 6 h.
   expect(strip().querySelector(".scale-strip-cells")!.textContent).toBe("10152025");
   expect(strip().querySelectorAll(".scale-strip-cell")).toHaveLength(20);
   // The band between the two ends is filled: 13 to 17 °C of 10 to 30 °C.
@@ -210,8 +210,8 @@ test("the lower handle comes first, as on the strip, so Tab reaches the ends in 
 test("without harm counted the strip has one handle, named by what it sets, filled from the strip's start to it", () => {
   renderBalance(form({ include_harm: false }));
   const handles = [...rendered!.container.querySelectorAll("[role='slider']")];
-  expect(handles.map((end) => end.getAttribute("aria-label"))).toEqual(["Sun counts below"]);
-  expect(rendered!.container.querySelector(".setting-label")!.textContent).toBe("Sun counts below");
+  expect(handles.map((end) => end.getAttribute("aria-label"))).toEqual(["Sun useful below"]);
+  expect(rendered!.container.querySelector(".setting-label")!.textContent).toBe("Sun useful below");
   expect(bubbles()).toEqual([degrees(13)]);
   rendered!.unmount();
   renderBalance(form({ include_harm: true }));
@@ -222,7 +222,7 @@ test("the one handle moves the whole band, keeping its width for when harm is co
   renderBalance(form({ include_harm: false }));
   drag(30, 10);                                           // 13 °C to 11 °C; the band, 4 °C wide, follows
   expect(balanceValues()).toEqual({ balance_temperature: 13, balance_offset: 2 });
-  const sunCountsBelow = handle("Sun counts below");
+  const sunCountsBelow = handle("Sun useful below");
   press(sunCountsBelow, "ArrowRight");                    // 11.5 °C
   expect(balanceValues()).toEqual({ balance_temperature: 13.5, balance_offset: 2 });
   press(sunCountsBelow, "End");                           // the end of the strip, the band past it

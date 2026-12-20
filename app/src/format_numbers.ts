@@ -34,3 +34,9 @@ export function formattedNumber(value: number): string {
   const [whole, fraction] = String(Math.abs(rounded)).split(".");
   return `${rounded < 0 ? "-" : ""}${groupedDigits(Number(whole))}${fraction === undefined ? "" : `.${fraction}`}`;
 }
+
+/** The number in typed text, ignoring spaces of any kind (digit groups, no-break spaces) and taking a comma as the decimal point; NaN for text that is not one. */
+export function typedNumber(text: string): number {
+  const compact = text.replace(/\s/g, "").replace(",", ".");
+  return compact === "" ? Number.NaN : Number(compact);
+}

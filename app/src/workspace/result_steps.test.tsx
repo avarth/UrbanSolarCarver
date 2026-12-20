@@ -166,7 +166,7 @@ test("a threshold run whose follow-up brings no run (a failed save, results up t
   rendered = renderForTest(inProjectSession(<Workspace />));
   await settle();
   const fetchesAtOpen = resultFetches();
-  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
   const carvingDimmed = () => latest!.viewer.dimmedLayers!.includes("kept_voxels");
 
   typeAndLeave(field(), "1");
@@ -224,7 +224,7 @@ test("after a follow-up with nothing to run, the carving stays dimmed until the 
   }
   rendered = renderForTest(inProjectSession(<Workspace />));
   await settle();
-  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
   const carvingDimmed = () => latest!.viewer.dimmedLayers!.includes("kept_voxels");
   const carvingStepDimmed = () => rendered!.container.querySelector(".carving-content-dimmed") !== null;
   expect(carvingStepDimmed()).toBe(false);               // the carving numbers of the last run are shown
@@ -276,7 +276,7 @@ test("a threshold change whose save stores a mode or an analysis setting a refus
   }
   rendered = renderForTest(inProjectSession(<Workspace />));
   await settle();
-  typeAndLeave(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!, "1");
+  typeAndLeave(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!, "1");
   await settle();
   expect(changeAndSave).toHaveBeenCalledOnce();
   expect(requests.filter((request) => request.startsWith("POST"))).toEqual([]);

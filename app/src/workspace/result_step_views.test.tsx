@@ -77,7 +77,7 @@ test("Sun hours: Shade allowed per voxel with its slider ends and the histogram,
 test("with auto-update on the threshold runs when the user leaves the field; off, it only changes the form and the section has no Update carving", () => {
   const onThresholdCommit = vi.fn(), onChange = vi.fn();
   rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit, onChange })} />);
-  const field = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+  const field = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
   type(field, "2.5");
   expect(onThresholdCommit).not.toHaveBeenCalled();
   act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
@@ -86,7 +86,7 @@ test("with auto-update on the threshold runs when the user leaves the field; off
   rendered.unmount();
 
   rendered = renderForTest(<CarvingStep {...carvingProps({ autoUpdate: false, onChange, onThresholdCommit })} />);
-  typeAndLeave(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!, "3");
+  typeAndLeave(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!, "3");
   expect(onChange).toHaveBeenCalledWith({ threshold: { method: "cutoff", value: 3 } });
   expect(onThresholdCommit).toHaveBeenCalledOnce();       // only the first render's
   expect([...rendered.container.querySelectorAll("button")].some((button) => button.textContent === "Update carving")).toBe(false);
@@ -106,7 +106,7 @@ test("a threshold typed back to the stored value while another value waits behin
     return <CarvingStep {...carvingProps({ form, onThresholdCommit: (values) => queue.submit(values) })} />;
   }
   rendered = renderForTest(<CarvingWithQueue />);
-  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
   typeAndLeave(field(), "1");          // run A, for 1: the form holds 1
   typeAndLeave(field(), "2");          // waits behind A
   typeAndLeave(field(), "1");          // back to the stored value: 1 waits instead of 2
@@ -119,7 +119,7 @@ test("a threshold typed back to the stored value while another value waits behin
 test("leaving the threshold field at the stored number submits nothing after the form got that number another way", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);
-  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+  const field = () => rendered!.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
   typeAndLeave(field(), "2");
   expect(onThresholdCommit.mock.calls).toEqual([[{ threshold: { method: "cutoff", value: 2 } }]]);
   // The form now holds 3, set without this control's run (an edit with auto-update off, another carving setting's run).
@@ -132,11 +132,11 @@ test("leaving the threshold field at the stored number submits nothing after the
 test("a weighted mode shows Carve amount in % and no number tiles; the angle rule says it has no threshold and no histogram", () => {
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("daylight"), isWeightedMode: true })} />);
   expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Carve amount");
-  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!.value).toBe("70");
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("70");
   expect(rendered.container.textContent).not.toContain("Obstruction removed");
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("tilted_plane") })} />);
-  expect(rendered.container.textContent).toContain("The angle rule has no cutoff: everything above the planes is removed. Change the angle above.");
+  expect(rendered.container.textContent).toContain("The angle rule has no cutoff. Everything above the planes is removed. Change the angle above.");
   expect(rendered.container.querySelector(".score-histogram")).toBeNull();
 });
 
@@ -144,7 +144,7 @@ test("an analysis out of date dims the carving, disables its controls and says s
   rendered = renderForTest(<CarvingStep {...carvingProps({ analysisOutOfDate: true })} />);
   expect(rendered.container.textContent).toContain("The settings changed since the analysis. Run it again to update the carving.");
   expect(rendered.container.querySelector(".carving-content-dimmed")).not.toBeNull();
-  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!.disabled).toBe(true);
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.disabled).toBe(true);
   expect([...rendered.container.querySelectorAll("button")].some((button) => button.textContent === "Run analysis")).toBe(false);
 });
 
@@ -171,11 +171,11 @@ test("the histogram: title, Log and Linear, the cutoff label, the key, the axis 
     .toEqual([["Log", "true"], ["Linear", "false"]]);
   expect(rendered.container.querySelector(".histogram-cutoff-label")!.textContent).toBe("1.5");
   expect(text).toContain("Shade each voxel casts, m²·h");
-  expect(text).toContain("KeptCarved");
-  expect(text).toContain("The slope limit removed 312 voxels below the cutoff.");
+  expect(text).toContain("KeptRemoved");
+  expect(text).toContain("The slope limit also removed 312 voxels below the cutoff.");
   const chart = rendered.container.querySelector("svg")!;
   press(chart, "ArrowRight");
-  expect(rendered.container.querySelector(".score-histogram-readout")!.textContent).toBe("0 to 0.24 m²·h1 kept, 0 carved");
+  expect(rendered.container.querySelector(".score-histogram-readout")!.textContent).toBe("0 to 0.24 m²·h1 kept, 0 removed");
   click(rendered.container.querySelectorAll(".segmented-switch button")[1]);
   expect(rendered.container.querySelectorAll(".segmented-switch button")[1].getAttribute("aria-pressed")).toBe("true");
 });
@@ -235,7 +235,7 @@ test("Envelope: its settings, Build envelope and its volume, no massing; the run
   // What the envelope volume counts is said in the tile's "i".
   click(envelope.querySelector<HTMLButtonElement>('[aria-label="About envelope volume"]')!);
   expect(document.querySelector('[role="tooltip"]')!.textContent).toBe(
-    "Counted from the kept voxels after small loose pieces are dropped, not from the smoothed mesh.");
+    "Measured from the remaining voxels, without the small pieces that were removed. Smoothing does not change it.");
   const lastChild = rendered.container.querySelector(".envelope-step")!.lastElementChild!;
   expect(lastChild.textContent).toBe("Open the run report");
 });
@@ -283,7 +283,7 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
     rendered = renderForTest(<DevelopView {...developProps({ outOfDate: true, platesFile: { ...PLATES, development } })} />);
     const massingResults = rendered.container.querySelector(".envelope-results-out-of-date")!;
     const massingTexts = textBearingElementsIn(massingResults);
-    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Buildable form", "880", "Storeys", "500"]));
+    expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Massing", "880", "Storeys", "500"]));
     expect(massingTexts.flatMap((element) => fadingOpacitiesOf(element, massingResults))).toEqual([]);
     for (const greyed of massingResults.querySelectorAll(".develop-results-table, .develop-storey-chart")) {
       expect(getComputedStyle(greyed).color).toBe("var(--colour-muted)");
@@ -451,7 +451,7 @@ test("a warning about a feature below the horizon without a terrain is said in t
   const onGoToSetting = vi.fn();
   rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state: { ...state, final: "finished" }, refusal: null })}
                                         project="p" origin="carving_run_analysis" mode="view" onGoToSetting={onGoToSetting} />);
-  expect(rendered.container.textContent).toContain("Sea has squares below the horizon and the project has no terrain.");
+  expect(rendered.container.textContent).toContain("Part of Sea is below the horizon and the project has no terrain");
   expect(rendered.container.textContent).not.toContain("starts at");          // the engine's wording names a distance the app does not offer
   click(linkNamed("Go to features to keep in view"));
   expect(onGoToSetting).toHaveBeenCalledWith("view_features", null, "Sea");
@@ -522,14 +522,14 @@ test("a warning is said in plain words with a link to its setting; the engine's 
   );
   rendered = renderForTest(view("2"));
   const item = rendered.container.querySelector(".run-issues li")!;
-  expect(item.textContent).toBe("Every voxel was carved: the cutoff is probably too low. Go to shade allowed per voxel");
+  expect(item.textContent).toBe("The whole volume was removed. The cutoff is probably too low. Go to shade allowed per voxel");
   click(item.querySelector("button")!);
   expect(onGoToSetting).toHaveBeenCalledWith("threshold", "2");
   expect(rendered.container.querySelector(".run-issues details")!.textContent).toContain("all-False mask");
   // Shown from another criterion, the warning names its own.
   rendered.rerender(view("1"));
   expect(rendered.container.querySelector(".run-issues li")!.textContent)
-    .toBe("Windows: Every voxel was carved: the cutoff is probably too low. Go to shade allowed per voxel of Windows");
+    .toBe("Windows: The whole volume was removed. The cutoff is probably too low. Go to shade allowed per voxel of Windows");
 });
 
 function unfoldCarvingSettings(container: HTMLElement) {
@@ -652,7 +652,7 @@ test("a weighted mode: Manual or Automatic at the top, the control of the rule u
     rendered.unmount();
   }
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({ threshold: { method: "headtail" } })} />);
-  expect(rendered.container.textContent).toContain("Cutoff at 1.5 m², found from the spread of the scores. Dragging the line on the histogram switches to Manual.");
+  expect(rendered.container.textContent).toContain("Cutoff 1.5 m², calculated from the distribution of the voxel scores. If you drag the line on the histogram, the rule changes to Manual.");
 });
 
 test("a cutoff the config holds in a weighted mode shows as Manual, at the carve amount it stands for", () => {
@@ -660,7 +660,7 @@ test("a cutoff the config holds in a weighted mode shows as Manual, at the carve
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({ threshold: { method: "cutoff", value: 1.5 } })} />);
   expect(ruleChoices(rendered.container).map((choice) => choice.checked)).toEqual([true, false]);
   expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Carve amount");
-  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!.value).toBe("93.6");
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("93.6");
 });
 
 test("the Shade allowed per voxel slider ends at the highest score the cutoff is compared with", () => {
@@ -701,7 +701,7 @@ test("under Manual, moving the cutoff line previews what it keeps, shows the amo
   expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("2.46");
   expect(container.querySelector(".score-histogram-preview-note")!.textContent)
     .toBe("Preview: carve amount 94 %, a cutoff at 2.46 m², keeps about 50 % of the volume, before the slope limit.");
-  expect(container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!.value).toBe("93.6");
+  expect(container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("93.6");
   expect(onThresholdCommit).not.toHaveBeenCalled();
   releaseHandleKey(container, "PageUp");
   expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, carve_fraction: 0.936 });
@@ -724,7 +724,7 @@ test("the line sets Manual's carve amount, also over a cutoff the config holds; 
   releaseHandleKey(rendered.container, "End");
   expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, carve_fraction: 0 });     // nothing scores above the highest
   rendered.rerender(<CarvingStep {...props} form={formFor("daylight", { carve_fraction: 0 })} />);
-  expect(rendered.container.textContent).toContain("Dragging the line switched the carving rule from Automatic to Manual.");
+  expect(rendered.container.textContent).toContain("The carving rule changed from Automatic to Manual, because you moved the cutoff.");
   rendered.unmount();
 
   rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);         // Sun hours, cut at 1.5 m²·h
@@ -807,7 +807,7 @@ function typeKeys(input: HTMLInputElement, text: string) {
 test("Carve amount typed past 100 keystroke by keystroke keeps the stored amount and runs nothing on leave", () => {
   const onThresholdCommit = vi.fn(), onChange = vi.fn();
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("daylight"), isWeightedMode: true, onThresholdCommit, onChange })} />);
-  const field = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+  const field = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
   typeKeys(field, "150");
   expect(rendered.container.querySelector(".threshold-control .setting-error")!.textContent).toBe("Use 0 to 100.");
   act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
@@ -821,10 +821,10 @@ test("while the analysis is out of date, only a carving setting with an error st
   let form = formFor("daylight");
   form = formReducer(form, { type: "save_rejected", reply: { field_errors: [{ field: "max_slope_deg", message: "Input should be greater than 0" }], grid_plan: null } });
   rendered = renderForTest(<CarvingStep {...carvingProps({ form, isWeightedMode: true, analysisOutOfDate: true, onCarvingSettingCommit, onChange })} />);
-  const slope = rendered.container.querySelector<HTMLInputElement>('[data-setting="max_slope_deg"] input[type="number"]')!;
+  const slope = rendered.container.querySelector<HTMLInputElement>('[data-setting="max_slope_deg"] input[inputmode]')!;
   expect(slope.disabled).toBe(false);
   expect(rendered.container.querySelector<HTMLInputElement>('[data-setting="carve_above"] input')!.disabled).toBe(true);
-  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!.disabled).toBe(true);
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.disabled).toBe(true);
   // A slider is locked with its number field, and stays editable with it when it holds the error.
   expect(rendered.container.querySelector<HTMLInputElement>('[data-setting="score_smoothing"] input[type="range"]')!.disabled).toBe(true);
   expect(rendered.container.querySelector<HTMLInputElement>('[data-setting="max_slope_deg"] input[type="range"]')!.disabled).toBe(false);
@@ -852,10 +852,10 @@ test("the carving rule's info sits beside Manual | Automatic on one row, not on 
 function viewCarvingProps(settings: Record<string, unknown>, overrides: Partial<CarvingStepProps> = {}): CarvingStepProps {
   return carvingProps({ form: formFor("view", settings), isWeightedMode: true, scorePoints: DAYLIGHT_POINTS, ...overrides });
 }
-const controlNumber = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".threshold-control input[type=number]")!;
+const controlNumber = (container: HTMLElement) => container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
 // The height from which a view criterion counts its test points: first in the fold of the carving settings, under Whole view.
 const heightField = (container: HTMLElement) => container.querySelector<HTMLElement>('.carving-settings [data-setting="view_from_height_m"]');
-const heightNumber = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[type=number]")!;
+const heightNumber = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[inputmode]")!;
 const heightSlider = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[type=range]");
 const countingLine = (container: HTMLElement) => container.querySelector<HTMLElement>(".counting-from-line");
 
@@ -886,7 +886,7 @@ test("the fold holds Count test points from first, in m at 0, a number field bef
   unfoldCarvingSettings(container);
   const field = heightField(container)!;
   expect(container.querySelector(".setting-group-folded")!.firstElementChild).toBe(field);
-  expect(field.querySelector("label")!.textContent).toBe("Count test points from");
+  expect(field.querySelector("label")!.textContent).toBe("Include test points from");
   expect(field.querySelector(".setting-unit")!.textContent).toBe("m");
   expect(heightNumber(container).value).toBe("0");
   expect(heightSlider(container)).toBeNull();
@@ -900,7 +900,7 @@ test("the fold holds Count test points from first, in m at 0, a number field bef
 });
 
 test("the height's tooltip names the elevation of the lowest test point once the analysis reported it, and its config key", () => {
-  const help = "0 counts every test point of this criterion. A height counts only the test points at that height or higher; the others are left out and shown grey in the 3D view.";
+  const help = "Includes only the test points at this height or higher. Lower ones are shown gray in the 3D view. 0 includes all test points of this criterion.";
   const tooltipAfterOpening = (container: HTMLElement) => {
     unfoldCarvingSettings(container);
     click(heightField(container)!.querySelector<HTMLButtonElement>('button[aria-label^="About "]')!);
@@ -908,12 +908,12 @@ test("the height's tooltip names the elevation of the lowest test point once the
   };
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { viewCells: { ...VIEW_CELLS, points_top_m: 30, points_lowest_z: 43.2 } })} />);
   const withElevation = tooltipAfterOpening(rendered.container);
-  expect(withElevation).toContain(`${help} Heights are above the criterion's lowest test point (elevation 43.2\u00a0m in the model).`);
+  expect(withElevation).toContain(`${help} Heights are measured from the lowest test point of this criterion (elevation 43.2\u00a0m in the model).`);
   expect(withElevation).toContain("view_from_height_m");
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   const before = tooltipAfterOpening(rendered.container);
-  expect(before).toContain(`${help} Heights are above the criterion's lowest test point.`);
+  expect(before).toContain(`${help} Heights are measured from the lowest test point of this criterion.`);
   expect(before).not.toContain("elevation");
 });
 
@@ -946,13 +946,13 @@ test("a height above 0 is said under the rule, with the points counted when the 
   const view = { ...VIEW_KEPT, points_with_view: 10416, counted: { from_m: 12, points: 3874, view_kept: 1 } };
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, { summary: { ...CARVING, view } })} />);
   const lineText = () => countingLine(rendered!.container)!.querySelector("span")!.textContent;
-  expect(lineText()).toBe("Counting test points from 12\u00a0m up: 3\u202f874 of 10\u202f416");
+  expect(lineText()).toBe("Test points included from 12\u00a0m up: 3\u202f874 of 10\u202f416");
   rendered.unmount();
   // without results, with results of another height, or with results dimmed: the height alone
   for (const overrides of [{ summary: null }, { summary: { ...CARVING, view: { ...view, counted: { ...view.counted, from_m: 8 } } } },
                            { summary: { ...CARVING, view }, carvingDimmed: true }]) {
     rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 12 }, overrides)} />);
-    expect(lineText()).toBe("Counting test points from 12\u00a0m up");
+    expect(lineText()).toBe("Test points included from 12\u00a0m up");
     rendered.unmount();
   }
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ view_from_height_m: 0 }, { summary: { ...CARVING, view } })} />);
@@ -968,7 +968,7 @@ test("Change beside the height in use opens the fold and puts the focus in the h
   expect(heightField(container)).toBeNull();
   const change = countingLine(container)!.querySelector("button")!;
   expect(change.textContent).toBe("Change");
-  expect(change.getAttribute("aria-label")).toBe("Change the height test points are counted from");
+  expect(change.getAttribute("aria-label")).toBe("Change the lowest height of the included test points");
   click(change);
   expect(heightField(container)).not.toBeNull();
   expect(document.activeElement).toBe(heightNumber(container));
@@ -996,7 +996,7 @@ test("the height the fold's control holds while it is moved reaches the step's c
   unfoldCarvingSettings(rendered.container);
   type(heightSlider(rendered.container)!, "9");
   expect(onHeldHeightChange).toHaveBeenLastCalledWith(9);
-  expect(countingLine(rendered.container)!.textContent).toContain("Counting test points from 9\u00a0m up");    // the line follows at once
+  expect(countingLine(rendered.container)!.textContent).toContain("Test points included from 9\u00a0m up");    // the line follows at once
 });
 
 const VIEW_KEPT = {
@@ -1074,7 +1074,7 @@ test("Share of the view keeps its label, its 5 to 100 % slider and refuses a 0",
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } }, { onThresholdCommit })} />);
   const container = rendered.container;
   expect(ruleChoices(container).map((choice) => choice.checked)).toEqual([false, true]);
-  expect(container.querySelector(".threshold-control label")!.textContent).toBe("View kept");
+  expect(container.querySelector(".threshold-control label")!.textContent).toBe("Required view");
   expect(controlNumber(container).value).toBe("75");
   const slider = container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!;
   expect([slider.min, slider.max]).toEqual(["5", "100"]);
@@ -1134,7 +1134,7 @@ test("a view rule chosen again starts where the user left it, per criterion: Sha
 });
 
 test("a view criterion whose config names another rule shows neither rule chosen and says it can be replaced", () => {
-  const line = "This criterion uses a rule set in its config file. Choose a rule here to replace it.";
+  const line = "The carving rule of this criterion was set in its config file. Choose a rule here to replace it.";
   for (const settings of [{ threshold: { method: "carve_fraction" } }, { threshold: { method: "headtail" } }, { threshold: { method: "cutoff", value: 1.5 } }]) {
     rendered = renderForTest(<CarvingStep {...viewCarvingProps(settings)} />);
     expect(ruleChoices(rendered.container).map((choice) => choice.checked)).toEqual([false, false]);

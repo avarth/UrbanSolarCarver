@@ -8,152 +8,152 @@
   },
   "settings": {
     "start_month": {
-      "label": "Analysis period", "unit": "dates, hours", "help": "The dates and hours whose sun or sky is protected.",
+      "label": "Analysis period", "unit": "dates, hours", "help": "Dates and hours included in the analysis.",
       "step": "settings", "group": "When", "essential": ["time-based", "irradiance", "benefit"],
       "modes": ["time-based", "irradiance", "benefit"], "widget": "analysis_period"
     },
     "start_day": {
-      "label": "Analysis period", "unit": "dates, hours", "help": "The dates and hours whose sun or sky is protected.",
+      "label": "Analysis period", "unit": "dates, hours", "help": "Dates and hours included in the analysis.",
       "step": "settings", "group": "When", "essential": ["time-based", "irradiance", "benefit"],
       "modes": ["time-based", "irradiance", "benefit"], "widget": "analysis_period"
     },
     "start_hour": {
-      "label": "Analysis period", "unit": "dates, hours", "help": "The dates and hours whose sun or sky is protected.",
+      "label": "Analysis period", "unit": "dates, hours", "help": "Dates and hours included in the analysis.",
       "step": "settings", "group": "When", "essential": ["time-based", "irradiance", "benefit"],
       "modes": ["time-based", "irradiance", "benefit"], "widget": "analysis_period"
     },
     "end_month": {
-      "label": "Analysis period", "unit": "dates, hours", "help": "The dates and hours whose sun or sky is protected.",
+      "label": "Analysis period", "unit": "dates, hours", "help": "Dates and hours included in the analysis.",
       "step": "settings", "group": "When", "essential": ["time-based", "irradiance", "benefit"],
       "modes": ["time-based", "irradiance", "benefit"], "widget": "analysis_period"
     },
     "end_day": {
-      "label": "Analysis period", "unit": "dates, hours", "help": "The dates and hours whose sun or sky is protected.",
+      "label": "Analysis period", "unit": "dates, hours", "help": "Dates and hours included in the analysis.",
       "step": "settings", "group": "When", "essential": ["time-based", "irradiance", "benefit"],
       "modes": ["time-based", "irradiance", "benefit"], "widget": "analysis_period"
     },
     "end_hour": {
-      "label": "Analysis period", "unit": "dates, hours", "help": "The dates and hours whose sun or sky is protected.",
+      "label": "Analysis period", "unit": "dates, hours", "help": "Dates and hours included in the analysis.",
       "step": "settings", "group": "When", "essential": ["time-based", "irradiance", "benefit"],
       "modes": ["time-based", "irradiance", "benefit"], "widget": "analysis_period"
     },
     "latitude": {
       "label": "Latitude", "unit": "°",
-      "help": "The site's latitude in degrees, north positive. With the longitude and time zone it sets the sun in place of the weather file's location. You can paste a pair such as 40.5965, 22.9519 here.",
+      "help": "Latitude of the site in degrees, positive to the north. If you enter the latitude, the longitude and the time zone, they replace the location of the weather file. You can paste a pair such as 40.5965, 22.9519 here.",
       "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
     "longitude": {
       "label": "Longitude", "unit": "°",
-      "help": "The site's longitude in degrees, east positive.",
+      "help": "Longitude of the site in degrees, positive to the east.",
       "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
     "time_zone": {
       "label": "Time zone", "unit": "h",
-      "help": "The site's standard time, in hours from UTC and without daylight saving: 2 for Greece, 1 for Spain, 9 for Japan. Steps of 0.25 are allowed.",
+      "help": "Standard time of the site, in hours from UTC and without daylight saving: 2 for Greece, 1 for Spain, 9 for Japan. Steps of 0.25 are allowed.",
       "step": "settings", "group": "Location", "essential": "all", "row": "coordinates"
     },
     "north_deg": {
       "label": "North direction", "unit": "°",
-      "help": "Angle of north, clockwise from the model's +Y axis. 0 means +Y points north.",
+      "help": "Angle of north, clockwise from the model's +Y axis. At 0° the +Y axis points north.",
       "step": "settings", "group": "Location", "essential": "all", "slider": { "low": 0, "high": 359, "step": 1 }
     },
     "time_basis": {
       "label": "Time", "unit": "choice",
-      "help": "How the hours of the analysis period are read. Standard time: the weather file's local time, without daylight saving. Daylight saving time: standard time plus one hour on every day of the period; in a period that crosses a clock change, the days outside daylight saving are one hour off. Solar time: 12:00 is solar noon, when the sun is highest, as solar-fence rules and the Japanese shadow regulation count hours.",
+      "help": "Clock used for the hours of the analysis period. Standard time: local time without daylight saving. Daylight saving time: one hour ahead of standard time on every day of the period, including days outside daylight saving. Solar time: 12:00 is solar noon, when the sun is highest, as in solar-fence rules and the Japanese shadow regulation.",
       "step": "settings", "group": "When", "essential": false, "modes": ["time-based"]
     },
     "sun_steps_per_hour": {
       "label": "Sun positions per hour", "unit": "per hour",
-      "help": "How often the sun is sampled. 12 means every 5 minutes. More is more precise and slower.",
+      "help": "Number of sun positions calculated in each hour. 12 means one every 5 minutes. Higher values are more precise and slower.",
       "step": "settings", "group": "When", "essential": false, "modes": ["time-based"], "widget": "sun_steps_per_hour"
     },
     "min_altitude": {
       "label": "Ignore sun below", "unit": "°",
-      "help": "Sun positions below this altitude are ignored.",
+      "help": "Excludes the sun when it is lower than this angle above the horizon.",
       "step": "settings", "group": "When", "essential": false, "modes": ["time-based"], "slider": { "low": 0, "high": 90, "step": 1 }
     },
     "balance_temperature": {
       "label": "Balance temperature", "unit": "°C",
-      "help": "The two ends of the dead band. Sun counts in hours colder than the lower end; with harm counted, hours warmer than the upper end count against it. The middle is the balance temperature: about 12 °C for offices, 18 °C for homes.",
+      "help": "Sun is useful in hours colder than the lower temperature. If summer overheating is subtracted, sun in hours warmer than the upper temperature is harmful. The balance temperature is midway between them, typically 12 °C for offices and 18 °C for homes.",
       "step": "settings", "group": "Mode specific", "essential": ["benefit"], "modes": ["benefit"], "widget": "balance_temperature", "slider": { "low": 10, "high": 30, "step": 0.5 }
     },
     "balance_offset": {
       "label": "Balance temperature", "unit": "°C",
-      "help": "The two ends of the dead band. Sun counts in hours colder than the lower end; with harm counted, hours warmer than the upper end count against it. The middle is the balance temperature: about 12 °C for offices, 18 °C for homes.",
+      "help": "Sun is useful in hours colder than the lower temperature. If summer overheating is subtracted, sun in hours warmer than the upper temperature is harmful. The balance temperature is midway between them, typically 12 °C for offices and 18 °C for homes.",
       "step": "settings", "group": "Mode specific", "essential": ["benefit"], "modes": ["benefit"], "widget": "balance_temperature",
       "slider": { "low": 0, "high": 5, "step": 0.5 }
     },
     "include_harm": {
       "label": "Subtract summer overheating (experimental)", "unit": "on/off",
-      "help": "Sun in hours above the upper end counts against it. The result then depends on how much summer the period holds.",
+      "help": "Subtracts the sun received in hours warmer than the upper temperature. The result depends on how many summer days the period includes.",
       "step": "settings", "group": "Mode specific", "essential": false, "modes": ["benefit"]
     },
     "tilted_plane_angle_deg": {
       "label": "Plane angle", "unit": "°",
-      "help": "Angle of the limiting plane above the horizontal: one value, or one per compass direction.",
+      "help": "Angle of the plane above the horizontal. Use one value for all facades, or one for each compass direction.",
       "step": "settings", "group": "Mode specific", "essential": ["tilted_plane"], "modes": ["tilted_plane"],
       "widget": "tilted_plane_angles"
     },
     "dew_point_celsius": {
       "label": "Night dew point", "unit": "°C",
-      "help": "A typical night-time dew point; it sets how cold the clear sky is.",
+      "help": "Typical dew point at night. A lower value means a colder clear sky and more cooling.",
       "step": "settings", "group": "Mode specific", "essential": ["radiative_cooling"], "modes": ["radiative_cooling"]
     },
     "min_sky_elevation_deg": {
       "label": "Protect sky above", "unit": "°",
-      "help": "Sky lower than this angle is not protected. 0 protects the whole sky.",
+      "help": "Excludes the sky lower than this angle above the horizon. 0 includes the whole sky.",
       "step": "settings", "group": "Mode specific", "essential": false, "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 85, "step": 1 }
     },
     "viewpoint": {
       "label": "View from", "unit": "choice",
-      "help": "Standing person: from eye height above the test surface (Person height in Project settings), in all directions; surfaces too steep to stand on are left out. Facade or window: from the test surface itself, only in front of it.",
+      "help": "Standing person: the view in all directions from eye height above the test surface (Person height in Project settings). Surfaces too steep to stand on are excluded. Facade or window: the view from the test surface itself, only in front of it.",
       "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"], "widget": "segmented"
     },
     "protect_hidden_views": {
       "label": "Protect hidden views", "unit": "on/off",
-      "help": "On: views already hidden by existing buildings still count, but not those hidden by the terrain. Off: views hidden by existing buildings do not count.",
+      "help": "On: includes views that existing buildings already hide. Views hidden by the terrain are never included. Off: excludes both.",
       "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"]
     },
     "person_height_m": {
       "label": "Person height", "unit": "m",
-      "help": "Height of a standing person's eyes above the surface. Used where View from is Standing person, in view studies and Views criteria.",
+      "help": "Height of a standing person's eyes above the surface. Used in view studies and Views criteria with View from set to Standing person.",
       "step": "settings", "group": "View settings", "essential": "all", "slider": { "low": 0.5, "high": 2.5, "step": 0.1 }
     },
     "standing_max_slope_deg": {
       "label": "Slope limit", "unit": "°",
-      "help": "Steepest surface a person can stand on, as an angle from level. Surfaces up to this angle (ground, terraces, flat roofs) suit a standing person; steeper ones suit a facade or window. View studies and Views criteria warn about test surfaces that do not suit their View from.",
+      "help": "Steepest surface on which a person can stand, measured from horizontal. Surfaces up to this angle (ground, terraces, flat roofs) suit a standing person. Steeper surfaces suit a facade or window. View studies and Views criteria show a warning for test surfaces that do not suit their View from.",
       "step": "settings", "group": "View settings", "essential": "all", "slider": { "low": 5, "high": 45, "step": 1 }
     },
     "voxel_size": {
       "label": "Voxel size", "unit": "m",
-      "help": "Edge of the cubes the volume is divided into. Smaller is finer and slower: halving it makes 8 times as many voxels and 4 times as many test points.",
+      "help": "Edge length of the cubes (voxels) into which the volume is divided. Smaller voxels give more detail and take longer: half the size gives 8 times as many voxels and 4 times as many test points.",
       "step": "settings", "group": "Detail", "essential": "all", "slider": { "low": 0.1, "high": 5, "step": 0.1 }
     },
     "edge_taper": {
       "label": "Lower weight near edges", "unit": "m",
-      "help": "Test points closer than this to the edge of a test surface count less (from 0 at the edge to full at this distance), so a cooling street or courtyard does not clear the mass right beside it. 0 = off.",
+      "help": "Gives less weight to test points closer than this to the edge of a test surface. This limits carving directly beside a street or courtyard. 0 turns it off.",
       "step": "settings", "group": "Mode specific", "essential": false,
       "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 5, "step": 0.1 }
     },
     "rays_per_patch": {
       "label": "Rays per sky patch", "unit": "choice",
-      "help": "Rays traced from each test point toward each of the 145 sky patches. With 1, one ray goes to the centre of the patch; the centres are 12° apart, so far from the test surfaces whole layers of voxels fall between the rays and the scores show bands. 4 spreads the rays over each patch and closes the gaps; 9 and 16 are finer and slower. The same for every criterion; Sun hours and Angle rule do not use it.",
+      "help": "Rays traced from each test point to each of the 145 sky patches. 1 is the fastest, but can leave bands in the result far from the test surfaces. 4 avoids them. 9 and 16 are more precise and slower. Not used by Sun hours and Angle rule.",
       "step": "settings", "group": "Detail", "essential": false
     },
     "ray_batch_size": {
       "label": "Rays per batch", "unit": "rays",
-      "help": "0 sizes batches from free GPU memory. Lower it if the computer runs out of memory.",
+      "help": "Number of rays calculated together. 0 chooses it from the free GPU memory. Enter a lower value if the computer runs out of memory.",
       "step": "settings", "group": "Detail", "essential": false
     },
     "context_blocks_rays": {
       "label": "Account for context blocking", "unit": "on/off",
-      "help": "On: sun and sky that the context or the terrain already block are not counted against any voxel, so the carving keeps more where they shade. Off: the context and the terrain still remove the voxels inside them but block no sun or sky, to compare with a carving without them.",
+      "help": "On: the context and the terrain block sun and sky, so voxels are not removed for sun or sky that is already blocked. Off: this blocking is ignored. Voxels inside the context or the terrain are removed in both cases.",
       "step": "settings", "group": "Context", "essential": "all",
       "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "shown_with_inputs": ["context", "terrain"]
     },
     "threshold": {
       "label": "Carving rule", "unit": "choice",
-      "help": "Manual (the default): you set the carve amount, a share of the total score, with the slider or by dragging the line on the histogram. Automatic: the cutoff is found from the spread of the scores; dragging the line switches to Manual.",
+      "help": "Manual (default): you set the carve amount with the slider, or move the cutoff line on the histogram. Automatic: the cutoff is calculated from the distribution of the voxel scores. If you move the line, the rule changes to Manual.",
       "label_for_modes": { "time-based": "Shade allowed per voxel" },
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
@@ -164,120 +164,120 @@
       "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "widget": "threshold"
     },
     "view_from_height_m": {
-      "label": "Count test points from", "unit": "m",
-      "help": "0 counts every test point of this criterion. A height counts only the test points at that height or higher; the others are left out and shown grey in the 3D view. Heights are above the criterion's lowest test point.",
+      "label": "Include test points from", "unit": "m",
+      "help": "Includes only the test points at this height or higher. Lower ones are shown gray in the 3D view. 0 includes all test points of this criterion. Heights are measured from the lowest test point of this criterion.",
       "step": "carving", "group": "How much to carve", "essential": false, "modes": ["view"]
     },
     "view_kept": {
-      "label": "View kept", "unit": "%",
-      "help": "The carving stops at the smallest cut that keeps this share of the view the test surfaces have on an empty site. Higher keeps more of the view and carves more.",
+      "label": "Required view", "unit": "%",
+      "help": "Percentage of the view across the empty site that must remain visible from the test surfaces. Higher values keep more of the view and remove more volume.",
       "step": "carving", "group": "How much to carve", "essential": ["view"],
       "modes": ["view"], "display": "percent", "slider": { "low": 0.05, "high": 1, "step": 0.01 }
     },
     "carve_fraction": {
       "label": "Carve amount", "unit": "%",
-      "help": "Share of the total obstruction to remove, not of the volume. Higher gives a slimmer, lower building.",
+      "help": "Percentage of the shading on the test surfaces to remove. Higher values leave a smaller building.",
       "step": "carving", "group": "How much to carve", "essential": ["irradiance", "benefit", "daylight", "radiative_cooling"],
       "modes": ["irradiance", "benefit", "daylight", "radiative_cooling", "view"], "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
     },
     "score_smoothing": {
       "label": "Score smoothing", "unit": "m",
-      "help": "Smooths the result before the cutoff, for a cleaner surface. Empty: 1.1 × voxel size.",
+      "help": "Distance over which the voxel scores are averaged before the cutoff. Higher values give a smoother envelope with less detail. Empty: 1.1 × voxel size.",
       "step": "carving", "group": "How much to carve", "essential": false,
       "modes": ["irradiance", "benefit", "daylight", "radiative_cooling", "view"], "slider": { "low": 0, "high": 5, "step": 0.1 }
     },
     "carve_above": {
       "label": "Remove everything above a carved voxel", "unit": "on/off",
-      "help": "Once a voxel of a column is carved, everything above it goes too, so nothing floats.",
+      "help": "Also removes all voxels above a carved voxel, so that no part of the building floats.",
       "step": "carving", "group": "How much to carve", "essential": false
     },
     "carve_above_min_consecutive": {
       "label": "Carved voxels in a column before removing above", "unit": "voxels", "unit_one": "voxel",
-      "help": "How many carved voxels in a column start the removal above. 2 or 3 ignores stray single voxels.",
+      "help": "Number of carved voxels, one above the other, needed before everything above them is removed. 2 or 3 ignores single carved voxels.",
       "shown_when_on": "carve_above",
       "step": "carving", "group": "How much to carve", "essential": false
     },
     "max_slope_deg": {
       "label": "Steepest slope of the envelope", "unit": "°",
-      "help": "Limits how steeply heights may jump between neighbours, turning spikes into ramps. 90 turns it off.",
+      "help": "Maximum slope of the top of the envelope. Lower values remove narrow peaks. 90° turns the limit off.",
       "step": "carving", "group": "How much to carve", "essential": false, "slider": { "low": 5, "high": 90, "step": 1 }
     },
     "apply_smoothing": {
       "label": "Smooth the envelope surface", "unit": "on/off",
-      "help": "Off: the stepped voxel surface.",
+      "help": "On: smooth surface. Off: stepped surface that follows the voxels.",
       "step": "envelope_and_massing", "group": "Envelope", "essential": "all"
     },
     "smooth_iters": {
       "label": "Smoothing passes", "unit": "passes",
-      "help": "How many polishing passes the smoothed surface gets, 0 to 6.",
+      "help": "Number of smoothing passes, from 0 to 6. More passes give a smoother surface.",
       "shown_when_on": "apply_smoothing",
       "step": "envelope_and_massing", "group": "Envelope", "essential": false
     },
     "min_voxels": {
       "label": "Drop pieces smaller than", "unit": "m³",
-      "help": "Loose pieces of the kept volume smaller than this are removed before meshing. The engine counts it in voxels: the volume shown is that count at the voxel size in Settings, and follows it when the voxel size changes.",
+      "help": "Removes separate pieces of the envelope smaller than this volume. It is stored as a number of voxels, so the volume changes with the voxel size in Project settings.",
       "step": "envelope_and_massing", "group": "Envelope", "essential": false, "display": "voxel_volume"
     },
     "ground_floor_height": {
       "label": "Ground floor height", "unit": "m",
-      "help": "Floor to floor. Often taller than the upper floors, for shops or a lobby.",
+      "help": "Floor-to-floor height of the ground floor, which is often higher than the upper floors, for shops or a lobby.",
       "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 2, "high": 10, "step": 0.1 }
     },
     "floor_height": {
       "label": "Upper floor height", "unit": "m",
-      "help": "Floor to floor, the same for every storey above the ground floor.",
+      "help": "Floor-to-floor height of every storey above the ground floor.",
       "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 2, "high": 6, "step": 0.1 }
     },
     "min_plate_dimension": {
       "label": "Grid module", "unit": "m",
-      "help": "The square module the storeys are built from, and the narrowest piece of floor allowed.",
+      "help": "Size of the square floor units from which the storeys are built. It is also the minimum width of a floor.",
       "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 1, "high": 15, "step": 0.1 }
     },
     "plate_tolerance": {
       "label": "Overhang allowed per module", "unit": "%",
-      "help": "Share of a module on a storey that may lie outside the envelope. The massing never leaves the maximum volume.",
+      "help": "Percentage of each grid module that may extend beyond the envelope. The massing always stays inside the maximum volume.",
       "step": "develop", "group": "Floors", "essential": false, "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
     },
     "plate_stacking": {
       "label": "Floors rest on floors below", "unit": "on/off",
-      "help": "On: a module is built only on a module below. Off: each storey is decided on its own.",
+      "help": "On: each grid module needs one below it. Off: each storey is arranged independently of the others.",
       "step": "develop", "group": "Floors", "essential": false
     },
     "floor_area_ratio": {
       "label": "FAR", "unit": "ratio",
-      "help": "Floor area ratio: gross floor area divided by the site area. The massing is trimmed to it. Empty: no limit.",
+      "help": "Floor area ratio: maximum gross floor area divided by the site area. Empty: no limit.",
       "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit"
     },
     "site_coverage": {
       "label": "Site coverage", "unit": "%",
-      "help": "The largest share of the site the building's footprint may cover. Empty: no limit.",
+      "help": "Maximum percentage of the site that the building's footprint may cover. Empty: no limit.",
       "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit",
       "display": "percent"
     },
     "height_limit": {
       "label": "Height limit", "unit": "m",
-      "help": "No storey may top out above this height, measured from the lowest point of the maximum volume. Empty: no limit.",
+      "help": "Maximum building height, measured from the lowest point of the maximum volume. Empty: no limit.",
       "step": "develop", "group": "Plot", "essential": "all", "empty_text": "no limit"
     },
     "plot_area": {
       "label": "Site area", "unit": "m²",
-      "help": "The area FAR and coverage are measured against: the maximum volume's footprint, or a custom value. With drawn sites, their area.",
+      "help": "Area used to calculate FAR and site coverage: the footprint of the maximum volume, or a custom value. With drawn sites, it is the area of the sites.",
       "step": "develop", "group": "Plot", "essential": "all", "widget": "plot_area"
     },
     "allocation": {
       "label": "Vertical vs spread development", "unit": "choice",
-      "help": "How the floor area FAR permits is laid out. At the left, a small footprint of tall stacks; at the right, the widest footprint coverage allows, lower. The steps between are in between.",
+      "help": "How the permitted floor area is arranged: a tall building on a small footprint (left) or a lower one on a larger footprint (right).",
       "step": "develop", "group": "Form", "essential": "all",
       "slider": { "low": 0, "high": 1, "step": 0.05 }
     },
     "keep_side": {
       "label": "Keep", "unit": "choice",
-      "help": "Which modules stay where stacks are equally tall: Frontage keeps those on the street edge, Interior those in the core.",
+      "help": "Where floor area is kept when positions are otherwise equal: along the street (Frontage) or in the middle of the building (Interior).",
       "step": "develop", "group": "Form", "essential": "all", "widget": "segmented"
     },
     "final_mesh_format": {
       "label": "Mesh file format", "unit": "choice",
-      "help": "File type of the envelope and the massing. Changing it rebuilds them. OBJ keeps one part per storey.",
+      "help": "File type of the envelope and the massing. If you change it, both are built again. OBJ keeps one part per storey.",
       "step": "export", "group": "Export", "essential": "all", "widget": "mesh_format"
     }
   }

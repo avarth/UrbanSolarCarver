@@ -421,7 +421,7 @@ function stepsOf(development: Development, options: DevelopFiguresOptions, fmt: 
     storeyCount: step.storeys,
     shortM2: step.short_m2 === null ? null : stepShort(step.short_m2),
     buildable: fmt.text(step.floor_area_m2),
-    short: step.short_m2 === null ? NONE : stepShort(step.short_m2) === 0 ? "0" : fmt.text(step.short_m2),
+    short: step.short_m2 === null ? NONE : step.short_m2 < 0.5 ? "0" : fmt.text(step.short_m2),
     storeys: number(step.storeys),
     footprint: coverage ? messages.developTable.plotShare(formatNumber(100 * step.footprint_m2 / plot)) : formatNumber(step.footprint_m2),
     coverage,

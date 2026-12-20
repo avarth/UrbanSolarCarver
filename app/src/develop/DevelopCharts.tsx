@@ -54,7 +54,7 @@ export function FarMeterView({ meter }: { meter: FarMeter }) {
         <span className="develop-meter-of">{meter.figures.of}</span>
         <span className="develop-meter-status">
           {meter.figures.status !== null && (
-            <span className={meter.short > 0 ? "develop-meter-under" : "develop-meter-met"}>{meter.figures.status}</span>)}
+            <span className={meter.short > 0 ? "develop-meter-under" : "develop-meter-met"} title={meter.short > 0 ? undefined : messages.developFarMetHelp}>{meter.figures.status}</span>)}
         </span>
       </div>
       <Bar parts={parts} scale={scale} mark={meter.permitted} />

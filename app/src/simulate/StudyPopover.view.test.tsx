@@ -42,7 +42,7 @@ test("a study of test surfaces lists the view metrics, what stands on the site, 
   expect(optionsOf(0)).toEqual(["Open view (%)", "Distant features in view (%)"]);
   expect(optionsOf(1)).toEqual(["30° above and below the horizon", "All directions"]);
   expect(tooltipOf("Metric")).toBe("View Percent: Horizontal 30-Degree Offset");
-  expect(optionsOf(2)).toEqual(["Nothing", "Maximum volume", "Envelope", "Massing"]);
+  expect(optionsOf(2)).toEqual(["Empty site", "Maximum volume", "Envelope", "Massing"]);
   expect(switches()).toEqual([["facades.obj", false], ["Context", false], ["Ground", false]]);
 });
 
@@ -66,7 +66,7 @@ test("without a painted feature the metric is greyed and says what to do", () =>
   open({ view_from: "surfaces" }, { metrics: METRICS.map((metric) => (metric.name === "view_features" ? { ...metric, available: false } : metric)) });
   const option = container().querySelectorAll("select")[0].options[1];
   expect(option.disabled).toBe(true);
-  expect(option.textContent).toBe("Distant features in view, paint a distant feature first");
+  expect(option.textContent).toBe("Distant features in view, draw a distant feature first");
 });
 
 test("a study of the sky lists the metrics of the sky alone, with no viewpoint, and keeps its switches", () => {
@@ -94,7 +94,7 @@ test("a new view study has neither viewpoint chosen, and says so", () => {
   const onChange = vi.fn(async () => null);
   open({ view_from: "surfaces", settings: {} }, { onChange, steepShare: 0.4 });
   expect(pressed()).toEqual(["false", "false"]);
-  expect(container().querySelector(".study-viewpoint")!.textContent).toContain("Choose where the view is taken from");
+  expect(container().querySelector(".study-viewpoint")!.textContent).toContain("Choose Standing person, or Facade or window, to run this study.");
   expect(container().querySelector(".view-warning")).toBeNull();
   expect(container().querySelector(".study-more-settings")!.textContent).not.toContain("person");
   click(container().querySelector<HTMLButtonElement>(".viewpoint-switch .segmented-switch button")!);
@@ -104,14 +104,14 @@ test("a new view study has neither viewpoint chosen, and says so", () => {
 test("the tooltip of View from says the project's numbers, with no field nor text for them in the panel, and each viewpoint warns of its unsuitable share before the run", () => {
   open({ view_from: "surfaces", settings: { viewpoint: "standing" } }, { steepShare: 0.35 });
   expect(pressed()).toEqual(["true", "false"]);
-  expect(tooltipOf("View from")).toContain("Now: person height 1.5\u00a0m, slope limit 20°.");
+  expect(tooltipOf("View from")).toContain("Current values: person height 1.5\u00a0m, slope limit 20°.");
   expect(container().querySelector(".study-viewpoint .study-field-note")).toBeNull();
   expect(container().querySelectorAll(".study-viewpoint .study-field")).toHaveLength(0);
-  expect(container().querySelector(".view-warning")!.textContent).toContain("About 35\u00a0% of this area is steeper than 20°");
+  expect(container().querySelector(".view-warning")!.textContent).toContain("About 35\u00a0% of the area is excluded, because it is steeper than 20°");
   rendered!.unmount();
   const onChange = vi.fn(async () => null);
   open({ view_from: "surfaces", settings: { viewpoint: "surface" } }, { steepShare: 0.35, onChange });
-  expect(container().querySelector(".view-warning")!.textContent).toContain("About 65\u00a0% of this area is 20° from level or flatter");
+  expect(container().querySelector(".view-warning")!.textContent).toContain("About 65\u00a0% of the area is excluded, because it is within 20° of horizontal");
   click(container().querySelector<HTMLInputElement>(".view-include input")!);
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ values: { include_unsuitable: true } });
 });

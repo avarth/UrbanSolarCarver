@@ -98,7 +98,7 @@ test("a chosen file is read and the window shows the outlines found, what was le
   expect(dialog.textContent).toContain("2 closed polylines, read in metres.");
   const lines = [...dialog.querySelectorAll(".import-sites-list li")].map((line) => line.textContent);
   expect(lines).toEqual(["Plot A600 m², rise 0 m", "Site 2600 m², rise 45.3 m"]);
-  expect(dialog.textContent).toContain("Left out:");
+  expect(dialog.textContent).toContain("Not imported:");
   expect([...dialog.querySelectorAll(".import-sites-left-out li")].map((line) => line.textContent))
     .toEqual(["2 open polylines", "Plot 7: the outline crosses itself"]);
   expect(dialog.textContent).toContain("The outlines are 4.2 km from the other inputs.");

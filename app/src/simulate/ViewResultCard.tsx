@@ -1,45 +1,15 @@
 // The result card of a view study (design/view-study.md), in the place of the other studies' card: the viewpoint, switched here without a
 // run, with a warning about the surfaces that do not suit it; a table of the cases the study compares, with the mean, the lowest 10 %,
-// what each case loses and, with a target, the share of points at or above it; for the new building its faces by the way they face. Two
-// or more distant features have a table of their means. The notes say how Lost is compared and what the figures leave out, and How this was
-// calculated lists the rules and tolerances.
+// the reduction in each case and, with a target, the share of points at or above it; for the new building its faces by the way they face. Two
+// or more distant features have a table of their means. The (i) of Reduction says what each case is compared with, the notes what the figures
+// leave out, and How this was calculated lists the rules and tolerances.
 import { messages } from "../messages";
+import { FiguresTable } from "./FiguresTable";
 import { ResultCardFrame } from "./ResultCardFrame";
 import type { Viewpoint } from "../viewer/viewpoint";
 import { IncludeUnsuitable, ViewpointSwitch } from "./ViewpointSwitch";
-import type { ViewCaseRow, ViewStudyCard } from "./view_study_card";
+import type { ViewStudyCard } from "./view_study_card";
 import { viewCaseName, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewNotesOf, viewpointLineOf, viewPercent, viewWarningsOf } from "./view_study_words";
-
-type Figures = Pick<ViewCaseRow, "mean" | "lowestTenth" | "shareAtTarget"> & { lost?: number | null };
-
-function FiguresTable({ title, label, rows }: { title: string; label: string; rows: ({ name: string } & Figures)[] }) {
-  const withLost = rows.some((row) => row.lost != null);
-  const withTarget = rows.some((row) => row.shareAtTarget !== null);
-  return (
-    <table className="result-card-facings" aria-label={label}>
-      <thead>
-        <tr>
-          <th scope="col">{title}</th>
-          <th scope="col">{messages.viewColumns.mean}</th>
-          <th scope="col">{messages.viewColumns.lowestTenth}</th>
-          {withLost && <th scope="col">{messages.viewColumns.lost}</th>}
-          {withTarget && <th scope="col">{messages.viewColumns.atTarget}</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.name}>
-            <th scope="row">{row.name}</th>
-            <td>{viewPercent(row.mean)}</td>
-            <td>{viewPercent(row.lowestTenth)}</td>
-            {withLost && <td>{row.lost == null ? "" : viewPercent(row.lost * 100)}</td>}
-            {withTarget && <td>{row.shareAtTarget === null ? "" : viewPercent(row.shareAtTarget * 100)}</td>}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
 
 function FeatureTable({ card }: { card: ViewStudyCard }) {
   const cases = viewFeatureCasesOf(card);
@@ -88,20 +58,21 @@ export function ViewResultCard({ card, disabled, onViewpoint, onInclude, problem
       <ViewpointSwitch viewpoint={card.viewpoint} disabled={disabled} onChange={onViewpoint} />
       <p className="result-card-note view-card-viewpoint">{viewpointLineOf(card)}</p>
       {warnings.map((warning) => <p key={warning} className="view-warning">{warning}</p>)}
-      {card.unsuitableShare > 0 && <IncludeUnsuitable included={card.included} disabled={disabled} onChange={onInclude} />}
+      {card.unsuitableShare > 0 && <IncludeUnsuitable viewpoint={card.viewpoint} included={card.included} disabled={disabled} onChange={onInclude} />}
       {problem !== null && <p className="view-warning" role="alert">{problem}</p>}
       {card.rows.length > 0 && (
-        <FiguresTable title={messages.studyAccountFor} label={messages.viewpoints[card.viewpoint]} rows={card.rows.map((row) => ({ ...row, name: viewCaseName(row.case) }))} />
+        <FiguresTable title={messages.studyAccountFor} label={messages.viewpoints[card.viewpoint]} format={viewPercent}
+                      decrease={comparison === null ? undefined : { title: messages.viewColumns.lost, help: messages.viewLostNote[comparison] }}
+                      rows={card.rows.map((row) => ({ ...row, name: viewCaseName(row.case) }))} />
       )}
       {card.byFacing.length > 0 && (
         <details className="result-card-facings-fold" open>
           <summary>{messages.resultByFacing}</summary>
-          <FiguresTable title={messages.resultFacingColumns.facing} label={messages.resultByFacing}
+          <FiguresTable title={messages.resultFacingColumn} label={messages.resultByFacing} format={viewPercent}
                         rows={card.byFacing.map(({ facing, ...figures }) => ({ ...figures, name: messages.resultFacings[facing] }))} />
         </details>
       )}
       {card.features.length > 1 && card.rows.length > 0 && <FeatureTable card={card} />}
-      {comparison !== null && <p className="result-card-note">{messages.viewLostNote[comparison]}</p>}
       {notes.map((note) => <p key={note} className="result-card-note">{note}</p>)}
       {method.length > 0 && (
         <details className="result-card-facings-fold view-method">

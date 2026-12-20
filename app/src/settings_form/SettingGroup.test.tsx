@@ -48,7 +48,7 @@ test("the tooltip opens on hover, focus and click, closes with Escape, and gives
 
   act(() => { infoButton.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
   const tooltip = rendered.container.querySelector("[role='tooltip']")!;
-  expect(tooltip.textContent).toContain("Edge of the cubes the volume is divided into.");
+  expect(tooltip.textContent).toContain("Edge length of the cubes (voxels) into which the volume is divided.");
   expect(tooltip.textContent).toContain("Config name: voxel_size, default 1.0\u00a0m");
   expect(tooltip.querySelector("code")!.textContent).toBe("voxel_size");
   expect(tooltip.textContent).toContain("62 voxels per side, 238\u202f328 in total");
@@ -72,7 +72,7 @@ test("a field has its label, its unit, and its value in the unit shown", () => {
   rendered = renderForTest(<SettingField view={viewOf("carving", "daylight", "carve_fraction")} form={formFor("daylight")} onChange={onChange} />);
   expect(rendered.container.textContent).toContain("Carve amount");
   expect(rendered.container.textContent).toContain("%");
-  const numberField = rendered.container.querySelector<HTMLInputElement>("input[type='number']")!;
+  const numberField = rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
   expect(numberField.value).toBe("70");
   expect(rendered.container.querySelector<HTMLInputElement>("input[type='range']")!.value).toBe("70");
   type(numberField, "30");
@@ -94,7 +94,7 @@ test("the analysis period is one widget that changes the six period settings", (
 test("the plane angle takes one value or one per compass direction", () => {
   const onChange = vi.fn();
   rendered = renderForTest(<SettingField view={viewOf("settings", "tilted_plane", "tilted_plane_angle_deg")} form={formFor("tilted_plane")} onChange={onChange} />);
-  expect(rendered.container.querySelector<HTMLInputElement>("input[type='number']")!.value).toBe("45");
+  expect(rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!.value).toBe("45");
   click(rendered.container.querySelector("input[type='radio'][value='per_direction']")!);
   expect(onChange).toHaveBeenLastCalledWith({ tilted_plane_angle_deg: [45, 45, 45, 45, 45, 45, 45, 45] });
 });
@@ -103,7 +103,7 @@ test("the shadow tolerated number sets a cutoff, and the weighted modes choose a
   const onChange = vi.fn();
   rendered = renderForTest(<SettingField view={viewOf("carving", "time-based", "threshold")} form={formFor("time-based")} onChange={onChange} />);
   expect(rendered.container.textContent).toContain("Shade allowed per voxel");
-  type(rendered.container.querySelector<HTMLInputElement>("input[type='number']")!, "5");
+  type(rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!, "5");
   expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "cutoff", value: 5 } });
   rendered.unmount();
   rendered = renderForTest(<SettingField view={viewOf("carving", "daylight", "threshold")} form={formFor("daylight")} onChange={onChange} />);
@@ -152,7 +152,7 @@ test("a field error is shown under its field, and opens the fold that holds it",
   expect(error.textContent).toContain("Input should be less than or equal to 90");
   // The slider and the number field of that setting, and nothing else.
   const invalidFields = [...rendered.container.querySelectorAll<HTMLInputElement>("input[aria-invalid='true']")];
-  expect(invalidFields.map((field) => field.type)).toEqual(["range", "number"]);
+  expect(invalidFields.map((field) => field.type)).toEqual(["range", "text"]);
   expect(invalidFields.every((field) => field.closest("[data-setting='max_slope_deg']") !== null)).toBe(true);
   expect(invalidFields.every((field) => field.getAttribute("aria-describedby")!.includes(error.id))).toBe(true);
   expect(rendered.container.querySelector("button.setting-fold")!.getAttribute("aria-expanded")).toBe("true");
@@ -183,7 +183,7 @@ test("an optional number left empty is sent as unset", () => {
   let form = formFor("daylight");
   form = formReducer(form, { type: "values_changed", values: { score_smoothing: 1.2 } });
   rendered = renderForTest(<SettingField view={viewOf("carving", "daylight", "score_smoothing")} form={form} onChange={onChange} />);
-  const field = rendered.container.querySelector<HTMLInputElement>("input[type='number']")!;
+  const field = rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
   expect(field.value).toBe("1.2");
   type(field, "");
   expect(onChange).toHaveBeenLastCalledWith({ score_smoothing: null });
@@ -260,7 +260,7 @@ test("Drop pieces smaller than is shown and typed in m³ at the voxel size the f
   const onChange = vi.fn();
   rendered = renderForTest(<SettingField view={viewOf("envelope_and_massing", "daylight", "min_voxels")} form={formFor("daylight", { voxel_size: 0.5 })}
                                          onChange={onChange} />);
-  const field = rendered.container.querySelector<HTMLInputElement>("input[type=number]")!;
+  const field = rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
   expect(field.value).toBe("37.5");                                        // 300 voxels of 0.125 m³
   expect(rendered.container.querySelector(".setting-unit")!.textContent).toBe("m³");
   type(field, "40.2");                                                     // a decimal is taken: it is a volume
@@ -299,12 +299,11 @@ test("a number outside the engine's range is refused in the field, with a messag
   const fieldOf = (step: Parameters<typeof settingsForStep>[0], name: string) => {
     rendered?.unmount();
     rendered = renderForTest(<SettingField view={viewOf(step, "daylight", name)} form={form} onChange={onChange} />);
-    return rendered.container.querySelector<HTMLInputElement>("input[type='number']")!;
+    return rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
   };
   const message = () => rendered!.container.querySelector(".setting-error")?.textContent ?? null;
 
   let field = fieldOf("carving", "max_slope_deg");
-  expect([field.min, field.max]).toEqual(["0", "90"]);
   type(field, "0");
   expect(onChange).not.toHaveBeenCalled();
   expect(message()).toBe("Use a number above 0, up to 90.");
@@ -341,7 +340,7 @@ test("a setting whose empty value is automatic shows 'automatic' in the empty fi
   const tooltipOf = (mode: string, placeholder = "automatic") => {
     rendered?.unmount();
     rendered = renderForTest(<SettingField view={viewOf("carving", mode, "max_slope_deg")} form={formFor(mode)} onChange={() => {}} />);
-    expect(rendered.container.querySelector<HTMLInputElement>("input[type='number']")!.placeholder).toBe(placeholder);
+    expect(rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!.placeholder).toBe(placeholder);
     click(rendered.container.querySelector("button.setting-info")!);
     return rendered.container.querySelector("[role='tooltip']")!.textContent;
   };
@@ -351,7 +350,7 @@ test("a setting whose empty value is automatic shows 'automatic' in the empty fi
   // A setting with a value of its own shows no placeholder.
   rendered?.unmount();
   rendered = renderForTest(<SettingField view={viewOf("settings", "daylight", "voxel_size")} form={formFor("daylight")} onChange={() => {}} />);
-  expect(rendered.container.querySelector<HTMLInputElement>("input[type='number']")!.placeholder).toBe("");
+  expect(rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!.placeholder).toBe("");
 });
 
 /** Types *text* one character at a time, as a keyboard does. */
@@ -370,7 +369,7 @@ test("a number typed past its bound keystroke by keystroke leaves the value the 
   }
   let latestNorth: unknown;
   rendered = renderForTest(<NorthField />);
-  const field = rendered.container.querySelector<HTMLInputElement>("input[type='number']")!;
+  const field = rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
   act(() => field.focus());
   typeKeys(field, "360");
   expect(latestNorth).toBe(20);
@@ -389,7 +388,7 @@ test("the message of a refused number goes when the value changes from elsewhere
   const schemaForm = { ...form, schemaProperties: { ...form.schemaProperties,
     max_slope_deg: { anyOf: [{ type: "number", exclusiveMinimum: 0, maximum: 90 }, { type: "null" }], default: null } } } as FormState;
   rendered = renderForTest(<SettingField view={view} form={schemaForm} onChange={() => {}} />);
-  const field = rendered.container.querySelector<HTMLInputElement>("input[type='number']")!;
+  const field = rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
   typeKeys(field, "0");
   act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
   expect(rendered.container.querySelector(".setting-error")).not.toBeNull();

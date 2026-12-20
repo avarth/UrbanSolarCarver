@@ -25,10 +25,10 @@ function showTargets(overrides: Partial<ViewTargetPicksProps> = {}) {
 const root = () => rendered!.container;
 const switches = () => [...root().querySelectorAll<HTMLInputElement>('[role="switch"]')];
 
-test("Look at has two choices, the pressed one is the criterion's, and the other one calls onChange", () => {
+test("Keep has two choices, the pressed one is the criterion's, and the other one calls onChange", () => {
   const onChange = vi.fn();
   rendered = renderForTest(<ViewLookAt lookAt="features" onChange={onChange} disabled={false} />);
-  expect(root().textContent).toContain("Look at");
+  expect(root().textContent).toContain("View of");
   const buttons = [...root().querySelectorAll("button")];
   expect(buttons.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Distant features", "true"], ["View targets", "false"]]);
   click(buttons[0]);
@@ -46,7 +46,7 @@ test("the list has one switch per set, under the hint that says where to add a s
   showTargets({ picked: ["tower.ply"] });
   expect(root().querySelector(".input-box-hint")!.textContent).toBe("Add a set under Test surfaces with Import, Pick or Draw.");
   expect(switches().map((input) => [input.getAttribute("aria-label"), input.checked])).toEqual([
-    ["Look at Church", false], ["Look at tower.ply", true], ["Look at windows.ply", false],
+    ["Keep Church in view", false], ["Keep tower.ply in view", true], ["Keep windows.ply in view", false],
   ]);
 });
 
@@ -68,7 +68,7 @@ test("a set that is a test surface of the criterion is off, and says why", () =>
 
 test("without a pick the list says one is needed; with one it does not; a pick of a set the project no longer has does not count", () => {
   showTargets();
-  expect(root().querySelector(".view-target-picks-needs")!.textContent).toBe("Pick at least one view target.");
+  expect(root().querySelector(".view-target-picks-needs")!.textContent).toBe("Select at least one view target.");
   rendered!.unmount();
   showTargets({ picked: ["gone.ply"] });
   expect(root().querySelector(".view-target-picks-needs")).not.toBeNull();

@@ -42,7 +42,7 @@ test("a curve against the height draws two lines, each named at its end, and a m
   // The two lines differ in more than colour
   expect(container.querySelector(".view-curve-line-view")).not.toBeNull();
   expect(container.querySelector(".view-curve-line-volume")).not.toBeNull();
-  expect(text(container.querySelector(".view-curve-axis-title"))).toContain("Height");
+  expect(text(container.querySelector(".view-curve-axis-title"))).toBe("Lowest height of the included test points, m");
 });
 
 test("a curve against the view kept draws one line, for the volume, and a mark at the share asked", () => {
@@ -56,7 +56,7 @@ test("a curve against the view kept draws one line, for the volume, and a mark a
 test("the caption about the slope limit shows only when the curve is from before it", () => {
   expect(text(show(HEIGHT_CURVE))).not.toContain("Before the slope limit");
   rendered!.unmount();
-  expect(text(show({ ...HEIGHT_CURVE, before_slope_limit: true }))).toContain("Before the slope limit, which carves a little more.");
+  expect(text(show({ ...HEIGHT_CURVE, before_slope_limit: true }))).toContain("Calculated before the slope limit, which removes slightly more volume.");
 });
 
 test("the table for screen readers holds every point", () => {

@@ -2,7 +2,7 @@
   {
     "name": "basic_perimeter_block",
     "title": "Perimeter block",
-    "description": "How high a block can be built while the eight facades around it keep their sun hours. A perimeter block 126 by 92 m and 50 m high, with eight facades around it as test surfaces; the smallest example.",
+    "description": "One perimeter block of 126 by 92 m, up to 50 m high, with eight facades around it. The criterion protects sun hours on the facades. This is the smallest example.",
     "mode": "time-based",
     "max_volume": [
       "maxVolume.ply"
@@ -14,8 +14,8 @@
   },
   {
     "name": "new_building",
-    "title": "New building among neighbours",
-    "description": "How much of a plot can be built without taking the sun from the neighbours' roofs and windows. A plot of about 18 by 17 m for one new building 29 m high among eight neighbours: their masses as context, which blocks sun and sky, and their roofs and windows as the two test surface files to protect.",
+    "title": "New building among neighbors",
+    "description": "One new building on an 18 by 17 m plot, up to 29 m high, among eight neighbors. The criterion protects solar energy on their roofs and windows.",
     "mode": "irradiance",
     "max_volume": [
       "max_volume.ply"
@@ -32,7 +32,7 @@
   {
     "name": "multiple_buildings",
     "title": "District of many buildings",
-    "description": "How a district's buildings are carved so each keeps the sun on the others' facades. A district about 208 by 227 m with many buildings up to 30 m high, with their facades as test surfaces; the largest example.",
+    "description": "A district of 208 by 227 m with many buildings, up to 30 m high. The criterion protects solar energy on the facades of all the buildings. This is the largest example.",
     "mode": "irradiance",
     "max_volume": [
       "max_volume.ply"

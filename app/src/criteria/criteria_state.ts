@@ -122,9 +122,10 @@ export function cardStatusText(status: CardStatus): string | null {
 /**
  * "Whole view kept" for a view criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one whose run reports the share, "61 % of the volume kept, 70 % of its shading removed" for a weighted mode
  * (it reports the obstruction fraction it carved), "61 % of the volume kept" for the others; null while the criterion has no numbers.
- * The volume is the one that reached the criterion: the maximum volume for the first, what the one before kept for a later one.
+ * The volume is the one that reached the criterion: the maximum volume for the *first*, what the one before kept for a later one ("the
+ * remaining volume").
  */
-export function cardResultLine(summary: CriterionCarvingSummary): string | null {
+export function cardResultLine(summary: CriterionCarvingSummary, first = true): string | null {
   const carving = summary.carving;
   if (carving === null) return null;
   // Under Whole view the run counts the test points from the height up (all of them at 0); under Share of the view it reports the share kept.
@@ -136,8 +137,8 @@ export function cardResultLine(summary: CriterionCarvingSummary): string | null 
   if (viewKept !== null) return messages.viewKeptSummary(formatPercent(viewKept * 100));
   const kept = formatPercent(carving.retention_pct);
   return carving.obstruction_fraction_carved !== null
-    ? messages.criterionVolumeKeptShadingRemoved(kept, formatPercent(carving.obstruction_fraction_carved * 100))
-    : messages.criterionVolumeKept(kept);
+    ? messages.criterionVolumeKeptShadingRemoved(kept, formatPercent(carving.obstruction_fraction_carved * 100), first)
+    : messages.criterionVolumeKept(kept, first);
 }
 
 /**
@@ -166,8 +167,8 @@ export function selectionAfterRemoving(criteria: CriterionEntry[], removedId: st
 }
 
 /** A card's line: its result while current (empty until the run summary is in), else the words of its status. */
-export function cardLineOf(status: CardStatus, summary: CriterionCarvingSummary | undefined): string {
-  return cardStatusText(status) ?? (summary === undefined ? null : cardResultLine(summary)) ?? "";
+export function cardLineOf(status: CardStatus, summary: CriterionCarvingSummary | undefined, first = true): string {
+  return cardStatusText(status) ?? (summary === undefined ? null : cardResultLine(summary, first)) ?? "";
 }
 
 /** The order once the card *id* moves one place up (-1) or down (1); null when it is at that end already. */

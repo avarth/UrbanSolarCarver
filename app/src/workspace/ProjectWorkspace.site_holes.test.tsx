@@ -231,8 +231,8 @@ test("overlapping sites are warned about under the table and their rows carry a 
   service.siteOverlaps = [{ first: 1, second: 2, inside: false }, { first: 3, second: 0, inside: true }];
   await openWith(service);
   expect([...sitesBox().querySelectorAll(".site-overlap")].map((line) => line.textContent)).toEqual([
-    "Site 2 and Site 3 overlap: check their outlines.",
-    "Site 4 lies inside Site 1: make it a hole of Site 1, or move it.",
+    "Site 2 and Site 3 overlap. Check their outlines.",
+    "Site 4 lies inside Site 1. Make it a hole of Site 1, or move it.",
   ]);
   expect(siteRows().map((row) => row.querySelector(".site-row-warning") !== null)).toEqual([true, true, true, true]);
   expect(siteRows()[1].querySelector(".site-row-warning")!.getAttribute("title")).toBe("This site overlaps another site");

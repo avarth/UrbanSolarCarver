@@ -61,13 +61,13 @@ const STARTING = startingAlignment({ width: 1201, height: 833 }, [[0, 0], [1, 1]
 test("adding a PNG shows its box with the numbers, saves its starting placement once and puts the plane in the view's base_image slot", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWithPanel(service, project(NOTHING_RUN));
-  expect(field("Centre X")).toBeNull();
+  expect(field("Center X")).toBeNull();
   await addPlan();
   expect(service.requests).toContain("POST /base-image");
   expect(baseImageBox().textContent).toContain("plan.png");
   expect(service.savedBaseImageAlignments).toEqual([STARTING]);
-  expect(field("Centre X")!.value).toBe("0.50");
-  expect(field("Centre Y")!.value).toBe("0.50");
+  expect(field("Center X")!.value).toBe("0.50");
+  expect(field("Center Y")!.value).toBe("0.50");
   expect(field("Width")!.value).toBe("3.00");
   expect(field("Rotate")!.value).toBe("0");
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBeInstanceOf(THREE.Mesh);
@@ -81,7 +81,7 @@ test("changing north afterwards leaves the image where it is: only its Rotate re
   const plane = FakeViewerScene.latest!.layers.get("base_image")!;
   const [position, rotation] = [plane.position.clone(), plane.rotation.z];
   openLocation();
-  typeAndLeave(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "30");
+  typeAndLeave(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[inputmode]')!, "30");
   await settle();
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBe(plane);
   expect(plane.position.toArray()).toEqual(position.toArray());
@@ -95,16 +95,16 @@ test("Reset saves the starting placement, and Undo saves the alignment before it
   const service = new FakeService(NOTHING_RUN, null);
   service.baseImage = STORED;
   await openWithPanel(service, project(NOTHING_RUN));
-  expect(field("Centre X")!.value).toBe("40.00");
+  expect(field("Center X")!.value).toBe("40.00");
   expect(service.savedBaseImageAlignments).toEqual([]);   // a stored alignment is kept as it is
   await act(async () => { button("Reset").click(); });
   await settle();
   expect(service.savedBaseImageAlignments).toEqual([STARTING]);
-  expect(field("Centre X")!.value).toBe("0.50");
+  expect(field("Center X")!.value).toBe("0.50");
   await act(async () => { button("Undo").click(); });
   await settle();
   expect(service.savedBaseImageAlignments).toEqual([STARTING, STORED.alignment]);
-  expect(field("Centre X")!.value).toBe("40.00");
+  expect(field("Center X")!.value).toBe("40.00");
 });
 
 test("Remove then Undo adds the image back with the alignment and opacity it had", async () => {
@@ -114,12 +114,12 @@ test("Remove then Undo adds the image back with the alignment and opacity it had
   await act(async () => { button("Remove").click(); });
   await settle();
   expect(baseImageBox().textContent).toContain("Removed plan.png.");
-  expect(field("Centre X")).toBeNull();
+  expect(field("Center X")).toBeNull();
   expect(FakeViewerScene.latest!.layers.get("base_image") ?? null).toBeNull();
   await act(async () => { button("Undo").click(); });
   await settle();
   expect(service.baseImageRestores).toEqual([{ kept_as: "plan.png", file_name: "plan.png", alignment: STORED.alignment, opacity: 0.45 }]);
-  expect(field("Centre X")!.value).toBe("40.00");
+  expect(field("Center X")!.value).toBe("40.00");
   expect(FakeViewerScene.latest!.layers.get("base_image")).toBeInstanceOf(THREE.Mesh);
 });
 
@@ -130,7 +130,7 @@ test("an image the browser cannot decode shows its name without the numbers or t
   await openWithPanel(service, project(NOTHING_RUN));
   expect(baseImageBox().textContent).toContain("plan.png");
   expect(baseImageBox().textContent).toContain("The browser could not read this image. Save it again as PNG or JPEG and replace it.");
-  expect(field("Centre X")).toBeNull();
+  expect(field("Center X")).toBeNull();
   expect(FakeViewerScene.latest!.layers.get("base_image") ?? null).toBeNull();
   expect(reportedServiceProblems).toEqual([]);
 });
@@ -181,7 +181,7 @@ test("an Apply the service refuses keeps the tool open with the reason, and the 
   await act(async () => { buttonIn(aligner()!, "Apply").click(); });
   await settle();
   expect(aligner()!.querySelector("[role='alert']")!.textContent).toContain("No base image.");
-  expect(field("Centre X")!.value).toBe("40.00");
+  expect(field("Center X")!.value).toBe("40.00");
 });
 
 test("the plane shows the two-point match before Apply, and Esc puts it back where it was without a save", async () => {
@@ -224,14 +224,14 @@ test("a finished two-point match is kept when another tool starts: saved as one 
   expect(service.savedBaseImageAlignments[0]!.centre_y).toBeCloseTo(10, 9);
   expect(button("Rotate").getAttribute("aria-pressed")).toBe("true");
   expect(plane.position.x).toBeCloseTo(10, 9);
-  expect(field("Centre X")!.value).toBe("10.00");
+  expect(field("Center X")!.value).toBe("10.00");
   expect(button("Undo").disabled).toBe(false);
   await escape();                             // Cancel of the new tool keeps what the match saved
   expect(aligner()).toBeNull();
   expect(plane.position.x).toBeCloseTo(10, 9);
   await act(async () => { button("Undo").click(); });
   await settle();
-  expect(field("Centre X")!.value).toBe("40.00");
+  expect(field("Center X")!.value).toBe("40.00");
 });
 
 test("a finished Move shows on the plane before Apply, and the open tool's button keeps it", async () => {
@@ -265,7 +265,7 @@ test("a kept result the service refuses puts the image back and says why in the 
   await settle();
   expect(button("Scale").getAttribute("aria-pressed")).toBe("true");
   expect(aligner()!.querySelector("[role='alert']")!.textContent).toContain("No base image.");
-  expect(field("Centre X")!.value).toBe("40.00");
+  expect(field("Center X")!.value).toBe("40.00");
   expect(button("Undo").disabled).toBe(true);
 });
 
@@ -326,7 +326,7 @@ test("the Base image section holds the panel: file, placement and tools, with no
   openStep("Base image");
   await settle();
   expect(stepRow("Base image").querySelector(".base-image-box")).not.toBeNull();
-  expect(stepRow("Base image").querySelector("input[aria-label='Centre X']")).not.toBeNull();
+  expect(stepRow("Base image").querySelector("input[aria-label='Center X']")).not.toBeNull();
   expect(container().querySelector(".viewer-tool-panels .base-image-box")).toBeNull();
   expect(container().querySelector(".base-image-close")).toBeNull();
   expect(aligner()).toBeNull();                                  // opening the section starts no tool

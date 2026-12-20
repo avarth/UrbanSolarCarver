@@ -26,6 +26,8 @@ remove_context_columns(occupancy, inside) -> ColumnRemoval
     The column rule.
 ground_heights(vertices, faces, grid_origin, voxel_size, resolution, device)
     Ground height per column where the terrain crosses its centre line.
+surface_below(vertices, faces, places, device)
+    The height and the triangle of the terrain at any plan position.
 remove_below_ground(occupancy, heights, grid_origin, voxel_size)
     Clear the voxels whose centre lies below the ground.
 below_ground_cells(heights, grid_origin, voxel_size, resolution)
@@ -60,7 +62,7 @@ from .warp_kernels import _warp_available, require_dda_backend
 
 if _warp_available:
     import warp as wp
-    from .warp_kernels import _ground_height_kernel, _near_mesh_kernel
+    from .warp_kernels import _ground_height_kernel, _near_mesh_kernel, _surface_below_kernel
 
 
 def _warp_mesh(vertices: np.ndarray, faces: np.ndarray, device_str: str,
@@ -201,6 +203,26 @@ def ground_heights(vertices: np.ndarray, faces: np.ndarray, grid_origin: np.ndar
               device=device_str)
     wp.synchronize()
     return heights.numpy().astype(np.float64).reshape(resolution, resolution)
+
+
+def surface_below(vertices: np.ndarray, faces: np.ndarray, places: np.ndarray, device) -> tuple[np.ndarray, np.ndarray]:
+    """The float64 height of the surface at each plan position of *places* ((P, 2)) and the triangle there: the highest one if
+    there are several.  NaN and -1 where the surface does not lie.  The rays are traced from the middle of *places*, so float32
+    keeps its precision in survey coordinates."""
+    require_dda_backend(device)
+    device_str = warp_device_name(device)
+    vertices, places = np.asarray(vertices, dtype=np.float64), np.asarray(places, dtype=np.float64).reshape(-1, 2)
+    top, bottom = float(vertices[:, 2].max()), float(vertices[:, 2].min())
+    frame = np.array([*((places.min(axis=0) + places.max(axis=0)) / 2.0), bottom])
+    mesh = _warp_mesh(vertices - frame, faces, device_str)
+    start_z = top - bottom + 1.0
+    starts = np.column_stack([places - frame[:2], np.full(len(places), start_z)]).astype(np.float32)
+    heights = wp.zeros(len(places), dtype=wp.float32, device=device_str)
+    triangles = wp.zeros(len(places), dtype=wp.int32, device=device_str)
+    wp.launch(_surface_below_kernel, dim=len(places),
+              inputs=[mesh.id, wp.array(starts, dtype=wp.vec3, device=device_str), start_z + 1.0, heights, triangles], device=device_str)
+    wp.synchronize()
+    return heights.numpy().astype(np.float64) + bottom, triangles.numpy()
 
 
 def below_ground_cells(heights: np.ndarray, grid_origin: np.ndarray, voxel_size: float, resolution: int) -> np.ndarray:

@@ -238,10 +238,10 @@ function helpOf(element: HTMLElement, label: string): string | null {
 test("each box of Site keeps its description in an (i) beside its name, also once it has files", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));       // with a maximum volume and test surfaces
   const site = stepRow("Site");
-  expect(helpOf(site, "context")).toBe("Existing urban context, such as current buildings and trees that stay in place.");
-  expect(helpOf(site, "test surfaces")).toBe("Windows, facades or roofs whose sun or sky the carving protects, as files or as faces picked on the context.");
-  expect(helpOf(site, "terrain")).toBe("The ground. It blocks sun and sky; the site stays buildable above it.");
-  expect(helpOf(site, "maximum volume")).toBe("The largest building you would allow, as one or more closed meshes.");
+  expect(helpOf(site, "context")).toBe("Existing buildings and trees around the site.");
+  expect(helpOf(site, "test surfaces")).toBe("Windows, facades or roofs that should keep their sun, daylight or views. Import files, or pick faces on the context.");
+  expect(helpOf(site, "terrain")).toBe("The ground surface. It blocks sun and sky. Building is possible only above it.");
+  expect(helpOf(site, "maximum volume")).toBe("The largest volume a building may occupy, as one or more closed meshes.");
   openLocation();
   await settle();
   expect(helpOf(locationSection(), "weather file")).not.toBeNull();
@@ -261,7 +261,7 @@ test("the Base image and Distant features sections say what they are in an (i)",
   expect(helpOf(stepRow("Base image"), "base image")).toBe("A map or plan of the site as a PNG or JPEG, shown flat under the model to trace from.");
   openStep("Distant features");
   expect(helpOf(stepRow("Distant features"), "distant features"))
-    .toBe("Things too far away to model, such as the sea or a mountain, drawn on a band around the site so that a Views criterion can keep them in view.");
+    .toBe("Features too distant to model, such as the sea or a mountain. Draw them on the band around the site to use them in Views criteria and view studies.");
 });
 
 test("the run report opened in Envelope does not stay over the view in Inputs", async () => {

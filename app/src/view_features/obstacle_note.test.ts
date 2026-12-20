@@ -9,12 +9,12 @@ test("no squares gives no note", () => {
 });
 
 test("squares in rows 0 to 14 only lie below the horizon", () => {
-  expect(obstacleNote(rows(0, 7, 14))).toBe("Below the horizon, so it blocks nothing.");
+  expect(obstacleNote(rows(0, 7, 14))).toBe("It is below the horizon and blocks nothing.");
 });
 
 test("a highest square in row 15 tops out at 2 degrees, row 17 at 6 degrees", () => {
-  expect(obstacleNote(rows(3, 15))).toBe("Only 2° high, so it blocks little sun.");
-  expect(obstacleNote(rows(17, 2))).toBe("Only 6° high, so it blocks little sun.");
+  expect(obstacleNote(rows(3, 15))).toBe("It is only 2° high and blocks little sun.");
+  expect(obstacleNote(rows(17, 2))).toBe("It is only 6° high and blocks little sun.");
 });
 
 test("a highest square in row 18 or above gives no note", () => {

@@ -49,8 +49,8 @@ test("the carving rule in one line: the carve amount, a fixed cutoff, Automatic,
   expect(carvingRuleSummary(formFor({ mode: "view" }))).toBe("Whole view kept");
   expect(carvingRuleSummary(formFor({ mode: "view", view_from_height_m: 0 }))).toBe("Whole view kept");
   expect(carvingRuleSummary(formFor({ mode: "view", view_from_height_m: 12 }))).toBe("Whole view kept from 12\u00a0m up");
-  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" } }))).toBe("View kept 75\u00a0%");
-  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" }, view_kept: 0.6 }))).toBe("View kept 60\u00a0%");
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" } }))).toBe("Required view 75\u00a0%");
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" }, view_kept: 0.6 }))).toBe("Required view 60\u00a0%");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: 0.4 }))).toBe("Carve amount 40\u00a0%");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "headtail" } }))).toBe("Automatic");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" }, carve_fraction: null }))).toBe("Manual");

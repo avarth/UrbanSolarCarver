@@ -27,7 +27,7 @@ interface SimulateViewProps {
   criteria: CriterionEntry[];
   /** The test surface files the project stores, with their triangle counts. */
   storedTestSurfaces: InputFileInfo[];
-  /** The project has surroundings files, and a terrain file: a study can sample them (the ground around the site without a terrain). */
+  /** The project has surroundings files, which a study can sample, and a terrain file, which its ground then follows. */
   hasSurroundings: boolean;
   hasTerrain: boolean;
   /** Envelope has built the envelope, Develop the massing: a study can account for them. */
@@ -110,6 +110,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
     void attempt(() => studies.update(id, { values })).then((text) => setCardProblem(text === null ? null : { id, text }));
   };
 
+  const fileNames = Object.fromEntries(storedTestSurfaces.map((file) => [file.name, file.shown_name ?? file.name]));
   const shown = studies.studies.find((study) => study.entry.id === popoverStudyId) ?? null;
   const popover = shown === null ? null : (
     <StudyPopover key={shown.entry.id} id={popoverId} takesFocus={!followed} study={shown} metrics={studies.metrics} storedFiles={storedTestSurfaces}
@@ -134,7 +135,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
   return (
     <>
       <div ref={view} className="simulate-view" data-covers-view-left>
-        <StudiesPanel studies={studies.studies} selectedId={studies.selectedId} criteria={criteria} metrics={studies.metrics}
+        <StudiesPanel studies={studies.studies} selectedId={studies.selectedId} criteria={criteria} metrics={studies.metrics} fileNames={fileNames}
                       runDisabledReason={runDisabledReason} editDisabledReason={editDisabledReason} popoverStudyId={shown === null ? null : popoverStudyId}
                       popoverId={popoverId} onSelect={selectStudy} onAdd={add} onRun={(studyId) => void runs.startSimulation(project, studyId)}
                       onToggleSettings={(id) => {
@@ -152,7 +153,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
                       palette={legend.palette} disabled={legend.disabled} onRangeEndChange={studyView.setRangeEnd}
                       onColourByChange={studyView.shareOffered ? studyView.setColourBy : undefined} />
       )}
-      {card !== null && <ResultCard unit={card.unit} surroundings={card.surroundings} groundLeftOut={card.groundLeftOut} maxVolumeKeptShare={card.maxVolumeKeptShare} building={card.building} sunDayStep={card.sunDayStep} />}
+      {card !== null && <ResultCard card={card} />}
       {viewCard !== null && (
         <ViewResultCard key={studies.selectedId} card={viewCard} disabled={editDisabledReason !== null} problem={cardProblem?.id === studies.selectedId ? cardProblem.text : null}
                         onViewpoint={(viewpoint) => changeShown({ [VIEWPOINT_SETTING]: viewpoint })} onInclude={(included) => changeShown({ [INCLUDE_UNSUITABLE]: included })} />

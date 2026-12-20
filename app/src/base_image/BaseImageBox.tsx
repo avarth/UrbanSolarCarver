@@ -6,11 +6,11 @@
 // Redo. A number that cannot place the image, or a change the service refuses, is said under them.
 import { useRef, useState } from "react";
 import { messages } from "../messages";
-import { formattedNumber, groupedDigits } from "../format_numbers";
+import { formattedNumber, groupedDigits, typedNumber } from "../format_numbers";
 import { ProblemLine } from "../common/dialogs";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import type { BaseImageState } from "../workspace/use_base_image";
-import { normalisedTurn, northSettingFromImage, shownTurn, typedNumber, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
+import { normalisedTurn, northSettingFromImage, shownTurn, widthMetres, withShownTurn, withWidthMetres, type Alignment, type ImageSize } from "./alignment";
 import type { AlignToolKind } from "./align_tool";
 import { ALIGN_TOOL_NAMES } from "./BaseImageAligner";
 import "../theme/panels.css";

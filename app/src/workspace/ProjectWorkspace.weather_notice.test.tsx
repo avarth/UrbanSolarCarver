@@ -35,7 +35,7 @@ const weatherNotice = () => container().querySelector<HTMLElement>(".weather-cha
 const noticeText = () => weatherNotice()!.querySelector("p")!.textContent;
 const noticeRegion = () => container().querySelector<HTMLElement>(".weather-change-region");
 const startDateHandle = () => container().querySelector<HTMLElement>('.period-control [role="slider"][aria-label="Start date"]');
-const BRISBANE_SHIFT = "The new weather file (Brisbane, AUS) is in the southern hemisphere: winter there is June to August. " +
+const BRISBANE_SHIFT = "The new weather file (Brisbane, AUS) is in the southern hemisphere, where winter is from June to August. " +
   "Shift the analysis period by six months, to 21 Jun, 10 to 14 h?";
 
 test("a project opened with a weather file in the other hemisphere shows no notice: only a weather file added in this session does", async () => {
@@ -100,7 +100,7 @@ test("a typed latitude in the other hemisphere brings the notice, naming the sit
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   await typeLocation("-27.38", "153.03");
-  expect(noticeText()).toBe("The site is in the southern hemisphere: winter there is June to August. " +
+  expect(noticeText()).toBe("The site is in the southern hemisphere, where winter is from June to August. " +
     "Shift the analysis period by six months, to 21 Jun, 10 to 14\u00a0h?");
   expect(buttonIn(container(), "Heating season, April to October")).toBeDefined();
   act(() => buttonIn(weatherNotice()!, "Shift by six months").click());
@@ -128,7 +128,7 @@ test("Keep dismisses the notice and saves nothing; a later weather file brings a
   expect(service.savedValues).toEqual([]);
   service.uploadedWeather = GOLDEN;                 // back north, the period still northern: the notice asks about the change again
   await addWeatherFile();
-  expect(noticeText()).toBe("The new weather file (Golden, CO, USA) is in the northern hemisphere: winter there is December to February. " +
+  expect(noticeText()).toBe("The new weather file (Golden, CO, USA) is in the northern hemisphere, where winter is from December to February. " +
     "Shift the analysis period by six months, to 21 Jun, 10 to 14 h?");
 });
 
@@ -150,7 +150,7 @@ test("Solar heating: the notice waits for the cold period of the new file and of
   await addWeatherFile();
   expect(weatherNotice()).toBeNull();               // waiting for the new file's answer
   await waitForTheColdPeriod();
-  expect(noticeText()).toBe("The new weather file (Brisbane, AUS) has its cold period from 3 May to 20 Sep; the analysis period is 15 Oct to 15 Apr.");     // the starting period of benefit
+  expect(noticeText()).toBe("The cold period in the new weather file (Brisbane, AUS) is 3 May to 20 Sep. The analysis period is 15 Oct to 15 Apr.");     // the starting period of benefit
   act(() => buttonIn(weatherNotice()!, "Use the cold period").click());
   expect(weatherNotice()).toBeNull();
   await waitForTheSave();

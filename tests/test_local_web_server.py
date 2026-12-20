@@ -71,6 +71,18 @@ def static_folder(tmp_path):
     return folder
 
 
+def test_the_browser_asks_for_the_start_page_each_time(projects_folder, static_folder):
+    """After an update the start page names new script files; a browser that kept the old page would show the old app."""
+    (static_folder / "assets").mkdir(exist_ok=True)
+    (static_folder / "assets" / "index-abc.js").write_text("1", encoding="utf-8")
+    client = build_client(projects_folder, static_folder=static_folder)[0]
+    page = client.get("/")
+    assert page.headers["cache-control"] == "no-cache"
+    unchanged = client.get("/", headers={"If-None-Match": page.headers["etag"]})
+    assert (unchanged.status_code, unchanged.headers["cache-control"]) == (304, "no-cache")
+    assert "cache-control" not in client.get("/assets/index-abc.js").headers
+
+
 def test_static_index_needs_no_token_but_the_host_is_checked(projects_folder, static_folder):
     bare_client = build_client(projects_folder, authorized=False, static_folder=static_folder)[0]
     index = bare_client.get("/")

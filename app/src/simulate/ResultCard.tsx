@@ -1,92 +1,54 @@
-// The result card in the bottom right corner of Simulate's view (simulate design, section 3), for the selected study: what its points
-// keep of the no-build value (the sum of their values over the sum with nothing built), the mean, the lowest tenth (10th percentile)
-// and, with a target, the share of points at or above it. The points on the faces of the study's geometry have a block of their own
-// ("The massing"), with a table of the same by the way they face (roofs, then the facades by compass point), so the ground and the
-// surroundings do not hide what the building gets; the study's other surfaces are the first block. A block without points is left out,
-// and a result without test points shows no card. A study on the envelope, the massing or the base volume says under the share its
-// points keep what they would keep with the maximum volume instead, on the same points (the run traces both). The card minimises to its title bar, and the table by facing is a fold, closed at
-// first, so the card stays small over the view.
+// The result card in the bottom right corner of Simulate's view (simulate design, section 3), for the selected study of sun or sky: a table of
+// the cases on the study's surfaces (the empty site, the maximum volume, what the study has on the site), with the mean, the lowest tenth
+// (10th percentile), the reduction against the empty site and, with a target, the share of points at or above it. The faces of the study's
+// building have a table of their own ("The massing"), with the reduction by its own shade, and one by orientation in a fold, closed at first,
+// so the card stays small over the view. A table without points is left out, and a result without test points shows no card.
 import { messages } from "../messages";
-import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
-import { FACING_GROUPS, type FacingGroup, type StudyGeometry, type StudyStatistics } from "../viewer/study_values";
+import { formattedNumber } from "../format_numbers";
+import { FACING_GROUPS, type StudyStatistics } from "../viewer/study_values";
+import { FiguresTable, type FiguresRow } from "./FiguresTable";
 import { ResultCardFrame } from "./ResultCardFrame";
-
-export interface ResultCardProps {
-  unit: string;
-  /** The study's files, the surroundings, the terrain and the ground; null when the study samples none of them. */
-  surroundings: StudyStatistics | null;
-  /** The ground the study's geometry stands on was left out of them: the card says so. */
-  groundLeftOut?: boolean;
-  /** What the same points keep with the maximum volume standing instead (a study on the envelope, the massing or the base volume). */
-  maxVolumeKeptShare?: number | null;
-  /** The faces of the study's geometry, whole and by facing; null when the study does not sample them. */
-  building: { stand: StudyGeometry; statistics: StudyStatistics; byFacing: Record<FacingGroup, StudyStatistics | null> } | null;
-  /** A quick sun hours result counted the sun on every this many days: the card says so. 1 (the default) for an exact count. */
-  sunDayStep?: number;
-}
-
-const percentOf = (share: number) => formatPercent(Math.round(share * 100));
-
-/** The lines of a block of the card: what it keeps of the no-build value (and what the maximum volume would), its mean, lowest tenth and share at target. */
-export function resultLinesOf(statistics: StudyStatistics, unit: string, maxVolumeKeptShare: number | null = null): string[] {
-  const lines = [
-    ...(statistics.keptShare == null ? [] : [messages.resultKept(percentOf(statistics.keptShare))]),
-    ...(statistics.keptShare == null || maxVolumeKeptShare === null ? [] : [messages.resultKeptByMaxVolume(percentOf(maxVolumeKeptShare))]),
-    messages.resultMean(withUnit(formattedNumber(statistics.mean), unit)),
-    messages.resultLowestTenth(withUnit(formattedNumber(statistics.lowestTenth), unit)),
-  ];
-  if (statistics.shareAtTarget !== null) lines.push(messages.resultAtTarget(percentOf(statistics.shareAtTarget)));
-  return lines;
-}
+import type { StudyCard } from "./study_card";
+import { viewPercent } from "./view_study_words";
 
 const hasPoints = (statistics: StudyStatistics | null): statistics is StudyStatistics => statistics !== null && !Number.isNaN(statistics.mean);
 
-export function ResultCard({ unit, surroundings, groundLeftOut = false, maxVolumeKeptShare = null, building, sunDayStep = 1 }: ResultCardProps) {
-  const others = hasPoints(surroundings) ? surroundings : null;
-  const own = building !== null && hasPoints(building.statistics) ? building : null;
-  if (others === null && own === null) return null;           // a result without test points has nothing to say
-  const withTarget = own !== null && own.statistics.shareAtTarget !== null;
-  const facings = own === null ? [] : FACING_GROUPS.filter((group) => hasPoints(own.byFacing[group]));
+const rowOf = (name: string, { mean, lowestTenth, shareAtTarget, keptShare }: StudyStatistics): FiguresRow =>
+  ({ name, mean, lowestTenth, shareAtTarget, lost: keptShare === null ? null : Math.max(0, 1 - keptShare) });
+
+export function ResultCard({ card }: { card: StudyCard }) {
+  const { unit, rows, groundLeftOut, sunDayStep } = card;
+  const own = card.building !== null && hasPoints(card.building.statistics) ? card.building : null;
+  if (rows.length === 0 && own === null) return null;           // a result without test points has nothing to say
+  const orientations = own === null ? [] : FACING_GROUPS.flatMap((group) => {
+    const statistics = own.byFacing[group];
+    return hasPoints(statistics) ? [rowOf(messages.resultFacings[group], statistics)] : [];
+  });
+  const ofPercent = unit === messages.units.percent;
+  const format = ofPercent ? viewPercent : formattedNumber;
+  const selfShading = { title: messages.resultSelfShading, help: messages.resultSelfShadingHelp };
   return (
     <ResultCardFrame>
       {sunDayStep > 1 && <p className="result-card-note">{messages.resultQuick(sunDayStep)}</p>}
-      {others !== null && (
+      {!ofPercent && <p className="result-card-note">{messages.resultUnit(unit)}</p>}
+      {rows.length > 0 && (
         <div className="result-card-block">
           {own !== null && <h3>{messages.resultSurroundings}</h3>}
-          <ul>{resultLinesOf(others, unit, maxVolumeKeptShare).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
+          <FiguresTable title={messages.studyAccountFor} label={messages.resultSurroundings} format={format}
+                        decrease={{ title: messages.viewColumns.lost, help: messages.viewLostNote.building }}
+                        rows={rows.map((row) => ({ ...row, name: messages.studyStands[row.case] }))} />
           {groundLeftOut && <p className="result-card-note">{messages.resultGroundLeftOut}</p>}
         </div>
       )}
       {own !== null && (
         <div className="result-card-block result-card-building">
           <h3>{messages.resultBuilding[own.stand]}</h3>
-          <ul>{resultLinesOf(own.statistics, unit).map((line) => <li key={line} className="result-card-line">{line}</li>)}</ul>
-          {facings.length > 0 && (
+          <FiguresTable title={messages.resultFacingColumn} label={messages.resultBuilding[own.stand]} format={format} decrease={selfShading}
+                        rows={[rowOf(messages.resultAllFaces, own.statistics)]} />
+          {orientations.length > 1 && (
             <details className="result-card-facings-fold">
-            <summary>{messages.resultByFacing}</summary>
-            <table className="result-card-facings" aria-label={messages.resultByFacing}>
-              <thead>
-                <tr>
-                  <th scope="col">{messages.resultFacingColumns.facing}</th>
-                  <th scope="col">{messages.resultFacingColumns.mean}</th>
-                  <th scope="col">{messages.resultFacingColumns.lowestTenth}</th>
-                  {withTarget && <th scope="col">{messages.resultFacingColumns.atTarget}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {facings.map((group) => {
-                  const statistics = own.byFacing[group]!;
-                  return (
-                    <tr key={group} className="result-card-facing" data-facing={group}>
-                      <th scope="row">{messages.resultFacings[group]}</th>
-                      <td>{formattedNumber(statistics.mean)}</td>
-                      <td>{formattedNumber(statistics.lowestTenth)}</td>
-                      {withTarget && <td>{statistics.shareAtTarget === null ? "" : percentOf(statistics.shareAtTarget)}</td>}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+              <summary>{messages.resultByFacing}</summary>
+              <FiguresTable title={messages.resultFacingColumn} label={messages.resultByFacing} format={format} decrease={selfShading} rows={orientations} />
             </details>
           )}
         </div>

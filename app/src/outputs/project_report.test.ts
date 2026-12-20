@@ -33,8 +33,8 @@ const base: ProjectReportInput = {
   pictures: { testSurfaceSets: [], site: null, envelope: null, carvedByCriterion: null, massing: null },
 };
 const CARD: StudyCard = {
-  unit: "kWh/m²", sunDayStep: 1, groundLeftOut: false, maxVolumeKeptShare: 0.4,
-  surroundings: { mean: 700, lowestTenth: 120, shareAtTarget: null, keptShare: 0.8 }, building: null,
+  unit: "kWh/m²", sunDayStep: 1, groundLeftOut: false, building: null,
+  rows: [{ case: "envelope", mean: 700, lowestTenth: 120, shareAtTarget: null, lost: 0.2 }],
 };
 const figures = (mean: number, keptShare: number) => ({ mean, lowestTenth: 0, shareAtTarget: null, keptShare });
 const STUDY: ReportStudy = { name: "Solar energy on the neighbors", metric: "solar_energy", measures: "Solar energy", state: "current", stand: "envelope", period: "1 Jan to 31 Dec", target: null,
@@ -69,9 +69,11 @@ test("every criterion has its row in one table and the same part of its own: set
     ["2. Sun hours on facades", formatNumber(4199, "m³"), formatNumber(1199, "m³"), formatNumber(3000, "m³"), "71\u00a0%", "88\u00a0%"]]);
   expect(headings(input, "h3").slice(-2)).toEqual(["Solar energy on roofs", "Sun hours on facades"]);
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
-  expect(captions.filter((each) => each === messages.report.keptPicture)).toHaveLength(2);
+  expect(captions).toContain("Remaining volume, colored by the solar energy each voxel blocks.");
+  expect(captions).toContain("Remaining volume, colored by the shade each voxel casts.");
+  expect(captions.every((each) => each.endsWith("."))).toBe(true);
   expect([...page.querySelectorAll("figcaption")].map((each) => each.textContent!.split(".")[0])).toEqual(captions.map((_, index) => `Figure ${index + 1}`));
-  expect(captions.filter((each) => each === messages.report.scoresCaption)).toHaveLength(2);
+  expect(captions).toContain("Volume by the solar energy each voxel blocks. Voxels above the cutoff are removed.");
   expect(page.body.textContent).toContain("Albedo0.3");
   // Nothing of the engine's log
   expect(page.body.textContent).not.toMatch(/Technical details|last criterion|device|\brays?\b|Grid|C:\\/i);
@@ -95,17 +97,17 @@ test("a study's cases in one table with a decimal, its building by orientation; 
   const input = { ...base, stages: BUILT, summary: SUMMARY, studies };
   expect(rowsOf(captioned(input, "Solar energy on the study surfaces"))).toEqual([
     ["Scenario", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Reduction compared with the empty site"],
-    ["Empty site", "1\u202f067", "0", "0.0\u00a0%"], ["Maximum volume", "1\u202f021", "0", "4.4\u00a0%"], ["Envelope", "1\u202f027", "0", "3.8\u00a0%"]]);
+    ["Empty site", "1\u202f067", "0", "–"], ["Maximum volume", "1\u202f021", "0", "4.4\u00a0%"], ["Envelope", "1\u202f027", "0", "3.8\u00a0%"]]);
   expect(rowsOf(captioned(input, messages.report.orientationTable("Solar energy"))).slice(1).map(([name, , mean]) => [name, mean])).toEqual([["Facing up", "1\u202f292"], ["North", "144"]]);
   const text = textOf(input);
   expect(text).toContain(`Ground (${formatNumber(11772, "m²")})`);
-  expect(text).toContain(`ExcludedGround under the building (${formatNumber(297, "m²")})`);
+  expect(text).toContain(`ExcludedGround under buildings (${formatNumber(297, "m²")})`);
   expect(text).toContain("No result yet.");
   expect(text).toContain(messages.resultQuick(7));
 });
 
 test("a study's block without points (a NaN mean) is left out, as the card leaves it out", () => {
-  const empty: StudyCard = { ...CARD, surroundings: { mean: Number.NaN, lowestTenth: Number.NaN, shareAtTarget: null, keptShare: null } };
+  const empty: StudyCard = { ...CARD, rows: [] };
   const text = textOf({ ...base, stages: BUILT, summary: SUMMARY, studies: [{ ...STUDY, card: empty, cases: [] }] });
   expect(text).not.toContain("NaN");
   expect(text).toContain("No result yet.");
@@ -113,7 +115,7 @@ test("a study's block without points (a NaN mean) is left out, as the card leave
 
 test("a massing part only when the massing is built, with the panels' storey count in the summary", () => {
   const develop = { unit: "m2", units: ["m2"], meter: null, limit: null, notes: [], sites: null, steps: null, storeys: null,
-                    rows: [{ kind: "form", label: "Buildable form", floorArea: "924", footprint: "184", storeys: "5", height: "17" }] } as never;
+                    rows: [{ kind: "form", label: "Massing", floorArea: "924", footprint: "184", storeys: "5", height: "17" }] } as never;
   const summary = { ...SUMMARY, massing: { export_mesh_file: "m.ply", floor_area_m2_per_storey: [185, 0, 185], total_floor_area_m2: 370 } } as RunSummary;
   expect(headings({ ...base, stages: BUILT, summary: SUMMARY, develop }, "h2")).not.toContain("Massing");
   const built = { ...base, stages: { ...BUILT, massing: "current" as const }, summary, massingFloors: 3, develop };
@@ -154,7 +156,7 @@ test("a Views criterion has what it kept of the view by region, by height and al
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
   expect(captions).toContain(messages.report.viewByHeight);
   expect(captions).toContain(messages.report.viewCurve("60\u00a0%"));
-  expect(captions).not.toContain(messages.report.scoresCaption);
+  expect(captions.some((each) => each.startsWith("Volume by"))).toBe(false);
   expect(page.body.innerHTML).not.toMatch(/NaN|undefined/);
 });
 
@@ -221,7 +223,7 @@ test("a view study names its viewpoint and what is left out of it, and warns of 
   expect(text).toContain("ExcludedSurfaces steeper than 20°, unsuitable for a standing person (40 m², 35 %)");
   expect(text).toContain("Standing person, eye height 1.5 m");
   expect(noticesOf(unsuitable)).toBe("");
-  expect(noticesOf({ ...unsuitable, areaUnsuitable: 0, view: { ...unsuitable.view, included: true } })).toContain("It is counted anyway.");
+  expect(noticesOf({ ...unsuitable, areaUnsuitable: 0, view: { ...unsuitable.view, included: true } })).toContain("The results include surfaces steeper than 20°");
   expect(textOf(viewReport({ ...VIEWS, surfacesByOrientation: [], view: { ...VIEWS.view!, rows: [], unsuitableShare: 1 } }))).not.toContain("No result yet.");
 });
 
@@ -250,8 +252,10 @@ test("the terms at the end are those the report uses, and no others", () => {
     return new DOMParser().parseFromString(html.slice(html.indexOf(">Terms</h2>")), "text/html").body.textContent!;
   };
   const solar = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY] });
-  for (const words of ["Cutoff", "Cube of 1\u00a0m", "Shading removed", messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
-  for (const words of ["FAR", "View kept", "Without neighbors"]) expect(solar).not.toContain(words);
+  for (const words of ["Cutoff", "Cube of 1\u00a0m", "Shading removed", "Carve amount", messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
+  for (const words of ["FAR", "View kept", "Without neighbors", "Balance temperature"]) expect(solar).not.toContain(words);
+  const heating = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, ruleLine: "Carve amount 88 %", changedSettings: [["Balance temperature", "12 °C"]] }] });
+  expect(heating).toContain("Balance temperature");
   const views = termsOf(viewReport(VIEWS));
   for (const words of [messages.report.metricDefinitions.view_band, "Without neighbors", "Empty site"]) expect(views).toContain(words);
   expect(views).not.toContain("Self-shading");
@@ -268,4 +272,17 @@ test("printed, each page has the project's name and its number, and a name canno
 test("the studies' lead speaks of views only when a study has them", () => {
   expect(textOf(viewReport(STUDY))).toContain(messages.report.studiesLead);
   expect(textOf(viewReport(VIEWS))).toContain(messages.report.studiesLeadWithViews);
+});
+
+test("alternatives that are nearly the same massing are said in one sentence, without a figure or a table", () => {
+  const step = (name: string, footprintM2: number, storeyCount = 5) => ({ name, floorM2: 365, footprintM2, heightM: 17, storeyCount, current: name === "Vertical", buildable: "365", short: "7", storeys: String(storeyCount), footprint: String(footprintM2) });
+  const reportWith = (steps: object[]) => {
+    const develop = { unit: "m2", units: ["m2"], meter: null, limit: null, notes: [], sites: null, storeys: null, rows: [], steps } as never;
+    return { ...base, stages: { ...BUILT, massing: "current" as const }, summary: SUMMARY, develop };
+  };
+  const alike = reportWith([step("Vertical", 73), step("Spread", 74)]), different = reportWith([step("Vertical", 73), step("Spread", 120, 3)]);
+  expect(textOf(alike)).toContain(messages.report.optionsAlike);
+  expect(captioned(alike, messages.report.optionsTable)).toBeUndefined();
+  expect(textOf(different)).not.toContain(messages.report.optionsAlike);
+  expect(rowsOf(captioned(different, messages.report.optionsTable))).toHaveLength(3);
 });

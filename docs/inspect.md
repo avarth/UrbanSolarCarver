@@ -43,7 +43,7 @@ The maximum volume is drawn see-through, and the surroundings and the terrain gr
 
 ## Surfaces, and why a click turns a whole surface
 
-A **surface** is a set of triangles joined by shared edges, as the engine's loader reads the file. A click in flip mode turns the whole surface under the pointer, not the single triangle. The loader makes neighbouring triangles agree in winding, so a lone triangle turned in the file would be turned back the next time the file is loaded.
+A **surface** is a set of triangles joined by shared edges, as the engine's loader reads the file. A click in flip mode turns the whole surface under the pointer, not the single triangle. The loader makes neighboring triangles agree in winding, so a lone triangle turned in the file would be turned back the next time the file is loaded.
 
 For the same reason a test surface file that is **closed as a whole** cannot be flipped. The loader turns every closed body outward, so its surfaces would come back the way they were. Such a file shows **This file is a closed mesh, so its surfaces cannot be flipped.** and its Flip mode and Flip all buttons are off.
 

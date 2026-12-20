@@ -15,7 +15,7 @@ test("the reasons a run button or a carving change waits, which fill the same sl
     messages.fixSettingsInStepToRun("Criteria"), messages.fixSettingToRun("Voxel size"), messages.fixSettingInStepToRun("Voxel size", "Settings"),
     messages.weatherFileNeeded, messages.weatherFileNeededFor("Daylight"), messages.runButtonWaitsForGpu, messages.carvingWaitsForAnalysisOf("Daylight"),
     messages.addTestSurfacesFirst("Daylight"), messages.fixSettingOfCriterionToRun("Voxel size", "Daylight"),
-    messages.fixSettingsOfCriterionToRun("Daylight"), messages.buildWaitsForAnalysis, messages.buildWaitsForFirstAnalysis, messages.buildWaitsForCarving,
+    messages.fixSettingsOfCriterionToRun("Daylight"), messages.buildWaitsForFirstAnalysis, messages.buildWaitsForCarving,
   ];
   for (const reason of oneSentence) expect(reason).toMatch(/^[^.]+[^.]$/);
 });
@@ -52,22 +52,22 @@ test("dates and lists for the 3D view", () => {
 
 test("the notice of a new weather file names its location when the file has one", () => {
   expect(messages.weatherChangeColdPeriod("Brisbane, AUS", messages.periodDates(5, 3, 9, 20), messages.periodDates(9, 30, 5, 15)))
-    .toBe("The new weather file (Brisbane, AUS) has its cold period from 3 May to 20 Sep; the analysis period is 30 Sep to 15 May.");
+    .toBe("The cold period in the new weather file (Brisbane, AUS) is 3 May to 20 Sep. The analysis period is 30 Sep to 15 May.");
   expect(messages.weatherChangeColdPeriod(null, messages.periodDates(5, 3, 9, 20), messages.periodDates(9, 30, 5, 15)))
-    .toBe("The new weather file has its cold period from 3 May to 20 Sep; the analysis period is 30 Sep to 15 May.");
+    .toBe("The cold period in the new weather file is 3 May to 20 Sep. The analysis period is 30 Sep to 15 May.");
   expect(messages.weatherChangeOtherHemisphere("Brisbane, AUS", "southern", "21 Jun, 10 to 14 h")).toBe(
-    "The new weather file (Brisbane, AUS) is in the southern hemisphere: winter there is June to August. " +
+    "The new weather file (Brisbane, AUS) is in the southern hemisphere, where winter is from June to August. " +
     "Shift the analysis period by six months, to 21 Jun, 10 to 14 h?");
   expect(messages.weatherChangeOtherHemisphere(null, "northern", "21 Dec, 10 to 14 h")).toBe(
-    "The new weather file is in the northern hemisphere: winter there is December to February. " +
+    "The new weather file is in the northern hemisphere, where winter is from December to February. " +
     "Shift the analysis period by six months, to 21 Dec, 10 to 14 h?");
   expect(messages.periodDates(12, 21, 12, 22)).toBe("21 to 22 Dec");
 });
 
 test("a Still seen square below 100 % never reads 100 %", () => {
-  expect(messages.viewStillSeenSquareLabel("Sea", 100)).toBe("Sea: 100 % of the view on an empty site is still seen");
-  expect(messages.viewStillSeenSquareLabel("Sea", 99.6)).toBe("Sea: 99 % of the view on an empty site is still seen");
-  expect(messages.viewStillSeenSquareLabel("Sea", 61.4)).toBe("Sea: 61 % of the view on an empty site is still seen");
+  expect(messages.viewStillSeenSquareLabel("Sea", 100)).toBe("Sea: 100\u00a0% of the view across the empty site remains");
+  expect(messages.viewStillSeenSquareLabel("Sea", 99.6)).toBe("Sea: 99\u00a0% of the view across the empty site remains");
+  expect(messages.viewStillSeenSquareLabel("Sea", 61.4)).toBe("Sea: 61 % of the view across the empty site remains");
 });
 
 test("a label inside a sentence keeps its acronyms", () => {

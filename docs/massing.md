@@ -25,7 +25,7 @@ simulation input (one closed prism per floor and plate).
    voxel. A real bend, a few degrees over a few metres, stays a bend.
 2. **Faces.** Every footprint column belongs to its nearest facade. Facades
    shorter than two modules (`2 * min_plate_dimension`: chamfers, small steps)
-   get no face of their own; their neighbours meet at one corner across
+   get no face of their own; their neighbors meet at one corner across
    them. At corners the longer facade takes the corner square (up to half
    the building's depth behind it), so every face ends in a line
    perpendicular to its facade. At equal lengths (a square) the facade
@@ -44,7 +44,7 @@ simulation input (one closed prism per floor and plate).
    cuts on the two sides of a straight building line up. Along a curved
    facade the rows are cut every module of length from its start. A row
    narrower than a module at the end of a face that ends inside the building
-   (at a corner square) joins its neighbour, and a module at the back of a
+   (at a corner square) joins its neighbor, and a module at the back of a
    row (where the face meets the one opposite) shallower than
    `min_plate_dimension` joins the one in front of it. Each
    module is built on its own, so a wing keeps its floors whatever the
@@ -89,7 +89,7 @@ simulation input (one closed prism per floor and plate).
    two facades or their bisector), so it ends on one straight slanted edge.
    A cut that would leave an angle under 30 degrees or a piece narrower than
    a voxel is not used. Modules on curved facades, and the modules no such
-   line separates from a neighbouring face (where the modules of facades at
+   line separates from a neighboring face (where the modules of facades at
    different angles meet), take the outline of their voxel columns,
    straightened: the edge two such modules share is simplified by half a
    module, so the one-voxel steps between them become one or two straight
@@ -182,7 +182,7 @@ Two questions follow the trimmed form, both under the same coverage cap and heig
   while the footprint stays within the coverage cap, the tallest column first. Without a coverage cap the room is the rest of
   the envelope, except, with `plate_stacking: free`, the envelope's modules above a gap in a stack: a stack grows only onto
   the floor right above its top, so those are not counted as room.
-- **Cut by the envelope** (`envelope_cut`, `outside.obj`): when the form is short of the target by more than half a module, the
+- **Outside the envelope** (`envelope_cut`, `outside.obj`): when the form is short of the target by more than half a module, the
   floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
   (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
   therefore the shortfall, and nothing when FAR is met. `still_short_m2` is what does not fit even then (the maximum volume,

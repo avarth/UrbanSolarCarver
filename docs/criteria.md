@@ -1,6 +1,6 @@
 # Criteria: chained carvings
 
-A designer often protects different things with different criteria: the daylight of the neighbours' windows, the
+A designer often protects different things with different criteria: the daylight of the neighbors' windows, the
 winter sun on a school yard, the PV potential of roofs. Each has its own test surfaces, its own sky or sun model and its
 own threshold. A **chain** carves them one after the other on one voxel grid, from a single config file.
 
@@ -44,7 +44,7 @@ out_dir: "outputs"
 
 criteria:
   - id: daylight
-    name: Daylight on neighbours' windows
+    name: Daylight on neighbors' windows
     mode: daylight
     test_surface_path: "protect/windows.ply"
     carve_fraction: 0.7

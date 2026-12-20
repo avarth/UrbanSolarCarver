@@ -61,7 +61,7 @@ test("a click picks the flat piece under it, a second click on the piece drops i
   const { scene } = openPicker();
   expect(bar().getAttribute("aria-label")).toBe("Picking test surfaces on the context");
   expect(bar().querySelector(".site-editor-steps")!.textContent).toBe(
-    "Click the facades and roofs of the context to protect. Click a picked face again to drop it.");
+    "Click the facades and roofs of the context to protect. Click a picked face again to remove it.");
   expect(useButton().textContent).toBe("Use 0 faces");
   expect(useButton().disabled).toBe(true);
   expect(polygons()).toEqual([]);

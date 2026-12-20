@@ -49,7 +49,7 @@ test("a standing person counts the level surfaces with the values of their eyes,
 test("surfaces that all suit the other viewpoint leave no figure, and the card says so", () => {
   const card = viewStudyCardOf(seen("standing", [SOUTH], { open: [40] }, { geometry: "none", method: METHOD }), "none", null, 0);
   expect(card.rows).toEqual([]);
-  expect(viewWarningsOf(card)).toEqual(["Every surface is steeper than 20°, so none suits a standing person and none is counted."]);
+  expect(viewWarningsOf(card)).toEqual(["There is no result, because every surface is steeper than 20° and a person cannot stand on it. Choose Facade or window, or include these surfaces."]);
 });
 
 test("a case that sees nothing at all has no share lost against it", () => {
@@ -112,11 +112,11 @@ test("surfaces facing up that stand on a neighbor have no case without neighbors
 });
 
 test("the warning of unsuitable surfaces gives the share, the limit and whether they are counted", () => {
-  expect(unsuitableText("standing", 0.35, 25, false)).toBe("35\u00a0% of this area is steeper than 25°, so it does not suit a standing person. It is left out.");
-  expect(unsuitableText("surface", 0.35, 20, true)).toBe("35\u00a0% of this area is 20° from level or flatter, so it does not suit a facade or window. It is counted anyway.");
-  expect(unsuitableText("standing", 1, 20, false, true)).toBe("Every surface is steeper than 20°, so none suits a standing person and none is counted.");
-  expect(unsuitableText("surface", 1, 20, false)).toBe("Every surface is 20° from level or flatter, so none suits a facade or window and none is counted.");
-  expect(unsuitableText("surface", 1, 20, true)).toContain("It is counted anyway.");
+  expect(unsuitableText("standing", 0.35, 25, false)).toBe("35\u00a0% of the area is excluded, because it is steeper than 25° and a person cannot stand on it.");
+  expect(unsuitableText("surface", 0.35, 20, true)).toBe("The results include surfaces within 20° of horizontal (35\u00a0% of the area), which are too flat for a facade or window.");
+  expect(unsuitableText("standing", 1, 20, false, true)).toBe("There is no result, because every surface is steeper than 20° and a person cannot stand on it. Choose Facade or window, or include these surfaces.");
+  expect(unsuitableText("surface", 1, 20, false)).toBe("There is no result, because every surface is within 20° of horizontal and too flat for a facade or window. Choose Standing person, or include these surfaces.");
+  expect(unsuitableText("surface", 1, 20, true)).toContain("The results include surfaces within 20° of horizontal");
   expect(unsuitableText("standing", 0, 20, false)).toBeNull();
   expect(unsuitableText("standing", 0.004, 20, false)).toContain("0.4\u00a0%");
   expect(unsuitableText("standing", 0.998, 20, false)).toContain("99\u00a0%");
@@ -139,7 +139,7 @@ test("how it was calculated gives the rules of the viewpoint with the values use
   expect(standing).toContain("View slope limit 15°");
   expect(standing).toContain("100 %");
   const facade = viewMethodOf(of("surface", { below_horizon_open: true }, { surface_tolerance_m: 1.73 })).flat().join(" ").replaceAll("\u00a0", " ");
-  for (const said of ["0.01 m in front of each test point", "50 %", "0.2 m", "45.6°", "1.73 m inside the new building count as on its surface.", "720 per test point", "within 25.8° of vertical", "Below the horizon Counted as open", "3\u202f000 m"]) expect(facade).toContain(said);
+  for (const said of ["0.01 m in front of each test point", "50 %", "0.2 m", "45.6°", "1.73 m inside the new building are treated as points on its surface.", "720 per test point", "within 25.8° of vertical", "Below the horizon Treated as open", "3\u202f000 m"]) expect(facade).toContain(said);
   expect(facade).not.toContain("cells");
   const features = viewMethodOf(of("surface", {}, { feature_cell_deg: 0.5, feature_cell_height_deg: 0.25, lines_per_cell: 4 })).flat().join(" ");
   expect(features).toContain("Distant feature cells 0.5° by 0.25°, with 4 lines of sight");

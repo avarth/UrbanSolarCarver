@@ -7,6 +7,7 @@ list beside the criteria and never mixes with them. The functions here change a 
 from __future__ import annotations
 
 from pathlib import Path
+from types import MappingProxyType
 from typing import Mapping, Sequence
 
 from ..check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, SHOWN_VIEWPOINT_SETTINGS, CheckSettings, build_check_settings
@@ -29,7 +30,7 @@ METRIC_MODE_SETTING_KEYS: Mapping[str, tuple[str, ...]] = {
 # The settings of a metric that sums over a period: the period and the clock its hours are read in (a stored study without
 # time_basis reads it as "standard", the CheckSettings default).
 PERIOD_SETTING_KEYS = (*PERIOD_KEYS, "time_basis")
-# The surfaces a study of any metric samples besides its files (CheckSettings.surfaces_from: "context", "terrain", "ground"). A
+# The surfaces a study of any metric samples besides its files (CheckSettings.surfaces_from: "context", "ground"). A
 # study stores it once it is set; without it the study samples its files alone.
 SURFACES_FROM = "surfaces_from"
 # What stands on the plot in a study ("none", "max_volume", "envelope", "massing"), whether its faces are sampled, and the test point
@@ -149,14 +150,21 @@ def _day_and_month(month: int, day: int) -> str:
     return f"{day} {MONTH_ABBREVIATIONS[month - 1]}"
 
 
-def default_study_name(metric: str, settings: Mapping, view_from: str | None = None) -> str:
+def feature_names_of(project_json: ProjectJson) -> dict[int, str]:
+    """The name of each distant feature of the project, by its id."""
+    return {feature.id: feature.name for feature in project_json.view_features}
+
+
+def default_study_name(metric: str, settings: Mapping, view_from: str | None = None, feature_names: Mapping[int, str] = MappingProxyType({})) -> str:
     """The name a study has until the user names it: the metric's label, then the period when the metric needs one
     ("Sun hours, 21 Dec" for one day, "Sun hours, 1 Sep to 31 May" for a range), or what a view study sees from ("Open view, 30° band,
-    from the envelope")."""
+    from the envelope"; a study of one or two distant features names them: "View of Sea, from test surfaces")."""
     spec = CHECK_METRICS[metric]
     if view_from is not None:
         seen_from = "test surfaces" if view_from == "surfaces" else GEOMETRY_NAMES.get(settings.get(GEOMETRY, "max_volume"), "the new building")
-        return f"{spec.label}, from {seen_from}"
+        names = [feature_names[number] for number in settings.get(VIEW_FEATURE_IDS) or () if number in feature_names] if metric == FEATURES_METRIC else []
+        viewed = f"View of {' and '.join(names)}" if 1 <= len(names) <= 2 else spec.label
+        return f"{viewed}, from {seen_from}"
     if not spec.needs_period or any(settings.get(key) is None for key in ("start_month", "start_day", "end_month", "end_day")):
         return spec.label
     start = _day_and_month(settings["start_month"], settings["start_day"])
@@ -221,7 +229,7 @@ def append_study(project_json: ProjectJson, metric: str, settings: dict, files: 
     """Add a study at the end of the list of *project_json*, with the next id and a palette colour no other study has, named by default."""
     checked_metric(metric)
     number = project_json.next_study_id
-    entry = StudyEntry(id=str(number), name=default_study_name(metric, settings, view_from), metric=metric, view_from=view_from,
+    entry = StudyEntry(id=str(number), name=default_study_name(metric, settings, view_from, feature_names_of(project_json)), metric=metric, view_from=view_from,
                        colour=free_colour([study.colour for study in project_json.studies]),
                        settings=checked_study_settings(metric, settings, view_from), test_surface_files=list(files))
     project_json.studies.append(entry)
@@ -247,7 +255,8 @@ def find_study(project_json: ProjectJson, study_id: str) -> StudyEntry:
 
 
 def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | None = None, values: Mapping | None = None,
-                 target: object = NOT_SENT, target_max: object = NOT_SENT, painted: Sequence[int] = ()) -> None:
+                 target: object = NOT_SENT, target_max: object = NOT_SENT, painted: Sequence[int] = (),
+                 feature_names: Mapping[int, str] = MappingProxyType({})) -> None:
     """Change a study in place; what is not given stays. A ProjectError(422) leaves it as it was.
 
     A view study takes only the view metrics, another study only the others. *painted* are the ids of the project's painted distant
@@ -255,7 +264,7 @@ def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | No
     (SAMPLING_SETTING_KEYS), except a time basis the new metric does not take (only sun hours reads another clock than standard time), which
     becomes the default. *values* then change
     those keys; a sample_spacing of None removes it (the study follows the carving's spacing again). The settings are checked after a metric change or with *values*, so no study is stored with settings its metric
-    refuses. A study the user did not name is named again by its metric and period. New settings or a new metric clear target and
+    refuses. A study the user did not name is named again by its metric and period, or by the features of *feature_names* it looks for. New settings or a new metric clear target and
     target_max (the colour range of the last result), unless they are given here.
     """
     new_name = None if name is None else checked_study_name(name)
@@ -284,7 +293,7 @@ def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | No
     if new_name is not None:
         entry.name, entry.named_by_user = new_name, True
     elif not entry.named_by_user:
-        entry.name = default_study_name(new_metric, settings, entry.view_from)
+        entry.name = default_study_name(new_metric, settings, entry.view_from, feature_names)
     if target is not NOT_SENT:
         entry.target = target
     if target_max is not NOT_SENT:

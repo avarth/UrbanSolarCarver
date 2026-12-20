@@ -53,8 +53,8 @@ test("shows file name, size and the numbers, the rotation against north", () => 
   expect(box.textContent).toContain("1 201 × 833 px");
   expect(button(box, "Replace")).not.toBeNull();
   expect(button(box, "Remove")).not.toBeNull();
-  expect(field(box, "Centre X")!.value).toBe("12.50");
-  expect(field(box, "Centre Y")!.value).toBe("-4.00");
+  expect(field(box, "Center X")!.value).toBe("12.50");
+  expect(field(box, "Center Y")!.value).toBe("-4.00");
   expect(field(box, "Scale")!.value).toBe("0.05");
   expect(field(box, "Width")!.value).toBe("60.05");
   expect(field(box, "Rotate")!.value).toBe("20");
@@ -71,7 +71,7 @@ test("the box has no header or close button of its own (its section names it), a
 test("a value shown with grouped digits can be edited and committed", async () => {
   const state = fakeState();
   const box = show(state);
-  const centre = field(box, "Centre X")!;
+  const centre = field(box, "Center X")!;
   type(centre, "1 200");                 // as other programs and the pasted text group a number
   press(centre, "Enter");
   await settle();
@@ -85,8 +85,8 @@ test("a value shown with grouped digits can be edited and committed", async () =
 
 test("coordinates of a projected system show to the centimetre without digit groups", () => {
   const box = show(fakeState({ alignment: { ...ALIGNMENT, centre_x: 412345.6, centre_y: 4198765.432 } }));
-  expect(field(box, "Centre X")!.value).toBe("412345.60");
-  expect(field(box, "Centre Y")!.value).toBe("4198765.43");
+  expect(field(box, "Center X")!.value).toBe("412345.60");
+  expect(field(box, "Center Y")!.value).toBe("4198765.43");
 });
 
 test("the size shown is the decoded one, and the stored one before it is known", () => {
@@ -144,9 +144,9 @@ test("a typed turn of 540 applies 180 shown", async () => {
 test("Enter then leaving the field before the reply applies once", async () => {
   const state = fakeState({ apply: vi.fn(() => new Promise<string | null>(() => {})) });     // the service has not answered
   const box = show(state);
-  type(field(box, "Centre X")!, "20");
-  press(field(box, "Centre X")!, "Enter");
-  act(() => field(box, "Centre X")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  type(field(box, "Center X")!, "20");
+  press(field(box, "Center X")!, "Enter");
+  act(() => field(box, "Center X")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
   expect(state.apply).toHaveBeenCalledOnce();
   expect(state.apply).toHaveBeenCalledWith({ ...ALIGNMENT, centre_x: 20 });
 });

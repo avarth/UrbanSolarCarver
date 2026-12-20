@@ -36,7 +36,7 @@ test("each study with its card, one whose values fail without a card, one not ru
   expect(fetched).toEqual(["1", "2"]);
   expect(input.studies.map((each) => [each.name, each.measures, each.card === null])).toEqual(
     [["Sun on the square", "Sun hours", false], ["Old study", "Sun hours", true], ["Not run", "Sun hours", true]]);
-  expect(input.studies[0].card!.surroundings!.keptShare).toBeCloseTo(0.75);
+  expect(input.studies[0].card!.rows.at(-1)!.lost).toBeCloseTo(0.25);
 });
 
 test("the project's location, weather file, site and criteria, worded as the cards word them", async () => {
@@ -78,6 +78,14 @@ test("a study's figures in each case simulated, from the empty site on; a target
   expect(gathered.range[1]).toBeCloseTo(4, 1);
   expect(gathered.cases.map(({ stand, statistics }) => [stand, statistics.mean, statistics.keptShare])).toEqual([["none", 4, 1], ["max_volume", 3, 0.75]]);
   expect(gathered.measuredOn).toEqual(["surfaces.obj"]);
+});
+
+test.each([[true, "Terrain around the site"], [false, "Flat ground"]])("the report says whether the ground a study measured is the terrain (%s)", async (onTerrain, measured) => {
+  const [entry] = STUDIES.studies;
+  const studies = { ...STUDIES, studies: [{ ...entry, entry: { ...entry.entry, settings: { surfaces_from: ["ground"] } } }] } as StudiesReply;
+  const values = { ...VALUES, header: { ...VALUES.header, ground_on_terrain: onTerrain } };
+  const { studies: [gathered] } = await gatherReportInput(sources({ studies: async () => studies, studyValues: async () => values }), CONTEXT);
+  expect(gathered.measuredOn[0]).toBe(measured);
 });
 
 test("the pictures of what is built; one that fails is left out, and the report goes on", async () => {

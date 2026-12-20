@@ -953,7 +953,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     centreContent={(props.mode === "inputs" || props.mode === "design") && emptyViewContent} localOrigin={origin} mode={form.mode}
                     analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
                     {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
-                    stampAction={props.mode === "design" ? resultSteps.stampAction : null}
+                    stampAction={props.mode === "design" ? resultSteps.stampAction : null} outOfDateNote={messages.viewerStampOutOfDateNotes[props.mode]}
                     {...(props.mode === "inputs" ? { overlayContent: null } : {})        /* the run report is Envelope's: not over the drawing tools */}
                     {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})} {...(outputting ? outputsViewer : {})}
                     sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting} />

@@ -81,9 +81,9 @@ export function distributionOf(values: Float32Array): Omit<StudyStatistics, "sha
   return { mean: values.length ? sum / values.length : NaN, lowestTenth: percentile(Float32Array.from(values).sort(), 0.1) };
 }
 
-/** The share of points at or above *target*; null without a target or without points. */
+/** The share of points at or above *target*; null without a target (0 is none: every point reaches it) or without points. */
 export function shareAtOrAbove(values: Float32Array, target: number | null): number | null {
-  if (target === null || values.length === 0) return null;
+  if (target === null || target <= 0 || values.length === 0) return null;
   let atTarget = 0;
   for (let point = 0; point < values.length; point++) if (values[point] >= target) atTarget += 1;
   return atTarget / values.length;

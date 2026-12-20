@@ -283,7 +283,7 @@ The office lighting gain counts the reference building's full installed power, 1
 
 On the bundled Golden, CO weather file the examples give (the free-running room's degree-hours below and above the comfort band, and the hours with the sun up whose benefit weight is above 0.01, of 4,438):
 
-| Example | Below the band, K·h a year | Above the band, K·h a year | Hours that count |
+| Example | Below the band, K·h a year | Above the band, K·h a year | Hours included |
 |---------|---------------------------:|---------------------------:|-----------------:|
 | Apartment, zone Α | 34,632 | 1,917 | 2,461 |
 | Apartment, zone Β | 32,363 | 1,965 | 2,409 |

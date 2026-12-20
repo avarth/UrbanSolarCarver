@@ -161,7 +161,8 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
     const measuredSources = (entry.settings?.surfaces_from ?? []) as string[];
     reportStudies.push({
       name: entry.name, metric: entry.metric, measures: metric?.label ?? entry.metric, state, stand, period: period === null ? null : periodInWords(period), target, range,
-      measuredOn: [...measuredSources.map((source) => messages.studySurfacesFrom[source] ?? source), ...shownNamesOf(entry.test_surface_files)],
+      measuredOn: [...measuredSources.map((source) => (source === "ground" ? messages.studyGroundMeasured(values?.header.ground_on_terrain === true)
+                                                                          : messages.studySurfacesFrom[source] ?? source)), ...shownNamesOf(entry.test_surface_files)],
       card: values === null || ofViews ? null : studyCardOf(values, stand, target, context.north),
       view: seen === null ? null : withFeatureNames(viewStudyCardOf(seen, stand, target, context.north), featureNames),
       ...(values === null ? { cases: [], area: 0, areaUnderBuilding: 0, areaUnsuitable: 0, surfacesByOrientation: [], buildingByOrientation: [] } : casesOfStudy(values, stand, target, context.north)),

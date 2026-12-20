@@ -6,7 +6,9 @@
 // A refusal gives the setting back the value it had when the editing began, so the part typed in range before the refused
 // keystroke ("36" on the way to "360") is never kept.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { typedNumber } from "../../format_numbers";
 import { messages } from "../../messages";
+import { DecimalInput } from "./DecimalInput";
 
 /** What SettingField gives every control: the ids that tie it to its label and error message, and whether it may be used. */
 export interface ControlProps {
@@ -79,14 +81,13 @@ export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLab
   // A field taken away while focused (its window closed with Escape) gets no blur: going away ends its editing as leaving it does.
   const leave = useEffectEvent(() => onLeave?.());
   useEffect(() => () => leave(), []);
-  // The browser's own limits for the spinner: an exclusive bound is the nearest the spinner may go, and is refused there.
+  // Where the arrow keys stop: an exclusive bound is the nearest they may go, and is refused there.
   const lowest = minimum ?? exclusiveMinimum, highest = maximum ?? exclusiveMaximum;
   return (
-    <input id={id} type="number" className={className ?? "setting-number"} value={shownText} min={lowest} max={highest}
-           step={wholeNumbers ? 1 : "any"} inputMode={wholeNumbers ? "numeric" : "decimal"} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}
+    <DecimalInput id={id} className={className ?? "setting-number"} value={shownText} lowest={lowest} highest={highest}
+           inputMode={wholeNumbers ? "numeric" : "decimal"} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}
            aria-invalid={invalid} aria-describedby={describedBy} disabled={disabled} placeholder={placeholder}
-           onChange={(event) => {
-             const text = event.target.value;
+           onText={(text) => {
              if (typedText === null) valueAtEditStart.current = value;      // the editing begins
              setTypedText(text);
              if (text.trim() === "") {
@@ -94,11 +95,11 @@ export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLab
                if (mayBeEmpty) onValue(null);
                return;
              }
-             const typedNumber = Number(text);
-             if (!Number.isFinite(typedNumber)) return;
-             const refusal = refusalOf(typedNumber, { minimum, maximum, exclusiveMinimum, exclusiveMaximum }, wholeNumbers);
+             const number = typedNumber(text);
+             if (!Number.isFinite(number)) return;
+             const refusal = refusalOf(number, { minimum, maximum, exclusiveMinimum, exclusiveMaximum }, wholeNumbers);
              report(refusal);
-             if (refusal === null) onValue(typedNumber);
+             if (refusal === null) onValue(number);
              else if (value !== valueAtEditStart.current && (valueAtEditStart.current !== null || mayBeEmpty)) onValue(valueAtEditStart.current);
            }}
            onPaste={(event) => {

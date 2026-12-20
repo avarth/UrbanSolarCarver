@@ -63,7 +63,7 @@ test("each tile is described by its tooltip's text for a screen reader, before a
   rendered = renderForTest(<ModeStep mode="time-based" onChoose={() => {}} disabledReason={null} />);
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
   const description = document.getElementById(tile("Solar heating").getAttribute("aria-describedby")!)!;
-  expect(description.textContent).toBe("Sun in hours that need heating. Like solar energy, counting only hours cold enough to need heating. "
+  expect(description.textContent).toBe("Sun in hours that need heating. Keeps the sun that reaches the surfaces in hours that need heating. "
     + "Needs a weather file and an analysis period. Engine name: benefit");
   expect(tile("Solar heating").contains(description)).toBe(false);       // not part of the tile's name
 });
@@ -112,7 +112,7 @@ test("focus on a tile shows its tooltip in the spec's order; Escape closes it", 
   expect([...tooltip.children].map((part) => part.textContent)).toEqual([
     "Solar heating",
     "Sun in hours that need heating",
-    "Like solar energy, counting only hours cold enough to need heating.",
+    "Keeps the sun that reaches the surfaces in hours that need heating.",
     "Needs a weather file and an analysis period.",
     "Engine name: benefit",
   ]);
@@ -128,7 +128,7 @@ test("the tile's i opens the same tooltip by click, and is hidden from a screen 
     expect(infoButtonOf(name).hasAttribute("aria-expanded")).toBe(false);
   }
   click(infoButtonOf("Angle rule"));
-  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("Uses a plane angle (45° to start).");
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("Uses a plane angle (default 45°).");
   expect(infoButtonOf("Angle rule").dataset.open).toBe("true");      // drawn pressed while its tooltip is pinned
   expect(infoButtonOf("Daylight").dataset.open).toBeUndefined();
 });
@@ -199,7 +199,7 @@ test("a tooltip pinned with the i closes when another tile is chosen or the poin
   click(info("Daylight"));
   pressPointer(info("Angle rule"));
   click(info("Angle rule"));
-  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("Uses a plane angle (45° to start).");
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("Uses a plane angle (default 45°).");
   expect(document.querySelector('[role="tooltip"]')!.textContent).not.toContain("overcast sky");
   // A press outside the step closes it.
   pressPointer(outside);

@@ -5,12 +5,13 @@
 // uses after them, in a table each. Nothing of the engine's log (run_report.md) is in it. A part whose result is out of date is kept and marked; a
 // part without a result is left out, or says so. Titles and captions say what is shown, not what to think of it.
 import type { CriterionCarvingSummary, RunSummary, SkyDome } from "../api_client/client";
-import type { DevelopReport, StoreyRow } from "../develop/develop_figures";
+import type { DevelopReport, StepRow, StoreyRow } from "../develop/develop_figures";
 import { formatNumber, formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { messages } from "../messages";
 import type { StudyCard } from "../simulate/study_card";
 import type { ViewStudyCard } from "../simulate/view_study_card";
 import { viewCaseName, viewPercent, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewpointLineOf, viewSurfaceNotesOf, viewWarningsOf } from "../simulate/view_study_words";
+import { settingView } from "../settings_form/presentation";
 import type { PipelineStage, StageState } from "../stages";
 import { DEFAULT_STANDING_SLOPE } from "../viewer/viewpoint";
 import { cividis } from "../viewer/colour_scales";
@@ -229,7 +230,7 @@ function criterionPart(criterion: ReportCriterion, north: number): string[] {
   const heights = carving?.view?.counted != null || carving?.view?.curve?.against === "height_m";
   const skyFigure = sky === null || sky.weights.length === 0 ? "" : figure(
     skyChart(messages.skyDomeLegend(criterion.modeKey), sky, north, text.compass)
-    + scale("", skyColour, formattedNumber(Math.min(...sky.weights)), formattedNumber(Math.max(...sky.weights))), messages.skyDomeLegend(criterion.modeKey));
+    + scale("", skyColour, formattedNumber(Math.min(...sky.weights)), formattedNumber(Math.max(...sky.weights))), `${messages.skyDomeLegend(criterion.modeKey)}.`);
   const settings = facts([
     ...rowIf(result !== null && carving !== null, text.volumeRemoved, () => cubic(result!.volume_removed_m3)),
     ...rowIf(result !== null && carving !== null, text.volumeKept, () => cubic(result!.volume_kept_m3)),
@@ -246,9 +247,9 @@ function criterionPart(criterion: ReportCriterion, north: number): string[] {
     scores === null || scores.bins.length < 2 ? "" : figure(
       legend([[REPORT_COLOURS.accent, text.kept], [REPORT_COLOURS.carved, text.removed]])
       + columnsChart({ name: scoreTitle, bins: scores.bins, colours: [REPORT_COLOURS.accent, REPORT_COLOURS.carved], axis: scoreTitle, countAxis: text.volumeAxis,
-                       mark: { at: scores.cutoff, label: messages.cutoffSummary(cutoff!) } }), text.scoresCaption),
+                       mark: { at: scores.cutoff, label: messages.cutoffSummary(cutoff!) } }), text.scoresCaption(messages.scoreOfModeWithUnit(criterion.modeKey, ""))),
     ...viewFigures(criterion),
-    picture(kept?.image ?? null, heights ? text.keptPictureHeights : criterion.modeKey === "view" ? text.keptPictureView : text.keptPicture, kept?.range == null ? ""
+    picture(kept?.image ?? null, heights ? text.keptPictureHeights : text.keptPicture(messages.scoreOfModeWithUnit(criterion.modeKey, "")), kept?.range == null ? ""
       : scale(heights ? messages.keptVoxelsHeightTitle : scoreTitle, cividis, formattedNumber(kept.range[0]), formattedNumber(kept.range[1]))),
   ];
 }
@@ -302,6 +303,16 @@ function storeysFigure(storeys: StoreyRow[]): string {
   return figure(partsLegend(storeys) + barsChart(text.byStorey, rows, { labelWidth: 110, barHeight: 16, gap: 6 }), text.storeysCaption);
 }
 
+// Alternatives whose floor area, footprint and height differ by less than this share are the same massing to a reader
+const ALIKE_SHARE = 0.02;
+
+/** Whether the alternatives are nearly the same massing: as many storeys, and floor area, footprint and height within ALIKE_SHARE. */
+export function stepsAlike(steps: StepRow[]): boolean {
+  const alike = (values: number[]) => Math.max(...values) - Math.min(...values) <= ALIKE_SHARE * Math.max(...values);
+  return new Set(steps.map((step) => step.storeyCount)).size === 1
+    && [steps.map((step) => step.floorM2), steps.map((step) => step.footprintM2), steps.map((step) => step.heightM)].every(alike);
+}
+
 function massingPart(input: ProjectReportInput): string[] {
   const { develop, stages, pictures } = input;
   // Figures still held of a massing whose stage is not recorded are not the project's
@@ -325,11 +336,12 @@ function massingPart(input: ProjectReportInput): string[] {
     ...(storeys === null || storeys.rows.length < 2 ? [] : [storeysFigure(storeys.rows)]),
     ...(steps === null || steps.length === 0 ? [] : [
       heading(3, text.options),
+      ...(stepsAlike(steps) ? [paragraph(text.optionsAlike)] : [
       paragraph(`${text.optionsLead(steps.length)}${selected === undefined ? "" : ` ${text.optionsSelected(selected.name)}`}`),
       figure(optionsChart(text.options, steps.map((step) => ({ name: step.name, figure: square(step.floorM2), footprintM2: step.footprintM2, heightM: step.heightM,
                                                               storeys: step.storeyCount, current: step.current })), text.selected), text.optionsCaption),
       table(text.optionColumns, steps.map((step) => [step.current ? `${step.name} (${text.selected.toLowerCase()})` : step.name, step.buildable, step.short, step.storeys,
-                                                    withUnit(formattedNumber(step.heightM), units.metres), step.footprint]), { caption: text.optionsTable })]),
+                                                    withUnit(formattedNumber(step.heightM), units.metres), step.footprint]), { caption: text.optionsTable })])]),
   ];
 }
 
@@ -420,10 +432,10 @@ function studyPart(study: ReportStudy, index: number): string[] {
       ...rowIf(study.measuredOn.length > 0, text.measuredOn, () => (study.area > 0 ? text.withArea(measured, square(study.area)) : measured)),
       ...rowIf(view?.from === "building", text.measuredOn, () => text.ownFaces(standName(study.stand))),
       ...rowIf(view !== null, text.viewFrom, () => viewpointLineOf(view!)),
-      ...rowIf(study.areaUnderBuilding > 0, text.leftOut, () => text.withArea(view === null ? text.groundUnderBuilding : text.groundUnderBuildings, square(study.areaUnderBuilding))),
+      ...rowIf(study.areaUnderBuilding > 0, text.leftOut, () => text.withArea(text.groundUnderBuildings, square(study.areaUnderBuilding))),
       ...rowIf(study.areaUnsuitable > 0 && view !== null, text.leftOut, () => unsuitableLine(view!, study.areaUnsuitable)),
       ...rowIf(view?.belowHorizonOpen === true, text.belowHorizon, () => text.belowHorizonOpen),
-      [text.builtOnSite, study.stand === "none" ? text.none : messages.studyStands[study.stand] ?? study.stand],
+      [text.builtOnSite, messages.studyStands[study.stand] ?? study.stand],
       ...rowIf(study.period !== null, text.period, () => study.period!),
       ...rowIf(target !== null && unit !== null, text.target, () => withUnit(formattedNumber(target!), unit!)),
       ...rowIf(card !== null && card.sunDayStep > 1, text.counted, () => messages.resultQuick(card!.sunDayStep)),
@@ -432,17 +444,17 @@ function studyPart(study: ReportStudy, index: number): string[] {
   ];
   if (view !== null && (view.rows.length > 0 || view.facesAwayShare > 0 || view.unsuitableShare > 0)) return [...head, ...viewPart(study, view)];
   if (card === null || study.state === "not_run" || study.state === "refused" || (cases.length === 0 && building == null)) return [...head, paragraph(text.noResult)];
-  const caseNames: Record<string, string> = { ...messages.studyStands, none: text.emptySite };
   const buildingFaces = text.facesOf(standName(study.stand));
-  const row = (name: string, statistics: StudyStatistics): string[] => [
-    name, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), finePercent(reductionOf(statistics.keptShare)),
+  // The empty site is what the others are compared with
+  const row = (stand: string, statistics: StudyStatistics): string[] => [
+    messages.studyStands[stand] ?? stand, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), stand === "none" ? NONE : finePercent(reductionOf(statistics.keptShare)),
     ...(target === null ? [] : [finePercent(statistics.shareAtTarget)])];
   return [
     ...head,
     picture(study.picture, text.studyPicture(study.measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
             scale(text.inUnit(study.measures, card.unit), valueColourOf(study), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
     cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.reduction, ...(target === null ? [] : [text.atTarget])],
-                                    cases.map((each) => row(caseNames[each.stand] ?? each.stand, each.statistics)), { caption: text.casesTable(study.measures) }),
+                                    cases.map((each) => row(each.stand, each.statistics)), { caption: text.casesTable(study.measures) }),
     ...orientationFigures(study, study.surfacesByOrientation, card.unit, text.surfacesByOrientation, { compared: text.emptySite, reduction: text.reduction }),
     ...orientationFigures(study, study.buildingByOrientation, card.unit, buildingFaces, { compared: text.withoutOwnShade, reduction: text.selfShading }),
   ];
@@ -464,6 +476,8 @@ function calculationPart(studies: ReportStudy[]): string[] {
   return rows.length === 0 ? [] : [heading(2, messages.viewMethodTitle), table(text.calculationColumns, rows, { words: true, caption: text.calculationTable })];
 }
 
+const CARVE_AMOUNT = messages.carveAmountSummary("").trim();
+
 /** The terms of the report with their definitions: those that this report uses, and no others. */
 function termsPart(input: ProjectReportInput): string[] {
   const { studies, develop } = input;
@@ -476,10 +490,12 @@ function termsPart(input: ProjectReportInput): string[] {
   const metrics = new Map(shown.flatMap(({ metric, measures }): [string, string][] => (Object.hasOwn(text.metricDefinitions, metric) ? [[measures, text.metricDefinitions[metric]]] : [])));
   const defined: [string, string][] = [
     ...(run.length > 0 && voxel !== null ? [terms.voxel(withUnit(formattedNumber(voxel), units.metres))] : []),
+    ...(run.some(({ ruleLine }) => ruleLine.startsWith(CARVE_AMOUNT)) ? [terms.carveAmount] : []),
     ...(run.some(({ scores }) => scores !== null) ? [terms.cutoff] : []),
+    ...(run.some(({ changedSettings }) => changedSettings.some(([label]) => label === settingView("balance_temperature", "benefit").label)) ? [terms.balanceTemperature] : []),
     ...(run.some(({ modeKey, result }) => modeKey !== "view" && result!.carving!.obstruction_fraction_carved !== null) ? [terms.shading] : []),
     ...(run.some(({ modeKey }) => modeKey === "view") ? [terms.viewKept] : []),
-    ...(hasMassing ? [terms.far, terms.footprint] : []),
+    ...(hasMassing ? [terms.far, ...(input.keySettings.some(([label]) => label === settingView("min_plate_dimension", "").label) ? [terms.gridModule] : []), terms.footprint] : []),
     ...metrics,
     ...(compared ? [terms.emptySite] : []),
     ...(views.some(({ rows }) => rows.some((row) => row.case === "without_context")) ? [terms.withoutNeighbors] : []),

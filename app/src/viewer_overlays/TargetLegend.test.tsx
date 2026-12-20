@@ -34,7 +34,7 @@ test("the legend shows the scale and the two ends of the colour range as sliders
   renderLegend();
   expect(container().querySelector(".target-legend-title")!.textContent).toBe("Sun hours (h)");
   expect([...container().querySelectorAll(".target-legend-ends > span")].map((end) => end.textContent)).toEqual(["0", "8"]);
-  expect(mark("low")!.getAttribute("aria-label")).toBe("Low end of the colour scale (target)");
+  expect(mark("low")!.getAttribute("aria-label")).toBe("Low end of the color scale (target)");
   // An end stays 1 % of the bar (0.08 h) short of the other.
   expect([mark("low")!.getAttribute("aria-valuemin"), mark("low")!.getAttribute("aria-valuemax")]).toEqual(["0", "5.92"]);
   expect([mark("high")!.getAttribute("aria-valuemin"), mark("high")!.getAttribute("aria-valuemax")]).toEqual(["2.08", "8"]);

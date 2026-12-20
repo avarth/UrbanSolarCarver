@@ -51,7 +51,7 @@ from .project_removal import ProjectRemovalRefused, check_project_folder_can_be_
 from ..check_files import run_geometry_files
 from ..check_settings import CHECK_METRICS
 from .studies import (
-    DEFAULT_VIEW_METRIC, NOT_SENT, append_study, change_study, checked_metric, default_study_name,
+    DEFAULT_VIEW_METRIC, NOT_SENT, append_study, change_study, checked_metric, default_study_name, feature_names_of,
     default_study_settings, default_view_settings, find_study, find_study_with_surfaces, joined_study_surfaces_path,
     painted_features, study_folder, study_from_criterion,
 )
@@ -707,11 +707,12 @@ class ProjectStore:
     def studies(self, name: str) -> list[StudyEntry]:
         """The studies of a project in the order shown. A study the user did not name is given its default name as the metric's
         label reads now, so a renamed metric ("Useful solar energy" became "Useful solar gains") renames it too."""
-        studies = self.read_project_json(name).studies
-        for study in studies:
+        project_json = self.read_project_json(name)
+        feature_names = feature_names_of(project_json)
+        for study in project_json.studies:
             if not study.named_by_user and study.metric in CHECK_METRICS:
-                study.name = default_study_name(study.metric, study.settings, study.view_from)
-        return studies
+                study.name = default_study_name(study.metric, study.settings, study.view_from, feature_names)
+        return project_json.studies
 
     def add_study(self, name: str, *, metric: str | None = None, from_criterion: str | None = None,
                   view_from: str | None = None) -> StudyEntry:
@@ -750,7 +751,7 @@ class ProjectStore:
             project_json = self.read_project_json(project)
             entry = find_study(project_json, study_id)
             change_study(entry, name=name, metric=metric, values=values, target=target, target_max=target_max,
-                         painted=painted_features(project_json))
+                         painted=painted_features(project_json), feature_names=feature_names_of(project_json))
             self.write_project_json(project, project_json)
             return entry
 

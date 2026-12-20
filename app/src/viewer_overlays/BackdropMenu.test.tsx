@@ -52,12 +52,12 @@ test("the base image and the sky dome have a transparency slider, 0 to 100, that
 });
 
 test("a row with nothing to show is greyed with its reason: no check box to change, no slider", () => {
-  open([{ name: "base_image", visible: false, unavailable: "Add a base image in Inputs, Base image.", opacity: 1 },
+  open([{ name: "base_image", visible: false, unavailable: "Add a base image in Inputs, under Base image.", opacity: 1 },
         { name: "sky_dome", visible: false, unavailable: "No sky dome in this view.", opacity: 0.6 },
         { name: "view_features", visible: false, unavailable: "No distant features yet." }]);
   expect(checkbox(panel()!, "Base image").disabled).toBe(true);
   expect(panel()!.querySelectorAll("input[type='range']")).toHaveLength(0);
-  expect(panel()!.textContent).toContain("Add a base image in Inputs, Base image.");
+  expect(panel()!.textContent).toContain("Add a base image in Inputs, under Base image.");
   expect(panel()!.textContent).toContain("No sky dome in this view.");
   expect(panel()!.textContent).toContain("No distant features yet.");
 });
@@ -73,7 +73,7 @@ test("a locked row shows whether it is drawn, cannot be changed, and says why", 
 test("the distant features row has the Features | Still seen switch when a run offers it, and its note behind an i", () => {
   const onStillSeenChange = vi.fn();
   open([{ name: "view_features", visible: true, unavailable: null, note: "Features are directions.", stillSeen: false }], { onStillSeenChange });
-  click(byRole(panel()!, "button", "Still seen"));
+  click(byRole(panel()!, "button", "View remaining"));
   expect(onStillSeenChange).toHaveBeenCalledWith(true);
   expect(panel()!.textContent).not.toContain("Features are directions.");
   click(byRole(panel()!, "button", "About Distant features"));

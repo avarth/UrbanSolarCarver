@@ -29,8 +29,8 @@ EXACT_SURFACE_TOLERANCE = 0.05
 # records it as fingerprints["face_clip"], so the service finds a result sampled by the earlier rule (none recorded) out of date.
 FACE_CLIP_RULE = "distance"
 
-# The points of a study on ground its building stands on are marked in check_values.npz under this name (solar_check.covered_points),
-# and the app leaves them out of the study's figures. A study that samples the ground or the terrain records the rule as
+# The points of a study on ground under its building or under a neighbor are marked in check_values.npz under this name
+# (solar_check.covered_points), and the app leaves them out of the study's figures. The study records the rule as
 # fingerprints["ground_cover"], so a result from before the points were marked is out of date.
 COVERED_POINTS = "covered_points"
 # A view study marks under this name the points it has no figure for: ground inside a neighbor, and surfaces facing none of the chosen
@@ -43,7 +43,7 @@ STANDING_PREFIX = "standing_"
 STEEP_POINTS = "steep_points"
 # A face of the context or the new building whose unit normal points down more than this is not measured.
 DOWNWARD_NORMAL_Z = -0.9
-GROUND_COVER_RULE = "inside"
+GROUND_COVER_RULE, NEIGHBOR_COVER_RULE = "inside", "inside, neighbors too"
 
 
 def slopes_of(normals: np.ndarray) -> np.ndarray:
@@ -54,9 +54,13 @@ def slopes_of(normals: np.ndarray) -> np.ndarray:
     return np.round(np.degrees(np.arccos(np.clip(up, -1.0, 1.0))), 3)
 
 
-def ground_cover_rule(geometry: str, surfaces_from) -> "str | None":
-    """The rule a study on *geometry* that samples *surfaces_from* records; None when it stands nothing or samples no ground."""
-    return GROUND_COVER_RULE if geometry != "none" and {"ground", "terrain"} & set(surfaces_from) else None
+def ground_cover_rule(geometry: str, surfaces_from, neighbors: bool = False) -> "str | None":
+    """The rule a study on *geometry* that samples *surfaces_from* records.  *neighbors*: a study of sun or sky with a context file,
+    where any of its surfaces may be ground under a neighbor (a view study marks that ground apart, LEFT_OUT_POINTS).  None when it
+    has none, and stands nothing or samples no ground."""
+    if neighbors:
+        return NEIGHBOR_COVER_RULE
+    return GROUND_COVER_RULE if geometry != "none" and "ground" in surfaces_from else None
 RUN_GEOMETRY_STAGES = (("envelope", "Carved envelope", "exporting"), ("massing", "Massing", "massing"))
 
 
