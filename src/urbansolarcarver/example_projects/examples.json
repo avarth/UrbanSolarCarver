@@ -41,5 +41,36 @@
       "test_surfaces.ply"
     ],
     "weather": true
+  },
+  {
+    "name": "sloping_corner_plot",
+    "title": "Angle rule on a sloping corner plot",
+    "description": "The Angle rule on a corner plot, as the Greek New Building Regulation (law 4067/2012) describes it: from the foot of the buildings across each street, the building may rise 1.5 m for each meter of distance. The plot is 30 by 20 m, up to 32 m high, on ground that rises 5 m, between a 12 m and an 8 m street, among its neighbors. It needs no weather file.",
+    "mode": "tilted_plane",
+    "max_volume": [
+      "max_volume.ply"
+    ],
+    "test_surfaces": [
+      "facades_across_street_A.ply",
+      "facades_across_street_B.ply"
+    ],
+    "context": [
+      "neighbors.ply"
+    ],
+    "terrain": [
+      "terrain.ply"
+    ],
+    "weather": false,
+    "settings": {
+      "tilted_plane_angle_deg": 56.31,
+      "voxel_size": 0.5,
+      "latitude": 37.98,
+      "longitude": 23.73,
+      "time_zone": 2.0,
+      "floor_area_ratio": 4.0,
+      "site_coverage": 0.6,
+      "height_limit": 32.0,
+      "min_plate_dimension": 5.0
+    }
   }
 ]

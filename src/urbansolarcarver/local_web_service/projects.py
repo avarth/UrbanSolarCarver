@@ -288,10 +288,11 @@ class ProjectStore:
             raise ProjectError("The project name does not name a folder of the projects folder.", status_code=422)
         return project_folder
 
-    def create(self, name: str, mode: str, example: str | None = None, mode_to_choose: bool = False) -> Path:
+    def create(self, name: str, mode: str, example: str | None = None, mode_to_choose: bool = False, settings: dict | None = None) -> Path:
         """Make the project folder with its layout, project.json (recording the *example* it comes from) and the first config.yaml of the mode.
 
-        The project starts with one criterion, "1", in that mode (see write_config_from_values).
+        The project starts with one criterion, "1", in that mode (see write_config_from_values), with *settings* on top of the
+        mode's starting values when given (an example's own, such as its angle).
 
         Raises ConfigError, and leaves no folder behind, when the mode is not one the engine knows.
         """
@@ -309,7 +310,7 @@ class ProjectStore:
         try:
             # A 10 m module: the user found 8 to 12 m floor modules read as rooms and flats (design/develop-workspace.md);
             # the engine's default for the CLI and Python stays 3 m.
-            self.write_config_from_values(project_name, {"mode": mode, "min_plate_dimension": NEW_PROJECT_MODULE_M})
+            self.write_config_from_values(project_name, {"mode": mode, "min_plate_dimension": NEW_PROJECT_MODULE_M, **(settings or {})})
         except BaseException:
             shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
             raise
@@ -370,7 +371,7 @@ class ProjectStore:
         The project is complete before another request can reach it. A folder made by this call is removed again when it fails.
         """
         with self.project_lock(name):
-            project_folder = self.create(name, example.mode, example.name)
+            project_folder = self.create(name, example.mode, example.name, settings=example.settings)
             try:
                 criterion_id = self.criteria(name)[0].id
                 for role, file_name, data in example_files:

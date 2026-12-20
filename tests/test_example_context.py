@@ -1,5 +1,6 @@
 """The context of a bundled example: closed bodies, as context should be, with no test surface inside them (a test point inside a
-context mass has every ray blocked) and none of the maximum volume. "New building among neighbors" has its neighbours as context."""
+context mass has every ray blocked) and none of the maximum volume. "New building among neighbors" and "Angle rule on a sloping corner plot" have
+their neighbours as context."""
 
 import json
 from pathlib import Path
@@ -16,8 +17,8 @@ def _mesh(folder: str, names: list[str]) -> trimesh.Trimesh:
     return trimesh.util.concatenate([trimesh.load(EXAMPLES / folder / name, force="mesh") for name in names])
 
 
-def test_new_building_has_its_neighbours_as_context():
-    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_building"]
+def test_the_examples_with_neighbours_have_them_as_context():
+    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_building", "sloping_corner_plot"]
 
 
 @pytest.mark.parametrize("entry", WITH_CONTEXT, ids=lambda entry: entry["name"])
