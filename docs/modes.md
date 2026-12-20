@@ -316,6 +316,16 @@ The angle can be a single float (applied uniformly) or a list of 8 floats (one p
 
 **Key parameter**: `tilted_plane_angle_deg`
 
+### Example: the ideal envelope of the Greek building code
+
+The app's example *Ideal envelope on a sloping corner plot* applies the ideal envelope ("ideato stereo", New Building Regulation, law 4067/2012, article 15) with this mode. Along a street of width W the code lets a building rise 1.5 W at its building line and continue above that under a plane of the same slope, 1.5 m up for each meter back. That is one plane that starts on the ground at the building line across the street, at arctan(1.5) = 56.31 degrees.
+
+- **Test surfaces**: the street facades of the buildings across each street, from the ground up. The plane starts at the lowest point of a test surface, so the lower edge of a facade must lie on the street's ground at the opposite building line; the height of the facade changes nothing. Where no building stands across the street, extrude the opposite building line upward into a vertical strip that faces the plot.
+- **Angle**: `tilted_plane_angle_deg: 56.31`.
+- **Maximum volume**: the plot, from its ground up to the greatest height allowed (32 m above its lowest point in the example).
+
+In the example the plot is 30 by 20 m between a 12 m street that rises 5 m and a level 8 m street. The planes are 18 m and 12 m high at the plot's two building lines and meet the 32 m top about 9 m and 10 m behind them; 83 % of the maximum volume is kept. The example covers the part of the rule that depends on the streets. It is an illustration, not a check of a building permit.
+
 **Threshold semantics**: this mode is strictly binary: a voxel either protrudes above the cut plane or it does not. Do not set `threshold`; leave it unset (the default `None`). Setting any string method or a numeric value > 0 raises a validation error.
 
 ## view
