@@ -196,8 +196,8 @@ class CheckSettings(BaseModel):
     origin_offset: float = Field(0.01, ge=0.0, description="Ray origins move this far along the test normal (m)")
     ray_length: float = Field(3000.0, gt=0.0)
     # Simulate: the surfaces a study samples besides its own file, sorted and each once (solar_check.study_surfaces).
-    surfaces_from: list[Literal["context", "terrain", "ground"]] = Field(
-        default_factory=list, description="Also sample the context, the terrain, or a flat ground disc around the site")
+    surfaces_from: list[Literal["context", "ground"]] = Field(
+        default_factory=list, description="Also sample the context, or the ground around the site: the terrain where there is one, else a flat disc")
     # Simulate: what stands on the plot in a study (solar_check.simulate_study), and whether its faces are sampled too.
     geometry: Literal["none", "max_volume", "base_volume", "envelope", "massing"] = Field(
         "max_volume", description="What stands on the plot and blocks: nothing, the maximum volume, the base volume (the part kept "

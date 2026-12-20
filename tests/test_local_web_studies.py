@@ -199,11 +199,11 @@ def test_a_study_of_any_metric_takes_the_surfaces_it_samples_and_keeps_them_thro
     store, name = _with_weather(project_with_inputs)
     study = store.add_study(name, metric="sky_view")
     assert "surfaces_from" not in study.settings          # none until chosen: the study samples its files
-    changed = store.update_study(name, study.id, values={"surfaces_from": ["terrain", "context", "terrain"]})
-    assert changed.settings == {"surfaces_from": ["context", "terrain"]} and changed.name == "Sky view factor"
+    changed = store.update_study(name, study.id, values={"surfaces_from": ["ground", "context", "ground"]})
+    assert changed.settings == {"surfaces_from": ["context", "ground"]} and changed.name == "Sky view factor"
     kept = store.update_study(name, study.id, metric="sun_hours")
-    assert kept.settings == {**PERIOD_21_DEC, "time_basis": "standard", "surfaces_from": ["context", "terrain"]}
-    for bad in ({"surfaces_from": ["roofs"]}, {"surfaces_from": "ground"}):
+    assert kept.settings == {**PERIOD_21_DEC, "time_basis": "standard", "surfaces_from": ["context", "ground"]}
+    for bad in ({"surfaces_from": ["roofs"]}, {"surfaces_from": ["terrain"]}, {"surfaces_from": "ground"}):
         with pytest.raises(ProjectError) as refused:
             store.update_study(name, study.id, values=bad)
         assert refused.value.status_code == 422 and store.studies(name)[0].settings == kept.settings

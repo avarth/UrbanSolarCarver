@@ -1,6 +1,6 @@
 // The settings of one study, in a popover beside the studies panel (simulate design, section 4), in the order a study is set up: its name (the
 // title, typed over to rename), its metric (a select; the metrics whose inputs are missing are greyed with the reason), its study surfaces (one
-// list of switches for what it measures: each test surface file the project stores, the context, the terrain or the ground, and what is built
+// list of switches for what it measures: each test surface file the project stores, the context, the ground, and what is built
 // on the site; then the select of what is built: nothing, the max volume, the envelope or the massing), the analysis period when the metric has
 // one, and the metric's few mode settings and the test point spacing in a fold; Duplicate and Delete come last. A view study (entry.view_from)
 // lists the view metrics, and after the surfaces asks where the view is taken from, with neither choice made at first, and warns of the surfaces
@@ -35,7 +35,7 @@ interface StudyPopoverProps {
   storedFiles: InputFileInfo[];
   /** The project has surroundings files: the study can sample them. */
   hasSurroundings: boolean;
-  /** The project has a terrain file: the study can sample it, and the ground around the site is not offered. */
+  /** The project has a terrain file: the ground a study measures is the terrain, else a flat disc. */
   hasTerrain: boolean;
   /** Envelope has built the envelope, Develop the massing: a study can account for them. */
   envelopeBuilt: boolean;
@@ -76,7 +76,7 @@ const METRICS_WITH_A_QUICK_COUNT = ["sun_hours"];
 const OWN_CONTROLS: readonly string[] = [SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING, QUICK, VIEW_FEATURE_IDS, ...VIEW_SETTINGS];
 // The metrics that are one, Open view, over a range of directions each.
 const OPEN_VIEWS = Object.keys(messages.viewRanges);
-const SOURCE_ORDER = ["context", "terrain", "ground"];
+const SOURCE_ORDER = ["context", "ground"];
 
 /** The study simulates the faces of the geometry it accounts for (not for nothing). */
 export function simulatesGeometry(settings: Record<string, unknown>): boolean {
@@ -209,7 +209,7 @@ function SwitchRow({ label, hint, checked, disabled, onChange }: { label: string
 }
 
 /** The surfaces the study measures, one list of switches: each test surface file the project stores, the context (waiting for the project's
- *  files), the terrain when the project has one or the ground when it has none, then the faces of what is built on the site. Under them what
+ *  files), the ground around the site (the terrain when the project has one), then the faces of what is built on the site. Under them what
  *  that is (a select; the envelope and the massing wait until Envelope and Develop built them). A view study of the new building has the
  *  select alone. A source or file the study samples is shown and can be turned off even when its file has gone. */
 function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBuilt, massingBuilt, hasBaseVolume, fileChoices, chosenFiles, disabled, onChange,
@@ -230,9 +230,8 @@ function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBui
   // The base volume is a choice only while the project has a base height (or the study already stands it)
   const stands = STUDY_STANDS.filter((each) => (each !== "base_volume" || hasBaseVolume || stand === "base_volume") && (each !== "none" || viewFrom !== "building"));
   const sources = [
-    { source: "context", available: hasSurroundings, reason: messages.studyNeedsSurroundingsFiles },
-    ...(hasTerrain || chosen.includes("terrain") ? [{ source: "terrain", available: hasTerrain, reason: undefined }] : []),
-    ...(!hasTerrain || chosen.includes("ground") ? [{ source: "ground", available: true, reason: undefined }] : []),
+    { source: "context", available: hasSurroundings, hint: hasSurroundings ? messages.studySurfacesFromHint.context : messages.studyNeedsSurroundingsFiles },
+    { source: "ground", available: true, hint: hasTerrain ? messages.studyGroundOnTerrainHint : messages.studySurfacesFromHint.ground },
   ];
   const toggle = (source: string, on: boolean) =>
     onChange({ [SURFACES_FROM]: SOURCE_ORDER.filter((each) => (each === source ? on : chosen.includes(each))) });
@@ -245,10 +244,10 @@ function AccountAndSimulate({ settings, hasSurroundings, hasTerrain, envelopeBui
                        onChange={(on) => onToggleFile(fileName, on)} />
           ))}
           {fileChoices.length === 0 && <p className="study-note">{messages.studyNoTestSurfaceFiles}</p>}
-          {sources.map(({ source, available, reason }) => {
+          {sources.map(({ source, available, hint }) => {
             const checked = chosen.includes(source);
             return (
-              <SwitchRow key={source} label={messages.studySurfacesFrom[source]} hint={available ? messages.studySurfacesFromHint[source] : reason}
+              <SwitchRow key={source} label={messages.studySurfacesFrom[source]} hint={hint}
                          checked={checked} disabled={disabled || (!available && !checked)} onChange={(on) => toggle(source, on)} />
             );
           })}

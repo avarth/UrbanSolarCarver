@@ -128,7 +128,7 @@ class CheckRequest(_EngineRequest):
     column.  *settings* are CheckSettings values.
     *test_surface_path* is None for a study that samples only the sources of the settings' ``surfaces_from``.
     *voxel_size* is the envelope's and massing's surface tolerance when their run folder does not record it.
-    *ground_disc* (centre x, centre y, radius) is the ground a study samples when the settings' ``surfaces_from`` names it.
+    *ground_disc* (centre x, centre y, radius) is the circle of ground a study samples when the settings' ``surfaces_from`` names it.
     """
     cmd: Literal["check"]
     test_surface_path: Optional[str] = None

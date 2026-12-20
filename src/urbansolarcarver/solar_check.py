@@ -804,6 +804,7 @@ def solar_check(
     device=None,
     summary_extra: Optional[dict] = None,
     geometry_points: Optional[CheckPoints] = None,
+    ground_points: Optional[CheckPoints] = None,
     reuse_points: Optional[tuple] = None,
     standing: Optional[CheckGeometry] = None,
     context=None,
@@ -813,8 +814,8 @@ def solar_check(
 
     Samples *test_surfaces* (a mesh or a mesh file) every
     ``settings.sample_spacing`` meters (:func:`sample_test_surfaces`, in
-    *sampling_frame*; None for none) and appends *geometry_points* (the points on a geometry's faces,
-    :func:`sample_geometry_faces`) after them (or takes *reuse_points*, ``(points, geometry point count)`` read back from an
+    *sampling_frame*; None for none) and appends *ground_points* (the points on the terrain, :func:`terrain_points`) and
+    *geometry_points* (the points on a geometry's faces, :func:`sample_geometry_faces`) after them (or takes *reuse_points*, ``(points, geometry point count)`` read back from an
     earlier run whose surfaces and spacing were the same, and keeps its points file).  Test surfaces that give no point
     while the geometry's faces give some are reported (issue ``study_surfaces_without_points``) and the check runs on the
     geometry's points; with no point at all it raises InputError.  It then
@@ -880,10 +881,10 @@ def solar_check(
             except InputError:
                 # The surfaces gave no point.  With points on the geometry's faces the study runs on those and says so;
                 # with none it is refused with the sampler's message.
-                if not len(geometry_points.points):
+                if not len(geometry_points.points) and ground_points is None:
                     raise
-                surfaces_gave_none = True
-        check_points = _joined_points([surface_points, geometry_points])
+                surfaces_gave_none = ground_points is None      # beside the ground's points, the sampler's warning says it
+        check_points = _joined_points([surface_points, ground_points, geometry_points])
         geometry_count = len(geometry_points.points)
     if not len(check_points.points):
         raise InputError(f"No test points were sampled at a spacing of {settings.sample_spacing:g} m.")
@@ -1134,7 +1135,7 @@ def _paths_of(value) -> list:
 def flat_pieces(mesh):
     """*mesh* with no vertex shared between its flat pieces (trimesh's facets, the adjacent coplanar faces, and each other face
     alone), the faces wound as they were.  :func:`sample_test_surfaces` samples each connected part that is flat and skips the
-    others, so a closed body or a terrain gives points only once its pieces are apart."""
+    others, so a closed body gives points only once its pieces are apart."""
     import trimesh
     piece = np.full(len(mesh.faces), -1, dtype=np.int64)
     for index, facet in enumerate(mesh.facets):
@@ -1170,14 +1171,45 @@ def ground_disc(centre_xy, radius: float, z: float, spacing: float):
     return trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
 
 
-def study_surfaces(test_surface_path, surfaces_from, max_volume, *, context_path=None, terrain_path=None, disc=None,
-                   spacing: float = 0.5):
+def terrain_points(terrain, disc, spacing: float, frame, device=None) -> CheckPoints:
+    """Points on the top of *terrain* (a mesh, facing either way) within the circle *disc* (centre x, centre y, radius): one in the
+    middle of each square of a plan grid of *spacing* from *frame*, so every square metre of plan counts the same however the
+    terrain is meshed.  Each has the normal of its triangle, facing up, and for drawing the patch of its square, whose corners
+    follow the terrain (the triangle's plane past its edge).  Squares whose middle lies off the terrain have no point.
+
+    Raises InputError when none has."""
+    from .context_geometry import surface_below
+    from .errors import InputError
+    centre, radius, origin = np.asarray(disc[:2], dtype=np.float64), float(disc[2]), np.asarray(frame, dtype=np.float64)[:2]
+    device = resolve_compute_device(device or "auto")
+    low, high = (np.floor((centre + side * radius - origin) / spacing).astype(np.int64) for side in (-1.0, 1.0))
+    across, along = np.meshgrid(*(np.arange(low[axis], high[axis] + 1) for axis in (0, 1)), indexing="ij")
+    places = origin + (np.column_stack([across.ravel(), along.ravel()]) + 0.5) * spacing
+    places = places[np.hypot(*(places - centre).T) <= radius]
+    heights, triangles = surface_below(terrain.vertices, terrain.faces, places, device) if len(places) else (np.zeros(0), np.zeros(0, int))
+    found = triangles >= 0
+    if not found.any():
+        raise InputError("The study samples the ground, but the terrain does not lie around the site: check its position.")
+    places, heights = places[found], heights[found]
+    corners = np.asarray(terrain.vertices, dtype=np.float64)[np.asarray(terrain.faces)[triangles[found]]]
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normals *= np.where(normals[:, 2:3] < 0.0, -1.0, 1.0) / np.linalg.norm(normals, axis=1, keepdims=True)
+    half = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)], dtype=np.float64) * (spacing / 2.0)
+    quads = np.empty((len(places), 4, 3))
+    quads[:, :, :2] = places[:, None, :] + half
+    at_corners, _faces_there = surface_below(terrain.vertices, terrain.faces, quads[:, :, :2].reshape(-1, 2), device)
+    on_plane = heights[:, None] - (normals[:, None, :2] * half).sum(axis=2) / np.maximum(normals[:, 2:3], 0.2)
+    at_corners = at_corners.reshape(-1, 4)
+    quads[:, :, 2] = np.where(np.isnan(at_corners), on_plane, at_corners)
+    return CheckPoints(np.column_stack([places, heights]), normals, quads)
+
+
+def study_surfaces(test_surface_path, surfaces_from, max_volume, *, context_path=None, disc=None, spacing: float = 0.5):
     """The surfaces a Simulate study samples, joined into one mesh: its test surface file when it has one, and each source of
     *surfaces_from*: ``"context"`` the context files, their closed bodies turned to face out and without the faces that face
-    down (:func:`without_downward_faces`); ``"terrain"`` the terrain file,
-    turned to face up when most of its area faces down; ``"ground"`` the disc *disc* (centre x, centre y, radius;
-    :func:`ground_disc`, its edge within *spacing*) at the lowest z of *max_volume* (a mesh).  The
-    context and the terrain are cut into their flat pieces (:func:`flat_pieces`).
+    down (:func:`without_downward_faces`), cut into their flat pieces (:func:`flat_pieces`); ``"ground"`` the disc *disc*
+    (centre x, centre y, radius; :func:`ground_disc`, its edge within *spacing*) at the lowest z of *max_volume* (a mesh).  A study
+    with a terrain samples its ground apart (:func:`terrain_points`).
 
     Raises
     ------
@@ -1194,23 +1226,16 @@ def study_surfaces(test_surface_path, surfaces_from, max_volume, *, context_path
             if not paths:
                 raise InputError("The study samples the context, but there is no context file.")
             meshes += [flat_pieces(without_downward_faces(load_mesh(path, fix_normals=True))) for path in paths]
-        elif source == "terrain":
-            if terrain_path is None:
-                raise InputError("The study samples the terrain, but there is no terrain file.")
-            terrain = load_mesh(str(terrain_path))
-            if float((terrain.face_normals[:, 2] * terrain.area_faces).sum()) < 0.0:
-                terrain.invert()
-            meshes.append(flat_pieces(terrain))
         elif source == "ground":
             if disc is None:
                 raise InputError("The study samples the ground around the site, but it was given no ground disc.")
             cx, cy, radius = disc
             meshes.append(ground_disc((cx, cy), radius, float(max_volume.bounds[0][2]), spacing))
         else:
-            raise InputError(f"'{source}' is not a surface a study can sample: use context, terrain or ground.")
+            raise InputError(f"'{source}' is not a surface a study can sample: use context or ground.")
     if not meshes:
-        raise InputError("The study has no surface to sample: add study surface files, or choose the context, the "
-                         "terrain or the ground.")
+        raise InputError("The study has no surface to sample: add study surface files, or choose the context or the "
+                         "ground.")
     return meshes[0] if len(meshes) == 1 else trimesh.util.concatenate(meshes)
 
 
@@ -1231,8 +1256,9 @@ def simulate_study(
     """Run one Simulate study: the check of its surfaces against a project's geometries, written to *out_dir*.
 
     The surfaces sampled are the test surface file (None for none) and the sources of ``settings.surfaces_from``
-    (:func:`study_surfaces`: the context, the terrain, the ground around the maximum volume); the summary lists those
-    sources under ``surfaces_from``; *ground_disc* (centre x, centre y, radius) is the ground's disc.  The columns are "open"
+    (:func:`study_surfaces`: the context, the ground around the maximum volume); the summary lists those
+    sources under ``surfaces_from``; *ground_disc* (centre x, centre y, radius) is the ground's circle.  With a terrain file the ground is
+    the terrain within that circle (:func:`terrain_points`), which the summary says under ``ground_on_terrain``, and a flat disc without one.  The columns are "open"
     and the geometry of ``settings.geometry``: ``max_volume``, ``base_volume`` (*base_volume_path*, the part of the maximum volume
     a base height keeps, design/base-height.md), or the carved ``envelope`` or ``massing`` of *run_folder*
     (:func:`run_geometries`; *voxel_size* is their surface tolerance when the manifests do not record it); "open" alone for
@@ -1279,27 +1305,34 @@ def simulate_study(
     sampled = chosen[0] if settings.sample_geometry and chosen else None
     points_key = _points_key(settings, test_surface_path, max_volume_path, context_path, terrain_path, ground_disc, sampled)
     reuse = _kept_points(out_dir, points_key)
-    has_other = test_surface_path is not None or bool(settings.surfaces_from)
-    test_surfaces = (study_surfaces(test_surface_path, settings.surfaces_from, max_volume.mesh, context_path=context_path,
-                                    terrain_path=terrain_path, disc=ground_disc, spacing=settings.sample_spacing)
-                     if has_other or sampled is None else None)
+    loaded = [(path, load_optional_mesh(path, name)) for path, name in ((context_path, "context"), (terrain_path, "terrain"))]
+    blocking = [mesh for _path, mesh in loaded if mesh is not None]
+    neighbors, terrain = (mesh if mesh is not None and len(mesh.faces) else None for _path, mesh in loaded)
+    on_terrain = "ground" in settings.surfaces_from and terrain is not None
+    if on_terrain and ground_disc is None:
+        raise InputError("The study samples the ground around the site, but it was given no ground disc.")
+    sources = [source for source in settings.surfaces_from if not (on_terrain and source == "ground")]
+    has_other = test_surface_path is not None or bool(sources)
+    test_surfaces = (study_surfaces(test_surface_path, sources, max_volume.mesh, context_path=context_path, disc=ground_disc,
+                                    spacing=settings.sample_spacing)
+                     if has_other or (sampled is None and not on_terrain) else None)
     # The geometry's faces that face down are not sampled, so they do not count toward the estimate either.
     _refuse_too_many_points(test_surfaces, settings.sample_spacing,
-                            extra_area=float(without_downward_faces(sampled.mesh).area) if sampled is not None else 0.0)
+                            extra_area=(float(without_downward_faces(sampled.mesh).area) if sampled is not None else 0.0)
+                            + (math.pi * float(ground_disc[2]) ** 2 if on_terrain else 0.0))
+    ground_points = (terrain_points(terrain, ground_disc, settings.sample_spacing, frame, device=device)
+                     if on_terrain and reuse is None else None)
     geometry_points = (sample_geometry_faces(sampled.mesh, settings.sample_spacing, frame, clip=sampled.clip,
                                              origin_offset=settings.origin_offset, device=device,
                                              clip_depth=sampled.surface_tolerance)
                        if sampled is not None and reuse is None else None)
-    loaded = [(path, load_optional_mesh(path, name)) for path, name in ((context_path, "context"), (terrain_path, "terrain"))]
-    blocking = [mesh for _path, mesh in loaded if mesh is not None]
-    neighbors, terrain = (mesh if mesh is not None and len(mesh.faces) else None for _path, mesh in loaded)
     view_extra, cases = {}, {}
     if settings.view_from is not None:
         view_extra = {"below_horizon_open": settings.metric in ("view_band", "view_sphere") and terrain is None}
-    if neighbors is not None and test_surfaces is not None and settings.view_from != "building":
+    if neighbors is not None and (test_surfaces is not None or on_terrain) and settings.view_from != "building":
         # Only points that face up can be on ground inside a neighbor. Inside is told by bodies that face out, which takes
         # seconds on a large file; the blocking mesh is traced as it was drawn.
-        if (test_surfaces.face_normals[:, 2] > UPWARD_NORMAL_Z).any():
+        if on_terrain or (test_surfaces.face_normals[:, 2] > UPWARD_NORMAL_Z).any():
             from .io import load_mesh
             cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
         if settings.view_from == "surfaces" and "context" not in settings.surfaces_from:
@@ -1314,6 +1347,7 @@ def simulate_study(
         "terrain": file_fingerprint(terrain_path),
         "ground_disc": ([round(float(value), 3) for value in ground_disc]
                         if ground_disc is not None and "ground" in settings.surfaces_from else None),
+        "ground_on": "terrain" if on_terrain else None,
         "settings_digest": digest,
         "face_clip": FACE_CLIP_RULE if sampled is not None and sampled.clip is not None else None,
         "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
@@ -1325,9 +1359,9 @@ def simulate_study(
               "weather": fingerprints["weather"]}
     return solar_check(test_surfaces, geometries, settings, blocking=blocking, sampling_frame=frame, out_dir=out_dir,
                        device=device, summary_extra={"inputs": inputs, "fingerprints": fingerprints,
-                                                     "surfaces_from": list(settings.surfaces_from),
+                                                     "surfaces_from": list(settings.surfaces_from), "ground_on_terrain": on_terrain,
                                                      "geometry": settings.geometry, "points_key": points_key, **view_extra},
-                       geometry_points=geometry_points, reuse_points=reuse, standing=chosen[0] if chosen else None,
+                       geometry_points=geometry_points, ground_points=ground_points, reuse_points=reuse, standing=chosen[0] if chosen else None,
                        **cases)
 
 
@@ -1347,7 +1381,7 @@ def _points_key(settings: CheckSettings, test_surface_path, max_volume_path, con
         "max_volume": state(max_volume_path),
         "sources": sources,
         "context": [state(path) for path in _paths_of(context_path)] if "context" in sources else None,
-        "terrain": state(terrain_path) if "terrain" in sources else None,
+        "terrain": state(terrain_path) if "ground" in sources else None,
         "ground_disc": [round(float(value), 3) for value in ground_disc] if "ground" in sources and ground_disc is not None else None,
         # "distance": the faces past the maximum volume are told by the true distance (2026-12-17); points sampled by the
         # earlier rule, along each point's normal, have keys without it and are sampled again

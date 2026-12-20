@@ -27,7 +27,7 @@ interface SimulateViewProps {
   criteria: CriterionEntry[];
   /** The test surface files the project stores, with their triangle counts. */
   storedTestSurfaces: InputFileInfo[];
-  /** The project has surroundings files, and a terrain file: a study can sample them (the ground around the site without a terrain). */
+  /** The project has surroundings files, which a study can sample, and a terrain file, which its ground then follows. */
   hasSurroundings: boolean;
   hasTerrain: boolean;
   /** Envelope has built the envelope, Develop the massing: a study can account for them. */

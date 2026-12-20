@@ -132,17 +132,51 @@ def test_a_study_without_files_runs_on_the_ground_it_names(service):
     assert summary["surfaces_from"] == ["ground"] and summary["point_count"] > 0
 
 
-def test_a_study_that_samples_the_surroundings_or_the_terrain_waits_for_their_file(service):
+def test_a_study_that_samples_the_surroundings_waits_for_their_file(service):
     _client, worker, _engine = service
     store = worker.store
     on_context = add_study(store, "p", files=(), surfaces_from=["context"])
-    on_terrain = add_study(store, "p", surfaces_from=["terrain"])
     assert state_of(store, "p", on_context) == ("refused", "Add context")
-    assert state_of(store, "p", on_terrain) == ("refused", "Add a terrain")
     store.add_input("p", "context", "context.ply", box_bytes([30, 0, 5]))
-    store.add_input("p", "terrain", "terrain.ply", box_bytes([0, 0, -1], extents=(80, 80, 0.5)))
     assert state_of(store, "p", on_context) == ("not_run", None)
-    assert state_of(store, "p", on_terrain) == ("not_run", None)
+
+
+def test_the_ground_of_a_study_follows_a_terrain_once_the_project_has_one(service):
+    _client, worker, _engine = service
+    store = worker.store
+    on_ground, on_files = add_study(store, "p", files=(), surfaces_from=["ground"]), add_study(store, "p")
+
+    def result():
+        assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
+        assert state_of(store, "p", on_ground) == state_of(store, "p", on_files) == ("current", None)
+        data = simulation.study_values(store.open("p") / "simulate" / on_ground)
+        return json.loads(data[4:4 + struct.unpack("<I", data[:4])[0]])["ground_on_terrain"]
+
+    assert result() is False
+    store.add_input("p", "terrain", "terrain.ply", box_bytes([0, 0, -1], extents=(80, 80, 0.5)))
+    assert state_of(store, "p", on_ground) == ("out_of_date", None)
+    assert result() is True
+    summary_path = store.open("p") / "simulate" / on_ground / "check_summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    del summary["fingerprints"]["ground_on"]            # a flat disc measured with a terrain, by an earlier version
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    assert state_of(store, "p", on_ground) == ("out_of_date", None)
+
+
+def test_the_steep_share_before_a_run_is_read_from_the_terrain_within_the_circle(service):
+    _client, worker, _engine = service
+    store = worker.store
+    study = store.add_study("p", view_from="surfaces").id
+    store.update_study("p", study, values={"surfaces_from": ["ground"], "viewpoint": "standing"})
+    entry = lambda: next(each for each in store.studies("p") if each.id == study)
+    assert simulation.steep_share(store, "p", entry()) == 0.0
+    x, y, radius = simulation.scene_circle(store, "p")
+    # Level west of the middle of the circle and a bank of 45 degrees east of it, far past the circle to both sides
+    far = 100.0 * radius
+    bank = trimesh.Trimesh(vertices=[[x - far, y - far, 0], [x, y - far, 0], [x, y + far, 0], [x - far, y + far, 0], [x + 1.5 * far, y - far, 1.5 * far], [x + 1.5 * far, y + far, 1.5 * far]],
+                           faces=[[0, 1, 2], [0, 2, 3], [1, 4, 5], [1, 5, 2]])
+    store.add_input("p", "terrain", "terrain.ply", bank.export(file_type="ply"))
+    assert simulation.steep_share(store, "p", entry()) == pytest.approx(0.5, abs=1e-3)
 
 
 def test_choosing_or_dropping_a_source_makes_a_current_study_out_of_date(service):

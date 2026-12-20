@@ -539,7 +539,7 @@ def test_the_settings_digest_leaves_out_where_the_weather_file_is():
 
 def test_the_sources_of_a_study_are_kept_sorted_and_once_and_unknown_ones_are_refused():
     from pydantic import ValidationError
-    assert _settings("sky_view", surfaces_from=["terrain", "context", "terrain"]).surfaces_from == ["context", "terrain"]
+    assert _settings("sky_view", surfaces_from=["ground", "context", "ground"]).surfaces_from == ["context", "ground"]
     with pytest.raises(ValidationError):
         _settings("sky_view", surfaces_from=["roofs"])
 
@@ -665,27 +665,12 @@ def test_a_study_that_samples_the_ground_needs_the_disc():
         study_surfaces(None, ["ground"], box_between([0, 0, 0], [5, 5, 5]), disc=None)
 
 
-def test_a_terrain_stored_facing_down_is_sampled_facing_up_on_each_of_its_slopes(tmp_path):
-    from urbansolarcarver.io import save_mesh
-    from urbansolarcarver.solar_check import sample_test_surfaces, study_surfaces
-    # A low pyramid of four slopes, wound to face down: one connected part that is not flat.
-    hill = trimesh.Trimesh(vertices=[[0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 20, 0], [10, 10, 3]],
-                           faces=[[0, 4, 1], [1, 4, 2], [2, 4, 3], [3, 4, 0]])
-    assert hill.face_normals[:, 2].max() < 0.0
-    save_mesh(hill, str(tmp_path / "terrain.ply"))
-    surfaces = study_surfaces(None, ["terrain"], box_between([0, 0, 0], [5, 5, 5]), terrain_path=str(tmp_path / "terrain.ply"))
-    sampled = sample_test_surfaces(surfaces, 2.0)
-    assert len(sampled.points) > 4 * 30 and sampled.normals[:, 2].min() > 0.0
-
-
 def test_a_study_refuses_a_source_without_its_file_and_a_study_with_nothing_to_sample(tmp_path):
     from urbansolarcarver.errors import InputError
     from urbansolarcarver.solar_check import simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
-    for source, named in (("context", "context"), ("terrain", "terrain")):
-        with pytest.raises(InputError, match=f"samples the {named}, but there is no {named} file"):
-            simulate_study(surface, max_volume, _settings("sky_view", surfaces_from=[source]), out_dir=tmp_path / "study",
-                           device="cpu")
+    with pytest.raises(InputError, match="samples the context, but there is no context file"):
+        simulate_study(surface, max_volume, _settings("sky_view", surfaces_from=["context"]), out_dir=tmp_path / "study", device="cpu")
     with pytest.raises(InputError, match="no surface to sample"):
         simulate_study(None, max_volume, _settings("sky_view"), out_dir=tmp_path / "study", device="cpu")
     assert not (tmp_path / "study").exists()

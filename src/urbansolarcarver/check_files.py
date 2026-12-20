@@ -60,7 +60,7 @@ def ground_cover_rule(geometry: str, surfaces_from, neighbors: bool = False) -> 
     has none, and stands nothing or samples no ground."""
     if neighbors:
         return NEIGHBOR_COVER_RULE
-    return GROUND_COVER_RULE if geometry != "none" and {"ground", "terrain"} & set(surfaces_from) else None
+    return GROUND_COVER_RULE if geometry != "none" and "ground" in surfaces_from else None
 RUN_GEOMETRY_STAGES = (("envelope", "Carved envelope", "exporting"), ("massing", "Massing", "massing"))
 
 

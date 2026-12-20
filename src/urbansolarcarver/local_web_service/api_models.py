@@ -107,6 +107,15 @@ class StudyEntry(BaseModel):
         """The standing person is the project's since 2026-12-19: a copy a study stored before would hide it."""
         return {key: value for key, value in settings.items() if key not in ("person_height_m", "standing_max_slope_deg")}
 
+    @field_validator("settings")
+    @classmethod
+    def _terrain_is_the_ground(cls, settings: dict) -> dict:
+        """A study had a terrain source of its own until 2026-12-20; the ground follows the terrain since."""
+        sources = settings.get("surfaces_from")
+        if not isinstance(sources, list) or "terrain" not in sources:
+            return settings
+        return {**settings, "surfaces_from": sorted({"ground" if source == "terrain" else source for source in sources})}
+
 
 class StoredFileRecord(BaseModel):
     """A stored input file as it was when the service last read it (stored_files.py tells a file changed in the folder by it)."""

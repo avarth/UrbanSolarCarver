@@ -66,12 +66,12 @@ test("a study row shows its files, Not run yet, Out of date or the reason it can
 test("the line of a current study names the surfaces it is of: its files by their shown names, the project's surfaces, then its geometry", () => {
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [
     study("1", "Sun hours, 21 Dec", ["On facades"], "current", null, { surfaces_from: ["context", "ground"] }),
-    study("2", "Sky view factor", [], "current", null, { surfaces_from: ["terrain"] }),
+    study("2", "Sky view factor", [], "current", null, { surfaces_from: ["ground"] }),
     study("3", "Solar energy", [], "current", null, { geometry: "massing", sample_geometry: true, surfaces_from: ["context"] }),
     study("4", "Cooling sky", ["roofs.obj"], "current", null, { geometry: "none", sample_geometry: true }),
   ] })} />);
   expect(rows().map((row) => row.querySelector(".study-row-line")!.textContent))
-    .toEqual(["On facades, the context and the ground", "On the terrain", "On the context and the massing", "On roofs.obj"]);
+    .toEqual(["On facades, the context and the ground", "On the ground", "On the context and the massing", "On roofs.obj"]);
 });
 
 test("each row's settings button opens its popover, and says whether it is open", () => {

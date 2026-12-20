@@ -447,21 +447,22 @@ test("Duplicate study adds a copy, selects it and opens its settings", async () 
   expect(studyPopover()!.querySelector<HTMLInputElement>(".study-name")!.value).toBe("Sky view factor copy");
 });
 
-test("with surroundings and a terrain, the study can sample both, and its line names them once its result is current", async () => {
+test("with surroundings and a terrain, the study can sample the context and the ground, which says it follows the terrain", async () => {
   await openSimulate(undefined, (service) => {
     service.surroundingsFiles = [{ name: "city.obj", triangle_count: 12 }];
     service.terrainFiles = [{ name: "hill.obj", triangle_count: 8 }];
-    service.studies = [study("1", "sky_view", ["facades.obj"], "current", null, { surfaces_from: ["terrain"] })];
+    service.studies = [study("1", "sky_view", ["facades.obj"], "current", null, { surfaces_from: ["ground"] })];
   });
-  expect(studyLine("Sky view factor")).toBe("On facades.obj and the terrain");
+  expect(studyLine("Sky view factor")).toBe("On facades.obj and the ground");
   await openStudySettings("Sky view factor");
   expect(surfacesFromBoxes()).toEqual([
-    { label: "Context", checked: false, disabled: false }, { label: "Terrain", checked: true, disabled: false },
+    { label: "Context", checked: false, disabled: false }, { label: "Ground", checked: true, disabled: false },
   ]);
+  expect(surfaceSwitch("Ground").closest("label")!.title).toBe("The terrain around the site, within the circle of the compass");
   await act(async () => surfaceSwitch("Context").click());
   await settle();
-  expect(simulateService.studyPatches).toEqual([{ id: "1", body: { values: { surfaces_from: ["context", "terrain"] } } }]);
-  await act(async () => surfaceSwitch("Terrain").click());
+  expect(simulateService.studyPatches).toEqual([{ id: "1", body: { values: { surfaces_from: ["context", "ground"] } } }]);
+  await act(async () => surfaceSwitch("Ground").click());
   await settle();
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { values: { surfaces_from: ["context"] } } });
   // The sources are not fields of More settings, which holds the spacing alone for this metric.

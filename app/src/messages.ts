@@ -209,13 +209,15 @@ export const messages = {
   studySurfaces: "Study surfaces",
   studyNoSurfaceFiles: "No study surface files yet",
   addStudySurfaces: "Add study surfaces",
-  studySurfacesFrom: { context: "Context", terrain: "Terrain", ground: "Ground" } as Record<string, string>,
+  studySurfacesFrom: { context: "Context", ground: "Ground" } as Record<string, string>,
   studySurfacesFromHint: { context: "The surfaces of the context, except their undersides",
-                           terrain: "The terrain file",
                            ground: "A flat disc of ground around the site, at the base of the maximum volume" } as Record<string, string>,
+  studyGroundOnTerrainHint: "The terrain around the site, within the circle of the compass",
+  // What the report says the ground of a study was
+  studyGroundMeasured: (onTerrain: boolean) => (onTerrain ? "Terrain around the site" : "Flat ground"),
   // The same in the line of a study's row: "the massing, facades.obj, the context".
   studyMeasuredOn: (surfaces: string) => `On ${surfaces}`,
-  studySurfacesFromInLine: { context: "the context", terrain: "the terrain", ground: "the ground" } as Record<string, string>,
+  studySurfacesFromInLine: { context: "the context", ground: "the ground" } as Record<string, string>,
   studyNeedsSurroundingsFiles: "Add context files in Inputs first",
   useFileOfProject: "Use a project file",
   deleteStudy: "Delete study",

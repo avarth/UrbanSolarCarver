@@ -215,6 +215,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Simulate: the **Ground** of a study follows the terrain when the project has one, within the circle of the compass; it was a flat disc that could lie under the terrain, beside a **Terrain** switch of its own, which is gone. Points are spaced evenly in plan. Before, a smooth, finely meshed terrain was refused ("No test points were sampled"), finely meshed parts counted more in the mean, and the size of the terrain file changed the figures. Studies that measured the ground or the terrain of a project with a terrain need a new run; one that had Terrain on has Ground on now.
 - Simulate: studies of sun and sky on the ground exclude the ground inside the neighboring buildings, which counted as points without sun and lowered the mean and the lowest 10 %. This changes their results where the ground is sampled; earlier results of sun and sky studies with a context show as out of date until they run again.
 - After an update the browser could show the previous version of the app until the page was reloaded. It now checks for a newer page each time.
 - Massing: a floor whose modules are too narrow to draw a floor plate is no longer counted as a storey, nor in the height, in the massing, its alternatives and what fits in the envelope. A stored massing with a wrong count shows as out of date until it is built again.

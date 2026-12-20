@@ -30,7 +30,7 @@ METRIC_MODE_SETTING_KEYS: Mapping[str, tuple[str, ...]] = {
 # The settings of a metric that sums over a period: the period and the clock its hours are read in (a stored study without
 # time_basis reads it as "standard", the CheckSettings default).
 PERIOD_SETTING_KEYS = (*PERIOD_KEYS, "time_basis")
-# The surfaces a study of any metric samples besides its files (CheckSettings.surfaces_from: "context", "terrain", "ground"). A
+# The surfaces a study of any metric samples besides its files (CheckSettings.surfaces_from: "context", "ground"). A
 # study stores it once it is set; without it the study samples its files alone.
 SURFACES_FROM = "surfaces_from"
 # What stands on the plot in a study ("none", "max_volume", "envelope", "massing"), whether its faces are sampled, and the test point

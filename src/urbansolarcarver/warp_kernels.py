@@ -1269,6 +1269,25 @@ if _warp_available:
         else:
             heights[tid] = wp.nan
 
+    @wp.kernel
+    def _surface_below_kernel(
+        mesh_id: wp.uint64,
+        starts: wp.array(dtype=wp.vec3),      # above the surface's top
+        max_t: float,                         # how far down the rays run
+        heights: wp.array(dtype=wp.float32),  # out: z of the first hit under each start, NaN where none
+        faces: wp.array(dtype=wp.int32),      # out: the triangle hit, -1 where none
+    ):
+        """The highest point of the surface under each start: the first hit of a downward ray."""
+        tid = wp.tid()
+        start = starts[tid]
+        q = wp.mesh_query_ray(mesh_id, start, wp.vec3(0.0, 0.0, -1.0), max_t)
+        if q.result:
+            heights[tid] = start[2] - q.t
+            faces[tid] = q.face
+        else:
+            heights[tid] = wp.nan
+            faces[tid] = -1
+
     @wp.func
     def _mesh_blocks_ray(mesh_id: wp.uint64, o: wp.vec3, d: wp.vec3,
                          min_hit: float, max_t: float) -> wp.uint8:

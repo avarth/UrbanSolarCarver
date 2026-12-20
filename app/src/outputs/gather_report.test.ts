@@ -80,6 +80,14 @@ test("a study's figures in each case simulated, from the empty site on; a target
   expect(gathered.measuredOn).toEqual(["surfaces.obj"]);
 });
 
+test.each([[true, "Terrain around the site"], [false, "Flat ground"]])("the report says whether the ground a study measured is the terrain (%s)", async (onTerrain, measured) => {
+  const [entry] = STUDIES.studies;
+  const studies = { ...STUDIES, studies: [{ ...entry, entry: { ...entry.entry, settings: { surfaces_from: ["ground"] } } }] } as StudiesReply;
+  const values = { ...VALUES, header: { ...VALUES.header, ground_on_terrain: onTerrain } };
+  const { studies: [gathered] } = await gatherReportInput(sources({ studies: async () => studies, studyValues: async () => values }), CONTEXT);
+  expect(gathered.measuredOn[0]).toBe(measured);
+});
+
 test("the pictures of what is built; one that fails is left out, and the report goes on", async () => {
   const problem = vi.spyOn(console, "error").mockImplementation(() => {});
   const painter: ReportPainter = { site: () => { throw new Error("lost"); }, testSurfaceSets: () => [], envelope: () => "data:envelope", carvedByCriterion: () => null, kept: () => null,
