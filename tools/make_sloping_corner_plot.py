@@ -1,6 +1,6 @@
-"""Write the files of the example "Ideal envelope on a sloping corner plot": the ideal envelope ("ideato stereo") of the Greek
-building code (New Building Regulation, law 4067/2012, article 15) on a corner plot among neighbors, applied with the Angle rule
-from the buildings across its two streets. The dimensions follow the explanatory drawing of the rule for a sloping corner plot.
+"""Write the files of the example "Angle rule on a sloping corner plot": the Angle rule on a corner plot among neighbors, as the
+Greek New Building Regulation (law 4067/2012, article 15) describes it for its ideal envelope ("ideato stereo"), from the
+buildings across the plot's two streets. The dimensions follow the explanatory drawing of the rule for a sloping corner plot.
 The example shows the part of the rule that depends on the streets; it is an illustration, not a check of a building permit.
 
 The plot is 30 by 20 m (x to the east, y to the north). Street A, 12 m wide, runs along its west side and rises 5 m toward the

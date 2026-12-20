@@ -1,5 +1,5 @@
 """The context of a bundled example: closed bodies, as context should be, with no test surface inside them (a test point inside a
-context mass has every ray blocked) and none of the maximum volume. "New building among neighbors" and "Ideal envelope on a sloping corner plot" have
+context mass has every ray blocked) and none of the maximum volume. "New building among neighbors" and "Angle rule on a sloping corner plot" have
 their neighbours as context."""
 
 import json

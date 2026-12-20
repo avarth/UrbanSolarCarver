@@ -316,9 +316,9 @@ The angle can be a single float (applied uniformly) or a list of 8 floats (one p
 
 **Key parameter**: `tilted_plane_angle_deg`
 
-### Example: the ideal envelope of the Greek building code
+### Example: the angle rule of the Greek New Building Regulation
 
-The app's example *Ideal envelope on a sloping corner plot* applies the ideal envelope ("ideato stereo", New Building Regulation, law 4067/2012, article 15) with this mode. Along a street of width W the code lets a building rise 1.5 W at its building line and continue above that under a plane of the same slope, 1.5 m up for each meter back. That is one plane that starts on the ground at the building line across the street, at arctan(1.5) = 56.31 degrees.
+The app's example *Angle rule on a sloping corner plot* is this mode on a corner plot, as the Greek New Building Regulation (law 4067/2012, article 15) describes it for its ideal envelope ("ideato stereo"). Along a street of width W the code lets a building rise 1.5 W at its building line and continue above that under a plane of the same slope, 1.5 m up for each meter back. That is one plane that starts on the ground at the building line across the street, at arctan(1.5) = 56.31 degrees.
 
 - **Test surfaces**: the street facades of the buildings across each street, from the ground up. The plane starts at the lowest point of a test surface, so the lower edge of a facade must lie on the street's ground at the opposite building line; the height of the facade changes nothing. Where no building stands across the street, extrude the opposite building line upward into a vertical strip that faces the plot.
 - **Angle**: `tilted_plane_angle_deg: 56.31`.

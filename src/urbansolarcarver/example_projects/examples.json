@@ -44,8 +44,8 @@
   },
   {
     "name": "sloping_corner_plot",
-    "title": "Ideal envelope on a sloping corner plot",
-    "description": "The ideal envelope (ideato stereo) of the Greek building code on a corner plot of 30 by 20 m whose ground rises 5 m, among its neighbors. The Angle rule applies it: from the foot of the buildings across the 12 m street and the 8 m street, the building may rise 1.5 m for each meter of distance, up to 32 m. It needs no weather file.",
+    "title": "Angle rule on a sloping corner plot",
+    "description": "The Angle rule on a corner plot, as the Greek New Building Regulation (law 4067/2012) describes it: from the foot of the buildings across each street, the building may rise 1.5 m for each meter of distance. The plot is 30 by 20 m, up to 32 m high, on ground that rises 5 m, between a 12 m and an 8 m street, among its neighbors. It needs no weather file.",
     "mode": "tilted_plane",
     "max_volume": [
       "max_volume.ply"
