@@ -33,11 +33,11 @@ from ..load_config import build_config, build_config_from_mode_starting_values
 from ..mode_registry import MODES, canonical_mode_name
 from ..pydantic_schemas import UserConfig
 from ..site_location import SiteLocation, distance_km
-from . import context_blocks, ground_surfaces, picked_surfaces, site_input, stored_files, test_surfaces, uploads, view_features
+from . import context_blocks, ground_surfaces, location_data, picked_surfaces, site_input, stored_files, test_surfaces, uploads, view_features
 from .api_models import GroundOutline, SurfacePick, SurfaceSetJson
 from .api_models import (
     ColdPeriodDates, ColdPeriodReply, ConfigReply, CriterionEntry, ExampleProject, GridPlanReply, HeightsJson, InputFileInfo, InputFilesReply,
-    NEW_PROJECT_HEIGHTS, ProjectJson, ProjectSummary, SiteLocationReply, StudyEntry, TimeZoneOrigin,
+    NEW_PROJECT_HEIGHTS, NearestCityReply, ProjectJson, ProjectSummary, SiteLocationReply, StudyEntry, TimeZoneOrigin,
 )
 from .criteria import (
     kept_volume_service_path, has_typed_location, LOCATION_KEYS,
@@ -1630,6 +1630,11 @@ class ProjectStore:
             site_location = SiteLocationReply(**asdict(from_file), source="weather_file", time_zone_origin="weather_file")
         else:
             site_location = None
+        if site_location is not None:
+            near = location_data.nearest_city(site_location.latitude, site_location.longitude)
+            if near is not None:
+                city, city_distance = near
+                site_location.nearest_city = NearestCityReply(name=city.name, country=city.country, distance_km=city_distance)
         distance = None
         if typed is not None and from_file is not None:
             distance = distance_km(typed.latitude, typed.longitude, from_file.latitude, from_file.longitude)

@@ -421,6 +421,16 @@ export async function dismissInputChanges(token: string, project: string): Promi
 /** The settings that belong to a criterion; every other setting is shared by the criteria. */
 export const getCriterionKeys = (token: string) => requestJson<string[]>(token, "/api/criterion-keys");
 
+/** A city of the list that comes with the app: name, country, latitude, longitude (degrees), time zone (hours from UTC, standard
+ * time), population, and the other names it is found by. */
+export type CityRow = [name: string, country: string, latitude: number, longitude: number, timeZone: number, population: number, otherNames: string[]];
+
+/** The cities the Location group finds by name, the largest first (the service reads them from its package: no network). */
+export const getCities = (token: string) => requestJson<{ cities: CityRow[] }>(token, "/api/cities");
+
+/** The country outlines of the Location group's world map: rings of longitude, latitude, longitude, latitude, ... in degrees. */
+export const getWorldOutline = (token: string) => requestJson<{ rings: number[][] }>(token, "/api/world-outline");
+
 /** Saves the settings the criteria share (no mode); the reply holds them as stored. */
 export const putSharedSettings = (token: string, project: string, values: Record<string, unknown>) =>
   requestJson<ConfigReply>(token, `${projectPath(project)}/shared-settings`, "PUT", { values });

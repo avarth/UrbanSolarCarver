@@ -89,6 +89,7 @@ export function AboutDialog({ version, device, onClose }: {
           {messages.aboutLicenseLead} <ExternalLink href={links.license}>{ABOUT.license_name}</ExternalLink>.{" "}
           {messages.aboutBuiltWith(listedWithAnd(ABOUT.built_with))}
         </p>
+        <p>{messages.aboutMapData}</p>
         {device && <p>{messages.aboutDevice(device)}</p>}
       </footer>
     </DialogFrame>

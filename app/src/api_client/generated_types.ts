@@ -825,6 +825,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cities
+         * @description The cities the Location section finds by name, as location_data/cities.json holds them (location_data.py): no network and
+         *     no geocoding. Each row is name, country, latitude, longitude, time zone (hours from UTC, standard time), population and the
+         *     other names it is searched by; the largest city first.
+         */
+        get: operations["cities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/world-outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * World Outline
+         * @description The outlines of the countries for the Location section's world map, as location_data/world_outline.json holds them: rings
+         *     of longitude, latitude, longitude, latitude, ... in degrees.
+         */
+        get: operations["world_outline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/criterion-keys": {
         parameters: {
             query?: never;
@@ -2610,6 +2653,18 @@ export interface components {
             };
         };
         /**
+         * NearestCityReply
+         * @description The listed city nearest to the site (location_data.py), which the app names the site after.
+         */
+        NearestCityReply: {
+            /** Name */
+            name: string;
+            /** Country */
+            country: string;
+            /** Distance Km */
+            distance_km: number;
+        };
+        /**
          * NewLibraryEntryRequest
          * @description The body of Save as new: the name of the new own entry and its values.
          */
@@ -2863,7 +2918,8 @@ export interface components {
              * Time Zone Origin
              * @enum {string}
              */
-            time_zone_origin: "typed" | "estimated" | "weather_file" | "weather_file_unchecked";
+            time_zone_origin: "typed" | "estimated" | "weather_file" | "weather_file_unchecked" | "nearest_city";
+            nearest_city?: components["schemas"]["NearestCityReply"] | null;
         };
         /**
          * SiteOriginal
@@ -5582,6 +5638,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigErrorReply"] | components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    cities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    world_outline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

@@ -304,6 +304,12 @@ export class FakeService {
     const fullPath = address.replace("/api/projects/p", "");
     const path = fullPath.split("?")[0];
     this.requests.push(`${method} ${fullPath}`);
+    // The city list and the world outline of the Location group, which come with the app: a few cities and a square for Greece.
+    if (method === "GET" && path === "/api/cities") {
+      return json({ cities: [["Madrid", "Spain", 40.4, -3.69, 1, 5567000, []], ["Athens", "Greece", 37.99, 23.73, 2, 3242000, ["Athinai"]],
+                             ["Patra", "Greece", 38.23, 21.73, 2, 163360, ["Patras"]]] });
+    }
+    if (method === "GET" && path === "/api/world-outline") return json({ rings: [[20, 35, 27, 35, 27, 42, 20, 42, 20, 35]] });
     if (method === "PUT" && path === "/shared-settings") {
       if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
       const { values } = JSON.parse(String(init!.body)) as { values: Record<string, unknown> };

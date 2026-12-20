@@ -174,7 +174,7 @@ export async function gatherReportInput(sources: ReportSources, context: ReportC
   const colours = new Map(criteria.map(({ id, colour }) => [id, colour]));
   return {
     projectName: project.name, written: context.written, version: version ?? "", runInProgress: context.runInProgress, stages: context.stages, summary,
-    location: { latitude: location?.latitude ?? null, longitude: location?.longitude ?? null, weatherFile: project.inputs.weather?.[0]?.name ?? null,
+    location: { latitude: location?.latitude ?? null, longitude: location?.longitude ?? null, nearCity: location?.nearest_city ?? null, weatherFile: project.inputs.weather?.[0]?.name ?? null,
                 weatherPlace: project.weather_location },
     north: context.north, voxelSize: context.voxelSize, keySettings: context.keySettings,
     site: { maxVolumeFiles: namesOf(project.inputs.max_volume), drawnSites: context.drawnSites, contextFiles: namesOf(project.inputs.context), terrainFiles: namesOf(project.inputs.terrain),

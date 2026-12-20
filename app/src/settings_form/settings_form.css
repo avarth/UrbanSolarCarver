@@ -462,3 +462,39 @@
 .setting-row .setting-control { flex-wrap: nowrap; gap: var(--space-unit); }
 
 .location-switch { display: flex; align-items: center; gap: var(--space-unit); }
+
+/* "Find a city" and "Pick on map" in the Location group (CitySearch.tsx): the field with its list of found cities under it, and
+   the map button on its right. */
+.city-search { display: flex; flex-direction: column; gap: var(--space-unit); }
+/* The list is as wide as the field and the button together: a narrow panel leaves the field too little for "City, Country". */
+.city-search-row { position: relative; display: flex; align-items: flex-start; gap: calc(var(--space-unit) * 2); }
+.city-search-field { flex: 1 1 0; min-width: 0; }
+.city-search-field input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-unit) calc(var(--space-unit) * 2);
+  border: 1px solid var(--colour-line);
+  border-radius: var(--radius-small);
+  background: var(--colour-panel);
+  color: var(--colour-ink);
+  font: inherit;
+}
+.city-search-field input:disabled { color: var(--colour-muted); background: var(--colour-chrome); }
+.city-search-results {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: 2px 0 0;
+  padding: var(--space-unit) 0;
+  border: 1px solid var(--colour-line);
+  border-radius: var(--radius-small);
+  background: var(--colour-panel);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--colour-shadow) 25%, transparent);
+  list-style: none;
+}
+.city-search-results li { padding: var(--space-unit) calc(var(--space-unit) * 2); cursor: pointer; overflow-wrap: anywhere; }
+.city-search-results li.city-search-active { background: var(--colour-accent-soft); }
+.city-search-map-button.secondary-button { align-self: flex-start; flex: none; white-space: nowrap; }
+.city-search .setting-note:empty { display: none; }

@@ -93,8 +93,10 @@ export interface ProjectReportInput {
   runInProgress: boolean;
   stages: Record<PipelineStage, StageState>;
   summary: RunSummary | null;
-  /** The site's latitude and longitude (null when not set), and the weather file with the place it names. */
-  location: { latitude: number | null; longitude: number | null; weatherFile: string | null; weatherPlace: string | null };
+  /** The site's latitude and longitude (null when not set), the listed city it is near when the service names one, and the
+   * weather file with the place it names. */
+  location: { latitude: number | null; longitude: number | null; weatherFile: string | null; weatherPlace: string | null;
+              nearCity?: { name: string; country: string } | null };
   north: number;
   /** The site: the maximum volume's files, or the drawn sites with each one's area and max height (null for a mesh maximum volume). */
   site: { maxVolumeFiles: string[]; drawnSites: { name: string; height: number; area: number }[] | null; contextFiles: string[]; terrainFiles: string[]; distantFeatures: string[]; drawnFeatures: { name: string; colour: string }[]; testSurfaceFiles: string[] };
@@ -145,8 +147,10 @@ function builtOf({ stages, summary, massingFloors }: ProjectReportInput) {
 }
 
 function inputPart(input: ProjectReportInput): string[] {
-  const { location: { latitude, longitude, weatherFile, weatherPlace }, site, criteria } = input;
+  const { location: { latitude, longitude, weatherFile, weatherPlace, nearCity = null }, site, criteria } = input;
   const degrees = (value: number) => formattedNumber(Math.abs(value));
+  const coordinates = latitude === null || longitude === null ? null
+    : messages.locationSummaryCoordinates(degrees(latitude), latitude >= 0, degrees(longitude), longitude >= 0);
   const drawn = site.drawnSites !== null && site.drawnSites.length > 0 ? site.drawnSites : null;
   const filesOr = (files: string[]) => (files.length === 0 ? text.none : listed(files));
   const on = criteria.filter((criterion) => criterion.on), off = criteria.filter((criterion) => !criterion.on);
@@ -164,8 +168,8 @@ function inputPart(input: ProjectReportInput): string[] {
       [text.terrain, filesOr(site.terrainFiles)],
       ...rowIf(site.distantFeatures.length > 0, text.distantFeatures, () => listed(site.distantFeatures)),
       [text.weatherFile, weatherFile === null ? text.none : `${weatherFile}${weatherPlace === null ? "" : ` (${weatherPlace})`}`],
-      [text.location, latitude === null || longitude === null ? text.notSet
-        : messages.locationSummaryCoordinates(degrees(latitude), latitude >= 0, degrees(longitude), longitude >= 0)],
+      [text.location, coordinates === null ? text.notSet
+        : nearCity === null ? coordinates : messages.locationNamedAfterCity(nearCity.name, nearCity.country, coordinates)],
       ...input.keySettings,
     ]),
     // With one set, the first picture shows it

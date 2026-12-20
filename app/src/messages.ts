@@ -597,6 +597,8 @@ export const messages = {
   locationSummaryCoordinates: (latitudeText: string, northern: boolean, longitudeText: string, eastern: boolean) =>
     `${latitudeText}° ${northern ? "N" : "S"}, ${longitudeText}° ${eastern ? "E" : "W"}`,
   locationSummaryFromWeatherFile: (placeOrCoordinates: string) => `${placeOrCoordinates} (weather file)`,
+  // A typed location within 25 km of a listed city is named after it: "Athens, Greece · 37.98° N, 23.73° E"
+  locationNamedAfterCity: (city: string, country: string, coordinates: string) => `${city}, ${country} · ${coordinates}`,
   locationNotSet: "Location not set",
   // The project settings window (the settings every criterion shares), opened from the Project settings button in the top bar; named
   // apart from the Settings section of a criterion
@@ -731,6 +733,32 @@ export const messages = {
   timeZonesDiffer: (weatherFileZone: string, siteZone: string) => `The weather file uses ${weatherFileZone}, but the site's time zone is ${siteZone}.`,
   timeZoneFarFromLongitude: (siteZone: string) => `${siteZone} does not match this longitude. Check the time zone.`,
   locationPartlyTyped: "Enter the latitude, the longitude and the time zone.",
+  // The city search and the world map of the Location group: a list of cities and an outline that come with the app, nothing online
+  aboutMapData: "City list and world map from Natural Earth data (public domain).",
+  findCity: "Find a city",
+  findCityPlaceholder: "City name",
+  citiesFound: "Cities found",
+  cityResult: (name: string, otherName: string | null, country: string, utcOffset: string) =>
+    `${name}${otherName === null ? "" : ` (${otherName})`}, ${country} · ${utcOffset}`,
+  noCityFound: "No city of that name in the list. Pick the place on the map or enter its coordinates.",
+  cityListLoading: "Reading the city list…",
+  cityListFailed: "The city list could not be read. Enter the coordinates.",
+  pickOnMap: "Pick on map",
+  timeZoneFromNearestCity: (city: string, distanceKm: number) => `from ${city}, ${distanceKm} km away, check it`,
+  timeZoneFromNearestCityUnnamed: "from the nearest listed city, check it",
+  worldMapTitle: "Pick the location on the map",
+  worldMapHelp: "Click the map to place the location. Scroll to zoom, drag to move the map.",
+  worldMap: "World map. Arrow keys move it, + and − zoom, Enter places the location at the centre.",
+  worldMapLoading: "Reading the map…",
+  worldMapFailed: "The map could not be read. Enter the coordinates.",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  wholeWorld: "Whole world",
+  closeWorldMap: "Close the map",
+  noMapPointYet: "No location placed yet.",
+  mapPointNearCity: (coordinates: string, distanceKm: number, city: string, country: string) =>
+    `${coordinates} · ${distanceKm} km from ${city}, ${country}`,
+  useThisLocation: "Use this location",
   orDropFilesHere: "You can also drag files onto this box.",
   orDropWeatherFileHere: "You can also drag the .epw file onto this box.",
   replaceFile: "Replace",

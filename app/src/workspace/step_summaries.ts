@@ -2,6 +2,7 @@
 // button's tooltip gives, from what the app knows of the open project.
 import type { SiteLocationReply } from "../api_client/client";
 import { messages } from "../messages";
+import { coordinatesText } from "../settings_form/site_location";
 import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { plainModeName } from "../modes";
 import type { InputsSection, PipelineStage, SettingPlace, StageState, StepMark, StepName } from "../stages";
@@ -58,16 +59,18 @@ export interface SiteSummary {
   place: string | null;
 }
 
-/** "40.60° N, 22.95° E": two decimals, N and E for zero and above, S and W below. */
-function coordinatesText({ latitude, longitude }: SiteLocationReply): string {
-  return messages.locationSummaryCoordinates(Math.abs(latitude).toFixed(2), latitude >= 0, Math.abs(longitude).toFixed(2), longitude >= 0);
-}
-
-/** The location in Inputs' Location row: typed coordinates, the weather file's place, or "Location not set". */
+/**
+ * The location in Inputs' Location row: typed coordinates, after the listed city they are near when the service names one
+ * ("Athens, Greece · 37.98° N, 23.73° E"); the weather file's place; or "Location not set".
+ */
 function locationSummary({ location, place }: SiteSummary): string {
   if (location === null) return messages.locationNotSet;
-  if (location.source === "typed") return coordinatesText(location);
-  return messages.locationSummaryFromWeatherFile(place ?? coordinatesText(location));
+  const coordinates = coordinatesText(location.latitude, location.longitude);
+  if (location.source === "typed") {
+    const near = location.nearest_city ?? null;
+    return near === null ? coordinates : messages.locationNamedAfterCity(near.name, near.country, coordinates);
+  }
+  return messages.locationSummaryFromWeatherFile(place ?? coordinates);
 }
 
 /** The project settings in a line, for the Settings button's tooltip: "0.5 m voxels" (the location and north are in Inputs). */
