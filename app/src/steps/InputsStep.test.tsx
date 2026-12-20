@@ -119,7 +119,7 @@ test("the weather box in a criterion's editor, where its mode needs the file, ha
 });
 
 test("a file the 3D view cannot draw is named in its box, next to the files, which stay", () => {
-  const problem = "neighbour_trees.ply: The 3D view cannot read this file, so it is not drawn. Runs still use it.";
+  const problem = "neighbour_trees.ply: The 3D view cannot show this file. The analysis still uses it.";
   rendered = renderForTest(
     <InputsStep files={SOME_FILES} inputsBounds={null} onAddFiles={async () => []}
                 onRemoveFile={async () => null} disabledReason={null} drawingProblems={{ max_volume: [], context: [problem] }} />);

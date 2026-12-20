@@ -28,7 +28,9 @@ const NOT_RUN: CriterionStages = { preprocessing: "missing", thresholding: "miss
 const stageRows = () => [...pinnedBar().querySelectorAll(".run-stage")]
   .map((row) => `${row.querySelector(".run-stage-name")!.textContent} | ${row.querySelector(".run-stage-state")!.textContent}`);
 /** A card's result line of a mode that is not weighted, as formatNumber writes it (no-break spaces before the units). */
-const volumeLine = (percent: number) => `Keeps ${100 - percent} % of the volume`;
+/** The result of the first criterion, and of one after it, which keeps a share of what the first left. */
+const firstVolumeLine = (percent: number) => `Keeps ${100 - percent}\u00a0% of the volume`;
+const volumeLine = (percent: number) => `Keeps ${100 - percent}\u00a0% of the remaining volume`;
 /** How often *text* is on the page in *root*. */
 const timesShown = (root: Element, text: string) => (root.textContent ?? "").split(text).length - 1;
 const editorName = () => container().querySelector(".criterion-editor-name")?.textContent ?? null;
@@ -66,7 +68,7 @@ test("a run of two criteria shows each one's stages by name; its card says Runni
   expect(cardLine("Winter sun on facades")).toBe("Running");          // its new numbers are on their way, not the ones from before
   expect(card("Winter sun on facades").getAttribute("aria-busy")).toBeNull();
   await settle();
-  expect(cardLine("Winter sun on facades")).toBe(volumeLine(30));
+  expect(cardLine("Winter sun on facades")).toBe(firstVolumeLine(30));
   expect(cardLine("Spring sun on windows")).toBe("Running");
 
   chainService.criterionStages = { 1: CURRENT, 2: CURRENT };

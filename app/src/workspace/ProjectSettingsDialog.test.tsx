@@ -67,7 +67,7 @@ test("a message of the shared settings' save that names no setting is shown in t
 test("while a run is in progress the fields wait and say why", () => {
   renderDialog({ disabledReason: "A run is in progress" });
   expect(dialog()!.querySelector(".step-reason")!.textContent).toBe("A run is in progress");
-  expect(field("voxel_size")!.querySelector<HTMLInputElement>("input[type='number']")!.disabled).toBe(true);
+  expect(field("voxel_size")!.querySelector<HTMLInputElement>("input[inputmode]")!.disabled).toBe(true);
 });
 
 test("Done and × close the window, which ends with the settings", () => {

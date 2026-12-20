@@ -27,7 +27,7 @@ test("a tick for each feature, with its colour, its name and its number of squar
   show({ picked: [5] });
   expect(rendered!.container.querySelector(".view-feature-picks-heading")!.textContent).toBe("Features to keep in view");
   const rows = [...rendered!.container.querySelectorAll<HTMLElement>(".view-feature-pick")];
-  expect(rows.map((row) => row.textContent)).toEqual(["Sea3 squares", "Hills1 square", "Parknothing painted yet"]);
+  expect(rows.map((row) => row.textContent)).toEqual(["Sea3 squares", "Hills1 square", "Parknot drawn yet"]);
   expect(rows.map((row) => row.querySelector<HTMLElement>(".feature-swatch")!.style.background)).toEqual(["rgb(61, 133, 198)", "rgb(129, 178, 154)", "rgb(242, 204, 143)"]);
   expect(ticks().map((tick) => [tick.getAttribute("aria-label"), tick.checked])).toEqual([["Keep Sea in view", false], ["Keep Hills in view", true], ["Keep Park in view", false]]);
 });
@@ -69,7 +69,7 @@ test("before the features have been read the list says nothing about there being
 
 test("the list says in one line when no picked feature has squares, and stops saying it when one does", () => {
   show({ picked: [8] });
-  expect(rendered!.container.querySelector(".view-feature-picks-needs")!.textContent).toBe("Pick at least one feature with painted squares.");
+  expect(rendered!.container.querySelector(".view-feature-picks-needs")!.textContent).toBe("Select at least one feature that is drawn on the band.");
   rendered!.unmount();
   show({ picked: [] });
   expect(rendered!.container.querySelector(".view-feature-picks-needs")).not.toBeNull();
@@ -81,7 +81,7 @@ test("the list says in one line when no picked feature has squares, and stops sa
 test("a row gives a feature's name and squares, and no level", () => {
   show({ picked: [3] });
   const rows = [...rendered!.container.querySelectorAll<HTMLElement>(".view-feature-pick")];
-  expect(rows.map((row) => row.textContent)).toEqual(["Sea3 squares", "Hills1 square", "Parknothing painted yet"]);
+  expect(rows.map((row) => row.textContent)).toEqual(["Sea3 squares", "Hills1 square", "Parknot drawn yet"]);
   expect(rendered!.container.textContent).not.toMatch(/level/i);
 });
 

@@ -26,7 +26,7 @@ test("the legend shows the kept voxel range, its note and the thinning", () => {
   rendered = renderForTest(<Legend theme="light" content={{ keptVoxels: { title: messages.scoreOfModeWithUnit("time-based", "m²·h"), cutoff: 1.5, unit: "m²·h", thinningStep: 3 } }} />);
   const text = rendered.container.textContent;
   expect(text).toContain("Shade each voxel casts, m²·h");
-  expect(text).toContain("Kept voxels. Carved voxels score above 1.5\u00a0m²·h.");
+  expect(text).toContain("Kept voxels. Voxels with a score above 1.5\u00a0m²·h were removed.");
   expect(text).toContain("Showing 1 of every 3 voxels");
 });
 
@@ -37,7 +37,7 @@ test("a kept range of a single value reads 'All kept voxels' with the unit and d
   expect(text).toContain("All kept voxels: 0\u00a0m²·h");
   expect(text).not.toContain("0 to 0");
   expect(rendered.container.querySelector(".viewer-legend-ramp")).toBeNull();
-  expect(text).toContain("Kept voxels. Carved voxels score above 0\u00a0m²·h.");
+  expect(text).toContain("Kept voxels. Voxels with a score above 0\u00a0m²·h were removed.");
 });
 
 test("the kept voxels of a weighted mode are named by what they block, in the unit of the scores", () => {
@@ -202,11 +202,11 @@ test("a locked row shows its state, cannot be changed and says why", () => {
   const onVisibleChange = vi.fn();
   rendered = renderForTest(
     <LayersMenu theme="light" onVisibleChange={onVisibleChange}
-                entries={[{ name: "sun_path", available: true, visible: false, locked: "Hidden while painting distant features" }]} />);
+                entries={[{ name: "sun_path", available: true, visible: false, locked: "Hidden while you draw distant features" }]} />);
   click(rendered.container.querySelector("button")!);
   const sunPath = rendered.container.querySelector<HTMLInputElement>("input[type='checkbox']")!;
   expect([sunPath.checked, sunPath.disabled]).toEqual([false, true]);
-  expect(rendered.container.textContent).toContain("Hidden while painting distant features");
+  expect(rendered.container.textContent).toContain("Hidden while you draw distant features");
 });
 
 test("a layers menu entry with parts lists a check box for each, and reports a part's change with its id", () => {

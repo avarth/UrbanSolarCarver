@@ -300,7 +300,7 @@ test("a criterion keys request that fails goes the way a failed schema or modes 
   const service = new FakeService();
   service.criterionKeysReply = () => json({ detail: "The access token is missing or wrong." }, 401);
   await renderApp(service);
-  expect(page().querySelector(".service-problem-overlay")!.textContent).toContain("This page has lost its access to the engine.");
+  expect(page().querySelector(".service-problem-overlay")!.textContent).toContain("This page is no longer connected to the app.");
 });
 
 test("the one-time setup loads the criterion keys and passes them to the open project", async () => {

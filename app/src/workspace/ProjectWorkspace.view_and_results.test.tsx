@@ -80,7 +80,7 @@ test("a North not saved yet turns the drawn sun path with the compass ring, so t
   };
   expect(towardFirstSun().y).toBeCloseTo(1);
   openLocation();
-  type(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[type="number"]')!, "90");
+  type(locationSection().querySelector<HTMLInputElement>('[data-setting="north_deg"] input[inputmode]')!, "90");
   expect(service.savedValues).toEqual([]);
   expect(towardFirstSun().x).toBeCloseTo(1);
   expect(towardFirstSun().y).toBeCloseTo(0);

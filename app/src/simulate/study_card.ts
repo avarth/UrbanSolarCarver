@@ -5,19 +5,28 @@ import { columnOf, countedPoints, distributionOf, FACING_GROUPS, facingGroups, k
   type StudyGeometry, type StudyStand, type StudyStatistics } from "../viewer/study_values";
 import type { StudyValues } from "../viewer/study_values_decoder";
 
+export interface StudyCaseRow {
+  case: StudyStand;
+  mean: number;
+  lowestTenth: number;
+  /** The share of points (0 to 1) at or above the target; null without one. */
+  shareAtTarget: number | null;
+  /** The share (0 to 1) of the empty site's value that this case takes away; null for the empty site, and when that gives nothing. */
+  lost: number | null;
+}
+
 /** The result card's content: the statistics of the points that are not on the study's geometry, without the ground it stands on, and
  *  of those on it, whole and by facing. */
 export interface StudyCard {
   unit: string;
   /** A quick sun hours result counted the sun on every this many days; 1 otherwise. */
   sunDayStep: number;
-  /** The study's files, the surroundings, the terrain and the ground; null when the study samples none of them. */
-  surroundings: StudyStatistics | null;
-  /** Points on ground the study's geometry stands on were left out of them. */
+  /** The cases on the study's files, the surroundings, the terrain and the ground, all on the same points: the empty site, the maximum volume
+   *  (its column is in the result of a study on the envelope, the massing or the base volume) and what the study has on the site; none
+   *  when the study samples none of them. */
+  rows: StudyCaseRow[];
+  /** Points on ground under a building were left out of them. */
   groundLeftOut: boolean;
-  /** What the same points keep of the no-build value with the maximum volume standing instead, for a study on the envelope, the
-   *  massing or the base volume (its result has the maximum volume's column too); null otherwise. */
-  maxVolumeKeptShare: number | null;
   /** The faces of the study's geometry; null when the study does not sample them. */
   building: { stand: StudyGeometry; statistics: StudyStatistics; byFacing: Record<FacingGroup, StudyStatistics | null> } | null;
 }
@@ -35,9 +44,8 @@ const withTarget = (part: Part, target: number | null): StudyStatistics | null =
 
 /** What the card's figures need that does not depend on the target, from the values *shown* (a column of *values*). */
 export interface StudyCardParts {
-  surroundings: Part;
+  cases: { case: StudyStand; part: NonNullable<Part> }[];
   groundLeftOut: boolean;
-  maxVolumeKept: number | null;
   building: Part;
   byFacing: Record<FacingGroup, Part> | null;
 }
@@ -50,11 +58,15 @@ export function studyCardPartsOf(values: StudyValues, shown: Float32Array, geome
   const split = count - onGeometry;
   const counted = countedPoints(values.covered, split);
   const facing = onGeometry === 0 ? null : facingGroups(values.quads, split, count, northDegrees);
-  const maxVolume = geometry === "max_volume" || geometry === "none" ? null : values.values[columnOf("max_volume")] ?? null;
+  const openAtCounted = open === null ? null : valuesAt(open, counted);
+  const stands = [...new Set<StudyStand>(["none", "max_volume", geometry])].filter((stand) => stand !== "max_volume" || geometry !== "none");
   return {
-    surroundings: partOf(valuesAt(shown, counted), open === null ? null : valuesAt(open, counted)),
+    cases: stands.flatMap((stand) => {
+      const column = stand === geometry ? shown : values.values[columnOf(stand)];
+      const part = column === undefined ? null : partOf(valuesAt(column, counted), openAtCounted);
+      return part === null ? [] : [{ case: stand, part }];
+    }),
     groundLeftOut: counted.length < split,
-    maxVolumeKept: maxVolume === null || open === null || counted.length === 0 ? null : keptShareOf(valuesAt(maxVolume, counted), valuesAt(open, counted)),
     building: partOf(shown.subarray(split), open === null ? null : open.subarray(split)),
     byFacing: facing === null ? null : Object.fromEntries(FACING_GROUPS.map((group) =>
       [group, partOf(valuesAt(shown, facing[group]), open === null ? null : valuesAt(open, facing[group]))])) as Record<FacingGroup, Part>,
@@ -67,9 +79,9 @@ export function studyCardFromParts(parts: StudyCardParts, values: StudyValues, g
   return {
     unit: values.header.unit,
     sunDayStep: values.header.sun_day_step ?? 1,
-    surroundings: withTarget(parts.surroundings, target),
+    rows: parts.cases.map(({ case: stand, part }) => ({ case: stand, ...part.distribution, shareAtTarget: shareAtOrAbove(part.values, target),
+                                                      lost: stand === "none" || part.kept === null ? null : Math.max(0, 1 - part.kept) })),
     groundLeftOut: parts.groundLeftOut,
-    maxVolumeKeptShare: parts.maxVolumeKept,
     building: building === null || geometry === "none" || parts.byFacing === null ? null : {
       stand: geometry, statistics: building,
       byFacing: Object.fromEntries(FACING_GROUPS.map((group) => [group, withTarget(parts.byFacing![group], target)])) as Record<FacingGroup, StudyStatistics | null>,

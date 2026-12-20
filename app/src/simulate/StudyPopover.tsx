@@ -10,8 +10,9 @@
 // usable; Escape and Close end it, and the focus goes back to the study's settings button.
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { InputFileInfo, MetricInfo, StudyChange, StudyWithState } from "../api_client/client";
+import { DecimalInput } from "../settings_form/widgets/DecimalInput";
 import { messages } from "../messages";
-import { formattedNumber } from "../format_numbers";
+import { formattedNumber, typedNumber } from "../format_numbers";
 import { STUDY_STANDS, type StudyStand } from "../viewer/study_values";
 import { INCLUDE_UNSUITABLE, VIEW_SETTINGS, viewpointOf, VIEWPOINT_SETTING, type StandingPerson } from "../viewer/viewpoint";
 import { IncludeUnsuitable, ViewpointSwitch } from "./ViewpointSwitch";
@@ -98,7 +99,7 @@ function NumberField({ setting, label = labelOf(setting), value, disabled, onSav
   const inputId = useId();
   const unit = SETTING_PRESENTATIONS[setting]?.unit ?? "";
   const save = () => {
-    const number = typed === null ? value : Number(typed);
+    const number = typed === null ? value : typedNumber(typed);
     setTyped(null);
     if (typed !== null && typed.trim() !== "" && Number.isFinite(number) && number !== value) onSave(number);
   };
@@ -106,8 +107,8 @@ function NumberField({ setting, label = labelOf(setting), value, disabled, onSav
     <div className="study-field">
       <label htmlFor={inputId}>{label}</label>
       <span className="study-field-value">
-        <input id={inputId} type="number" className="setting-number" step="any" value={typed ?? String(value)} disabled={disabled}
-               onChange={(event) => setTyped(event.target.value)} onBlur={save}
+        <DecimalInput id={inputId} className="setting-number" value={typed ?? String(value)} disabled={disabled}
+               onText={setTyped} onBlur={save}
                onKeyDown={(event) => { if (event.key === "Enter") save(); }} />
         {unit !== "" && <span className="setting-unit">{unit}</span>}
       </span>
@@ -177,7 +178,7 @@ function SpacingField({ own, carving, disabled, onChange }: { own: number | null
   const inputId = useId();
   const hintId = useId();
   const save = () => {
-    const number = typed === null ? NaN : Number(typed);
+    const number = typed === null ? NaN : typedNumber(typed);
     setTyped(null);
     if (typed !== null && typed.trim() !== "" && Number.isFinite(number) && number > 0 && number !== own) onChange(number);
   };
@@ -185,9 +186,9 @@ function SpacingField({ own, carving, disabled, onChange }: { own: number | null
     <div className="study-field study-spacing">
       <label htmlFor={inputId} title={messages.studySpacingHint}>{messages.studySpacing}</label>
       <span className="study-field-value">
-        <input id={inputId} type="number" className="setting-number" step="any" min="0" value={typed ?? (own === null ? "" : String(own))}
+        <DecimalInput id={inputId} className="setting-number" lowest={0} value={typed ?? (own === null ? "" : String(own))}
                placeholder={formattedNumber(carving)} aria-describedby={hintId} disabled={disabled}
-               onChange={(event) => setTyped(event.target.value)} onBlur={save} onKeyDown={(event) => { if (event.key === "Enter") save(); }} />
+               onText={setTyped} onBlur={save} onKeyDown={(event) => { if (event.key === "Enter") save(); }} />
         {own === null
           ? <span id={hintId} className="study-spacing-note">{messages.studySpacingFollowsCarving}</span>
           : <button id={hintId} type="button" className="link-button study-spacing-reset" disabled={disabled} onClick={() => onChange(null)}>{messages.studySpacingReset}</button>}
@@ -307,7 +308,7 @@ function ViewpointSettings({ settings, steepShare, person, disabled, onChange }:
       <ViewpointSwitch viewpoint={viewpoint} person={person} disabled={disabled} onChange={(chosen) => onChange({ [VIEWPOINT_SETTING]: chosen })} />
       {viewpoint === null && <p className="study-field-note">{messages.viewpointChoose}</p>}
       {warning !== null && <p className="view-warning">{warning}</p>}
-      {viewpoint !== null && (warning !== null || included) && <IncludeUnsuitable included={included} disabled={disabled} onChange={(include) => onChange({ [INCLUDE_UNSUITABLE]: include })} />}
+      {viewpoint !== null && (warning !== null || included) && <IncludeUnsuitable viewpoint={viewpoint} included={included} disabled={disabled} onChange={(include) => onChange({ [INCLUDE_UNSUITABLE]: include })} />}
     </div>
   );
 }

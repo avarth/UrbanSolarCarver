@@ -61,7 +61,7 @@ test("Develop is in two steps as Envelope: Rules and Massing, one open at a time
   const floors = panel().querySelector<HTMLDetailsElement>("details.develop-floors")!;
   expect(floors.open).toBe(true);                                                          // nothing built: the floors are unfolded
   for (const label of ["Ground floor height", "Grid module", "Floors rest on floors below"]) expect(floors.textContent).toContain(label);
-  expect(text()).toContain("Build the massing to see the form and its figures.");
+  expect(text()).toContain("Build the massing to see it with its floor area.");
   expect(panel().querySelector(".step-pinned-action")!.textContent).toContain("Build massing");
   await act(async () => buttonIn(panel(), "Build massing").click());
   await settle();
@@ -124,7 +124,7 @@ test("floor areas read as a share of what FAR permits until FAR or m² is chosen
     .toEqual([["% of FAR", "true"], ["FAR", "false"], ["m²", "false"]]);
   await act(async () => unitButtons()[1].click());
   expect(tableRows().map((row) => row[1])).toEqual(["2.2", "3", "2.2", "2.2"]);
-  expect(panel().querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("BuildableFAR 2.2of 2.2 permittedFAR met");
+  expect(panel().querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("MassingFAR 2.2of 2.2 permittedFAR reached");
   await act(async () => unitButtons()[2].click());
   expect(tableRows().map((row) => row[1])).toEqual(["880", "1 200", "880", "880"]);
   expect(panel().querySelector(".develop-results-table thead th:nth-child(2)")!.textContent).toBe("GFAm²");
@@ -166,17 +166,17 @@ test("a built massing shows a status line, one table of its figures and its stor
   await openDevelop();
   expect(panel().querySelector("details.develop-floors")!.hasAttribute("open")).toBe(false);     // built: the floors fold away
   const meter = panel().querySelector(".develop-meter")!;                 // the floor area against FAR, drawn
-  expect(meter.querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("Buildable100 %of permittedFAR met");
+  expect(meter.querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("Massing100 %of permittedFAR reached");
   expect(meter.querySelector(".develop-meter-under")).toBeNull();
   expect(meter.querySelector(".develop-meter-mark-label")!.textContent).toBe("Permitted");      // the mark on the bar, named
   expect([...meter.querySelectorAll(".develop-bar-part")].map((part) => part.className)).toEqual(["develop-bar-part develop-bar-form"]);
   expect([...panel().querySelectorAll(".develop-results-table thead th")].map((cell) => cell.textContent))
     .toEqual(["", "GFAas % of FAR", "Footprintm²% of site", "Storeys", "Heightm"]);     // the unit under each name
   expect(tableRows()).toEqual([
-    ["Permitted", "100 %", "30075 %", "–", "–"],
-    ["Envelope alone", "136 %", "600", "3", "–"],
-    ["Envelope + rules", "100 %", "500125 %", "2", "8"],
-    ["Buildable form", "100 %", "500125 %", "2", "8"],
+    ["Permitted by planning limits", "100 %", "30075 %", "–", "–"],
+    ["Maximum in the envelope", "136 %", "600", "3", "–"],
+    ["Within planning limits", "100 %", "500125 %", "2", "8"],
+    ["Massing", "100 %", "500125 %", "2", "8"],
   ]);                                                                       // the extra, the cut and the received are the meter's
   expect(panel().querySelector(".develop-results-table tbody tr:nth-child(2) td")!.getAttribute("title")!.replace(/\s/g, " "))
     .toBe("1 200 m², FAR 3, 136 % of FAR");
@@ -204,7 +204,7 @@ test("FAR, coverage and height limit are plain number fields, and each step's su
   await openDevelop(CARVED, () => {}, { floor_area_ratio: 2.5, site_coverage: 0.6 });
   for (const name of ["floor_area_ratio", "site_coverage", "height_limit"]) {
     expect(panel().querySelector(`[data-setting="${name}"] input[type="range"]`), name).toBeNull();
-    expect(panel().querySelector(`[data-setting="${name}"] input[type="number"]`), name).not.toBeNull();
+    expect(panel().querySelector(`[data-setting="${name}"] input[inputmode]`), name).not.toBeNull();
   }
   await openStep("Massing");
   expect(stepHeader("Rules").textContent).toContain("FAR 2.5, coverage 60 %, no height limit");
@@ -267,12 +267,12 @@ test("with rules per site the results add a row per site: what FAR permits, what
   const rows = [...panel().querySelectorAll(".develop-sites-table tbody tr")].map((row) =>
     [...row.children].map((cell) => cell.textContent!.replace(/\s/g, " ")));
   expect([...panel().querySelectorAll(".develop-sites-table thead th")].map((cell) => cell.textContent))
-    .toEqual(["SiteFAR", "Buildable%", "Extra%", "Cut%", "Limit"]);                      // each site against its own FAR, under its name
+    .toEqual(["SiteFAR", "Massing%", "Unused%", "Outside the envelope%", "Limit"]);                      // each site against its own FAR, under its name
   expect(rows).toEqual([["Site 12", "99 %", "33 %", "", "FAR"], ["Site 26", "50 %", "", "50 %", "envelope"]]);
   expect([...panel().querySelectorAll(".develop-sites-table tfoot td, .develop-sites-table tfoot th")].map((cell) => cell.textContent!.replace(/\s/g, " ")))
     .toEqual(["All sites2.57", "83 %", "22 %", "17 %", ""]);
   expect(panel().querySelectorAll(".develop-site-short")).toHaveLength(1);
-  expect(balanceRows()).toEqual([["Short", "30017 %"], ["Extra", "40022 %"], ["Transferable", "30017 %"]]);   // m², and the share of FAR
+  expect(balanceRows()).toEqual([["Below FAR", "30017 %"], ["Unused", "40022 %"], ["Transferable", "30017 %"]]);   // m², and the share of FAR
   expect(panel().querySelector(".develop-transfer-switch")!.textContent).toBe("Transfer development where the envelope allows it");  // a decision of the massing
   expect(panel().querySelector(".develop-receivers")).toBeNull();
   await openStep("Rules");
@@ -291,13 +291,13 @@ test("a transfer moves the shortfall onto sites with extra: which sites receive 
     service.platesFile = { ...PLATES, development: { ...PLATES.development, sites, transfer: { short_m2: 300, received_m2: 300, still_short_m2: 0 } } };
     service.receivedOnDisk = true;
   }, { rules_per_site: true, transfer_shortfall: true, site_rules: { "Site 1": { floor_area_ratio: 2 }, "Site 2": { floor_area_ratio: 6 } } });
-  expect(tableRows().map((row) => row[0])).not.toContain("Received");     // the received floors are a part of the meter's bar
+  expect(tableRows().map((row) => row[0])).not.toContain("Received from other sites");     // the received floors are a part of the meter's bar
   expect(panel().querySelector(".develop-meter .develop-bar-received")).not.toBeNull();
   expect([...panel().querySelectorAll(".develop-sites-table tbody tr")].map((row) => row.children[3].textContent)).toEqual(["25 %", ""]);
-  expect(balanceRows()).toEqual([["Short", "30017 %"], ["Extra", "40022 %"], ["Received", "30017 %"]]);
+  expect(balanceRows()).toEqual([["Below FAR", "30017 %"], ["Unused", "40022 %"], ["Received", "30017 %"]]);
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("massing_received");
   expect([...container().querySelectorAll(".viewer-massing-legend li")].map((item) => item.textContent!.replace(/\s/g, " ")))
-    .toContain("Orange: received from sites short of FAR");
+    .toContain("Received from other sites");
   expect(panel().querySelector(".develop-receivers legend")!.textContent).toBe("Receiving sites");
   const receives = [...panel().querySelectorAll<HTMLLabelElement>(".develop-receives")];
   expect(receives.map((label) => [label.textContent, label.querySelector("input")!.checked])).toEqual([["Site 1", true], ["Site 2", true]]);
@@ -333,7 +333,7 @@ test("the five steps from vertical to spread are drawn as blocks with the same r
     ["50%", "100%", "4"], ["60%", "100%", "4"], ["75%", "75%", "3"], ["90%", "75%", "3"], ["100%", "50%", "2"]]);
   const picks = [...chart.querySelectorAll<HTMLButtonElement>("button.develop-step-pick")];
   expect(picks.map((pick) => [pick.getAttribute("aria-label"), pick.getAttribute("aria-pressed")])).toEqual([
-    ["Most vertical", "false"], ["Vertical", "false"], ["Between", "true"], ["Spread", "false"], ["Most spread", "false"]]);
+    ["Most vertical", "false"], ["Vertical", "false"], ["Intermediate", "true"], ["Spread", "false"], ["Most spread", "false"]]);
   expect(chart.querySelector(".develop-step-floor td.develop-step-current")!.textContent).toBe("91 %");
   expect(chart.querySelector("td.develop-step-least")!.textContent).toBe("98 %");
 });
@@ -379,7 +379,7 @@ test("the plot area is the maximum volume's footprint, or another value typed af
   await waitForTheSave();
   await settle();
   expect(service.savedValues.at(-1)).toMatchObject({ plot_area: 600 });                 // typing starts from the footprint
-  expect(panel().querySelector<HTMLInputElement>('[data-setting="plot_area"] input[type="number"]')!.value).toBe("600");
+  expect(panel().querySelector<HTMLInputElement>('[data-setting="plot_area"] input[inputmode]')!.value).toBe("600");
   await act(async () => switchButtons()[0].click());
   await waitForTheSave();
   await settle();
@@ -398,12 +398,12 @@ test("a height limit alone that keeps the envelope's upper floors out is named a
 
 test("an empty FAR reads no limit", async () => {
   await openDevelop(CARVED);
-  expect(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[type="number"]')!.placeholder).toBe("no limit");
+  expect(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[inputmode]')!.placeholder).toBe("no limit");
 });
 
 test("emptying FAR in Develop saves it as null, so the stored FAR is cleared, not kept", async () => {
   const service = await openDevelop(CARVED, () => {}, { floor_area_ratio: 2, plot_area: 600 });
-  const far = panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[type="number"]')!;
+  const far = panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input[inputmode]')!;
   expect(far.value).toBe("2");
   typeAndLeave(far, "");
   await waitForTheSave();
@@ -429,8 +429,8 @@ test("FAR beyond the envelope: the status says how much is short, the table give
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(expect.arrayContaining(["massing_outside", "massing_room"]));
   // The view's legend says what each colour is, whichever step is open
   const legend = container().querySelector(".viewer-massing-legend")!;
-  expect(legend.closest("section")!.querySelector("h3")!.textContent).toBe("Developable volume");
+  expect(legend.closest("section")!.querySelector("h3")!.textContent).toBe("Massing");
   expect([...legend.querySelectorAll("li")].map((item) => item.textContent!.replace(/\s/g, " "))).toEqual([
-    "Blue: within both the envelope and the rules", "Green: extra within the envelope", "Red: cut by the envelope",
+    "Massing", "Unused in the envelope", "Permitted, outside the envelope",
   ]);
 });

@@ -110,7 +110,7 @@ test("Delete asks first, then deletes; Rename opens its dialog with the name; Du
   const onDuplicate = vi.fn(async (_id: string) => null as string | null);
   rendered = renderForTest(<CriterionList {...listProps({ onDelete, onRename, onDuplicate })} />);
   chooseFromMenu("Night cooling", "Delete");
-  expect(dialog()!.textContent).toContain("Delete Night cooling?");
+  expect(dialog()!.textContent).toContain("Delete Night cooling with its settings and results?");
   await act(async () => click(buttonNamed(dialog()!, "Delete")));
   expect(onDelete).toHaveBeenCalledExactlyOnceWith("2");
   expect(dialog()).toBeNull();

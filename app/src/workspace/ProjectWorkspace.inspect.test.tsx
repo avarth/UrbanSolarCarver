@@ -100,7 +100,7 @@ test("opening Inspect lists the files by role with triangles and area; a row sel
   // Where the view is drawn around is in the info beside the panel's title, not a line of the panel
   expect(filesPanel().textContent).not.toContain("drawn around");
   click(filesPanel().querySelector<HTMLButtonElement>(".files-panel-header .setting-info")!);
-  expect(plain(filesPanel().querySelector(".setting-tooltip-help"))).toBe("The view is centred on x 0, y 0, z 0 in the files' coordinates.");
+  expect(plain(filesPanel().querySelector(".setting-tooltip-help"))).toBe("The view is centered on x 0, y 0, z 0 in the files' coordinates.");
   // A file that cannot be read is listed with its problem, and nothing to select.
   expect(plain(fileRow("broken.obj").querySelector(".inspect-file-problem"))).toBe("The context file 'broken.obj' cannot be read: no faces.");
   expect(fileRow("broken.obj").querySelector("button")).toBeNull();
@@ -344,7 +344,7 @@ test("a set picked on the context or drawn on the ground cannot be flipped: its 
   await selectFile("picked_1.ply");
   expect(button("Flip mode").disabled).toBe(true);
   expect(button("Flip all").disabled).toBe(true);
-  expect(reasonOf(button("Flip mode"))).toBe("Picked faces look toward the side they were clicked from. To flip one, pick it again from the other side.");
+  expect(reasonOf(button("Flip mode"))).toBe("Picked faces point toward the side you clicked. To reverse a face, pick it again from the other side.");
   await selectFile("ground_1.ply");
   expect(reasonOf(button("Flip mode"))).toBe("Surfaces drawn on the ground always face up.");
 });

@@ -109,7 +109,7 @@ The stage components send the daemon's `run` command, each producing its own sta
 
 ## Input geometry
 
-Context should be **closed bodies** (Breps or closed Meshes): the voxels it takes are found by an inside test, and an open context gives a `context_not_closed` warning. Terrain may be an open sheet. A test surface on the face of a context building (a neighbour's facade) is not blocked by that face; one drawn inside a context mass or under the terrain has all its rays blocked and gives a `test_points_blocked` warning.
+Context should be **closed bodies** (Breps or closed Meshes): the voxels it takes are found by an inside test, and an open context gives a `context_not_closed` warning. Terrain may be an open sheet. A test surface on the face of a context building (a neighbor's facade) is not blocked by that face; one drawn inside a context mass or under the terrain has all its rays blocked and gives a `test_points_blocked` warning.
 
 Test surfaces must be **individual flat panels**. If you are using extruded block boundaries or any joined polysurface, explode it into its faces before connecting it to USC_Preprocess. Otherwise the planarity check rejects the combined surface and preprocessing fails with a "No points sampled" error.
 

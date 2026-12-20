@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { facingGroups, highestOf, noBuildTolerance, percentile, statisticsOf, valuesAt } from "./study_values";
 
+test("a target of 0 is no target: every point is at or above it", () => {
+  expect(statisticsOf(Float32Array.from([0, 1]), 0).shareAtTarget).toBeNull();
+});
+
 test("statisticsOf gives mean, 10th percentile and share at the target", () => {
   const values = Float32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   const statistics = statisticsOf(values, 7.5);

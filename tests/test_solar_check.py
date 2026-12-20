@@ -617,6 +617,23 @@ def test_the_ground_under_a_studys_building_is_marked_and_read_back(tmp_path):
 
 
 @REQUIRES_WARP_CPU
+def test_the_ground_under_a_neighbor_is_marked_with_and_without_a_building_on_the_site_and_the_neighbors_roof_is_not(tmp_path):
+    from urbansolarcarver.solar_check import simulate_study
+    _surface, max_volume, context = _study_files(tmp_path)
+    low, high = trimesh.load(context, force="mesh").bounds
+    for geometry, sources in (("none", ["ground"]), ("max_volume", ["ground", "context"])):
+        result = simulate_study(None, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, surfaces_from=sources, geometry=geometry),
+                                context_path=str(context), ground_disc=(5.0, 5.0, 60.0), out_dir=tmp_path / geometry, device="cpu")
+        points, normals = result.points.points, result.points.normals
+        inside = np.all((points[:, :2] > low[:2] + 1e-3) & (points[:, :2] < high[:2] - 1e-3), axis=1) & (normals[:, 2] > 0.99)
+        ground, roof = inside & (points[:, 2] < 1.0), inside & (points[:, 2] > 1.0)
+        assert ground.any() and result.covered[ground].all()
+        assert result.values["open"][ground].max() < 1e-3                      # no sky there, whatever is built
+        assert not result.covered[roof].any() and roof.any() == ("context" in sources)
+        assert result.summary["fingerprints"]["ground_cover"] == "inside, neighbors too"
+
+
+@REQUIRES_WARP_CPU
 def test_covered_points_are_ground_inside_the_building_not_under_an_overhang_or_past_its_clip():
     from urbansolarcarver.solar_check import CheckGeometry, CheckPoints, covered_points
     # A voxel mesh that starts 0.4 m above the ground and reaches 0.6 m past the maximum volume

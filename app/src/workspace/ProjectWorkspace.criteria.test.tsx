@@ -118,7 +118,7 @@ test("build waits in the pinned bar until every criterion is carved", async () =
   type(voxelSizeField(), "2");
   closeProjectSettings();
   openStep("Criteria");
-  expect(reasonOf(build())).toBe("Settings changed: run the analysis again before building");
+  expect(reasonOf(build())).toBe("The settings changed. Run the analysis again before building.");
 });
 
 test("during a run the criterion's controls are disabled and the pinned bar says why once, under both buttons", async () => {

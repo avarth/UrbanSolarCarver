@@ -26,7 +26,7 @@ test("each of those messages, as the engine renders it, gets the interface's sen
     .toEqual({ settings: [], message: "Set the location in Inputs to run this mode" });
   // Under the three location fields, which leave it to the Location group's note (LocationLead.tsx) and draw no error of their own
   expect(shown("latitude, longitude and time_zone go together: give all three or none"))
-    .toEqual({ settings: ["latitude", "longitude", "time_zone"], message: "Type the latitude, longitude and time zone: all three are needed." });
+    .toEqual({ settings: ["latitude", "longitude", "time_zone"], message: "Enter the latitude, the longitude and the time zone." });
 });
 
 test("a field the form does not show is named in plain words, and a hidden setting's label is not said twice", () => {

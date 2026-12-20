@@ -117,7 +117,7 @@ test("a rejected criterion setting marks its field", async () => {
   await openWorkspace(service, project(CARVED, { threshold: { method: "cutoff", value: 1.5 } }));
   openStep("Criteria");
   act(() => stepRow("Criteria").querySelector<HTMLButtonElement>(".carving-settings .setting-fold")!.click());      // More carving settings
-  typeAndLeave(container().querySelector<HTMLInputElement>('[data-setting="max_slope_deg"] input[type="number"]')!, "60");
+  typeAndLeave(container().querySelector<HTMLInputElement>('[data-setting="max_slope_deg"] input[inputmode]')!, "60");
   await waitForTheSave();
   await settle();
   expect(settingsSaves()).toEqual(["PATCH /criteria/1"]);
@@ -472,7 +472,7 @@ test("while the carving is locked, Build envelope, the Build envelope of Criteri
   // A voxel size typed and not saved yet: the analysis is out of date for the settings shown, and a build would run it.
   type(voxelSizeField(), "2");
   closeProjectSettings();
-  const lockReason = "Settings changed: run the analysis again before building";
+  const lockReason = "The settings changed. Run the analysis again before building.";
   const envelopeBuild = buttonIn(buildPart("Envelope"), "Build envelope");
   expect(envelopeBuild.disabled).toBe(true);
   expect(reasonOf(envelopeBuild)).toBe(lockReason);

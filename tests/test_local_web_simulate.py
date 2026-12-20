@@ -172,7 +172,7 @@ def test_a_study_on_the_base_volume_waits_for_a_base_height_and_hands_its_file_t
     client, worker, engine = service
     store = worker.store
     study = add_study(store, "p", geometry="base_volume")
-    assert state_of(store, "p", study) == ("refused", "Set a base height in Settings")
+    assert state_of(store, "p", study) == ("refused", "Set a base height in Project settings")
     reply = client.put("/api/projects/p/heights", json={"max": {"for_all_sites": False}, "base": {"for_all_sites": True, "value": 2}})
     assert reply.status_code == 200, reply.text
     assert state_of(store, "p", study) == ("not_run", None)
@@ -736,7 +736,7 @@ def test_simulate_with_no_study_that_can_run_is_422(service):
     assert reply.status_code == 422 and reply.json()["detail"] == "Add a study to run."
     add_study(worker.store, "p", files=())
     reply = client.post("/api/projects/p/simulate")
-    assert reply.status_code == 422 and reply.json()["detail"] == "No study can run. Sky view factor: Add study surfaces."
+    assert reply.status_code == 422 and reply.json()["detail"] == "Nothing to run. Sky view factor: Add study surfaces."
     assert engine.requests == [] and worker.active_project() is None
     assert client.post("/api/projects/nope/simulate").status_code == 404
 
@@ -772,7 +772,7 @@ def test_simulate_runs_one_study_when_asked_for_it(service):
     assert again.status_code == 422 and again.json()["detail"] == "Sky view factor is up to date."
     without_files = add_study(store, "p", files=())
     refused = client.post("/api/projects/p/simulate", params={"study_id": without_files})
-    assert refused.status_code == 422 and refused.json()["detail"] == "No study can run. Sky view factor: Add study surfaces."
+    assert refused.status_code == 422 and refused.json()["detail"] == "Nothing to run. Sky view factor: Add study surfaces."
     assert client.post("/api/projects/p/simulate", params={"study_id": "99"}).status_code == 404
     assert len(engine.requests) == 1
 

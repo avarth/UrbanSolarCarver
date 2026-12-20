@@ -28,11 +28,12 @@ export function ViewpointSwitch({ viewpoint, person, disabled, onChange }: { vie
   );
 }
 
-export function IncludeUnsuitable({ included, disabled, onChange }: { included: boolean; disabled: boolean; onChange: (included: boolean) => void }) {
+/** The choice to include the surfaces that do not suit *viewpoint*: the steep ones for a person, the flat ones for a facade. */
+export function IncludeUnsuitable({ viewpoint, included, disabled, onChange }: { viewpoint: Viewpoint; included: boolean; disabled: boolean; onChange: (included: boolean) => void }) {
   return (
     <label className="view-include">
       <input type="checkbox" checked={included} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-      {messages.viewIncludeUnsuitable}
+      {messages.viewIncludeUnsuitable[viewpoint]}
     </label>
   );
 }

@@ -103,7 +103,7 @@ test("a save that failed without field errors is said in the panel with Save aga
   expect(saveFailureTextOf(new ApiError(409, { detail: "A run of project 'p' is active." })))
     .toEqual({ reason: "A run of this project is in progress, perhaps in another tab.", advice: "Save again once it has ended." });
   expect(saveFailureTextOf(new ApiError(500, "Internal Server Error")))
-    .toEqual({ reason: null, advice: "Save again, or start a run: it saves the settings first." });
+    .toEqual({ reason: null, advice: "Save again, or start a run, which saves the settings first." });
   expect(saveFailureTextOf(new ApiError(422, { detail: [{ loc: ["body", "values"], msg: "Field required" }] }))!.reason).toBeNull();
 
   const onSaveAgain = vi.fn();
@@ -254,7 +254,7 @@ const notesUnder = (setting: string) => [...fieldNamed(setting).querySelectorAll
 test("under Voxel size a quiet line gives the sample spacing the engine uses, half the voxel size; there is no field for it", () => {
   rendered = renderForTest(<SettingsStepWithItsForm start={form()} />);
   expect(notesUnder("voxel_size")).toEqual(["62 voxels per side, 238\u202f328 in total", "Test surfaces sampled every 0.5\u00a0m"]);
-  type(fieldNamed("voxel_size").querySelector<HTMLInputElement>("input[type='number']")!, "0.25");
+  type(fieldNamed("voxel_size").querySelector<HTMLInputElement>("input[inputmode]")!, "0.25");
   expect(notesUnder("voxel_size")[1]).toBe("Test surfaces sampled every 0.125\u00a0m");
   expect(rendered.container.querySelector('[data-setting="grid_step"]')).toBeNull();
   expect(fieldNamed("voxel_size").querySelector("[role='status']")).toBeNull();      // nothing is lowered any more, so nothing to announce

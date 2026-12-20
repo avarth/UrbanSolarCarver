@@ -14,10 +14,11 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, ty
 import { createPortal } from "react-dom";
 import type { TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingWeightsReply } from "../api_client/client";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
+import { DecimalInput } from "../settings_form/widgets/DecimalInput";
 import { dayAndMonth, messages } from "../messages";
 import { WarningIcon } from "../settings_form/SettingField";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
-import { formatNumber, formattedNumber, groupedDigits } from "../format_numbers";
+import { formatNumber, formattedNumber, groupedDigits, typedNumber } from "../format_numbers";
 import { DialogFrame } from "../common/dialogs";
 import { useAppTheme, type AppTheme } from "../theme/app_theme";
 import { PanelSection } from "./PanelSection";
@@ -192,13 +193,13 @@ function LeaveSavedNumber({ id, ariaLabel, value, mayBeEmpty = false, placeholde
       if (mayBeEmpty && value !== null) onSave(null);
       return;
     }
-    const number = Number(text);
+    const number = typedNumber(text);
     if (Number.isFinite(number) && number !== value) onSave(number);
   };
   return (
-    <input id={id} type="number" className={short ? "setting-number setting-number-short" : "setting-number"} step="any" inputMode="decimal"
+    <DecimalInput id={id} className={short ? "setting-number setting-number-short" : "setting-number"}
            aria-label={ariaLabel} value={typed ?? (value === null ? "" : String(value))} placeholder={placeholder} disabled={disabled}
-           aria-invalid={invalid} aria-describedby={describedBy} onChange={(event) => setTyped(event.target.value)} onBlur={save}
+           aria-invalid={invalid} aria-describedby={describedBy} onText={setTyped} onBlur={save}
            onKeyDown={(event) => { if (event.key === "Enter") save(); }} />
   );
 }

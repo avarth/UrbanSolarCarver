@@ -37,7 +37,7 @@ test("shows the view kept with the share before carving and the points without a
   expect(pairsOf(container.querySelector(".view-kept-headline")!)).toEqual([
     [`75${nbsp}%`, "View kept"],
     [`2${nbsp}%`, "before carving"],
-    [`2${thin}275 of 8${thin}798`, "test points have no view left"],
+    [`2${thin}275 of 8${thin}798`, "test points have no view"],
   ]);
 });
 
@@ -100,9 +100,9 @@ test("the details give the cells, and both sizes when the cells were made larger
   const larger: ViewCellsSummary = { ...CELLS, regions: ["Sea", "Park"], cell_deg_wanted: 0.5, protect_hidden_views: true };
   details = show(VIEW, larger).querySelector(".view-kept-details")!;
   expect(detailRows(details)).toEqual([
-    ["Cells", `1${thin}504`], ["Cell size", `0.75${nbsp}°`], ["Cell size wanted", `0.5${nbsp}°`],
+    ["Cells", `1${thin}504`], ["Cell size", `0.75${nbsp}°`], ["Cell size for one voxel", `0.5${nbsp}°`],
   ]);
-  expect(text(details)).toContain("Existing buildings do not hide views");
+  expect(text(details)).toContain("Views hidden by existing buildings are included");
 });
 
 test("without the cells of the run only the shares are shown", () => {
@@ -123,17 +123,17 @@ const rowText = (container: Element) => text(container.querySelector(".view-kept
 
 test("under Whole view from a height a row counts the points from the height out of all with a view, and the view they keep", () => {
   const container = show({ ...VIEW, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
-  expect(rowText(container)).toBe(`Counted points (from 12${nbsp}m up): 3${thin}874 of 10${thin}416 keep 100${nbsp}% of their view`);
+  expect(rowText(container)).toBe(`View kept of the 3${thin}874 test points from 12${nbsp}m up (of 10${thin}416): 100${nbsp}%`);
   expect(container.querySelector(".view-curve")).not.toBeNull();
 });
 
 test("under Whole view at 0 m the row says every test point with a view keeps it", () => {
   const container = show({ ...VIEW, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 0, points: 10416, view_kept: 1 } });
-  expect(rowText(container)).toBe(`All 10${thin}416 test points keep 100${nbsp}% of their view`);
+  expect(rowText(container)).toBe(`View kept of all 10${thin}416 test points: 100${nbsp}%`);
 });
 
 test("when no counted point has a view, or none is counted, the row says no test point from the height sees a feature", () => {
-  const none = `No test point from 12${nbsp}m up sees a feature`;
+  const none = `No feature is visible from the test points at 12${nbsp}m or higher`;
   expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 40, view_kept: null } }))).toBe(none);
   rendered!.unmount();
   expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 0, view_kept: 0.5 } }))).toBe(none);
@@ -141,7 +141,7 @@ test("when no counted point has a view, or none is counted, the row says no test
 
 test("under the share rule a row gives the share asked and the share reached to a decimal", () => {
   const container = show({ ...VIEW, view_kept: 0.752, curve: SHARE_CURVE });
-  expect(rowText(container)).toBe(`Asked 75${nbsp}%, reached 75.2${nbsp}%`);
+  expect(rowText(container)).toBe(`Required 75${nbsp}%, result 75.2${nbsp}%`);
 });
 
 test("without counted points and without the share rule there is no such row", () => {
@@ -151,7 +151,7 @@ test("without counted points and without the share rule there is no such row", (
 });
 
 test("a share rule that reached nothing says so in the row", () => {
-  expect(rowText(show({ ...VIEW, view_kept: null, curve: SHARE_CURVE }))).toBe(`Asked 75${nbsp}%, reached –`);
+  expect(rowText(show({ ...VIEW, view_kept: null, curve: SHARE_CURVE }))).toBe(`Required 75${nbsp}%, result –`);
 });
 
 test("a summary without a curve draws no chart", () => {
@@ -184,11 +184,11 @@ test("a single target shows no table", () => {
 
 test("a target run says of the view targets' surface where a run of features says of the view", () => {
   const counted = show({ ...TARGETS, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
-  expect(rowText(counted)).toBe(`Counted points (from 12${nbsp}m up): 3${thin}874 of 10${thin}416 keep 100${nbsp}% of the view targets' surface`);
+  expect(rowText(counted)).toBe(`Surface of the view targets visible from the 3${thin}874 test points from 12${nbsp}m up (of 10${thin}416): 100${nbsp}%`);
   rendered!.unmount();
-  expect(rowText(show({ ...TARGETS, points_with_view: 10416, counted: { from_m: 0, points: 10416, view_kept: 1 } }))).toBe(`All 10${thin}416 test points keep 100${nbsp}% of the view targets' surface`);
+  expect(rowText(show({ ...TARGETS, points_with_view: 10416, counted: { from_m: 0, points: 10416, view_kept: 1 } }))).toBe(`Surface of the view targets visible from all 10${thin}416 test points: 100${nbsp}%`);
   rendered!.unmount();
-  expect(rowText(show({ ...TARGETS, counted: { from_m: 12, points: 0, view_kept: null } }))).toBe(`No test point from 12${nbsp}m up sees a view target`);
+  expect(rowText(show({ ...TARGETS, counted: { from_m: 12, points: 0, view_kept: null } }))).toBe(`No view target is visible from the test points at 12${nbsp}m or higher`);
 });
 
 test("the chart of a target run under the share rule names the share of the view targets' surface", () => {

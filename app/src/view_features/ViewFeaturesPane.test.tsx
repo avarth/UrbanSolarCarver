@@ -260,7 +260,7 @@ test("a feature with squares below the horizon has no section Below the horizon,
 
 test("the line of what a Fill left goes when another feature is selected, and on undo and redo", async () => {
   const container = await openToPaint([sea, hills], 2);
-  const left = "2 squares belong to Sea and were left as they are.";
+  const left = "2 squares belong to Sea and did not change.";
   const fill = (to: string) => {
     type(box(container, "To (bearing, °) for Hills"), to);
     type(box(container, "Top (altitude, °) for Hills"), "2");
@@ -289,10 +289,10 @@ test("the line of what a Fill left goes when another feature is selected, and on
 test("Eye height says in its (i) that it changes the drawing and not the analysis, and what the gray picture is", async () => {
   const container = await openWithMaxVolume([sea]);
   const about = aboutText(container, "Eye height");
-  expect(about).toContain("It changes the drawing only, not the analysis.");
+  expect(about).toContain("It changes only the drawing, not the analysis.");
   expect(about).toContain("the middle height of the test surfaces");
-  expect(about).toContain("The gray picture on the band is what the middle of the site sees.");
-  expect(container.querySelector(".view-features-section")!.textContent).not.toContain("gray picture");      // not in the panel
+  expect(about).toContain("The gray area on the band shows the surroundings as seen from the middle of the site.");
+  expect(container.querySelector(".view-features-section")!.textContent).not.toContain("gray area");      // not in the panel
 });
 
 test("there is no button to look from a test surface", async () => {
@@ -337,11 +337,11 @@ test("Numbers: Fill gives the active feature the free squares of the rectangle a
   await settle();
   expect(lastSaved().features).toEqual([sea, { ...hills, squares: [[2, 15], [10, 16]] }]);
   expect(container.querySelector(".feature-extent")!.textContent).toBe("Bearings 4° to 22°, altitudes 0° to 4°");
-  expect(container.textContent).toContain("2 squares belong to Sea and were left as they are.");
+  expect(container.textContent).toContain("2 squares belong to Sea and did not change.");
   click(byRole(container, "button", "Clear"));
   await settle();
   expect(lastSaved().features).toEqual([sea, hills]);
-  expect(container.textContent).not.toContain("were left as they are");
+  expect(container.textContent).not.toContain("did not change");
   const saves = service.saved.length;
   click(byRole(container, "button", "Clear"));                          // only Sea's squares left in the rectangle: nothing changes
   await settle();
@@ -386,7 +386,7 @@ test("a feature no criterion keeps in view asks first while it has squares, and 
   const container = rendered.container;
   chooseFor(container, "Hills", "Delete");
   const dialog = container.querySelector<HTMLElement>(".project-dialog")!;
-  expect(dialog.textContent).toContain("Deleting Hills loses its 1 square. This cannot be undone.");
+  expect(dialog.textContent).toContain("Hills and its 1 square will be deleted. This cannot be undone.");
   expect(dialog.textContent).not.toContain("kept in view");
   expect(service.saved).toHaveLength(0);
   click(byRole(dialog, "button", "Delete feature"));
@@ -416,8 +416,7 @@ test("deleting a feature that criteria keep in view asks first and names them; C
   const container = await open([sea, hills], 1);
   chooseFor(container, "Sea", "Delete");
   const dialog = container.querySelector<HTMLElement>(".project-dialog")!;
-  expect(dialog.textContent).toContain("Sea is kept in view by Views 1 and Views 2. Deleting it takes it out of there too, and its 2 squares are lost. " +
-    "This cannot be undone.");
+  expect(dialog.textContent).toContain("Sea is used by Views 1 and Views 2. Deleting it also removes it from Views 1 and Views 2. This cannot be undone.");
   expect(service.saved).toHaveLength(0);
   click(byRole(dialog, "button", "Cancel"));
   expect(container.querySelector(".project-dialog")).toBeNull();
@@ -586,7 +585,7 @@ test("the eye height field shows the default without saving it; a height out of 
 });
 
 test("when the eye stands inside a building the pane says so, and the band draws no grey picture", async () => {
-  const inside = "The eye is inside a building at this height, so the gray picture shows its inside. Change the eye height.";
+  const inside = "This eye height is inside a building. Change it to see the surroundings.";
   const container = await openToPaint([sea], 1);
   expect(container.textContent).not.toContain(inside);
   rendered!.rerender(<Host startsOn={1} maxVolume={MAX_VOLUME} context={new THREE.BoxGeometry(20, 20, 20).translate(5, 5, 10)} />);
@@ -603,11 +602,11 @@ test("Include below the horizon is off without squares there and on with them; t
   const opened = await openWithMaxVolume([SEA_BELOW, hills, ridge]);
   const toggleOf = () => belowHorizonToggle(opened);
   expect(toggleOf().checked).toBe(true);
-  expect(toggleOf().closest("label")!.title).toContain("Turning it off takes the squares below the horizon from every feature; Undo brings them back.");
+  expect(toggleOf().closest("label")!.title).toContain("Turning it off removes the squares below the horizon from every feature. Use Undo to restore them.");
   click(toggleOf());
   await settle();
   expect(lastSaved().features).toEqual([{ ...SEA_BELOW, squares: [[0, 15]] }, hills, { ...ridge, squares: [[40, 15]] }]);
-  expect(opened.textContent).toContain("4 squares below the horizon taken from Sea, Ridge. Undo brings them back.");
+  expect(opened.textContent).toContain("4 squares below the horizon were removed from Sea, Ridge. Use Undo to restore them.");
   expect(toggleOf().checked).toBe(false);
   click(byRole(opened, "button", "Undo"));
   await settle();
@@ -626,7 +625,7 @@ test("with Include below the horizon off, a Fill by numbers leaves out the squar
   click(byRole(container, "button", "Fill"));
   await settle();
   expect(lastSaved().features[0].squares).toEqual([[0, 15], [1, 15], [10, 15]]);
-  expect(container.textContent).toContain("The squares below the horizon were left out. Turn on Include below the horizon to fill them.");
+  expect(container.textContent).toContain("Squares below the horizon were not filled. Turn on Include below the horizon to fill them.");
   click(belowHorizonToggle(container));
   click(byRole(container, "button", "Fill"));
   await settle();
@@ -649,7 +648,7 @@ test("Blocks sun and sky is off for a feature without the field, and ticking it 
   const container = await open([old as ViewFeatureJson, hills], 1);
   expect(tick(container, "Sea").checked).toBe(false);
   expect(tick(container, "Sea").closest("label")!.textContent).toBe("Blocks sun and sky");
-  expect(aboutText(container, "Blocks sun and sky")).toBe("For distant things, such as a mountain or a far tower. Views criteria ignore it.");
+  expect(aboutText(container, "Blocks sun and sky")).toBe("For a distant mountain or tower that shades the site. It does not affect Views criteria.");
   click(tick(container, "Sea"));
   await settle();
   expect(lastSaved().features[0]).toEqual({ ...old, blocks_sun_and_sky: true });
@@ -666,7 +665,7 @@ test("the tick is off while a run is in progress and says why", async () => {
 
 test("the note under the tick shows only while it is on", async () => {
   const container = await open([{ ...sea, blocks_sun_and_sky: true }, hills], 1);
-  expect(obstacleNoteText(container)).toBe("Only 2° high, so it blocks little sun.");
+  expect(obstacleNoteText(container)).toBe("It is only 2° high and blocks little sun.");
   click(tick(container, "Sea"));
   await settle();
   expect(obstacleNoteText(container)).toBeNull();
@@ -674,7 +673,7 @@ test("the note under the tick shows only while it is on", async () => {
   expect(obstacleNoteText(container)).toBeNull();
   click(tick(container, "Hills"));
   await settle();
-  expect(obstacleNoteText(container)).toBe("Only 4° high, so it blocks little sun.");
+  expect(obstacleNoteText(container)).toBe("It is only 4° high and blocks little sun.");
 });
 
 test("a ticked feature's row says so in its name and shows a mark; an unticked one has neither", async () => {
@@ -712,11 +711,11 @@ test("Paint over another feature's squares leaves them to it, gives the active f
   await settle();
   expect(squaresOf(lastSaved(), 1)).toEqual([[0, 15], [1, 15]]);
   expect(squaresOf(lastSaved(), 2)).toEqual([[2, 15], [10, 16]]);
-  expect(container.textContent).toContain("2 squares belong to Sea and were left as they are.");
+  expect(container.textContent).toContain("2 squares belong to Sea and did not change.");
   move([2, 15]);                                                               // the same square: the line stays
-  expect(container.textContent).toContain("2 squares belong to Sea and were left as they are.");
+  expect(container.textContent).toContain("2 squares belong to Sea and did not change.");
   move([3, 15]);                                                               // the pointer moves on over the wall: gone
-  expect(container.textContent).not.toContain("were left as they are");
+  expect(container.textContent).not.toContain("did not change");
 });
 
 test("a stroke over the squares of several other features names none of them", async () => {
@@ -727,7 +726,7 @@ test("a stroke over the squares of several other features names none of them", a
   move([3, 15]);
   up([3, 15]);
   await settle();
-  expect(container.textContent).toContain("3 squares belong to other features and were left as they are.");
+  expect(container.textContent).toContain("3 squares belong to other features and did not change.");
 });
 
 test("Erase takes squares from the active feature only; over other features' squares it saves nothing and adds no undo step", async () => {
@@ -740,7 +739,7 @@ test("Erase takes squares from the active feature only; over other features' squ
   await settle();
   expect(service.saved).toHaveLength(0);
   expect(byRole<HTMLButtonElement>(container, "button", "Undo").disabled).toBe(true);
-  expect(container.textContent).not.toContain("were left as they are");
+  expect(container.textContent).not.toContain("did not change");
   down([10, 16]);
   up([10, 16]);
   await settle();
@@ -1044,7 +1043,7 @@ test("Fade context is off at first, not saved, and reaches the painting", async 
   const container = await openToPaint([sea, hills], 1);
   const fade = box(container, "Fade context");
   expect(fade.checked).toBe(false);
-  expect(fade.closest("label")!.title).toBe("Draws the context and the terrain faint, so the band behind them shows");
+  expect(fade.closest("label")!.title).toBe("Makes the context and the terrain transparent, to show the band behind them");
   expect(lastPainting!.fade).toBe(false);
   const orders = () => { const found: number[] = []; scene().layers.get("view_features")!.traverse((object) => found.push(object.renderOrder)); return found; };
   const before = orders();

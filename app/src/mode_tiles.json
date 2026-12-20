@@ -4,8 +4,8 @@
     "plain_name": "Angle rule",
     "one_line": "A fixed plane from each facade",
     "tooltip": "Removes everything above a plane at a fixed angle from each facade.",
-    "needs": "Uses a plane angle (45° to start).",
-    "protects_hint": "Facades the angle is measured from, such as neighbouring facades.",
+    "needs": "Uses a plane angle (default 45°).",
+    "protects_hint": "Facades from which the angle is measured, such as the facades of neighboring buildings.",
     "symbol": "facade_with_angled_line"
   },
   {
@@ -14,7 +14,7 @@
     "one_line": "Direct sun in a chosen period",
     "tooltip": "Keeps direct sun on the test surfaces during the hours you choose, for example 21 December, 10 to 14 h.",
     "needs": "Needs a location or a weather file, and an analysis period.",
-    "protects_hint": "Facades, windows or open spaces that keep direct sun in the period.",
+    "protects_hint": "Facades, windows or open spaces that should keep direct sun in the period.",
     "symbol": "sun_with_clock"
   },
   {
@@ -30,7 +30,7 @@
     "engine_name": "benefit",
     "plain_name": "Solar heating",
     "one_line": "Sun in hours that need heating",
-    "tooltip": "Like solar energy, counting only hours cold enough to need heating.",
+    "tooltip": "Keeps the sun that reaches the surfaces in hours that need heating.",
     "needs": "Needs a weather file and an analysis period.",
     "protects_hint": "Facades or windows that gain useful heat from the sun.",
     "symbol": "sun_with_thermometer"
@@ -40,25 +40,25 @@
     "plain_name": "Daylight",
     "one_line": "Light from an overcast sky",
     "tooltip": "Keeps the view of an overcast sky, for daylight rules and visual comfort.",
-    "needs": "Needs nothing extra.",
+    "needs": "Needs no additional input.",
     "protects_hint": "Windows or facades that need daylight.",
     "symbol": "overcast_sky_dome"
   },
   {
     "engine_name": "view",
     "plain_name": "Views",
-    "one_line": "Sight lines to things you mark",
+    "one_line": "Views of distant features or selected surfaces",
     "tooltip": "Keeps the view from the test surfaces toward distant features, such as the sea or a ridge, or toward view targets on the context.",
     "needs": "Needs distant features or view targets.",
-    "protects_hint": "Windows and facades that look toward the view.",
+    "protects_hint": "Windows and facades that should keep the view.",
     "symbol": "eye_over_horizon"
   },
   {
     "engine_name": "radiative_cooling",
     "plain_name": "Night cooling",
     "one_line": "View of the cold night sky",
-    "tooltip": "Keeps a flat roof's view of the cold night sky. Experimental; assumes horizontal test surfaces.",
-    "needs": "Uses a night dew point (14 °C to start).",
+    "tooltip": "Keeps a flat roof's view of the cold night sky. Experimental, and valid only for horizontal test surfaces.",
+    "needs": "Uses a night dew point (default 14 °C).",
     "protects_hint": "Flat roofs that cool toward the night sky.",
     "symbol": "crescent_moon_with_arrow"
   }

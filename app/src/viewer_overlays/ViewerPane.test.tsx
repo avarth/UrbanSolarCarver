@@ -1,3 +1,4 @@
+import { messages } from "../messages";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as THREE from "three";
@@ -116,7 +117,7 @@ const rampColour = (value: number, high: number) => new THREE.Color(cividis((Mat
 test("under Whole view the kept voxels are coloured by the highest test point they block, over 0 to the height, and the legend says so", () => {
   const text = viewCarvingLegend(heightRule(12));
   expect(text).toContain("Highest test point each voxel blocks, m");
-  expect(text).toContain("Kept voxels. Carved voxels block a test point at 12\u00a0m or higher.");
+  expect(text).toContain("Kept voxels. Voxels that block a test point at 12\u00a0m or higher were removed.");
   expect(text).not.toContain("m\u00b2");
   expect(rendered!.container.querySelector(".viewer-legend-ramp-ends")!.textContent).toBe("012");
   expect(keptVoxelColour()).toBe(rampColour(5, 12));                     // the height 5 m, not the score 0.5 m²
@@ -145,7 +146,7 @@ test("under Whole view at 0 m, or with no kept voxel on a sight line, the kept v
 test("under Share of the view the kept voxels keep the view score in square metres, over 0 to the cutoff", () => {
   const text = viewCarvingLegend({ curve: { against: "view_kept", chosen: 0.75, before_slope_limit: false, points: [] } });
   expect(text).toContain("View each voxel hides, m\u00b2");
-  expect(text).toContain("Carved voxels score above 12\u00a0m\u00b2.");
+  expect(text).toContain("Voxels with a score above 12\u00a0m\u00b2 were removed.");
   expect(keptVoxelColour()).toBe(rampColour(0.5, 12));                   // the score, not the compared value
 });
 
@@ -214,12 +215,12 @@ test("while a dimmed result is shown, a stamp at the top of the view says it is 
   const stamp = () => rendered!.container.querySelector(".viewer-out-of-date");
   rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} />);
   expect(stamp()).toBeNull();                                                    // current results: no stamp
-  rendered.rerender(<ViewerPane {...viewWithSkyDome("daylight")} dimmedLayers={["sky_dome"]} />);
+  rendered.rerender(<ViewerPane {...viewWithSkyDome("daylight")} dimmedLayers={["sky_dome"]} outOfDateNote={messages.viewerStampOutOfDateNotes.simulate} />);
   expect(stamp()!.getAttribute("role")).toBe("status");
-  expect(stamp()!.textContent).toBe("Out of date" + "The dimmed results do not match the settings.");
+  expect(stamp()!.textContent).toBe("Out of date" + "This result does not match the current settings. Run the study again.");
   expect(stamp()!.querySelector("button")).toBeNull();
   rendered.rerender(<ViewerPane {...viewWithSkyDome("daylight")} dimmedLayers={["sky_dome"]} runProgress={0.4} />);
-  expect(stamp()!.textContent).toBe("Updating" + "The dimmed results are being replaced.");
+  expect(stamp()!.textContent).toBe("Updating" + "A new result is being calculated.");
   // A dimmed layer that is not shown (another step's, or hidden in the Layers menu) brings no stamp.
   rendered.rerender(<ViewerPane {...viewWithSkyDome("daylight")} dimmedLayers={["envelope"]} />);
   expect(stamp()).toBeNull();
@@ -259,7 +260,7 @@ test("test the carved-by-criterion layer colours each voxel by its criterion", (
   rendered = renderForTest(<ViewerPane {...viewCarvedBy([])} />);
   expect(FakeViewerScene.latest!.layers.get("carved_by_criterion") ?? null).toBeNull();   // hidden: not built until the Layers menu turns it on
   click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
-  const entry = [...rendered.container.querySelectorAll<HTMLLabelElement>(".viewer-layers-panel label")].find((label) => label.textContent === "Carved voxels, by criterion")!;
+  const entry = [...rendered.container.querySelectorAll<HTMLLabelElement>(".viewer-layers-panel label")].find((label) => label.textContent === "Removed voxels, by criterion")!;
   click(entry.querySelector("input")!);
   expect(FakeViewerScene.latest!.visibleLayers.has("carved_by_criterion")).toBe(true);
   const layer = FakeViewerScene.latest!.layers.get("carved_by_criterion") as THREE.InstancedMesh;
@@ -394,7 +395,7 @@ test("the cut clips the criterion's used part only, and the menu says grey parts
   expect([kept(used, 16), kept(used, 14), kept(grey, 16), kept(grey, 14)]).toEqual([true, false, false, true]);
   expect(unused.material.clippingPlanes ?? []).toEqual([]);              // the faint sets are whole
   openLayersMenu();
-  expect(menuEntries()[0].querySelector<HTMLButtonElement>(".viewer-layer-info")!.title).toBe("Grey parts are not counted");   // behind the (i)
+  expect(menuEntries()[0].querySelector<HTMLButtonElement>(".viewer-layer-info")!.title).toBe("Gray parts are not included");   // behind the (i)
   rendered.rerender(view({ groupId: "1", z: 20 }));
   expect(surfacesLayer()).toBe(layer);                                   // moved in place, not made again
   expect([kept(used, 21), kept(used, 19), kept(grey, 19)]).toEqual([true, false, true]);
@@ -408,9 +409,9 @@ test("the cut clips the criterion's used part only, and the menu says grey parts
 test("a layer listed as missing says no result for it, and cannot be turned on", () => {
   rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} missingLayers={["carved_by_criterion"]} />);
   click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
-  const entry = [...rendered.container.querySelectorAll<HTMLElement>(".viewer-layers-panel li")].find((item) => item.textContent!.includes("Carved voxels, by criterion"))!;
+  const entry = [...rendered.container.querySelectorAll<HTMLElement>(".viewer-layers-panel li")].find((item) => item.textContent!.includes("Removed voxels, by criterion"))!;
   expect(entry.querySelector("input")!.disabled).toBe(true);
-  expect(entry.querySelector(".viewer-layer-note")!.textContent).toBe("Shows once every criterion that is on has run.");
+  expect(entry.querySelector(".viewer-layer-note")!.textContent).toBe("Available when all active criteria have a result.");
 });
 
 test("a dimmed carved-by-criterion layer is drawn dimmed, and the stamp says so while it is shown", () => {
@@ -641,7 +642,7 @@ test("the toolbar's Backdrop holds the base image, the sky dome and the distant 
   openBackdrop();
   expect([backdropBox("Sky dome").checked, backdropBox("Distant features").checked]).toEqual([true, true]);
   expect(backdropBox("Base image").disabled).toBe(true);
-  expect(backdropRow("Base image").textContent).toContain("Add a base image in Inputs, Base image.");
+  expect(backdropRow("Base image").textContent).toContain("Add a base image in Inputs, under Base image.");
   click(backdropBox("Sky dome"));
   expect(FakeViewerScene.latest!.visibleLayers.has("sky_dome")).toBe(false);
   click(backdropBox("Distant features"));
@@ -667,11 +668,11 @@ test("without a sky dome its row says there is none in this view; without square
   expect(backdropBox("Sky dome").disabled).toBe(true);
   expect(backdropRow("Sky dome").textContent).toContain("No sky dome in this view.");
   expect(backdropBox("Distant features").disabled).toBe(true);
-  expect(backdropRow("Distant features").textContent).toContain("No painted distant features yet: paint them in Inputs, Distant features.");
+  expect(backdropRow("Distant features").textContent).toContain("No distant features yet. Draw them in Inputs, under Distant features.");
 });
 
 test("with painted features but no band to draw, the distant features' row gives the reason it is told, not that none are painted", () => {
-  rendered = renderForTest(<ViewerPane {...viewWithBand("daylight", [])} viewBandNote="The distant features are drawn around the maximum volume: add one in Inputs, Site." />);
+  rendered = renderForTest(<ViewerPane {...viewWithBand("daylight", [])} viewBandNote="The distant features are drawn around the maximum volume. Add one in Inputs, under Site." />);
   openBackdrop();
   expect(backdropBox("Distant features").disabled).toBe(true);
   expect(backdropRow("Distant features").textContent).toContain("drawn around the maximum volume");
@@ -716,7 +717,7 @@ test("the band layer is set whenever the band has squares, whatever the mode, li
   openBackdrop();
   expect(backdropBox("Distant features").disabled).toBe(false);
   expect(backdropRow("Distant features").querySelector<HTMLButtonElement>(".viewer-layer-info")!.title)
-    .toBe("Features are directions, drawn on a band around the model. They are not places in the model.");
+    .toBe("The band shows the direction of each feature, not its position in the model.");
   rendered.rerender(<ViewerPane {...viewWithBand("daylight")} />);                        // the band is drawn whenever it has squares: the workspace decides
   expect(FakeViewerScene.latest!.layersWithObjects()).toEqual(["view_features"]);
   expect(backdropBox("Distant features").disabled).toBe(false);
@@ -765,7 +766,7 @@ test("the project's features the criterion does not keep in view are drawn too, 
   expect(mountain).toBeCloseTo(sea / 3, 6);
   const scene = FakeViewerScene.latest!;
   act(() => scene.sendPointerRay(rayToBand(11, 11)));
-  expect(scene.pointerText).toBe("Mountain: not kept in view by this criterion");
+  expect(scene.pointerText).toBe("Mountain: not used by this criterion");
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
   expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
 });
@@ -842,9 +843,9 @@ test("the switch Features | Still seen is on the band's row of Backdrop only wit
   openBackdrop();
   expect(shadingButtons()).toHaveLength(0);
   rendered.rerender(<ViewerPane {...viewWithStillSeen()} />);
-  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Features", "true"], ["Still seen", "false"]]);
+  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Features", "true"], ["View remaining", "false"]]);
   expect(shadingButtons()[0].closest("li")!.textContent).toContain("Distant features");
-  expect(legendText()).not.toContain("View still seen");
+  expect(legendText()).not.toContain("View remaining");
 });
 
 test("under Still seen the band draws the run's squares on the ramp with the legend View still seen from 0 % to 100 %; the choice stays across steps", () => {
@@ -858,13 +859,13 @@ test("under Still seen the band draws the run's squares on the ramp with the leg
   const colours = seen.geometry.getAttribute("color");
   expect(new THREE.Color(colours.getX(0), colours.getY(0), colours.getZ(0)).getHexString()).toBe(new THREE.Color(cividis(0.8)).getHexString());
   expect(unseen.name).toBe("view_unseen_squares");                                   // and (101, 13), seen by no test point, faint
-  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain("View remaining");
   expect(legendText()).toContain(`0${NBSP}%`);
   expect(legendText()).toContain(`100${NBSP}%`);
   rendered.rerender(<ViewerPane {...viewWithStillSeen([{ ...SEA, squares: [[50, 20]] }])} shownByDefault={["sky_dome"]} />);
   expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
   click(shadingButtons()[0]);
-  expect(legendText()).not.toContain("View still seen");
+  expect(legendText()).not.toContain("View remaining");
   expect(bandMeshes().map((mesh) => mesh.geometry.getAttribute("position").count / 6)).toEqual([1]);
 });
 
@@ -884,9 +885,9 @@ test("under Still seen pointing at a square says how much of it is still seen, o
   openBackdrop();
   click(shadingButtons()[1]);
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
-  expect(scene.pointerText).toBe(`Sea: 80${NBSP}% of the view on an empty site is still seen`);
+  expect(scene.pointerText).toBe(`Sea: 80${NBSP}% of the view across the empty site remains`);
   act(() => scene.sendPointerRay(rayToBand(203, -3)));
-  expect(scene.pointerText).toBe("No test point sees this direction, even on an empty site");
+  expect(scene.pointerText).toBe("Not visible from any test point, even on an empty site");
   click(shadingButtons()[0]);
   expect(scene.pointerText).toBeNull();
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
@@ -958,10 +959,10 @@ test("while painting, the band is drawn in any mode, its row locked, and the sky
   openLayersMenu();
   const sunPathRow = layerRow("Sun path");
   expect([sunPathRow.querySelector("input")!.disabled, sunPathRow.querySelector("input")!.checked]).toEqual([true, false]);
-  expect(sunPathRow.textContent).toContain("Hidden while painting distant features");
+  expect(sunPathRow.textContent).toContain("Hidden while you draw distant features");
   openBackdrop();
   expect([backdropBox("Sky dome").disabled, backdropBox("Sky dome").checked]).toEqual([true, false]);
-  expect(backdropRow("Sky dome").textContent).toContain("Hidden while painting distant features");
+  expect(backdropRow("Sky dome").textContent).toContain("Hidden while you draw distant features");
   expect([backdropBox("Distant features").disabled, backdropBox("Distant features").checked]).toEqual([true, true]);
 });
 
@@ -999,12 +1000,12 @@ test("a carved criterion shows the features, not Still seen, while painting, and
   rendered = renderForTest(<ViewerPane {...viewWithStillSeen()} />);
   openBackdrop();
   click(shadingButtons()[1]);
-  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain("View remaining");
   rendered.rerender(<ViewerPane {...viewWithStillSeen()} painting={painting()} />);
-  expect(legendText()).not.toContain("View still seen");
+  expect(legendText()).not.toContain("View remaining");
   expect(shadingButtons()).toHaveLength(0);
   rendered.rerender(<ViewerPane {...viewWithStillSeen()} painting={null} />);
-  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain("View remaining");
 });
 
 test("while painting, the text at the pointer is the painting's, not the band of results' label", () => {
@@ -1071,10 +1072,10 @@ test("view targets follow the Surface sets tick; the switch Targets | Still seen
   click(entryInput());
   expect(scene.visibleLayers.has("view_targets")).toBe(true);
   rendered.rerender(ofCriterion("1", CHURCH_SHADES));
-  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Targets", "true"], ["Still seen", "false"]]);
+  expect(shadingButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Targets", "true"], ["View remaining", "false"]]);
   expect(shadingButtons()[0].closest("li")!.querySelector("label")!.textContent).toBe("Surface sets");
   expect(targetsLayer().children.some((child) => child instanceof THREE.LineSegments)).toBe(true);
-  expect(legendText()).not.toContain("View still seen");
+  expect(legendText()).not.toContain("View remaining");
   click(shadingButtons()[1]);
   rendered.rerender(ofCriterion("2", CHURCH_SHADES));
   expect(shadingButtons()[0].getAttribute("aria-pressed")).toBe("true");
@@ -1112,15 +1113,15 @@ test("under Still seen the targets are patches on the ramp with the legend 0 % t
   openLayersMenu();
   click(shadingButtons()[1]);
   expect(targetsLayer().children.map((child) => child.name)).toEqual(["view_target_Church", "view_unseen_patches"]);
-  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain("View remaining");
   expect(legendText()).toContain(`0${NBSP}%`);
   expect(legendText()).toContain(`100${NBSP}%`);
   act(() => scene.sendPointerRay(towardsTheWall(0.5)));
-  expect(scene.pointerText).toBe(`80${NBSP}% of the view on an empty site is still seen here`);
+  expect(scene.pointerText).toBe(`80${NBSP}% of the view across the empty site remains here`);
   act(() => scene.sendPointerRay(towardsTheWall(1.5)));
-  expect(scene.pointerText).toBe("No test point sees this part, even on an empty site");
+  expect(scene.pointerText).toBe("Not visible from any test point, even on an empty site");
   click(shadingButtons()[0]);
-  expect(legendText()).not.toContain("View still seen");
+  expect(legendText()).not.toContain("View remaining");
   act(() => scene.sendPointerRay(towardsTheWall(0.5)));
   expect(scene.pointerText).toBe("View target: Church");
 });
@@ -1132,10 +1133,10 @@ test("the patches of a file gone from the project are drawn without a target of 
   openLayersMenu();
   click(shadingButtons()[1]);
   expect(targetsLayer().children.map((child) => child.name)).toEqual(["view_target_Tower", "view_unseen_patches"]);
-  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain("View remaining");
   click(entryInput());
   expect(scene.visibleLayers.has("view_targets")).toBe(false);
-  expect(legendText()).not.toContain("View still seen");
+  expect(legendText()).not.toContain("View remaining");
 });
 
 test("with every row unticked the targets, the patches of a file gone from the project and the legend View still seen are not drawn", () => {
@@ -1145,10 +1146,10 @@ test("with every row unticked the targets, the patches of a file gone from the p
   openLayersMenu();
   click(shadingButtons()[1]);
   expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(true);
-  expect(legendText()).toContain("View still seen");
+  expect(legendText()).toContain("View remaining");
   rendered.rerender(ofTicks(ALL_FILES));
   expect(FakeViewerScene.latest!.visibleLayers.has("view_targets")).toBe(false);
-  expect(legendText()).not.toContain("View still seen");
+  expect(legendText()).not.toContain("View remaining");
 });
 
 test("the shaded targets are dimmed with the criterion's other results when they are out of date; the outlines are not", () => {

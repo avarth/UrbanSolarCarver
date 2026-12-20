@@ -271,7 +271,7 @@ test("a time zone more than 3 hours from the longitude's is warned about", () =>
   const farZone = { ...TYPED_ATHENS, time_zone: -7 };
   const site = typedSite({ location: { ...farZone, source: "typed", time_zone_origin: "typed" } });
   const container = render({ site, settings: { mode: "time-based", ...farZone }, saved: [] });
-  expect(container.textContent).toContain("UTC−7 is far from this longitude; check the time zone.");
+  expect(container.textContent).toContain("UTC−7 does not match this longitude. Check the time zone.");
 });
 
 test("a time zone within 3 hours of the longitude's has no such warning, Spain's UTC+1 included", () => {
@@ -285,7 +285,7 @@ test("a time zone within 3 hours of the longitude's has no such warning, Spain's
 
 test("a location partly typed says once, in a muted note, that all three are needed", () => {
   const container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", latitude: 40.52 }, saved: [] });
-  const notes = [...container.querySelectorAll(".setting-note")].filter((note) => note.textContent === "Type the latitude, longitude and time zone: all three are needed.");
+  const notes = [...container.querySelectorAll(".setting-note")].filter((note) => note.textContent === "Enter the latitude, the longitude and the time zone.");
   expect(notes).toHaveLength(1);
   expect(notes[0].closest("[data-setting]")!.getAttribute("data-setting")).toBe("time_zone");
 });
@@ -295,7 +295,7 @@ test("the engine's refusal of a partly typed location draws no error under the t
   let container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", latitude: 40.52 }, saved: [], refusedWith: [partly] });
   expect(container.querySelectorAll(".setting-error")).toHaveLength(0);
   for (const name of LOCATION_SETTINGS) expect(fieldInput(container, name).getAttribute("aria-invalid")).not.toBe("true");
-  expect(container.textContent).toContain("Type the latitude, longitude and time zone: all three are needed.");
+  expect(container.textContent).toContain("Enter the latitude, the longitude and the time zone.");
   rendered?.unmount();
   const quarterHours = "time_zone must be a whole number of quarter hours (0.25)";
   container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", ...TYPED_ATHENS }, saved: [], refusedWith: [quarterHours] });

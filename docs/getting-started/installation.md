@@ -149,7 +149,7 @@ The bundled examples, scored on one desktop (AMD Ryzen 7 3800X, 8 cores; NVIDIA 
 
 | Example | Test points | GPU | CPU |
 |---|---|---|---|
-| New building among neighbours (Solar energy, a year) | 16,289 | 2.9 s | 3.3 s |
+| New building among neighbors (Solar energy, a year) | 16,289 | 2.9 s | 3.3 s |
 | Perimeter block (Sun hours, 21 December, 10 to 14 h) | 145,473 | 2.0 s | 3.2 s |
 | District of many buildings (Solar energy, a year) | 527,633 | 12 s | 100 s |
 

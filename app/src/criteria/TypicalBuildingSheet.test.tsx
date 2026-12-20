@@ -306,7 +306,7 @@ test("an own entry takes the changed values with Save to library, and is renamed
   expect(entryButton("own-1").textContent).toBe("Top floor");
 
   click(group("library").querySelector<HTMLButtonElement>('[aria-label="Delete Top floor"]')!);
-  expect(libraryDialog()!.querySelector("p")!.textContent).toBe("Top floor leaves the library. Projects that use it keep their own copy.");
+  expect(libraryDialog()!.querySelector("p")!.textContent).toBe("Top floor will be removed from the library. Projects that use it keep their own copy.");
   await submitDialog();
   expect(service.own).toEqual([]);
   expect(group("library").querySelector('[data-library-entry="own-1"]')).toBeNull();
@@ -350,7 +350,7 @@ test("a project without a building shows only the library, open, and choosing an
   await openSheet();
   expect(group("library").querySelector(".panel-section-header")!.getAttribute("aria-expanded")).toBe("true");
   expect(group("library").querySelector(".setting-note")!.textContent)
-    .toBe("The project has no typical building yet: choose one to start from, then change its values.");
+    .toBe("The project has no typical building yet. Choose one, then change its values if needed.");
   expect(find('[data-section="use"]')).toBeNull();
   expect(find(".typical-building-calculate")).toBeNull();
   expect(buttonNamed("Save as new")).toBeUndefined();
@@ -450,9 +450,9 @@ test("Calculate draws the effect of each hour's sun, grey with the sun down, and
   expect(document.querySelectorAll(".weights-chart")).toHaveLength(1);
   expect(find(".weights-chart-title")!.textContent).toBe("Effect of sunlight, by hour");
   expect(find(".weights-chart canvas")!.getAttribute("aria-label")).toBe("Effect of sunlight, by hour: day of the year across, hour of the day down; " +
-    "red where the sun warms the room below the comfort band, grey with the sun down");
+    "red where the sun warms the room below the comfort band, gray when the sun is down");
   expect([...find(".weights-chart-legend")!.children].map((part) => part.textContent))
-    .toEqual(["no effect", "", "warms it below the band", "sun down"]);
+    .toEqual(["no effect", "", "useful (room too cold)", "sun below the horizon"]);
   const image = drawn.at(-1)!;
   expect([image.width, image.height]).toEqual([365, 24]);
   const pixel = (day: number, hour: number) => [...image.data.slice((hour * 365 + day) * 4, (hour * 365 + day) * 4 + 3)];
@@ -480,7 +480,7 @@ test("a criterion that counts harm shows benefit minus harm: blue where the sun 
   await openSheet({ includesHarm: true });
   await settle();
   expect([...find(".weights-chart-legend")!.children].map((part) => part.textContent))
-    .toEqual(["warms it above the band", "", "warms it below the band", "sun down"]);
+    .toEqual(["harmful (room too warm)", "", "useful (room too cold)", "sun below the horizon"]);
   const image = drawn.at(-1)!;
   const offset = (10 * 365 + 340) * 4;      // 7 December, 10:00: harm 0.25
   expect([...image.data.slice(offset, offset + 3)]).toEqual(effectColour(-0.25));

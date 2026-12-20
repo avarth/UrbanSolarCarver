@@ -13,13 +13,13 @@ const rowsOf = (report: DevelopReport) =>
 
 test("one table: what the rules permit, the envelope alone and within the rules and the buildable form; the extra in the meter", () => {
   expect(rowsOf(developReport(DEVELOPMENT, { ...OPTIONS, heightLimit: 30 }))).toEqual([
-    ["rules", "Permitted", "7 500", "1 800", "–", "30"],
-    ["envelope", "Envelope alone", "10 900", "2 800", "9", "–"],
-    ["within", "Envelope + rules", "8 500", "1 800", "7", "23"],
-    ["form", "Buildable form", "7 400", "1 500", "6", "20"],
+    ["rules", "Permitted by planning limits", "7 500", "1 800", "–", "30"],
+    ["envelope", "Maximum in the envelope", "10 900", "2 800", "9", "–"],
+    ["within", "Within planning limits", "8 500", "1 800", "7", "23"],
+    ["form", "Massing", "7 400", "1 500", "6", "20"],
   ]);
   // Without a FAR there is no meter, so the extra within coverage is a row of the table
-  expect(rowsOf(developReport({ ...DEVELOPMENT, floor_area_target: null }, OPTIONS)).at(-1)).toEqual(["room", "Extra", "1 100", "", "", ""]);
+  expect(rowsOf(developReport({ ...DEVELOPMENT, floor_area_target: null }, OPTIONS)).at(-1)).toEqual(["room", "Unused in the envelope", "1 100", "", "", ""]);
   const report = developReport(DEVELOPMENT, OPTIONS);
   expect(report.rows[3].footprintShare).toBe("50 %");
   expect(plain(report.rows[2].floorTitle!)).toBe("8 500 m², FAR 2.83, 113 % of FAR");            // every unit in the tooltip
@@ -46,10 +46,10 @@ test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; 
 test("without rules the envelope is one row, with no extra and no share of the plot", () => {
   const nothing = developReport({ ...DEVELOPMENT, floor_area_target: null, footprint_cap: null, plot_area: null, binding: null, room_floor_area_m2: 0 },
                                 { ...OPTIONS, terrain: true });
-  expect(rowsOf(nothing).map((row) => row[1])).toEqual(["Envelope", "Buildable form"]);
+  expect(rowsOf(nothing).map((row) => row[1])).toEqual(["Maximum in the envelope", "Massing"]);
   expect(nothing.rows[1].footprintShare).toBeUndefined();
   expect(nothing.units).toEqual(["m2"]);
-  expect(nothing.notes).toEqual(["On sloped ground the figures are approximate: floors count from the lowest point of the maximum volume."]);
+  expect(nothing.notes).toEqual(["On sloped ground the figures are approximate, because storeys are measured from the lowest point of the maximum volume."]);
   expect(developReport(DEVELOPMENT, OPTIONS).notes.map(plainSpaces)).toEqual(["Site area 3 000 m²."]);
 });
 
@@ -66,10 +66,10 @@ function plainSpaces(text: string): string {
 test("the FAR meter: the form, its extra, the cut and what not even the maximum volume holds against FAR; short beyond one module", () => {
   const met = developReport(DEVELOPMENT, OPTIONS);                                       // 100 m² short: a module
   expect(met.meter).toMatchObject({ permitted: 7500, buildable: 7400, received: 0, extra: 1100, cut: 0, beyond: 0, short: 0 });
-  expect(met.meter!.figures.status).toBe("FAR met");
+  expect(met.meter!.figures.status).toBe("FAR reached");
   // More than a module short but under half a percent of FAR: it reads 100 %, so FAR is met
   const nearly = developReport({ ...DEVELOPMENT, floor_area_target: 100000 }, { ...OPTIONS, reached: 99800 }).meter!;
-  expect([nearly.short, nearly.figures.status]).toEqual([0, "FAR met"]);
+  expect([nearly.short, nearly.figures.status]).toEqual([0, "FAR reached"]);
   expect(met.limit).toBe("FAR");
   const short = developReport({ ...DEVELOPMENT, binding: "coverage", room_floor_area_m2: 0, envelope_cut: { floor_area_m2: 1600, still_short_m2: 500 } },
                               { ...OPTIONS, reached: 5400 });
@@ -135,8 +135,9 @@ test("the five steps compared: the step built is the nearest to the allocation, 
   const steps = developReport({ ...DEVELOPMENT, by_allocation: [step(0, 900), step(0.25, 400), step(0.5, 400), step(0.75, 600), step(1, 50)] },
                               { ...OPTIONS, allocation: 0.3 }).steps!;
   expect(steps.map((row) => [row.name, row.short, row.current, row.least])).toEqual([
-    ["Most vertical", "900", false, false], ["Vertical", "400", true, false], ["Between", "400", false, false], ["Spread", "600", false, false],
-    ["Most spread", "0", false, true]]);
+    ["Most vertical", "900", false, false], ["Vertical", "400", true, false], ["Intermediate", "400", false, false], ["Spread", "600", false, false],
+    ["Most spread", "50", false, true]]);         // under a module: it reaches FAR, and the table still says what is missing
+  expect(steps[4].shortM2).toBe(0);
   const nearBuilt = developReport({ ...DEVELOPMENT, by_allocation: [step(0, 300), step(0.25, 700), step(0.5, 340), step(0.75, 600), step(1, 800)] },
                                   { ...OPTIONS, allocation: 0.5 }).steps!;
   expect(nearBuilt.map((row) => row.least)).toEqual([false, false, true, false, false]);     // the step built misses 40 m² more: within a module
@@ -159,12 +160,12 @@ test("each storey's floor area, with the columns of the extra, the cut and the r
 test("a site the rules over all sites leave empty is named, with the setting to change and the nearest step that fills it", () => {
   const steps = [{ allocation: 0, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: ["Site 4"] }, { allocation: 0.25, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: ["Site 4"] }, { allocation: 0.5, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }, { allocation: 0.75, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }, { allocation: 1, floor_area_m2: 7400, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: 100, cut_m2: 0, empty_sites: [] }];
   const pooled: Development = { ...DEVELOPMENT, binding: "coverage", empty_sites: ["Site 4"], by_allocation: steps };
-  expect(emptySitesNote(pooled, 0)).toBe("Site 4 gets no floor area because the other sites use up "
-    + "the coverage first. Set Rules apply to: Each site, or set Vertical vs spread development to Between.");
+  expect(emptySitesNote(pooled, 0)).toBe("Site 4 has no floor area, because the other sites already use all the site coverage "
+    + "that the rules permit. Set Rules apply to: Each site, or set Vertical vs spread development to Intermediate.");
   // No step fills every site: only rules per site is offered; two sites named together
   const stuck = { ...pooled, binding: "far" as const, empty_sites: ["Site 3", "Site 4"], by_allocation: steps.map((step) => ({ ...step, empty_sites: ["Site 4"] })) };
-  expect(emptySitesNote(stuck, 0)).toBe("Site 3 and Site 4 get no floor area because the other sites "
-    + "use up FAR first. Set Rules apply to: Each site.");
+  expect(emptySitesNote(stuck, 0)).toBe("Site 3 and Site 4 have no floor area, because the other sites "
+    + "already use all the floor area that FAR permits. Set Rules apply to: Each site.");
   expect(emptySitesNote({ ...pooled, empty_sites: [] }, 0)).toBeNull();
   expect(emptySitesNote(DEVELOPMENT, 0)).toBeNull();                    // rules per site or one site: no list at all
 });

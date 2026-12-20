@@ -192,6 +192,12 @@ test("a card dropped on another takes its place, the cards between moving one pl
   expect(orderAfterDropping(["1", "2", "3"], "4", "2")).toBeNull();
 });
 
+test("from the second criterion on, the result line says the share is of the volume that the one before left", () => {
+  expect(cardResultLine(summary(CARVING, null), false)).toBe("Keeps 61\u00a0% of the remaining volume");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, null), false)).toBe("Keeps 61\u00a0% of the remaining volume, removes 70\u00a0% of the shading");
+  expect(cardLineOf({ kind: "current" }, summary(CARVING, null), false)).toBe("Keeps 61\u00a0% of the remaining volume");
+});
+
 test("a card's line is its result while current, else its status", () => {
   expect(cardLineOf({ kind: "current" }, summary(CARVING, 1250.4))).toBe(cardResultLine(summary(CARVING, 1250.4)));
   expect(cardLineOf({ kind: "current" }, undefined)).toBe("");

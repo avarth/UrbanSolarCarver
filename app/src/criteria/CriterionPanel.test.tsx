@@ -65,7 +65,7 @@ test("a view criterion chooses where it looks from; its tooltip says the project
   expect(follows(find('[data-setting="viewpoint"]')!, find(".view-feature-picks")!)).toBe(true);
   expect(settingsShown().filter((name) => ["viewpoint", "person_height_m", "standing_max_slope_deg"].includes(name!))).toEqual(["viewpoint"]);
   click(find('[data-setting="viewpoint"] .setting-info')!);
-  expect(find(".setting-tooltip-extra")!.textContent).toBe("Now: person height 1.5\u00a0m, slope limit 20°. Change them in Project settings, under View settings.");
+  expect(find(".setting-tooltip-extra")!.textContent).toBe("Current values: person height 1.5\u00a0m, slope limit 20°. Change them in Project settings, under View settings.");
   const choices = [...rendered.container.querySelectorAll<HTMLButtonElement>('[data-setting="viewpoint"] .segmented-switch button')];
   expect(choices.map((choice) => [choice.textContent, choice.getAttribute("aria-pressed")])).toEqual([["Standing person", "false"], ["Facade or window", "true"]]);
   click(choices[0]);
@@ -314,7 +314,7 @@ test("in Solar heating, Settings starts with Which hours count: Cold hours shows
   rendered.rerender(<CriterionPanel {...panelProps({ form: formFor("benefit"), hoursCounted: hoursCounted({ energyWeighted: true }) })} />);
   expect(find('[data-setting="balance_temperature"]')).toBeNull();
   expect([...find(".typical-building-box")!.querySelectorAll("p")].map((line) => line.textContent))
-    .toEqual(["Typical building", "Apartment, zone Β", "Not calculated yet. Run analysis calculates it first."]);
+    .toEqual(["Typical building", "Apartment, zone Β", "Not calculated yet. It is calculated when you run the analysis."]);
   expect(rendered.container.textContent).not.toMatch(/5R1C/);
 
   // A copy that differs from its entry, calculated: the box says what it was changed from.
@@ -367,7 +367,7 @@ test("energy-weighted, the Settings summary says so, and the hidden balance temp
 test("Settings names the mode and says when it is experimental; the values a mode set back are named there", () => {
   rendered = renderForTest(<PanelInStep {...panelProps({ form: { ...formFor("time-based"), valuesResetByModeChange: { settings: ["max_slope_deg"], mode: "time-based" } } })} />);
   expect(find('.panel-section[data-section="settings"]')!.textContent).toContain("Mode: Sun hours");
-  expect(find(".mode-values-reset")!.textContent).toBe("Steepest slope of the envelope is back to its default: Sun hours cannot use the value you had set.");
+  expect(find(".mode-values-reset")!.textContent).toBe("Steepest slope of the envelope was reset to its default, because Sun hours cannot use the previous value.");
   expect(rendered.container.textContent).not.toContain("is experimental");
   rendered.rerender(<PanelInStep {...panelProps({ form: formFor("radiative_cooling") })} />);
   expect(rendered.container.textContent).toContain("Night cooling is experimental and assumes horizontal test surfaces.");
@@ -382,7 +382,7 @@ const testSurfaceSwitches = () => [...rendered!.container.querySelectorAll<HTMLI
 test("a Views criterion has Look at before the rest of its settings, and Distant features shows the tick list of features", () => {
   rendered = renderForTest(<CriterionPanel {...panelProps({ form: formFor("view"), viewFeatures: PICKS, viewTargets: LOOKS, surfaceSets: TARGET_SETS })} />);
   const look = find(".view-look-at")!;
-  expect(look.textContent).toContain("Look at");
+  expect(look.textContent).toContain("View of");
   expect(follows(look, find(".view-feature-picks")!)).toBe(true);
   expect(find(".view-target-picks")).toBeNull();
 });
@@ -393,7 +393,7 @@ test("Targets shows the tick list of the project's surface sets in place of the 
                                                            viewTargets: { ...LOOKS, lookAt: "targets", onLookAt, picked: ["church.ply"] } })} />);
   expect(find(".view-feature-picks")).toBeNull();
   expect(targetSwitches().map((input) => [input.getAttribute("aria-label"), input.checked])).toEqual([
-    ["Look at Roofs", false], ["Look at windows.ply", false], ["Look at Church", true],
+    ["Keep Roofs in view", false], ["Keep windows.ply in view", false], ["Keep Church in view", true],
   ]);
   const features = [...rendered.container.querySelectorAll<HTMLButtonElement>(".view-look-at button")].find((button) => button.textContent === "Distant features")!;
   click(features);

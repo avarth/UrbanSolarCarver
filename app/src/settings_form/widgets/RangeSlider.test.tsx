@@ -25,7 +25,7 @@ function viewOf(step: Parameters<typeof settingsForStep>[0], name: string) {
 }
 
 const slider = () => rendered!.container.querySelector<HTMLInputElement>("input[type='range']")!;
-const numberField = () => rendered!.container.querySelector<HTMLInputElement>("input[type='number']")!;
+const numberField = () => rendered!.container.querySelector<HTMLInputElement>("input[inputmode]")!;
 
 test("a ranged setting has a slider over its practical range, labelled by the setting's label, beside its number field", () => {
   const onChange = vi.fn();

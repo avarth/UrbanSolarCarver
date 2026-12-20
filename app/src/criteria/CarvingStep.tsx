@@ -502,7 +502,7 @@ export function CarvingStep(props: CarvingStepProps) {
     settingChangedSinceCommit.current = false;
     if (!analysisOutOfDate) props.onCarvingSettingCommit();
   };
-  const isNumberField = (target: EventTarget) => target instanceof HTMLInputElement && target.type === "number";
+  const isNumberField = (target: EventTarget) => target instanceof HTMLInputElement && target.type === "text" && target.hasAttribute("inputmode");
   const commitChoice = (event: FormEvent) => {
     const target = event.target;
     if (target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && (target.type === "checkbox" || target.type === "radio"))) commitCarvingSetting();
@@ -591,7 +591,7 @@ export function CarvingStep(props: CarvingStepProps) {
   useEffect(() => tellHeldHeight(heldHeight), [heldHeight]);
   useEffect(() => () => tellHeldHeight(null), []);
   const focusCountedFrom = useEffectEvent(() => {
-    carvingSettings.current?.querySelector<HTMLInputElement>(`[data-setting="${COUNTED_FROM_SETTING}"] input[type=number]`)?.focus();
+    carvingSettings.current?.querySelector<HTMLInputElement>(`[data-setting="${COUNTED_FROM_SETTING}"] input[inputmode]`)?.focus();
   });
   useEffect(() => { if (unfoldRequest > 0) focusCountedFrom(); }, [unfoldRequest]);
   // The height of the highest test point above the lowest, the end of the height's slider; null without one above 0 (no slider).

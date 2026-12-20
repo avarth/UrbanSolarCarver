@@ -683,7 +683,7 @@ class SolarCheckResult(NamedTuple):
     values: Dict[str, np.ndarray]   # "open" and each geometry's name -> (P,) float64 per test point
     summary: dict                   # the contents of check_summary.json
     folder: Optional[Path]          # where the files were written, None when not written
-    covered: Optional[np.ndarray] = None    # (P,) bool: on ground the study's building stands on (covered_points); None when not told
+    covered: Optional[np.ndarray] = None    # (P,) bool: on ground under the study's building or a neighbor (covered_points); None when not told
     left_out: Optional[np.ndarray] = None   # (P,) uint8, a view study's marks (left_out_points); None for other studies
     # A view study: the values of a standing person (``values`` has those from the surface), and the points too steep for one
     standing_values: Optional[Dict[str, np.ndarray]] = None
@@ -823,7 +823,8 @@ def solar_check(
     mesh files, or None: the context and terrain), joined into one mesh,
     blocks in every column, "open" included.  The summary compares the
     other columns with the geometry named ``max_volume``.  With *standing*, the geometry a study stands on the site, the points on
-    the ground under it are marked (:func:`covered_points`); their values and the summary's statistics stay as they are.
+    the ground under it are marked (:func:`covered_points`), and with *context* (the neighbors' mesh) those under a neighbor; their
+    values and the summary's statistics stay as they are.
 
     A view study (``settings.view_from``) has its own cases.  Of test surfaces: "without_context" first, with the meshes of
     *without_context* blocking instead of *blocking* (None for no such column), then "open" and the geometries; of the new
@@ -898,6 +899,10 @@ def solar_check(
         covered[len(covered) - geometry_count:] = False         # the building's own faces
     frame = check_points.points.min(axis=0)
     view_study = settings.view_from is not None
+    if context is not None and not view_study:                  # a view study marks this ground in left_out, below
+        under_neighbor = left_out_points(check_points, context, None, geometry_count, origin_offset=settings.origin_offset, device=device,
+                                         on_neighbors=points_on_neighbors(check_points, context, geometry_count, device=device)) == INSIDE_NEIGHBOR
+        covered = under_neighbor if covered is None else covered | under_neighbor
     features = feature_directions(settings) if settings.metric == "view_features" else None
     # What each column sums: the metric's directions, or each feature's with its share of the value.
     parts = [(1.0, check_directions(settings))] if features is None else [(share, own) for _name, share, own in features]
@@ -1288,17 +1293,17 @@ def simulate_study(
     loaded = [(path, load_optional_mesh(path, name)) for path, name in ((context_path, "context"), (terrain_path, "terrain"))]
     blocking = [mesh for _path, mesh in loaded if mesh is not None]
     neighbors, terrain = (mesh if mesh is not None and len(mesh.faces) else None for _path, mesh in loaded)
-    view_extra, view_cases = {}, {}
+    view_extra, cases = {}, {}
     if settings.view_from is not None:
         view_extra = {"below_horizon_open": settings.metric in ("view_band", "view_sphere") and terrain is None}
-        if neighbors is not None and settings.view_from == "surfaces":
+    if neighbors is not None and test_surfaces is not None and settings.view_from != "building":
+        # Only points that face up can be on ground inside a neighbor. Inside is told by bodies that face out, which takes
+        # seconds on a large file; the blocking mesh is traced as it was drawn.
+        if (test_surfaces.face_normals[:, 2] > UPWARD_NORMAL_Z).any():
             from .io import load_mesh
-            # Only points that face up can be on ground inside a neighbor. Inside is told by bodies that face out, which takes
-            # seconds on a large file; the blocking mesh is traced as it was drawn.
-            if (test_surfaces.face_normals[:, 2] > UPWARD_NORMAL_Z).any():
-                view_cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
-            if "context" not in settings.surfaces_from:
-                view_cases["without_context"] = [] if terrain is None else [terrain]
+            cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
+        if settings.view_from == "surfaces" and "context" not in settings.surfaces_from:
+            cases["without_context"] = [] if terrain is None else [terrain]
     digest = settings_digest(settings)
     fingerprints = {
         "test_surface": file_fingerprint(test_surface_path),
@@ -1311,7 +1316,8 @@ def simulate_study(
                         if ground_disc is not None and "ground" in settings.surfaces_from else None),
         "settings_digest": digest,
         "face_clip": FACE_CLIP_RULE if sampled is not None and sampled.clip is not None else None,
-        "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from),
+        "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
+                                          neighbors=settings.view_from is None and bool(_paths_of(context_path))),
     }
     # The meshes are passed loaded, so the summary's inputs are named here: the files read, those with triangles only.
     inputs = {"test_surfaces": fingerprints["test_surface"],
@@ -1322,7 +1328,7 @@ def simulate_study(
                                                      "surfaces_from": list(settings.surfaces_from),
                                                      "geometry": settings.geometry, "points_key": points_key, **view_extra},
                        geometry_points=geometry_points, reuse_points=reuse, standing=chosen[0] if chosen else None,
-                       **view_cases)
+                       **cases)
 
 
 def _points_key(settings: CheckSettings, test_surface_path, max_volume_path, context_path, terrain_path, ground_disc, sampled) -> str:

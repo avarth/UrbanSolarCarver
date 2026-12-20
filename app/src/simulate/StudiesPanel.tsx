@@ -9,7 +9,7 @@
 // of the project goes on the service refuses changes, so Add study waits, with the reason Run says.
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { CriterionEntry, MetricInfo, StudySource, StudyWithState } from "../api_client/client";
-import { messages } from "../messages";
+import { listedWithAnd, messages } from "../messages";
 import { RunAnalysisButton } from "../settings_form/SettingsStep";
 import { AddStudyMenu } from "./AddStudyMenu";
 import { simulatesGeometry, surfacesFromOf } from "./StudyPopover";
@@ -23,6 +23,8 @@ export interface StudiesPanelProps {
   /** The criteria, which Add study offers as shortcuts. */
   criteria: CriterionEntry[];
   metrics: MetricInfo[];
+  /** The name each stored test surface file is shown by (its surface set's). */
+  fileNames: Readonly<Record<string, string>>;
   /** Why Run cannot start now; null when it can. */
   runDisabledReason: string | null;
   /** Why the studies cannot be changed now (a run of the project); null when they can. */
@@ -51,14 +53,15 @@ export interface StudiesPanelProps {
   onShownOnViewChange: (shown: boolean) => void;
 }
 
-/** The line under a study's name. */
-export function studyLine(study: StudyWithState): string {
+/** The line under a study's name: the surfaces a current result is of, its files by their names in *fileNames*, or why there is none. */
+export function studyLine(study: StudyWithState, fileNames: Readonly<Record<string, string>>): string {
   switch (study.state) {
     case "current": {
       const settings = study.entry.settings ?? {};
-      const stand = standOf(settings);
-      return [...(simulatesGeometry(settings) ? [messages.studyStandInLine[stand]] : []), ...(study.entry.test_surface_files ?? []),
-              ...surfacesFromOf(settings).map((source) => messages.studySurfacesFromInLine[source] ?? source)].join(", ");
+      const surfaces = [...(study.entry.test_surface_files ?? []).map((file) => fileNames[file] ?? file),
+                        ...surfacesFromOf(settings).map((source) => messages.studySurfacesFromInLine[source] ?? source),
+                        ...(simulatesGeometry(settings) ? [messages.studyStandInLine[standOf(settings)]] : [])];
+      return surfaces.length === 0 ? "" : messages.studyMeasuredOn(listedWithAnd(surfaces));
     }
     case "out_of_date": return messages.outOfDateSummary;
     case "not_run": return messages.notRunYet;
@@ -98,8 +101,9 @@ export function StudiesPanel(props: StudiesPanelProps) {
   // The studies a run computes: the others are up to date or cannot run (their row says why)
   const needRun = studies.filter((study) => study.state === "not_run" || study.state === "out_of_date");
   const selected = needRun.find((study) => study.entry.id === selectedId);
+  const waiting = studies.filter((study) => study.state === "refused").length;
   const nothingToRun = needRun.length > 0 ? null
-    : studies.some((study) => study.state === "refused") ? messages.noStudyCanRun
+    : waiting > 0 ? messages.nothingToRun(waiting)
     : studies.length === 1 ? messages.studyUpToDate : messages.studiesUpToDate;
   const runBlocker = runDisabledReason ?? nothingToRun;
   // Add study waits only while a run of the project goes on, when Run waits for the same reason: it is said once.
@@ -142,7 +146,7 @@ export function StudiesPanel(props: StudiesPanelProps) {
                       <span className="study-row-swatch" style={{ background: colour }} aria-hidden="true" />
                       <span className="study-row-text">
                         <span className="study-row-name" title={name}>{name}</span>
-                        <span className={`study-row-line study-row-line-${study.state}`} title={studyLine(study)}>{studyLine(study)}</span>
+                        <span className={`study-row-line study-row-line-${study.state}`} title={studyLine(study, props.fileNames)}>{studyLine(study, props.fileNames)}</span>
                       </span>
                     </button>
                     <button type="button" className="study-row-settings" aria-label={messages.studySettingsOf(name)} title={messages.studySettingsOf(name)}

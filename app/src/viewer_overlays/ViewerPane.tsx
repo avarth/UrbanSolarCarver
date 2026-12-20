@@ -309,6 +309,8 @@ export interface ViewerPaneProps {
   studyOutOfDate?: boolean;
   /** On the Out of date stamp, under its line: the run that brings the results up to date (Envelope only); null for none. */
   stampAction?: ReactNode;
+  /** The line of the Out of date stamp: what brings the result up to date. */
+  outOfDateNote?: string;
   /** The envelope is drawn see-through even without the building massing (Simulate's envelope). */
   envelopeSeeThrough?: boolean;
   /** Inspect: while set, the test surfaces are hidden and the surface orientation layer is shown in their place. */
@@ -392,7 +394,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
                              northDegrees, framingRequest, centreContent, results = NO_VIEWER_RESULTS, localOrigin = NO_SHIFT, dimmedLayers = NO_LAYERS,
                              missingLayers = NO_LAYERS, missingLayerNotes, runProgress = null, overlayContent, mode = null,
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
-                             viewBand = null, requestViewBand = null, viewBandNote = null, viewTargets = null, sceneTool = null, stampAction = null, massingLegend = false, testSurfacesCut = null,
+                             viewBand = null, requestViewBand = null, viewBandNote = null, viewTargets = null, sceneTool = null, stampAction = null, outOfDateNote = messages.viewerStampOutOfDateNotes.design, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
                              painting = null }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -848,7 +850,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
       {dimmedResultShown && (
         <div className="viewer-overlay viewer-out-of-date" data-viewport-theme={theme} role="status">
           <strong>{runProgress === null ? messages.viewerStampOutOfDate : messages.viewerStampUpdating}</strong>
-          <span>{runProgress === null ? messages.viewerStampOutOfDateNote : messages.viewerStampUpdatingNote}</span>
+          <span>{runProgress === null ? outOfDateNote : messages.viewerStampUpdatingNote}</span>
           {runProgress === null && stampAction}
         </div>
       )}

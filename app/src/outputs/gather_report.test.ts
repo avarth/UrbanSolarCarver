@@ -36,7 +36,7 @@ test("each study with its card, one whose values fail without a card, one not ru
   expect(fetched).toEqual(["1", "2"]);
   expect(input.studies.map((each) => [each.name, each.measures, each.card === null])).toEqual(
     [["Sun on the square", "Sun hours", false], ["Old study", "Sun hours", true], ["Not run", "Sun hours", true]]);
-  expect(input.studies[0].card!.surroundings!.keptShare).toBeCloseTo(0.75);
+  expect(input.studies[0].card!.rows.at(-1)!.lost).toBeCloseTo(0.25);
 });
 
 test("the project's location, weather file, site and criteria, worded as the cards word them", async () => {

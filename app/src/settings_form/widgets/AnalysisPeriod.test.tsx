@@ -222,8 +222,8 @@ test("a period not set yet says so under the strips; a first change sends all si
 
 test("a period stored as one date with hours across midnight is shown as the engine runs it, every night, and not written until changed", () => {
   renderPeriod(form({ start_month: 12, start_day: 21, start_hour: 22, end_month: 12, end_day: 21, end_hour: 2 }));
-  expect(note()).toBe(`Every day, 22 to 2${NBSP}h: hours that cross midnight on a single date run on every night of the year. ` +
-                      "Changing the period makes it a single night.");
+  expect(note()).toBe(`Every day, 22 to 2${NBSP}h. Because the hours cross midnight and the period has a single date, the analysis uses every night of the year. ` +
+                      "If you change the period, it uses a single night.");
   const yearRange = strips()[0].querySelector<HTMLElement>(".scale-strip-range")!;
   expect(rangePiecesIn(strips()[0])).toBe(1);
   expect([yearRange.style.getPropertyValue("--range-start"), yearRange.style.getPropertyValue("--range-end")]).toEqual(["0", "1"]);
@@ -264,7 +264,7 @@ test("the cold period preset waits for the weather file, or says no day is cold 
   rendered!.unmount();
   renderPeriod(form(), false, { kind: "none", baseTemperature: 9.5 });
   expect(coldPreset().getAttribute("aria-disabled")).toBe("true");
-  expect(coldLine()).toBe(`No month in the weather file averages below 9.5${NBSP}°C (balance temperature minus dead band).`);
+  expect(coldLine()).toBe(`No month in the weather file has an average temperature below 9.5${NBSP}°C.`);
   click(coldPreset());
   expect(changes).toEqual([]);
 });

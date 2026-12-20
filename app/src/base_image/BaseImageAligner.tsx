@@ -5,12 +5,13 @@
 // lies now, on the model it snaps to the corners and edges of the model within 10 pixels of where they are drawn. The order of the clicks and what they give are in align_tool.ts. A finished tool
 // shows its result on the image before Apply (onPreview); Cancel and Esc put the stored alignment back. Backspace takes back the last
 // click, Enter applies. Plan points are in the model's own coordinates; the scene works in local ones (*origin* subtracted).
+import { typedNumber } from "../format_numbers";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { messages } from "../messages";
 import type { ScreenPoint } from "../sites/site_drawing";
 import type { Point3 } from "../viewer/local_origin";
 import type { PointerRay, ViewerScene } from "../viewer/scene";
-import { modelToPixel, pixelToModel, typedNumber, type Alignment, type ImageSize, type PixelPoint, type PlanPoint } from "./alignment";
+import { modelToPixel, pixelToModel, type Alignment, type ImageSize, type PixelPoint, type PlanPoint } from "./alignment";
 import { alignToolReducer, nextClick, promptOf, resultOf, startTool, type AlignToolEvent, type AlignToolKind, type AlignToolState } from "./align_tool";
 import { snappedPoint, type SnapCandidates } from "./snap_candidates";
 import "../theme/panels.css";

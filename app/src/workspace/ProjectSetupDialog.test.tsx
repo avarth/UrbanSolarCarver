@@ -54,11 +54,11 @@ test("page 1 has the location's fields, the weather file's box and north; Next a
   for (const name of ["latitude", "longitude", "time_zone"]) expect(setup()!.querySelector<HTMLInputElement>(`[data-setting="${name}"] input`)!.disabled).toBe(false);
   expect(setup()!.querySelector("[role='switch']")).toBeNull();
   expect(setup()!.querySelector(".project-settings-intro")!.textContent).toBe("Enter the site's latitude and longitude, or add a weather file. "
-    + "Criteria that count the sun need one of them. North direction turns the site to match the compass.");
+    + "Criteria based on the sun need one of the two. Set North direction if north is not along the +Y axis of your model.");
   expect(setup()!.querySelector('[data-setting="voxel_size"]')).toBeNull();      // only the Location group's settings
   // Without a location the page says it can be given later; Next goes on all the same
   expect(setup()!.querySelector(".project-setup-note")!.textContent).toBe(
-    "No location yet. You can continue. Criteria and studies that count the sun will ask for a location or a weather file.");
+    "No location yet. You can add it later. Criteria and studies based on the sun need a location or a weather file.");
   expect(buttonIn(setup()!, "Back")).toBeUndefined();
   act(() => setupButton("Next").click());
   expect(pageCount()).toBe("2 of 3");

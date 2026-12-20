@@ -909,6 +909,6 @@ export function buttonIn(root: Element, text: string): HTMLButtonElement {
 export const reasonOf = (button: HTMLButtonElement) => document.getElementById(button.getAttribute("aria-describedby")!)!.textContent;
 
 /** The voxel size's number field, in the project settings window (opened first when it is closed). */
-export const voxelSizeField = () => (openProjectSettings(), projectSettings()!.querySelector<HTMLInputElement>('[data-setting="voxel_size"] input[type="number"]')!);
-export const thresholdField = () => (showCriterionEditor(), container().querySelector<HTMLInputElement>(".threshold-control input[type=number]")!);
+export const voxelSizeField = () => (openProjectSettings(), projectSettings()!.querySelector<HTMLInputElement>('[data-setting="voxel_size"] input[inputmode]')!);
+export const thresholdField = () => (showCriterionEditor(), container().querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!);
 export const thresholdOf = (values: Record<string, unknown>) => (values.threshold as { value: number }).value;

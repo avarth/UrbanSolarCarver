@@ -683,7 +683,7 @@ def test_a_study_that_turns_to_distant_features_starts_with_every_painted_one(pr
     _paint(store, name, SEA, HILL, EMPTY)
     study = store.add_study(name, view_from="surfaces")
     changed = store.update_study(name, study.id, metric="view_features")
-    assert changed.settings == {"view_feature_ids": [1, 2]} and changed.name == "Distant features in view, from test surfaces"
+    assert changed.settings == {"view_feature_ids": [1, 2]} and changed.name == "View of Sea and Hill, from test surfaces"
     assert store.update_study(name, study.id, values={"view_feature_ids": [2]}).settings == {"view_feature_ids": [2]}
     assert store.update_study(name, study.id, metric="view_band").settings == {}
     with pytest.raises(ProjectError):
@@ -760,3 +760,12 @@ def test_view_study_routes(client_with_inputs):
     listed = client.get("/api/projects/p/studies").json()
     assert [study["entry"]["id"] for study in listed["studies"]] == [added.json()["id"]]
     assert {metric["name"]: metric["available"] for metric in listed["metrics"]}["view_features"] is False
+
+
+def test_a_study_of_distant_features_is_named_after_them():
+    names = {1: "Sea", 2: "Hill", 3: "Tower"}
+    assert default_study_name("view_features", {"view_feature_ids": [1]}, "surfaces", names) == "View of Sea, from test surfaces"
+    assert default_study_name("view_features", {"view_feature_ids": [1, 2], "geometry": "envelope"}, "building", names) == "View of Sea and Hill, from the envelope"
+    # More than two names do not fit a row of the list, and none is no name
+    assert default_study_name("view_features", {"view_feature_ids": [1, 2, 3]}, "surfaces", names) == "Distant features in view, from test surfaces"
+    assert default_study_name("view_features", {"view_feature_ids": []}, "surfaces", names) == "Distant features in view, from test surfaces"

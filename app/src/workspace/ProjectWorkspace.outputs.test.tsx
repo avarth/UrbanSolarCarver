@@ -157,7 +157,7 @@ test("while the carving is locked, a mesh format change is stored but builds not
   const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
   service = new FakeService(built, CARVING);
   await openWorkspace(service, project(built, { final_mesh_format: "ply" }));
-  const lockReason = "Settings changed: run the analysis again before building";
+  const lockReason = "The settings changed. Run the analysis again before building.";
   const formatField = () => container().querySelector('[data-setting="final_mesh_format"]')!;
   switchMode("outputs");
   expect(formatField().textContent).not.toContain(lockReason);

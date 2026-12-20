@@ -41,7 +41,7 @@ const layersMenuEntries = () => {
   act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
   return entries.map((entry) => ({ label: entry.querySelector("label")!.textContent, disabled: entry.querySelector("input")!.disabled, note: entry.querySelector(".viewer-layer-note") !== null }));
 };
-const carvedByEntry = () => layersMenuEntries().find((entry) => entry.label === "Carved voxels, by criterion");
+const carvedByEntry = () => layersMenuEntries().find((entry) => entry.label === "Removed voxels, by criterion");
 const carvedByNote = () => {
   act(() => container().querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!.click());
   const note = [...container().querySelectorAll<HTMLElement>(".viewer-layers-panel li")].find((entry) => entry.textContent!.includes("by criterion"))?.querySelector(".viewer-layer-note")?.textContent;
@@ -65,8 +65,8 @@ test("the layer is missing until every active criterion has run: no request, the
   await openChain([FACADES, WINDOWS], { 1: CURRENT, 2: NOT_RUN }, holdResults);
   expect(carvedByRequests()).toBe(0);                                   // the route would answer 404
   expect(layer("carved_by_criterion")).toBeNull();
-  expect(carvedByEntry()).toEqual({ label: "Carved voxels, by criterion", disabled: true, note: true });
-  expect(carvedByNote()).toBe("Shows once every criterion that is on has run.");
+  expect(carvedByEntry()).toEqual({ label: "Removed voxels, by criterion", disabled: true, note: true });
+  expect(carvedByNote()).toBe("Available when all active criteria have a result.");
 
   service.runCriterionStages = { 1: ["thresholding"], 2: ["preprocessing", "thresholding"] };
   await pressRunAnalysis();
@@ -81,7 +81,7 @@ test("the layer is missing until every active criterion has run: no request, the
   run.send({ type: "run_finished", stages: ["preprocessing", "thresholding"], files: [] });
   await settle();
   expect(carvedByRequests()).toBe(1);
-  expect(carvedByEntry()).toEqual({ label: "Carved voxels, by criterion", disabled: false, note: false });
+  expect(carvedByEntry()).toEqual({ label: "Removed voxels, by criterion", disabled: false, note: false });
   turnOnCarvedByCriterion();
   expect(countOf("carved_by_criterion")).toBe(2);
 });
@@ -89,7 +89,7 @@ test("the layer is missing until every active criterion has run: no request, the
 test("with every criterion run the layer is offered, built only once it is turned on, in the criteria's colours", async () => {
   await openChain([FACADES, WINDOWS], undefined, holdResults);
   expect(carvedByRequests()).toBe(1);
-  expect(carvedByEntry()).toEqual({ label: "Carved voxels, by criterion", disabled: false, note: false });
+  expect(carvedByEntry()).toEqual({ label: "Removed voxels, by criterion", disabled: false, note: false });
   expect(layer("carved_by_criterion")).toBeNull();                       // hidden: nothing is built yet
   expect(FakeViewerScene.latest!.visibleLayers.has("kept_voxels")).toBe(true);
   turnOnCarvedByCriterion();
@@ -121,7 +121,7 @@ test("two criteria where one is bypassed ask nothing either; turning it back on 
   expect(carvedByEntry()).toBeUndefined();
   await bypass("Spring sun on windows");
   expect(carvedByRequests()).toBe(3);
-  expect(carvedByEntry()).toEqual({ label: "Carved voxels, by criterion", disabled: false, note: false });
+  expect(carvedByEntry()).toEqual({ label: "Removed voxels, by criterion", disabled: false, note: false });
 });
 
 test("reordering and deleting criteria ask again", async () => {
@@ -152,7 +152,7 @@ test("after a reorder the layer on screen stays until the new reply replaces it:
   await settle();
   expect(carvedByRequests()).toBe(2);
   expect(layer("carved_by_criterion")).toBe(before);                      // the reply is not in
-  expect(carvedByEntry()).toEqual({ label: "Carved voxels, by criterion", disabled: false, note: false });
+  expect(carvedByEntry()).toEqual({ label: "Removed voxels, by criterion", disabled: false, note: false });
   reply();
   await settle();
   expect(layer("carved_by_criterion")).not.toBe(before);

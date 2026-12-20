@@ -18,15 +18,15 @@ function study(id: string, name: string, files: string[], state: StudyWithState[
 }
 
 const STUDIES = [
-  study("1", "Sun hours, 21 Dec", ["facades.obj", "windows.obj"], "current"),
+  study("1", "Sun hours, 21 Dec", ["On facades", "windows.obj"], "current"),
   study("2", "Sky view factor", ["roofs.obj"], "not_run"),
-  study("3", "Solar energy, 21 Jun", ["facades.obj"], "out_of_date"),
+  study("3", "Solar energy, 21 Jun", ["On facades"], "out_of_date"),
   study("4", "Overcast sky component", [], "refused", "Add study surfaces"),
 ];
 
 function panelProps(overrides: Partial<StudiesPanelProps> = {}): StudiesPanelProps {
   return {
-    studies: STUDIES, selectedId: "1", criteria: [], metrics: [], runDisabledReason: null, editDisabledReason: null, popoverStudyId: null,
+    studies: STUDIES, selectedId: "1", criteria: [], metrics: [], fileNames: { "On facades": "facades", "windows.obj": "windows" }, runDisabledReason: null, editDisabledReason: null, popoverStudyId: null,
     onSelect: () => {}, onToggleSettings: () => {}, onAdd: async () => null, onRun: () => {}, shownOnView: true, onShownOnViewChange: () => {}, ...overrides,
   };
 }
@@ -56,22 +56,22 @@ test("a study row shows its files, Not run yet, Out of date or the reason it can
   expect(rows().map((row) => row.querySelector(".study-row-name")!.textContent))
     .toEqual(["Sun hours, 21 Dec", "Sky view factor", "Solar energy, 21 Jun", "Overcast sky component"]);
   expect(rows().map((row) => row.querySelector(".study-row-line")!.textContent))
-    .toEqual(["facades.obj, windows.obj", "Not run yet", "Out of date", "Add study surfaces"]);
+    .toEqual(["On facades and windows", "Not run yet", "Out of date", "Add study surfaces"]);
   expect(rows().map((row) => (row.querySelector<HTMLElement>(".study-row-swatch")!.style.background))).toEqual(Array(4).fill("rgb(51, 102, 153)"));
   expect(rows().map((row) => row.getAttribute("aria-current"))).toEqual(["true", null, null, null]);
   click(rows()[1].querySelector(".study-row-select")!);
   expect(onSelect).toHaveBeenCalledExactlyOnceWith("2");
 });
 
-test("the line of a current study names what it simulates: its geometry, its files, then the project's surfaces", () => {
+test("the line of a current study names the surfaces it is of: its files by their shown names, the project's surfaces, then its geometry", () => {
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [
-    study("1", "Sun hours, 21 Dec", ["facades.obj"], "current", null, { surfaces_from: ["context", "ground"] }),
+    study("1", "Sun hours, 21 Dec", ["On facades"], "current", null, { surfaces_from: ["context", "ground"] }),
     study("2", "Sky view factor", [], "current", null, { surfaces_from: ["terrain"] }),
     study("3", "Solar energy", [], "current", null, { geometry: "massing", sample_geometry: true, surfaces_from: ["context"] }),
     study("4", "Cooling sky", ["roofs.obj"], "current", null, { geometry: "none", sample_geometry: true }),
   ] })} />);
   expect(rows().map((row) => row.querySelector(".study-row-line")!.textContent))
-    .toEqual(["facades.obj, the context, the ground", "the terrain", "the massing, the context", "roofs.obj"]);
+    .toEqual(["On facades, the context and the ground", "On the terrain", "On the context and the massing", "On roofs.obj"]);
 });
 
 test("each row's settings button opens its popover, and says whether it is open", () => {
@@ -148,7 +148,7 @@ test("with one study the button reads Run; with nothing to run it waits and says
   expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("Every study is up to date");
   rendered.unmount();
   rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [STUDIES[0], STUDIES[3]] })} />);
-  expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("No study can run. The reason is under each one.");
+  expect(document.getElementById(button("Run all")!.getAttribute("aria-describedby")!)!.textContent).toBe("Nothing to run. 1 study cannot run yet. See the reason under its name.");
 });
 
 test("an Add study the service refuses says why", async () => {
@@ -178,13 +178,13 @@ test("a refused study's reason wraps in its row and is the row line's title, so 
   const reason = "The test surfaces are too far from the maximum volume to sample the sky. A spacing of 2 m or more fits.";
   const removeStyles = addStyleSheetForTest("src/simulate/simulate.css");
   try {
-    rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [study("1", "Sky view factor", [], "refused", reason), study("2", "Sun hours, 21 Dec", ["facades.obj"], "current")] })} />);
+    rendered = renderForTest(<StudiesPanel {...panelProps({ studies: [study("1", "Sky view factor", [], "refused", reason), study("2", "Sun hours, 21 Dec", ["On facades"], "current")] })} />);
     const [refused, current] = [...container().querySelectorAll<HTMLElement>(".study-row-line")];
     expect(refused.textContent).toBe(reason);
     expect(refused.title).toBe(reason);
     expect(getComputedStyle(refused).whiteSpace).toBe("normal");
     expect(getComputedStyle(current).whiteSpace).toBe("nowrap");
-    expect(current.title).toBe("facades.obj");
+    expect(current.title).toBe("On facades");
   } finally {
     removeStyles();
   }

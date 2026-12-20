@@ -180,6 +180,8 @@
   box-shadow: none;
 }
 
+/* The studies panel lies over the left side of the view, down to its foot in a low window: the axes go beside it. */
+.viewer-pane:has(.studies-panel-open) .viewer-axis-gizmo { left: calc(280px + 2 * var(--overlay-gap)); }
 .viewer-axis-gizmo svg { display: block; }
 .viewer-axis-gizmo text {
   font-weight: 700;
@@ -383,7 +385,23 @@
 .target-legend-loss { display: inline-flex; align-items: center; gap: 4px; }
 .target-legend-loss-swatch { width: 10px; height: 10px; border-radius: 2px; }
 
-/* Narrow views: the legend goes above the result card in the bottom right corner instead of beside it. */
-@media (max-width: 900px) {
-  .target-legend { bottom: calc(var(--overlay-gap) + 150px); }
+/* Beside an open result card: between the panels on the left and the card, narrower where the space is. */
+.viewer-pane:has(.result-card:not(.result-card-minimised)) .target-legend {
+  --legend-from: calc(var(--viewer-covered-left, 0px) + var(--overlay-gap));
+  --legend-to: calc(100% - 340px - 2 * var(--overlay-gap));      /* the card's width, simulate.css */
+  --legend-width: min(420px, var(--legend-to) - var(--legend-from));
+  left: max(var(--legend-from) + var(--legend-width) / 2, min(50%, var(--legend-to) - var(--legend-width) / 2));
+  width: var(--legend-width);
+}
+
+/* Narrow views have no room beside the card: the legend goes to the right, under the view's buttons. */
+@media (max-width: 960px) {
+  .viewer-pane:has(.result-card:not(.result-card-minimised)) .target-legend {
+    top: 124px;
+    right: var(--overlay-gap);
+    bottom: auto;
+    left: auto;
+    width: min(340px, 100% - var(--legend-from) - var(--overlay-gap));
+    transform: none;
+  }
 }

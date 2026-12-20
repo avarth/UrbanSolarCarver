@@ -59,7 +59,7 @@ BUILD_ENVELOPE = "Build the envelope first, in Envelope"
 BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
 # A study that traces the base volume waits for a base height (design/base-height.md).
-SET_BASE_HEIGHT = "Set a base height in Settings"
+SET_BASE_HEIGHT = "Set a base height in Project settings"
 # A study of distant features in view waits for one that is painted, and picked.
 PAINT_FEATURE, PICK_FEATURE = "Paint a distant feature first", "Pick a distant feature"
 # A view study waits until the user says where the view is taken from.
@@ -431,7 +431,8 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
             "ground_disc": _rounded_disc(request.ground_disc),
             # Sampling the faces of the envelope or the massing, clipped by the maximum volume (FACE_CLIP_RULE)
             "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None,
-            "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from)}
+            "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
+                                              neighbors=settings.view_from is None and request.context_path is not None)}
 
 
 def _rounded_disc(disc) -> list[float] | None:
@@ -472,7 +473,7 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
     * ``float32`` one value per point for each column;
     * with ``standing`` (view studies), ``float32`` one value per point for each column again, of a standing person; the values
       before them are those from the surface;
-    * with ``covered``, ``uint8`` 1 for each point on ground the study's building stands on (solar_check.covered_points), else 0;
+    * with ``covered``, ``uint8`` 1 for each point on ground under the study's building or a neighbor (solar_check.covered_points), else 0;
     * with ``left_out`` (view studies), ``uint8`` per point: 1 on ground inside a neighbor, 2 on a surface that faces none of the
       study's distant features, else 0 (solar_check.left_out_points), then ``uint8`` 1 for each point on a surface too steep for a
       standing person, else 0 (solar_check.steep_points).
@@ -537,5 +538,5 @@ def nothing_to_run_message(studies: list[StudyEntry], refusals: list[tuple[Study
     if not studies:
         return NO_STUDY
     if refusals:
-        return "No study can run. " + " ".join(f"{study.name}: {reason}." for study, reason in refusals)
+        return "Nothing to run. " + " ".join(f"{study.name}: {reason}." for study, reason in refusals)
     return f"{studies[0].name} is up to date." if len(studies) == 1 else "Every study is up to date."

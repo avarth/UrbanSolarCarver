@@ -44,7 +44,7 @@ test("a second image click on the first point is refused and not kept", () => {
     { type: "image_click", pixel: [10.5, 10.5] },
   ]);
   expect(state.pixels.length).toBe(1);
-  expect(state.refusal).toBe("The two points are too close; click a point further away.");
+  expect(state.refusal).toBe("The two points are too close. Click a point farther away.");
   const next = alignToolReducer(state, { type: "image_click", pixel: [50, 10] });
   expect(next.pixels.length).toBe(2);
   expect(next.refusal).toBeNull();
@@ -122,5 +122,5 @@ test("promptOf names the click due, and the refusal after a refused click", () =
   state = alignToolReducer(state, { type: "image_click", pixel: [1, 1] });
   expect(promptOf(state)).toBe("Click the same point on the model");
   const scale = run(startTool("scale"), [{ type: "image_click", pixel: [0, 0] }, { type: "image_click", pixel: [0, 0] }]);
-  expect(promptOf(scale)).toBe("The two points are too close; click a point further away.");
+  expect(promptOf(scale)).toBe("The two points are too close. Click a point farther away.");
 });

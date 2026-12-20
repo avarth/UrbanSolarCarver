@@ -179,7 +179,7 @@ test("a criterion that picks no feature with painted squares says so under its l
   const service = new FakeService(NOTHING_RUN, null);
   service.viewFeatures = [SEA, { ...HILLS, squares: [] }];
   await openPicks(service, [2]);
-  expect(picksList().querySelector(".view-feature-picks-needs")!.textContent).toBe("Pick at least one feature with painted squares.");
+  expect(picksList().querySelector(".view-feature-picks-needs")!.textContent).toBe("Select at least one feature that is drawn on the band.");
   await act(async () => click(tick("Sea")));
   await settle();
   expect(picksList().querySelector(".view-feature-picks-needs")).toBeNull();
@@ -640,18 +640,18 @@ test("a carved Views criterion's band starts on its features and offers Still se
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_2", "view_feature_1"]);           // the picks now: Hills; then Sea, fainter
   openBackdrop();
   expect(shadingButton("Features")!.getAttribute("aria-pressed")).toBe("true");
-  click(shadingButton("Still seen")!);
+  click(shadingButton("View remaining")!);
   await settle();
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);      // the run's: Sea, one square unseen
-  expect(container().querySelector(".viewer-legend")!.textContent).toContain("View still seen");
+  expect(container().querySelector(".viewer-legend")!.textContent).toContain("View remaining");
 });
 
 test("with nothing picked, the band draws the project's features faint and offers Still seen, which draws the run's squares only", async () => {
   await openCarvedViewProject([]);
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_feature_2"]);
   openBackdrop();
-  expect(shadingButton("Still seen")).toBeDefined();
-  click(shadingButton("Still seen")!);
+  expect(shadingButton("View remaining")).toBeDefined();
+  click(shadingButton("View remaining")!);
   await settle();
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("view_features");
   expect(bandMeshes().map((mesh) => mesh.name)).toEqual(["view_feature_1", "view_unseen_squares"]);
@@ -737,7 +737,7 @@ const targetProject = (lookAt: "features" | "targets", files?: string[]) => {
 };
 const lookAtButton = (text: string) => [...container().querySelectorAll<HTMLButtonElement>(".view-look-at button")].find((button) => button.textContent === text)!;
 const targetPicks = () => container().querySelector<HTMLElement>(".view-target-picks");
-const targetTick = (name: string) => targetPicks()!.querySelector<HTMLInputElement>(`input[aria-label="Look at ${name}"]`)!;
+const targetTick = (name: string) => targetPicks()!.querySelector<HTMLInputElement>(`input[aria-label="Keep ${name} in view"]`)!;
 async function openTargets(lookAt: "features" | "targets", files?: string[]) {
   const service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, targetProject(lookAt, files));
@@ -755,7 +755,7 @@ test("Targets saves what the criterion looks at and shows the sets to tick; Dist
   expect(service.viewTargetSaves).toEqual([{ look_at: "targets", files: [] }]);
   expect(lookAtButton("View targets").getAttribute("aria-pressed")).toBe("true");
   expect(picksList()).toBeNull();
-  expect(targetPicks()!.querySelector(".view-target-picks-needs")!.textContent).toBe("Pick at least one view target.");
+  expect(targetPicks()!.querySelector(".view-target-picks-needs")!.textContent).toBe("Select at least one view target.");
   await act(async () => click(targetTick("tower.obj")));
   await settle();
   await act(async () => click(targetTick("church.obj")));
@@ -793,7 +793,7 @@ test("removing a set the criterion picks as a target asks first, then removes it
   openStep("Site");
   await act(async () => siteSetsBox().querySelector<HTMLButtonElement>('[aria-label="Remove church.obj"]')!.click());
   expect(service.requests.some((request) => request.startsWith("DELETE /inputs/"))).toBe(false);
-  expect(confirmDialog()!.querySelector("p")!.textContent).toBe("church.obj is a view target of view. Remove it and take it out of their view targets?");
+  expect(confirmDialog()!.querySelector("p")!.textContent).toBe("church.obj is a view target of view. Removing it also removes it from view.");
   await act(async () => [...confirmDialog()!.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
   expect(confirmDialog()).toBeNull();
   const projectReads = service.count("GET ");
@@ -878,10 +878,10 @@ test("a carved criterion that looks at targets offers Targets | Still seen, whic
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
   openLayersMenu();
   expect(targetsShading("Targets")!.getAttribute("aria-pressed")).toBe("true");
-  click(targetsShading("Still seen")!);
+  click(targetsShading("View remaining")!);
   await settle();
   expect(targetsLayer()!.children.map((child) => child.name)).toEqual(["view_target_church.obj", "view_unseen_patches"]);
-  expect(container().querySelector(".viewer-legend")!.textContent).toContain("View still seen");
+  expect(container().querySelector(".viewer-legend")!.textContent).toContain("View remaining");
 });
 
 test("in the Site step a criterion looking at targets draws no outlines, no switch and no cut", async () => {
@@ -894,14 +894,14 @@ test("in the Site step a criterion looking at targets draws no outlines, no swit
   await settle();
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
   openLayersMenu();
-  expect(targetsShading("Still seen")).toBeDefined();
-  expect(surfaceSetsEntry().querySelector('[aria-label="About Surface sets"]')!.getAttribute("title")).toBe("Grey parts are not counted");
+  expect(targetsShading("View remaining")).toBeDefined();
+  expect(surfaceSetsEntry().querySelector('[aria-label="About Surface sets"]')!.getAttribute("title")).toBe("Gray parts are not included");
   openLayersMenu();
   openStep("Site");
   await settle();
   expect(targetsLayer()).toBeNull();
   openLayersMenu();
-  expect(targetsShading("Still seen")).toBeUndefined();
+  expect(targetsShading("View remaining")).toBeUndefined();
   expect(surfaceSetsEntry().querySelector('[aria-label="About Surface sets"]')).toBeNull();
   expect(setRow("church.obj").querySelector("label")!.title).toBe("church.obj");
 });
@@ -919,13 +919,13 @@ test("unticking a target set hides its outline and its patches", async () => {
   click(setRow("church.obj").querySelector("input")!);
   await settle();
   expect(targetsLayer()!.children.map((child) => child.type)).toContain("LineSegments");
-  click(targetsShading("Still seen")!);
+  click(targetsShading("View remaining")!);
   await settle();
   expect(targetsLayer()!.children.map((child) => child.name)).toEqual(["view_target_church.obj", "view_unseen_patches"]);
   click(setRow("church.obj").querySelector("input")!);
   await settle();
   expect(targetsLayer()).toBeNull();
-  expect(targetsShading("Still seen")!.getAttribute("aria-pressed")).toBe("true");        // the switch stays, for when the set is ticked again
+  expect(targetsShading("View remaining")!.getAttribute("aria-pressed")).toBe("true");        // the switch stays, for when the set is ticked again
 });
 
 // --- The section and the other modes (design/inputs-panels.md)
