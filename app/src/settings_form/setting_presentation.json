@@ -90,7 +90,7 @@
     },
     "tilted_plane_angle_deg": {
       "label": "Plane angle", "unit": "°",
-      "help": "Angle of the plane above the horizontal. Use one value for all facades, or one for each compass direction.",
+      "help": "Angle of the plane above the horizontal. Use one value for all facades, or one for each compass direction. A rule given as a height for each meter of distance, such as 1.5 times the street's width, can be typed as height to width; the app turns it into the angle.",
       "step": "settings", "group": "Mode specific", "essential": ["tilted_plane"], "modes": ["tilted_plane"],
       "widget": "tilted_plane_angles"
     },

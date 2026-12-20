@@ -312,6 +312,8 @@ Traditional geometric solar envelope method. Every voxel above a tilted plane at
 
 The angle can be a single float (applied uniformly) or a list of 8 floats (one per compass octant N, NE, E, SE, S, SW, W, NW, chosen by the direction each facade faces).
 
+In the app the plane can also be typed as a height-to-width ratio: under **Plane angle**, choose **As height to width** and type how many meters the building may rise for each meter of distance (1.5 for "1.5 times the street's width"). The app turns it into the angle, arctan of the ratio, to two decimals, and shows it beside the field ("1.5 : 1 = 56.31°"); with one value per direction each direction takes its own ratio. Only the angle is stored and sent to the engine, so a config file still holds `tilted_plane_angle_deg`, and a project opened again shows the angle until the ratio is chosen again.
+
 **Use case**: quick regulatory envelopes, traditional Knowles-style solar access planes.
 
 **Key parameter**: `tilted_plane_angle_deg`
@@ -321,7 +323,7 @@ The angle can be a single float (applied uniformly) or a list of 8 floats (one p
 The app's example *Angle rule on a sloping corner plot* is this mode on a corner plot, as the Greek New Building Regulation (law 4067/2012, article 15) describes it for its ideal envelope ("ideato stereo"). Along a street of width W the code lets a building rise 1.5 W at its building line and continue above that under a plane of the same slope, 1.5 m up for each meter back. That is one plane that starts on the ground at the building line across the street, at arctan(1.5) = 56.31 degrees.
 
 - **Test surfaces**: the street facades of the buildings across each street, from the ground up. The plane starts at the lowest point of a test surface, so the lower edge of a facade must lie on the street's ground at the opposite building line; the height of the facade changes nothing. Where no building stands across the street, extrude the opposite building line upward into a vertical strip that faces the plot.
-- **Angle**: `tilted_plane_angle_deg: 56.31`.
+- **Angle**: `tilted_plane_angle_deg: 56.31`, or in the app **As height to width** with 1.5.
 - **Maximum volume**: the plot, from its ground up to the greatest height allowed (32 m above its lowest point in the example).
 
 In the example the plot is 30 by 20 m between a 12 m street that rises 5 m and a level 8 m street. The planes are 18 m and 12 m high at the plot's two building lines and meet the 32 m top about 9 m and 10 m behind them; 83 % of the maximum volume is kept. The project is placed in Athens (37.98° N, 23.73° E), which the Angle rule does not read but Simulate's sun studies do, and Develop starts with a FAR of 4, 60 % site coverage, a 32 m height limit and a 5 m module. The example covers the part of the rule that depends on the streets. It is an illustration, not a check of a building permit.

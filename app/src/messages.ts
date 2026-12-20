@@ -1487,6 +1487,13 @@ export const messages = {
   oneAnglePerDirection: "One per direction",
   compassDirections: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
   angleTowards: (direction: string) => `Plane angle for test surfaces facing ${direction}`,
+  // The plane typed as an angle or as a height-to-width ratio ("1.5 : 1"), which the app turns into the angle
+  planeGivenAs: "How the plane is given",
+  planeGivenAsAngle: "As an angle",
+  planeGivenAsRatio: "As height to width",
+  ratioTowards: (direction: string) => `Height to width for test surfaces facing ${direction}`,
+  ratioToOne: ": 1",
+  ratioAsAngle: (angle: number, unit: string) => `= ${angle}${unit}`,
   sunStepsOption: (stepsPerHour: number) =>
     stepsPerHour === 1 ? "1 per hour" : stepsPerHour === 60 ? "60 per hour (every minute)" : `${stepsPerHour} per hour (every ${60 / stepsPerHour} minutes)`,
   meshFormatNames: { ply: "PLY", obj: "OBJ", stl: "STL", glb: "GLB" },
