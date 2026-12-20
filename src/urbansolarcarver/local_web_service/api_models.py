@@ -976,7 +976,7 @@ class ExampleProject(BaseModel):
     weather: bool               # whether the project gets the packaged weather file
     context: list[str] = []     # optional: existing surroundings
     terrain: list[str] = []     # optional
-    settings: dict = {}         # optional: settings of the first criterion that differ from the mode's starting values
+    settings: dict = {}         # optional: settings of the project and its first criterion that differ from the starting values
 
 
 class ExampleInfo(BaseModel):

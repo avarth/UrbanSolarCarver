@@ -63,7 +63,14 @@
     "weather": false,
     "settings": {
       "tilted_plane_angle_deg": 56.31,
-      "voxel_size": 0.5
+      "voxel_size": 0.5,
+      "latitude": 37.98,
+      "longitude": 23.73,
+      "time_zone": 2.0,
+      "floor_area_ratio": 4.0,
+      "site_coverage": 0.6,
+      "height_limit": 32.0,
+      "min_plate_dimension": 5.0
     }
   }
 ]

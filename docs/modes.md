@@ -324,7 +324,7 @@ The app's example *Angle rule on a sloping corner plot* is this mode on a corner
 - **Angle**: `tilted_plane_angle_deg: 56.31`.
 - **Maximum volume**: the plot, from its ground up to the greatest height allowed (32 m above its lowest point in the example).
 
-In the example the plot is 30 by 20 m between a 12 m street that rises 5 m and a level 8 m street. The planes are 18 m and 12 m high at the plot's two building lines and meet the 32 m top about 9 m and 10 m behind them; 83 % of the maximum volume is kept. The example covers the part of the rule that depends on the streets. It is an illustration, not a check of a building permit.
+In the example the plot is 30 by 20 m between a 12 m street that rises 5 m and a level 8 m street. The planes are 18 m and 12 m high at the plot's two building lines and meet the 32 m top about 9 m and 10 m behind them; 83 % of the maximum volume is kept. The project is placed in Athens (37.98° N, 23.73° E), which the Angle rule does not read but Simulate's sun studies do, and Develop starts with a FAR of 4, 60 % site coverage, a 32 m height limit and a 5 m module. The example covers the part of the rule that depends on the streets. It is an illustration, not a check of a building permit.
 
 **Threshold semantics**: this mode is strictly binary: a voxel either protrudes above the cut plane or it does not. Do not set `threshold`; leave it unset (the default `None`). Setting any string method or a numeric value > 0 raises a validation error.
 
