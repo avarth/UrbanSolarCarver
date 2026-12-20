@@ -210,6 +210,7 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- After an update the browser could show the previous version of the app until the page was reloaded. It now checks for a newer page each time.
 - Massing: a floor whose modules are too narrow to draw a floor plate is no longer counted as a storey, nor in the height, in the massing, its alternatives and what fits in the envelope. A stored massing with a wrong count shows as out of date until it is built again.
 - **A study of the envelope's faces no longer leaves strips of facade uncoloured.** A face past the maximum volume was told by moving each point a voxel along its normal; beside a slanted face of the maximum volume, grid-aligned facades still landed outside and were dropped (541 of 1,723 m² on the example "New building among neighbors"). The test is now the true distance, up to a voxel's diagonal. Results sampled by the earlier rule are out of date (`fingerprints.face_clip`).
 - **The study settings no longer cover Simulate's legend.** The legend moves right of the studies panel and an open study popover when they reach under it (the viewer publishes what they cover as `--viewer-covered-left`).

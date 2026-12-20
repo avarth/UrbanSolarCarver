@@ -221,6 +221,17 @@ class _ProjectsFolderInUse:
             self._current = _FolderState(store, self._current.worker.for_store(store), "preference")
 
 
+class _FrontEndFiles(StaticFiles):
+    """The built front-end. The browser asks for the start page each time, because it names the script files of one build; those
+    have a new name in every build, so the browser may keep them."""
+
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        if Path(full_path).name == "index.html":
+            response.headers.update(NO_CACHE)
+        return response
+
+
 def create_app(projects_folder: Path, token: str, port: int, device: str = "auto", static_folder: Path | None = None,
                worker: RunWorker | None = None, warm_up: GpuWarmUp | None = None, projects_folder_source: ProjectsFolderSource = "default",
                choose_folder_function: Callable[[Path], Path | None] = folder_picker.choose_folder,
@@ -248,7 +259,7 @@ def create_app(projects_folder: Path, token: str, port: int, device: str = "auto
     app.include_router(_build_router(folder_in_use, warm_up, choose_folder_function, open_folder_function), prefix=API_PREFIX)
     static_folder = DEFAULT_STATIC_FOLDER if static_folder is None else Path(static_folder)
     if (static_folder / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=static_folder, html=True), name="front_end")
+        app.mount("/", _FrontEndFiles(directory=static_folder, html=True), name="front_end")
     return app
 
 
