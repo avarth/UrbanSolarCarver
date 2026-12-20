@@ -1,0 +1,39 @@
+/* The world map of the Location group (WorldMapDialog.tsx): the outlines of the countries on a flat sea, the listed cities when
+   zoomed in, the location set now as a ring and the one being placed as a cross. */
+.world-map-dialog { width: min(800px, 100%); }
+.world-map-frame { position: relative; }
+.world-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--colour-line);
+  border-radius: var(--radius-small);
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+.world-map-sea { fill: var(--colour-chrome); }
+.world-map-land { fill: var(--colour-accent-soft); stroke: var(--colour-muted); stroke-width: 0.6; stroke-linejoin: round; }
+.world-map-city circle { fill: var(--colour-ink); }
+.world-map-city text { fill: var(--colour-ink); font-size: 10px; paint-order: stroke; stroke: var(--colour-accent-soft); stroke-width: 2.5px; }
+.world-map-city { pointer-events: none; }
+.world-map-current { fill: none; stroke: var(--colour-accent); stroke-width: 2; pointer-events: none; }
+.world-map-picked { pointer-events: none; }
+.world-map-picked line { stroke: var(--colour-carved); stroke-width: 2.5; stroke-linecap: round; }
+.world-map-zoom {
+  position: absolute;
+  top: calc(var(--space-unit) * 2);
+  right: calc(var(--space-unit) * 2);
+  display: flex;
+  gap: var(--space-unit);
+}
+.world-map-zoom .secondary-button { align-self: auto; padding: var(--space-unit) calc(var(--space-unit) * 2); min-width: 32px; }
+.world-map-waiting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--colour-muted);
+  pointer-events: none;
+}
+.world-map-point { min-height: calc(var(--text-body) * var(--line-height)); font-variant-numeric: tabular-nums; }

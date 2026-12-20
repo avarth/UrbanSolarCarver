@@ -74,6 +74,15 @@ test("the Location row gives a typed location, two decimals, S and W for negativ
   expect(inputsSectionSummary("location", stateWith({}), southWest)).toBe("27.38° S, 153.03° W");
 });
 
+test("the Location row names a typed location after the listed city the service finds near it", () => {
+  const nearAthens = withSite({
+    location: { latitude: 37.98, longitude: 23.73, time_zone: 2, source: "typed" as const, time_zone_origin: "typed" as const,
+                nearest_city: { name: "Athens", country: "Greece", distance_km: 1.1 } },
+    place: null,
+  });
+  expect(inputsSectionSummary("location", stateWith({}), nearAthens)).toBe("Athens, Greece · 37.98° N, 23.73° E");
+});
+
 test("the Location row names a location from the weather file by its place, and a missing one; a setting to fix there is counted", () => {
   const fromFile = withSite({ location: { ...THESSALONIKI, source: "weather_file" as const }, place: "Thessaloniki, GRC" });
   expect(inputsSectionSummary("location", stateWith({}), fromFile)).toBe("Thessaloniki, GRC (weather file)");

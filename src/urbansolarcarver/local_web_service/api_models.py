@@ -288,7 +288,8 @@ class SurfaceSetJson(BaseModel):
 # checked by them: it never follows), "estimated" from the longitude and not checked yet, "weather_file", copied from the
 # weather file (the switch turned off, or the file removed) and not changed since, or "weather_file_unchecked", the file's
 # zone kept at a new longitude whose estimate is another (Madrid's UTC+1 at Athens' longitude): not checked for that longitude.
-TimeZoneOrigin = Literal["typed", "estimated", "weather_file", "weather_file_unchecked"]
+# "nearest_city": the zone of the listed city nearest to a point taken on the world map, not checked yet.
+TimeZoneOrigin = Literal["typed", "estimated", "weather_file", "weather_file_unchecked", "nearest_city"]
 
 
 class BaseImageAlignment(BaseModel):
@@ -481,6 +482,13 @@ class InputFileInfo(BaseModel):
     used_by: list[str] | None = None        # the names of the criteria, then the studies, that use a surface set
 
 
+class NearestCityReply(BaseModel):
+    """The listed city nearest to the site (location_data.py), which the app names the site after."""
+    name: str
+    country: str
+    distance_km: float
+
+
 class SiteLocationReply(BaseModel):
     """The site's location that sets the sun, and where it comes from: typed in Inputs (config.yaml holds the three values) or the
     weather file's LOCATION line (config.yaml holds none and the project has a file)."""
@@ -489,6 +497,7 @@ class SiteLocationReply(BaseModel):
     time_zone: float                    # hours from UTC, standard time
     source: Literal["typed", "weather_file"]
     time_zone_origin: TimeZoneOrigin    # where a typed time zone came from (ProjectJson.time_zone_origin); "weather_file" for the file's
+    nearest_city: NearestCityReply | None = None    # None when no listed city is within location_data.NAMED_AFTER_CITY_WITHIN_KM
 
 
 class InputFilesReply(BaseModel):

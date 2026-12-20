@@ -84,6 +84,8 @@ import { useKeptScroll } from "./use_kept_scroll";
 import { useStageStatus } from "./use_stage_status";
 import { periodChangedSince, weatherChangeSuggestion } from "../settings_form/weather_change_notice";
 import { useLocationGroup } from "../settings_form/LocationLead";
+import { WorldMapDialog } from "../common/WorldMapDialog";
+import { useLocationPlaces } from "./use_location_places";
 import { isLocationSetting, LOCATION_SETTINGS } from "../settings_form/site_location";
 import { projectViewStateOf } from "./workspace_view_state";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
@@ -552,10 +554,33 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const changeSettings = (values: Record<string, unknown>) => dispatch({ type: "values_changed", values });
   // The Location group: the weather file, its distance and the switch first, the typed location's rules on its fields. The setup
   // window and Inputs' Location draw the same group.
+  // "Find a city" and "Pick on map": the city list and the map's outline come with the app and are read when first used.
+  const places = useLocationPlaces(token);
+  const [worldMapOpen, setWorldMapOpen] = useState(false);
+  const worldMapOpenedFrom = useRef<HTMLElement | null>(null);
+  const openWorldMap = () => {
+    worldMapOpenedFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    places.askForCities();
+    places.askForOutline();
+    setWorldMapOpen(true);
+  };
+  const closeWorldMap = () => {
+    setWorldMapOpen(false);
+    worldMapOpenedFrom.current?.focus();
+  };
   const locationGroup = useLocationGroup({
     form, site: weather.site, weatherPlace: weather.location, hasWeatherFile, weatherBox: locationWeatherBox,
     disabled: inputsDisabledReason !== null, onChange: changeSettings,
+    finder: { cities: places.cities, citiesFailed: places.citiesFailed, askForCities: places.askForCities, openMap: openWorldMap },
   });
+  // Drawn after the other windows, so it lies over the setup window when opened from there.
+  const worldMapDialog = worldMapOpen && (
+    <WorldMapDialog outline={places.outline} outlineFailed={places.outlineFailed} cities={places.cities} current={weather.site.location}
+                    onUse={(point) => {
+                      locationGroup.takeMapPoint(point);
+                      closeWorldMap();
+                    }} onClose={closeWorldMap} />
+  );
   // The source, the file's values and the distance depend on the saved location (the service derives them): asked again when it changes.
   const storedLocation = JSON.stringify(LOCATION_SETTINGS.map((name) => form.stored.values[name] ?? null));
   const storedLocationBefore = useRef(storedLocation);
@@ -692,7 +717,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     location: (
       <SettingsStep form={form} stepErrors={sharedForm.form.stepErrors} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
                     inputRoles={inputRolesWithFiles} withoutInputs="disabled" settingShown={isInLocationGroup}
-                    groupLeads={{ Location: <div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div> }} fieldExtras={locationGroup.fieldExtras} />
+                    groupLeads={{ Location: <><div data-setting={WEATHER_SETTING}>{locationGroup.lead}</div>{locationGroup.citySearch}</> }} fieldExtras={locationGroup.fieldExtras} />
     ),
     site: (
       <InputsStep files={files} inputsBounds={inputsBounds} onAddFiles={addFiles} testSurfacesBox={testSurfacesBox}
@@ -892,7 +917,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <ProjectSetupDialog way={setupWay} hasLocation={hasLocation} disabledReason={inputsDisabledReason}
                         location={(
                           <SettingsStep form={form} stepErrors={NO_STEP_ERRORS} onChange={locationGroup.onChange} disabledReason={inputsDisabledReason}
-                                        settingShown={isInLocationGroup} groupLeads={{ Location: locationGroup.lead }} fieldExtras={locationGroup.fieldExtras} />
+                                        settingShown={isInLocationGroup} groupLeads={{ Location: <>{locationGroup.lead}{locationGroup.citySearch}</> }} fieldExtras={locationGroup.fieldExtras} />
                         )}
                         onChooseWay={(way) => {
                           if (way === "sites") void siteInput.setSource("sites");
@@ -921,6 +946,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {settingsButtonElement}
       {settingsDialog}
       {setupDialog}
+      {worldMapDialog}
       {importDialog}
       <aside ref={inputsPanel} className="workspace-panel inputs-panel" aria-label={messages.workspaceModes.inputs} hidden={props.mode !== "inputs"}
              onScrollCapture={keepInputsScroll}>

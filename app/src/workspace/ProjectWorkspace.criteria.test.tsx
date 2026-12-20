@@ -170,8 +170,10 @@ test("the Site section holds the site's geometry, then the project's test surfac
   openLocation();
   const location = locationSection().querySelector(".setting-group-essential")!;
   expect(location.parentElement!.querySelector(".setting-group-title")!.textContent).toBe("Location");
-  // The latitude, longitude and time zone are one row (.setting-row, no data-setting of its own), between the weather file and North.
-  expect([...location.children].map((child) => child.getAttribute("data-setting"))).toEqual(["weather_file", null, "north_deg"]);
+  // The latitude, longitude and time zone are one row (.setting-row, no data-setting of its own), after the weather file and the
+  // city search with its map button, before North.
+  expect([...location.children].map((child) => child.getAttribute("data-setting") ?? child.className))
+    .toEqual(["weather_file", "city-search", "setting-row", "north_deg"]);
   expect([...location.querySelectorAll(".setting-row > [data-setting]")].map((child) => child.getAttribute("data-setting"))).toEqual(["latitude", "longitude", "time_zone"]);
   expect(location.querySelector('[data-setting="weather_file"] h3')!.textContent).toBe("Weather file");
 });

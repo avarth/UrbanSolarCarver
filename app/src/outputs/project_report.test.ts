@@ -286,3 +286,10 @@ test("alternatives that are nearly the same massing are said in one sentence, wi
   expect(textOf(different)).not.toContain(messages.report.optionsAlike);
   expect(rowsOf(captioned(different, messages.report.optionsTable))).toHaveLength(3);
 });
+
+test("the location is named after the listed city it is near, when the service names one", () => {
+  expect(textOf(base)).toContain("40.6° N, 22.9° E");
+  expect(textOf(base)).not.toContain("Thessaloniki, Greece ·");
+  const nearCity = { ...base, location: { ...base.location, nearCity: { name: "Thessaloniki", country: "Greece" } } };
+  expect(textOf(nearCity)).toContain("Thessaloniki, Greece · 40.6° N, 22.9° E");
+});

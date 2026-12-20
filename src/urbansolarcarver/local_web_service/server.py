@@ -34,7 +34,7 @@ from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
-from . import base_image, context_blocks, facing_into_mass, folder_picker, inspection, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
+from . import base_image, context_blocks, facing_into_mass, folder_picker, inspection, location_data, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
 from .api_models import (
     CarvingUpdatesRequest, DrawnSurfaceRequest, FacingIntoMassReply, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
     TerrainHeightsRequest,
@@ -741,6 +741,19 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
         settings as stored and the grid plan."""
         with writable_project(name) as store:
             return store.write_shared_settings(name, request.values)
+
+    @router.get("/cities", response_class=Response, responses={200: {"content": {"application/json": {}}}})
+    def cities() -> Response:
+        """The cities the Location section finds by name, as location_data/cities.json holds them (location_data.py): no network and
+        no geocoding. Each row is name, country, latitude, longitude, time zone (hours from UTC, standard time), population and the
+        other names it is searched by; the largest city first."""
+        return Response(content=location_data.CITIES_FILE.read_bytes(), media_type="application/json")
+
+    @router.get("/world-outline", response_class=Response, responses={200: {"content": {"application/json": {}}}})
+    def world_outline() -> Response:
+        """The outlines of the countries for the Location section's world map, as location_data/world_outline.json holds them: rings
+        of longitude, latitude, longitude, latitude, ... in degrees."""
+        return Response(content=location_data.WORLD_OUTLINE_FILE.read_bytes(), media_type="application/json")
 
     @router.get("/criterion-keys")
     def criterion_keys() -> list[str]:

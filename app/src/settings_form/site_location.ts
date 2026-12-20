@@ -2,6 +2,7 @@
 // a pair of coordinates pasted from a web map, and the words about the weather file's distance from the site (LocationLead
 // draws them).
 import type { SiteLocationReply } from "../api_client/client";
+import { messages } from "../messages";
 
 /** The three settings that make the site's location: all three or none. */
 export const LOCATION_SETTINGS = ["latitude", "longitude", "time_zone"] as const;
@@ -22,12 +23,13 @@ export function estimatedTimeZone(longitude: number): number {
 /**
  * Where the site's time zone came from (the service keeps it in project.json): "typed" by the user, "estimated" from the longitude
  * and not checked yet, "weather_file", copied from the weather file (the switch turned off, or the file removed) and not changed
- * since, or "weather_file_unchecked", the file's zone kept at a new longitude whose estimate is another, not checked for it. It
+ * since, or "weather_file_unchecked", the file's zone kept at a new longitude whose estimate is another, not checked for it, or
+ * "nearest_city", the zone of the listed city nearest to a point taken on the world map, not checked yet. It
  * decides whether the zone follows a new longitude (timeZoneForLongitude) and which note the zone has.
  */
 export type TimeZoneOrigin = SiteLocationReply["time_zone_origin"];
 
-export const TIME_ZONE_ORIGINS: readonly TimeZoneOrigin[] = ["typed", "estimated", "weather_file", "weather_file_unchecked"];
+export const TIME_ZONE_ORIGINS: readonly TimeZoneOrigin[] = ["typed", "estimated", "weather_file", "weather_file_unchecked", "nearest_city"];
 
 const isWeatherFileOrigin = (origin: TimeZoneOrigin) => origin === "weather_file" || origin === "weather_file_unchecked";
 
@@ -41,13 +43,13 @@ export interface LongitudeEditStart {
 /**
  * Whether a longitude changed to *newLongitude* replaces the time zone with the new longitude's estimate, decided from the
  * values the edit began with (*start*), never from those a keystroke on the way left. An empty time zone and an estimate not
- * checked yet always follow; one the user typed never does. One copied from the weather file (checked for its longitude or
+ * checked yet always follow, as does one taken from the city nearest to a map point; one the user typed never does. One copied from the weather file (checked for its longitude or
  * not) follows when it is just the one
  * the longitude before suggests and the new longitude suggests another: the Golden file's UTC−7 says nothing its longitude
  * does not. A file's zone unlike that estimate (Madrid's UTC+1, India's UTC+5:30) was set on purpose and stays.
  */
 function timeZoneFollows(start: LongitudeEditStart, newLongitude: number): boolean {
-  if (start.timeZone === null || start.timeZoneOrigin === "estimated") return true;
+  if (start.timeZone === null || start.timeZoneOrigin === "estimated" || start.timeZoneOrigin === "nearest_city") return true;
   if (start.timeZoneOrigin === "typed") return false;
   const suggestedBefore = start.longitude === null ? null : estimatedTimeZone(start.longitude);
   return start.timeZone === suggestedBefore && estimatedTimeZone(newLongitude) !== start.timeZone;
@@ -115,6 +117,11 @@ export function isFarWeatherFile(distanceKm: number | null): boolean {
 export function weatherFileLine(place: string, distanceKm: number | null): string {
   if (distanceKm === null) return place;
   return `${place}, ${Math.round(distanceKm).toLocaleString("en-US")} km from the site`;
+}
+
+/** "40.60° N, 22.95° E": two decimals, N and E for zero and above, S and W below. */
+export function coordinatesText(latitude: number, longitude: number): string {
+  return messages.locationSummaryCoordinates(Math.abs(latitude).toFixed(2), latitude >= 0, Math.abs(longitude).toFixed(2), longitude >= 0);
 }
 
 /** A time zone as the offset from UTC: "UTC+2", "UTC−7", "UTC+5:45". */

@@ -75,7 +75,7 @@ package-dir = {"" = "src"}
 include-package-data = true
 
 [tool.setuptools.package-data]
-urbansolarcarver = ["ui_static/**/*", "example_projects/**/*"]
+urbansolarcarver = ["ui_static/**/*", "example_projects/**/*", "location_data/*.json"]
 
 [tool.pytest.ini_options]
 # A misspelt marker is an error (see docs/testing.md). With -n, a worker that runs out
