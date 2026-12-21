@@ -79,8 +79,8 @@ async function press(button: HTMLButtonElement) {
 }
 
 async function chooseFromSetMenu(setName: string, item: string) {
-  act(() => byRole<HTMLButtonElement>(box(), "button", `Actions for ${setName}`).click());
-  await press([...box().querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((candidate) => candidate.textContent === item)!);
+  await press([...box().querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="Actions for ${setName}"] button`)]
+    .find((candidate) => candidate.getAttribute("aria-label")!.startsWith(item))!);
 }
 
 test("Pick is in the Site step's Test surfaces box only while the project has surroundings (context files here; drawn blocks in the blocks tests)", async () => {

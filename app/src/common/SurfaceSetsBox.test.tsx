@@ -12,7 +12,8 @@ afterEach(() => {
 });
 
 const box = () => rendered!.container.querySelector<HTMLElement>(".input-box")!;
-const menuItems = () => [...rendered!.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+/** The action buttons in a set's row. */
+const actionsOf = (setName: string) => [...rendered!.container.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="Actions for ${setName}"] button`)];
 const renameDialog = () => rendered!.container.querySelector<HTMLElement>('[role="dialog"]');
 
 interface BoxOptions {
@@ -22,14 +23,15 @@ interface BoxOptions {
   targetedBy?: (fileName: string) => string[];
   disabledReason?: string | null;
   onPickFromSurroundings?: () => void;
+  onEditOutline?: (fileName: string) => void;
   onRenameSet?: (fileName: string, name: string) => Promise<string | null>;
   onEditPicks?: (fileName: string) => void;
 }
 
 function renderBox({ files = [], onAddFiles = async () => [], onRemoveFile = async () => null, targetedBy, disabledReason = null, onPickFromSurroundings,
-                     onRenameSet = async () => null, onEditPicks = () => {} }: BoxOptions = {}) {
+                     onRenameSet = async () => null, onEditPicks = () => {}, onEditOutline }: BoxOptions = {}) {
   rendered = renderForTest(<SurfaceSetsBox files={files} onAddFiles={onAddFiles} onRemoveFile={onRemoveFile} disabledReason={disabledReason}
-                                           onPickFromSurroundings={onPickFromSurroundings} onRenameSet={onRenameSet} onEditPicks={onEditPicks}
+                                           onPickFromSurroundings={onPickFromSurroundings} onRenameSet={onRenameSet} onEditPicks={onEditPicks} onEditOutline={onEditOutline}
                                            targetedBy={targetedBy} />);
 }
 
@@ -118,31 +120,40 @@ test("names are listed as A, A and B, A, B and C", () => {
   expect(listed(["A", "B", "C"])).toBe("A, B and C");
 });
 
-test("a set's menu offers Rename, and Edit picks only for a picked set while picking is possible", () => {
+test("a set's row has a Rename symbol button, and Edit picks only for a picked set while picking is possible", () => {
   const onEditPicks = vi.fn();
   const files: InputFileInfo[] = [{ name: "picked_1.ply", triangle_count: 6, shown_name: "South facades", picked: true }, { name: "roofs.ply", triangle_count: 4 }];
   renderBox({ files, onEditPicks, onPickFromSurroundings: () => {} });
-  const roofsMenu = byRole<HTMLButtonElement>(box(), "button", "Actions for roofs.ply");
-  expect(roofsMenu.textContent).toBe("⋯");
-  click(roofsMenu);
-  expect(menuItems().map((item) => item.textContent)).toEqual(["Rename"]);
-  click(roofsMenu);
-  click(byRole(box(), "button", "Actions for South facades"));
-  expect(menuItems().map((item) => item.textContent)).toEqual(["Rename", "Edit picks"]);
-  click(menuItems()[1]);
+  expect(actionsOf("roofs.ply").map((item) => item.getAttribute("aria-label"))).toEqual(["Rename roofs.ply"]);
+  // each button is a symbol, named with what it does to which set in its accessible name and its tooltip
+  expect(actionsOf("South facades").map((item) => item.getAttribute("aria-label"))).toEqual(["Rename South facades", "Edit picks of South facades"]);
+  expect(actionsOf("South facades").map((item) => [item.textContent, item.querySelector("svg") !== null, item.title]))
+    .toEqual([["", true, "Rename South facades"], ["", true, "Edit picks of South facades"]]);
+  expect(rendered!.container.querySelector('[role="menuitem"], .action-menu-button')).toBeNull();
+  click(actionsOf("South facades")[1]);
   expect(onEditPicks).toHaveBeenCalledExactlyOnceWith("picked_1.ply");
   // Without context (or outside Inputs) a picked set cannot be edited
   rendered!.unmount();
   renderBox({ files, onEditPicks });
-  click(byRole(box(), "button", "Actions for South facades"));
-  expect(menuItems().map((item) => item.textContent)).toEqual(["Rename"]);
+  expect(actionsOf("South facades").map((item) => item.getAttribute("aria-label"))).toEqual(["Rename South facades"]);
+});
+
+test("a drawn set's row has Edit outline, and the buttons are disabled with the reason while nothing can change", () => {
+  const onEditOutline = vi.fn();
+  const files: InputFileInfo[] = [{ name: "ground_1.ply", triangle_count: 2, shown_name: "Park", drawn: true }];
+  renderBox({ files, onEditOutline });
+  expect(actionsOf("Park").map((item) => item.getAttribute("aria-label"))).toEqual(["Rename Park", "Edit outline of Park"]);
+  click(actionsOf("Park")[1]);
+  expect(onEditOutline).toHaveBeenCalledExactlyOnceWith("ground_1.ply");
+  rendered!.unmount();
+  renderBox({ files, onEditOutline, disabledReason: "A run is in progress." });
+  expect(actionsOf("Park").map((item) => [item.disabled, item.title])).toEqual([[true, "Rename Park\nA run is in progress."], [true, "Edit outline of Park\nA run is in progress."]]);
 });
 
 test("Rename asks for the set's new name and renames the stored file; the same name or none cannot be confirmed", async () => {
   const onRenameSet = vi.fn(async (_fileName: string, _name: string) => null as string | null);
   renderBox({ files: [{ name: "picked_1.ply", triangle_count: 6, shown_name: "Picked 1", picked: true }], onRenameSet });
-  click(byRole(box(), "button", "Actions for Picked 1"));
-  click(menuItems().find((item) => item.textContent === "Rename")!);
+  click(actionsOf("Picked 1")[0]);
   const dialog = renameDialog()!;
   expect(dialog.querySelector("h2")!.textContent).toBe("Rename Picked 1");
   const field = dialog.querySelector<HTMLInputElement>('input[aria-label="Name of the new set"]')!;
@@ -160,8 +171,7 @@ test("Rename asks for the set's new name and renames the stored file; the same n
 
 test("a refused rename is said in the dialog, which stays open", async () => {
   renderBox({ files: [{ name: "roofs.ply", triangle_count: 4 }], onRenameSet: async () => "Another set is named Roofs." });
-  click(byRole(box(), "button", "Actions for roofs.ply"));
-  click(menuItems()[0]);
+  click(actionsOf("roofs.ply")[0]);
   type(renameDialog()!.querySelector<HTMLInputElement>("input")!, "Roofs");
   await act(async () => click(byRole(renameDialog()!, "button", "Rename")));
   expect(renameDialog()!.querySelector('[role="alert"]')!.textContent).toBe("Another set is named Roofs.");

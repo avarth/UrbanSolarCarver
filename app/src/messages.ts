@@ -868,6 +868,9 @@ export const messages = {
   renameSurfaceSetTitle: (name: string) => `Rename ${name}`,
   editPicks: "Edit picks",
   surfaceSetActions: (name: string) => `Actions for ${name}`,
+  renameSurfaceSetNamed: (name: string) => `Rename ${name}`,
+  editPicksNamed: (name: string) => `Edit picks of ${name}`,
+  editGroundOutlineNamed: (name: string) => `Edit outline of ${name}`,
   pickedOnSurroundings: "picked on the context",
   drawnOnGround: "drawn on the ground",
   drawGroundSurface: "Draw",
@@ -955,7 +958,8 @@ export const messages = {
   shapeTiltedRectangle: "Tilted rectangle",
   rectangleSize: (length: number, width: number) => `${formattedNumber(length)} × ${formattedNumber(width)} m`,
   editingSite: (siteName: string) => `Editing ${siteName}`,
-  editingSteps: "Drag a vertex to move it · click it to type its elevation · double-click an edge to add a vertex · Delete removes the "
+  moveOutlineHandle: "Move the whole outline",
+  editingSteps: "Drag the square in the middle to move the whole outline · drag a vertex to move it · click it to type its elevation · double-click an edge to add a vertex · Delete removes the "
     + "selected vertex",
   doneDrawing: "Done",
   cancelDrawing: "Cancel",

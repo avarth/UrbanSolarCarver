@@ -4,7 +4,7 @@
 // Drawing: each click on the view adds a point on the drawing level (snapped to the first point, to the vertices and edges of the
 // other sites, or with Shift to 15 degree steps); the first point or Enter closes the outline, Backspace removes the last point,
 // Escape cancels. The bar's shapes draw a rectangle instead: two opposite corners (Rectangle), or a first side and its width (Tilted
-// rectangle); the last click finishes it. Editing: a handle dragged moves its vertex in plan, a handle clicked selects it and shows its elevation field,
+// rectangle); the last click finishes it. Editing: the square handle in the middle dragged moves the whole outline with its holes in plan, a handle dragged moves its vertex in plan, a handle clicked selects it and shows its elevation field,
 // a double click on an edge adds a vertex, Delete removes the selected one. A site's holes (design/site-holes.md) are drawn and edited
 // as its outline is, in the same history. Every change goes to *onChangeSite*; a change that would make the site refused is not sent
 // and its reason is shown. Points are in the input files' coordinates; the scene works in local ones (*origin* subtracted).
@@ -231,6 +231,44 @@ export function SiteEditor(props: SiteEditorProps) {
       setSelected({ ring: start.ring, vertex: start.vertex });
     }
   };
+  // The square handle in the middle: dragged, it moves the outline and its holes by what the pointer moved on the outline's level
+  const movePress = useRef<{ ground: SitePoint } | null>(null);
+  const middleOf = (ring: SitePoint[]): SitePoint => {
+    const sum = ring.reduce((total, point) => [total[0] + point[0], total[1] + point[1], total[2] + point[2]], [0, 0, 0]);
+    return [sum[0] / ring.length, sum[1] / ring.length, sum[2] / ring.length];
+  };
+  const groundUnder = (event: ReactPointerEvent<SVGRectElement>, z: number): SitePoint | null => {
+    if (!overlay.current) return null;
+    const bounds = overlay.current.getBoundingClientRect();
+    return groundAt(event.clientX - bounds.left, event.clientY - bounds.top, z);
+  };
+  const moveDown = (event: ReactPointerEvent<SVGRectElement>) => {
+    if (event.button !== 0 || !editedRings[0]?.length) return;
+    event.stopPropagation();
+    const ground = groundUnder(event, middleOf(editedRings[0])[2]);
+    if (!ground) return;
+    capturePointer(event.currentTarget, event.pointerId, true);
+    movePress.current = { ground };
+  };
+  const moveMove = (event: ReactPointerEvent<SVGRectElement>) => {
+    const start = movePress.current;
+    if (!start || !edited) return;
+    const ground = groundUnder(event, start.ground[2]);
+    if (!ground) return;
+    const dx = ground[0] - start.ground[0], dy = ground[1] - start.ground[1];
+    const rings = editedRings.map((ring) => ring.map((point): SitePoint => [toMillimetre(point[0] + dx), toMillimetre(point[1] + dy), point[2]]));
+    setDragged(rings);
+    const problems = siteProblems(withRings(edited, rings), props.heights);
+    setProblem(problems.length ? messages.siteNotSaved(problems.join("; ")) : null);
+  };
+  const moveUp = (event: ReactPointerEvent<SVGRectElement>) => {
+    const start = movePress.current;
+    movePress.current = null;
+    capturePointer(event.currentTarget, event.pointerId, false);
+    if (!start || !dragged) return;
+    changeEdited(dragged);
+    setDragged(null);
+  };
   const edgeDoubleClicked = (ringIndex: number, edge: number) => (event: React.MouseEvent<SVGLineElement>) => {
     const ring = editedRings[ringIndex];
     if (!edited || !ring || !overlay.current) return;
@@ -427,6 +465,13 @@ export function SiteEditor(props: SiteEditorProps) {
                 </g>
               );
             }))}
+            {(() => {
+              const at = shownRings[0]?.length ? toScreen(middleOf(shownRings[0])) : null;
+              return at && <rect className="site-editor-move" x={at[0] - 8} y={at[1] - 8} width={16} height={16} rx={3}
+                                 aria-label={messages.moveOutlineHandle} onPointerDown={moveDown} onPointerMove={moveMove} onPointerUp={moveUp}>
+                <title>{messages.moveOutlineHandle}</title>
+              </rect>;
+            })()}
           </g>
         )}
       </svg>

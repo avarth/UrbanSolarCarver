@@ -80,6 +80,9 @@
 .site-editor-edge { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: copy; }
 .site-editor-handle { fill: var(--colour-panel); stroke: var(--colour-accent); stroke-width: 2.5; pointer-events: all; cursor: move; touch-action: none; }
 .site-editor-selected { fill: var(--colour-accent); }
+/* The middle handle that moves the whole outline: a square, so it is not taken for a vertex. */
+.site-editor-move { fill: var(--colour-panel); stroke: var(--colour-accent); stroke-width: 2.5; pointer-events: all; cursor: grab; touch-action: none; }
+.site-editor-move:active { cursor: grabbing; }
 .site-editor-label {
   font: var(--text-secondary) var(--font-family); fill: var(--colour-ink); paint-order: stroke; stroke: var(--colour-panel); stroke-width: 3px;
 }

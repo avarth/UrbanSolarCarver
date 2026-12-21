@@ -475,6 +475,24 @@
 .input-remove:hover:not(:disabled) { background: var(--colour-chrome); color: var(--colour-ink); }
 .input-remove:disabled { cursor: default; opacity: 0.5; }
 
+/* The actions of a surface set in its row (Rename, Edit picks, Edit outline): symbol buttons like the remove button after them. */
+.input-row-actions { flex: none; display: flex; gap: 2px; }
+.input-row-action {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--colour-muted);
+  cursor: pointer;
+}
+.input-row-action:hover:not(:disabled) { background: var(--colour-chrome); color: var(--colour-ink); }
+.input-row-action:disabled { cursor: default; opacity: 0.5; }
+
 .input-box-reason { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
 .input-box-problem,

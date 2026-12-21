@@ -1,4 +1,5 @@
-// The site editor on its own: with flatElevation (a test surface drawn on the ground), a vertex's elevation moves the whole outline.
+// The site editor on its own: with flatElevation (a test surface drawn on the ground), a vertex's elevation moves the whole outline;
+// the square handle in the middle, dragged, moves the outline and its holes in plan.
 import { act } from "react";
 import { afterEach, expect, test } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
@@ -49,4 +50,28 @@ test("without it only that vertex moves", () => {
   const changes: Site[] = [];
   typeElevation(render(false, changes), "Vertex 2", "4.5");
   expect(changes[0].points.map((point) => point[2])).toEqual([2, 4.5, 2, 2]);
+});
+
+test("the handle in the middle, dragged, moves the outline and its holes by what the pointer moved, at their elevations", () => {
+  const changes: Site[] = [];
+  const container = render(true, changes);
+  const handle = container.querySelector('[aria-label="Move the whole outline"]')!;
+  // the fake scene shows 1 m as 10 pixels, x to the right and y up: 50 pixels right and 30 up is 5 m east and 3 m north
+  act(() => { handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 500, clientY: 250 })); });
+  act(() => { handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 550, clientY: 220 })); });
+  expect(changes).toHaveLength(0);         // nothing is sent before the button is released
+  act(() => { handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, clientX: 550, clientY: 220 })); });
+  expect(changes).toHaveLength(1);
+  expect(changes[0].points).toEqual([[5, 3, 2], [25, 3, 2], [25, 13, 2], [5, 13, 2]]);
+  expect(changes[0].holes).toEqual([[[10, 6, 2], [13, 6, 2], [13, 9, 2]]]);
+});
+
+test("a press on the middle handle without a move changes nothing", () => {
+  const changes: Site[] = [];
+  const handle = render(true, changes).querySelector('[aria-label="Move the whole outline"]')!;
+  act(() => {
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 500, clientY: 250 }));
+    handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, clientX: 500, clientY: 250 }));
+  });
+  expect(changes).toHaveLength(0);
 });
