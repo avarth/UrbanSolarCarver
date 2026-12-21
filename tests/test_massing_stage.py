@@ -228,6 +228,23 @@ def test_a_module_wholly_below_the_ground_is_not_built_and_the_ground_supports_t
     assert northmost(0) < northmost(2)
     assert res.floor_areas[2] == pytest.approx(30 * 12, rel=1e-6)       # supported by the ground, not by a plate below
 
+
+def test_massing_traces_the_terrain_on_the_device_of_the_run(tmp_path, monkeypatch):
+    # Another device would have its kernels compiled first: about 25 s on the CPU of a machine that carves on the GPU.
+    import torch
+    from urbansolarcarver import context_geometry
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]), terrain_path=_sloped_terrain(tmp_path, 3.0))
+    devices, trace = [], context_geometry.ground_heights
+
+    def recorded(vertices, faces, grid_origin, voxel_size, resolution, device):
+        devices.append(device)
+        return trace(vertices, faces, grid_origin, voxel_size, resolution, torch.device("cpu"))
+
+    monkeypatch.setattr(context_geometry, "ground_heights", recorded)
+    monkeypatch.setattr("urbansolarcarver.compute_device.resolve_compute_device", lambda choice: f"resolved {choice}")
+    _massing(cfg, thr, tmp_path / "m")
+    assert devices == ["resolved cpu"]
+
 def test_nothing_buildable_gives_valid_empty_outputs(tmp_path):
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
 
