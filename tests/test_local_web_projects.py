@@ -975,6 +975,26 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
         assert (tmp_path / "p" / "inputs" / "joined" / f"test_surfaces_{criterion.id}.ply").is_file()
 
 
+def test_an_example_with_a_distant_feature_stores_it_and_its_views_criterion_keeps_it_in_view(tmp_path):
+    store = ProjectStore(tmp_path)
+    example = create_example_project(store, "p", "tower_by_a_square")
+    sun, view = store.criteria("p")
+    assert (sun.settings["mode"], view.settings["mode"]) == ("time-based", "view")
+    assert (sun.settings["start_hour"], sun.settings["end_hour"]) == (11, 14)
+    feature, = store.read_project_json("p").view_features
+    wanted, = example.distant_features
+    assert (feature.id, feature.name) == (1, wanted.name)
+    # whole 2 degree squares: 25 columns of bearing by 2 rows of altitude, from the horizon up
+    assert len(feature.squares) == 25 * 2
+    assert {column for column, _ in feature.squares} == set(range(98, 123)) and {row for _, row in feature.squares} == {15, 16}
+    assert (sun.view_feature_ids, view.view_feature_ids) == ([], [1])
+    region, = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))["criteria"][1]["view_regions"]
+    assert region["name"] == wanted.name
+    assert sorted(corner[0] for corner in region["outlines"][0]) == [196.0, 196.0, 246.0, 246.0]
+    assert store.input_files("p", "weather") == []       # Sun hours and Views read no weather file
+    assert [study.settings["geometry"] for study in store.studies("p")] == ["envelope", "envelope"]
+
+
 def test_a_project_made_from_an_example_records_the_example(tmp_path):
     store = ProjectStore(tmp_path)
     create_example_project(store, "p")

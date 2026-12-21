@@ -143,5 +143,78 @@
         }
       }
     ]
+  },
+  {
+    "name": "tower_by_a_square",
+    "title": "Tower beside a square",
+    "description": "A vacant block among towers of 85 to 150 m: its north-east corner is a public square, the rest is the plot. The first criterion keeps the winter midday sun on the square (Sun hours, 1 November to 28 February, 11:00 to 14:00); the second keeps 80% of the view of a mountain ridge on the south-west horizon from the facades of two neighboring towers (Views, a distant feature). What remains of the 150 m volume shows where a tower can stand and how wide it can be. It needs no weather file. The plot, the square and the ridge are drawn for the example; the buildings are real ones, turned, moved and set on level ground. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
+    "mode": "time-based",
+    "criterion_name": "Winter sun on the square",
+    "max_volume": [
+      "max_volume.ply"
+    ],
+    "test_surfaces": [
+      "square.ply"
+    ],
+    "context": [
+      "surroundings.ply"
+    ],
+    "weather": false,
+    "settings": {
+      "voxel_size": 2.0,
+      "latitude": 35.5,
+      "longitude": 139.6,
+      "time_zone": 9.0,
+      "start_month": 11,
+      "start_day": 1,
+      "start_hour": 11,
+      "end_month": 2,
+      "end_day": 28,
+      "end_hour": 14
+    },
+    "more_criteria": [
+      {
+        "name": "View of the mountain ridge",
+        "mode": "view",
+        "test_surfaces": [
+          "facades_with_a_view.ply"
+        ],
+        "settings": {
+          "threshold": "view_kept",
+          "view_kept": 0.8
+        }
+      }
+    ],
+    "distant_features": [
+      {
+        "name": "Mountain ridge",
+        "colour": "#3d85c6",
+        "bearing_deg": [
+          196,
+          246
+        ],
+        "altitude_deg": [
+          0,
+          4
+        ],
+        "criteria": [
+          2
+        ]
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "settings": {
+          "geometry": "envelope"
+        }
+      },
+      {
+        "criterion": 2,
+        "settings": {
+          "geometry": "envelope"
+        }
+      }
+    ]
   }
 ]

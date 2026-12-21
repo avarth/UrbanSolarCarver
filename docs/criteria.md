@@ -235,6 +235,40 @@ The envelope is 11 to 11.5 m high over most of the plot, about the height of the
 
 `tools/make_townhouse_gap_plot.py` fetches the buildings and writes the files; it is given the place, which it does not name.
 
+## Example: a tower beside a square
+
+The app's example *Tower beside a square* is a chain of two criteria of different kinds: Sun hours on open ground and Views of a distant feature. A vacant block stands among towers of 85 to 150 m. Its north-east corner is a public square of 50 by 80 m; the rest, an L of 12,240 m², is the plot, with a maximum volume of 150 m. The question is where on the plot a tower can stand, and how wide, while the square keeps its winter midday sun and two neighboring towers keep most of their view of a mountain ridge.
+
+The buildings are real: 199 buildings of a waterfront high-rise district in Japan, from [PLATEAU](https://www.mlit.go.jp/plateau/), the open 3D city models of the Ministry of Land, Infrastructure, Transport and Tourism (2024 data), 90 of them with their roof shapes (level of detail 2) and the others as blocks (level of detail 1). The scene holds the buildings within 330 m of the block. The example names no place. Changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, two sheds on the vacant block are removed, buildings both smaller than 60 m² and lower than 4 m are left out, and identifiers and attributes are dropped. The plot, the square and the mountain ridge are drawn for the example and are not PLATEAU data; the block is vacant in the data and enclosed by its streets.
+
+Buildings: created by the Urban Solar Carver project by processing the 3D city model of PLATEAU (Ministry of Land, Infrastructure, Transport and Tourism, [mlit.go.jp/plateau](https://www.mlit.go.jp/plateau/)). Source: the PLATEAU website, under its [site policy](https://www.mlit.go.jp/plateau/site-policy/) and the [Public Data License 1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0), which is compatible with CC BY 4.0. The ministry did not make or check the changed files.
+
+**The example needs no weather file.** Sun hours reads the sun's positions from the location (latitude 35.5, longitude 139.6, time zone +9), and Views reads neither.
+
+| # | Criterion | Mode | Test surfaces | Rule |
+|---|---|---|---|---|
+| 1 | Winter sun on the square | Sun hours | the square, as ground | no shade on the square from 11:00 to 14:00, 1 November to 28 February (`threshold: 0`, the starting rule of the mode) |
+| 2 | View of the mountain ridge | Views | the facades that face the plot of two towers of 100 m, one north of the block and one east of it | 80 % of the view kept (`threshold: view_kept`, `view_kept: 0.8`) |
+
+The ridge is a distant feature: a band of the horizon from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. The example stores it in the project (Inputs, Distant features) and the second criterion picks it. An entry of `examples.json` gives such features in `distant_features`, each with its bearings, its altitudes and the criteria that keep it in view.
+
+With voxels of 2 m:
+
+| After | Volume kept | Share of the maximum volume |
+|---|---|---|
+| Winter sun on the square | 473,440 m³ | 25 % |
+| View of the mountain ridge | 350,080 m³ | 19 % |
+
+The sun rule decides where a tower can stand. South of the square the volume becomes a wedge that rises from about 16 m beside the square to 50 m at the south edge of the block, and west of it a strip of 18 to 36 m: anything higher there shades the square at some hour between 11:00 and 14:00. Only in the north-west corner does the full 150 m remain, on a triangle of about 50 by 55 m, because from there the shadows of those hours pass north of the square. The view rule then narrows that tower: what the sun rule kept leaves the two facades 69 % of their view of the ridge, and the second criterion removes the least volume that brings it to 80 %, mostly from the tower's side toward the facades.
+
+The hours are a choice. With 11:00 to 15:00 the afternoon shadows reach the square from the north-west corner too, and less of the tower remains; with the square across the whole north side of the block, as in an earlier trial, no tower remains at all (a wedge of 8 to 50 m).
+
+**Develop**, with its starting values (a 5 m ground floor, 3 m floors, a 10 m module), builds 82,188 m² of floor area in 49 floors.
+
+**Simulate** starts with two studies, one like each criterion, with the envelope standing on the plot. They are not run yet.
+
+`tools/make_tower_by_a_square.py` fetches the building tiles and writes the files; it is given the place, which it does not name.
+
 ## In Grasshopper
 
 **USC_ThresholdStage** has an `after` input, the last one: the `thr_result` of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different `out_dir`), Preprocess and ThresholdStage, and connect the first ThresholdStage's `thr_result` to the second one's `after`. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See [Grasshopper](grasshopper.md#components).

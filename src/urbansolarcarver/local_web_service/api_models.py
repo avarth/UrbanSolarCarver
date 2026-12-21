@@ -988,6 +988,16 @@ class ExampleStudy(BaseModel):
     settings: dict = {}         # optional: its settings that differ from that copy, such as what stands on the site
 
 
+class ExampleDistantFeature(BaseModel):
+    """A distant feature of an example (view_features.py): a band of the horizon, whole 2 degree squares, that Views criteria keep
+    in view."""
+    name: str
+    colour: str                 # "#" and six hexadecimal digits
+    bearing_deg: tuple[int, int]    # from, to, clockwise from true north; even numbers, from below to
+    altitude_deg: tuple[int, int]   # bottom, top; even numbers from -30 to 46
+    criteria: list[int]         # the Views criteria that keep it in view, counted from 1 in carving order
+
+
 class ExampleProject(BaseModel):
     """One entry of example_projects/examples.json: an example project and the packaged files it is made of."""
     name: str                   # the folder under example_projects/
@@ -1003,6 +1013,7 @@ class ExampleProject(BaseModel):
     criterion_name: str | None = None               # optional: the name of the first criterion, else it is named after its mode
     more_criteria: list[ExampleCriterion] = []      # optional: the criteria that carve after the first
     studies: list[ExampleStudy] = []                # optional: the studies Simulate starts with
+    distant_features: list[ExampleDistantFeature] = []   # optional: what its Views criteria keep in view
 
 
 class ExampleInfo(BaseModel):

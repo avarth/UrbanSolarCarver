@@ -34,7 +34,7 @@ from ..mode_registry import MODES, canonical_mode_name
 from ..pydantic_schemas import UserConfig
 from ..site_location import SiteLocation, distance_km
 from . import context_blocks, ground_surfaces, location_data, picked_surfaces, site_input, stored_files, test_surfaces, uploads, view_features
-from .api_models import GroundOutline, SurfacePick, SurfaceSetJson
+from .api_models import GroundOutline, SurfacePick, SurfaceSetJson, ViewFeatureJson, ViewFeaturesBody
 from .api_models import (
     ColdPeriodDates, ColdPeriodReply, ConfigReply, CriterionEntry, ExampleProject, GridPlanReply, HeightsJson, InputFileInfo, InputFilesReply,
     NEW_PROJECT_HEIGHTS, NearestCityReply, ProjectJson, ProjectSummary, SiteLocationReply, StudyEntry, TimeZoneOrigin,
@@ -369,7 +369,8 @@ class ProjectStore:
         """Make the project *name* with the criteria and the input files (role, file name, content) of *example*, and record the example.
 
         The first criterion has the example's mode, settings and test surfaces; each of ``more_criteria`` follows with its own. A
-        test surface file that several criteria name is stored once. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach
+        test surface file that several criteria name is stored once. Each of ``distant_features`` is stored and picked by the Views
+        criteria it names. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach
         it. A folder made by this call is removed again when it fails.
         """
         with self.project_lock(name):
@@ -397,6 +398,19 @@ class ProjectStore:
                         else:
                             self.add_criterion_test_surface(name, criterion_id, file_name, surface_files[file_name])
                             stored.add(file_name)
+                if example.distant_features:
+                    features = [ViewFeatureJson(
+                        id=number, name=feature.name, colour=feature.colour,
+                        squares=[(column, row)
+                                 for column in range(feature.bearing_deg[0] // view_features.SQUARE_DEG, feature.bearing_deg[1] // view_features.SQUARE_DEG)
+                                 for row in range((feature.altitude_deg[0] - view_features.BOTTOM_DEG) // view_features.SQUARE_DEG,
+                                                  (feature.altitude_deg[1] - view_features.BOTTOM_DEG) // view_features.SQUARE_DEG)])
+                        for number, feature in enumerate(example.distant_features, start=1)]
+                    view_features.save_view_features(self, name, ViewFeaturesBody(features=features))
+                    for position, (criterion_id, _) in enumerate(surfaces_of_criterion, start=1):
+                        picked = [number for number, feature in enumerate(example.distant_features, start=1) if position in feature.criteria]
+                        if picked:
+                            view_features.pick_view_features(self, name, criterion_id, picked)
                 for study in example.studies:       # after the test surfaces: a study copies those of its criterion
                     entry = self.add_study(name, from_criterion=surfaces_of_criterion[study.criterion - 1][0])
                     if study.settings:
