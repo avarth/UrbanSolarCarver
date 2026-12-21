@@ -18,7 +18,7 @@ def _mesh(folder: str, names: list[str]) -> trimesh.Trimesh:
 
 
 def test_the_examples_with_neighbours_have_them_as_context():
-    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_building", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_square"]
+    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_building", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park"]
 
 
 @pytest.mark.parametrize("entry", WITH_CONTEXT, ids=lambda entry: entry["name"])

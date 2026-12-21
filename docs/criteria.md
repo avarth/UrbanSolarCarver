@@ -235,11 +235,13 @@ The envelope is 11 to 11.5 m high over most of the plot, about the height of the
 
 `tools/make_townhouse_gap_plot.py` fetches the buildings and writes the files; it is given the place, which it does not name.
 
-## Example: a tower beside a square
+## Example: a tower beside a park
 
-The app's example *Tower beside a square* is a chain of two criteria of different kinds: Sun hours on open ground and Views of a distant feature. A vacant block stands among towers of 85 to 150 m. Its north-east corner is a public square of 50 by 80 m; the rest, an L of 12,240 m², is the plot, with a maximum volume of 150 m. The question is where on the plot a tower can stand, and how wide, while the square keeps its winter midday sun and two neighboring towers keep most of their view of a mountain ridge.
+The app's example *Tower beside a park* is a chain of two criteria of different kinds: Sun hours on open ground and Views of a distant feature. A vacant block of 104 by 164 m stands among towers of 85 to 150 m. The whole block is the site, with a maximum volume of 150 m, and a park of 50 by 80 m is drawn in its south-west corner. The question is where on the block a tower can stand, and how wide, while the park keeps its winter midday sun and two neighboring towers keep most of their view of the sea.
 
-The buildings are real: 199 buildings of a waterfront high-rise district in Japan, from [PLATEAU](https://www.mlit.go.jp/plateau/), the open 3D city models of the Ministry of Land, Infrastructure, Transport and Tourism (2024 data), 90 of them with their roof shapes (level of detail 2) and the others as blocks (level of detail 1). The scene holds the buildings within 330 m of the block. The example names no place. Changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, two sheds on the vacant block are removed, buildings both smaller than 60 m² and lower than 4 m are left out, and identifiers and attributes are dropped. The plot, the square and the mountain ridge are drawn for the example and are not PLATEAU data; the block is vacant in the data and enclosed by its streets.
+**The park is drawn in the app, so it can be moved.** It is a test surface drawn on flat ground, not a file: in Inputs, under Test surfaces, **Edit outline** moves its corners or redraws it, and the next run shows what the new layout allows. The park lies inside the maximum volume. The sun rule removes what stands above it, since that shades it, so a park drawn anywhere on the block clears its own ground. An entry of `examples.json` gives such a surface in `drawn_test_surfaces`, with its outline, its elevation and the criteria that use it.
+
+The buildings are real: 199 buildings of a waterfront high-rise district in Japan, from [PLATEAU](https://www.mlit.go.jp/plateau/), the open 3D city models of the Ministry of Land, Infrastructure, Transport and Tourism (2024 data), 90 of them with their roof shapes (level of detail 2) and the others as blocks (level of detail 1). The scene holds the buildings within 330 m of the block. The example names no place. Changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, two sheds on the vacant block are removed, buildings both smaller than 60 m² and lower than 4 m are left out, and identifiers and attributes are dropped. The site, the park and the sea horizon are drawn for the example and are not PLATEAU data; the block is vacant in the data and enclosed by its streets, and the site lies 6 m inside its outline.
 
 Buildings: created by the Urban Solar Carver project by processing the 3D city model of PLATEAU (Ministry of Land, Infrastructure, Transport and Tourism, [mlit.go.jp/plateau](https://www.mlit.go.jp/plateau/)). Source: the PLATEAU website, under its [site policy](https://www.mlit.go.jp/plateau/site-policy/) and the [Public Data License 1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0), which is compatible with CC BY 4.0. The ministry did not make or check the changed files.
 
@@ -247,27 +249,27 @@ Buildings: created by the Urban Solar Carver project by processing the 3D city m
 
 | # | Criterion | Mode | Test surfaces | Rule |
 |---|---|---|---|---|
-| 1 | Winter sun on the square | Sun hours | the square, as ground | no shade on the square from 11:00 to 14:00, 1 November to 28 February (`threshold: 0`, the starting rule of the mode) |
-| 2 | View of the mountain ridge | Views | the facades that face the plot of two towers of 100 m, one north of the block and one east of it | 80 % of the view kept (`threshold: view_kept`, `view_kept: 0.8`) |
+| 1 | Winter sun on the park | Sun hours | the park, drawn on the ground | no shade on the park from 11:00 to 14:00, 1 November to 28 February (`threshold: 0`, the starting rule of the mode) |
+| 2 | View of the sea | Views | the facades that face the block of two towers of 100 m, one north of the block and one east of it | 80 % of the view kept (`threshold: view_kept`, `view_kept: 0.8`) |
 
-The ridge is a distant feature: a band of the horizon from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. The example stores it in the project (Inputs, Distant features) and the second criterion picks it. An entry of `examples.json` gives such features in `distant_features`, each with its bearings, its altitudes and the criteria that keep it in view.
+The sea horizon is a distant feature: a band from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. Its direction is chosen for the example, not taken from the place. The example stores it in the project (Inputs, Distant features), where its squares can be painted anew, and the second criterion picks it. An entry of `examples.json` gives such features in `distant_features`, each with its bearings, its altitudes and the criteria that keep it in view.
 
 With voxels of 2 m:
 
 | After | Volume kept | Share of the maximum volume |
 |---|---|---|
-| Winter sun on the square | 473,440 m³ | 25 % |
-| View of the mountain ridge | 350,080 m³ | 19 % |
+| Winter sun on the park | 1,811,560 m³ | 70 % |
+| View of the sea | 947,952 m³ | 37 % |
 
-The sun rule decides where a tower can stand. South of the square the volume becomes a wedge that rises from about 16 m beside the square to 50 m at the south edge of the block, and west of it a strip of 18 to 36 m: anything higher there shades the square at some hour between 11:00 and 14:00. Only in the north-west corner does the full 150 m remain, on a triangle of about 50 by 55 m, because from there the shadows of those hours pass north of the square. The view rule then narrows that tower: what the sun rule kept leaves the two facades 69 % of their view of the ridge, and the second criterion removes the least volume that brings it to 80 %, mostly from the tower's side toward the facades.
+With the park on the south side the sun rule costs little beyond the park's own ground: the sun stands south of the block at midday, so the volume north of the park casts no shadow on it, and only a wedge east of the park is cut, to 14 m beside it and rising with the distance. The view rule then does most of the shaping. What the sun rule kept leaves the two facades 24 % of their view of the sea horizon; the second criterion removes the least volume that brings it to 80 %, which leaves the full 150 m on about a third of the block, in its north and middle, and 15 to 55 m elsewhere.
 
-The hours are a choice. With 11:00 to 15:00 the afternoon shadows reach the square from the north-west corner too, and less of the tower remains; with the square across the whole north side of the block, as in an earlier trial, no tower remains at all (a wedge of 8 to 50 m).
+The layout decides the result. An earlier layout had the park in the north-east corner, north of most of the volume: the sun rule then left the full height only on a triangle of about 50 by 55 m in the north-west corner and a wedge of 16 to 50 m elsewhere, and the two criteria kept 350,080 m³. Moving the park to the south, as a designer would after seeing that, keeps 947,952 m³. Moving it in the app shows the same.
 
-**Develop**, with its starting values (a 5 m ground floor, 3 m floors, a 10 m module), builds 82,188 m² of floor area in 49 floors.
+**Develop**, with its starting values (a 5 m ground floor, 3 m floors, a 10 m module), fills that envelope with 269,640 m² of floor area in 49 floors. That is the most the two rules allow, far more than a block would be given; a floor area ratio or a height limit in Develop brings it to a programme.
 
-**Simulate** starts with two studies, one like each criterion, with the envelope standing on the plot. They are not run yet.
+**Simulate** starts with two studies, one like each criterion, with the envelope standing on the site. They are not run yet.
 
-`tools/make_tower_by_a_square.py` fetches the building tiles and writes the files; it is given the place, which it does not name.
+`tools/make_tower_by_a_park.py` fetches the building tiles and writes the files; it is given the place, which it does not name.
 
 ## In Grasshopper
 

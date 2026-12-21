@@ -145,17 +145,15 @@
     ]
   },
   {
-    "name": "tower_by_a_square",
-    "title": "Tower beside a square",
-    "description": "A vacant block among towers of 85 to 150 m: its north-east corner is a public square, the rest is the plot. The first criterion keeps the winter midday sun on the square (Sun hours, 1 November to 28 February, 11:00 to 14:00); the second keeps 80% of the view of a mountain ridge on the south-west horizon from the facades of two neighboring towers (Views, a distant feature). What remains of the 150 m volume shows where a tower can stand and how wide it can be. It needs no weather file. The plot, the square and the ridge are drawn for the example; the buildings are real ones, turned, moved and set on level ground. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
+    "name": "tower_by_a_park",
+    "title": "Tower beside a park",
+    "description": "A vacant block among towers of 85 to 150 m is the site, up to 150 m high, and a park of 50 by 80 m is drawn in its south-west corner. The first criterion keeps the winter midday sun on the park (Sun hours, 1 November to 28 February, 11:00 to 14:00), which also clears the volume above it; the second keeps 80% of the view of the sea horizon to the south-west from the facades of two neighboring towers (Views, a distant feature). The park is a surface drawn on the ground: move or reshape it with Edit outline in Inputs and run again to see what another layout allows. It needs no weather file. The site, the park and the sea horizon are drawn for the example; the buildings are real ones, turned, moved and set on level ground. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
     "mode": "time-based",
-    "criterion_name": "Winter sun on the square",
+    "criterion_name": "Winter sun on the park",
     "max_volume": [
       "max_volume.ply"
     ],
-    "test_surfaces": [
-      "square.ply"
-    ],
+    "test_surfaces": [],
     "context": [
       "surroundings.ply"
     ],
@@ -174,7 +172,7 @@
     },
     "more_criteria": [
       {
-        "name": "View of the mountain ridge",
+        "name": "View of the sea",
         "mode": "view",
         "test_surfaces": [
           "facades_with_a_view.ply"
@@ -187,7 +185,7 @@
     ],
     "distant_features": [
       {
-        "name": "Mountain ridge",
+        "name": "Sea horizon",
         "colour": "#3d85c6",
         "bearing_deg": [
           196,
@@ -214,6 +212,33 @@
         "settings": {
           "geometry": "envelope"
         }
+      }
+    ],
+    "drawn_test_surfaces": [
+      {
+        "name": "Park",
+        "points": [
+          [
+            -52,
+            -82
+          ],
+          [
+            -2,
+            -82
+          ],
+          [
+            -2,
+            -2
+          ],
+          [
+            -52,
+            -2
+          ]
+        ],
+        "elevation_m": 0.1,
+        "criteria": [
+          1
+        ]
       }
     ]
   }

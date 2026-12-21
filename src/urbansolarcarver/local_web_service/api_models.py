@@ -998,6 +998,15 @@ class ExampleDistantFeature(BaseModel):
     criteria: list[int]         # the Views criteria that keep it in view, counted from 1 in carving order
 
 
+class ExampleDrawnSurface(BaseModel):
+    """A test surface of an example that is drawn on flat ground (ground_surfaces.py), not read from a file: the person can move
+    and reshape it in the app with Edit outline."""
+    name: str                   # the name the set is shown by
+    points: list[tuple[float, float]]   # its outline in plan, in the input files' coordinates, not repeated at the end
+    elevation_m: float = 0.0
+    criteria: list[int]         # the criteria it is a test surface of, counted from 1 in carving order
+
+
 class ExampleProject(BaseModel):
     """One entry of example_projects/examples.json: an example project and the packaged files it is made of."""
     name: str                   # the folder under example_projects/
@@ -1014,6 +1023,7 @@ class ExampleProject(BaseModel):
     more_criteria: list[ExampleCriterion] = []      # optional: the criteria that carve after the first
     studies: list[ExampleStudy] = []                # optional: the studies Simulate starts with
     distant_features: list[ExampleDistantFeature] = []   # optional: what its Views criteria keep in view
+    drawn_test_surfaces: list[ExampleDrawnSurface] = []  # optional: test surfaces drawn on the ground
 
 
 class ExampleInfo(BaseModel):

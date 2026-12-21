@@ -369,7 +369,8 @@ class ProjectStore:
         """Make the project *name* with the criteria and the input files (role, file name, content) of *example*, and record the example.
 
         The first criterion has the example's mode, settings and test surfaces; each of ``more_criteria`` follows with its own. A
-        test surface file that several criteria name is stored once. Each of ``distant_features`` is stored and picked by the Views
+        test surface file that several criteria name is stored once. Each of ``drawn_test_surfaces`` becomes a set drawn on the ground, used by the
+        criteria it names. Each of ``distant_features`` is stored and picked by the Views
         criteria it names. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach
         it. A folder made by this call is removed again when it fails.
         """
@@ -398,6 +399,11 @@ class ProjectStore:
                         else:
                             self.add_criterion_test_surface(name, criterion_id, file_name, surface_files[file_name])
                             stored.add(file_name)
+                for drawn in example.drawn_test_surfaces:
+                    outline = GroundOutline(points=[[x, y, drawn.elevation_m] for x, y in drawn.points])
+                    drawn_file = self.draw_surface_set(name, outline, drawn.name, None).name
+                    for position in drawn.criteria:
+                        self.use_test_surface(name, surfaces_of_criterion[position - 1][0], drawn_file)
                 if example.distant_features:
                     features = [ViewFeatureJson(
                         id=number, name=feature.name, colour=feature.colour,

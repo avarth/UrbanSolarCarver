@@ -50,7 +50,7 @@ def test_packaged_examples_are_under_two_and_a_half_megabytes():
 
 def test_examples_json_lists_exactly_the_packaged_files():
     entries = json.loads((EXAMPLE_PROJECTS_FOLDER / "examples.json").read_text(encoding="utf-8"))
-    assert [entry["name"] for entry in entries] == ["basic_perimeter_block", "new_building", "multiple_buildings", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_square"]
+    assert [entry["name"] for entry in entries] == ["basic_perimeter_block", "new_building", "multiple_buildings", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park"]
     listed_files = set()
     for entry in entries:
         assert entry["title"] and entry["description"].endswith(".") and entry["mode"]

@@ -1,4 +1,4 @@
-"""Write the files of the example "Tower beside a square" from real buildings of PLATEAU, the open 3D city models of Japan
+"""Write the files of the example "Tower beside a park" from real buildings of PLATEAU, the open 3D city models of Japan
 (Ministry of Land, Infrastructure, Transport and Tourism, https://www.mlit.go.jp/plateau/, used under its site policy,
 https://www.mlit.go.jp/plateau/site-policy/, and the Public Data License 1.0,
 https://www.digital.go.jp/resources/open_data/public_data_license_v1.0).
@@ -9,14 +9,14 @@ the buildings about, so the files can be made again by whoever knows them (they 
 What is changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground at z = 0
 and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, the two sheds on the vacant block are
 removed, small and distant buildings are left out, and identifiers and attributes are dropped. The level of detail is 2 (roof
-shapes) where the data has it as a closed body, else 1 (a block as high as the building). The plot and the square are drawn
-here, on a block the data shows vacant; they are not part of the PLATEAU data.
+shapes) where the data has it as a closed body, else 1 (a block as high as the building). The site is drawn here, on a block the
+data shows vacant; it is not part of the PLATEAU data. The park is drawn in the app (examples.json gives its first outline).
 
 Two steps, each with the project's Python:
-    .venv/Scripts/python.exe tools/make_tower_by_a_square.py fetch <folder> <min lon>,<min lat>,<max lon>,<max lat>
+    .venv/Scripts/python.exe tools/make_tower_by_a_park.py fetch <folder> <min lon>,<min lat>,<max lon>,<max lat>
         asks the PLATEAU file API which building tiles cover the box and downloads them to <folder> (about 110 MB)
-    .venv/Scripts/python.exe tools/make_tower_by_a_square.py build <folder> <centre lat> <centre lon> <angle in degrees>
-        writes the example's files to examples/test_inputs/tower_by_a_square and their copies in the package
+    .venv/Scripts/python.exe tools/make_tower_by_a_park.py build <folder> <centre lat> <centre lon> <angle in degrees>
+        writes the example's files to examples/test_inputs/tower_by_a_park and their copies in the package
 
 After the turn the vacant block runs north to south. The numbers below are in that frame, in meters from its middle.
 """
@@ -30,21 +30,18 @@ from pathlib import Path
 import mapbox_earcut
 import numpy as np
 import trimesh
-from shapely.geometry import Polygon, box
+from shapely.geometry import box
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples/test_inputs/tower_by_a_square"                       # the example's files
-PACKAGED = ROOT / "src/urbansolarcarver/example_projects/tower_by_a_square"     # their copy in the package
+SOURCE = ROOT / "examples/test_inputs/tower_by_a_park"                       # the example's files
+PACKAGED = ROOT / "src/urbansolarcarver/example_projects/tower_by_a_park"     # their copy in the package
 API = "https://api.plateauview.mlit.go.jp/datacatalog/citygml/r:"
 BLDG, GML = "{http://www.opengis.net/citygml/building/2.0}", "{http://www.opengis.net/gml}"
 
 SCENE_M = 330.0                              # buildings whose middle is within this of the block's middle, along x and y, are kept
 BLOCK = (-58.0, 58.0, -88.0, 88.0)           # the vacant block: what stands on it is removed
-# The plot is the block without its north-east corner, where the square is: its corners, counter-clockwise
-PLOT = ((-52.0, -82.0), (52.0, -82.0), (52.0, -4.0), (-4.0, -4.0), (-4.0, 82.0), (-52.0, 82.0))
+PLOT = (-52.0, 52.0, -82.0, 82.0)             # the site: the block, 6 m inside its outline; x from, to, y from, to
 PLOT_HEIGHT_M = 150.0
-SQUARE = (2.0, 52.0, 2.0, 82.0)              # x from, to, y from, to
-SQUARE_Z_M = 0.1
 # The towers whose facades toward the plot keep their view: a point inside each, and the direction its protected walls face
 TOWERS = (((144.0, 47.0), (-1.0, 0.0)), ((36.0, 175.0), (0.0, -1.0)))
 SMALL_AREA_M2, SMALL_HEIGHT_M = 60.0, 4.0    # a building smaller and lower than both is left out
@@ -159,11 +156,7 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
             bodies.append(body)
     context = trimesh.util.concatenate(bodies)
 
-    max_volume = trimesh.creation.extrude_polygon(Polygon(PLOT), PLOT_HEIGHT_M)
-    square = trimesh.creation.extrude_polygon(box(SQUARE[0], SQUARE[2], SQUARE[1], SQUARE[3]), 1.0)
-    square.update_faces(square.face_normals[:, 2] > 0.9)        # the top face alone, looking up
-    square.remove_unreferenced_vertices()
-    square.apply_translation([0, 0, SQUARE_Z_M - 1.0])
+    max_volume = trimesh.creation.extrude_polygon(box(PLOT[0], PLOT[2], PLOT[1], PLOT[3]), PLOT_HEIGHT_M)
 
     def facade(inside: tuple[float, float], toward: tuple[float, float]) -> trimesh.Trimesh:
         """The walls of the building that holds the point *inside* that face *toward*, SURFACE_OFFSET_M off the building.
@@ -180,7 +173,6 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
 
     files = {
         "max_volume.ply": max_volume,
-        "square.ply": square,
         "facades_with_a_view.ply": trimesh.util.concatenate([facade(inside, toward) for inside, toward in TOWERS]),
         "surroundings.ply": context,
     }

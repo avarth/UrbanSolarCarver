@@ -975,12 +975,20 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
         assert (tmp_path / "p" / "inputs" / "joined" / f"test_surfaces_{criterion.id}.ply").is_file()
 
 
-def test_an_example_with_a_distant_feature_stores_it_and_its_views_criterion_keeps_it_in_view(tmp_path):
+def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_criteria_that_use_them(tmp_path):
     store = ProjectStore(tmp_path)
-    example = create_example_project(store, "p", "tower_by_a_square")
+    example = create_example_project(store, "p", "tower_by_a_park")
     sun, view = store.criteria("p")
     assert (sun.settings["mode"], view.settings["mode"]) == ("time-based", "view")
     assert (sun.settings["start_hour"], sun.settings["end_hour"]) == (11, 14)
+    # the park is a set drawn on the ground, so Edit outline can move it; the example brings no file for it
+    drawn, = example.drawn_test_surfaces
+    assert (sun.test_surface_files, view.test_surface_files) == (["ground_1.ply"], ["facades_with_a_view.ply"])
+    park = store.read_project_json("p").surface_sets["ground_1.ply"]
+    assert park.name == drawn.name == "Park"
+    assert [tuple(point) for point in park.outline.points] == [(x, y, drawn.elevation_m) for x, y in drawn.points]
+    assert store.surface_set_outline("p", "ground_1.ply") == park.outline
+    assert (tmp_path / "p" / "inputs" / "joined" / f"test_surfaces_{sun.id}.ply").is_file()
     feature, = store.read_project_json("p").view_features
     wanted, = example.distant_features
     assert (feature.id, feature.name) == (1, wanted.name)
