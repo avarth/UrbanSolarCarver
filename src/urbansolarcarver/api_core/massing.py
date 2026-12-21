@@ -170,13 +170,14 @@ def _warn_raised_parts(polygons, cells_ij, xy, occ, z0, origin_z, voxel_size):
             )
 
 
-def _ground_cells(chain, shape):
+def _ground_cells(chain, shape, device_name: str):
     """The cells of the grid below the terrain the preprocessing run used ((nx, ny, nz) bool), as preprocessing removed them from
-    the maximum volume; None without a terrain.  A floor may reach into the ground (floor_plates.build_floors)."""
+    the maximum volume; None without a terrain.  A floor may reach into the ground (floor_plates.build_floors).  Traced on
+    *device_name*, the run's device: its kernels are loaded by the stages before, and another device's would be compiled first."""
     terrain_path = chain.pre.manifest.terrain_path
     if terrain_path is None:
         return None
-    import torch
+    from ..compute_device import resolve_compute_device
     from ..context_geometry import below_ground_cells, ground_heights
     from ..io import load_mesh
     path = Path(terrain_path)
@@ -187,7 +188,7 @@ def _ground_cells(chain, shape):
     resolution = shape[0]
     # The heights in the grid's own frame: the terrain shifted by the grid origin, so float32 keeps its precision far from zero.
     heights = ground_heights(np.asarray(terrain.vertices, dtype=np.float64) - origin, terrain.faces, np.zeros(3), chain.voxel_size,
-                             resolution, torch.device("cpu"))
+                             resolution, resolve_compute_device(device_name))
     return below_ground_cells(heights, np.zeros(3), chain.voxel_size, resolution)[:shape[0], :shape[1], :shape[2]]
 
 
@@ -298,9 +299,9 @@ def _step_figures(step, development, module_area):
             "empty_sites": development.get("empty_sites")}
 
 
-def plan_of(settings: MassingSettings, chain: ThresholdedGrid):
+def plan_of(settings: MassingSettings, chain: ThresholdedGrid, device: str = "auto"):
     """The :class:`MassingPlan` of a loaded thresholding chain (its footprint cut into modules, its floor levels) for
-    *settings*, and the footprint's source ("mesh" or "voxels")."""
+    *settings*, and the footprint's source ("mesh" or "voxels").  *device* is where the heights of a terrain are traced."""
     vs, origin = chain.voxel_size, chain.origin
     for name in ("min_plate_dimension", "ground_floor_height", "floor_height"):
         if getattr(settings, name) < vs - 1e-9:
@@ -328,7 +329,7 @@ def plan_of(settings: MassingSettings, chain: ThresholdedGrid):
 
     layers = np.flatnonzero(occ.any(axis=(0, 1)))
     lowest_layer_bottom = origin[2] + layers.min() * vs
-    ground = _ground_cells(chain, occ.shape)
+    ground = _ground_cells(chain, occ.shape, device)
     if ground is None:      # with a terrain a part starts higher where the ground does, which the floors follow
         _warn_raised_parts(polygons, cells_ij, xy, occ, lowest_layer_bottom, origin[2], vs)
     # Floors stand between the maximum volume's lowest and highest points,
@@ -355,7 +356,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     """
     t0_wall, t0_cpu = time.perf_counter(), time.process_time()
     chain = upstream
-    plan, footprint_source = plan_of(settings, chain)
+    plan, footprint_source = plan_of(settings, chain, options.device)
     sites, base, site_base = plan.sites, plan.base, plan.site_base
     vs, origin, z0 = plan.voxel_size, plan.grid_origin, plan.z0
 
