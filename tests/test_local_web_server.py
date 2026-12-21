@@ -327,8 +327,12 @@ def test_every_example_creates_a_project_with_the_files_it_lists(client):
         detail = client.post(f"/api/projects/{name}/examples/{name}").json()
         inputs = detail["inputs"]
         # Each file in the role examples.json gives it, and only there: a file joined into another role changes two of these.
+        listed_files = {role: getattr(example, role) for role in ("max_volume", "context", "terrain")}
+        # the test surfaces of every criterion of the example, each file once
+        listed_files["test_surfaces"] = {*example.test_surfaces, *(file_name for criterion in example.more_criteria
+                                                                   for file_name in criterion.test_surfaces)}
         for role in ("max_volume", "test_surfaces", "context", "terrain"):
-            assert sorted(file["name"] for file in inputs[role]) == sorted(getattr(example, role)), (name, role)
+            assert sorted(file["name"] for file in inputs[role]) == sorted(listed_files[role]), (name, role)
             assert all(file["triangle_count"] > 0 for file in inputs[role]), (name, role)
         assert len(inputs["weather"]) == (1 if example.weather else 0), name
         assert detail["settings"]["mode"] == example.mode and detail["example"] == name

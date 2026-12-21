@@ -1,6 +1,6 @@
 """The context of a bundled example: closed bodies, as context should be, with no test surface inside them (a test point inside a
-context mass has every ray blocked) and none of the maximum volume. "New building among neighbors" and "Angle rule on a sloping corner plot" have
-their neighbours as context."""
+context mass has every ray blocked) and none of the maximum volume. "New building among neighbors", "Angle rule on a sloping corner plot" and
+"Gap plot in a row of townhouses" have their neighbours as context."""
 
 import json
 from pathlib import Path
@@ -18,14 +18,15 @@ def _mesh(folder: str, names: list[str]) -> trimesh.Trimesh:
 
 
 def test_the_examples_with_neighbours_have_them_as_context():
-    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_building", "sloping_corner_plot"]
+    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_building", "sloping_corner_plot", "townhouse_gap_plot"]
 
 
 @pytest.mark.parametrize("entry", WITH_CONTEXT, ids=lambda entry: entry["name"])
 def test_an_example_context_is_closed_and_holds_no_test_surface_and_no_maximum_volume(entry):
     context = _mesh(entry["name"], entry["context"])
     assert context.is_watertight
-    surfaces = _mesh(entry["name"], entry["test_surfaces"])
+    surfaces = _mesh(entry["name"], sorted({*entry["test_surfaces"], *(name for criterion in entry.get("more_criteria", [])
+                                                                       for name in criterion["test_surfaces"])}))
     in_front = surfaces.triangles_center + surfaces.face_normals * 0.02
     assert not context.contains(in_front).any()
     max_volume = _mesh(entry["name"], entry["max_volume"])

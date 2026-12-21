@@ -295,8 +295,11 @@ def _add_exception_handlers(app: FastAPI) -> None:
 def _example_input_files(example: ExampleProject) -> list[tuple[str, str, bytes]]:
     """The packaged files of an example as (role, file name, content), all read before any project is made from them."""
     example_folder = EXAMPLE_PROJECTS_FOLDER / example.name
+    # A test surface file that several criteria name is read once
+    test_surface_files = list(dict.fromkeys([*example.test_surfaces, *(file_name for criterion in example.more_criteria
+                                                                       for file_name in criterion.test_surfaces)]))
     files = [(role, file_name, (example_folder / file_name).read_bytes())
-             for role, file_names in (("max_volume", example.max_volume), ("test_surfaces", example.test_surfaces),
+             for role, file_names in (("max_volume", example.max_volume), ("test_surfaces", test_surface_files),
                                       ("context", example.context), ("terrain", example.terrain))
              for file_name in file_names]
     if example.weather:

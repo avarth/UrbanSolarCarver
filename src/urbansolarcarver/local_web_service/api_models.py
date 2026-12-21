@@ -974,6 +974,20 @@ class ModeInfo(BaseModel):
     starting_values: dict       # the settings a new project of this mode starts with
 
 
+class ExampleCriterion(BaseModel):
+    """A criterion of an example after its first, in carving order."""
+    name: str
+    mode: str
+    test_surfaces: list[str]    # file names in the example's folder; one may also be a test surface of an earlier criterion
+    settings: dict = {}         # optional: its settings that differ from the starting values of its mode
+
+
+class ExampleStudy(BaseModel):
+    """A Simulate study of an example: like one of its criteria (its metric, period and test surfaces), not run yet."""
+    criterion: int              # the criterion it is like, counted from 1 in carving order
+    settings: dict = {}         # optional: its settings that differ from that copy, such as what stands on the site
+
+
 class ExampleProject(BaseModel):
     """One entry of example_projects/examples.json: an example project and the packaged files it is made of."""
     name: str                   # the folder under example_projects/
@@ -986,6 +1000,9 @@ class ExampleProject(BaseModel):
     context: list[str] = []     # optional: existing surroundings
     terrain: list[str] = []     # optional
     settings: dict = {}         # optional: settings of the project and its first criterion that differ from the starting values
+    criterion_name: str | None = None               # optional: the name of the first criterion, else it is named after its mode
+    more_criteria: list[ExampleCriterion] = []      # optional: the criteria that carve after the first
+    studies: list[ExampleStudy] = []                # optional: the studies Simulate starts with
 
 
 class ExampleInfo(BaseModel):

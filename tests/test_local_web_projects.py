@@ -950,6 +950,31 @@ def test_an_example_project_that_fails_midway_leaves_no_folder_and_a_name_that_i
     assert list(tmp_path.iterdir()) == []
 
 
+def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings_and_test_surfaces(tmp_path):
+    store = ProjectStore(tmp_path)
+    example = create_example_project(store, "p", "townhouse_gap_plot")
+    criteria = store.criteria("p")
+    assert [criterion.name for criterion in criteria] == [example.criterion_name, *(criterion.name for criterion in example.more_criteria)]
+    assert all(criterion.named_by_user for criterion in criteria)
+    assert [criterion.settings["mode"] for criterion in criteria] == ["daylight", "benefit", "irradiance"]
+    assert [criterion.settings["carve_fraction"] for criterion in criteria] == [0.75, 0.6, 0.9]
+    assert [criterion.test_surface_files for criterion in criteria] == [
+        ["facades_across_the_backyards.ply", "facades_across_the_street.ply"], ["facades_across_the_backyards.ply"], ["roofs.ply"]]
+    # the file two criteria protect is stored once
+    assert sorted(info.name for info in store.input_files("p", "test_surfaces")) == [
+        "facades_across_the_backyards.ply", "facades_across_the_street.ply", "roofs.ply"]
+    # it brings no weather file: the user adds one for the place
+    assert store.input_files("p", "weather") == []
+    # one study like each criterion, with the envelope standing on the plot
+    studies = store.studies("p")
+    assert [study.metric for study in studies] == ["sky_component", "useful_solar_energy", "solar_energy"]
+    assert [study.test_surface_files for study in studies] == [criterion.test_surface_files for criterion in criteria]
+    assert all(study.settings["geometry"] == "envelope" for study in studies)
+    assert (studies[1].settings["start_month"], studies[1].settings["end_day"]) == (10, 30)      # the criterion's own period
+    for criterion in criteria:
+        assert (tmp_path / "p" / "inputs" / "joined" / f"test_surfaces_{criterion.id}.ply").is_file()
+
+
 def test_a_project_made_from_an_example_records_the_example(tmp_path):
     store = ProjectStore(tmp_path)
     create_example_project(store, "p")
