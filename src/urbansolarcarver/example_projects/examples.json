@@ -72,5 +72,76 @@
       "height_limit": 32.0,
       "min_plate_dimension": 5.0
     }
+  },
+  {
+    "name": "townhouse_gap_plot",
+    "title": "Gap plot in a row of townhouses",
+    "description": "A developer fills a gap of four houses in a row of three and four storey townhouses and wants six storeys. Three criteria carve the plot in turn: the daylight of the facades across the backyards and across the street, the winter sun on the facades across the backyards, and the solar energy on the roofs around it. What is left is the largest volume that keeps all three. The example brings no weather file: add an EPW file in Inputs before you run it, for example one of the Netherlands, where the buildings are. They are real ones, turned, moved and set on level ground: © 3DBAG by tudelft3d and 3DGI (3dbag.nl).",
+    "mode": "daylight",
+    "criterion_name": "Daylight of the neighbors' facades",
+    "max_volume": [
+      "max_volume.ply"
+    ],
+    "test_surfaces": [
+      "facades_across_the_backyards.ply",
+      "facades_across_the_street.ply"
+    ],
+    "context": [
+      "townhouses.ply"
+    ],
+    "weather": false,
+    "settings": {
+      "voxel_size": 0.5,
+      "carve_fraction": 0.75,
+      "ground_floor_height": 4.0,
+      "min_plate_dimension": 6.0,
+      "plate_tolerance": 0.2
+    },
+    "more_criteria": [
+      {
+        "name": "Winter sun on the facades across the backyards",
+        "mode": "benefit",
+        "test_surfaces": [
+          "facades_across_the_backyards.ply"
+        ],
+        "settings": {
+          "carve_fraction": 0.6,
+          "start_month": 10,
+          "start_day": 1,
+          "end_month": 4,
+          "end_day": 30
+        }
+      },
+      {
+        "name": "Solar energy on the roofs",
+        "mode": "irradiance",
+        "test_surfaces": [
+          "roofs.ply"
+        ],
+        "settings": {
+          "carve_fraction": 0.9
+        }
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "settings": {
+          "geometry": "envelope"
+        }
+      },
+      {
+        "criterion": 2,
+        "settings": {
+          "geometry": "envelope"
+        }
+      },
+      {
+        "criterion": 3,
+        "settings": {
+          "geometry": "envelope"
+        }
+      }
+    ]
   }
 ]

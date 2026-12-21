@@ -19,7 +19,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_FOLDER = REPOSITORY_ROOT / "src" / "urbansolarcarver"
 EXAMPLE_PROJECTS_FOLDER = PACKAGE_FOLDER / "example_projects"
 WEATHER_FILE_NAME = "USA_CO_Golden-NREL.724666_TMY3.epw"
-MAXIMUM_EXAMPLE_PROJECTS_BYTES = 2_000_000
+MAXIMUM_EXAMPLE_PROJECTS_BYTES = 2_500_000
 APP_FOLDER = REPOSITORY_ROOT / "app"
 BUILD_INFO_PATH = PACKAGE_FOLDER / "ui_static" / "build_info.json"
 
@@ -43,18 +43,19 @@ def test_packaged_examples_match_the_examples_folder():
         assert packaged.read_bytes() == source.read_bytes(), f"{packaged} differs from {source}: copy it again"
 
 
-def test_packaged_examples_are_under_two_megabytes():
+def test_packaged_examples_are_under_two_and_a_half_megabytes():
     total_bytes = sum(path.stat().st_size for path in EXAMPLE_PROJECTS_FOLDER.rglob("*") if path.is_file())
     assert total_bytes < MAXIMUM_EXAMPLE_PROJECTS_BYTES
 
 
 def test_examples_json_lists_exactly_the_packaged_files():
     entries = json.loads((EXAMPLE_PROJECTS_FOLDER / "examples.json").read_text(encoding="utf-8"))
-    assert [entry["name"] for entry in entries] == ["basic_perimeter_block", "new_building", "multiple_buildings", "sloping_corner_plot"]
+    assert [entry["name"] for entry in entries] == ["basic_perimeter_block", "new_building", "multiple_buildings", "sloping_corner_plot", "townhouse_gap_plot"]
     listed_files = set()
     for entry in entries:
         assert entry["title"] and entry["description"].endswith(".") and entry["mode"]
-        listed_files.update(EXAMPLE_PROJECTS_FOLDER / entry["name"] / file_name for file_name in (*entry["max_volume"], *entry["test_surfaces"], *entry.get("context", []), *entry.get("terrain", [])))
+        listed_files.update(EXAMPLE_PROJECTS_FOLDER / entry["name"] / file_name for file_name in (*entry["max_volume"], *entry["test_surfaces"], *entry.get("context", []), *entry.get("terrain", []),
+                                                                                                *(file_name for criterion in entry.get("more_criteria", []) for file_name in criterion["test_surfaces"])))
         if entry["weather"]:
             listed_files.add(EXAMPLE_PROJECTS_FOLDER / "weather" / WEATHER_FILE_NAME)
     assert listed_files == set(packaged_files())

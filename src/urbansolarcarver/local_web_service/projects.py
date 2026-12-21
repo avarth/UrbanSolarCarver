@@ -366,19 +366,41 @@ class ProjectStore:
             )
 
     def create_example_project(self, name: str, example: ExampleProject, example_files: list[tuple[str, str, bytes]]) -> Path:
-        """Make the project *name* with the mode and the input files (role, file name, content) of *example*, and record the example.
+        """Make the project *name* with the criteria and the input files (role, file name, content) of *example*, and record the example.
 
-        The project is complete before another request can reach it. A folder made by this call is removed again when it fails.
+        The first criterion has the example's mode, settings and test surfaces; each of ``more_criteria`` follows with its own. A
+        test surface file that several criteria name is stored once. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach
+        it. A folder made by this call is removed again when it fails.
         """
         with self.project_lock(name):
             project_folder = self.create(name, example.mode, example.name, settings=example.settings)
             try:
-                criterion_id = self.criteria(name)[0].id
+                first_id = self.criteria(name)[0].id
+                if example.criterion_name is not None:
+                    self.update_criterion(name, first_id, name=example.criterion_name)
+                surfaces_of_criterion = [(first_id, example.test_surfaces)]
+                for criterion in example.more_criteria:
+                    entry = self.add_criterion(name, criterion.mode)
+                    self.update_criterion(name, entry.id, name=criterion.name, values=criterion.settings or None)
+                    surfaces_of_criterion.append((entry.id, criterion.test_surfaces))
+                surface_files = {}
                 for role, file_name, data in example_files:
-                    if role == test_surfaces.ROLE:     # the project's one criterion protects them
-                        self.add_criterion_test_surface(name, criterion_id, file_name, data)
+                    if role == test_surfaces.ROLE:
+                        surface_files[file_name] = data
                     else:
                         self.add_input(name, role, file_name, data)
+                stored: set[str] = set()
+                for criterion_id, file_names in surfaces_of_criterion:
+                    for file_name in file_names:
+                        if file_name in stored:
+                            self.use_test_surface(name, criterion_id, file_name)
+                        else:
+                            self.add_criterion_test_surface(name, criterion_id, file_name, surface_files[file_name])
+                            stored.add(file_name)
+                for study in example.studies:       # after the test surfaces: a study copies those of its criterion
+                    entry = self.add_study(name, from_criterion=surfaces_of_criterion[study.criterion - 1][0])
+                    if study.settings:
+                        self.update_study(name, entry.id, values={**entry.settings, **study.settings})
             except BaseException:
                 shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
                 raise

@@ -201,6 +201,40 @@ A run does only what changed. The service compares each criterion's settings and
 
 On the packaged Perimeter block example (Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060), the first analysis took 2.4 s and kept 187,743 m³. After adding the Daylight criterion, the next analysis traced only that criterion and took 2.7 s; the chain then kept 187,743 m³ after the first criterion and 119,848 m³ after the second. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see [Several criteria](ui.md#several-criteria)). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in [Criteria in a project](ui.md#criteria-in-a-project).
 
+## Example: a gap plot in a row of townhouses
+
+The app's example *Gap plot in a row of townhouses* is a chain of three criteria. A developer wants to fill a gap of four houses in a row of three and four storey townhouses (about 10 to 14 m to the ridge) and build six storeys (19.2 m). The question is how much of that volume can be built while the neighbors keep their daylight, their winter sun and the sun on their roofs.
+
+The buildings are real: 173 buildings of curved rows of townhouses in the Netherlands, with their roof shapes, rear extensions and sheds, from the [3DBAG](https://3dbag.nl) (level of detail 2.2). The scene holds about 250 m of one block (its two rows, back to back across the backyards) and the row across the street on each side. The example names no place. Changed from the 3DBAG data: the buildings are turned so the rows run east to west and moved to the origin, each is set on level ground and drawn 2 cm smaller so that houses sharing a wall stay separate closed bodies, four houses and a shed are removed for the plot, and identifiers and attributes are dropped.
+
+Buildings: © 3DBAG by tudelft3d and 3DGI, licensed under CC BY 4.0 ([copyright and license](https://docs.3dbag.nl/en/copyright/)).
+
+**The example brings no weather file.** The second and third criterion need one, so add an EPW file in Inputs, under Location, before running. The figures below are with the typical year of Rotterdam The Hague Airport (`NLD_ZH_Rotterdam.The.Hague.AP.063440_TMYx`, a free download from [climate.onebuilding.org](https://climate.onebuilding.org) under Europe, Netherlands, Zuid-Holland); that site states no terms for passing its files on, so the file is not packaged. Another weather file gives other figures.
+
+The plot is 316 m², in the south row of the block. The 3DBAG has no windows, so the facades stand for them.
+
+| # | Criterion | Mode | Test surfaces | Period | `carve_fraction` |
+|---|---|---|---|---|---|
+| 1 | Daylight of the neighbors' facades | Daylight | the facades that face the plot, of the houses across the backyards (they face south) and across the street (they face north) | none | 0.75 |
+| 2 | Winter sun on the facades across the backyards | Solar heating | the facades across the backyards | 1 October to 30 April | 0.6 |
+| 3 | Solar energy on the roofs | Solar energy | the roofs of the houses across the backyards and of the houses on each side of the plot | the whole year | 0.9 |
+
+The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. Each criterion carves by `carve_fraction`: it removes the voxels that hold that share of the obstruction it finds in what the criterion before it kept, so the daylight criterion removes three quarters of the obstruction of daylight and the roofs criterion nine tenths of the obstruction of the roofs' solar energy. The facades across the backyards are one file that the first two criteria share. At 0.5 m voxels the chain keeps:
+
+| After | Volume kept | Share of the maximum volume |
+|---|---|---|
+| Daylight | 3,964 m³ | 61 % |
+| Winter sun | 3,166 m³ | 49 % |
+| Roofs | 3,088 m³ | 48 % |
+
+The envelope is 11 to 11.5 m high over most of the plot, about the height of the row, and falls to 8.5 m at the back, where the plot stands south of the facades across the backyards, about 15 m away. So with these rules the neighbors' daylight, winter sun and roofs leave room for a building about as high as the row, not for the six storeys the developer wants. The carving rule is a choice: a lower `carve_fraction` protects less and keeps more (at 0.5 for all three, with the winter period from 15 October to 15 April, the chain keeps 58 % and reaches 18 m along the street). About 0.3 % of the test points have every ray blocked, where a facade meets a shed or an extension, and protect nothing; the run reports them.
+
+**Develop** starts with a 4 m ground floor, a 6 m module and 20 % of a module's volume allowed outside the envelope (`plate_tolerance: 0.2`): it builds 790 m² of floor area in three storeys (316, 316 and 158 m²).
+
+**Simulate** starts with three studies, one like each criterion, each with the envelope standing on the plot: the overcast sky component on the facades, the useful solar gains from 1 October to 30 April on the facades across the backyards, and the solar energy of the year on the roofs. They are not run yet; Run computes them, each beside its value with nothing built on the plot.
+
+`tools/make_townhouse_gap_plot.py` fetches the buildings and writes the files; it is given the place, which it does not name.
+
 ## In Grasshopper
 
 **USC_ThresholdStage** has an `after` input, the last one: the `thr_result` of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different `out_dir`), Preprocess and ThresholdStage, and connect the first ThresholdStage's `thr_result` to the second one's `after`. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See [Grasshopper](grasshopper.md#components).
