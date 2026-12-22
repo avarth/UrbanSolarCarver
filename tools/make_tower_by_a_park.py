@@ -11,6 +11,9 @@ and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bod
 removed, small and distant buildings are left out, and identifiers and attributes are dropped. The level of detail is 2 (roof
 shapes) where the data has it as a closed body, else 1 (a block as high as the building). The site is drawn here, on a block the
 data shows vacant; it is not part of the PLATEAU data. The park is drawn in the app (examples.json gives its first outline).
+The facades around the block are the walls toward it of the buildings across its four streets. The far sides of those
+streets are drawn here from the street widths below, which were measured on the road
+polygons of the same data; the road polygons themselves are not read by this script.
 
 Two steps, each with the project's Python:
     .venv/Scripts/python.exe tools/make_tower_by_a_park.py fetch <folder> <min lon>,<min lat>,<max lon>,<max lat>
@@ -42,6 +45,11 @@ SCENE_M = 330.0                              # buildings whose middle is within 
 BLOCK = (-58.0, 58.0, -88.0, 88.0)           # the vacant block: what stands on it is removed
 PLOT = (-52.0, 52.0, -82.0, 82.0)             # the site: the block, 6 m inside its outline; x from, to, y from, to
 PLOT_HEIGHT_M = 150.0
+STREET_WIDTH_M = {"north": 19.0, "east": 40.0, "south": 31.0, "west": 33.0}   # from the block's outline to the far side
+STREET_INSET_M = 0.5                         # the drawn far side of a street stands this far inside the street
+AROUND_M = 30.0                              # a building this close to the far side of a street stands across that street
+STRIP_HEIGHT_M = 3.0                         # height of the strip a slant plane starts from; the plane starts at its foot
+GROUND_M = 0.1                               # the strips lie and stand this far above the ground
 # The towers whose facades toward the plot keep their view: a point inside each, and the direction its protected walls face
 TOWERS = (((144.0, 47.0), (-1.0, 0.0)), ((36.0, 175.0), (0.0, -1.0)))
 SMALL_AREA_M2, SMALL_HEIGHT_M = 60.0, 4.0    # a building smaller and lower than both is left out
@@ -159,10 +167,13 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
     max_volume = trimesh.creation.extrude_polygon(box(PLOT[0], PLOT[2], PLOT[1], PLOT[3]), PLOT_HEIGHT_M)
 
     def facade(inside: tuple[float, float], toward: tuple[float, float]) -> trimesh.Trimesh:
-        """The walls of the building that holds the point *inside* that face *toward*, SURFACE_OFFSET_M off the building.
-        A face that would stand inside another building is left out."""
+        """The walls of the highest building that holds the point *inside* that face *toward*."""
         holding = [b for b in bodies if (b.bounds[0][:2] < inside).all() and (b.bounds[1][:2] > inside).all()]
-        body = max(holding, key=lambda b: b.bounds[1][2])
+        return walls(max(holding, key=lambda b: b.bounds[1][2]), toward)
+
+    def walls(body: trimesh.Trimesh, toward: tuple[float, float]) -> trimesh.Trimesh:
+        """The walls of a building that face *toward*, SURFACE_OFFSET_M off the building.
+        A face that would stand inside another building is left out."""
         normals, triangles = body.face_normals, body.triangles
         pick = (np.abs(normals[:, 2]) < 0.3) & (normals[:, :2] @ np.array(toward) > FACING) & (body.area_faces > 1e-4)
         moved = triangles[pick] + normals[pick][:, None, :] * SURFACE_OFFSET_M
@@ -171,8 +182,39 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
         surface.remove_unreferenced_vertices()
         return surface
 
+    def quad(corners: list[tuple[float, float, float]], toward: tuple[float, float, float]) -> trimesh.Trimesh:
+        """Four corners in order as two triangles whose normal points *toward*."""
+        points = np.array(corners, dtype=float)
+        if np.cross(points[1] - points[0], points[2] - points[0]) @ np.array(toward) < 0:
+            points = points[::-1]
+        return trimesh.Trimesh(points, [[0, 1, 2], [0, 2, 3]], process=False)
+
+    # The far side of each street: a point on it, the direction along it, the direction from it to the block, its half length
+    far_sides = (
+        ((0.0, BLOCK[3] + STREET_WIDTH_M["north"]), (1.0, 0.0), (0.0, -1.0), (BLOCK[1] - BLOCK[0]) / 2),
+        ((BLOCK[1] + STREET_WIDTH_M["east"], 0.0), (0.0, 1.0), (-1.0, 0.0), (BLOCK[3] - BLOCK[2]) / 2),
+        ((0.0, BLOCK[2] - STREET_WIDTH_M["south"]), (1.0, 0.0), (0.0, 1.0), (BLOCK[1] - BLOCK[0]) / 2),
+        ((BLOCK[0] - STREET_WIDTH_M["west"], 0.0), (0.0, 1.0), (1.0, 0.0), (BLOCK[3] - BLOCK[2]) / 2),
+    )
+    lines, around = [], []
+    for middle, along, inward, half in far_sides:
+        middle, along, inward = np.array(middle), np.array(along), np.array(inward)
+        near = middle + inward * STREET_INSET_M
+        a, b = near - along * half, near + along * half
+        lines.append(quad([(*a, GROUND_M), (*b, GROUND_M), (*b, GROUND_M + STRIP_HEIGHT_M), (*a, GROUND_M + STRIP_HEIGHT_M)],
+                          (*inward, 0.0)))
+        # the buildings across this street: their nearest wall is within AROUND_M of its far side, beside the block
+        for body in bodies:
+            low, high = body.bounds[0][:2], body.bounds[1][:2]
+            depth = min((low - middle) @ -inward, (high - middle) @ -inward)       # of the nearest wall behind the far side
+            beside = min(high @ along, low @ along) < half and max(high @ along, low @ along) > -half
+            if beside and -5.0 < depth < AROUND_M:
+                around.append(walls(body, tuple(inward)))
+
     files = {
         "max_volume.ply": max_volume,
+        "far_sides_of_the_streets.ply": trimesh.util.concatenate(lines),
+        "facades_around_the_block.ply": trimesh.util.concatenate([surface for surface in around if len(surface.faces)]),
         "facades_with_a_view.ply": trimesh.util.concatenate([facade(inside, toward) for inside, toward in TOWERS]),
         "surroundings.ply": context,
     }
