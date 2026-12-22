@@ -143,5 +143,135 @@
         }
       }
     ]
+  },
+  {
+    "name": "tower_by_a_park",
+    "title": "Tower beside a park",
+    "description": "A vacant block among towers of 85 to 150 m is the site, up to 150 m high, and a park of 50 by 80 m is drawn in its south-west corner. The first criterion keeps the winter midday sun on the park (Sun hours, 1 November to 28 February, 11:00 to 14:00), which also clears the volume above it; the second keeps 80% of the view of the sea horizon to the south-west from the facades of two neighboring towers (Views, a distant feature); the third keeps the daylight of the facades that face the block, of the buildings within 90 m of it (Daylight); the fourth keeps the volume under planes that rise 1.5 m per meter from the far sides of the streets (Angle rule, after the slant planes of the Japanese Building Standards Act, here without their distance limit). The park is a surface drawn on the ground: move or reshape it with Edit outline in Inputs and run again to see what another layout allows. It needs no weather file. The site, the park, the sea horizon and the far sides of the streets are drawn for the example; the buildings are real ones, turned, moved and set on level ground. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
+    "mode": "time-based",
+    "criterion_name": "Winter sun on the park",
+    "max_volume": [
+      "max_volume.ply"
+    ],
+    "test_surfaces": [],
+    "context": [
+      "surroundings.ply"
+    ],
+    "weather": false,
+    "settings": {
+      "voxel_size": 2.0,
+      "latitude": 35.5,
+      "longitude": 139.6,
+      "time_zone": 9.0,
+      "start_month": 11,
+      "start_day": 1,
+      "start_hour": 11,
+      "end_month": 2,
+      "end_day": 28,
+      "end_hour": 14
+    },
+    "more_criteria": [
+      {
+        "name": "View of the sea",
+        "mode": "view",
+        "test_surfaces": [
+          "facades_with_a_view.ply"
+        ],
+        "settings": {
+          "threshold": "view_kept",
+          "view_kept": 0.8
+        }
+      },
+      {
+        "name": "Daylight of the facades around the block",
+        "mode": "daylight",
+        "test_surfaces": [
+          "facades_around_the_block.ply"
+        ],
+        "settings": {
+          "carve_fraction": 0.5
+        }
+      },
+      {
+        "name": "Slant planes from the streets",
+        "mode": "tilted_plane",
+        "test_surfaces": [
+          "far_sides_of_the_streets.ply"
+        ],
+        "settings": {
+          "tilted_plane_angle_deg": 56.31
+        }
+      }
+    ],
+    "distant_features": [
+      {
+        "name": "Sea horizon",
+        "colour": "#3d85c6",
+        "bearing_deg": [
+          196,
+          246
+        ],
+        "altitude_deg": [
+          0,
+          4
+        ],
+        "criteria": [
+          2
+        ]
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "settings": {
+          "geometry": "envelope"
+        }
+      },
+      {
+        "criterion": 2,
+        "settings": {
+          "geometry": "envelope"
+        }
+      },
+      {
+        "criterion": 3,
+        "settings": {
+          "geometry": "envelope"
+        }
+      },
+      {
+        "criterion": 4,
+        "settings": {
+          "geometry": "envelope"
+        }
+      }
+    ],
+    "drawn_test_surfaces": [
+      {
+        "name": "Park",
+        "points": [
+          [
+            -52,
+            -82
+          ],
+          [
+            -2,
+            -82
+          ],
+          [
+            -2,
+            -2
+          ],
+          [
+            -52,
+            -2
+          ]
+        ],
+        "elevation_m": 0.1,
+        "criteria": [
+          1
+        ]
+      }
+    ]
   }
 ]

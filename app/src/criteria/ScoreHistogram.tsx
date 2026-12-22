@@ -1,5 +1,6 @@
 // The histogram of a criterion's carving rule (UX 5.5, 9, 12): the scores the engine compared with the cutoff, for the occupied voxels
-// sent, each bar split into its kept part (accent) and its carved part (carved colour) stacked on top, the cutoff as a dashed
+// sent, each bar split into its kept part (accent), the part the slope limit removed (its own colour, only when the carving's
+// slope limit removed voxels) and its carved part (carved colour), stacked in that order, the cutoff as a dashed
 // ink line with its value on an ink label. Log counts by default, with a Log / Linear switch at the title's right. Hovering a
 // bar, or moving along the bars with the arrow keys, shows its range and its counts. Drawn in the browser as SVG.
 // The cutoff line can be dragged, or moved with the keys of its handle (a slider): the step shows what the new cutoff would keep
@@ -81,14 +82,17 @@ export function ScoreHistogram({ comparedScores, kept, cutoff, carvingCutoff, cu
   const draggedCutoff = useRef<number | null>(null);
   const titleId = useId();
   const shownKept = useMemo(() => (cutoffIsPreview ? keptAtCutoff(comparedScores, cutoff) : kept), [comparedScores, kept, cutoffIsPreview, cutoff]);
-  const bins = useMemo(() => histogramBins(comparedScores, shownKept, BIN_COUNT), [comparedScores, shownKept]);
+  // The slope limit removes voxels whatever they score, so they fall at or below the cutoff: they get a colour of their own.
+  const slopeCutoff = !cutoffIsPreview && slopeLimitVoxelsRemoved > 0 ? carvingCutoff : null;
+  const bins = useMemo(() => histogramBins(comparedScores, shownKept, BIN_COUNT, slopeCutoff), [comparedScores, shownKept, slopeCutoff]);
   if (bins.length === 0) return null;
 
   const lowest = Math.min(bins[0].lower, carvingCutoff), highest = Math.max(bins[bins.length - 1].upper, carvingCutoff);
   const span = highest > lowest ? highest - lowest : 1;
   const clamped = (value: number) => Math.min(highest, Math.max(lowest, value));
   const xOf = (value: number) => PLOT_LEFT + ((value - lowest) / span) * PLOT_WIDTH;
-  const largestBar = Math.max(...bins.map((bin) => bin.keptCount + bin.carvedCount));
+  const largestBar = Math.max(...bins.map((bin) => bin.keptCount + bin.slopeCount + bin.carvedCount));
+  const slopeShown = bins.some((bin) => bin.slopeCount > 0);
   const axisTop = scale === "log" ? logAxisDecades(largestBar) : roundedAxisTop(largestBar);
   const baseline = PLOT_TOP + PLOT_HEIGHT;
   // A one-bin histogram (every score the same) gets a bar a fortieth of the plot wide around its score.
@@ -97,7 +101,7 @@ export function ScoreHistogram({ comparedScores, kept, cutoff, carvingCutoff, cu
   const shownCutoff = clamped(cutoff);
   const cutoffX = xOf(shownCutoff);
   const cutoffText = formattedNumber(cutoff);
-  const voxelCount = bins.reduce((count, bin) => count + bin.keptCount + bin.carvedCount, 0);
+  const voxelCount = bins.reduce((count, bin) => count + bin.keptCount + bin.slopeCount + bin.carvedCount, 0);
   const canMove = !cutoffDisabled && onCutoffMove !== undefined && onCutoffRelease !== undefined;
 
   const binAt = (event: PointerEvent<SVGSVGElement>) => {
@@ -183,13 +187,16 @@ export function ScoreHistogram({ comparedScores, kept, cutoff, carvingCutoff, cu
           ))}
           {bins.map((bin, index) => {
             const [left, right] = barEdges(bin);
-            const heights = stackedBarHeights(bin.keptCount, bin.carvedCount, scale, PLOT_HEIGHT, axisTop);
+            const heights = stackedBarHeights(bin.keptCount, bin.slopeCount, bin.carvedCount, scale, PLOT_HEIGHT, axisTop);
             const width = Math.max(0.5, right - left - BAR_GAP);
             return (
               <g key={index} className={index === activeBin ? "histogram-bar histogram-bar-active" : "histogram-bar"}>
                 {heights.kept > 0 && <rect className="histogram-kept" x={left} width={width} y={baseline - heights.kept} height={heights.kept} />}
+                {heights.slope > 0 && (
+                  <rect className="histogram-slope" x={left} width={width} y={baseline - heights.kept - heights.slope} height={heights.slope} />
+                )}
                 {heights.carved > 0 && (
-                  <rect className="histogram-carved" x={left} width={width} y={baseline - heights.kept - heights.carved} height={heights.carved} />
+                  <rect className="histogram-carved" x={left} width={width} y={baseline - heights.kept - heights.slope - heights.carved} height={heights.carved} />
                 )}
               </g>
             );
@@ -211,7 +218,7 @@ export function ScoreHistogram({ comparedScores, kept, cutoff, carvingCutoff, cu
         {shown !== null && (
           <div className="score-histogram-readout" style={{ left: `${Math.min(80, Math.max(20, readoutLeft))}%` }}>
             <span>{messages.histogramBinRange(formattedNumber(shown.lower), formattedNumber(shown.upper), unit)}</span>
-            <span>{messages.histogramBinCounts(shown.keptCount, shown.carvedCount)}</span>
+            <span>{messages.histogramBinCounts(shown.keptCount, shown.carvedCount, slopeShown ? shown.slopeCount : null)}</span>
           </div>
         )}
       </div>
@@ -219,7 +226,8 @@ export function ScoreHistogram({ comparedScores, kept, cutoff, carvingCutoff, cu
         <span className="score-histogram-axis-title">{axisTitle}</span>
         <span className="score-histogram-key">
           <span><span className="histogram-swatch histogram-swatch-kept" aria-hidden="true" />{messages.histogramKept}</span>
-          <span><span className="histogram-swatch histogram-swatch-carved" aria-hidden="true" />{messages.histogramCarved}</span>
+          <span><span className="histogram-swatch histogram-swatch-carved" aria-hidden="true" />{slopeShown ? messages.histogramCarvedByCutoff : messages.histogramCarved}</span>
+          {slopeShown && <span><span className="histogram-swatch histogram-swatch-slope" aria-hidden="true" />{messages.histogramCarvedBySlope}</span>}
         </span>
         {previewNote !== null && <span className="score-histogram-note score-histogram-preview-note">{previewNote}</span>}
         {!cutoffIsPreview && slopeLimitVoxelsRemoved > 0 && <span className="score-histogram-note">{messages.slopeLimitNote(slopeLimitVoxelsRemoved)}</span>}

@@ -235,6 +235,50 @@ The envelope is 11 to 11.5 m high over most of the plot, about the height of the
 
 `tools/make_townhouse_gap_plot.py` fetches the buildings and writes the files; it is given the place, which it does not name.
 
+## Example: a tower beside a park
+
+The app's example *Tower beside a park* is a chain of four criteria of different kinds: Sun hours on open ground, Views of a distant feature, Daylight on the neighbors' facades and the Angle rule from the streets. A vacant block of 104 by 164 m stands among towers of 85 to 150 m. The whole block is the site, with a maximum volume of 150 m, and a park of 50 by 80 m is drawn in its south-west corner. The question is where on the block a tower can stand, and how wide, while the park keeps its winter midday sun, two neighboring towers keep most of their view of the sea, and the buildings around the block keep their daylight.
+
+**The park is drawn in the app, so it can be moved.** It is a test surface drawn on flat ground, not a file: in Inputs, under Test surfaces, **Edit outline** in the park's row opens it: drag the square handle in its middle to move the whole park, or a corner to reshape it, and the next run shows what the new layout allows. The park lies inside the maximum volume. The sun rule removes what stands above it, since that shades it, so a park drawn anywhere on the block clears its own ground. An entry of `examples.json` gives such a surface in `drawn_test_surfaces`, with its outline, its elevation and the criteria that use it.
+
+The buildings are real: 199 buildings of a waterfront high-rise district in Japan, from [PLATEAU](https://www.mlit.go.jp/plateau/), the open 3D city models of the Ministry of Land, Infrastructure, Transport and Tourism (2024 data), 90 of them with their roof shapes (level of detail 2) and the others as blocks (level of detail 1). The scene holds the buildings within 330 m of the block. The example names no place. Changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, two sheds on the vacant block are removed, buildings both smaller than 60 m² and lower than 4 m are left out, and identifiers and attributes are dropped. The site, the park, the sea horizon and the far sides of the streets are drawn for the example and are not PLATEAU data; the block is vacant in the data and enclosed by its streets, and the site lies 6 m inside its outline.
+
+Buildings: created by the Urban Solar Carver project by processing the 3D city model of PLATEAU (Ministry of Land, Infrastructure, Transport and Tourism, [mlit.go.jp/plateau](https://www.mlit.go.jp/plateau/)). Source: the PLATEAU website, under its [site policy](https://www.mlit.go.jp/plateau/site-policy/) and the [Public Data License 1.0](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0), which is compatible with CC BY 4.0. The ministry did not make or check the changed files.
+
+**The example needs no weather file.** Sun hours reads the sun's positions from the location (latitude 35.5, longitude 139.6, time zone +9), and Views, Daylight and the Angle rule read neither.
+
+| # | Criterion | Mode | Test surfaces | Rule |
+|---|---|---|---|---|
+| 1 | Winter sun on the park | Sun hours | the park, drawn on the ground | no shade on the park from 11:00 to 14:00, 1 November to 28 February (`threshold: 0`, the starting rule of the mode) |
+| 2 | View of the sea | Views | the facades that face the block of two towers of 100 m, one north of the block and one east of it | 80 % of the view kept (`threshold: view_kept`, `view_kept: 0.8`) |
+| 3 | Daylight of the facades around the block | Daylight | the facades that face the block, of the buildings within 90 m of it | the voxels that hold half of the obstruction of the facades' sky are removed (`carve_fraction: 0.5`) |
+| 4 | Slant planes from the streets | Angle rule | the far side of each street, as an upright strip that faces the block | everything above a plane that rises 1.5 m per meter from the far side of the street (`tilted_plane_angle_deg: 56.31`) |
+
+The sea horizon is a distant feature: a band from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. Its direction is chosen for the example, not taken from the place. The example stores it in the project (Inputs, Distant features), where its squares can be painted anew, and the second criterion picks it. An entry of `examples.json` gives such features in `distant_features`, each with its bearings, its altitudes and the criteria that keep it in view.
+
+With voxels of 2 m:
+
+| After | Volume kept | Share of the maximum volume |
+|---|---|---|
+| Winter sun on the park | 1,811,560 m³ | 70 % |
+| View of the sea | 947,952 m³ | 37 % |
+| Daylight of the facades around the block | 586,104 m³ | 23 % |
+| Slant planes from the streets | 558,200 m³ | 22 % |
+
+With the park on the south side the sun rule costs little beyond the park's own ground: the sun stands south of the block at midday, so the volume north of the park casts no shadow on it, and only a wedge east of the park is cut, to 14 m beside it and rising with the distance. The view rule then does most of the shaping. What the sun rule kept leaves the two facades 24 % of their view of the sea horizon; the second criterion removes the least volume that brings it to 80 %, which leaves the full 150 m on about a third of the block, in its north and middle, and 15 to 55 m elsewhere.
+
+The layout decides the result. An earlier layout had the park in the north-east corner, north of most of the volume: the sun rule then left the full height only on a triangle of about 50 by 55 m in the north-west corner and a wedge of 16 to 50 m elsewhere, and the two criteria kept 350,080 m³. Moving the park to the south, as a designer would after seeing that, keeps 947,952 m³. Moving it in the app shows the same.
+
+**The Daylight criterion protects the facades around the block**: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It removes the voxels that hold half of the obstruction of those facades' sky (`carve_fraction: 0.5`, a share chosen for the example). It takes off 38 % of what the first two criteria kept, mostly on the east and north sides, where the volume stood at full height close to the facades across the street.
+
+**The Angle rule follows the slant planes of the Japanese Building Standards Act** (article 56), which limits a building by planes that rise from the far side of each street it fronts: 1.5 m up per meter of distance in a commercial zone. The streets here are 19 m (north), 40 m (east), 31 m (south) and 33 m (west) from the block's outline to their far side, measured on the road polygons of the same data, so the planes stand 28.5, 60, 46.5 and 49.5 m high at the block's outline. They remove 27,904 m³, mostly along the north side, where the street is the narrowest. Two things differ from the Act. In the Act a plane applies only within 20 to 50 m of the far side of the street, by the zone's floor area ratio, and a building further back is free of it; the Angle rule has no such limit, so the planes here cover the whole block. And the east street is drawn 40 m wide, 2 m less than measured, because a building of 16 m reaches up to 1.6 m over the measured line. The example is an illustration, not a check against the Act.
+
+**Develop**, with its starting values (a 5 m ground floor, 3 m floors, a 10 m module), fills that envelope with 154,980 m² of floor area in 36 floors, 110 m high, a floor area ratio of about 9.1 on the block. After the first two criteria alone it was 269,640 m² in 49 floors.
+
+**Simulate** starts with four studies, one like each criterion, with the envelope standing on the site. They are not run yet.
+
+`tools/make_tower_by_a_park.py` fetches the building tiles and writes the files, with the far sides of the streets drawn from the street widths it holds; it is given the place, which it does not name.
+
 ## In Grasshopper
 
 **USC_ThresholdStage** has an `after` input, the last one: the `thr_result` of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different `out_dir`), Preprocess and ThresholdStage, and connect the first ThresholdStage's `thr_result` to the second one's `after`. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See [Grasshopper](grasshopper.md#components).

@@ -1,5 +1,5 @@
 // Test surfaces drawn on the ground (design/test-surfaces-on-ground.md): Draw in the Site section's Test surfaces box draws an outline
-// with the site editor, saved at once as a surface set; Edit outline in its menu edits it, each change saved, with Undo in the session.
+// with the site editor, saved at once as a surface set; Edit outline in its row edits it, each change saved, with Undo in the session.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { InputFileInfo } from "../api_client/client";
@@ -37,12 +37,12 @@ async function press(button: HTMLButtonElement) {
   await act(async () => button.click());
   await settle();
 }
+/** The action buttons in a set's row. */
 function menuItems(setName: string) {
-  act(() => byRole<HTMLButtonElement>(box(), "button", `Actions for ${setName}`).click());
-  return [...box().querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  return [...box().querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="Actions for ${setName}"] button`)];
 }
 async function chooseFromSetMenu(setName: string, item: string) {
-  await press(menuItems(setName).find((candidate) => candidate.textContent === item)!);
+  await press(menuItems(setName).find((candidate) => candidate.getAttribute("aria-label")!.startsWith(item))!);
 }
 async function openWith(service: FakeService, sets: InputFileInfo[] = []) {
   service.storedTestSurfaces = [...service.storedTestSurfaces, ...sets];
@@ -134,12 +134,11 @@ test("a refused change shows the service's reason in the editor", async () => {
   expect(editor()!.textContent).toContain("Not saved: the outline crosses itself.");
 });
 
-test("a picked set's menu has Edit picks, a drawn set's Edit outline, an imported set's neither", async () => {
+test("a picked set's row has Edit picks, a drawn set's Edit outline, an imported set's neither", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWith(service, [GROUND_SET]);
-  expect(menuItems("Square").map((item) => item.textContent)).toEqual(["Rename", "Edit outline"]);
-  act(() => byRole<HTMLButtonElement>(box(), "button", "Actions for Square").click());      // closes its menu
-  expect(menuItems("surfaces.obj").map((item) => item.textContent)).toEqual(["Rename"]);
+  expect(menuItems("Square").map((item) => item.getAttribute("aria-label"))).toEqual(["Rename Square", "Edit outline of Square"]);
+  expect(menuItems("surfaces.obj").map((item) => item.getAttribute("aria-label"))).toEqual(["Rename surfaces.obj"]);
 });
 
 test("while a run is in progress Draw and Edit outline are disabled with the reason", async () => {
@@ -152,7 +151,7 @@ test("while a run is in progress Draw and Edit outline are disabled with the rea
   await pressRunAnalysis();
   openStep("Site");
   expect(buttonIn(box(), "Draw").disabled).toBe(true);
-  const editOutline = menuItems("Square").find((item) => item.textContent === "Edit outline")!;
+  const editOutline = menuItems("Square").find((item) => item.getAttribute("aria-label") === "Edit outline of Square")!;
   expect(editOutline.getAttribute("aria-disabled") === "true" || editOutline.disabled).toBe(true);
 });
 

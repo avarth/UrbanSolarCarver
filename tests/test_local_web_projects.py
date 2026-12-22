@@ -975,6 +975,37 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
         assert (tmp_path / "p" / "inputs" / "joined" / f"test_surfaces_{criterion.id}.ply").is_file()
 
 
+def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_criteria_that_use_them(tmp_path):
+    store = ProjectStore(tmp_path)
+    example = create_example_project(store, "p", "tower_by_a_park")
+    sun, view, daylight, planes = store.criteria("p")
+    assert [c.settings["mode"] for c in (sun, view, daylight, planes)] == ["time-based", "view", "daylight", "tilted_plane"]
+    # daylight of the facades across the four streets, then planes of 1.5 : 1 from the far sides of those streets
+    assert (daylight.test_surface_files, daylight.settings["carve_fraction"]) == (["facades_around_the_block.ply"], 0.5)
+    assert (planes.test_surface_files, planes.settings["tilted_plane_angle_deg"]) == (["far_sides_of_the_streets.ply"], 56.31)
+    assert (sun.settings["start_hour"], sun.settings["end_hour"]) == (11, 14)
+    # the park is a set drawn on the ground, so Edit outline can move it; the example brings no file for it
+    drawn, = example.drawn_test_surfaces
+    assert (sun.test_surface_files, view.test_surface_files) == (["ground_1.ply"], ["facades_with_a_view.ply"])
+    park = store.read_project_json("p").surface_sets["ground_1.ply"]
+    assert park.name == drawn.name == "Park"
+    assert [tuple(point) for point in park.outline.points] == [(x, y, drawn.elevation_m) for x, y in drawn.points]
+    assert store.surface_set_outline("p", "ground_1.ply") == park.outline
+    assert (tmp_path / "p" / "inputs" / "joined" / f"test_surfaces_{sun.id}.ply").is_file()
+    feature, = store.read_project_json("p").view_features
+    wanted, = example.distant_features
+    assert (feature.id, feature.name) == (1, wanted.name)
+    # whole 2 degree squares: 25 columns of bearing by 2 rows of altitude, from the horizon up
+    assert len(feature.squares) == 25 * 2
+    assert {column for column, _ in feature.squares} == set(range(98, 123)) and {row for _, row in feature.squares} == {15, 16}
+    assert [c.view_feature_ids for c in (sun, view, daylight, planes)] == [[], [1], [], []]
+    region, = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))["criteria"][1]["view_regions"]
+    assert region["name"] == wanted.name
+    assert sorted(corner[0] for corner in region["outlines"][0]) == [196.0, 196.0, 246.0, 246.0]
+    assert store.input_files("p", "weather") == []       # none of the four modes reads a weather file
+    assert [study.settings["geometry"] for study in store.studies("p")] == ["envelope"] * 4
+
+
 def test_a_project_made_from_an_example_records_the_example(tmp_path):
     store = ProjectStore(tmp_path)
     create_example_project(store, "p")
