@@ -11,7 +11,7 @@ and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bod
 removed, small and distant buildings are left out, and identifiers and attributes are dropped. The level of detail is 2 (roof
 shapes) where the data has it as a closed body, else 1 (a block as high as the building). The site is drawn here, on a block the
 data shows vacant; it is not part of the PLATEAU data. The park is drawn in the app (examples.json gives its first outline).
-The facades around the block are the walls toward it of the buildings across its four streets. The far sides of those
+The facades around the block are the walls toward it of the buildings within 90 m of its outline. The far sides of those
 streets are drawn here from the street widths below, which were measured on the road
 polygons of the same data; the road polygons themselves are not read by this script.
 
@@ -47,7 +47,8 @@ PLOT = (-52.0, 52.0, -82.0, 82.0)             # the site: the block, 6 m inside 
 PLOT_HEIGHT_M = 150.0
 STREET_WIDTH_M = {"north": 19.0, "east": 40.0, "south": 31.0, "west": 33.0}   # from the block's outline to the far side
 STREET_INSET_M = 0.5                         # the drawn far side of a street stands this far inside the street
-AROUND_M = 30.0                              # a building this close to the far side of a street stands across that street
+AROUND_M = 90.0                              # a building this close to the block's outline has its walls toward the block protected
+AROUND_FACING = 0.3                          # such a wall faces the block when the cosine to the nearest point of the block is above this
 STRIP_HEIGHT_M = 3.0                         # height of the strip a slant plane starts from; the plane starts at its foot
 GROUND_M = 0.1                               # the strips lie and stand this far above the ground
 # The towers whose facades toward the plot keep their view: a point inside each, and the direction its protected walls face
@@ -171,11 +172,17 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
         holding = [b for b in bodies if (b.bounds[0][:2] < inside).all() and (b.bounds[1][:2] > inside).all()]
         return walls(max(holding, key=lambda b: b.bounds[1][2]), toward)
 
-    def walls(body: trimesh.Trimesh, toward: tuple[float, float]) -> trimesh.Trimesh:
-        """The walls of a building that face *toward*, SURFACE_OFFSET_M off the building.
-        A face that would stand inside another building is left out."""
+    def walls(body: trimesh.Trimesh, toward: tuple[float, float] | None) -> trimesh.Trimesh:
+        """The walls of a building that face *toward*, or with None the block (each wall the nearest point of the block),
+        SURFACE_OFFSET_M off the building. A face that would stand inside another building is left out."""
         normals, triangles = body.face_normals, body.triangles
-        pick = (np.abs(normals[:, 2]) < 0.3) & (normals[:, :2] @ np.array(toward) > FACING) & (body.area_faces > 1e-4)
+        if toward is None:
+            middles = body.triangles_center[:, :2]
+            to_block = np.clip(middles, [BLOCK[0], BLOCK[2]], [BLOCK[1], BLOCK[3]]) - middles
+            facing = (normals[:, :2] * to_block).sum(axis=1) / np.maximum(np.linalg.norm(to_block, axis=1), 1e-9) > AROUND_FACING
+        else:
+            facing = normals[:, :2] @ np.array(toward) > FACING
+        pick = (np.abs(normals[:, 2]) < 0.3) & facing & (body.area_faces > 1e-4)
         moved = triangles[pick] + normals[pick][:, None, :] * SURFACE_OFFSET_M
         surface = trimesh.Trimesh(moved.reshape(-1, 3), np.arange(len(moved) * 3).reshape(-1, 3), process=False)
         surface.update_faces(~context.contains(surface.triangles_center + surface.face_normals * 0.02))
@@ -203,13 +210,13 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
         a, b = near - along * half, near + along * half
         lines.append(quad([(*a, GROUND_M), (*b, GROUND_M), (*b, GROUND_M + STRIP_HEIGHT_M), (*a, GROUND_M + STRIP_HEIGHT_M)],
                           (*inward, 0.0)))
-        # the buildings across this street: their nearest wall is within AROUND_M of its far side, beside the block
-        for body in bodies:
-            low, high = body.bounds[0][:2], body.bounds[1][:2]
-            depth = min((low - middle) @ -inward, (high - middle) @ -inward)       # of the nearest wall behind the far side
-            beside = min(high @ along, low @ along) < half and max(high @ along, low @ along) > -half
-            if beside and -5.0 < depth < AROUND_M:
-                around.append(walls(body, tuple(inward)))
+
+    # The buildings around the block: within AROUND_M of its outline, also across a corner. Of each, the walls that face the block
+    block_low, block_high = np.array([BLOCK[0], BLOCK[2]]), np.array([BLOCK[1], BLOCK[3]])
+    for body in bodies:
+        gap = np.maximum(np.maximum(body.bounds[0][:2] - block_high, block_low - body.bounds[1][:2]), 0.0)
+        if np.linalg.norm(gap) < AROUND_M:
+            around.append(walls(body, None))
 
     files = {
         "max_volume.ply": max_volume,
