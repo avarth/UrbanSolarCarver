@@ -35,6 +35,7 @@
   --colour-accent-soft: #e3edf3;
   --colour-sun: #f2b632;
   --colour-carved: #c8553d;
+  --colour-slope-limit: #7a5ea8;   /* histogram: voxels the slope limit removed, apart from the cutoff's */
   --colour-ready: #3f8f5a;
   --colour-error: #a3271c;
   --colour-received: #c77700;        /* Develop: the floors a site receives from sites short of FAR */
@@ -110,6 +111,7 @@ body[data-theme="dark"] {
   --colour-muted: #a3b0b6;
   --colour-line: #36444e;
   --colour-accent: #7fb2d6;
+  --colour-slope-limit: #b39ddb;
   --colour-accent-soft: #233847;
   --colour-ready: #5fb87a;
   --colour-error: #f08a7c;

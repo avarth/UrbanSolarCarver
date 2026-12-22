@@ -1108,6 +1108,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .score-histogram-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .histogram-kept { fill: var(--colour-accent); }
 .histogram-carved { fill: var(--colour-carved); }
+.histogram-slope { fill: var(--colour-slope-limit); }
 .histogram-bar-active rect { stroke: var(--colour-ink); stroke-width: 0.75; }
 .histogram-axis { stroke: var(--colour-ink); stroke-width: 1; }
 .histogram-grid-line { stroke: var(--colour-line); stroke-width: 0.5; }
@@ -1157,6 +1158,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .histogram-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .histogram-swatch-kept { background: var(--colour-accent); }
 .histogram-swatch-carved { background: var(--colour-carved); }
+.histogram-swatch-slope { background: var(--colour-slope-limit); }
 .score-histogram-note { color: var(--colour-muted); }
 .score-histogram-preview-note { color: var(--colour-accent); }
 

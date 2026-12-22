@@ -161,6 +161,29 @@ test("the auto-update choice an earlier version kept in this browser is read per
   expect(browserAutoUpdateChoice("q")).toBe(true);
 });
 
+test("the histogram gives the voxels the slope limit removed below the cutoff a colour and a key entry of their own", () => {
+  // Scores 0 and 1 are below the cutoff of 1.5; the voxel scoring 1 was removed all the same, which only the slope limit does.
+  const withSlope = { comparedScores: Float32Array.from([0, 1, 5, 9.6]), kept: Uint8Array.from([1, 0, 0, 0]) };
+  const histogram = (slopeLimitVoxelsRemoved: number, cutoffIsPreview = false) => renderForTest(
+    <ScoreHistogram {...withSlope} cutoff={1.5} carvingCutoff={1.5} cutoffIsPreview={cutoffIsPreview} axisTitle="Shade each voxel casts, m²·h"
+                    unit="m²·h" cutoffValueText={(cutoff) => String(cutoff)} slopeLimitVoxelsRemoved={slopeLimitVoxelsRemoved} />);
+  rendered = histogram(1);
+  expect(rendered.container.querySelectorAll(".histogram-slope")).toHaveLength(1);
+  expect(rendered.container.querySelectorAll(".histogram-carved")).toHaveLength(2);
+  expect(rendered.container.querySelector(".score-histogram-key")!.textContent).toBe("KeptRemoved by the cutoffRemoved by the slope limit");
+  press(rendered.container.querySelector("svg")!, "ArrowRight");
+  expect(rendered.container.querySelector(".score-histogram-readout")!.textContent)
+    .toBe("0 to 0.24 m²·h1 kept, 0 removed by the cutoff, 0 by the slope limit");
+  rendered.unmount();
+  // A carving whose slope limit removed nothing, and a cutoff not run yet, keep the two colours.
+  for (const plain of [histogram(0), histogram(1, true)]) {
+    expect(plain.container.querySelector(".histogram-slope")).toBeNull();
+    expect(plain.container.querySelector(".score-histogram-key")!.textContent).toBe("KeptRemoved");
+    plain.unmount();
+  }
+  rendered = histogram(0);
+});
+
 test("the histogram: title, Log and Linear, the cutoff label, the key, the axis title, the slope-limit note and the readout", () => {
   rendered = renderForTest(<ScoreHistogram comparedScores={SCORE_POINTS.comparedScores!} kept={SCORE_POINTS.kept!} cutoff={1.5} carvingCutoff={1.5}
                                            cutoffIsPreview={false} axisTitle="Shade each voxel casts, m²·h" unit="m²·h"

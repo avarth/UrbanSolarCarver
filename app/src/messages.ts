@@ -1225,8 +1225,12 @@ export const messages = {
   },
   histogramKept: "Kept",
   histogramCarved: "Removed",
+  histogramCarvedByCutoff: "Removed by the cutoff",
+  histogramCarvedBySlope: "Removed by the slope limit",
   histogramBinRange: (lowerText: string, upperText: string, unit: string) => `${lowerText} to ${upperText}${unit ? ` ${unit}` : ""}`,
-  histogramBinCounts: (kept: number, carved: number) => `${groupedDigits(kept)} kept, ${groupedDigits(carved)} removed`,
+  histogramBinCounts: (kept: number, carved: number, bySlope: number | null = null) => (bySlope === null
+    ? `${groupedDigits(kept)} kept, ${groupedDigits(carved)} removed`
+    : `${groupedDigits(kept)} kept, ${groupedDigits(carved)} removed by the cutoff, ${groupedDigits(bySlope)} by the slope limit`),
   histogramDescription: (voxelCount: number, cutoffText: string) =>
     `Histogram of the scores of ${groupedDigits(voxelCount)} ${voxelCount === 1 ? "voxel" : "voxels"}, cutoff at ${cutoffText}. Use the arrow keys to read each bar.`,
   // The handle of the cutoff line on the histogram (a slider for the keyboard), and what it says of its value.
