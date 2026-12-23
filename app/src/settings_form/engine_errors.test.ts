@@ -11,7 +11,7 @@ test("the engine still writes the messages the form says in its own words", () =
   expect(SCHEMAS).toContain('f"{prefix}_day={day} is invalid for month {month} "\n                        f"(max {max_day} days)"');
   expect(SCHEMAS).toContain('f"mode \'{self.mode}\' requires analysis period fields: {\', \'.join(missing)}"');
   expect(SCHEMAS).toContain('raise ValueError(f"mode \'{self.mode}\' requires epw_path")');
-  expect(SCHEMAS).toContain("f\"threshold method '{named.strip().lower()}' was removed. Use 'performance_kept'");
+  expect(SCHEMAS).toContain("f\"threshold method '{removed}' was removed. Use 'performance_kept'");
   expect(SCHEMAS).toContain('"carve_fraction was removed. A weighted criterion is set by the performance to keep');
   expect(SITE_LOCATION).toContain('raise ValueError("latitude, longitude and time_zone go together: give all three or none")');
 });

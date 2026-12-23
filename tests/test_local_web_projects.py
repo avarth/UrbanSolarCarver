@@ -1393,15 +1393,15 @@ def test_typed_regions_keep_colour_but_not_their_ground_and_a_taken_name_gets_a_
     assert [criterion.view_feature_ids for criterion in project_json.criteria] == [[1], [2, 1]]
 
 
-def _carry_carve_fraction(store, name, criterion_id):
-    """Leave a carve_fraction in a criterion as a version before its removal stored it: in project.json, which holds the criterion's
-    settings, and in the config.yaml generated from it."""
+def _store_in_criterion(store, name, criterion_id, setting, value):
+    """Leave *setting* in a criterion as an earlier version stored it: in project.json, which holds the criterion's settings, and in the
+    config.yaml generated from it."""
     project_folder = store.open(name)
     project_json = store.read_project_json(name)
-    next(entry for entry in project_json.criteria if entry.id == criterion_id).settings["carve_fraction"] = 0.7
+    next(entry for entry in project_json.criteria if entry.id == criterion_id).settings[setting] = value
     store.write_project_json(name, project_json)
     stored = yaml.safe_load((project_folder / "config.yaml").read_text(encoding="utf-8"))
-    next(entry for entry in stored["criteria"] if str(entry["id"]) == criterion_id)["carve_fraction"] = 0.7
+    next(entry for entry in stored["criteria"] if str(entry["id"]) == criterion_id)[setting] = value
     (project_folder / "config.yaml").write_text(yaml.safe_dump(stored), encoding="utf-8")
 
 
@@ -1409,7 +1409,7 @@ def test_a_project_whose_criterion_carries_carve_fraction_opens_and_refuses_its_
     store, name = project_with_inputs
     store.add_criterion(name, "daylight")
     store.add_criterion_test_surface(name, "2", "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
-    _carry_carve_fraction(store, name, "2")
+    _store_in_criterion(store, name, "2", "carve_fraction", 0.7)
     files_before = [(store.open(name) / file).read_bytes() for file in ("project.json", "config.yaml")]
     # it opens: it is listed, its settings and its status are read, and the key stays in them
     assert [summary.name for summary in store.list()] == [name]
@@ -1430,3 +1430,23 @@ def test_a_project_whose_criterion_carries_carve_fraction_opens_and_refuses_its_
     assert isinstance(refused.value, CriterionConfigError)
     assert engine.requests == []
     assert [(store.open(name) / file).read_bytes() for file in ("project.json", "config.yaml")] == files_before
+
+
+@pytest.mark.parametrize("method", ["carve_fraction", "headtail"])
+def test_a_project_whose_criterion_stores_a_removed_rule_opens_and_is_repaired_by_a_performance_to_keep(project_with_inputs, method):
+    store, name = project_with_inputs
+    _store_in_criterion(store, name, "1", "threshold", {"method": method})
+    settings = store.read_settings(name, "1")
+    assert settings["threshold"] == {"method": method} and stage_status(store, name) == ALL_MISSING
+    engine = FakeEngine()
+    worker = make_worker(store, handle_request=engine)
+    for attempt in (lambda: store.update_criterion(name, "1", values=settings), lambda: worker.start(name, ["thresholding"])):
+        with pytest.raises(CriterionConfigError, match=f"threshold method '{method}' was removed. Use 'performance_kept'") as refused:
+            attempt()
+        assert refused.value.criterion == "1" and [error.field for error in refused.value.errors] == ["threshold"]
+    assert engine.requests == []
+    store.update_criterion(name, "1", values={**settings, "threshold": None, "performance_kept": 0.6})
+    repaired = store.read_settings(name, "1")
+    assert repaired.get("threshold") is None and repaired["performance_kept"] == 0.6
+    wait_until_finished(worker, worker.start(name, ["thresholding"]).run_id)
+    assert len(engine.requests) == 1

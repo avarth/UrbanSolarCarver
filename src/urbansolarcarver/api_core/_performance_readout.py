@@ -32,8 +32,8 @@ from ..view_curve import candidate_cutoffs
 
 # The most cutoffs the curve takes from the scores; the one that carves nothing is added to them. Every cutoff builds a mask,
 # most of it the slope limit's work: on the district example (232 voxels a side) 33 masks take 6 s and 129 take 23 s. The
-# figures at the cutoff taken are exact with any number. Between the points, read at the same share of the score carved, the curve of 32
-# stays within 0.2 points (performance) and 1.6 points (volume) of that of 128 on three examples.
+# figures at the cutoff taken are exact with any number. Between the points, read at the same share of the score carved, the
+# curve of 32 stays within 0.2 points (performance) and 1.6 points (volume) of that of 128 on three examples.
 _CANDIDATES = 32
 # Raised when the way the curve is computed changes, so that no run reuses a curve of an older version.
 _CURVE_METHOD = 2

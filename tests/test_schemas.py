@@ -377,6 +377,17 @@ def test_a_config_with_carve_fraction_is_refused_with_the_new_key(mode, value):
     assert CARVE_FRACTION_REMOVED in str(error.value)
 
 
+@pytest.mark.parametrize("threshold, named", [
+    ("carve_fraction", "carve_fraction"), (" HeadTail ", "headtail"), ({"method": "carve_fraction", "value": 0.7}, "carve_fraction"),
+    (0.35, None), ("performance_kept", None), (None, None)])
+def test_a_config_with_carve_fraction_and_a_removed_rule_names_both(threshold, named):
+    with pytest.raises(ConfigError) as error:
+        _config("daylight", carve_fraction=0.7, threshold=threshold)
+    [problem] = error.value.errors
+    also = "" if named is None else f" Take out threshold: {named} as well."
+    assert problem.message.endswith(CARVE_FRACTION_REMOVED + also)
+
+
 @pytest.mark.parametrize("old", ["carve_fraction", "headtail", " HeadTail ", {"method": "carve_fraction", "value": 0.7},
                                  {"method": "headtail"}])
 def test_a_threshold_that_names_a_removed_rule_is_refused_with_the_new_one(old):

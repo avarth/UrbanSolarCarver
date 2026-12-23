@@ -7,6 +7,7 @@ import json
 
 from ..mode_registry import MODE_LABELS, MODES_NEEDING_EPW, labelled, rule_label
 from ..stage_settings import stage_folder
+from ._util import asked_percent, percent_below
 
 log = logging.getLogger(__name__)
 
@@ -86,21 +87,24 @@ def _share(value) -> str:
     return _DASH if value is None else f"{100 * value:.1f}%"
 
 
-def _asked_percent(asked: float) -> str:
-    """A share asked (0 to 1) as the number of percent the user set, without a trailing zero: "80", "82.5"."""
-    return f"{100 * asked:g}"
+def _reached_percent(block: dict) -> str:
+    """The performance of a ``performance`` block as a percentage with one decimal; a share that was not reached has as many more as
+    it takes to read below the share asked."""
+    if block.get("outcome") == "not_reached":
+        return percent_below(block["performance"], float(asked_percent(block["asked"])))
+    return f"{100 * block['performance']:.1f}"
 
 
 def _performance_text(block: dict) -> str:
     """The performance of a carving, beside the share asked when the criterion asks for one, from the ``performance`` block."""
-    share = _share(block["performance"])
+    share = f"{_reached_percent(block)}%"
     of_empty_site = "of what an empty site gives the test surfaces"
     before = f"{_share(block['performance_before'])} before carving"
     if block.get("asked") is None:
         return f"{share} {of_empty_site}; {before}"
-    asked = f"{_asked_percent(block['asked'])}% asked"
+    asked = f"{asked_percent(block['asked'])}% asked"
     if block["outcome"] == "already_there":
-        return f"{asked}, {share} already there: no score is cut."
+        return f"{asked}, {share} already there: no score is cut"
     if block["outcome"] == "not_reached":
         return f"{asked}, {share} is the most a cut gives"
     return f"{asked}, {share} reached, {of_empty_site}; {before}"
@@ -108,14 +112,15 @@ def _performance_text(block: dict) -> str:
 
 def _performance_lines(diag: dict) -> list:
     """The performance and the volume of a weighted criterion's carving, from a thresholding diagnostic; empty without the
-    ``performance`` block. The volume line gives what the slope limit took, when it took a voxel; a criterion after another
+    ``performance`` block. The volume line gives what the slope limit took, unless that rounds to 0.0%; a criterion after another
     one also gives its volume as a share of what it received."""
     block = diag.get("performance")
     if not block:
         return []
     volume = f"- **Volume:** {_share(block['volume'])} of the maximum volume"
-    if block.get("slope_limit_volume"):
-        volume += f"; the slope limit took {_share(block['slope_limit_volume'])} of it"
+    slope_limit_share = _share(block.get("slope_limit_volume") or 0.0)
+    if slope_limit_share != _share(0.0):
+        volume += f"; the slope limit took {slope_limit_share} of it"
     if diag.get("after_run_id") is not None:
         volume += f"; {_share(block['volume_of_received'])} of what the earlier criteria left"
     return [f"- **Performance:** {_performance_text(block)}", volume]
@@ -386,8 +391,8 @@ def _chain_lines(rows: list) -> list:
         line = f"| {position} | {row['name']} | {volume:,.1f} | {share} |"
         if with_performance:
             block = row["diag"].get("performance") or {}
-            asked = _DASH if block.get("asked") is None else _asked_percent(block["asked"])
-            reached = f"{100 * block['performance']:.1f}" if block else _DASH
+            asked = _DASH if block.get("asked") is None else asked_percent(block["asked"])
+            reached = _reached_percent(block) if block else _DASH
             line += f" {asked} | {reached} |"
         lines.append(line)
     lines.append("")

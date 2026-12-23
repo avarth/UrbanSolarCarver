@@ -34,7 +34,7 @@ from ._performance_readout import (
     EarlierCurve, curve_key, cutoff_carving_nothing, cutoff_keeping, earlier_curve, figures_at, parts_of, performance_block,
     performance_curve,
 )
-from ._util import _resolve_cfg, ensure_diag, load_occupancy
+from ._util import _resolve_cfg, asked_percent, ensure_diag, load_occupancy, percent_below
 from ._stage_io import (
     LoadedManifest, _manifest_path_of, begin_stage, commit_manifest, load_upstream, new_run_id, stored_path,
 )
@@ -182,16 +182,7 @@ _CURVE_POINTS = 64
 
 def _percent_short_of_all(share: float) -> str:
     """*share* (below 1) as a percentage with one decimal, or with as many more as it takes not to read 100."""
-    return _percent_below(share, 100.0)
-
-
-def _percent_below(share: float, percent: float) -> str:
-    """*share* as a percentage with one decimal, or with as many more as it takes to read below *percent*."""
-    for decimals in range(1, 9):
-        text = f"{100 * share:.{decimals}f}"
-        if float(text) < percent:
-            return text
-    return text
+    return percent_below(share, 100.0)
 
 
 def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
@@ -807,26 +798,23 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         thr_val = taken.cutoff
         if taken.outcome == "not_reached":
             most = taken.open_now / float(measure.open_empty.sum())
-            asked = f"{100 * float(spec.value):.1f}"
+            asked = asked_percent(float(spec.value))
             in_the_way = (" The kept volume holds voxels that stand in the way and are never carved." if kept_voxels.any()
                           else "")
             report_issue(
                 "performance_kept_not_reached",
-                f"thresholding: the performance is {_percent_below(most, float(asked))}% at most, less than the {asked}% "
+                f"thresholding: the performance is {percent_below(most, float(asked))}% at most, less than the {asked}% "
                 f"asked for. The result carves the least that keeps this much.{in_the_way}",
             )
     elif spec.method == "view_kept":
         target = float(spec.value)
         decided_values = compared_with_cutoff[decide]
-        finite = decided_values[np.isfinite(decided_values)]
-        # The cutoff that carves nothing: every decided voxel with a finite value is at or below it.
-        carve_nothing = max(float(finite.max()), 0.0) if finite.size else 0.0
         # The view kept with nothing carved: the sub-rays that cross no occupied voxel.
         kept_without_carving = (float(histogram[-1]) if histogram is not None
                                 else float(open_start.sum())) / max(open_empty_total, 1e-300)
         reaching = (np.nonzero(view_kept_at >= target - _VIEW_KEPT_TOLERANCE)[0] if candidates.size
                     else np.zeros(0, dtype=np.int64))
-        thr_val = carve_nothing
+        thr_val = cutoff_carving_nothing(decided_values)
         if no_open_rays:
             pass        # reported above: the cutoff carves nothing
         elif kept_without_carving >= target - _VIEW_KEPT_TOLERANCE:

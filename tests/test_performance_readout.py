@@ -454,8 +454,10 @@ def test_an_earlier_summary_that_cannot_be_used_builds_the_curve_again(tmp_path,
 
 
 @REQUIRES_WARP_CPU
-def test_the_progress_of_the_readout_never_falls_and_ends_full(tmp_path):
-    config = cube_config(tmp_path, performance_readout=True)
+@pytest.mark.parametrize("settings", [{}, {"threshold": "performance_kept", "performance_kept": 0.6}],
+                         ids=["given cutoff", "performance_kept"])
+def test_the_progress_of_the_readout_never_falls_and_ends_full(tmp_path, settings):
+    config = cube_config(tmp_path, performance_readout=True, **settings)
     pre = preprocessing(config, tmp_path / "pre")
     for run in ("fresh", "reused"):
         seen = []
@@ -522,7 +524,7 @@ def test_the_report_gives_the_performance_asked_and_reached(tmp_path):
 
 def test_the_report_says_when_the_performance_was_already_there(tmp_path):
     report = _report(tmp_path, performance={**BLOCK, "asked": 0.7, "outcome": "already_there", "performance": 0.857})
-    assert "- **Performance:** 70% asked, 85.7% already there: no score is cut.\n" in report
+    assert "- **Performance:** 70% asked, 85.7% already there: no score is cut\n" in report
 
 
 def test_the_report_says_when_no_cut_gives_the_performance_asked(tmp_path):
@@ -530,10 +532,26 @@ def test_the_report_says_when_no_cut_gives_the_performance_asked(tmp_path):
     assert "- **Performance:** 95% asked, 88.0% is the most a cut gives\n" in report
 
 
+@pytest.mark.parametrize("asked, most, line", [
+    (0.8, 0.7997, "80% asked, 79.97% is the most a cut gives"), (0.8, 0.79996, "80% asked, 79.996% is the most a cut gives"),
+    (0.70049, 0.7002, "70.049% asked, 70.0% is the most a cut gives"),
+])
+def test_the_most_a_cut_gives_reads_below_the_share_asked_in_the_report(tmp_path, asked, most, line):
+    report = _report(tmp_path, performance={**BLOCK, "asked": asked, "outcome": "not_reached", "performance": most})
+    assert f"- **Performance:** {line}\n" in report
+
+
 def test_the_report_of_a_given_cutoff_gives_the_performance_without_a_share_asked(tmp_path):
     report = _report(tmp_path, performance={**BLOCK, "asked": None, "outcome": None, "slope_limit_volume": 0.0})
     assert "- **Performance:** 70.8% of what an empty site gives the test surfaces; 54.2% before carving\n" in report
     assert "- **Volume:** 22.6% of the maximum volume\n" in report      # the slope limit took nothing
+
+
+def test_the_report_leaves_out_a_part_of_the_slope_limit_that_rounds_to_nothing(tmp_path):
+    report = _report(tmp_path, performance={**BLOCK, "slope_limit_volume": 0.0004})
+    assert "- **Volume:** 22.6% of the maximum volume\n" in report
+    report = _report(tmp_path, performance={**BLOCK, "slope_limit_volume": 0.0006})
+    assert "- **Volume:** 22.6% of the maximum volume; the slope limit took 0.1% of it\n" in report
 
 
 @pytest.mark.parametrize("asked, text", [(0.8, "80%"), (0.825, "82.5%"), (0.57, "57%"), (1.0, "100%")])
@@ -576,6 +594,8 @@ def test_the_chain_table_gives_the_performance_of_each_criterion_that_has_one(tm
     assert "| 1 | C1 | 500.0 | 50.0 | - | - |\n" in report
     assert "| 2 | C2 | 500.0 | 50.0 | - | 70.8 |\n" in report       # a cutoff was given: no share asked
     assert "| 3 | C3 | 500.0 | 50.0 | 82.5 | 80.2 |\n" in report
+    report = _chain_report(tmp_path / "not_reached", [BLOCK, {**BLOCK, "asked": 0.8, "outcome": "not_reached", "performance": 0.7997}])
+    assert "| 2 | C2 | 500.0 | 50.0 | 80 | 79.97 |\n" in report          # a share not reached reads below the one asked
     header, rule = next((line, below) for line, below in zip(report.splitlines(), report.splitlines()[1:])
                         if "Performance asked" in line)
     assert header.count("|") == rule.count("|") == 7

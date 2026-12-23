@@ -99,13 +99,33 @@ def draw_case(seed: int, device: str) -> tuple:
 
 
 # ----------------------------------------------------------------- checks
-def _rethreshold(run, root, **cfg_over):
+def _threshold_again(run, root, **cfg_over):
+    """The result of thresholding the run's analysis again into *root*, with *cfg_over* over its settings."""
     from urbansolarcarver.api_core.thresholding import thresholding
     from urbansolarcarver.load_config import user_config
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        thr = thresholding(run.pre, user_config(**dict(run.cfg, **cfg_over)), root)
-    return np.load(thr.mask_path).reshape(run.shape)
+        return thresholding(run.pre, user_config(**dict(run.cfg, **cfg_over)), root)
+
+
+def _rethreshold(run, root, **cfg_over):
+    return np.load(_threshold_again(run, root, **cfg_over).mask_path).reshape(run.shape)
+
+
+def _check_performance_kept(run, root, metrics: dict, failed: list) -> None:
+    """The share reached is the one asked, unless no cutoff reaches it, and a higher share keeps no voxel that this one carved. A run
+    without a performance block must have said that nothing reaches the test surfaces."""
+    asked, performance = run.cfg["performance_kept"], run.diag("thr").get("performance")
+    if performance is not None:
+        metrics.update(performance_asked=round(asked, 4), performance_reached=round(performance["performance"], 4),
+                       performance_outcome=performance["outcome"])
+        if performance["outcome"] != "not_reached" and performance["performance"] < asked - 1e-3:
+            failed.append("performance_not_kept")
+    elif not any(issue.code == "performance_no_open_rays" for issue in _threshold_again(run, root / "no_block").issues):
+        failed.append("performance_block_missing")
+    higher = _rethreshold(run, root / "nest", performance_kept=min(asked + 0.05, 1.0))
+    if (higher & ~run.mask).any():
+        failed.append("performance_kept_not_nested")
 
 
 def _check_score_agreement(run, metrics: dict, failed: list) -> None:
@@ -167,18 +187,9 @@ def check(run, mode, epw, root: Path, rng, export: bool = True) -> tuple[dict, l
     if run.mask[~occ].any():
         failed.append("mask_true_on_air")
 
-    # 3. performance_kept: the share reached is the one asked, unless no cutoff reaches it, and a higher share keeps no voxel
-    # that this one carved. Without a block nothing reaches the test surfaces.
+    # 3. performance_kept: the share asked is kept
     if run.cfg.get("threshold") == "performance_kept":
-        asked, performance = run.cfg["performance_kept"], run.diag("thr").get("performance")
-        if performance is not None:
-            metrics.update(performance_asked=round(asked, 4), performance_reached=round(performance["performance"], 4),
-                           performance_outcome=performance["outcome"])
-            if performance["outcome"] != "not_reached" and performance["performance"] < asked - 1e-3:
-                failed.append("performance_not_kept")
-        higher = _rethreshold(run, root / "nest", performance_kept=min(asked + 0.05, 1.0))
-        if (higher & ~run.mask).any():
-            failed.append("performance_kept_not_nested")
+        _check_performance_kept(run, root, metrics, failed)
 
     # 4. carve_above: no floating mass, and it only ever removes voxels
     if run.cfg.get("carve_above"):

@@ -265,7 +265,8 @@ MODE_LABELS: Dict[str, str] = {
     "view": "Views",
     "radiative_cooling": "Night cooling",
 }
-# The app's names for the carving rules (threshold.method), as its Carving rule control gives them
+# The app's names for the carving rules (threshold.method): the view rules as its Carving rule control gives them, and for the
+# performance to keep the name of the setting's field
 RULE_LABELS: Dict[str, str] = {
     "performance_kept": "Performance to keep",
     "cutoff": "Fixed cutoff",

@@ -57,6 +57,13 @@ REMOVED_SETTINGS = {
 _REMOVED_THRESHOLD_METHODS = ("carve_fraction", "headtail")
 
 
+def _removed_method_named_by(threshold) -> Optional[str]:
+    """The removed method that *threshold*, as a config writes it (a name, or a mapping with ``method``), names; None without one."""
+    named = threshold.get("method") if isinstance(threshold, dict) else threshold
+    name = named.strip().lower() if isinstance(named, str) else None
+    return name if name in _REMOVED_THRESHOLD_METHODS else None
+
+
 class ThresholdSpec(BaseModel):
     """Canonical thresholding strategy: how per-voxel scores become a mask.
 
@@ -127,10 +134,10 @@ def _normalize_threshold(v):
         raise ValueError("threshold cannot be a boolean")
     if isinstance(v, (int, float)):
         return {"method": "cutoff", "value": float(v)}
-    named = v.get("method") if isinstance(v, dict) else v
-    if isinstance(named, str) and named.strip().lower() in _REMOVED_THRESHOLD_METHODS:
+    removed = _removed_method_named_by(v)
+    if removed is not None:
         raise ValueError(
-            f"threshold method '{named.strip().lower()}' was removed. Use 'performance_kept' (the weighted modes), a number "
+            f"threshold method '{removed}' was removed. Use 'performance_kept' (the weighted modes), a number "
             f"(a score cutoff), or in the view mode 'view_kept' or 'view_from_height'."
         )
     if isinstance(v, str):
@@ -379,10 +386,13 @@ class UserConfig(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _refuse_removed_settings(cls, data):
-        """Refuse a config that still carries a removed setting, with what to use instead."""
+        """Refuse a config that still carries a removed setting, with what to use instead. A threshold that names a removed method is
+        named in the same message: its own check comes after this one, and would refuse the config a second time."""
         removed = [key for key in REMOVED_SETTINGS if isinstance(data, dict) and key in data]
         if removed:
-            raise ValueError(" ".join(REMOVED_SETTINGS[key] for key in removed))
+            method = _removed_method_named_by(data.get("threshold"))
+            also = "" if method is None else f" Take out threshold: {method} as well."
+            raise ValueError(" ".join(REMOVED_SETTINGS[key] for key in removed) + also)
         return data
 
     @model_validator(mode="before")

@@ -307,7 +307,7 @@ def test_a_share_no_cut_reaches_says_so_and_names_a_kept_volume_only_when_there_
     assert block["performance"] == max(point["performance"] for point in block["curve"]["points"])
     assert [issue.code for issue in result.issues] == ["performance_kept_not_reached"]      # also when every decided voxel goes
     message = result.issues[0].message
-    most = f"thresholding: the performance is {100 * block['performance']:.1f}% at most, less than the 100.0% asked for. "
+    most = f"thresholding: the performance is {100 * block['performance']:.1f}% at most, less than the 100% asked for. "
     assert message.startswith(most + "The result carves the least that keeps this much.")
     assert ("The kept volume holds voxels" in message) is (what_stands_in_the_way == "a kept volume")
     if what_stands_in_the_way == "a kept volume":
@@ -316,15 +316,18 @@ def test_a_share_no_cut_reaches_says_so_and_names_a_kept_volume_only_when_there_
 
 @REQUIRES_WARP_CPU
 @pytest.mark.filterwarnings("ignore:thresholding")
-@pytest.mark.parametrize("most, printed", [(0.65, "65.0"), (0.6996, "69.96"), (0.699996, "69.9996")])
-def test_the_most_a_cut_gives_never_reads_as_the_share_asked(tmp_path, monkeypatch, most, printed):
+@pytest.mark.parametrize("asked, asked_printed, most, printed", [
+    (0.7, "70", 0.65, "65.0"), (0.7, "70", 0.6996, "69.96"), (0.7, "70", 0.699996, "69.9996"),
+    (0.70049, "70.049", 0.7002, "70.0"), (0.825, "82.5", 0.8248, "82.48"),
+])
+def test_the_most_a_cut_gives_never_reads_as_the_share_asked(tmp_path, monkeypatch, asked, asked_printed, most, printed):
     def not_reached(asked, curve, measure, mask_at, **_):
         return Taken(float(curve.cutoffs[0]), most * float(measure.open_empty.sum()), 0, "not_reached", 0)
     # By its module name: the package gives the function thresholding under the same name.
     monkeypatch.setattr(importlib.import_module("urbansolarcarver.api_core.thresholding"), "cutoff_keeping", not_reached)
-    result, _ = _carved(tmp_path, performance_kept=0.7)
+    result, _ = _carved(tmp_path, performance_kept=asked)
     assert [issue.message for issue in result.issues] == [
-        f"thresholding: the performance is {printed}% at most, less than the 70.0% asked for. "
+        f"thresholding: the performance is {printed}% at most, less than the {asked_printed}% asked for. "
         "The result carves the least that keeps this much."]
 
 

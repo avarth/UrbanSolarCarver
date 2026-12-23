@@ -1,8 +1,9 @@
 """Shared utilities for the pipeline stages (preprocessing, thresholding, exporting, massing).
 
 Provides config resolution, device selection, occupancy-grid and
-thresholding-chain loading, and diagnostics I/O helpers (JSON writing,
-directory creation, config snapshot).  Stage folders and manifests are
+thresholding-chain loading, diagnostics I/O helpers (JSON writing,
+directory creation, config snapshot), and how the messages and the run
+report write a share asked and a share that falls short of it.  Stage folders and manifests are
 handled by ``_stage_io``.
 
 Visualization helpers live in ``_diagnostics``, reporting in ``_reporting``.
@@ -24,6 +25,20 @@ if TYPE_CHECKING:
 def _resolve_cfg(cfg: Union[user_config, str, Path]) -> user_config:
     """Coerce *cfg* to a :class:`user_config`, loading from path if needed."""
     return load_config(str(cfg)) if not isinstance(cfg, user_config) else cfg
+
+
+def percent_below(share: float, percent: float) -> str:
+    """*share* (0 to 1) as a percentage with one decimal, or with as many more as it takes to read below *percent*."""
+    for decimals in range(1, 9):
+        text = f"{100 * share:.{decimals}f}"
+        if float(text) < percent:
+            return text
+    return text
+
+
+def asked_percent(asked: float) -> str:
+    """A share asked (0 to 1) as the number of percent the user set, without a trailing zero: "80", "82.5"."""
+    return f"{100 * asked:g}"
 
 
 def ensure_diag(base_out_dir: Union[str, Path]) -> Path:

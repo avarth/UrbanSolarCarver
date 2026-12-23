@@ -13,7 +13,8 @@ import yaml
 from _cutoffs import SKY_PATCH_MODES
 
 # Cutoffs of daylight on this scene in m², each midway between two scores. The counts are those of the criterion alone, of the
-# box's 8,463 voxels, at the settings of ChainScene.config.
+# box's 8,463 voxels, at the settings of ChainScene.config. The gap SOUTH_CUTOFF sits in is narrow, about 1 part in 40,000 of the
+# cutoff: a change of the scores by that much can change its count.
 SOUTH_CUTOFF = 0.161338                 # south facade: keeps 4,686 (carves 70 % of the score)
 SOUTH_CUTOFF_CARVING_MORE = 0.136521    # south facade: keeps 3,769 (carves 80 % of the score)
 EAST_CUTOFF = 0.0989                    # east facade: keeps 7,094 (carves 50 % of the score)
