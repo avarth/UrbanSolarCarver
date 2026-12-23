@@ -19,7 +19,8 @@ preprocessing record of an energy-weighted criterion keeps the typical building'
 of the building dates the preprocessing of those criteria only. The preprocessing record of a Views criterion looking at targets keeps
 the fingerprint of its target files (view_targets_fingerprint): a target file replaced, or a picked set built again after the
 surroundings changed, dates the preprocessing of exactly the criteria that look at it; a rename of the set dates none (a target's
-name is not part of the settings compared).
+name is not part of the settings compared). The preprocessing of a weighted criterion that has no performance measure, though its settings
+keep one (an analysis of a version before the measure), is out of date, so that a run writes it (lacks_performance_measure).
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ from pathlib import Path
 from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
-from ..stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
+from ..stage_settings import PIPELINE_STAGES, has_performance_measure, stage_folder, stages_needed_for, stages_to_rerun
 from . import stored_files, test_surfaces, typical_building, view_features
 from .api_models import ProjectJson, StageRecord, StageState, StageStatusReply
 from .criteria import active_criteria, criterion_run_folder, names_weather_file, uses_typical_building, written_view_target_files
@@ -159,7 +160,7 @@ def criterion_status(store: ProjectStore, name: str) -> dict[str, dict[str, Stag
 
     A criterion's preprocessing is current when its record, its manifest and the files the manifest names exist, the inputs
     (by their fingerprint), the fingerprint of its test surfaces and, for one looking at targets, that of its target files are the
-    recorded ones and its settings would not run it again. Its
+    recorded ones, its settings would not run it again and it has the performance measure they keep. Its
     thresholding is current when its preprocessing is current and is the run the thresholding read, its settings would not run
     it again, and it was decided after
     the thresholding run of the previous criterion that is on (none for the first), which is current.
@@ -261,6 +262,13 @@ def _inputs_changed(project_json: ProjectJson, inputs_now: tuple[str, str], reco
     return record.inputs_fingerprint != with_weather
 
 
+def lacks_performance_measure(config: UserConfig, performance_measure_path: str | None) -> bool:
+    """Whether a criterion's preprocessing lacks the performance measure it would keep with its current settings: the mode of *config*
+    keeps one, its performance_readout is on, and *performance_measure_path*, the field of the preprocessing manifest, names none (None
+    too for a manifest written before the field existed). Preprocessing has to run again to write it."""
+    return has_performance_measure(config.mode) and config.performance_readout and not performance_measure_path
+
+
 def _preprocessing_state(store: ProjectStore, name: str, project_json: ProjectJson, inputs_now: tuple[str, str], record: StageRecord | None, manifest: dict | None,
                          current_config: UserConfig | None, fingerprint: str | None, weights_key: str | None = None,
                          targets_fingerprint: str | None = None) -> StageState:
@@ -275,6 +283,8 @@ def _preprocessing_state(store: ProjectStore, name: str, project_json: ProjectJs
     if weights_key is not None and record.weights_key != weights_key:
         return "out_of_date"
     if record.view_targets_fingerprint != targets_fingerprint:
+        return "out_of_date"
+    if lacks_performance_measure(current_config, manifest.get("performance_measure_path")):
         return "out_of_date"
     return "current"
 

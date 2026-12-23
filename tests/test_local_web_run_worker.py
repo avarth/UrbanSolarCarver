@@ -609,6 +609,23 @@ def test_real_two_phase_run_on_the_basic_perimeter_block(tmp_path):
 
 
 @pytest.mark.slow
+def test_a_real_daylight_analysis_keeps_its_performance_measure_and_is_current(tmp_path):
+    example_folder = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "basic_perimeter_block"
+    store, name = ProjectStore(tmp_path / "projects", device="cpu"), "block"
+    store.create(name, "daylight")
+    store.add_input(name, "max_volume", "maxVolume.ply", (example_folder / "maxVolume.ply").read_bytes())
+    store.add_criterion_test_surface(name, "1", "testSrfs.ply", (example_folder / "testSrfs.ply").read_bytes())
+    change_settings(store, name, voxel_size=4.0)
+    worker = RunWorker(store, "cpu")
+    events = wait_until_finished(worker, worker.start(name, ["thresholding"]).run_id)
+    assert events[-1]["type"] == "run_finished", events[-1]
+    folder = store.open(name) / "run" / "criteria" / "1" / "preprocessing"
+    assert json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["performance_measure_path"] == "performance_measure.npz"
+    assert criterion_status(store, name) == {"1": {"preprocessing": "current", "thresholding": "current"}}
+    assert worker.start(name, ["thresholding"]).status == "up_to_date"
+
+
+@pytest.mark.slow
 def test_real_run_of_two_criteria_and_one_run_after_a_change_in_each(tmp_path):
     example_folder = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "basic_perimeter_block"
     store = ProjectStore(tmp_path / "projects", device="cpu")

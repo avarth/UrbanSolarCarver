@@ -345,6 +345,53 @@ def test_a_run_without_sky_patches_is_current_though_its_manifest_names_no_patch
     assert stage_status(store, name) == ALL_CURRENT
 
 
+def without_the_performance_measure(store, name):
+    """Leave the first criterion's analysis as a version before the performance measure did: no key in the manifest. The records and
+    config.yaml have none either unless a test set it."""
+    manifest_path = store.open(name) / "run" / "criteria" / "1" / "preprocessing" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("performance_measure_path", None)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def names_the_performance_readout(store, name) -> bool:
+    """Whether config.yaml or the record of the first criterion's analysis has the setting."""
+    record = store.read_project_json(name).criterion_records["1"]["preprocessing"]
+    return "performance_readout" in record.config or "performance_readout" in (store.open(name) / "config.yaml").read_text(encoding="utf-8")
+
+
+def test_a_weighted_analysis_from_before_the_performance_measure_is_out_of_date_and_run_again(built_project):
+    store, name, worker = built_project
+    without_the_performance_measure(store, name)
+    assert not names_the_performance_readout(store, name)
+    assert criterion_status(store, name) == {"1": {"preprocessing": "out_of_date", "thresholding": "out_of_date"}}
+    assert choose_stages(store, name, ["thresholding"]).trace_criteria == ["1"]
+    # Run analysis traces it again, and once: the new analysis has the measure
+    assert run_and_wait(worker, name, ["thresholding"]).stages == ["preprocessing", "thresholding"]
+    assert criterion_status(store, name) == {"1": {"preprocessing": "current", "thresholding": "current"}}
+    assert worker.start(name, ["thresholding"]).status == "up_to_date"
+
+
+def test_an_older_analysis_of_a_mode_without_a_performance_measure_stays_current(tmp_path):
+    store, name = ProjectStore(tmp_path / "projects"), "p"
+    store.create(name, "tilted_plane")
+    store.add_input(name, "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    store.add_criterion_test_surface(name, "1", "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
+    run_and_wait(make_worker(store), name, ["thresholding"])
+    without_the_performance_measure(store, name)
+    assert not names_the_performance_readout(store, name)
+    assert criterion_status(store, name) == {"1": {"preprocessing": "current", "thresholding": "current"}}
+
+
+def test_a_weighted_analysis_without_the_measure_stays_current_with_the_performance_readout_off(project_with_inputs):
+    store, name = project_with_inputs
+    change_settings(store, name, performance_readout=False)
+    run_and_wait(make_worker(store), name, ["thresholding"])
+    without_the_performance_measure(store, name)
+    assert names_the_performance_readout(store, name)
+    assert criterion_status(store, name) == {"1": {"preprocessing": "current", "thresholding": "current"}}
+
+
 def test_a_record_whose_settings_no_longer_build_a_config_is_out_of_date(built_project):
     store, name, _worker = built_project
     project_json = store.read_project_json(name)

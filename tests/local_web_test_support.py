@@ -42,7 +42,7 @@ from urbansolarcarver.local_web_service.view_features import written_view_featur
 from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdSpec, ThresholdingManifest, schema_to_json
 from urbansolarcarver.run_context import report_issue, report_progress, run_context, stage_context
-from urbansolarcarver.stage_settings import PIPELINE_STAGES, stages_needed_for
+from urbansolarcarver.stage_settings import PIPELINE_STAGES, has_performance_measure, stages_needed_for
 
 ALL_CURRENT = {stage: "current" for stage in PIPELINE_STAGES}
 ALL_MISSING = {stage: "missing" for stage in PIPELINE_STAGES}
@@ -195,12 +195,16 @@ def write_fake_stage_output(run_folder: Path, stage: str, criteria: list[tuple[s
                     # As the engine records them; stage status reads grid_step only to tell a manifest from before it was
                     # recorded, and score_unit to tell scores of another unit than the criterion's mode now writes.
                     manifest.update(max_volume_lowest_z=0.0, max_volume_highest_z=10.0, grid_step=0.5, score_unit=MODES[mode].score_unit)
+                    if has_performance_measure(mode):       # without it stage status asks for the analysis again
+                        manifest.update(performance_measure_path="performance_measure.npz")
                 else:
                     manifest.update(upstream_manifest="../preprocessing/manifest.json", upstream_run_id=run_id_in(folder.parent / "preprocessing"))
                     if previous_thresholding is not None:
                         manifest.update(after_manifest=f"../../{previous_thresholding.parent.name}/thresholding/manifest.json",
                                         after_run_id=run_id_in(previous_thresholding))
                 folder.mkdir(parents=True, exist_ok=True)
+                if "performance_measure_path" in manifest:
+                    (folder / manifest["performance_measure_path"]).write_bytes(b"npz")
                 (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             previous_thresholding = run_folder / "criteria" / criterion_id / "thresholding"
         if stage == "thresholding" and criterion_ids is None:
