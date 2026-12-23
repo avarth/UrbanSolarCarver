@@ -69,7 +69,7 @@ is a chain file, and `load_config` refuses it: use `load_chain`, or let `usc run
 | Belongs to | Settings |
 |---|---|
 | **Each criterion** | `id`, `name`, `mode`, `test_surface_path`; the carving rule (`threshold`, `carve_fraction`, `score_smoothing`, `carve_above`, `carve_above_min_consecutive`, `max_slope_deg`); the mode's own settings (the analysis period `start_month` .. `end_hour` or an `analysis_period:` mapping, `sun_steps_per_hour`, `min_altitude`, `time_basis`, `balance_temperature`, `balance_offset`, `simulated_weights_path`, `include_harm`, `tilted_plane_angle_deg`, `dew_point_celsius`, `bliss_k`, `min_sky_elevation_deg`, `view_regions`, `view_from_height_m`, `view_kept`); `edge_taper` |
-| **Shared by the chain** | `max_volume_path`, `context_path`, `terrain_path`, `context_blocks_rays`, `voxel_size`, `grid_step`, `ray_length`, `rays_per_patch` (a criterion's own setting until 2026-11-09; a criterion whose mode does not trace the sky is given none), `person_height_m` and `standing_max_slope_deg` (read by the mode `view`), `device`, `epw_path`, `out_dir`, `north_deg`, `margin_frac`, and the exporting and massing settings (`min_voxels`, `apply_smoothing`, `final_mesh_format`, `ground_floor_height`, `floor_height`, `min_plate_dimension`, `plate_tolerance`, `plate_stacking`, `diagnostics`, `diagnostic_plots`) |
+| **Shared by the chain** | `max_volume_path`, `context_path`, `terrain_path`, `context_blocks_rays`, `voxel_size`, `grid_step`, `ray_length`, `rays_per_patch` (a criterion's own setting until 2026-11-09; a criterion whose mode does not trace the sky is given none), `person_height_m` and `standing_max_slope_deg` (read by the mode `view`), `device`, `epw_path`, `out_dir`, `north_deg`, `margin_frac`, `performance_readout`, and the exporting and massing settings (`min_voxels`, `apply_smoothing`, `final_mesh_format`, `ground_floor_height`, `floor_height`, `min_plate_dimension`, `plate_tolerance`, `plate_stacking`, `diagnostics`, `diagnostic_plots`) |
 
 In code the first row is `urbansolarcarver.chain_config.CRITERION_KEYS`; every other config key is shared.
 Putting a shared setting inside a criterion, or a criterion setting at the top level, is an error that names the
@@ -149,7 +149,8 @@ outputs/
 
 The run report has a "Criteria" section with one row per criterion (name, mode, rule, cutoff with its unit, voxels at
 start, voxels kept). With two or more criteria a "Chain" section follows: the maximum volume (the filled voxels the
-first criterion started with), the volume left after each criterion in m³ and its share of the maximum volume, and the
+first criterion started with), the volume left after each criterion in m³, its share of the maximum volume and, when a
+criterion reports it, the performance after that criterion's carving, and the
 total time covers every criterion's analysis and carving. Its Settings, Analysis and Carving sections
 describe the last criterion.
 
@@ -219,13 +220,23 @@ The plot is 316 m², in the south row of the block. The 3DBAG has no windows, so
 | 2 | Winter sun on the facades across the backyards | Solar heating | the facades across the backyards | 1 October to 30 April | 0.6 |
 | 3 | Solar energy on the roofs | Solar energy | the roofs of the houses across the backyards and of the houses on each side of the plot | the whole year | 0.9 |
 
-The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. Each criterion carves by `carve_fraction`: it removes the voxels that hold that share of the obstruction it finds in what the criterion before it kept, so the daylight criterion removes three quarters of the obstruction of daylight and the roofs criterion nine tenths of the obstruction of the roofs' solar energy. The facades across the backyards are one file that the first two criteria share. At 0.5 m voxels the chain keeps:
+The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. Each criterion carves by `carve_fraction`: it removes the highest-scoring voxels that together hold that share of the obstruction scores of what the criterion before it kept, three quarters of the scores for the daylight criterion and nine tenths for the roofs criterion. The facades across the backyards are one file that the first two criteria share. At 0.5 m voxels the chain keeps:
 
 | After | Volume kept | Share of the maximum volume |
 |---|---|---|
 | Daylight | 3,964 m³ | 61 % |
 | Winter sun | 3,166 m³ | 49 % |
 | Roofs | 3,088 m³ | 48 % |
+
+What each criterion's carving gives its own test surfaces, beside its carve amount (see [Performance and volume of a carving](modes.md#performance-and-volume-of-a-carving)):
+
+| Criterion | Carve amount | Performance, of what an empty site gives the test surfaces | Before carving | Volume, of the maximum volume | Volume, of what the earlier criteria left |
+|---|---|---|---|---|---|
+| Daylight | 75 % | 95.5 % | 85.7 % | 61.3 % | (first criterion) |
+| Winter sun | 60 % | 93.6 % | 87.9 % | 49.0 % | 79.9 % |
+| Roofs | 90 % | 99.95 % | 99.1 % | 47.8 % | 97.6 % |
+
+The roofs already receive 99.1 % of what an empty site gives them when their criterion starts, so its carve amount of 90 % removes little volume and adds less than one point.
 
 The envelope is 11 to 11.5 m high over most of the plot, about the height of the row, and falls to 8.5 m at the back, where the plot stands south of the facades across the backyards, about 15 m away. So with these rules the neighbors' daylight, winter sun and roofs leave room for a building about as high as the row, not for the six storeys the developer wants. The carving rule is a choice: a lower `carve_fraction` protects less and keeps more (at 0.5 for all three, with the winter period from 15 October to 15 April, the chain keeps 58 % and reaches 18 m along the street). About 0.3 % of the test points have every ray blocked, where a facade meets a shed or an extension, and protect nothing; the run reports them.
 
@@ -251,7 +262,7 @@ Buildings: created by the Urban Solar Carver project by processing the 3D city m
 |---|---|---|---|---|
 | 1 | Winter sun on the park | Sun hours | the park, drawn on the ground | no shade on the park from 11:00 to 14:00, 1 November to 28 February (`threshold: 0`, the starting rule of the mode) |
 | 2 | View of the sea | Views | the facades that face the block of two towers of 100 m, one north of the block and one east of it | 80 % of the view kept (`threshold: view_kept`, `view_kept: 0.8`) |
-| 3 | Daylight of the facades around the block | Daylight | the facades that face the block, of the buildings within 90 m of it | the voxels that hold half of the obstruction of the facades' sky are removed (`carve_fraction: 0.5`) |
+| 3 | Daylight of the facades around the block | Daylight | the facades that face the block, of the buildings within 90 m of it | the highest-scoring voxels that hold half of the obstruction scores are removed (`carve_fraction: 0.5`) |
 | 4 | Slant planes from the streets | Angle rule | the far side of each street, as an upright strip that faces the block | everything above a plane that rises 1.5 m per meter from the far side of the street (`tilted_plane_angle_deg: 56.31`) |
 
 The sea horizon is a distant feature: a band from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. Its direction is chosen for the example, not taken from the place. The example stores it in the project (Inputs, Distant features), where its squares can be painted anew, and the second criterion picks it. An entry of `examples.json` gives such features in `distant_features`, each with its bearings, its altitudes and the criteria that keep it in view.
@@ -269,7 +280,7 @@ With the park on the south side the sun rule costs little beyond the park's own 
 
 The layout decides the result. An earlier layout had the park in the north-east corner, north of most of the volume: the sun rule then left the full height only on a triangle of about 50 by 55 m in the north-west corner and a wedge of 16 to 50 m elsewhere, and the two criteria kept 350,080 m³. Moving the park to the south, as a designer would after seeing that, keeps 947,952 m³. Moving it in the app shows the same.
 
-**The Daylight criterion protects the facades around the block**: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It removes the voxels that hold half of the obstruction of those facades' sky (`carve_fraction: 0.5`, a share chosen for the example). It takes off 38 % of what the first two criteria kept, mostly on the east and north sides, where the volume stood at full height close to the facades across the street.
+**The Daylight criterion protects the facades around the block**: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It removes the highest-scoring voxels that together hold half of the obstruction scores (`carve_fraction: 0.5`, a share chosen for the example). It takes off 38 % of what the first two criteria kept, mostly on the east and north sides, where the volume stood at full height close to the facades across the street. With this carve amount of 50 % its performance is 88.1 % of what an empty site gives the test surfaces, against 73.4 % before carving, and the volume left is 22.6 % of the maximum volume, 61.8 % of what the earlier criteria left (see [Performance and volume of a carving](modes.md#performance-and-volume-of-a-carving)). It is the only criterion of this example that reports a performance.
 
 **The Angle rule follows the slant planes of the Japanese Building Standards Act** (article 56), which limits a building by planes that rise from the far side of each street it fronts: 1.5 m up per meter of distance in a commercial zone. The streets here are 19 m (north), 40 m (east), 31 m (south) and 33 m (west) from the block's outline to their far side, measured on the road polygons of the same data, so the planes stand 28.5, 60, 46.5 and 49.5 m high at the block's outline. They remove 27,904 m³, mostly along the north side, where the street is the narrowest. Two things differ from the Act. In the Act a plane applies only within 20 to 50 m of the far side of the street, by the zone's floor area ratio, and a building further back is free of it; the Angle rule has no such limit, so the planes here cover the whole block. And the east street is drawn 40 m wide, 2 m less than measured, because a building of 16 m reaches up to 1.6 m over the measured line. The example is an illustration, not a check against the Act.
 

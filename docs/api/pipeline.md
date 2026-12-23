@@ -106,6 +106,19 @@ Voxelizes the max volume, samples the test surfaces, generates rays toward sky p
 
 Converts the score array into a binary carving mask: optional score smoothing, then `carve_fraction`, head/tail breaks, or a numeric cutoff over the occupied voxels, with `carve_above` applied through `column_postprocessing.carve_above_scores` (the cutoff at which carve_above removes each voxel, so that `carve_fraction` counts what carve_above removes), then the slope limit (`max_slope_deg`, 75 degrees for the weighted modes except Views; `column_postprocessing.limit_column_slope`). Writes `mask.npy` and `scores_compared_with_cutoff.npy` (float32, the grid shape: the values the cutoff is applied to before the slope limit, which are the `carve_above` removal cutoffs when `carve_above` is on and the smoothed scores otherwise); the diagnostics record `max_slope_deg`, `slope_limit_extra_voxels_removed` and `obstruction_fraction_carved_by_slope_limit`.
 
+For `daylight`, `irradiance`, `benefit` and `radiative_cooling`, when preprocessing wrote `performance_measure.npz` (`performance_readout`, on by default), the diagnostics also hold a `performance` block (see [Performance and volume of a carving](../modes.md#performance-and-volume-of-a-carving)):
+
+| Key | Meaning |
+|---|---|
+| `metric`, `unit` | the mode's metric in `solar_check` and its unit |
+| `empty`, `before`, `now` | the mean over the test points in that unit: on an empty site, with the volume this criterion received, and with what it kept |
+| `performance`, `performance_before` | `now` and `before` as shares of `empty` (0 to 1) |
+| `volume`, `volume_of_received` | the kept voxels over those of the maximum volume, and over those this criterion received |
+| `points` | the number of test points |
+| `curve` | `points`, ascending by cutoff, each with its `cutoff`, `carve_amount`, `performance` and `volume`; `chosen_cutoff`, the cutoff taken; `includes_slope_limit`, false when the curve is of the masks before the slope limit |
+
+`ThresholdingResult.performance` and `ThresholdingResult.volume` are the block's two shares of the same name, None without a block. A run into the same folder that changes only the cutoff or the carve amount reuses the curve of the run before it and traces only the new result (`performance_curve_key` in the diagnostics is the digest that says whether a curve still holds).
+
 With `after=` (the previous criterion's `ThresholdingResult`, thresholding folder or `manifest.json`), the stage decides only among the voxels the previous criterion kept and never keeps a voxel it removed. The manifest records `after_manifest` and `after_run_id`, the diagnostics record `voxels_at_start`, and a previous criterion on another grid, one re-run since, or the previous criterion's own output folder as `out_dir` raises `StageChainError`.
 
 ::: urbansolarcarver.api_core.thresholding
