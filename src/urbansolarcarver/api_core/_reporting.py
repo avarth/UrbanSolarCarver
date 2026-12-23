@@ -86,6 +86,19 @@ def _share(value) -> str:
     return _DASH if value is None else f"{100 * value:.1f}%"
 
 
+def _performance_lines(diag: dict) -> list:
+    """The performance and the volume of a weighted criterion's carving, from a thresholding diagnostic; empty without the
+    ``performance`` block. A criterion after another one also gives its volume as a share of what it received."""
+    block = diag.get("performance")
+    if not block:
+        return []
+    volume = f"- **Volume:** {_share(block['volume'])} of the maximum volume"
+    if diag.get("after_run_id") is not None:
+        volume += f"; {_share(block['volume_of_received'])} of what the earlier criteria left"
+    return [f"- **Performance:** {_share(block['performance'])} of what an empty site gives the test surfaces; "
+            f"{_share(block['performance_before'])} before carving", volume]
+
+
 def _looks_at_targets(view: dict) -> bool:
     """Whether thresholding's ``summary["view"]`` is of a criterion that looks at targets (its regions are targets)."""
     return view.get("looks_at") == "targets"
@@ -325,7 +338,8 @@ def _chain_lines(rows: list) -> list:
     """The "Chain" section: the volume after each criterion and its share of the maximum volume (the filled voxels the
     first criterion started with); the last row is what the chain kept. Empty for a single criterion (its Thresholding
     section gives the same numbers) and when a criterion has no kept voxels or no voxel size, as in the service's chain
-    summary."""
+    summary. When a criterion reports its performance the table has a column for it: what reaches that criterion's test
+    surfaces after its own carving, as a share of what an empty site gives them."""
     if len(rows) < 2 or any(row["diag"].get("voxels_kept") is None or not row["voxel_size"] for row in rows):
         return []
     first = rows[0]
@@ -333,14 +347,22 @@ def _chain_lines(rows: list) -> list:
     if started is None:
         return []
     max_volume = started * first["voxel_size"] ** 3
-    lines = ["## Chain\n",
-             f"- **Maximum volume:** {max_volume:,.1f} m³ (before carving)\n",
-             "| # | Name | Volume kept (m³) | Share of the maximum volume (%) |",
-             "|---|------|----------------------|---------------------------------|"]
+    with_performance = any(row["diag"].get("performance") for row in rows)
+    lines = ["## Chain\n", f"- **Maximum volume:** {max_volume:,.1f} m³ (before carving)"]
+    if with_performance:
+        lines.append("- **Performance:** what reaches the test surfaces of a criterion after its own carving, as a share of "
+                     "what an empty site gives them")
+    lines[-1] += "\n"
+    lines += ["| # | Name | Volume kept (m³) | Share of the maximum volume (%) |" + (" Performance (%) |" if with_performance else ""),
+              "|---|------|----------------------|---------------------------------|" + ("-----------------|" if with_performance else "")]
     for position, row in enumerate(rows, start=1):
         volume = row["diag"]["voxels_kept"] * row["voxel_size"] ** 3
         share = f"{100 * volume / max_volume:.1f}" if max_volume else _DASH
-        lines.append(f"| {position} | {row['name']} | {volume:,.1f} | {share} |")
+        line = f"| {position} | {row['name']} | {volume:,.1f} | {share} |"
+        if with_performance:
+            block = row["diag"].get("performance")
+            line += f" {100 * block['performance']:.1f} |" if block else f" {_DASH} |"
+        lines.append(line)
     lines.append("")
     return lines
 
@@ -492,9 +514,10 @@ def generate_run_report(
                 f"({100 * thr_summary.get('obstruction_fraction_carved_by_slope_limit', 0.0):.1f}% "
                 f"of the obstruction score)")
         lines.append(f"- **Voxels kept / removed:** {thr_summary.get('voxels_kept', 0):,} / {thr_summary.get('voxels_removed', 0):,}")
+        lines.extend(_performance_lines(thr_summary))
         obs = thr_summary.get("obstruction_fraction_carved")
         if obs is not None:
-            lines.append(f"- **Shading removed:** {100*obs:.1f}%")
+            lines.append(f"- **Obstruction score removed:** {100*obs:.1f}%")
         unit = thr_summary.get("score_unit")
         if unit:
             lines.append(f"- **Score unit:** {unit}")

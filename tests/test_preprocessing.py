@@ -44,7 +44,8 @@ def _cube_and_test_surface_config(tmp_path, test_surface):
     trimesh.creation.box(extents=(10.0, 10.0, 10.0)).export(str(tmp_path / "max_volume.ply"))
     test_surface.export(str(tmp_path / "test_surface.ply"))
     return user_config(max_volume_path=str(tmp_path / "max_volume.ply"), test_surface_path=str(tmp_path / "test_surface.ply"),
-                       out_dir=str(tmp_path / "out"), mode="daylight", voxel_size=2.0, grid_step=2.0, device="cpu")
+                       out_dir=str(tmp_path / "out"), mode="daylight", voxel_size=2.0, grid_step=2.0, device="cpu",
+                       performance_readout=False)
 
 
 def _bent_panel():

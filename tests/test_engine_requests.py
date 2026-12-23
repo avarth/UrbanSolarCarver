@@ -30,6 +30,7 @@ def _write_daylight_yaml(tmp_path, vol_path, srf_path):
         "max_volume_path": str(vol_path), "test_surface_path": str(srf_path),
         "out_dir": str(tmp_path / "out"), "mode": "daylight",
         "voxel_size": 2.0, "grid_step": 2.0, "ray_length": 50.0, "device": "cpu",
+        "performance_readout": False,
     }))
     return cfg_path
 
@@ -175,7 +176,7 @@ def test_a_run_without_a_yaml_runs_the_needed_stages(tmp_path, tmp_mesh_files):
     vol_path, srf_path = tmp_mesh_files
     overrides = ["mode=daylight", f"max_volume_path={vol_path}", f"test_surface_path={srf_path}",
                  f"out_dir={tmp_path / 'run'}", "device=cpu", "voxel_size=2.0", "grid_step=2.0",
-                 "ray_length=50.0"]
+                 "ray_length=50.0", "performance_readout=false"]
     with CarverSession(device="cpu") as session:
         reply = answer_engine_message({"cmd": "run", "produce": ["thresholding"],
                                        "run_folder": str(tmp_path / "run"), "overrides": overrides},
@@ -250,7 +251,7 @@ def test_a_later_run_without_a_yaml_starts_from_thresholding(tmp_path, tmp_mesh_
     vol_path, srf_path = tmp_mesh_files
     run_folder = tmp_path / "run"
     common = ["mode=daylight", f"out_dir={run_folder}", "device=cpu", "voxel_size=2.0",
-              "grid_step=2.0", "ray_length=50.0"]
+              "grid_step=2.0", "ray_length=50.0", "performance_readout=false"]
     with CarverSession(device="cpu") as session:
         first = answer_engine_message({"cmd": "run", "produce": ["preprocessing"],
                                        "run_folder": str(run_folder),

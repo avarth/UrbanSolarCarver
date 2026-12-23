@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, Union, overload
+from typing import TYPE_CHECKING, NamedTuple, Optional, Union, overload
 import numpy as np
 from ..load_config import user_config
 from ..errors import StageChainError
@@ -21,6 +21,7 @@ from ..mode_registry import MODES
 from ..compute_device import resolve_compute_device
 from ..context_geometry import context_occupancy
 from ..io import load_optional_mesh
+from ..performance_measure import PerformanceMeasure
 from ..view_curve import bins_of, candidate_cutoffs, view_kept_per_candidate, volume_kept_per_candidate
 from ..view_measure import ViewMeasure, view_summary
 
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
 from ..stage_settings import (
     RunOptions, ThresholdingSettings, applied_smoothing_radius_m, requested_smoothing_radius_m,
 )
+from ._performance_readout import performance_block
 from ._util import _resolve_cfg, ensure_diag, load_occupancy
 from ._stage_io import (
     LoadedManifest, _manifest_path_of, begin_stage, commit_manifest, load_upstream, new_run_id, stored_path,
@@ -51,6 +53,9 @@ class ThresholdingResult:
     Stores the path to the binary mask, the provenance chain back to the
     upstream preprocessing run (``upstream_run_id`` and ``upstream_manifest``
     path), the resolved threshold, and voxel counts over occupied voxels.
+    ``performance`` (what still reaches the test surfaces, as a share of what
+    an empty site gives them) and ``volume`` (the share of the maximum volume
+    kept) are those of the summary's ``performance`` block, None without one.
     Implements ``__fspath__`` (returning the manifest path) so it can be
     passed directly as a path-like to :func:`exporting`.
     """
@@ -65,6 +70,8 @@ class ThresholdingResult:
     voxels_removed: int = 0
     retention_pct: float = 0.0
     issues: tuple[Issue, ...] = ()
+    performance: Optional[float] = None
+    volume: Optional[float] = None
     @property
     def manifest_path(self) -> Path:
         return self.out_dir / "manifest.json"
@@ -185,6 +192,20 @@ def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
             f"The view measure file {'is not named' if path is None else f'{path} is missing'} in the preprocessing "
             f"manifest {pre.manifest_path}; thresholding in the view mode needs it. Re-run preprocessing.")
     return ViewMeasure.load(path)
+
+
+def _load_performance_measure(pre: LoadedManifest) -> PerformanceMeasure | None:
+    """The performance measure the preprocessing run wrote; None when its manifest names none (the setting
+    ``performance_readout`` off, or a run from before it), StageChainError when the file it names is missing."""
+    stored = pre.manifest.performance_measure_path
+    if stored is None:
+        return None
+    path = pre.resolve(stored)
+    if not path.is_file():
+        raise StageChainError(
+            f"Performance measure file not found: {path} (referenced by manifest {pre.manifest_path}). "
+            f"Re-run preprocessing.")
+    return PerformanceMeasure.load(path)
 
 
 def _save_view_cells_open(path: Path, measure: ViewMeasure, open_now: np.ndarray) -> None:
@@ -371,6 +392,15 @@ def thresholding(
     points, counted or not; under ``view_kept`` the value is the view
     kept.  Under both rules the stage traces twice, the curve and the
     final mask, each half of its progress.
+
+    For the other weighted modes the diagnostics hold ``performance`` when
+    preprocessing wrote its measure (``performance_readout``), a voxel is
+    left to decide about and something reaches the test surfaces on an empty
+    site: the performance (what still reaches the test surfaces, as a share
+    of what an empty site gives them) and the volume left, before and after
+    this criterion's carving, and the ``curve`` of both over at most 34
+    cutoffs (:func:`~urbansolarcarver.api_core._performance_readout.performance_block`).
+    It changes no voxel.
 
     All threshold statistics, retention counts and smoothing use occupied
     voxels only; the mask is False on empty cells.  With ``carve_above``
@@ -585,6 +615,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     # building alone; otherwise carve_fraction/headtail would depend on how
     # much air the grid happens to contain.
     occ = load_occupancy(pre)
+    max_volume = occ
     if previous is not None:
         previous_pre = load_upstream(previous.resolve(previous.manifest.upstream_manifest), "preprocessing")
         _check_same_grid(pre, previous_pre, occ)
@@ -865,6 +896,14 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 f"never carved.",
             )
 
+    performance = None
+    if kind == "weighted_sum" and pre_manifest.mode != "view" and decide.any():
+        measure = _load_performance_measure(pre)
+        if measure is not None:
+            performance = performance_block(
+                measure, max_volume=max_volume, received=occ, decide=decide, compared=compared_with_cutoff,
+                scores=scores.reshape(grid_shape), mask_at=mask_at, cutoff=thr_val, device=options.device)
+
     mask_path = out_path / "mask.npy"
     np.save(mask_path, mask, allow_pickle=False)
     view_cells_open_path = None
@@ -921,7 +960,9 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     if view is not None:
         # The view kept now, at the start and per region and height band, and the curve of the two view rules.
         summary["view"] = view
-    # Performance reporting, with the units from the mode registry
+    if performance is not None:
+        summary["performance"] = performance
+    # The scores' share removed, with the units from the mode registry
     weight_unit, score_unit = MODES[pre_manifest.mode].weight_unit, MODES[pre_manifest.mode].score_unit
     summary["score_unit"] = score_unit
     # Load patch weights if available
@@ -991,4 +1032,6 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         voxels_removed=removed,
         retention_pct=round(100.0 * kept / max(occupied, 1), 2),
         issues=context.issues_of("thresholding"),
+        performance=None if performance is None else performance["performance"],
+        volume=None if performance is None else performance["volume"],
     )

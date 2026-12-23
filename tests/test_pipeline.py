@@ -527,7 +527,8 @@ def test_curved_own_facade_is_not_shaded_by_its_own_skin(tmp_path):
     save_mesh(facade, str(tmp_path / "srf.ply"))
     cfg = user_config(max_volume_path=str(tmp_path / "vol.ply"),
                       test_surface_path=str(tmp_path / "srf.ply"), out_dir=str(tmp_path / "out"),
-                      mode="daylight", voxel_size=1.0, grid_step=1.0, ray_length=60.0, device="cpu")
+                      mode="daylight", voxel_size=1.0, grid_step=1.0, ray_length=60.0, device="cpu",
+                      performance_readout=False)
     pre = preprocessing(cfg, tmp_path / "out" / "preprocessing")
     scores = np.load(pre.volume_path)
     occ = np.load(tmp_path / "out" / "preprocessing" / "voxel_grid.npy").astype(bool).ravel()

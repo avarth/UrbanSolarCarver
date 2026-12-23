@@ -26,7 +26,8 @@ def _run_upstream(tmp_path, volume, voxel=1.0, **cfg_over):
     srf.export(srf_path)
     cfg = dict(max_volume_path=str(vol_path), test_surface_path=str(srf_path),
                out_dir=str(tmp_path / "out"), mode="daylight", voxel_size=voxel,
-               grid_step=voxel, ray_length=80.0, device="cpu", min_voxels=1, min_face_count=0)
+               grid_step=voxel, ray_length=80.0, device="cpu", min_voxels=1, min_face_count=0,
+               performance_readout=False)
     cfg.update(cfg_over)
     cfg_path = tmp_path / "cfg.yaml"
     cfg_path.write_text(yaml.safe_dump(cfg))
@@ -360,7 +361,8 @@ def test_new_building_example_builds_a_ground_floor_with_supported_stacking(tmp_
     cfg = build_config_from_mode_starting_values({
         "mode": "irradiance", "max_volume_path": str(example_folder / "new_building" / "max_volume.ply"),
         "test_surface_path": str(tmp_path / "test_surfaces.ply"),
-        "epw_path": str(example_folder / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw"), "out_dir": str(tmp_path / "run")})
+        "epw_path": str(example_folder / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw"), "out_dir": str(tmp_path / "run"),
+        "performance_readout": False})
     assert cfg.plate_stacking == "supported"
     api.run_pipeline(cfg, tmp_path / "run", produce=["massing"], context=RunContext())
     plates = json.loads((tmp_path / "run" / "massing" / "plates.json").read_text(encoding="utf-8"))

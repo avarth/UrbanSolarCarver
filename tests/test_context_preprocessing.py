@@ -33,7 +33,8 @@ def _south_neighbour(offset=(0.0, 0.0, 0.0)):
 
 def _run(tmp_path, mode="daylight", surface=None, context=None, terrain=None, offset=(0.0, 0.0, 0.0),
          threshold=False, **over):
-    """Preprocess the 10 m cube scene (CPU) and return (result, diagnostics summary, config)."""
+    """Preprocess the 10 m cube scene (CPU) and return (result, diagnostics summary, thresholding result or None). A run that
+    is thresholded goes without the performance readout."""
     tmp_path.mkdir(parents=True, exist_ok=True)
     paths = {}
     for name, mesh in (("max_volume", box_between((0, 0, 0), (10, 10, 10), offset)),
@@ -44,7 +45,8 @@ def _run(tmp_path, mode="daylight", surface=None, context=None, terrain=None, of
             save_mesh(mesh, str(paths[name]))
     values = dict(max_volume_path=str(paths["max_volume"]), test_surface_path=str(paths["test_surface"]),
                   out_dir=str(tmp_path / "run"), mode=mode, voxel_size=1.0, grid_step=1.0, ray_length=200.0,
-                  margin_frac=0.2, device="cpu", min_voxels=1, min_face_count=1)  # voxel faces on whole metres
+                  margin_frac=0.2, device="cpu", min_voxels=1, min_face_count=1,  # voxel faces on whole metres
+                  performance_readout=not threshold)
     if "context" in paths:
         values["context_path"] = str(paths["context"])
     if "terrain" in paths:
