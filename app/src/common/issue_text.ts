@@ -43,6 +43,7 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
     case "everything_carved":
       if (message.includes("view asked for carves every voxel this criterion decides")) return { text: words.viewKeptAllDecidedCarved, setting: "view_kept" };
       if (message.includes("view asked for removes")) return { text: words.viewKeptEverythingCarved, setting: "view_kept" };
+      if (message.includes("performance asked for carves every voxel")) return { text: words.performanceEverythingCarved, setting: "performance_kept" };
       if (message.includes("Keeping every view from")) {
         const height = between(message, "Keeping every view from ", " m up");
         if (height !== null) return { text: words.viewHeightEverythingCarved(height), setting: "view_from_height_m" };
@@ -64,8 +65,13 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
     case "threshold_value_disagrees":
       if (message.includes("view_kept=")) return { text: words.viewKeptDisagrees, setting: "view_kept" };
       return { text: words.thresholdValueDisagrees, setting: "threshold" };
-    case "carve_fraction_unused":
-      return { text: words.settingUnused(labelOf("carve_fraction")), setting: null };
+    case "performance_kept_not_reached": {
+      const most = between(message, "the performance is ", "% at most");
+      if (most === null) break;
+      return { text: words.performanceNotReached(most, message.includes("The kept volume")), setting: "performance_kept" };
+    }
+    case "performance_no_open_rays":
+      return { text: words.performanceNoOpenRays, setting: null };
     case "settings_unused_by_mode": {
       const names = between(message, "does not use: ", " (ignored)");
       if (names === null) break;

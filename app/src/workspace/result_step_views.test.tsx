@@ -657,10 +657,10 @@ const releaseHandleKey = (container: HTMLElement, key: string) => act(() => {
 });
 
 test("a warning that names a setting the form does not show gives its config name", () => {
-  const state = { ...initialRunState(["thresholding"]), issues: [{ code: "carve_fraction_unused", message: "carve_fraction=0.5 is unused", stage: "thresholding" }] } as unknown as RunRecord["state"];
+  const state = { ...initialRunState(["thresholding"]), issues: [{ code: "settings_unused_by_mode", message: "mode 'daylight' does not use: performance_readout (ignored)", stage: "thresholding" }] } as unknown as RunRecord["state"];
   rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_update", runId: "r", state, refusal: null })} project="p"
                                         origin="carving_update" mode="daylight" onGoToSetting={vi.fn()} />);
-  expect(rendered.container.textContent).toContain(messages.issues.settingUnused("carve_fraction"));
+  expect(rendered.container.textContent).toContain(messages.issues.settingsUnused(["performance_readout"]));
 });
 
 test("a weighted criterion has no carving rule choice and no carve amount", () => {
@@ -680,14 +680,39 @@ test("a weighted criterion has no carving rule choice and no carve amount", () =
   rendered = null;
 });
 
+test("a weighted criterion has its score histogram under Details, closed at first", () => {
+  for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) {
+    rendered = renderForTest(<CarvingStep {...performanceProps({ form: formFor(mode) })} />);
+    const fold = rendered.container.querySelector<HTMLDetailsElement>("details")!;
+    expect(fold.querySelector("summary")!.textContent).toBe("Details");
+    expect(fold.open).toBe(false);
+    const histogram = rendered.container.querySelector(".score-histogram")!;
+    expect(fold.contains(histogram)).toBe(true);
+    expect(histogram.textContent).toContain("The slope limit also removed 312 voxels below the cutoff.");
+    const results = rendered.container.querySelector(".performance-results")!;
+    expect(results.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rendered.unmount();
+  }
+  // Without scores there is nothing to fold
+  rendered = renderForTest(<CarvingStep {...performanceProps({ scorePoints: null })} />);
+  expect(rendered.container.querySelector("details")).toBeNull();
+});
+
+test("Sun hours keeps its histogram open with a cutoff that can be dragged", () => {
+  rendered = renderForTest(<CarvingStep {...carvingProps()} />);
+  expect(rendered.container.querySelector(".score-histogram")).not.toBeNull();
+  expect(rendered.container.querySelector("details")).toBeNull();
+  const cutoff = byRole(rendered.container, "slider", "Cutoff");
+  expect(cutoff.getAttribute("aria-disabled")).toBe("false");
+  expect(cutoff.tabIndex).toBe(0);
+});
+
 test("the histogram of a weighted criterion shows the last carving's cutoff, which cannot be moved", () => {
   const onThresholdCommit = vi.fn(), onChange = vi.fn();
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { onThresholdCommit, onChange })} />);
   const container = rendered.container;
   expect(container.querySelector(".score-histogram-axis-title")!.textContent).toBe("Overcast sky each voxel hides, m²");
-  expect(cutoffHandle(container).getAttribute("aria-disabled")).toBe("true");
-  pressHandleKey(container, "PageUp");
-  releaseHandleKey(container, "PageUp");
+  expect(cutoffHandle(container)).toBeNull();
   type(controlNumber(container), "90");
   expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("1.5");
   expect(container.querySelector(".score-histogram-preview")).toBeNull();

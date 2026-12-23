@@ -1,7 +1,7 @@
 // Reading the curve of performance against volume that a weighted criterion's carving reports (PerformanceSummary), for the chart on which
 // "Your setting" is moved and for the preview's figures.
 import type { PerformanceSummary } from "../api_client/client";
-import { formattedNumber, withUnit } from "../format_numbers";
+import { formatNumber, formattedNumber, withUnit } from "../format_numbers";
 import { messages } from "../messages";
 import { roundedToStep } from "./cutoff_preview";
 
@@ -16,6 +16,20 @@ export function percentOf(share: number): number {
 /** A share asked, written as the number field shows it, without a trailing zero: "80 %", "82.5 %". */
 export function askedShareText(share: number): string {
   return withUnit(formattedNumber(percentOf(share)), messages.units.percent);
+}
+
+/**
+ * The share a carving reached, with one decimal: "80.2 %". Where no cut reaches the share asked, with as many more as it takes to read
+ * below it: "79.97 %" of "80 %".
+ */
+export function reachedShareText({ performance, asked, outcome }: PerformanceSummary): string {
+  const percent = performance * 100;
+  let decimals = 1;
+  if (outcome === "not_reached" && asked != null) {
+    const askedPercent = percentOf(asked);
+    while (percent < askedPercent && Number(percent.toFixed(decimals)) >= askedPercent) decimals += 1;
+  }
+  return formatNumber(percent, messages.units.percent, decimals);
 }
 
 /** What one cut gives, each a share from 0 to 1. */

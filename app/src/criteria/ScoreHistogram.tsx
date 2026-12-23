@@ -4,7 +4,8 @@
 // ink line with its value on an ink label. Log counts by default, with a Log / Linear switch at the title's right. Hovering a
 // bar, or moving along the bars with the arrow keys, shows its range and its counts. Drawn in the browser as SVG.
 // The cutoff line can be dragged, or moved with the keys of its handle (a slider): the step shows what the new cutoff would keep
-// while it moves (onCutoffMove) and sets it when the line is let go (onCutoffRelease). A cutoff shown before its run (a preview)
+// while it moves (onCutoffMove) and sets it when the line is let go (onCutoffRelease). Without these two the line is a mark, with
+// no handle: the setting is not a cutoff. A cutoff shown before its run (a preview)
 // splits the bars by the compared scores alone: the slope limit is applied by the run.
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { messages } from "../messages";
@@ -49,6 +50,7 @@ export interface ScoreHistogramProps {
   previewNote?: string | null;
   /** The line cannot be moved (a run is under way, the analysis is out of date). */
   cutoffDisabled?: boolean;
+  /** Both absent: the cutoff is a mark, with no handle to move it. */
   onCutoffMove?: (cutoff: number) => void;
   onCutoffRelease?: (cutoff: number) => void;
 }
@@ -102,7 +104,8 @@ export function ScoreHistogram({ comparedScores, kept, cutoff, carvingCutoff, cu
   const cutoffX = xOf(shownCutoff);
   const cutoffText = formattedNumber(cutoff);
   const voxelCount = bins.reduce((count, bin) => count + bin.keptCount + bin.slopeCount + bin.carvedCount, 0);
-  const canMove = !cutoffDisabled && onCutoffMove !== undefined && onCutoffRelease !== undefined;
+  const hasHandle = onCutoffMove !== undefined && onCutoffRelease !== undefined;
+  const canMove = hasHandle && !cutoffDisabled;
 
   const binAt = (event: PointerEvent<SVGSVGElement>) => {
     if (draggedCutoff.current !== null) return;
@@ -210,11 +213,13 @@ export function ScoreHistogram({ comparedScores, kept, cutoff, carvingCutoff, cu
             <text x={cutoffX} y={10} textAnchor="middle" dominantBaseline="middle">{cutoffText}</text>
           </g>
         </svg>
-        <div className="histogram-cutoff-handle" role="slider" tabIndex={canMove ? 0 : -1} aria-label={messages.cutoffHandle}
-             aria-valuemin={lowest} aria-valuemax={highest} aria-valuenow={shownCutoff} aria-valuetext={cutoffValueText(cutoff)}
-             aria-disabled={!canMove} style={{ left: `${(cutoffX / CHART_WIDTH) * 100}%` }}
-             onPointerDown={startDrag} onPointerMove={drag} onPointerUp={endDrag} onPointerCancel={endDrag}
-             onKeyDown={moveHandleWithKeys} onKeyUp={releaseHandleKey} />
+        {hasHandle && (
+          <div className="histogram-cutoff-handle" role="slider" tabIndex={canMove ? 0 : -1} aria-label={messages.cutoffHandle}
+               aria-valuemin={lowest} aria-valuemax={highest} aria-valuenow={shownCutoff} aria-valuetext={cutoffValueText(cutoff)}
+               aria-disabled={!canMove} style={{ left: `${(cutoffX / CHART_WIDTH) * 100}%` }}
+               onPointerDown={startDrag} onPointerMove={drag} onPointerUp={endDrag} onPointerCancel={endDrag}
+               onKeyDown={moveHandleWithKeys} onKeyUp={releaseHandleKey} />
+        )}
         {shown !== null && (
           <div className="score-histogram-readout" style={{ left: `${Math.min(80, Math.max(20, readoutLeft))}%` }}>
             <span>{messages.histogramBinRange(formattedNumber(shown.lower), formattedNumber(shown.upper), unit)}</span>

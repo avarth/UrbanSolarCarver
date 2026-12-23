@@ -5,8 +5,9 @@ import { periodFromSettings, periodInWords, type AnalysisPeriodField } from "../
 import { defaultValue, sameValue, settingIsRead, shownValue, type FormState } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, settingView, unitBesideValue } from "../settings_form/presentation";
 import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
-import { performanceToKeepOf, thresholdControlOf, viewRuleOf } from "./CarvingStep";
+import { thresholdControlOf, viewRuleOf } from "./CarvingStep";
 import { askedShareText } from "./performance_curve";
+import { performanceToKeepOf } from "./PerformanceToKeep";
 import { formattedNumber, withUnit } from "../format_numbers";
 import { fieldsWithErrors } from "../settings_form/SettingsStep";
 

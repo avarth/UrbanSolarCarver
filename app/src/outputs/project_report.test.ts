@@ -9,13 +9,13 @@ import { projectReport, type ProjectReportInput, type ReportCriterion, type Repo
 const NOTHING = { preprocessing: "missing", thresholding: "missing", exporting: "missing", massing: "missing" } as const;
 const BUILT = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "missing" } as const;
 const PICTURE = "data:image/jpeg;base64,AA";
-const resultOf = (id: string, kept: number, removed: number, performance: number | null = null) => ({
+const resultOf = (id: string, kept: number, removed: number, performance: { asked: number | null; performance: number; outcome?: string | null } | null = null) => ({
   id, volume_kept_m3: kept, volume_removed_m3: removed,
-  carving: { threshold_value: 542, retention_pct: (100 * kept) / (kept + removed), obstruction_fraction_carved: 0.88, view: null, performance: performance === null ? null : { performance } },
+  carving: { threshold_value: 542, retention_pct: (100 * kept) / (kept + removed), obstruction_fraction_carved: 0.88, view: null, performance },
 }) as unknown as NonNullable<ReportCriterion["result"]>;
 const ROOFS: ReportCriterion = {
   id: "1", name: "Solar energy on roofs", colour: "#8080e0", on: true, mode: "Solar energy", modeKey: "irradiance", protects: ["roofs", "windows"],
-  settingsLine: "1 Jan to 31 Dec", changedSettings: [["Albedo", "0.3"]], ruleLine: "Carve amount 70 %", result: resultOf("1", 4199, 2139, 0.712), outOfDate: false,
+  settingsLine: "1 Jan to 31 Dec", changedSettings: [["Albedo", "0.3"]], ruleLine: "Performance to keep 70 %", result: resultOf("1", 4199, 2139, { asked: 0.7, performance: 0.712 }), outOfDate: false,
   scores: { unit: "kWh", cutoff: 542, bins: [{ lower: 0, upper: 542, parts: [4199, 0] }, { lower: 542, upper: 1084, parts: [0, 2139] }] },
   sky: { directions: [[0, 0, 1], [0, 1, 0.2]], weights: [1, 0.5] } as unknown as ReportCriterion["sky"],
   picture: { image: PICTURE, range: [0, 542] }, scoreUnit: "kWh",
@@ -64,11 +64,11 @@ test("every criterion has its row in one table and the same part of its own: set
   expect(rowsOf(captioned(input, messages.report.criteriaTable)).slice(1).map((row) => row.slice(0, 3))).toEqual([
     ["Solar energy on roofs", "Solar energy", "roofs and windows"], ["Sun hours on facades", "Sun hours", "roofs and windows"]]);
   expect(rowsOf(captioned(input, messages.report.stepsTable))).toEqual([
-    ["Criterion", "Volume before", "Removed", "Kept", "Share kept", "Performance"],
-    ["1. Solar energy on roofs", formatNumber(6338, "m³"), formatNumber(2139, "m³"), formatNumber(4199, "m³"), "66\u00a0%", "71\u00a0%"],
-    ["2. Sun hours on facades", formatNumber(4199, "m³"), formatNumber(1199, "m³"), formatNumber(3000, "m³"), "71\u00a0%", "–"]]);
+    ["Criterion", "Volume before", "Removed", "Kept", "Share kept", "Performance asked", "Performance reached"],
+    ["1. Solar energy on roofs", formatNumber(6338, "m³"), formatNumber(2139, "m³"), formatNumber(4199, "m³"), "66\u00a0%", "70\u00a0%", "71.2\u00a0%"],
+    ["2. Sun hours on facades", formatNumber(4199, "m³"), formatNumber(1199, "m³"), formatNumber(3000, "m³"), "71\u00a0%", "–", "–"]]);
   const withoutBlock = { ...input, criteria: [FACADES] };
-  expect(rowsOf(captioned(withoutBlock, messages.report.stepsTable))[0]).not.toContain("Performance");
+  expect(rowsOf(captioned(withoutBlock, messages.report.stepsTable))[0].slice(5)).toEqual([]);
   expect(headings(input, "h3").slice(-2)).toEqual(["Solar energy on roofs", "Sun hours on facades"]);
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
   expect(captions).toContain("Remaining volume, colored by the solar energy each voxel blocks.");
@@ -141,6 +141,19 @@ test("one file: the style and pictures are inside it, and names cannot add marku
   expect(html).toContain("<style>");
 });
 
+test("the project report gives the performance asked and reached", () => {
+  const performanceCells = (asked: number | null, performance: number, outcome: string | null = null) => {
+    const criteria = [{ ...ROOFS, result: resultOf("1", 4199, 2139, { asked, performance, outcome }) }];
+    return rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria }, messages.report.stepsTable)).map((row) => row.slice(5));
+  };
+  const columns = ["Performance asked", "Performance reached"];
+  expect(performanceCells(0.825, 0.83, "reached")).toEqual([columns, ["82.5\u00a0%", "83.0\u00a0%"]]);
+  // A share no cut reaches is not rounded up to the share asked
+  expect(performanceCells(0.8, 0.7997, "not_reached")).toEqual([columns, ["80\u00a0%", "79.97\u00a0%"]]);
+  // Carved at a cutoff from the config: no share was asked
+  expect(performanceCells(null, 0.712)).toEqual([columns, ["–", "71.2\u00a0%"]]);
+});
+
 test("a Views criterion has what it kept of the view by region, by height and along its rule, in place of the scores", () => {
   const view = { looks_at: "features", view_kept: 0.6, view_kept_start: 0.9, counted: null,
                  regions: [{ name: "Sea", view_kept: 0.5, view_kept_start: 0.8 }, { name: "Hills", view_kept: 0.7, view_kept_start: null }],
@@ -152,7 +165,7 @@ test("a Views criterion has what it kept of the view by region, by height and al
   expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.viewTable)).slice(1)).toEqual([["Sea", "80\u00a0%", "50\u00a0%"], ["Hills", "–", "70\u00a0%"], ["All", "90\u00a0%", "60\u00a0%"]]);
   // Beside a criterion of the sun: the view kept has a column of its own, and is not called performance
   expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, views] }, messages.report.stepsTable)).map((row) => row.slice(5))).toEqual([
-    ["Performance", "View kept"], ["71\u00a0%", "–"], ["–", "60\u00a0%"]]);
+    ["Performance asked", "Performance reached", "View kept"], ["70\u00a0%", "71.2\u00a0%", "–"], ["–", "–", "60\u00a0%"]]);
   const alone = captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.stepsTable);
   expect(rowsOf(alone)[0].slice(5)).toEqual(["View kept"]);
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
@@ -255,9 +268,9 @@ test("the terms at the end are those the report uses, and no others", () => {
   };
   const solar = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY] });
   for (const words of ["Cutoff", "Cube of 1\u00a0m", "Performance", "What reaches the test surfaces, as a percentage of what they would receive with the site empty.",
-                       "Carve amount", "Share of the obstruction scores that the criterion removes, highest first.", messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
+                       messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
   for (const words of ["FAR", "View kept", "Without neighbors", "Balance temperature"]) expect(solar).not.toContain(words);
-  const heating = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, ruleLine: "Carve amount 88 %", changedSettings: [["Balance temperature", "12 °C"]] }] });
+  const heating = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, changedSettings: [["Balance temperature", "12 °C"]] }] });
   expect(heating).toContain("Balance temperature");
   expect(termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [FACADES] })).not.toContain("Performance");
   const views = termsOf(viewReport(VIEWS));
@@ -265,6 +278,11 @@ test("the terms at the end are those the report uses, and no others", () => {
   expect(views).not.toContain("Self-shading");
   expect(headings(viewReport(VIEWS), "h2").at(-1)).toBe("Terms");
   expect(headings(base, "h2")).not.toContain("Terms");
+});
+
+test("the terms of the report have no carve amount", () => {
+  const terms = [...documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, ruleLine: "Carve amount 70 %" }] }).querySelectorAll("table")].at(-1)!;
+  expect(rowsOf(terms).map(([term]) => term)).toEqual(["Term", "Voxel", "Cutoff", "Performance"]);
 });
 
 test("printed, each page has the project's name and its number, and a name cannot end the style", () => {

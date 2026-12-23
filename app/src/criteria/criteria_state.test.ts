@@ -130,9 +130,10 @@ function summary(carving: CriterionCarvingSummary["carving"], volumeRemoved: num
   return { id: "1", name: "Criterion 1", colour: "#336699", mode: "daylight", carving, voxels_at_start: 1000, volume_kept_m3: 5000, volume_removed_m3: volumeRemoved };
 }
 
-test("the result line of a weighted mode gives the share of the volume it kept and the performance, with no m³", () => {
-  expect(cardResultLine(summary(WITH_PERFORMANCE, 18400))).toBe("Keeps 61 % of the volume, performance 71 %");
-  expect(cardResultLine(summary(WITH_PERFORMANCE, null))).toBe("Keeps 61 % of the volume, performance 71 %");
+test("the card reads the performance first", () => {
+  expect(cardResultLine(summary(WITH_PERFORMANCE, null), false)).toBe("Performance 71\u00a0%, keeps 61\u00a0% of the remaining volume");
+  expect(cardResultLine(summary(WITH_PERFORMANCE, 18400))).toBe("Performance 71\u00a0%, keeps 61\u00a0% of the volume");
+  expect(cardResultLine(summary(WITH_PERFORMANCE, null))).toBe("Performance 71\u00a0%, keeps 61\u00a0% of the volume");
 });
 
 test("the result line of a weighted mode without a performance block is the line the other modes get", () => {
@@ -206,7 +207,6 @@ test("a card dropped on another takes its place, the cards between moving one pl
 
 test("from the second criterion on, the result line says the share is of the volume that the one before left", () => {
   expect(cardResultLine(summary(CARVING, null), false)).toBe("Keeps 61\u00a0% of the remaining volume");
-  expect(cardResultLine(summary(WITH_PERFORMANCE, null), false)).toBe("Keeps 61\u00a0% of the remaining volume, performance 71\u00a0%");
   expect(cardLineOf({ kind: "current" }, summary(CARVING, null), false)).toBe("Keeps 61\u00a0% of the remaining volume");
 });
 
@@ -234,5 +234,5 @@ test("the run a project needs: the analysis when it is not current, else the car
 
 test("with a base height the card gives only the shares, not the volume above the base", () => {
   const kept = { volume_m3: 54000, score_mass_share: 0.35, decided_volume_m3: 31000, decided_volume_kept_m3: 12400 };
-  expect(cardResultLine(summary({ ...WITH_PERFORMANCE, kept_volume: kept }, null))).toBe("Keeps 61 % of the volume, performance 71 %");
+  expect(cardResultLine(summary({ ...WITH_PERFORMANCE, kept_volume: kept }, null))).toBe("Performance 71\u00a0%, keeps 61\u00a0% of the volume");
 });

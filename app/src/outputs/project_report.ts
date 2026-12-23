@@ -5,6 +5,7 @@
 // uses after them, in a table each. Nothing of the engine's log (run_report.md) is in it. A part whose result is out of date is kept and marked; a
 // part without a result is left out, or says so. Titles and captions say what is shown, not what to think of it.
 import type { CriterionCarvingSummary, RunSummary, SkyDome } from "../api_client/client";
+import { askedShareText, reachedShareText } from "../criteria/performance_curve";
 import type { DevelopReport, StepRow, StoreyRow } from "../develop/develop_figures";
 import { formatNumber, formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { messages } from "../messages";
@@ -263,9 +264,11 @@ function envelopePart(input: ProjectReportInput): string[] {
   const on = input.criteria.filter((criterion) => criterion.on);
   const run = on.flatMap((criterion) => (criterion.result?.carving == null ? [] : [{ criterion, result: criterion.result, carving: criterion.result.carving }]));
   // A view criterion has no performance: it has the view kept, as on its card
-  const performanceOf = ({ carving }: (typeof run)[number]) => carving.performance?.performance ?? null;
   const viewKeptOf = ({ criterion, carving }: (typeof run)[number]) => (criterion.modeKey === "view" ? carving.view?.view_kept ?? null : null);
-  const performance = run.some((each) => performanceOf(each) !== null), views = run.some((each) => viewKeptOf(each) !== null);
+  const performances = run.some(({ carving }) => carving.performance != null), views = run.some((each) => viewKeptOf(each) !== null);
+  // The share asked and the share reached; a carving at a cutoff from the config was asked none
+  const performanceCells = ({ performance }: (typeof run)[number]["carving"]): Cell[] => (
+    performance == null ? [NONE, NONE] : [performance.asked == null ? NONE : askedShareText(performance.asked), reachedShareText(performance)]);
   const shareOrNone = (share: number | null) => (share === null ? NONE : percent(share));
   const figures = [...rowIf(maxVolume !== null, cubic(maxVolume), () => text.maxVolume),
                    ...rowIf(envelope !== null, cubic(envelope), () => (share === null ? text.envelope : text.envelopeShare(percent(share))))];
@@ -276,9 +279,9 @@ function envelopePart(input: ProjectReportInput): string[] {
     picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
       heading(3, text.stepsHeading),
-      table([...text.stepColumns, ...(performance ? [text.performance] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
+      table([...text.stepColumns, ...(performances ? [text.performanceAsked, text.performanceReached] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
-        ...(performance ? [shareOrNone(performanceOf(each))] : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
+        ...(performances ? performanceCells(carving) : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
         { caption: text.stepsTable }),
       volumeFigure(run),
     ]),
@@ -480,8 +483,6 @@ function calculationPart(studies: ReportStudy[]): string[] {
   return rows.length === 0 ? [] : [heading(2, messages.viewMethodTitle), table(text.calculationColumns, rows, { words: true, caption: text.calculationTable })];
 }
 
-const [CARVE_AMOUNT] = text.terms.carveAmount;
-
 /** The terms of the report with their definitions: those that this report uses, and no others. */
 function termsPart(input: ProjectReportInput): string[] {
   const { studies, develop } = input;
@@ -494,7 +495,6 @@ function termsPart(input: ProjectReportInput): string[] {
   const metrics = new Map(shown.flatMap(({ metric, measures }): [string, string][] => (Object.hasOwn(text.metricDefinitions, metric) ? [[measures, text.metricDefinitions[metric]]] : [])));
   const defined: [string, string][] = [
     ...(run.length > 0 && voxel !== null ? [terms.voxel(withUnit(formattedNumber(voxel), units.metres))] : []),
-    ...(run.some(({ ruleLine }) => ruleLine.startsWith(CARVE_AMOUNT)) ? [terms.carveAmount] : []),
     ...(run.some(({ scores }) => scores !== null) ? [terms.cutoff] : []),
     ...(run.some(({ changedSettings }) => changedSettings.some(([label]) => label === settingView("balance_temperature", "benefit").label)) ? [terms.balanceTemperature] : []),
     ...(run.some(({ result }) => result!.carving!.performance != null) ? [terms.performance] : []),

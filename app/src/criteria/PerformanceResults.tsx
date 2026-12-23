@@ -6,7 +6,7 @@ import { formatNumber } from "../format_numbers";
 import { messages } from "../messages";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { Subheading } from "../settings_form/Subheading";
-import { askedShareText, percentOf } from "./performance_curve";
+import { askedShareText, reachedShareText } from "./performance_curve";
 import { PerformanceChart } from "./PerformanceChart";
 import "../theme/panels.css";
 
@@ -33,18 +33,11 @@ interface PerformanceResultsProps {
 
 const shareText = (share: number) => formatNumber(share * 100, messages.units.percent, 1);
 
-/** The share a cut gives at most, with one decimal, or as many more as it takes to read below the share *asked* that it does not reach. */
-function shareTextBelow(asked: number, share: number): string {
-  const percent = share * 100, askedPercent = percentOf(asked);
-  let decimals = 1;
-  while (percent < askedPercent && Number(percent.toFixed(decimals)) >= askedPercent) decimals += 1;
-  return formatNumber(percent, messages.units.percent, decimals);
-}
-
 /** What is said beside the share asked: the share reached, that it was there already, or that no cut reaches it. */
-function reachedText(asked: number, { performance, outcome }: PerformanceSummary): string {
-  if (outcome === "not_reached") return words.mostACutGives(shareTextBelow(asked, performance));
-  return outcome === "already_there" ? words.alreadyThere(shareText(performance)) : words.reached(shareText(performance));
+function reachedText(performance: PerformanceSummary): string {
+  const share = reachedShareText(performance);
+  if (performance.outcome === "not_reached") return words.mostACutGives(share);
+  return performance.outcome === "already_there" ? words.alreadyThere(share) : words.reached(share);
 }
 
 export function PerformanceResults({ performance, first, last, previewShare, previewFiguresHold, chartDisabled, onMove, onRelease, metricName = null }: PerformanceResultsProps) {
@@ -56,8 +49,8 @@ export function PerformanceResults({ performance, first, last, previewShare, pre
       <Subheading className="performance-heading">{words.heading}</Subheading>
       <div className="performance-row">
         <span>{words.performance}</span>
-        <span className="performance-row-figure">{asked === null ? shareText(performance.performance) : askedShareText(asked)}</span>
-        {asked !== null && <span className="performance-row-asked">{reachedText(asked, performance)}</span>}
+        <span className="performance-row-figure">{asked === null ? reachedShareText(performance) : askedShareText(asked)}</span>
+        {asked !== null && <span className="performance-row-asked">{reachedText(performance)}</span>}
         <span className="performance-row-note">{words.ofEmptySite(shareText(performance.performance_before))}</span>
         {!last && <span className="performance-row-note">{words.laterCriteria}</span>}
         {/* Shown beside the name (its order in panels.css) */}

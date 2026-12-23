@@ -309,7 +309,6 @@ export const messages = {
     termColumns: ["Term", "Definition"],
     terms: {
       voxel: (size: string) => ["Voxel", `Cube of ${size} into which the maximum volume is divided. Volumes are calculated by counting voxels.`],
-      carveAmount: ["Carve amount", "Share of the obstruction scores that the criterion removes, highest first."],
       cutoff: ["Cutoff", "Voxel value above which a criterion removes the voxel."],
       balanceTemperature: ["Balance temperature", "Outdoor temperature below which a building needs heating. Sun is useful in the hours that are colder."],
       performance: ["Performance", "What reaches the test surfaces, as a percentage of what they would receive with the site empty."],
@@ -367,7 +366,8 @@ export const messages = {
     stepsHeading: "Volume removed by each criterion",
     stepColumns: ["Criterion", "Volume before", "Removed", "Kept", "Share kept"],
     stepsTable: "Volume before and after each criterion.",
-    performance: "Performance",
+    performanceAsked: "Performance asked",
+    performanceReached: "Performance reached",
     after: (criterion: string) => `After ${criterion}`,
     volumeCaption: "Volume remaining after each criterion. The colored end of each bar is the volume removed by that criterion.",
     carvedPicture: "Volume removed by each criterion.",
@@ -655,8 +655,8 @@ export const messages = {
   // The share of the volume that reached the criterion it kept (the maximum volume for the first, what the one before kept for a
   // later one) and, in a weighted mode, the performance: what reaches the test surfaces, as a share of what an empty site gives them
   criterionVolumeKept: (percentText: string, first: boolean) => `Keeps ${percentText} of the ${first ? "" : "remaining "}volume`,
-  criterionVolumeKeptWithPerformance: (keptText: string, performanceText: string, first: boolean) =>
-    `Keeps ${keptText} of the ${first ? "" : "remaining "}volume, performance ${performanceText}`,
+  criterionVolumeKeptWithPerformance: (performanceText: string, keptText: string, first: boolean) =>
+    `Performance ${performanceText}, keeps ${keptText} of the ${first ? "" : "remaining "}volume`,
   // Under the cards (7.2): the share of the maximum volume the criteria kept together and, with a base height
   // (design/base-height.md), the volume of it above the base height. "Result" with one criterion, "Combined result" with more.
   chainKept: (percentText: string, aboveBaseText: string | null, criteriaOn: number) =>
@@ -1106,8 +1106,12 @@ export const messages = {
       `Nothing was removed. No part that can be carved blocks the view of the test points from ${height} m up.`,
     viewKeptNothingCarved: "Nothing was removed, because the volume already allows the required view.",
     nothingLeftToCarve: "The previous criterion removed the whole volume, so this criterion had no effect.",
-    thresholdValueDisagrees: "The settings give both a cutoff and a different carve amount. The cutoff is used.",
-    settingUnused: (label: string) => `${label} is not used by this mode.`,
+    performanceEverythingCarved: "The whole volume had to be removed to keep this performance. Lower the performance to keep.",
+    performanceNotReached: (mostPercent: string, volumeNeverRemoved: boolean) =>
+      `The performance asked cannot be reached: a cut gives ${mostPercent}\u00a0% at most. The result removes the least that keeps this much.`
+      + (volumeNeverRemoved ? " The volume under the base height is never removed." : ""),
+    performanceNoOpenRays: "Nothing reaches the test surfaces of this criterion on an empty site, so there is no performance to keep.",
+    thresholdValueDisagrees: "The settings give both a cutoff and another value for the rule. The cutoff is used.",
     settingsUnused: (labels: string[]) => `This mode does not use: ${labels.join(", ")}.`,
     smoothingClipped: (radius: string | null) =>
       radius === null ? "Score smoothing was reduced to the maximum for this voxel size."
@@ -1600,6 +1604,8 @@ export const messages = {
     slopeLimitTook: (shareText: string) => `The slope limit took ${shareText} of it.`,
     // In place of the figures, for a criterion whose analysis is from before they were reported
     olderAnalysis: "Run the analysis again to see what this setting gives.",
+    // The fold under the figures that holds the histogram of the scores
+    details: "Details",
     // The help of Performance; *metricName*: the measure of the criterion's mode as Simulate names it, null while the names are not read yet
     performanceHelp: (metricName: string | null) =>
       `What reaches the test surfaces, as a share of what they would receive with the site empty.${metricName === null ? "" : ` Measure in Simulate: ${metricName}.`}`,

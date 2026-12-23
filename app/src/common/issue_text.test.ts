@@ -143,7 +143,32 @@ test("the view warnings read in plain words and point to their setting", () => {
     text: "The settings give both a cutoff and a different required view. The cutoff is used.",
     setting: "view_kept",
   });
-  expect(of("threshold_value_disagrees", "threshold value 0.1 and carve_fraction=0.4 disagree; using the threshold value 0.1.").setting).toBe("threshold");
+  expect(of("threshold_value_disagrees", "threshold value 0.8 and performance_kept=0.7 disagree; using the threshold value 0.8.")).toEqual({
+    text: "The settings give both a cutoff and another value for the rule. The cutoff is used.",
+    setting: "threshold",
+  });
+});
+
+test("a performance no cut reaches is said in plain words", () => {
+  const message = "thresholding: the performance is 79.97% at most, less than the 80.0% asked for. The result carves the least that keeps this much.";
+  const text = "The performance asked cannot be reached: a cut gives 79.97\u00a0% at most. The result removes the least that keeps this much.";
+  const textOf = (engineMessage: string) => issueTextOf({ code: "performance_kept_not_reached", message: engineMessage }, labelOf);
+  expect(textOf(message)).toEqual({ text, setting: "performance_kept" });
+  expect(textOf(`${message} The kept volume holds voxels that stand in the way and are never carved.`))
+    .toEqual({ text: `${text} The volume under the base height is never removed.`, setting: "performance_kept" });
+  expect(textOf("a message without the share")).toEqual({ text: "a message without the share", setting: null });
+});
+
+test("nothing reaching the test surfaces is said in plain words", () => {
+  const message = "thresholding: nothing reaches the test surfaces on an empty site, so there is no performance to keep. No score is cut.";
+  expect(issueTextOf({ code: "performance_no_open_rays", message }, labelOf))
+    .toEqual({ text: "Nothing reaches the test surfaces of this criterion on an empty site, so there is no performance to keep.", setting: null });
+});
+
+test("a performance that takes the whole volume names the performance, not a cutoff", () => {
+  const message = "Keeping the performance asked for carves every voxel this criterion decides.";
+  expect(issueTextOf({ code: "everything_carved", message }, labelOf))
+    .toEqual({ text: "The whole volume had to be removed to keep this performance. Lower the performance to keep.", setting: "performance_kept" });
 });
 
 test("test points blocked in a view criterion are not said to see no sky", () => {
