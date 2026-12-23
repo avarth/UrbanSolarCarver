@@ -1040,6 +1040,29 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .view-curve-axis-title { color: var(--colour-muted); }
 .view-curve-note { color: var(--colour-muted); }
 .carving-content-dimmed .view-curve { opacity: 0.55; }
+/* What the carving of a weighted criterion gives (PerformanceResults): a row each for the performance and the volume, its name, "i" and
+   figure on one line and what the figure is a share of under them, then their chart against the carve amount. The performance is a solid
+   accent line, the volume a dashed ink line; the setting a dotted mark, the cutoff previewed a dashed accent one, as on the histogram. */
+.performance-results { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); font-variant-numeric: tabular-nums; }
+.performance-heading { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.performance-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(var(--space-unit) * 1.5); }
+.performance-row-figure { order: 1; margin-left: auto; font-size: var(--text-key-number); font-weight: 700; line-height: 1.2; }
+.performance-row-note { order: 2; flex-basis: 100%; color: var(--colour-muted); font-size: var(--text-secondary); }
+.performance-older-analysis { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
+.performance-chart { display: flex; flex-direction: column; gap: var(--space-unit); margin: 0; }
+.performance-chart svg { display: block; width: 100%; max-width: 290px; height: auto; overflow: visible; }
+.performance-chart-line { fill: none; stroke-width: 1.75; stroke-linejoin: round; }
+.performance-chart-line-performance { stroke: var(--colour-accent); }
+.performance-chart-line-volume { stroke: var(--colour-ink); stroke-dasharray: 5 3; }
+.performance-chart-line-label { font-size: 10px; font-weight: 600; }
+.performance-chart-line-label-performance { fill: var(--colour-accent); }
+.performance-chart-line-label-volume { fill: var(--colour-ink); }
+.performance-chart-setting { stroke: var(--colour-muted); stroke-width: 1; stroke-dasharray: 1 2; }
+.performance-chart-setting-label { fill: var(--colour-muted); font-size: 10px; }
+.performance-chart-preview { stroke: var(--colour-accent); stroke-width: 1.25; stroke-dasharray: 4 3; }
+.performance-chart-caption { display: flex; flex-direction: column; gap: var(--space-unit); color: var(--colour-muted); font-size: var(--text-secondary); }
+.carving-content-dimmed .performance-chart-line { opacity: 0.55; }
+.carving-content-dimmed .performance-chart-line-label { fill: var(--colour-muted); }
 .carving-content-dimmed .view-kept-fill,
 .carving-content-dimmed .view-kept-swatch { opacity: 0.55; }
 

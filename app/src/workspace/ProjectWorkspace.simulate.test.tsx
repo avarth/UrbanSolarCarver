@@ -4,6 +4,7 @@
 // is a run of the run loop, one job at a time with the runs of Design).
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { CriterionEntry, PerformanceSummary } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import type * as THREE from "three";
 import { studyValuesOf, viewStudyValuesOf } from "../viewer/study_values_for_test";
@@ -13,10 +14,11 @@ import { studyPaletteColour } from "../viewer/study_palettes";
 import { press } from "../viewer_overlays/render_for_test";
 import {
   CARVING, ENVELOPE, NOTHING_RUN, NO_LOCATION, FakeService, buttonIn, container, endWorkspaceTest, openStep, openWorkspace, pinnedBar, pressRunAnalysis, project, reasonOf,
-  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, typeAndLeave, waitForTheSave,
+  settle, startWorkspaceTest, stepRow, switchMode, reportedServiceProblems, openProjectSettings, closeProjectSettings, projectSettings, locationSection, openLocation, openPanelSection, typeAndLeave, waitForTheSave,
 } from "./project_workspace_for_test";
+import { CURRENT, FACADES, openChainWith } from "./chain_service_for_test";
 import {
-  addStudyButton, addStudyMenuItems, chooseAddStudy, openSameAsCriterion, openViews, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
+  SimulateService, addStudyButton, addStudyMenuItems, chooseAddStudy, openSameAsCriterion, openViews, openSimulate, openStudySettings, runButton, selectedStudyName, simulateService, study,
   studyLine, studyNames, studyPopover, studyRow, studyRows, studiesPanel,
 } from "./simulate_service_for_test";
 
@@ -120,6 +122,22 @@ test("Add study offers sun and sky, and the two kinds of view study and the crit
   expect(document.getElementById(sun.getAttribute("aria-describedby")!)!.textContent).toBe("Set the location in Inputs");      // Sun hours reads only the sun's position
   await act(async () => sun.click());       // a disabled item adds nothing
   expect(simulateService.requests).not.toContain("POST /studies");
+});
+
+test("in Envelope the help of a criterion's performance names its measure as Simulate does, before Simulate was opened", async () => {
+  const daylight: CriterionEntry = { ...FACADES, settings: { mode: "daylight" } };
+  const service = new SimulateService([daylight], { [daylight.id]: CURRENT });
+  await openChainWith(service, [daylight], { [daylight.id]: CURRENT }, () => {}, [], (opened) => {
+    const performance: PerformanceSummary = {
+      metric: "sky_component", unit: "%", empty: 33.97, before: 18.42, now: 24.05, performance: 0.708, performance_before: 0.542,
+      volume: 0.694, volume_of_received: 0.694, points: 40, curve: null,
+    };
+    service.summaryCriteria = service.summaryCriteria.map((entry) => ({ ...entry, carving: { ...entry.carving!, performance } }));
+    return opened;
+  });
+  openPanelSection("Carving rule");
+  act(() => container().querySelector<HTMLButtonElement>('button[aria-label="About performance"]')!.click());
+  expect(container().querySelector('[role="tooltip"]')!.textContent).toContain("Measure in Simulate: Overcast sky component.");
 });
 
 test("a metric that Envelope names otherwise gives the criterion's name under it in the study's settings", async () => {

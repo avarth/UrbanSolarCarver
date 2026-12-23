@@ -1,4 +1,4 @@
-// What the result steps read for the selected criterion from a run summary of the whole chain: its carving, how its view regions were
+// What the result steps read for the selected criterion from a run summary of the whole chain: its carving, its place in the chain, how its view regions were
 // cut into cells or its targets sampled, and from those where the 3D view cuts its test surfaces (a Views criterion that counts its
 // points from a height).
 import type { RunSummary, ViewCellsSummary, ViewTargetsSummary } from "../api_client/client";
@@ -14,6 +14,16 @@ export function carvingOfCriterion(summary: RunSummary | null, criterionId?: str
   const entries = summary?.criteria ?? [];
   if (criterionId === undefined || entries.length === 0) return summary?.carving ?? null;
   return entries.find((entry) => entry.id === criterionId)?.carving ?? null;
+}
+
+/**
+ * Whether the criterion whose carving is shown (carvingOfCriterion) is the first and the last of the criteria that are on, which the run
+ * summary lists in chain order; both for a criterion it does not list.
+ */
+export function placeInChainOf(summary: RunSummary | null, criterionId?: string): { first: boolean; last: boolean } {
+  const entries = summary?.criteria ?? [];
+  const place = criterionId === undefined ? entries.length - 1 : entries.findIndex((entry) => entry.id === criterionId);
+  return place === -1 ? { first: true, last: true } : { first: place === 0, last: place === entries.length - 1 };
 }
 
 /** The selected criterion's entry in the run summary; without a criterion, the last one listed. */

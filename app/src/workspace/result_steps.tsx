@@ -56,7 +56,7 @@ import { useResultsFollowingRun, useRunResults, type RunResults } from "../steps
 import type { PipelineStage, StageState, StepName } from "../stages";
 import { dimmedLayersOf, isStageDimmed, missingLayersOf, unreadableLayerNotes } from "./result_layers";
 import { ANALYSIS_STAGES, BUILD_STAGES, CARVING_STAGES, ENVELOPE_STAGES, FORMAT_STAGES, MASSING_STAGES } from "./result_stages";
-import { carvingOfCriterion, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
+import { carvingOfCriterion, placeInChainOf, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
 import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
 import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
 import { useThresholdUpdates } from "./use_threshold_updates";
@@ -81,6 +81,8 @@ export interface ResultStepsContext extends CriteriaOfResults {
   criterionKeys?: ReadonlySet<string>;
   /** The score unit of a mode ("kWh"), for a cutoff in a report; "" when it has none. */
   scoreUnitOf?: (mode: string) => string;
+  /** The name Simulate gives a check metric, for the help of a criterion's performance; null while the names are not read yet. */
+  metricNameOf?: (metric: string) => string | null;
   /** The project's view features: the colours the regions of a view result are drawn in (the run names them as the features were named then). */
   viewFeatures?: readonly { id: number; name: string; colour: string }[];
   form: FormState;
@@ -287,6 +289,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     <>
       {carvingWaitReason !== null && carvingUpdatesOnItsOwn && <p className="step-reason">{carvingWaitReason}</p>}
       <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} viewTargets={viewTargets} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
+                   placeInChain={placeInChainOf(results.summary, context.criterionId)} metricNameOf={context.metricNameOf}
                    analysisOutOfDate={analysisOutOfDate}
                    carvingDimmed={isStageDimmed("thresholding", record, ownStages, stagesBeingFetched, context.criterionId)}
                    autoUpdate={autoUpdate}

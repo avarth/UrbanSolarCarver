@@ -1,6 +1,6 @@
 import { act, useMemo, useReducer } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { RunSummary } from "../api_client/client";
+import type { PerformanceSummary, RunSummary } from "../api_client/client";
 import { SERVICE_CRITERION_KEYS, SERVICE_SCHEMA, serviceModes } from "../api_client/service_data_for_test";
 import { formReducer, initialFormState, type FormState } from "../settings_form/form_state";
 import { settingView } from "../settings_form/presentation";
@@ -16,7 +16,7 @@ import { RunReportPanel } from "../steps/RunReportPanel";
 import { initialRunState, runReducer, type RunLoop, type RunRecord } from "../common/run_state";
 import { ScoreHistogram } from "../criteria/ScoreHistogram";
 import { createThresholdUpdateQueue } from "./threshold_queue";
-import { testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
+import { placeInChainOf, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
 import { SettingToFocusContext } from "../settings_form/setting_to_focus";
 import { messages } from "../messages";
 import { inProjectSession } from "../api_client/project_session_for_test";
@@ -798,6 +798,129 @@ test("the line follows the Carve amount slider before it is let go, as a preview
   expect(rendered.container.querySelector(".histogram-cutoff-label")!.textContent).toBe("1");
   expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent)
     .toBe("Preview: carve amount 95 %, a cutoff at 1 m², keeps about 50 % of the volume, before the slope limit.");
+});
+
+/** What the carving of SCORE_POINTS at a cutoff of 1.5 reports as a Daylight criterion. */
+const PERFORMANCE: PerformanceSummary = {
+  metric: "sky_component", unit: "%", empty: 33.97, before: 18.42, now: 24.05,
+  performance: 0.708, performance_before: 0.542, volume: 0.694, volume_of_received: 0.618, points: 40,
+  curve: {
+    chosen_cutoff: 1.5, includes_slope_limit: true,
+    points: [
+      { cutoff: 1.5, carve_amount: 0.936, performance: 0.708, volume: 0.45 },
+      { cutoff: 5.5, carve_amount: 0.615, performance: 0.608, volume: 0.85 },
+      { cutoff: 9.6, carve_amount: 0, performance: 0.55, volume: 1 },
+    ],
+  },
+};
+const OLDER_ANALYSIS_NOTE = "Run the analysis again to see what this setting gives.";
+const performanceCarving = (performance: PerformanceSummary | null, measureMissing = false) =>
+  ({ ...CARVING, performance, performance_measure_missing: measureMissing });
+const previewNote = (container: HTMLElement) => container.querySelector(".score-histogram-preview-note")!.textContent;
+// The preview of the cutoff Page Up moves the line to, 2.46: worked out from the score points, and read from the curve (24 % of the way
+// from the point at 1.5 to the one at 5.5: 0.45 + 0.24 x 0.4 and 0.708 - 0.24 x 0.1).
+const PREVIEW_FROM_SCORES = "Preview: carve amount 94\u00a0%, a cutoff at 2.46\u00a0m², keeps about 50\u00a0% of the volume, before the slope limit.";
+const PREVIEW_FROM_CURVE = "Preview: carve amount 94\u00a0%, a cutoff at 2.46\u00a0m²: volume about 55\u00a0%, performance about 68\u00a0%.";
+
+test("a weighted criterion shows its performance and volume under the histogram; Sun hours, the angle rule and Views do not", () => {
+  const summary = performanceCarving(PERFORMANCE);
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary })} />);
+  const results = rendered.container.querySelector(".performance-results")!;
+  expect(results.textContent).toContain("With current settings");
+  expect(results.textContent).toContain("Performance70.8\u00a0%of what an empty site gives the test surfaces; 54.2\u00a0% before carving");
+  expect(rendered.container.querySelector(".score-histogram")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
+  rendered.unmount();
+  // Even beside the block of another mode's carving (the mode was changed since)
+  for (const props of [carvingProps({ summary }), carvingProps({ form: formFor("tilted_plane"), summary }), viewCarvingProps({}, { summary })]) {
+    const other = renderForTest(<CarvingStep {...props} />);
+    expect(other.container.querySelector(".performance-results")).toBeNull();
+    other.unmount();
+  }
+  rendered = null;
+});
+
+test("a weighted criterion whose analysis lacks the performance measure says to run the analysis again", () => {
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(null, true) })} />);
+  expect(rendered.container.textContent).toContain(OLDER_ANALYSIS_NOTE);
+  expect(rendered.container.querySelector(".performance-results")).toBeNull();
+});
+
+test("a weighted criterion without figures for another reason is not told to run the analysis again", () => {
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(null) })} />);
+  expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
+  expect(rendered.container.querySelector(".performance-results")).toBeNull();
+});
+
+test("the figures of a run are shown also when its analysis lacks the measure the settings ask for now", () => {
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE, true) })} />);
+  expect(rendered.container.querySelector(".performance-results")).not.toBeNull();
+  expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
+});
+
+test("while the cutoff line is moved the preview and a mark on the chart follow the curve", () => {
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE) })} />);
+  expect(rendered.container.querySelector(".performance-chart-preview")).toBeNull();
+  pressHandleKey(rendered.container, "PageUp");
+  expect(previewNote(rendered.container)).toBe(PREVIEW_FROM_CURVE);
+  expect(rendered.container.querySelector(".performance-chart-preview")).not.toBeNull();
+});
+
+test("the preview is worked out from the scores without a curve to read, or with one from before the slope limit", () => {
+  const curve = PERFORMANCE.curve!;
+  for (const unread of [null, { ...curve, points: curve.points.slice(0, 1) }, { ...curve, includes_slope_limit: false }]) {
+    const shown = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving({ ...PERFORMANCE, curve: unread }) })} />);
+    pressHandleKey(shown.container, "PageUp");
+    expect(previewNote(shown.container)).toBe(PREVIEW_FROM_SCORES);
+    shown.unmount();
+  }
+});
+
+test("the curve belongs to the carving it came with: after another carving setting changed the preview does not read it", () => {
+  const props = weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE) });
+  const withChange = (values: Record<string, unknown>) => formReducer(props.form, { type: "values_changed", values });
+  rendered = renderForTest(<CarvingStep {...props} form={withChange({ max_slope_deg: 40 })} />);
+  pressHandleKey(rendered.container, "PageUp");
+  expect(previewNote(rendered.container)).toBe(PREVIEW_FROM_SCORES);
+  expect(rendered.container.querySelector(".performance-chart-preview")).toBeNull();
+  rendered.unmount();
+  // A change stored and not run yet: the carving is dimmed
+  rendered = renderForTest(<CarvingStep {...props} carvingDimmed />);
+  pressHandleKey(rendered.container, "PageUp");
+  expect(previewNote(rendered.container)).toContain("of the volume, before the slope limit.");
+  expect(rendered.container.querySelector(".performance-chart-preview")).toBeNull();
+  rendered.unmount();
+  // Another carve amount is a place on the same curve
+  rendered = renderForTest(<CarvingStep {...props} form={withChange({ carve_fraction: 0.3 })} />);
+  pressHandleKey(rendered.container, "PageUp");
+  expect(previewNote(rendered.container)).toContain("performance about");
+});
+
+test("the performance and its chart are dimmed with the carving when the analysis is out of date, their text at full opacity", () => {
+  const removeStyleSheet = addStyleSheetForTest("src/theme/panels.css");
+  try {
+    rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), analysisOutOfDate: true })} />);
+    const dimmed = rendered.container.querySelector(".carving-content-dimmed")!;
+    const results = dimmed.querySelector(".performance-results")!;
+    expect(textBearingElementsIn(results).flatMap((element) => fadingOpacitiesOf(element, dimmed))).toEqual([]);
+    expect(Number(getComputedStyle(results.querySelector(".performance-chart-line")!).opacity)).toBeLessThan(1);
+  } finally {
+    removeStyleSheet();
+  }
+});
+
+test("a criterion's place in the chain comes from the run summary, and says what the earlier criteria left and the later can raise", () => {
+  const entry = (id: string) => ({ id, name: id, colour: "#000000", mode: "daylight", carving: null, voxels_at_start: null, volume_kept_m3: null });
+  const summary: RunSummary = { carving: null, envelope: null, massing: null, criteria: [entry("1"), entry("2"), entry("3")] };
+  expect(placeInChainOf(summary, "1")).toEqual({ first: true, last: false });
+  expect(placeInChainOf(summary, "2")).toEqual({ first: false, last: false });
+  expect(placeInChainOf(summary, "3")).toEqual({ first: false, last: true });
+  expect(placeInChainOf(summary)).toEqual({ first: false, last: true });              // the carving shown is then the last criterion's
+  expect(placeInChainOf({ ...summary, criteria: [] }, "1")).toEqual({ first: true, last: true });
+  expect(placeInChainOf(null, "1")).toEqual({ first: true, last: true });
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), placeInChain: { first: false, last: false } })} />);
+  expect(rendered.container.textContent).toContain("61.8\u00a0% of what the earlier criteria left");
+  expect(rendered.container.textContent).toContain("Later criteria can only raise this.");
 });
 
 test("the cutoff line cannot be moved while the threshold cannot be changed", () => {

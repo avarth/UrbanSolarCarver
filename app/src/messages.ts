@@ -1241,6 +1241,9 @@ export const messages = {
     `Preview: a cutoff at ${cutoffText} keeps about ${keptText} of the volume, before the slope limit.`,
   cutoffPreviewWithCarveAmount: (carveAmountText: string, cutoffText: string, keptText: string) =>
     `Preview: carve amount ${carveAmountText}, a cutoff at ${cutoffText}, keeps about ${keptText} of the volume, before the slope limit.`,
+  // The same preview for a criterion whose carving reports its performance: both figures are read from the curve, after the slope limit.
+  cutoffPreviewWithPerformance: (carveAmountText: string, cutoffText: string, volumeText: string, performanceText: string) =>
+    `Preview: carve amount ${carveAmountText}, a cutoff at ${cutoffText}: volume about ${volumeText}, performance about ${performanceText}.`,
   slopeLimitNote: (count: number) => `The slope limit also removed ${groupedDigits(count)} ${count === 1 ? "voxel" : "voxels"} below the cutoff.`,
 
   // Envelope and massing (5.6; R2 5: two parts, each built on its own)
@@ -1579,6 +1582,29 @@ export const messages = {
     againstShare: "the required share of the view targets' surface",
     axisShare: "Required share of the view targets' surface, %",
     shareColumn: "Required share of the view targets' surface",
+  },
+  // What the carving of a weighted criterion gives (criteria/PerformanceResults.tsx): what reaches the test surfaces and the volume left.
+  performanceResults: {
+    heading: "With current settings",
+    performance: "Performance",
+    volume: "Volume",
+    ofEmptySite: (beforeText: string) => `of what an empty site gives the test surfaces; ${beforeText} before carving`,
+    ofMaximumVolume: "of the maximum volume",
+    ofMaximumVolumeAndReceived: (receivedText: string) => `of the maximum volume; ${receivedText} of what the earlier criteria left`,
+    laterCriteria: "Later criteria can only raise this.",
+    // In place of the figures, for a criterion whose analysis is from before they were reported
+    olderAnalysis: "Run the analysis again to see what this setting gives.",
+    // The help of Performance; *metricName*: the measure of the criterion's mode as Simulate names it, null while the names are not read yet
+    performanceHelp: (metricName: string | null) =>
+      `What reaches the test surfaces, as a share of what they would receive with the site empty.${metricName === null ? "" : ` Measure in Simulate: ${metricName}.`}`,
+  },
+  // The chart of the performance and the volume against the carve amount (criteria/PerformanceChart.tsx): its axis, lines and table columns
+  performanceChart: {
+    chartLabel: (settingText: string) => `Performance and volume against the carve amount. Your setting: ${settingText}.`,
+    carveAmount: "Carve amount",
+    performance: "Performance",
+    volume: "Volume",
+    setting: "Your setting",
   },
   // Under the carving rule Automatic, which has no setting: the cut of the last carving.
   automaticCut: (cutoffText: string) =>

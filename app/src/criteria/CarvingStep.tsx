@@ -13,6 +13,8 @@
 // score points, and sets the carve amount that cutoff stands for (Manual; Automatic turns into Manual, which the step says), or
 // the cutoff itself (Shade allowed per voxel). A cutoff a weighted mode's config holds (from the command line or an earlier version) is
 // shown as Manual, at the carve amount it stands for.
+// Under the histogram a weighted mode shows its performance and the volume left (PerformanceResults) or, for an analysis from before they
+// were reported, a line that says to run it again; the preview of the line then gives both figures, read from their curve.
 // When the analysis is out of date the histogram of the last carving is shown dimmed, its controls disabled, with a
 // line that says so (Run analysis is in the bar pinned under the Criteria step).
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
@@ -28,7 +30,9 @@ import { NumberInput } from "../settings_form/widgets/NumberInput";
 import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { carveAmountAt, cutoffForCarveAmount, cutoffStep, keptShareAt, rankScorePoints, roundedToStep, type RankedScorePoints } from "./cutoff_preview";
-import { formatNumber, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
+import { formatNumber, formatPercent, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
+import { figuresAtCutoff } from "./performance_curve";
+import { PerformanceResults } from "./PerformanceResults";
 import { ScoreHistogram } from "./ScoreHistogram";
 import { ViewKeptResults } from "./ViewKeptResults";
 import "../theme/panels.css";
@@ -240,9 +244,18 @@ export function settingsForCutoff(isWeightedMode: boolean, ranked: RankedScorePo
   return isWeightedMode ? manualSettings(carveAmountSetting(ranked, cutoff)) : cutoffSettings(cutoff, highestScore);
 }
 
-/** The threshold settings of *values* as one text, to tell whether two sets of settings carve the same. */
-function thresholdSettingsKey(values: Record<string, unknown>): string {
-  return JSON.stringify(THRESHOLD_SETTINGS.map((name) => values[name] ?? null));
+/** The settings *names* of *values* as one text, to tell whether two sets of settings carve the same. */
+function settingsKeyOf(names: readonly string[], values: Record<string, unknown>): string {
+  return JSON.stringify(names.map((name) => values[name] ?? null));
+}
+
+const thresholdSettingsKey = (values: Record<string, unknown>) => settingsKeyOf(THRESHOLD_SETTINGS, values);
+
+/** Whether the form changes a carving setting other than the cutoff or amount (the slope limit, the smoothing) from the stored ones. */
+function changesOtherCarvingSettings(form: FormState): boolean {
+  const names = settingsForStep("carving", form.mode, null).flatMap((group) => [...group.essential, ...group.folded]).map((view) => view.name)
+    .filter((name) => !(THRESHOLD_SETTINGS as readonly string[]).includes(name));
+  return settingsKeyOf(names, form.userValues) !== settingsKeyOf(names, form.stored.values);
 }
 
 interface ThresholdControlProps {
@@ -390,6 +403,10 @@ export interface CarvingStepProps {
   viewTargets?: ViewTargetsSummary | null;
   /** The project's view features, whose colours the run's regions (named by them) are drawn in; absent: none. */
   viewFeatures?: readonly { name: string; colour: string }[];
+  /** Whether the criterion is the first and the last of the chain of criteria that are on; absent: it is the only one. */
+  placeInChain?: { first: boolean; last: boolean };
+  /** The name Simulate gives a check metric, null while the names are not read yet; absent: no names. */
+  metricNameOf?: (metric: string) => string | null;
   scorePoints: ScorePoints | null;
   /** The analysis is out of date (preprocessing not current): the carving is locked until it runs again. */
   analysisOutOfDate: boolean;
@@ -532,13 +549,27 @@ export function CarvingStep(props: CarvingStepProps) {
   const keptText = (cutoff: number) => formatNumber(keptShareAt(ranked!, cutoff) * 100, messages.units.percent);
   const carveAmountText = (amount: number) => formatNumber(amount * 100, messages.units.percent);
   const formCarveAmount = manualCarveAmountOf(form, ranked);
+  // What the last carving gives, in the weighted modes but Views. Its curve holds for any cutoff with the other carving settings of that
+  // carving: once one of them changed, or the carving is out of date, a preview is not read from it.
+  const reportsPerformance = isWeightedMode && form.mode !== VIEW_MODE;
+  const performance = reportsPerformance ? summary?.performance ?? null : null;
+  const lacksPerformanceMeasure = reportsPerformance && performance === null && summary?.performance_measure_missing === true;
+  const curveHolds = !props.carvingDimmed && !analysisOutOfDate && !changesOtherCarvingSettings(form);
+  const previewCutoffOnCurve = cutoffIsPreview && curveHolds ? shownCutoff : null;
+  // A curve from before the slope limit is no better than the score points, whose note says that it is from before it.
+  const curveOfPreview = performance?.curve?.includes_slope_limit ? performance.curve : null;
+  const previewFigures = curveOfPreview === null || previewCutoffOnCurve === null ? null : figuresAtCutoff(curveOfPreview, previewCutoffOnCurve);
   let previewNote: string | null = null;
   if (cutoffIsPreview && ranked !== null && shownCutoff !== null) {
     const amount = draggedCutoff !== null ? carveAmountAt(ranked, draggedCutoff) : heldControlNumber !== null ? heldControlNumber / 100
       : formCarveAmount;
     // In the weighted modes a cut stands for a carve amount, also under Automatic, which letting go of the line turns into Manual.
-    previewNote = isWeightedMode && amount !== null ? messages.cutoffPreviewWithCarveAmount(carveAmountText(amount), cutoffText(shownCutoff), keptText(shownCutoff))
-      : messages.cutoffPreview(cutoffText(shownCutoff), keptText(shownCutoff));
+    if (!isWeightedMode || amount === null) previewNote = messages.cutoffPreview(cutoffText(shownCutoff), keptText(shownCutoff));
+    else if (previewFigures === null) previewNote = messages.cutoffPreviewWithCarveAmount(carveAmountText(amount), cutoffText(shownCutoff), keptText(shownCutoff));
+    else {
+      previewNote = messages.cutoffPreviewWithPerformance(carveAmountText(amount), cutoffText(shownCutoff),
+                                                         formatPercent(previewFigures.volume * 100), formatPercent(previewFigures.performance * 100));
+    }
   }
   // While the line is dragged, the control of the rule shows the number it stands for.
   const previewNumber = draggedCutoff === null || ranked === null || ruleControl === null ? null
@@ -648,6 +679,11 @@ export function CarvingStep(props: CarvingStepProps) {
                             cutoffValueText={(cutoff) => messages.cutoffHandleValue(cutoffText(cutoff), keptText(cutoff))}
                             cutoffDisabled={thresholdLocked || ranked === null} onCutoffMove={setDraggedCutoff} onCutoffRelease={releaseCutoff} />
           )}
+          {performance !== null && (
+            <PerformanceResults performance={performance} first={props.placeInChain?.first ?? true} last={props.placeInChain?.last ?? true}
+                                previewCutoff={previewCutoffOnCurve} metricName={props.metricNameOf?.(performance.metric)} />
+          )}
+          {lacksPerformanceMeasure && <p className="performance-older-analysis">{messages.performanceResults.olderAnalysis}</p>}
           {form.mode === VIEW_MODE && summary.view != null && (
             <ViewKeptResults view={summary.view} cells={props.viewCells ?? null} colourOfRegion={colourOfRegion} />
           )}
