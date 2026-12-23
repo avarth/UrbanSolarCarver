@@ -771,7 +771,7 @@ class PerformanceCurvePoint(BaseModel):
 
 
 class PerformanceCurve(BaseModel):
-    """The performance and the volume at each candidate cutoff, ascending, and the cutoff taken, which is that of one point."""
+    """The performance and the volume at each candidate cutoff, ascending, and the cutoff taken, which can lie between two of them."""
     points: list[PerformanceCurvePoint]
     chosen_cutoff: float
     includes_slope_limit: bool          # false when the curve is of the masks before the slope limit
@@ -786,8 +786,11 @@ class PerformanceSummary(BaseModel):
     now: float                          # with what its carving left
     performance: float                  # now over empty
     performance_before: float           # before over empty
+    asked: float | None = None          # the share asked for; None when the cutoff was given, or not reported (an older run)
+    outcome: Literal["reached", "already_there", "not_reached"] | None = None   # of the share asked; None without one
     volume: float                       # the kept voxels over those of the maximum volume
     volume_of_received: float           # the kept voxels over those the criterion received
+    slope_limit_volume: float | None = None     # the voxels the slope limit took over those of the maximum volume; None: not reported
     points: int                         # the test points
     curve: PerformanceCurve | None
 

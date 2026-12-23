@@ -107,7 +107,7 @@ def test_the_summary_gives_the_volume_each_criterion_removed(project_with_inputs
 
 PERFORMANCE_BLOCK = {
     "metric": "daylight", "unit": "%", "empty": 38.2, "before": 11.9, "now": 27.05, "performance": 0.708, "performance_before": 0.311,
-    "volume": 0.47, "volume_of_received": 0.61, "points": 144,
+    "asked": 0.7, "outcome": "reached", "volume": 0.47, "volume_of_received": 0.61, "slope_limit_volume": 0.021, "points": 144,
     "curve": {"chosen_cutoff": 3.5, "includes_slope_limit": True, "points": [
         {"cutoff": 0.0, "carve_amount": 1.0, "performance": 0.96, "volume": 0.12},
         {"cutoff": 3.5, "carve_amount": 0.7, "performance": 0.708, "volume": 0.47},
@@ -123,9 +123,23 @@ def summary_with_performance(project, block):
 
 
 def test_the_run_summary_carries_the_performance_block(project_with_inputs):
-    performance = summary_with_performance(project_with_inputs, PERFORMANCE_BLOCK).performance
+    performance = summary_with_performance(project_with_inputs, {**PERFORMANCE_BLOCK, "readings": 2}).performance
     assert performance.performance == 0.708 and len(performance.curve.points) == 3
-    assert performance.model_dump() == PERFORMANCE_BLOCK        # every field of the engine's block, unchanged
+    assert performance.model_dump() == PERFORMANCE_BLOCK        # every field of the engine's block but the readings, unchanged
+
+
+def test_the_run_summary_carries_the_share_asked_and_the_slope_limits_part(project_with_inputs):
+    carving = summary_with_performance(project_with_inputs, {**PERFORMANCE_BLOCK, "asked": 0.8})
+    assert (carving.performance.asked, carving.performance.outcome) == (0.8, "reached")
+    assert carving.performance.slope_limit_volume == pytest.approx(0.021)
+
+
+def test_a_performance_block_from_before_the_share_asked_is_read(project_with_inputs):
+    added = ("asked", "outcome", "slope_limit_volume")
+    block = {name: value for name, value in PERFORMANCE_BLOCK.items() if name not in added}
+    performance = summary_with_performance(project_with_inputs, block).performance
+    assert performance.performance == 0.708
+    assert [getattr(performance, name) for name in added] == [None, None, None]
 
 
 def test_a_diagnostic_without_the_performance_block_gives_none(project_with_inputs):

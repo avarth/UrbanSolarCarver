@@ -2703,7 +2703,7 @@ export interface components {
         };
         /**
          * PerformanceCurve
-         * @description The performance and the volume at each candidate cutoff, ascending, and the cutoff taken, which is that of one point.
+         * @description The performance and the volume at each candidate cutoff, ascending, and the cutoff taken, which can lie between two of them.
          */
         PerformanceCurve: {
             /** Points */
@@ -2743,10 +2743,16 @@ export interface components {
             performance: number;
             /** Performance Before */
             performance_before: number;
+            /** Asked */
+            asked?: number | null;
+            /** Outcome */
+            outcome?: ("reached" | "already_there" | "not_reached") | null;
             /** Volume */
             volume: number;
             /** Volume Of Received */
             volume_of_received: number;
+            /** Slope Limit Volume */
+            slope_limit_volume?: number | null;
             /** Points */
             points: number;
             curve: components["schemas"]["PerformanceCurve"] | null;
