@@ -348,7 +348,7 @@ def thresholding(
       40 % of the values, the head is split again at its own mean.  The
       last such mean is the cutoff.  Suited to the heavy-tailed score
       distributions common in urban solar access studies.
-    * ``performance_kept`` (the weighted modes but the view
+    * ``performance_kept`` (default for the weighted modes but the view
       mode): the least carving after which the test surfaces keep the given
       share of what reaches them on an empty site, in the mode's check
       metric.  The performance at up to 33 candidate cutoffs gives the
@@ -363,7 +363,7 @@ def thresholding(
       test surfaces on an empty site, nothing is carved
       (``performance_no_open_rays``).  It needs the performance measure that
       preprocessing writes under ``performance_readout``.
-    * ``carve_fraction`` (default for weighted modes): cumulative-score
+    * ``carve_fraction``: cumulative-score
       cutoff.  It finds the cutoff at which the removed voxels hold the
       given fraction of the building's total score mass, counting the
       voxels that carve_above removes along with them.

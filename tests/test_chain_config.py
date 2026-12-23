@@ -11,7 +11,7 @@ from urbansolarcarver.pydantic_schemas import UserConfig
 from urbansolarcarver.stage_settings import ThresholdingSettings
 
 SHARED = {"max_volume_path": "vol.ply", "voxel_size": 2.0, "out_dir": "run"}
-DAYLIGHT = {"name": "Daylight on windows", "mode": "daylight", "test_surface_path": "w.ply", "carve_fraction": 0.7}
+DAYLIGHT = {"name": "Daylight on windows", "mode": "daylight", "test_surface_path": "w.ply", "performance_kept": 0.8}
 TILTED = {"mode": "tilted_plane", "test_surface_path": "y.ply", "tilted_plane_angle_deg": 30}
 PERIOD = {"st_month": 10, "st_day": 15, "st_hour": 7, "end_month": 4, "end_day": 15, "end_hour": 19}
 
@@ -33,7 +33,7 @@ def test_each_criterion_gets_the_shared_settings_and_its_own(tmp_path):
     assert [c.id for c in chain.criteria] == ["1", "2"]
     assert [c.name for c in chain.criteria] == ["Daylight on windows", "tilted_plane"]
     assert all(c.config.voxel_size == 2.0 for c in chain.criteria)
-    assert chain.criteria[0].config.carve_fraction == 0.7
+    assert chain.criteria[0].config.performance_kept == 0.8
     assert chain.criteria[1].config.mode == "tilted_plane"
     assert chain.criteria[0].config.test_surface_path == str((tmp_path / "w.ply").resolve())
     assert chain.criteria[1].config.test_surface_path == str((tmp_path / "y.ply").resolve())  # relative to the YAML
@@ -80,8 +80,8 @@ def test_rays_per_patch_inside_a_criterion_is_refused(tmp_path):
 
 
 def test_a_criterion_setting_at_the_top_level_is_refused(tmp_path):
-    path = write_yaml(tmp_path, chain_data(DAYLIGHT, carve_fraction=0.5))
-    with pytest.raises(ConfigError, match="carve_fraction.*criteria"):
+    path = write_yaml(tmp_path, chain_data(DAYLIGHT, performance_kept=0.5))
+    with pytest.raises(ConfigError, match="performance_kept.*criteria"):
         load_chain(str(path))
 
 
@@ -136,8 +136,8 @@ def test_overrides_replace_shared_settings_and_refuse_criterion_settings(tmp_pat
     path = write_yaml(tmp_path, chain_data(DAYLIGHT, TILTED))
     chain = load_chain(str(path), ["voxel_size=4"])
     assert all(c.config.voxel_size == 4 for c in chain.criteria)
-    with pytest.raises(ConfigError, match="carve_fraction.*criteria"):
-        load_chain(str(path), {"carve_fraction": 0.5})
+    with pytest.raises(ConfigError, match="performance_kept.*criteria"):
+        load_chain(str(path), {"performance_kept": 0.5})
 
 
 def test_a_file_without_criteria_is_not_a_chain(tmp_path):
@@ -156,7 +156,7 @@ def test_load_config_points_a_chain_file_to_load_chain(tmp_path):
 
 
 def test_the_criterion_keys_are_the_settings_one_criterion_decides():
-    assert {"name", "id", "mode", "test_surface_path", "edge_taper", "carve_fraction", "threshold",
+    assert {"name", "id", "mode", "test_surface_path", "edge_taper", "performance_kept", "carve_fraction", "threshold",
             "tilted_plane_angle_deg", "start_month", "min_altitude"} <= CRITERION_KEYS
     assert set(ThresholdingSettings.model_fields) - {"kept_volume_path"} <= CRITERION_KEYS     # the kept volume is shared
     assert not {"epw_path", "voxel_size", "max_volume_path", "out_dir", "context_path", "final_mesh_format",

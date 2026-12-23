@@ -533,9 +533,9 @@ def test_the_perimeter_block_carved_through_the_service_equals_the_cli_run_on_th
 
 def test_config_yaml_round_trips_through_load_config(tmp_path):
     store = ProjectStore(tmp_path); store.create("p", "daylight")
-    reply = store.write_config_from_values("p", {"mode": "daylight", "voxel_size": 2.0, "carve_fraction": 0.3})
+    reply = store.write_config_from_values("p", {"mode": "daylight", "voxel_size": 2.0, "performance_kept": 0.3})
     loaded = store.load_project_config("p")
-    assert loaded.voxel_size == 2.0 and loaded.carve_fraction == 0.3
+    assert loaded.voxel_size == 2.0 and loaded.performance_kept == 0.3
     assert Path(loaded.max_volume_path) == (tmp_path / "p/inputs/joined/max_volume.ply").resolve()
     assert "max_volume_path" not in reply.settings and reply.settings["mode"] == "daylight"
     assert store.read_settings("p") == reply.settings
@@ -957,7 +957,8 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
     assert [criterion.name for criterion in criteria] == [example.criterion_name, *(criterion.name for criterion in example.more_criteria)]
     assert all(criterion.named_by_user for criterion in criteria)
     assert [criterion.settings["mode"] for criterion in criteria] == ["daylight", "benefit", "irradiance"]
-    assert [criterion.settings["carve_fraction"] for criterion in criteria] == [0.75, 0.6, 0.9]
+    # none names a share: each starts at the default performance to keep
+    assert not any({"performance_kept", "carve_fraction", "threshold"} & set(criterion.settings) for criterion in criteria)
     assert [criterion.test_surface_files for criterion in criteria] == [
         ["facades_across_the_backyards.ply", "facades_across_the_street.ply"], ["facades_across_the_backyards.ply"], ["roofs.ply"]]
     # the file two criteria protect is stored once
@@ -981,7 +982,7 @@ def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_
     sun, view, daylight, planes = store.criteria("p")
     assert [c.settings["mode"] for c in (sun, view, daylight, planes)] == ["time-based", "view", "daylight", "tilted_plane"]
     # daylight of the facades across the four streets, then planes of 1.5 : 1 from the far sides of those streets
-    assert (daylight.test_surface_files, daylight.settings["carve_fraction"]) == (["facades_around_the_block.ply"], 0.5)
+    assert daylight.test_surface_files == ["facades_around_the_block.ply"] and "carve_fraction" not in daylight.settings
     assert (planes.test_surface_files, planes.settings["tilted_plane_angle_deg"]) == (["far_sides_of_the_streets.ply"], 56.31)
     assert (sun.settings["start_hour"], sun.settings["end_hour"]) == (11, 14)
     # the park is a set drawn on the ground, so Edit outline can move it; the example brings no file for it

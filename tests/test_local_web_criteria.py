@@ -536,7 +536,7 @@ def test_an_earlier_projects_rays_per_patch_comes_from_its_first_criterion_that_
     second = store.add_criterion(name, "daylight")
     _store_rays_in_criteria_as_before(store, name, {"1": 1, second.id: 9})
     assert store.read_settings(name, second.id)["rays_per_patch"] == 1            # the first criterion's, for every criterion
-    store.update_criterion(name, "1", values={**store.read_settings(name, "1"), "carve_fraction": 0.5})
+    store.update_criterion(name, "1", values={**store.read_settings(name, "1"), "performance_kept": 0.5})
     document = yaml.safe_load((store.open(name) / "config.yaml").read_text(encoding="utf-8"))
     assert document["rays_per_patch"] == 1
     assert all("rays_per_patch" not in item for item in document["criteria"])

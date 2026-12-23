@@ -660,7 +660,7 @@ def test_an_envelope_out_of_date_in_design_is_still_traced(service):
     write_fake_chain_run(store, "p", ["1"])
     write_envelope_as_exported(project_folder)
     shutil.rmtree(project_folder / "run" / "massing")
-    change_settings(store, "p", carve_fraction=0.3)
+    change_settings(store, "p", performance_kept=0.3)
     assert stage_status_reply(store, "p").stages["exporting"] != "current"
     study = add_study(store, "p", geometry="envelope")
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"

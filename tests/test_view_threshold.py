@@ -118,7 +118,7 @@ def test_view_kept_without_a_value_takes_the_view_kept_setting():
     assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.7) == ThresholdSpec(method="view_kept", value=0.75)
     assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.7, view_kept=0.4).value == 0.4
     assert resolve_threshold("view", ThresholdSpec(method="view_kept", value=0.6), 0.7, view_kept=0.4).value == 0.6
-    assert resolve_threshold("daylight", None, 0.7).method == "carve_fraction"
+    assert resolve_threshold("daylight", None, 0.7).method == "performance_kept"
     with pytest.raises(ValueError):
         ThresholdSpec(method="view_kept", value=0.0)
 

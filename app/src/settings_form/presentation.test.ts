@@ -79,8 +79,9 @@ test("weighted carving shows the carve amount and folds the carving rule", () =>
   const [group] = settingsForStep("carving", "daylight");
   expect(names(group.essential)).toEqual(["carve_fraction"]);
   expect(group.essential[0]).toMatchObject({ unit: "%", display: "percent" });
-  expect(names(group.folded)).toEqual(["threshold", "score_smoothing", "carve_above", "carve_above_min_consecutive", "max_slope_deg"]);
+  expect(names(group.folded)).toEqual(["threshold", "performance_kept", "score_smoothing", "carve_above", "carve_above_min_consecutive", "max_slope_deg"]);
   expect(group.folded[0]).toMatchObject({ label: "Carving rule", unit: "choice" });
+  expect(group.folded[1]).toMatchObject({ label: "Performance to keep", unit: "%", display: "percent" });
   expect(names(settingsForStep("carving", "tilted_plane")[0].essential)).toEqual([]);
 });
 

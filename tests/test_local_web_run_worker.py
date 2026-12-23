@@ -207,7 +207,7 @@ def test_a_threshold_change_reruns_only_that_criterion_and_the_ones_after(chain_
     run_folder = store.open(name) / "run"
     first_before = {stage: run_id_in(run_folder / "criteria" / "1" / stage) for stage in ("preprocessing", "thresholding")}
     records_before = store.read_project_json(name).criterion_records["1"]
-    store.update_criterion(name, "2", values={"carve_fraction": 0.3})
+    store.update_criterion(name, "2", values={"performance_kept": 0.3})
     reply = run_and_wait(worker, name, ["exporting", "massing"])
     request = engine.requests[1]
     assert (request.start_from, request.trace_criteria, request.threshold_from_criterion) == ("thresholding", None, "2")
@@ -222,7 +222,7 @@ def test_one_run_brings_back_an_earlier_thresholding_and_a_later_preprocessing(c
     engine = FakeEngine()
     worker = make_worker(store, handle_request=engine)
     run_and_wait(worker, name, ["exporting", "massing"])
-    store.update_criterion(name, "1", values={"carve_fraction": 0.3})       # its thresholding, and so the one after it
+    store.update_criterion(name, "1", values={"performance_kept": 0.3})       # its thresholding, and so the one after it
     store.add_criterion_test_surface(name, "2", "surface_3.ply", box_bytes([3, 0, 0], extents=(6, 6, 0.1)))     # its preprocessing
     assert criterion_status(store, name) == {
         "1": {"preprocessing": "current", "thresholding": "out_of_date"},
@@ -474,7 +474,7 @@ def test_the_session_is_created_once_and_released_after_every_run(project_with_i
 
     worker = RunWorker(store, "cpu", handle_request=FakeEngine(), session_factory=CountingSession)
     run_and_wait(worker, name, ["thresholding"])
-    change_settings(store, name, carve_fraction=0.3)
+    change_settings(store, name, performance_kept=0.3)
     run_and_wait(worker, name, ["thresholding"])
     assert created_devices == ["cpu"] and len(released) == 2
 
@@ -488,7 +488,7 @@ def test_the_session_is_created_once_and_released_after_every_run(project_with_i
 def test_failures_become_run_failed_events(project_with_inputs, error, error_type):
     store, name = project_with_inputs
     run_and_wait(make_worker(store), name, ["thresholding"])
-    change_settings(store, name, carve_fraction=0.3)
+    change_settings(store, name, performance_kept=0.3)
 
     def failing_engine(request, session, context):
         raise error
@@ -531,7 +531,7 @@ def test_a_failing_release_of_memory_does_not_block_the_worker(project_with_inpu
 def test_a_failure_while_finishing_still_ends_the_run_and_frees_the_worker(project_with_inputs, monkeypatch):
     store, name = project_with_inputs
     run_and_wait(make_worker(store), name, ["thresholding"])
-    change_settings(store, name, carve_fraction=0.3)
+    change_settings(store, name, performance_kept=0.3)
 
     def engine_with_broken_chain(request, session, context):
         raise StageChainError("rerun preprocessing")

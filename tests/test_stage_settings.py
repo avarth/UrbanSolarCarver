@@ -97,7 +97,7 @@ def test_thresholding_effective_values_are_resolved(tmp_path):
     config = daylight_cube_config(tmp_path, threshold=None, performance_readout=True)
     values = ThresholdingSettings.from_config(config).effective_values("daylight", 1.0)
     assert values == {
-        "threshold": {"method": "carve_fraction", "value": 0.7},
+        "threshold": {"method": "performance_kept", "value": 0.7},
         "score_smoothing_m": 1.1,
         "max_slope_deg": 75.0,
         "carve_above": True,

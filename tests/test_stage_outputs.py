@@ -242,8 +242,8 @@ def test_thresholding_manifest_records_the_resolved_settings(tmp_path):
     conf, thr = _run_to_thresholding(tmp_path, threshold=None, performance_readout=True)
     assert conf.threshold is None and conf.score_smoothing is None and conf.max_slope_deg is None
     manifest = ThresholdingManifest.model_validate_json(thr.manifest_path.read_text(encoding="utf-8"))
-    assert manifest.resolved_threshold.method == "carve_fraction"
-    assert manifest.resolved_threshold.value == conf.carve_fraction
+    assert manifest.resolved_threshold.method == "performance_kept"
+    assert manifest.resolved_threshold.value == conf.performance_kept
     assert manifest.score_smoothing_m == pytest.approx(1.1 * conf.voxel_size)
     assert manifest.max_slope_deg == 75.0
 

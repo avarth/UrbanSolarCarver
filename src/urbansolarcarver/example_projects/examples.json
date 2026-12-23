@@ -92,7 +92,6 @@
     "weather": false,
     "settings": {
       "voxel_size": 0.5,
-      "carve_fraction": 0.75,
       "ground_floor_height": 4.0,
       "min_plate_dimension": 6.0,
       "plate_tolerance": 0.2
@@ -105,7 +104,6 @@
           "facades_across_the_backyards.ply"
         ],
         "settings": {
-          "carve_fraction": 0.6,
           "start_month": 10,
           "start_day": 1,
           "end_month": 4,
@@ -118,9 +116,7 @@
         "test_surfaces": [
           "roofs.ply"
         ],
-        "settings": {
-          "carve_fraction": 0.9
-        }
+        "settings": {}
       }
     ],
     "studies": [
@@ -188,9 +184,7 @@
         "test_surfaces": [
           "facades_around_the_block.ply"
         ],
-        "settings": {
-          "carve_fraction": 0.5
-        }
+        "settings": {}
       },
       {
         "name": "Slant planes from the streets",

@@ -98,7 +98,7 @@ def test_a_weather_file_replaced_dates_a_criterion_whose_mode_reads_it(built_pro
 
 def test_threshold_change_after_a_build_marks_envelope_and_massing_out_of_date(built_project):
     store, name, worker = built_project
-    change_settings(store, name, carve_fraction=0.3)
+    change_settings(store, name, performance_kept=0.3)
     assert stage_status(store, name) == {
         "preprocessing": "current", "thresholding": "out_of_date", "exporting": "out_of_date", "massing": "out_of_date"}
     assert run_and_wait(worker, name, ["thresholding"]).stages == ["thresholding"]
@@ -157,7 +157,7 @@ def test_a_massing_that_counts_a_storey_without_floor_area_is_out_of_date_until_
 def test_massing_alone_runs_while_the_envelope_is_out_of_date_and_the_envelope_keeps_its_mark(built_project):
     """Review Focus 5 (R2 5): Build massing and Build envelope each run their own stage; the other part keeps its out-of-date mark."""
     store, name, worker = built_project
-    change_settings(store, name, carve_fraction=0.3)
+    change_settings(store, name, performance_kept=0.3)
     assert run_and_wait(worker, name, ["thresholding"]).stages == ["thresholding"]
     assert run_and_wait(worker, name, ["massing"]).stages == ["massing"]
     assert stage_status(store, name) == {**ALL_CURRENT, "exporting": "out_of_date"}
@@ -288,7 +288,7 @@ def test_a_thresholding_rerun_with_the_same_settings_still_outdates_what_was_bui
 
 def test_a_build_after_a_threshold_change_reruns_thresholding_and_both_leaves(built_project):
     store, name, worker = built_project
-    change_settings(store, name, carve_fraction=0.3)
+    change_settings(store, name, performance_kept=0.3)
     assert run_and_wait(worker, name, ["exporting", "massing"]).stages == ["thresholding", "exporting", "massing"]
     assert stage_status(store, name) == ALL_CURRENT
 
@@ -472,7 +472,7 @@ def test_changing_a_criterions_settings_dates_it_and_the_ones_after(chain_of_thr
 
 def test_changing_a_criterions_carving_rule_dates_its_carving_and_the_ones_after(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "2", values={"carve_fraction": 0.3})
+    store.update_criterion(name, "2", values={"performance_kept": 0.3})
     assert criterion_status(store, name) == {"1": CURRENT, "2": THRESHOLDING_OUT_OF_DATE, "3": THRESHOLDING_OUT_OF_DATE}
 
 
@@ -538,7 +538,7 @@ def test_a_new_maximum_volume_dates_everything(chain_of_three):
 
 def test_the_flat_status_aggregates_the_criteria(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "3", values={"carve_fraction": 0.3})
+    store.update_criterion(name, "3", values={"performance_kept": 0.3})
     assert stage_status(store, name) == {
         "preprocessing": "current", "thresholding": "out_of_date", "exporting": "out_of_date", "massing": "out_of_date"}
     (store.open(name) / "run" / "criteria" / "2" / "preprocessing" / "manifest.json").unlink()
@@ -569,7 +569,7 @@ def test_choose_stages_traces_only_the_changed_criteria(chain_of_three):
 
 def test_choose_stages_rethresholds_an_earlier_criterion_while_tracing_a_later_one(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "1", values={"carve_fraction": 0.3})       # its thresholding, then the ones after it
+    store.update_criterion(name, "1", values={"performance_kept": 0.3})       # its thresholding, then the ones after it
     store.add_criterion_test_surface(name, "3", "surface_3.ply", box_bytes([3, 1, 0], extents=(4, 4, 0.1)))     # its preprocessing
     choice = choose_stages(store, name, ["thresholding"])
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
@@ -579,7 +579,7 @@ def test_choose_stages_rethresholds_an_earlier_criterion_while_tracing_a_later_o
 
 def test_choose_stages_rethresholds_from_the_last_criterion_when_only_its_carving_rule_changed(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "3", values={"carve_fraction": 0.3})
+    store.update_criterion(name, "3", values={"performance_kept": 0.3})
     choice = choose_stages(store, name, ["thresholding"])
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
         ["thresholding"], "thresholding", [], "3")
@@ -589,7 +589,7 @@ def test_choose_stages_rethresholds_from_the_last_criterion_when_only_its_carvin
 
 def test_choose_stages_rethresholds_the_whole_chain_when_the_first_criterions_carving_rule_changed(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "1", values={"carve_fraction": 0.3})
+    store.update_criterion(name, "1", values={"performance_kept": 0.3})
     choice = choose_stages(store, name, ["thresholding"])
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
         ["thresholding"], "thresholding", [], None)         # run_chain thresholds every criterion without threshold_from
@@ -598,7 +598,7 @@ def test_choose_stages_rethresholds_the_whole_chain_when_the_first_criterions_ca
 
 def test_choose_stages_rethresholds_from_the_changed_criterion(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "2", values={"carve_fraction": 0.3})
+    store.update_criterion(name, "2", values={"performance_kept": 0.3})
     choice = choose_stages(store, name, ["thresholding"])
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
         ["thresholding"], "thresholding", [], "2")
@@ -617,7 +617,7 @@ def test_a_run_of_the_chosen_stages_brings_every_criterion_back(chain_of_three):
 
 def test_recording_stages_keeps_each_criterions_settings_and_test_surfaces(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "3", values={"carve_fraction": 0.3})
+    store.update_criterion(name, "3", values={"performance_kept": 0.3})
     choice = choose_stages(store, name, ["thresholding"])
     settings = run_settings(store, name)
     run_folder = store.open(name) / "run"
@@ -626,7 +626,7 @@ def test_recording_stages_keeps_each_criterions_settings_and_test_surfaces(chain
     record_stages(store, name, choice, settings)
     records = store.read_project_json(name).criterion_records
     assert records["3"]["thresholding"].config == store.read_stored_config(name, "3")
-    assert records["3"]["thresholding"].config["carve_fraction"] == 0.3
+    assert records["3"]["thresholding"].config["performance_kept"] == 0.3
     assert records["2"]["thresholding"].test_surfaces_fingerprint == test_surfaces.fingerprint(store.open(name), "2")
     assert records["2"]["thresholding"].manifest_run_id == run_id_in(run_folder / "criteria" / "2" / "thresholding")
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}

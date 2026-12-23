@@ -270,8 +270,8 @@ def _measure_under_the_grid(resolution):
 
 class TestDefaultThresholdReporting:
     """With threshold unset on weighted scores, the default strategy must be
-    recorded by name ('carve_fraction'). The preprocessing folder written here holds a performance measure, as the folder of
-    every analysis carved by such a rule does."""
+    recorded by name ('performance_kept'). The preprocessing folder written here holds a performance measure, as the folder of
+    every analysis carved by that rule does."""
 
     def _run_thresholding(self, tmp_path, sub, scores, **overrides):
         pre_dir = tmp_path / sub / "preprocessing"
@@ -304,18 +304,18 @@ class TestDefaultThresholdReporting:
             out_dir=str(tmp_path / sub), mode="irradiance", epw_path="dummy",
             start_month=1, start_day=1, start_hour=0,
             end_month=12, end_day=31, end_hour=23,
-            # threshold intentionally left unset (None → carve_fraction)
+            # threshold intentionally left unset (None → performance_kept) but where a test names one
             **overrides,
         )
         from urbansolarcarver.api_core.thresholding import thresholding
         return thresholding(pre_dir, cfg, tmp_path / sub / "thr")
 
-    def test_default_reported_as_carve_fraction(self, tmp_path):
+    def test_default_reported_as_performance_kept(self, tmp_path):
         rng = np.random.default_rng(11)
         scores = rng.uniform(0, 100, size=(8, 8, 8)).astype(np.float32)
         result = self._run_thresholding(tmp_path, "a", scores)
         diag = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text())
-        assert diag["threshold_method"] == "carve_fraction"
+        assert diag["threshold_method"] == "performance_kept"
         assert diag["max_slope_deg"] == 75.0  # default slope limit for the weighted modes
         assert diag["slope_limit_extra_voxels_removed"] >= 0
 
@@ -333,16 +333,17 @@ class TestDefaultThresholdReporting:
         group of tied voxels."""
         rng = np.random.default_rng(15)
         scores = rng.uniform(0, 100, size=(8, 8, 8)).astype(np.float32)
-        result = self._run_thresholding(tmp_path, "share", scores, carve_fraction=0.4,
+        result = self._run_thresholding(tmp_path, "share", scores, threshold="carve_fraction", carve_fraction=0.4,
                                         score_smoothing=0, max_slope_deg=90)
         mask = np.load(result.mask_path)
         share = scores[~mask].sum(dtype=np.float64) / scores.sum(dtype=np.float64)
         assert 0.4 - 0.03 < share <= 0.4 + 1e-9
 
-    def test_thresholding_warns_on_nonfinite_scores(self, tmp_path):
+    @pytest.mark.parametrize("threshold", [None, "carve_fraction"])
+    def test_thresholding_warns_on_nonfinite_scores(self, tmp_path, threshold):
         """Standalone thresholding (CLI/daemon/GH) must warn about NaN/Inf
         scores loaded from disk (preprocessing's guard does not cover this
-        path) and must not crash on the default carve_fraction strategy.
+        path) and must not crash on the default strategy or on carve_fraction.
         NaN voxels are always carved and count for no score mass, so the rest
         of the mask is that of the same scores with 0 in their place."""
         rng = np.random.default_rng(13)
@@ -352,9 +353,9 @@ class TestDefaultThresholdReporting:
         scores[0, 0, :] = np.nan
         # Smoothing off; the next test does the same through the default smoothing.
         with pytest.warns(UserWarning, match="thresholding: scores contain 8 NaN and 0 Inf"):
-            result = self._run_thresholding(tmp_path, "nonfinite", scores, score_smoothing=0)
+            result = self._run_thresholding(tmp_path, "nonfinite", scores, threshold=threshold, score_smoothing=0)
         mask = np.load(result.mask_path)
-        reference = np.load(self._run_thresholding(tmp_path, "zeroed", zeroed, score_smoothing=0).mask_path)
+        reference = np.load(self._run_thresholding(tmp_path, "zeroed", zeroed, threshold=threshold, score_smoothing=0).mask_path)
         assert not mask[0, 0, :].any()
         assert reference[0, 0, :].any()          # the comparison would be empty if 0 scores were carved too
         rest = np.ones(mask.shape, dtype=bool)

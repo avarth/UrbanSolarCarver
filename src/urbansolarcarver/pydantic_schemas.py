@@ -142,16 +142,14 @@ def _normalize_threshold(v):
 def threshold_reads_carve_fraction(threshold) -> bool:
     """Whether a ``threshold``, in any spelling the config accepts, takes its value from ``carve_fraction``.
 
-    It does when unset (in a weighted mode) or when it names the carve_fraction
-    method without a value. A spelling the schema refuses reads nothing here;
+    It does when it names the carve_fraction method without a value; an unset
+    threshold does not. A spelling the schema refuses reads nothing here;
     validation reports it.
     """
     try:
         spec = _normalize_threshold(threshold)
     except ValueError:
         return False
-    if spec is None:
-        return True
     if isinstance(spec, ThresholdSpec):
         return spec.method == "carve_fraction" and spec.value is None
     return isinstance(spec, dict) and spec.get("method") == "carve_fraction" and spec.get("value") is None
@@ -164,7 +162,7 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
 
     *threshold* is the config's field as written: None takes the mode
     default (view_from_height with the *view_from_height_m* value for the
-    view mode, carve_fraction with the *carve_fraction* value for the
+    view mode, performance_kept with the *performance_kept* value for the
     other weighted modes, cutoff 0 for the violation-count modes); a method
     without a value takes its setting (``performance_kept``,
     ``carve_fraction``, ``view_kept``, ``view_from_height_m``).  Raises
@@ -205,9 +203,9 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
         return ThresholdSpec(method="view_from_height", value=view_from_height_m)
     if mode == "view" and threshold.method == "view_kept" and threshold.value is None:
         return ThresholdSpec(method="view_kept", value=view_kept)
-    if threshold is not None and threshold.method == "performance_kept" and threshold.value is None:
+    if threshold is None or (threshold.method == "performance_kept" and threshold.value is None):
         return ThresholdSpec(method="performance_kept", value=performance_kept)
-    if threshold is None or (threshold.method == "carve_fraction" and threshold.value is None):
+    if threshold.method == "carve_fraction" and threshold.value is None:
         return ThresholdSpec(method="carve_fraction", value=carve_fraction)
     return threshold
 
@@ -672,7 +670,7 @@ class UserConfig(BaseModel):
             "for time-based the tolerated shading in m²·h (shaded test-surface area "
             "x duration), for irradiance and benefit the kWh a voxel may block, for "
             "daylight, view and radiative_cooling the m² of fully hidden sky or view. "
-            "Unset: mode default (carve_fraction for the sky-patch weighted modes, "
+            "Unset: mode default (performance_kept for the sky-patch weighted modes, "
             "view_from_height for the view mode, 0 for violation-count modes). "
             "'view_from_height' (view mode only): every test point at or above a height "
             "keeps every sight line to the view regions, value from the view_from_height_m "
@@ -691,8 +689,8 @@ class UserConfig(BaseModel):
             "daylight, irradiance, benefit and radiative_cooling: the performance the carving "
             "must keep (above 0, at most 1): what reaches the test surfaces, as a share of what "
             "they would receive with the site empty. Higher values remove more volume. Used by "
-            "the performance_kept threshold method when the threshold gives no value of its own: "
-            "thresholding finds the least carving that "
+            "the performance_kept threshold method when the threshold gives no value of its own, "
+            "which includes the default of these modes: thresholding finds the least carving that "
             "keeps this share. Set explicitly where it is not used, it gives a warning."
         ),
     )
@@ -709,9 +707,8 @@ class UserConfig(BaseModel):
             "taller, slimmer volumes). "
             "0.3 = conservative (removes 30%; bulkier volumes, more floor area). "
             "Used by the carve_fraction threshold method when the threshold gives no value "
-            "of its own, which includes the default for the sky-patch weighted modes (the "
-            "view mode's default is view_from_height); set explicitly where it is not used "
-            "(any other method), it gives a warning."
+            "of its own; set explicitly where it is not used (an unset threshold, any other "
+            "method), it gives a warning."
         ),
     )
     view_kept: float = Field(

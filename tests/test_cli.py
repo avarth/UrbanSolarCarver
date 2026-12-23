@@ -208,9 +208,9 @@ def _write_cube_config(tmp_path, **overrides):
     from _stage_scene import daylight_cube_config
     conf = daylight_cube_config(tmp_path, **overrides)
     path = tmp_path / "config.yaml"
-    # Every field but carve_fraction, which a numeric cutoff would report as unused.
-    path.write_text(yaml.safe_dump(conf.model_dump(mode="json", exclude_none=True, exclude={"carve_fraction"})),
-                    encoding="utf-8")
+    # Every field but the two that a numeric cutoff would report as unused.
+    values = conf.model_dump(mode="json", exclude_none=True, exclude={"performance_kept", "carve_fraction"})
+    path.write_text(yaml.safe_dump(values), encoding="utf-8")
     return path
 
 
@@ -385,9 +385,9 @@ def test_run_on_a_chain_file_runs_every_criterion(tmp_path):
 
 def test_run_on_a_chain_file_refuses_a_criterion_setting_as_an_override(tmp_path):
     _, config = _chain_yaml(tmp_path)
-    result = _invoke(["run", "-c", str(config), "-o", "carve_fraction=0.5"])
+    result = _invoke(["run", "-c", str(config), "-o", "performance_kept=0.5"])
     assert result.exit_code == 1, result.output
-    assert "Error:" in result.output and "carve_fraction" in result.output
+    assert "Error:" in result.output and "performance_kept" in result.output
     assert not (tmp_path / "chain" / "run").exists()
 
 
@@ -443,7 +443,7 @@ def test_validate_reports_the_invalid_criterion_of_a_chain(tmp_path):
     import yaml
     _, config = _chain_yaml(tmp_path)
     data = yaml.safe_load(config.read_text(encoding="utf-8"))
-    data["criteria"][1]["carve_fraction"] = 7.0
+    data["criteria"][1]["performance_kept"] = 7.0
     config.write_text(yaml.safe_dump(data), encoding="utf-8")
     result = _invoke(["validate", "-c", str(config)])
     assert result.exit_code == 1, result.output
