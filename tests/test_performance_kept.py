@@ -1,5 +1,6 @@
 """The threshold rule performance_kept: the cutoff whose carving keeps the share asked of what an empty site gives the test
 surfaces (api_core/_performance_readout.py, cutoff_keeping), alone on a column of voxels and in the thresholding stage."""
+import importlib
 import json
 
 import numpy as np
@@ -14,7 +15,7 @@ from _readout_stubs import FRESH_CURVE, StubMeasure, nested_masks, not_nested_ma
 from _stage_scene import cube_config
 from urbansolarcarver import preprocessing, run_chain, thresholding
 from urbansolarcarver.api_core._performance_readout import (
-    EarlierCurve, cutoff_keeping, figures_at, performance_block, performance_curve,
+    EarlierCurve, Taken, cutoff_keeping, figures_at, performance_block, performance_curve,
 )
 from urbansolarcarver.chain_config import load_chain
 from urbansolarcarver.errors import RunCancelled, StageChainError
@@ -285,7 +286,7 @@ def test_the_slope_limits_volume_is_a_share_of_the_maximum_volume(tmp_path):
 
 
 @REQUIRES_WARP_CPU
-@pytest.mark.filterwarnings("ignore:thresholding", "ignore:Keeping the performance asked for")
+@pytest.mark.filterwarnings("ignore:thresholding")
 @pytest.mark.parametrize("what_stands_in_the_way", ["a kept volume", "voxels without a score"])
 def test_a_share_no_cut_reaches_says_so_and_names_a_kept_volume_only_when_there_is_one(tmp_path, what_stands_in_the_way):
     settings = dict(score_smoothing=0.0)
@@ -304,10 +305,27 @@ def test_a_share_no_cut_reaches_says_so_and_names_a_kept_volume_only_when_there_
     block = _summary(tmp_path)["performance"]
     assert block["outcome"] == "not_reached" and block["performance"] < 1.0
     assert block["performance"] == max(point["performance"] for point in block["curve"]["points"])
-    message, = [issue.message for issue in result.issues if issue.code == "performance_kept_not_reached"]
+    assert [issue.code for issue in result.issues] == ["performance_kept_not_reached"]      # also when every decided voxel goes
+    message = result.issues[0].message
     most = f"thresholding: the performance is {100 * block['performance']:.1f}% at most, less than the 100.0% asked for. "
     assert message.startswith(most + "The result carves the least that keeps this much.")
     assert ("The kept volume holds voxels" in message) is (what_stands_in_the_way == "a kept volume")
+    if what_stands_in_the_way == "a kept volume":
+        assert result.voxels_kept == _summary(tmp_path)["kept_volume"]["voxels"]
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.filterwarnings("ignore:thresholding")
+@pytest.mark.parametrize("most, printed", [(0.65, "65.0"), (0.6996, "69.96"), (0.699996, "69.9996")])
+def test_the_most_a_cut_gives_never_reads_as_the_share_asked(tmp_path, monkeypatch, most, printed):
+    def not_reached(asked, curve, measure, mask_at, **_):
+        return Taken(float(curve.cutoffs[0]), most * float(measure.open_empty.sum()), 0, "not_reached", 0)
+    # By its module name: the package gives the function thresholding under the same name.
+    monkeypatch.setattr(importlib.import_module("urbansolarcarver.api_core.thresholding"), "cutoff_keeping", not_reached)
+    result, _ = _carved(tmp_path, performance_kept=0.7)
+    assert [issue.message for issue in result.issues] == [
+        f"thresholding: the performance is {printed}% at most, less than the 70.0% asked for. "
+        "The result carves the least that keeps this much."]
 
 
 @REQUIRES_WARP_CPU
@@ -330,25 +348,28 @@ def test_an_analysis_without_the_measure_is_refused(tmp_path):
 
 @REQUIRES_WARP_CPU
 @pytest.mark.filterwarnings("ignore:preprocessing", "ignore:thresholding")
-def test_nothing_reaching_the_test_surfaces_carves_nothing_and_says_so(tmp_path):
+def test_nothing_reaching_the_test_surfaces_cuts_no_score_and_says_so(tmp_path):
     box_between([-10, 14, -5], [10, 20, 20]).export(tmp_path / "around.ply")      # the facade stands inside it
     config = plot_scene(tmp_path).config(tmp_path / "run", "daylight", context_path=tmp_path / "around.ply",
                                          threshold="performance_kept", performance_readout=True, max_slope_deg=30.0)
     result = thresholding(preprocessing(config, tmp_path / "pre"), config, tmp_path / "thr")
     assert [(issue.code, issue.message) for issue in result.issues] == [
         ("performance_no_open_rays", "thresholding: nothing reaches the test surfaces on an empty site, so there is no "
-                                     "performance to keep. Nothing is carved.")]
+                                     "performance to keep. No score is cut.")]
     assert "performance" not in _summary(tmp_path) and result.performance is None
     assert result.voxels_removed == 0 < result.voxels_kept and result.threshold_method == "performance_kept"
 
-    # Nor does the slope limit take what an earlier criterion left steep, which it does under a cutoff that carves nothing.
+    # The slope limit acts as for any other setting: on what an earlier criterion left steep, the mask is that of the cutoff.
     steep = np.load(result.mask_path)
     steep[:, steep.shape[1] // 2:, steep.shape[2] // 3:] = False
     np.save(result.mask_path, steep)
     later = thresholding(tmp_path / "pre", config, tmp_path / "later", after=result)
-    assert np.array_equal(np.load(later.mask_path), steep)
     by_cutoff = config.model_copy(update={"threshold": ThresholdSpec(method="cutoff", value=later.threshold_value)})
-    assert thresholding(tmp_path / "pre", by_cutoff, tmp_path / "by_cutoff", after=result).voxels_removed > 0
+    again = thresholding(tmp_path / "pre", by_cutoff, tmp_path / "by_cutoff", after=result)
+    assert np.array_equal(np.load(later.mask_path), np.load(again.mask_path))
+    slope_limit_took = json.loads((later.out_dir / "diagnostics/diagnostic.json").read_text(encoding="utf-8"))[
+        "slope_limit_extra_voxels_removed"]
+    assert later.voxels_removed == slope_limit_took > 0
 
 
 @REQUIRES_WARP_CPU

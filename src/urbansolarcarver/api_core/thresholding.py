@@ -183,9 +183,14 @@ _CURVE_POINTS = 64
 
 def _percent_short_of_all(share: float) -> str:
     """*share* (below 1) as a percentage with one decimal, or with as many more as it takes not to read 100."""
+    return _percent_below(share, 100.0)
+
+
+def _percent_below(share: float, percent: float) -> str:
+    """*share* as a percentage with one decimal, or with as many more as it takes to read below *percent*."""
     for decimals in range(1, 9):
         text = f"{100 * share:.{decimals}f}"
-        if float(text) < 100.0:
+        if float(text) < percent:
             return text
     return text
 
@@ -360,9 +365,10 @@ def thresholding(
       the ``outcome`` of the ``performance`` block says (``already_there``).
       When no cutoff keeps it, the one that keeps the most and carves least
       is taken (``performance_kept_not_reached``).  When nothing reaches the
-      test surfaces on an empty site, nothing is carved
-      (``performance_no_open_rays``).  It needs the performance measure that
-      preprocessing writes under ``performance_readout``.
+      test surfaces on an empty site, no score is cut
+      (``performance_no_open_rays``).  The slope limit acts in every case.
+      The rule needs the performance measure that preprocessing writes under
+      ``performance_readout``.
     * ``carve_fraction``: cumulative-score
       cutoff.  It finds the cutoff at which the removed voxels hold the
       given fraction of the building's total score mass, counting the
@@ -813,7 +819,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         report_issue(
             "performance_no_open_rays",
             "thresholding: nothing reaches the test surfaces on an empty site, so there is no performance to keep. "
-            "Nothing is carved.",
+            "No score is cut.",
         )
     taken = None                # the cutoff taken with the figures of its final mask, when there is a performance curve
 
@@ -829,11 +835,12 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         thr_val = taken.cutoff
         if taken.outcome == "not_reached":
             most = taken.open_now / float(measure.open_empty.sum())
+            asked = f"{100 * float(spec.value):.1f}"
             in_the_way = (" The kept volume holds voxels that stand in the way and are never carved." if kept_voxels.any()
                           else "")
             report_issue(
                 "performance_kept_not_reached",
-                f"thresholding: the performance is {100 * most:.1f}% at most, less than the {100 * float(spec.value):.1f}% "
+                f"thresholding: the performance is {_percent_below(most, float(asked))}% at most, less than the {asked}% "
                 f"asked for. The result carves the least that keeps this much.{in_the_way}",
             )
     elif spec.method == "view_kept":
@@ -903,15 +910,16 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     if curve_of_performance is not None and taken is None:
         taken = figures_at(thr_val, curve_of_performance, measure, mask_at, device=options.device,
                            progress=performance_part(curve_part, 1.0))
-    # With no performance to keep nothing is carved, not by the slope limit either, as the issue says.
-    masks = _Masks(occ, occ, occ) if no_performance else mask_at(thr_val)
+    masks = mask_at(thr_val)
     mask = masks.by_cutoff
     if no_decision or above_points or no_open_rays or no_performance:
         pass    # already reported
     elif share_not_reached and (mask & decide).sum() == decide.sum():
         pass    # view_kept_not_reached says it: the view is not "already kept"
+    elif taken is not None and taken.outcome == "not_reached":
+        pass    # performance_kept_not_reached says it, also when every voxel is carved: the performance asked is not kept
     elif keeps_performance and (mask & decide).sum() == decide.sum():
-        pass    # the performance block says it: the share asked is already there, or no cut reaches it
+        pass    # the performance block says it: the share asked is already there
     elif (mask & decide).sum() == decide.sum():
         if spec.method == "view_kept":
             message = (f"The view asked for is already kept without carving: "
