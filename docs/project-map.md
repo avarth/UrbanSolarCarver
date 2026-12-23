@@ -52,8 +52,8 @@ keeps the settings modules free of torch, Warp and the web server, so the CLI an
 starting the GPU stack.
 
 `tests/test_architecture.py` runs these rules with every test run (`lint-imports` from the repository gives the same
-report). A new module must be added to a layer, or the test fails. An exception would be listed with
-`ignore_imports` and a comment saying why; there is none today.
+report). A new module must be added to a layer, or the test fails. An exception is listed with `ignore_imports` and a
+comment saying why; there is one: `performance_measure` (engine) takes its weights from `solar_check`.
 
 ## The app
 

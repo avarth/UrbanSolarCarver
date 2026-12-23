@@ -361,44 +361,68 @@ class ViewMeasure:
 
         Per part the rays are rebuilt, the sub-ray count (the ray count of a
         target run) and the skip bits checked, and ``trace(rays, start, end, buffer, skip)`` called for
-        every batch of rays through :func:`carving._run_batches`, so the
-        buffer must only receive sums. The buffer is yielded as a NumPy array.
+        every batch of rays (:func:`trace_in_batches`), so the buffer must
+        only receive sums. The buffer is yielded as a NumPy array.
         """
         traced_batch_size = _resolve_batch_size(device, ray_batch_size=0)
         counts = self.sub_rays_of_part or [None] * len(self.parts)
         for index, (part, bits, count) in enumerate(zip(self.parts, self.skip_bits, counts)):
             rays = self._rays_of_part(device, part)
-            # Target rays are traced as given, one thread each; a cell's rays carry their sub-rays.
-            per_ray = 1 if rays.sub_rays is None else rays.sub_rays.count
-            threads = rays.origins.shape[0] * per_ray
-            unit = "sub-rays" if rays.sub_rays is not None else "rays"
+            threads, unit = _threads_of(rays)
             if count is not None and threads != count:
                 raise ValueError(
                     f"view measure: part {part} rebuilt on {device} has {threads} {unit}, the carver traced "
                     f"{count}; re-run preprocessing on this device.")
-            skip = None
-            if bits is not None:
-                if len(bits) != math.ceil(threads / 8):
-                    raise ValueError(
-                        f"view measure: part {part} has {len(bits)} bytes of skip bits for {threads} {unit}")
-                skip = torch.from_numpy(np.unpackbits(bits, count=threads)).to(device)
-            buffer = torch.zeros(size, dtype=torch.float64, device=device)
-            batch_size = max(1, traced_batch_size // per_ray)
-            total = rays.origins.shape[0]
+            yield part, trace_in_batches(
+                rays, bits, trace, size, traced_batch_size, f"view measure: part {part}",
+                progress=None if progress is None else
+                (lambda done, batches, index=index: progress((index * batches + done) / (len(self.parts) * batches))))
+            del rays
 
-            def _batch(start, end, buf, rays=rays, skip=skip, per_ray=per_ray):
-                trace(rays, start, end, buf, None if skip is None else skip[start * per_ray:end * per_ray])
 
-            with torch.no_grad():
-                _run_batches([(start, min(start + batch_size, total)) for start in range(0, total, batch_size)],
-                             _batch, buffer, device, parallel=True,
-                             progress=None if progress is None else
-                             (lambda done, batches, index=index: progress((index * batches + done)
-                                                                          / (len(self.parts) * batches))))
-            if device.type == "cuda":
-                torch.cuda.synchronize()
-            yield part, buffer.cpu().numpy()
-            del rays, skip, buffer
+def _threads_of(rays) -> "tuple[int, str]":
+    """How many threads trace *rays* (a SkyPatchRaySet), and what each traces: a sub-ray, or a ray traced as given."""
+    if rays.sub_rays is None:
+        return rays.origins.shape[0], "rays"
+    return rays.origins.shape[0] * rays.sub_rays.count, "sub-rays"
+
+
+def trace_in_batches(rays, skip_bits, trace, size: int, traced_batch_size: int, name: str, progress=None) -> np.ndarray:
+    """Trace *rays* (a SkyPatchRaySet) into a fresh float64 buffer of *size* entries and return it as a NumPy array.
+
+    ``trace(rays, start, end, buffer, skip)`` is called for every batch of
+    rays through :func:`carving._run_batches`, so it must only add to the
+    buffer.  *skip_bits* is the ``np.packbits`` of the skip mask, one entry
+    per thread (sub-ray, or ray traced as given), or None; *traced_batch_size*
+    counts threads.  *progress* is that of :func:`carving._run_batches`, and
+    *name* starts the message of the error.
+
+    Raises
+    ------
+    ValueError
+        If *skip_bits* does not have the length the rays need.
+    """
+    device = rays.origins.device
+    total = rays.origins.shape[0]
+    per_ray = 1 if rays.sub_rays is None else rays.sub_rays.count
+    skip = None
+    if skip_bits is not None:
+        threads, unit = _threads_of(rays)
+        if len(skip_bits) != math.ceil(threads / 8):
+            raise ValueError(f"{name} has {len(skip_bits)} bytes of skip bits for {threads} {unit}")
+        skip = torch.from_numpy(np.unpackbits(skip_bits, count=threads)).to(device)
+    buffer = torch.zeros(size, dtype=torch.float64, device=device)
+    batch_size = max(1, traced_batch_size // per_ray)
+
+    def _batch(start, end, buf):
+        trace(rays, start, end, buf, None if skip is None else skip[start * per_ray:end * per_ray])
+
+    with torch.no_grad():
+        _run_batches([(start, min(start + batch_size, total)) for start in range(0, total, batch_size)],
+                     _batch, buffer, device, parallel=True, progress=progress)
+    if device.type == "cuda":
+        torch.cuda.synchronize()
+    return buffer.cpu().numpy()
 
 
 def _cell_count(grid) -> int:

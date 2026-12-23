@@ -455,6 +455,24 @@ def view_cell_ray_set(device, sample_points, sample_normals, view_cells: ViewCel
                           surface_normals, pw_t, weights, sub_rays, False)
 
 
+def tregenza_rays(device, sample_points, sample_normals, rays_per_patch: int):
+    """One ray from each sample point toward every Tregenza patch on the outward side of its normal, on *device*.
+
+    Returns ``(origins, directions, patch_ids, point_ids, sub_rays)``.  With
+    *rays_per_patch* above 1 a ray stands for that many jittered sub-rays
+    (*sub_rays*, else None), and is kept for every patch the surface faces
+    in part, not only those whose centre it faces.
+    """
+    sky_dirs = fetch_tregenza_patch_directions(device)  # (P, 3) unit vectors to patch centres
+    sub_rays, facing_margin = None, 0.0
+    side = math.isqrt(int(rays_per_patch))
+    if side > 1:
+        sub_rays = SkySubRays(side, fetch_tregenza_patch_cells(device))
+        facing_margin = _tregenza_facing_margin()
+    rays = generate_sky_patch_rays(sample_points, sample_normals, sky_dirs, device=device, facing_margin=facing_margin)
+    return *rays, sub_rays
+
+
 def sky_patch_ray_set(device, sample_points, sample_normals, settings: PreprocessingSettings,
                       hoys, point_weights=None, view_cells: "ViewCells | None" = None,
                       cell_range: "tuple[int, int] | None" = None) -> SkyPatchRaySet:
@@ -486,30 +504,14 @@ def sky_patch_ray_set(device, sample_points, sample_normals, settings: Preproces
         return view_cell_ray_set(device, sample_points, sample_normals, view_cells, cell_range,
                                  settings.rays_per_patch, point_weights)
 
-    # --- 1) Sky patch directions ------------------------------------------
-    sky_dirs = fetch_tregenza_patch_directions(device)  # (P, 3) unit vectors to patch centres
-    sub_rays, facing_margin = None, 0.0
-    side = math.isqrt(int(settings.rays_per_patch))
-    if side > 1:
-        cells = fetch_tregenza_patch_cells(device)
-        sub_rays = SkySubRays(side, cells)
-        facing_margin = _tregenza_facing_margin()
-
-    # --- 2) Ray generation ------------------------------------------------
+    # --- 1) Ray generation ------------------------------------------------
     # point_idx maps each ray back to its source sample point, for the
     # behind-surface test and the per-point design weights (edge_taper).
-    ray_origins, ray_directions, patch_ids, point_idx = (
-        generate_sky_patch_rays(
-            sample_points,
-            sample_normals,
-            sky_dirs,
-            device=device,
-            facing_margin=facing_margin,
-        )
-    )
+    ray_origins, ray_directions, patch_ids, point_idx, sub_rays = tregenza_rays(
+        device, sample_points, sample_normals, settings.rays_per_patch)
     surface_normals = torch.as_tensor(sample_normals, dtype=torch.float32, device=device)
 
-    # --- 2b) Per-point design weights (edge_taper) -------------------------
+    # --- 2) Per-point design weights (edge_taper) --------------------------
     # Fold sample-point weights into per-ray weighting; rays from
     # zero-weight points contribute nothing, so drop them before tracing.
     ray_origins, ray_directions, patch_ids, point_idx, pw_t = _without_zero_weight_points(
@@ -903,7 +905,7 @@ def carve_with_sky_patch_rays(
     def drop_blocked(rays):
         if view_targets is not None:
             return _drop_blocked_by_length(rays, blocking_mesh, target_blocking_mesh)
-        return _drop_blocked(rays, blocking_mesh, ray_length, ground, obstacles)
+        return drop_blocked_patch_rays(rays, blocking_mesh, ray_length, ground, obstacles)
 
     # The ground rule of the regions below the horizon: per cell, its region's
     # "starts at" distance (0: none) and level.  Once any cell has a start,
@@ -1021,9 +1023,12 @@ def _view_parts(region_of_cell: np.ndarray, num_points: int, max_pairs: int) -> 
             for start in range(begin, end, cells_per_part)]
 
 
-def _drop_blocked(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ray_length: float, ground=None,
-                  obstacles: "ObstacleTable | None" = None):
+def drop_blocked_patch_rays(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ray_length: float,
+                            ground=None, obstacles: "ObstacleTable | None" = None):
     """The rays the obstacles, the context and the terrain let through: ``(rays, skip, drop)``.
+
+    The carver and the performance measure (:mod:`performance_measure`) both
+    find their blocked rays here.
 
     With sub-rays, each sub-ray has its own direction, so the test runs per
     sub-ray and leaves *skip*, the uint8 status of each sub-ray (nonzero:
@@ -1058,6 +1063,9 @@ def _drop_blocked(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ra
                          patch_ids=rays.patch_ids[keep], point_ids=rays.point_ids[keep],
                          lengths=None if rays.lengths is None else rays.lengths[keep])
     return rays, None, ray_drop
+
+
+_drop_blocked = drop_blocked_patch_rays     # the name tests/test_view_targets_mode.py imports it by
 
 
 def _traced_per_ray(rays: SkyPatchRaySet) -> int:
