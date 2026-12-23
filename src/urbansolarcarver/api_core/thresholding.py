@@ -397,12 +397,13 @@ def thresholding(
     preprocessing wrote its measure (``performance_readout``), a voxel is
     left to decide about and something reaches the test surfaces on an empty
     site: the performance (what still reaches the test surfaces, as a share
-    of what an empty site gives them) and the volume left, before and after
-    this criterion's carving, and the ``curve`` of both over at most 34
-    cutoffs (:func:`~urbansolarcarver.api_core._performance_readout.performance_block`).
+    of what an empty site gives them) before and after this criterion's
+    carving, the volume left, and the ``curve`` of both, a new one over at
+    most 34 cutoffs (:func:`~urbansolarcarver.api_core._performance_readout.performance_block`).
     It changes no voxel.  ``performance_curve_key`` beside it says what the
     curve depends on: the next run in the same folder that changes only the
-    threshold reuses the curve and adds its own point.
+    threshold reuses the curve and adds its own point, so a reused curve can
+    have more.
 
     All threshold statistics, retention counts and smoothing use occupied
     voxels only; the mask is False on empty cells.  With ``carve_above``
@@ -446,8 +447,8 @@ def thresholding(
     are unaffected.
 
     To tune ``carve_fraction`` against a performance target, compare
-    ``obstruction_fraction_carved`` in ``diagnostics/diagnostic.json``
-    across runs.
+    ``performance`` in the ``performance`` block of
+    ``diagnostics/diagnostic.json`` across runs.
 
     Parameters
     ----------
