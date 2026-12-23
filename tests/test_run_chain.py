@@ -6,7 +6,9 @@ import shutil
 import numpy as np
 import pytest
 
-from _chain_scene import chain_scene, daylight_on_east, daylight_on_south, tilted_plane_on_east
+from _chain_scene import (
+    EAST_CUTOFF, SOUTH_CUTOFF, SOUTH_CUTOFF_CARVING_MORE, chain_scene, daylight_on_east, daylight_on_south, tilted_plane_on_east,
+)
 from urbansolarcarver import preprocessing, run_chain
 from urbansolarcarver.errors import StageChainError
 from urbansolarcarver.run_context import RunContext, report_issue, stage_context
@@ -14,7 +16,7 @@ from urbansolarcarver.run_context import RunContext, report_issue, stage_context
 pytestmark = pytest.mark.slow
 
 
-def _two_criteria(tmp_path, first=0.6, second=0.5, folder="cfg"):
+def _two_criteria(tmp_path, first=SOUTH_CUTOFF, second=EAST_CUTOFF, folder="cfg"):
     return chain_scene(tmp_path).chain_config(tmp_path / folder, [daylight_on_south(first), daylight_on_east(second)])
 
 
@@ -54,9 +56,10 @@ def test_the_report_lists_each_criterion_with_the_voxels_it_started_with_and_kep
 
 
 def test_massing_of_a_chain_follows_the_drawn_footprint(tmp_path):
-    # The max volume is a box turned 20 degrees: the ground floor plate has the box's 4 corners, not voxel steps.
+    # The max volume is a box turned 20 degrees: the ground floor plate has the box's 4 corners, not voxel steps. The
+    # cutoffs carve about a tenth of each criterion's score, so that floor stays whole.
     chain = chain_scene(tmp_path, turn_deg=20.0).chain_config(
-        tmp_path / "cfg", [daylight_on_south(0.1), daylight_on_east(0.1)])
+        tmp_path / "cfg", [daylight_on_south(0.27), daylight_on_east(0.25)])
     result = run_chain(chain, tmp_path / "run", produce=("massing",))
     ground = [plate for plate in json.loads(result.massing.plates_path.read_text())["plates"] if plate["floor"] == 0]
     assert ground and all(len(plate["outline"]) <= 6 for plate in ground)
@@ -67,7 +70,7 @@ def test_re_thresholding_the_chain_reuses_the_rays(tmp_path):
     first = run_chain(_two_criteria(tmp_path), out)
     scores = [out / f"criteria/{cid}/preprocessing/scores.npy" for cid in ("1", "2")]
     before = [path.stat().st_mtime_ns for path in scores]
-    again = run_chain(_two_criteria(tmp_path, first=0.8, folder="cfg2"), out, start_from="thresholding")
+    again = run_chain(_two_criteria(tmp_path, first=SOUTH_CUTOFF_CARVING_MORE, folder="cfg2"), out, start_from="thresholding")
     assert [path.stat().st_mtime_ns for path in scores] == before
     assert all(r.preprocessing is None and r.thresholding is not None for r in again.criteria)
     assert again.criteria[0].thresholding.voxels_kept < first.criteria[0].thresholding.voxels_kept
@@ -75,7 +78,7 @@ def test_re_thresholding_the_chain_reuses_the_rays(tmp_path):
 
 
 def test_a_tilted_plane_criterion_after_daylight_acts_only_on_what_is_left(tmp_path):
-    chain = chain_scene(tmp_path).chain_config(tmp_path / "cfg", [daylight_on_south(0.3), tilted_plane_on_east(30)])
+    chain = chain_scene(tmp_path).chain_config(tmp_path / "cfg", [daylight_on_south(), tilted_plane_on_east(30)])
     result = run_chain(chain, tmp_path / "run", produce=("thresholding",))
     m1, m2 = (np.load(r.thresholding.mask_path) for r in result.criteria)
     assert not (m2 & ~m1).any() and m2.sum() < m1.sum()
@@ -120,7 +123,7 @@ def test_progress_and_issues_name_the_criterion(tmp_path, monkeypatch):
 
 
 def test_a_bad_start_from_or_produce_is_refused(tmp_path):
-    chain = chain_scene(tmp_path).chain_config(tmp_path / "cfg", [daylight_on_south(0.6)])
+    chain = chain_scene(tmp_path).chain_config(tmp_path / "cfg", [daylight_on_south()])
     with pytest.raises(ValueError, match="produce"):
         run_chain(chain, tmp_path / "run", produce=())
     with pytest.raises(ValueError, match="start_from"):
@@ -236,7 +239,8 @@ def test_rethresholding_from_the_second_criterion_keeps_the_first(tmp_path):
     mtimes = [path.stat().st_mtime_ns for path in scores]
     old = {name: _run_id(out / folder) for name, folder in (
         ("thr_1", "criteria/1/thresholding"), ("thr_2", "criteria/2/thresholding"), ("export", "exporting"))}
-    again = run_chain(_two_criteria(tmp_path, second=0.8, folder="cfg2"), out, start_from="thresholding", threshold_from="2")
+    again = run_chain(_two_criteria(tmp_path, second=EAST_CUTOFF / 2, folder="cfg2"), out, start_from="thresholding",
+                      threshold_from="2")
     first, second = again.criteria
     assert first.preprocessing is None and first.thresholding is None
     assert second.preprocessing is None and second.thresholding is not None

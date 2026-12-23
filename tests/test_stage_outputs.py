@@ -10,19 +10,24 @@ import numpy as np
 import pytest
 
 from _epw import BUNDLED_EPW
-from _stage_scene import daylight_cube_config
+from _stage_scene import CUBE_CUTOFF, daylight_cube_config
 
 
-@pytest.fixture
-def thresholded_run(tmp_path):
-    """(config, thresholding result) for the daylight cube in tmp_path/run."""
+def _run_to_thresholding(tmp_path, **settings):
+    """(config, thresholding result) for the daylight cube with *settings*, run into tmp_path/run."""
     from urbansolarcarver import preprocessing, thresholding
-    conf = daylight_cube_config(tmp_path)
+    conf = daylight_cube_config(tmp_path, **settings)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pre = preprocessing(conf, tmp_path / "run" / "preprocessing")
         thr = thresholding(pre, conf, tmp_path / "run" / "thresholding")
     return conf, thr
+
+
+@pytest.fixture
+def thresholded_run(tmp_path):
+    """(config, thresholding result) for the daylight cube in tmp_path/run, carved at ``CUBE_CUTOFF``."""
+    return _run_to_thresholding(tmp_path)
 
 
 def _quietly(stage, *args):
@@ -211,7 +216,7 @@ class TestRunReport:
         run = tmp_path / "run"
         _quietly(massing, thr, conf, run / "massing")
         from urbansolarcarver.pydantic_schemas import ThresholdSpec
-        stricter = conf.model_copy(update={"threshold": ThresholdSpec(method="carve_fraction", value=0.3)})
+        stricter = conf.model_copy(update={"threshold": ThresholdSpec(method="cutoff", value=CUBE_CUTOFF / 2)})
         rethresholded = _quietly(thresholding, thr.upstream_manifest, stricter, run / "thresholding")
         assert rethresholded.run_id != thr.run_id
         _quietly(exporting, rethresholded, stricter, run / "exporting")
@@ -230,11 +235,11 @@ def test_run_report_shows_the_settings_preprocessing_ran_with(tmp_path, threshol
     assert "| Ray length | 50.0 m |" in report
 
 
-def test_thresholding_manifest_records_the_resolved_settings(tmp_path, thresholded_run):
+def test_thresholding_manifest_records_the_resolved_settings(tmp_path):
     """The config keeps the "None = auto" settings unset; the thresholding
     manifest records what they resolved to for this run."""
     from urbansolarcarver.pydantic_schemas import ThresholdingManifest
-    conf, thr = thresholded_run
+    conf, thr = _run_to_thresholding(tmp_path, threshold=None, performance_readout=True)
     assert conf.threshold is None and conf.score_smoothing is None and conf.max_slope_deg is None
     manifest = ThresholdingManifest.model_validate_json(thr.manifest_path.read_text(encoding="utf-8"))
     assert manifest.resolved_threshold.method == "carve_fraction"

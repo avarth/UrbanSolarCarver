@@ -20,7 +20,7 @@ def test_full_pipeline_benefit(tmp_path, example_epw_path):
     from urbansolarcarver import preprocessing, thresholding, exporting
 
     scene = plot_scene(tmp_path)
-    cfg = scene.config(tmp_path / "out", "benefit", str(example_epw_path), threshold="carve_fraction", carve_fraction=0.7)
+    cfg = scene.config(tmp_path / "out", "benefit", str(example_epw_path))
     base = tmp_path / "out"
 
     pre = preprocessing(cfg, base / "preprocessing")
@@ -42,7 +42,7 @@ def test_full_pipeline_benefit(tmp_path, example_epw_path):
     assert pre_summary["mode"] == "benefit" and pre_summary["voxel_size"] == 1.0
     assert {"score_stats", "timings"} <= set(pre_summary)
     thr_summary = json.loads((thr.out_dir / "diagnostics" / "diagnostic.json").read_text())
-    assert thr_summary["threshold_method"] == "carve_fraction"
+    assert thr_summary["threshold_method"] == "cutoff"
     assert thr_summary["voxels_kept"] == int(voxels.kept.sum())
     assert thr_summary["retention_pct"] == pytest.approx(100.0 * voxels.kept.mean(), abs=0.01)
     assert "timings" in thr_summary
@@ -254,9 +254,24 @@ class TestEdgeTaperPipeline:
 # Default-threshold reporting (no GPU / EPW needed)
 # ---------------------------------------------------------------------------
 
+def _measure_under_the_grid(resolution):
+    """The performance measure of one test point 1 m under the middle of a grid of 1 m voxels with its corner at the origin,
+    facing up into it, with the same value for every sky patch."""
+    import torch
+    from urbansolarcarver.performance_measure import PerformanceMeasure
+    measure = PerformanceMeasure(
+        metric="solar_energy", unit="kWh/m²", patch_values=np.ones(145), scale=1.0,
+        points=np.array([[resolution / 2, resolution / 2, -1.0]]), normals=np.array([[0.0, 0.0, 1.0]]), skip_bits=None,
+        ray_length=50.0, rays_per_patch=1, origin=np.zeros(3), extent=float(resolution), resolution=resolution,
+        skin_bits=np.packbits(np.zeros(resolution ** 3, dtype=bool)))
+    measure.open_empty = measure.open_weight(np.zeros((resolution,) * 3, dtype=bool), device=torch.device("cpu"))
+    return measure
+
+
 class TestDefaultThresholdReporting:
     """With threshold unset on weighted scores, the default strategy must be
-    recorded by name ('carve_fraction')."""
+    recorded by name ('carve_fraction'). The preprocessing folder written here holds a performance measure, as the folder of
+    every analysis carved by such a rule does."""
 
     def _run_thresholding(self, tmp_path, sub, scores, **overrides):
         pre_dir = tmp_path / sub / "preprocessing"
@@ -265,10 +280,13 @@ class TestDefaultThresholdReporting:
         np.save(scores_path, scores, allow_pickle=False)
         vg_path = pre_dir / "voxel_grid.npy"
         np.save(vg_path, np.ones(scores.shape, dtype=bool), allow_pickle=False)
+        measure_path = pre_dir / "performance_measure.npz"
+        _measure_under_the_grid(scores.shape[0]).save(measure_path)
         from urbansolarcarver.pydantic_schemas import PreprocessingManifest, schema_to_json
         pm = PreprocessingManifest(grid_step=1.0, score_unit="m²", max_volume_lowest_z=0.0, max_volume_highest_z=10.0,
             run_id="test1234",
             scores_path=str(scores_path),
+            performance_measure_path=str(measure_path),
             scores_kind="weighted_sum",
             shape=tuple(scores.shape),
             origin=(0.0, 0.0, 0.0),
@@ -304,7 +322,7 @@ class TestDefaultThresholdReporting:
     def test_max_slope_90_turns_the_limit_off(self, tmp_path):
         rng = np.random.default_rng(14)
         scores = rng.uniform(0, 100, size=(8, 8, 8)).astype(np.float32)
-        result = self._run_thresholding(tmp_path, "off", scores, max_slope_deg=90)
+        result = self._run_thresholding(tmp_path, "off", scores, threshold=50.0, max_slope_deg=90)
         diag = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text())
         assert diag["max_slope_deg"] is None
         assert diag["slope_limit_extra_voxels_removed"] == 0
@@ -528,7 +546,7 @@ def test_curved_own_facade_is_not_shaded_by_its_own_skin(tmp_path):
     cfg = user_config(max_volume_path=str(tmp_path / "vol.ply"),
                       test_surface_path=str(tmp_path / "srf.ply"), out_dir=str(tmp_path / "out"),
                       mode="daylight", voxel_size=1.0, grid_step=1.0, ray_length=60.0, device="cpu",
-                      performance_readout=False)
+                      threshold=0.0, performance_readout=False)
     pre = preprocessing(cfg, tmp_path / "out" / "preprocessing")
     scores = np.load(pre.volume_path)
     occ = np.load(tmp_path / "out" / "preprocessing" / "voxel_grid.npy").astype(bool).ravel()

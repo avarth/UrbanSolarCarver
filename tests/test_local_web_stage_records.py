@@ -385,7 +385,7 @@ def test_an_older_analysis_of_a_mode_without_a_performance_measure_stays_current
 
 def test_a_weighted_analysis_without_the_measure_stays_current_with_the_performance_readout_off(project_with_inputs):
     store, name = project_with_inputs
-    change_settings(store, name, performance_readout=False)
+    change_settings(store, name, threshold=0.5, performance_readout=False)
     run_and_wait(make_worker(store), name, ["thresholding"])
     manifest_path = store.open(name) / "run" / "criteria" / "1" / "preprocessing" / "manifest.json"
     assert "performance_measure_path" not in json.loads(manifest_path.read_text(encoding="utf-8"))

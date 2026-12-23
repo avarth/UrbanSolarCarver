@@ -10,6 +10,14 @@ import numpy as np
 import trimesh
 import yaml
 
+from _cutoffs import SKY_PATCH_MODES
+
+# Cutoffs of daylight on this scene in m², each midway between two scores. The counts are those of the criterion alone, of the
+# box's 8,463 voxels, at the settings of ChainScene.config.
+SOUTH_CUTOFF = 0.161338                 # south facade: keeps 4,686 (carves 70 % of the score)
+SOUTH_CUTOFF_CARVING_MORE = 0.136521    # south facade: keeps 3,769 (carves 80 % of the score)
+EAST_CUTOFF = 0.0989                    # east facade: keeps 7,094 (carves 50 % of the score)
+
 
 @dataclass(frozen=True)
 class ChainScene:
@@ -18,7 +26,8 @@ class ChainScene:
     east: Path
 
     def config(self, folder, **values):
-        """A daylight config on this scene whose run folder is *folder*, without the performance readout unless *values* switch it on."""
+        """A daylight config on this scene whose run folder is *folder*, without the performance readout unless *values* switch
+        it on. It carves at the cutoff of the facade it protects (the south one unless *values* name the east one)."""
         from urbansolarcarver.load_config import user_config
         settings = dict(
             max_volume_path=str(self.volume), test_surface_path=str(self.south),
@@ -26,6 +35,8 @@ class ChainScene:
             ray_length=80.0, device="cpu", min_voxels=1, min_face_count=0, performance_readout=False,
         )
         settings.update({k: str(v) if isinstance(v, Path) else v for k, v in values.items()})
+        if settings["mode"] in SKY_PATCH_MODES:
+            settings.setdefault("threshold", EAST_CUTOFF if settings["test_surface_path"] == str(self.east) else SOUTH_CUTOFF)
         return user_config(**settings)
 
     def chain_config(self, folder, criteria, performance_readout=False):
@@ -46,14 +57,14 @@ class ChainScene:
         return load_chain(str(path))
 
 
-def daylight_on_south(carve_fraction):
-    """A criterion for ``ChainScene.chain_config``: daylight on the south facade, carving *carve_fraction*."""
-    return {"mode": "daylight", "test_surface_path": "south", "carve_fraction": carve_fraction}
+def daylight_on_south(cutoff=SOUTH_CUTOFF):
+    """A criterion for ``ChainScene.chain_config``: daylight on the south facade, carving the scores above *cutoff*."""
+    return {"mode": "daylight", "test_surface_path": "south", "threshold": cutoff}
 
 
-def daylight_on_east(carve_fraction):
-    """A criterion for ``ChainScene.chain_config``: daylight on the east facade, carving *carve_fraction*."""
-    return {"mode": "daylight", "test_surface_path": "east", "carve_fraction": carve_fraction}
+def daylight_on_east(cutoff=EAST_CUTOFF):
+    """A criterion for ``ChainScene.chain_config``: daylight on the east facade, carving the scores above *cutoff*."""
+    return {"mode": "daylight", "test_surface_path": "east", "threshold": cutoff}
 
 
 def tilted_plane_on_east(angle_deg):

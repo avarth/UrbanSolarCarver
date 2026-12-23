@@ -10,7 +10,7 @@ import torch
 from _chain_scene import chain_scene
 from _geometry import box_between
 from _plot_scene import plot_scene
-from _stage_scene import cube_config
+from _stage_scene import CUBE_CUTOFF, cube_config
 from typologies import TYPOLOGIES
 from urbansolarcarver import exporting, preprocessing, thresholding
 from urbansolarcarver.api_core import _performance_readout
@@ -250,9 +250,9 @@ def test_the_mask_is_the_same_with_the_readout_off(tmp_path):
 @REQUIRES_WARP_CPU
 def test_a_later_criterion_counts_its_volume_twice(tmp_path):
     scene = chain_scene(tmp_path)
-    first = scene.config(tmp_path / "1", carve_fraction=0.5)
+    first = scene.config(tmp_path / "1")
     _, first_result = _carved(first, tmp_path / "1")
-    second = scene.config(tmp_path / "2", test_surface_path=scene.east, carve_fraction=0.5, performance_readout=True)
+    second = scene.config(tmp_path / "2", test_surface_path=scene.east, performance_readout=True)
     pre = preprocessing(second, tmp_path / "2/pre")
     result = thresholding(pre, second, tmp_path / "2/thr", after=first_result)
     block, measure = _summary(result.out_dir)["performance"], _measure(pre)
@@ -379,10 +379,11 @@ FRESH = ["candidate masks", "curve trace"]
 
 
 @REQUIRES_WARP_CPU
-@pytest.mark.parametrize("change", [dict(carve_fraction=0.3), dict(threshold=1.0), dict(threshold="headtail")],
+@pytest.mark.parametrize("change", [dict(threshold="carve_fraction", carve_fraction=0.3), dict(threshold=1.0),
+                                    dict(threshold="headtail")],
                          ids=["amount", "cutoff", "rule"])
 def test_a_run_that_changes_only_the_cutoff_reuses_the_curve(tmp_path, curves_built, change):
-    config = cube_config(tmp_path, performance_readout=True, carve_fraction=0.5)
+    config = cube_config(tmp_path, performance_readout=True, threshold="carve_fraction", carve_fraction=0.5)
     changed = cube_config(tmp_path, performance_readout=True, **change)
     pre, first = _carved(config, tmp_path)
     first_block = _summary(first.out_dir)["performance"]
@@ -427,7 +428,8 @@ def _kept_box(path, top):
 def test_a_run_that_changes_what_the_curve_depends_on_builds_it_again(tmp_path, curves_built, monkeypatch, change):
     kept = tmp_path / "kept.ply"
     _kept_box(kept, -3.0)
-    settings = dict(performance_readout=True, kept_volume_path=str(kept))
+    # Half the cutoff: the voxels above the higher kept volume have low scores, and some are still carved.
+    settings = dict(performance_readout=True, kept_volume_path=str(kept), threshold=CUBE_CUTOFF / 2)
     config = cube_config(tmp_path, **settings)
     pre, _ = _carved(config, tmp_path)
     if isinstance(change, dict):
@@ -449,7 +451,7 @@ def test_a_run_that_changes_what_the_curve_depends_on_builds_it_again(tmp_path, 
 @REQUIRES_WARP_CPU
 def test_another_run_of_the_earlier_criterion_builds_the_curve_again(tmp_path, curves_built):
     scene = chain_scene(tmp_path)
-    first = scene.config(tmp_path / "1", carve_fraction=0.5)
+    first = scene.config(tmp_path / "1")
     pre_of_first = preprocessing(first, tmp_path / "1/pre")
     second = scene.config(tmp_path / "2", test_surface_path=scene.east, performance_readout=True)
     pre = preprocessing(second, tmp_path / "2/pre")
@@ -609,7 +611,7 @@ def test_the_performance_agrees_with_the_check_of_the_envelope(tmp_path):
     from urbansolarcarver.check_settings import CheckSettings
     from urbansolarcarver.solar_check import run_geometries, solar_check
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "daylight", voxel_size=0.5, grid_step=0.5,
+    config = scene.config(tmp_path / "run", "daylight", voxel_size=0.5, grid_step=0.5, threshold="carve_fraction",
                           performance_readout=True)
     pre = preprocessing(config, tmp_path / "run/preprocessing")
     result = thresholding(pre, config, tmp_path / "run/thresholding")

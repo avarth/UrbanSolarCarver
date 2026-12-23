@@ -14,6 +14,10 @@ from urbansolarcarver.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.session import CarverSession
 
 
+# Daylight on the cube of conftest.py at 2 m voxels, in m²: keeps 42 of its 216 voxels.
+CUTOFF_AT_2_M = 3.587
+
+
 class _CountingSession:
     """Stands in for a CarverSession: counts the release_memory calls."""
 
@@ -30,7 +34,7 @@ def _write_daylight_yaml(tmp_path, vol_path, srf_path):
         "max_volume_path": str(vol_path), "test_surface_path": str(srf_path),
         "out_dir": str(tmp_path / "out"), "mode": "daylight",
         "voxel_size": 2.0, "grid_step": 2.0, "ray_length": 50.0, "device": "cpu",
-        "performance_readout": False,
+        "threshold": CUTOFF_AT_2_M, "performance_readout": False,
     }))
     return cfg_path
 
@@ -176,7 +180,7 @@ def test_a_run_without_a_yaml_runs_the_needed_stages(tmp_path, tmp_mesh_files):
     vol_path, srf_path = tmp_mesh_files
     overrides = ["mode=daylight", f"max_volume_path={vol_path}", f"test_surface_path={srf_path}",
                  f"out_dir={tmp_path / 'run'}", "device=cpu", "voxel_size=2.0", "grid_step=2.0",
-                 "ray_length=50.0", "performance_readout=false"]
+                 "ray_length=50.0", f"threshold={CUTOFF_AT_2_M}", "performance_readout=false"]
     with CarverSession(device="cpu") as session:
         reply = answer_engine_message({"cmd": "run", "produce": ["thresholding"],
                                        "run_folder": str(tmp_path / "run"), "overrides": overrides},
@@ -251,7 +255,7 @@ def test_a_later_run_without_a_yaml_starts_from_thresholding(tmp_path, tmp_mesh_
     vol_path, srf_path = tmp_mesh_files
     run_folder = tmp_path / "run"
     common = ["mode=daylight", f"out_dir={run_folder}", "device=cpu", "voxel_size=2.0",
-              "grid_step=2.0", "ray_length=50.0", "performance_readout=false"]
+              "grid_step=2.0", "ray_length=50.0", f"threshold={CUTOFF_AT_2_M}", "performance_readout=false"]
     with CarverSession(device="cpu") as session:
         first = answer_engine_message({"cmd": "run", "produce": ["preprocessing"],
                                        "run_folder": str(run_folder),
@@ -378,7 +382,7 @@ def test_a_run_request_with_after_and_an_unknown_start_from_gets_the_start_from_
 @pytest.mark.slow
 def test_a_run_request_tracing_no_criterion_of_the_chain_gets_an_error_reply(tmp_path):
     from _chain_scene import chain_scene, daylight_on_east, daylight_on_south
-    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(0.3), daylight_on_east(0.3)])
+    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(), daylight_on_east()])
     for trace in (["7"], []):
         reply = answer_engine_message({"cmd": "run", "produce": ["thresholding"], "trace_criteria": trace,
                                        "config": str(tmp_path / "chain" / "chain.yaml"),
@@ -391,7 +395,7 @@ def test_a_chain_run_request_passes_trace_criteria_and_threshold_from_criterion(
     from types import SimpleNamespace
     from _chain_scene import chain_scene, daylight_on_east, daylight_on_south
     from urbansolarcarver import api
-    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(0.3), daylight_on_east(0.3)])
+    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(), daylight_on_east()])
     config = str(tmp_path / "chain" / "chain.yaml")
     seen = []
 
@@ -413,7 +417,7 @@ def test_a_chain_run_request_passes_trace_criteria_and_threshold_from_criterion(
 @pytest.mark.slow
 def test_a_run_request_on_a_chain_file_replies_from_the_last_criterion(tmp_path):
     from _chain_scene import chain_scene, daylight_on_east, daylight_on_south
-    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(0.3), daylight_on_east(0.3)])
+    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(), daylight_on_east()])
     run = tmp_path / "chain" / "run"
     with CarverSession(device="cpu") as session:
         reply = answer_engine_message({"cmd": "run", "produce": ["exporting", "massing"],
@@ -435,7 +439,7 @@ def test_a_run_request_on_a_chain_file_replies_from_the_last_criterion(tmp_path)
 @pytest.mark.slow
 def test_a_run_request_on_a_chain_file_applies_shared_overrides_and_start_from(tmp_path):
     from _chain_scene import chain_scene, daylight_on_east, daylight_on_south
-    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(0.3), daylight_on_east(0.3)])
+    chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(), daylight_on_east()])
     run = tmp_path / "chain" / "run"
     config = str(tmp_path / "chain" / "chain.yaml")
     with CarverSession(device="cpu") as session:

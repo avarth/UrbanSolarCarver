@@ -305,7 +305,7 @@ def test_check_of_a_run_compares_the_maximum_volume_with_the_envelope_and_the_ma
     from urbansolarcarver.api import run_pipeline
     from urbansolarcarver.check_settings import CheckSettings
     from urbansolarcarver.solar_check import load_solar_check, run_geometries, simulate_study, solar_check
-    config = plot_scene(tmp_path).config(tmp_path / "run", "daylight", threshold="carve_fraction", carve_fraction=0.7)
+    config = plot_scene(tmp_path).config(tmp_path / "run", "daylight")
     run_pipeline(config, config.out_dir, produce=("exporting", "massing"))
     settings = CheckSettings.for_config(config)
     frame = np.round(trimesh.load(str(config.max_volume_path)).bounds[0], 6)

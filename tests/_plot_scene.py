@@ -32,6 +32,14 @@ SCENE_SETTINGS = dict(
 # The EPW modes look at one January day, when the sun stays low in the south (Golden, Colorado, 39.7 N).
 JANUARY_DAY = dict(start_month=1, start_day=1, start_hour=8, end_month=1, end_day=1, end_hour=16)
 
+# One cutoff per sky-patch mode at these settings, each midway between two scores and carving 70 % of the score (daylight and
+# night cooling in m², the other two in kWh over JANUARY_DAY). Of the plot's 3,211 voxels daylight keeps 1,914, irradiance
+# and benefit 1,939 (every hour of that day is below the balance point, so their scores are the same), and radiative_cooling
+# 1,961 with the street as the test surface (test_sky_modes_unchanged.py), since it refuses a facade.
+PLOT_CUTOFFS = {"daylight": 0.073208, "irradiance": 1.0671, "benefit": 1.0671, "radiative_cooling": 0.18224}
+# Daylight before a view criterion: keeps 2,642 voxels (carves 40 % of the score), so part of the view stays blocked.
+DAYLIGHT_CUTOFF_CARVING_LESS = 0.12545
+
 
 @dataclass(frozen=True)
 class PlotVoxels:
@@ -78,7 +86,8 @@ class PlotScene:
 
     def config(self, folder, mode, epw_path=None, **values):
         """A validated config of *mode* on this scene whose run folder is *folder*. With *epw_path* the analysis
-        period is ``JANUARY_DAY``; tilted_plane gets 45 degrees; *values* override any setting."""
+        period is ``JANUARY_DAY``; tilted_plane gets 45 degrees and a sky-patch mode its cutoff of ``PLOT_CUTOFFS``;
+        *values* override any setting."""
         from urbansolarcarver.load_config import user_config
         settings = dict(
             max_volume_path=str(self.volume), test_surface_path=str(self.facade), context_path=str(self.context),
@@ -88,6 +97,8 @@ class PlotScene:
             settings.update(epw_path=str(epw_path), **JANUARY_DAY)
         if mode == "tilted_plane":
             settings["tilted_plane_angle_deg"] = 45.0
+        if mode in PLOT_CUTOFFS:
+            settings["threshold"] = PLOT_CUTOFFS[mode]
         settings.update({k: str(v) if isinstance(v, Path) else v for k, v in values.items()})
         return user_config(**settings)
 

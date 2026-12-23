@@ -1,7 +1,7 @@
 """The per-stage settings models: every config field in exactly one, and stages_to_rerun."""
 import pytest
 
-from _stage_scene import daylight_cube_config
+from _stage_scene import CUBE_CUTOFF, daylight_cube_config
 from urbansolarcarver.pydantic_schemas import UserConfig
 from urbansolarcarver.stage_settings import (
     ExportingSettings, MassingSettings, PreprocessingSettings,
@@ -42,7 +42,7 @@ def test_a_mesh_format_change_reruns_exporting_and_massing_only(tmp_path):
 
 def test_a_threshold_change_reruns_thresholding_and_the_produced_leaves(tmp_path):
     a = daylight_cube_config(tmp_path)
-    assert stages_to_rerun(a, daylight_cube_config(tmp_path, carve_fraction=0.5),
+    assert stages_to_rerun(a, daylight_cube_config(tmp_path, threshold=CUBE_CUTOFF / 2),
                            {"exporting"}) == ["thresholding", "exporting"]
 
 
@@ -58,7 +58,7 @@ def test_producing_an_early_stage_stops_the_list_there(tmp_path):
     b = daylight_cube_config(tmp_path, voxel_size=2.0)
     assert stages_to_rerun(a, b, {"preprocessing"}) == ["preprocessing"]
     assert stages_to_rerun(a, b, {"thresholding"}) == ["preprocessing", "thresholding"]
-    c = daylight_cube_config(tmp_path, carve_fraction=0.5)
+    c = daylight_cube_config(tmp_path, threshold=CUBE_CUTOFF / 2)
     assert stages_to_rerun(a, c, {"preprocessing"}) == []
 
 
@@ -94,7 +94,7 @@ def test_an_unknown_produce_stage_is_a_value_error(tmp_path):
 
 
 def test_thresholding_effective_values_are_resolved(tmp_path):
-    config = daylight_cube_config(tmp_path)
+    config = daylight_cube_config(tmp_path, threshold=None, performance_readout=True)
     values = ThresholdingSettings.from_config(config).effective_values("daylight", 1.0)
     assert values == {
         "threshold": {"method": "carve_fraction", "value": 0.7},

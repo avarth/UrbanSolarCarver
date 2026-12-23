@@ -147,7 +147,7 @@ def test_a_performance_block_that_does_not_validate_gives_none(project_with_inpu
     ({"mode": "daylight"}, None, True),
     ({"mode": "daylight"}, "performance_measure.npz", False),
     ({"mode": "tilted_plane"}, None, False),                                    # a mode that keeps no measure
-    ({"mode": "daylight", "performance_readout": False}, None, False),
+    ({"mode": "daylight", "threshold": 0.5, "performance_readout": False}, None, False),
 ])
 def test_the_summary_says_when_the_analysis_lacks_its_performance_measure(project_with_inputs, settings, performance_measure_path, missing):
     """The carving has no performance block in any of these; only an analysis run again would give one in the first."""

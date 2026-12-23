@@ -19,10 +19,12 @@ def _first_criterion(s, tmp_path, name="c1", **values):
 
 
 def test_a_criterion_after_another_equals_thresholding_on_its_kept_voxels(tmp_path):
-    # Reference: the same thresholding with the preprocessing occupancy replaced by criterion 1's mask.
+    # Reference: the same thresholding with the preprocessing occupancy replaced by criterion 1's mask. Criterion 2 works its
+    # cutoff out from the scores, so the test also shows that it reads those of the kept voxels only.
     s = chain_scene(tmp_path)
-    _, _, thr1 = _first_criterion(s, tmp_path, carve_fraction=0.6)
-    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, carve_fraction=0.5)
+    _, _, thr1 = _first_criterion(s, tmp_path)
+    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, threshold="carve_fraction", carve_fraction=0.5,
+                  performance_readout=True)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     thr2 = thresholding(pre2, c2, tmp_path / "c2/thr", after=thr1)
     ref_pre = copy_preprocessing_with_occupancy(pre2, np.load(thr1.mask_path), tmp_path / "ref/pre")
@@ -38,8 +40,8 @@ def test_a_criterion_after_another_equals_thresholding_on_its_kept_voxels(tmp_pa
 
 def test_after_accepts_a_folder_and_a_manifest_path(tmp_path):
     s = chain_scene(tmp_path)
-    _, _, thr1 = _first_criterion(s, tmp_path, carve_fraction=0.6)
-    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, carve_fraction=0.5)
+    _, _, thr1 = _first_criterion(s, tmp_path)
+    c2 = s.config(tmp_path / "c2", test_surface_path=s.east)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     by_result = thresholding(pre2, c2, tmp_path / "c2/a", after=thr1)
     by_folder = thresholding(pre2, c2, tmp_path / "c2/b", after=thr1.out_dir)
@@ -51,7 +53,7 @@ def test_after_accepts_a_folder_and_a_manifest_path(tmp_path):
 
 def test_a_run_without_after_records_no_previous_criterion(tmp_path):
     s = chain_scene(tmp_path)
-    _, _, thr1 = _first_criterion(s, tmp_path, carve_fraction=0.6)
+    _, _, thr1 = _first_criterion(s, tmp_path)
     manifest = json.loads(thr1.manifest_path.read_text())
     assert manifest["after_manifest"] is None and manifest["after_run_id"] is None
     diag = json.loads((thr1.out_dir / "diagnostics/diagnostic.json").read_text())
@@ -60,7 +62,7 @@ def test_a_run_without_after_records_no_previous_criterion(tmp_path):
 
 def test_after_a_run_on_another_grid_is_refused(tmp_path):     # voxel size 1.0 vs 2.0
     s = chain_scene(tmp_path)
-    _, _, thr1 = _first_criterion(s, tmp_path, carve_fraction=0.6)
+    _, _, thr1 = _first_criterion(s, tmp_path)
     c2 = s.config(tmp_path / "c2", test_surface_path=s.east, voxel_size=2.0, grid_step=2.0)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     with pytest.raises(StageChainError, match="voxel size") as refused:
@@ -70,7 +72,7 @@ def test_after_a_run_on_another_grid_is_refused(tmp_path):     # voxel size 1.0 
 
 def test_after_a_run_on_another_occupancy_is_refused(tmp_path):
     s = chain_scene(tmp_path)
-    _, _, thr1 = _first_criterion(s, tmp_path, carve_fraction=0.6)
+    _, _, thr1 = _first_criterion(s, tmp_path)
     c2 = s.config(tmp_path / "c2", test_surface_path=s.east)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     half = np.zeros(np.load(thr1.mask_path).shape, dtype=bool)
@@ -86,7 +88,7 @@ def test_nothing_left_to_carve_gives_an_empty_mask_and_an_issue(tmp_path):
     with pytest.warns(UserWarning, match="everything carved"):
         _, _, thr1_all_carved = _first_criterion(s, tmp_path, threshold=0.0)
     assert not np.load(thr1_all_carved.mask_path).any()
-    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, carve_fraction=0.5, carve_above=True)
+    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, carve_above=True)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     with pytest.warns(UserWarning, match="kept no voxel"):
         thr2 = thresholding(pre2, c2, tmp_path / "c2/thr", after=thr1_all_carved)
@@ -102,8 +104,8 @@ def test_nothing_left_to_carve_gives_an_empty_mask_and_an_issue(tmp_path):
 def test_a_stale_previous_criterion_refuses_the_chain_downstream(tmp_path):
     # Re-run criterion 1's thresholding after criterion 2's: exporting from criterion 2 must refuse.
     s = chain_scene(tmp_path)
-    pre1, c1, thr1 = _first_criterion(s, tmp_path, carve_fraction=0.6)
-    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, carve_fraction=0.5)
+    pre1, c1, thr1 = _first_criterion(s, tmp_path)
+    c2 = s.config(tmp_path / "c2", test_surface_path=s.east)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     thr2 = thresholding(pre2, c2, tmp_path / "c2/thr", after=thr1)
     exporting(thr2, c2, tmp_path / "exp_before")
@@ -117,10 +119,10 @@ def test_a_stale_previous_criterion_refuses_the_chain_downstream(tmp_path):
 @pytest.mark.parametrize("spelling", ["folder", "manifest", "result"])
 def test_the_output_folder_of_the_previous_criterion_is_refused_and_its_output_kept(tmp_path, spelling):
     s = chain_scene(tmp_path)
-    _, _, thr1 = _first_criterion(s, tmp_path, carve_fraction=0.6)
+    _, _, thr1 = _first_criterion(s, tmp_path)
     mask_before = np.load(thr1.mask_path).copy()
     manifest_before = thr1.manifest_path.read_text()
-    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, carve_fraction=0.5)
+    c2 = s.config(tmp_path / "c2", test_surface_path=s.east)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     after = {"folder": thr1.out_dir, "manifest": thr1.manifest_path, "result": thr1}[spelling]
     with pytest.raises(StageChainError, match="previous criterion's thresholding folder"):

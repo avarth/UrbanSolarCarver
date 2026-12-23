@@ -45,8 +45,8 @@ def _occupied_voxel_score_and_zenith_weight(tmp_path, mode, sample_spacing, squa
     folder.mkdir()
     max_volume_path, test_surface_path = _write_test_square_under_one_voxel(folder, square_side or sample_spacing)
     config = user_config(max_volume_path=str(max_volume_path), test_surface_path=str(test_surface_path), out_dir=str(folder / "out"),
-                         mode=mode, voxel_size=1.0, grid_step=sample_spacing, device="cpu", performance_readout=False,
-                         **settings)
+                         mode=mode, voxel_size=1.0, grid_step=sample_spacing, device="cpu", threshold=0.0,
+                         performance_readout=False, **settings)
     result = preprocessing(config, folder / "out")
     manifest = PreprocessingManifest.model_validate_json(result.manifest_path.read_text(encoding="utf-8"))
     occupied = np.load(result.out_dir / manifest.voxel_grid_path).ravel().astype(bool)

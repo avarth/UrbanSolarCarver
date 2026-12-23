@@ -16,7 +16,7 @@ def _threshold_value(run):
 
 def _runs(tmp_path, typology, example_epw_path):
     scene = build(SceneSpec(typology=typology, seed=0))
-    plain = cases.run(scene, tmp_path / "plain", str(example_epw_path), "daylight", carve_fraction=0.7)
+    plain = cases.run(scene, tmp_path / "plain", str(example_epw_path), "daylight", score_share=0.7)
     context_path = scene.write_context(tmp_path / "context")
     with_context = cases.run(scene, tmp_path / "context", str(example_epw_path), "daylight",
                              context_path=str(context_path), threshold=_threshold_value(plain))

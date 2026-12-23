@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 import trimesh
 
-from _chain_scene import chain_scene, copy_preprocessing_with_occupancy, daylight_on_east, daylight_on_south
+from _chain_scene import (
+    SOUTH_CUTOFF, SOUTH_CUTOFF_CARVING_MORE, chain_scene, copy_preprocessing_with_occupancy, daylight_on_east, daylight_on_south,
+)
 from urbansolarcarver import preprocessing, thresholding
 from urbansolarcarver.chain_config import CRITERION_KEYS
 from urbansolarcarver.stage_settings import stages_to_rerun
@@ -52,8 +54,9 @@ def test_the_kept_voxels_stay_whatever_the_cutoff(scene, tmp_path):
 
 def test_the_cutoff_is_taken_over_the_voxels_above_the_base(scene, tmp_path):
     # Without carve_above, the slope limit and smoothing, the result is the base plus what thresholding keeps
-    # of the other voxels alone.
-    plain = dict(carve_fraction=0.4, carve_above=False, max_slope_deg=90.0, score_smoothing=0.0)
+    # of the other voxels alone. The rule works the cutoff out from the scores, so it shows which voxels it reads.
+    plain = dict(threshold="carve_fraction", carve_fraction=0.4, carve_above=False, max_slope_deg=90.0, score_smoothing=0.0,
+                 performance_readout=True)
     conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path), **plain)
     pre = preprocessing(conf, tmp_path / "a/pre")
     mask = np.load(thresholding(pre, conf, tmp_path / "a/thr").mask_path)
@@ -65,7 +68,7 @@ def test_the_cutoff_is_taken_over_the_voxels_above_the_base(scene, tmp_path):
 
 @pytest.mark.parametrize("values", [dict(carve_above=True), dict(carve_above=True, max_slope_deg=30.0)])
 def test_carve_above_and_the_slope_limit_keep_the_base(scene, tmp_path, values):
-    conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path), carve_fraction=0.6, **values)
+    conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path), **values)
     pre = preprocessing(conf, tmp_path / "a/pre")
     thr = thresholding(pre, conf, tmp_path / "a/thr")
     mask = np.load(thr.mask_path)
@@ -74,22 +77,23 @@ def test_carve_above_and_the_slope_limit_keep_the_base(scene, tmp_path, values):
     assert (occ & ~mask).any()
 
 
-def test_a_larger_carve_amount_never_keeps_more(scene, tmp_path):
+def test_a_lower_cutoff_never_keeps_more(scene, tmp_path):
     path = _kept_box(tmp_path)
     masks = []
-    for fraction in (0.2, 0.5, 0.8):
-        conf = scene.config(tmp_path / f"f{fraction}", kept_volume_path=path, carve_fraction=fraction)
-        pre = preprocessing(conf, tmp_path / f"f{fraction}/pre")
-        masks.append(np.load(thresholding(pre, conf, tmp_path / f"f{fraction}/thr").mask_path))
+    for cutoff in (2 * SOUTH_CUTOFF, SOUTH_CUTOFF, SOUTH_CUTOFF_CARVING_MORE):
+        conf = scene.config(tmp_path / f"c{cutoff}", kept_volume_path=path, threshold=cutoff)
+        pre = preprocessing(conf, tmp_path / f"c{cutoff}/pre")
+        masks.append(np.load(thresholding(pre, conf, tmp_path / f"c{cutoff}/thr").mask_path))
     assert not (masks[1] & ~masks[0]).any() and not (masks[2] & ~masks[1]).any()
+    assert masks[0].sum() > masks[1].sum() > masks[2].sum()
 
 
 def test_every_criterion_of_a_chain_keeps_the_base(scene, tmp_path):
     path = _kept_box(tmp_path)
-    c1 = scene.config(tmp_path / "c1", kept_volume_path=path, carve_fraction=0.7)
+    c1 = scene.config(tmp_path / "c1", kept_volume_path=path)
     pre1 = preprocessing(c1, tmp_path / "c1/pre")
     thr1 = thresholding(pre1, c1, tmp_path / "c1/thr")
-    c2 = scene.config(tmp_path / "c2", test_surface_path=scene.east, kept_volume_path=path, carve_fraction=0.7)
+    c2 = scene.config(tmp_path / "c2", test_surface_path=scene.east, kept_volume_path=path)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     mask2 = np.load(thresholding(pre2, c2, tmp_path / "c2/thr", after=thr1).mask_path)
     kept, _ = _kept_cells(pre2)
@@ -97,7 +101,7 @@ def test_every_criterion_of_a_chain_keeps_the_base(scene, tmp_path):
 
 
 def test_a_kept_volume_over_everything_leaves_nothing_to_decide(scene, tmp_path):
-    conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path, top=30.0), carve_fraction=0.5)
+    conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path, top=30.0))
     pre = preprocessing(conf, tmp_path / "a/pre")
     with pytest.warns(UserWarning, match="nothing left to decide"):
         thr = thresholding(pre, conf, tmp_path / "a/thr")
@@ -106,7 +110,7 @@ def test_a_kept_volume_over_everything_leaves_nothing_to_decide(scene, tmp_path)
 
 
 def test_the_summary_reports_the_kept_and_the_decided_voxels(scene, tmp_path):
-    conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path), carve_fraction=0.5)
+    conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path))
     pre = preprocessing(conf, tmp_path / "a/pre")
     thr = thresholding(pre, conf, tmp_path / "a/thr")
     diag = json.loads((thr.out_dir / "diagnostics/diagnostic.json").read_text())
@@ -117,7 +121,7 @@ def test_the_summary_reports_the_kept_and_the_decided_voxels(scene, tmp_path):
     assert 0.0 < diag["kept_volume"]["score_mass_share"] < 1.0
     assert diag["kept_volume"]["decided_voxels"] == int((occ & ~kept).sum())
     assert diag["kept_volume"]["decided_voxels_kept"] == int((mask & ~kept).sum())
-    plain = scene.config(tmp_path / "b", carve_fraction=0.5)
+    plain = scene.config(tmp_path / "b")
     pre_b = preprocessing(plain, tmp_path / "b/pre")
     assert json.loads((thresholding(pre_b, plain, tmp_path / "b/thr").out_dir
                        / "diagnostics/diagnostic.json").read_text())["kept_volume"] is None
@@ -150,7 +154,7 @@ def test_a_chain_config_gives_its_kept_volume_to_every_criterion_and_its_run_kee
     from urbansolarcarver.api import run_chain
     from urbansolarcarver.chain_config import load_chain
     kept_path = _kept_box(tmp_path)
-    chain = scene.chain_config(tmp_path / "chain", [daylight_on_south(0.6), daylight_on_east(0.6)])
+    chain = scene.chain_config(tmp_path / "chain", [daylight_on_south(), daylight_on_east()])
     path = tmp_path / "chain" / "chain.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     data["kept_volume_path"] = str(kept_path)

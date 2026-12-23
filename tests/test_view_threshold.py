@@ -9,7 +9,7 @@ import pytest
 import trimesh
 import yaml
 
-from _plot_scene import SCENE_SETTINGS, plot_scene
+from _plot_scene import DAYLIGHT_CUTOFF_CARVING_LESS, PLOT_CUTOFFS, SCENE_SETTINGS, plot_scene
 from test_view_mode import EAST, NORTH, SOUTH
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.load_config import build_config
@@ -56,7 +56,7 @@ def _chain_issues(folder):
 
 @pytest.mark.slow
 def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher_and_is_reached(tmp_path):
-    """A chain on the plot scene: daylight at carve fraction 0.4, then view at view_kept 0.6. The daylight carving opens
+    """A chain on the plot scene: daylight at a light cutoff, then view at view_kept 0.6. The daylight carving opens
     part of the view, so the view criterion starts from more of it than alone, and its search still reaches 0.6."""
     from urbansolarcarver import run_chain
     from urbansolarcarver.chain_config import load_chain
@@ -65,7 +65,8 @@ def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher
     scene = plot_scene(folder)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(folder / "run"),
                 **SCENE_SETTINGS, criteria=[
-                    {"mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.4},
+                    {"mode": "daylight", "test_surface_path": str(scene.facade),
+                     "threshold": DAYLIGHT_CUTOFF_CARVING_LESS},
                     {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH],
                      "threshold": "view_kept", "view_kept": 0.6},
                 ])
@@ -181,7 +182,8 @@ def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(
                 **SCENE_SETTINGS, criteria=[
                     {"name": "Sea view", "mode": "view", "test_surface_path": str(scene.facade),
                      "view_regions": [SOUTH, EAST], "threshold": "view_kept", "view_kept": 0.6},
-                    {"name": "Daylight", "mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.3},
+                    {"name": "Daylight", "mode": "daylight", "test_surface_path": str(scene.facade),
+                     "threshold": PLOT_CUTOFFS["daylight"] / 2},        # what the view criterion left scores lower
                 ])
     path = tmp_path / "chain.yaml"
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -212,7 +214,8 @@ def test_the_run_report_gives_the_regions_of_a_last_view_criterion_once(tmp_path
     scene = plot_scene(tmp_path)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
                 **SCENE_SETTINGS, criteria=[
-                    {"name": "Daylight", "mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.3},
+                    {"name": "Daylight", "mode": "daylight", "test_surface_path": str(scene.facade),
+                     "threshold": DAYLIGHT_CUTOFF_CARVING_LESS},
                     {"name": "Sea view", "mode": "view", "test_surface_path": str(scene.facade),
                      "view_regions": [SOUTH, EAST], "threshold": "view_kept", "view_kept": 0.6},
                 ])
@@ -585,7 +588,7 @@ def test_the_methods_set_in_a_config_only_report_no_curve(method, monkeypatch, t
 
 @pytest.mark.slow
 def test_a_chain_step_skips_the_voxels_carved_before(tmp_path, monkeypatch):
-    """Daylight at carve fraction 0.4, then view at view_kept 0.6: the weight of the sub-rays that cross no voxel in the
+    """Daylight at a light cutoff, then view at view_kept 0.6: the weight of the sub-rays that cross no voxel in the
     curve trace is the open weight through the voxels daylight left."""
     from urbansolarcarver import run_chain
     from urbansolarcarver.chain_config import load_chain
@@ -594,7 +597,8 @@ def test_a_chain_step_skips_the_voxels_carved_before(tmp_path, monkeypatch):
     scene = plot_scene(tmp_path)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
                 **SCENE_SETTINGS, criteria=[
-                    {"mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.4},
+                    {"mode": "daylight", "test_surface_path": str(scene.facade),
+                     "threshold": DAYLIGHT_CUTOFF_CARVING_LESS},
                     {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH],
                      "threshold": "view_kept", "view_kept": 0.6},
                 ])
@@ -777,14 +781,15 @@ def test_a_folder_without_the_height_field_asks_for_preprocessing_again(tmp_path
 
 @pytest.mark.slow
 def test_in_a_chain_voxels_the_previous_criterion_carved_are_not_obstacles(tmp_path):
-    """Daylight at carve fraction 0.4, then view from 6 m by the default method: the voxels daylight carved block no
+    """Daylight at a light cutoff, then view from 6 m by the default method: the voxels daylight carved block no
     sight line, and the counted points keep their whole view."""
     from urbansolarcarver import run_chain
     from urbansolarcarver.chain_config import load_chain
     scene = plot_scene(tmp_path)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
                 **SCENE_SETTINGS, criteria=[
-                    {"mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.4},
+                    {"mode": "daylight", "test_surface_path": str(scene.facade),
+                     "threshold": DAYLIGHT_CUTOFF_CARVING_LESS},
                     {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH],
                      "view_from_height_m": 6.0},
                 ])

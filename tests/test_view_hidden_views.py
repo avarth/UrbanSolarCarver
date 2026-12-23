@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import yaml
 
-from _plot_scene import SCENE_SETTINGS, plot_scene
+from _plot_scene import DAYLIGHT_CUTOFF_CARVING_LESS, SCENE_SETTINGS, plot_scene
 from test_view_ground import _terrain_sheet
 from test_view_mode import SOUTH, _scores, _wall_before_the_facade
 from test_view_threshold import _view
@@ -129,7 +129,8 @@ def test_a_daylight_criterion_in_the_same_chain_keeps_the_context_blocking(tmp_p
     scene = plot_scene(folder)
     data = dict(max_volume_path=str(scene.volume), context_path=str(wall), out_dir=str(folder / "run"), **SCENE_SETTINGS,
                 criteria=[
-                    {"mode": "daylight", "test_surface_path": str(scene.facade), "carve_fraction": 0.4},
+                    {"mode": "daylight", "test_surface_path": str(scene.facade),
+                     "threshold": DAYLIGHT_CUTOFF_CARVING_LESS},
                     {"mode": "view", "test_surface_path": str(scene.facade), "view_regions": [SOUTH],
                      "protect_hidden_views": True, "threshold": "carve_fraction", "carve_fraction": 0.4},
                 ])

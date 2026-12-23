@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from _stage_scene import daylight_cube_config
+from _stage_scene import CUBE_CUTOFF, daylight_cube_config
 from urbansolarcarver import run_pipeline
 from urbansolarcarver.errors import RunCancelled
 from urbansolarcarver.run_context import RunContext
@@ -41,7 +41,7 @@ def test_produce_preprocessing_alone_stops_there(tmp_path):
 def test_start_from_thresholding_reuses_preprocessing(tmp_path):
     conf = daylight_cube_config(tmp_path)
     first = run_pipeline(conf, tmp_path / "run")
-    again = run_pipeline(conf.model_copy(update={"carve_fraction": 0.5}), tmp_path / "run",
+    again = run_pipeline(daylight_cube_config(tmp_path, threshold=CUBE_CUTOFF / 2), tmp_path / "run",
                          start_from="thresholding")
     assert again.preprocessing is None
     assert again.thresholding.upstream_run_id == first.preprocessing.run_id
@@ -80,7 +80,7 @@ def test_config_can_be_a_yaml_path(tmp_path):
     import yaml
     conf = daylight_cube_config(tmp_path)
     path = tmp_path / "config.yaml"
-    path.write_text(yaml.safe_dump(conf.model_dump(mode="json", exclude_none=True)),
+    path.write_text(yaml.safe_dump(conf.model_dump(mode="json", exclude_unset=True)),
                     encoding="utf-8")
     result = run_pipeline(path, tmp_path / "run")
     assert result.exporting.export_path.is_file()
@@ -89,7 +89,7 @@ def test_config_can_be_a_yaml_path(tmp_path):
 def test_a_yaml_configs_validator_issues_reach_the_result(tmp_path):
     import yaml
     conf = daylight_cube_config(tmp_path)
-    data = conf.model_dump(mode="json", exclude_none=True)
+    data = conf.model_dump(mode="json", exclude_unset=True)
     data["threshold"] = 0.5                  # a numeric cutoff makes carve_fraction unused
     data["carve_fraction"] = 0.3
     path = tmp_path / "config.yaml"

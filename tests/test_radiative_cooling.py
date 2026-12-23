@@ -41,6 +41,8 @@ def test_the_patch_weights_are_view_factor_times_deficit_summing_to_one():
 
 ROOF = [[-4, -4, 0], [4, -4, 0], [4, 4, 0], [-4, 4, 0]]
 WALL = [[-4, -8, 0], [-4, -8, 2], [4, -8, 2], [4, -8, 0]]
+# Night cooling of ROOF under the cube of _config_with_test_surface, in m²: keeps 220 of its 343 voxels.
+ROOF_CUTOFF = 1.016
 
 
 def _config_with_test_surface(folder, corners):
@@ -50,7 +52,7 @@ def _config_with_test_surface(folder, corners):
     trimesh.Trimesh(vertices=corners, faces=[[0, 1, 2], [0, 2, 3]], process=False).export(str(surface_path))
     return user_config(max_volume_path=str(max_volume_path), test_surface_path=str(surface_path), out_dir=str(folder / "out"),
                        mode="radiative_cooling", voxel_size=1.0, grid_step=1.0, ray_length=80.0, device="cpu", min_voxels=1,
-                       min_face_count=0, dew_point_celsius=10.0, carve_fraction=0.5, carve_above=False,
+                       min_face_count=0, dew_point_celsius=10.0, threshold=ROOF_CUTOFF, carve_above=False,
                        performance_readout=False)
 
 

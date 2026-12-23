@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from _chain_scene import chain_scene, daylight_on_east, daylight_on_south
+from _chain_scene import SOUTH_CUTOFF_CARVING_MORE, chain_scene, daylight_on_east, daylight_on_south
 from local_web_test_support import FakeEngine, FakeSession, run_id_in, write_fake_stage_output
 from urbansolarcarver.api_core import chain as chain_module
 from urbansolarcarver.engine_requests import RunRequest, handle_engine_request
@@ -50,7 +50,7 @@ def the_requests():
 def chain_file(tmp_path) -> Path:
     """chain.yaml of three daylight criteria a, b, c on the chain scene."""
     scene = chain_scene(tmp_path)
-    criteria = [daylight_on_south(0.3), daylight_on_east(0.3), daylight_on_south(0.2)]
+    criteria = [daylight_on_south(), daylight_on_east(), daylight_on_south(SOUTH_CUTOFF_CARVING_MORE)]
     scene.chain_config(tmp_path / "chain", [{**item, "id": criterion_id} for item, criterion_id in zip(criteria, CRITERION_IDS)])
     return tmp_path / "chain" / "chain.yaml"
 

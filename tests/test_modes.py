@@ -8,19 +8,20 @@ import pytest
 import yaml
 from pathlib import Path
 
+from _cutoffs import cutoff_removing
 from _plot_scene import FACADE_NORTHING, assert_carves_the_north_side, plot_scene
 
-# Weighted modes use the relative carve_fraction threshold: a raw numeric cutoff like 0.5 is meaningless against
-# cumulative kWh/m² scores (it would carve every voxel any ray touched).
-CARVE_FRACTION = {"threshold": "carve_fraction", "carve_fraction": 0.7}
 
-
-def _carve(folder, mode, epw_path=None, north_deg=0.0, **values):
-    """Run *mode* to exporting on the plot scene written into *folder*; return the scene's voxels of the run."""
-    from urbansolarcarver import run_pipeline
+def _carve(folder, mode, epw_path=None, north_deg=0.0, score_share=None, **values):
+    """Run *mode* to exporting on the plot scene written into *folder*, a sky-patch mode at its cutoff of ``PLOT_CUTOFFS``
+    or, with *score_share*, at the one that removes this share of its score; return the scene's voxels of the run."""
+    from urbansolarcarver import preprocessing, run_pipeline
     scene = plot_scene(folder, north_deg=north_deg)
     config = scene.config(folder / "run", mode, epw_path, **values)
-    result = run_pipeline(config, folder / "run")
+    if score_share is not None:
+        pre = preprocessing(config, folder / "run" / "preprocessing")
+        config = scene.config(folder / "run", mode, epw_path, threshold=cutoff_removing(pre, score_share), **values)
+    result = run_pipeline(config, folder / "run", start_from="preprocessing" if score_share is None else "thresholding")
     return scene.voxels(result.thresholding.out_dir)
 
 
@@ -42,14 +43,10 @@ def test_tilted_plane_removes_what_rises_above_the_plane_from_the_facades_foot(t
 
 # The removed voxels measured 2026-11-02 on the scene's settings, on the CPU. After a deliberate change of the scene
 # or of the scoring, take the new value from the run's thresholding diagnostics (voxels_original - voxels_kept).
-@pytest.mark.parametrize("mode,extra,removed", [
-    ("time-based", {}, 2077),
-    ("irradiance", CARVE_FRACTION, 1272),
-    ("daylight", CARVE_FRACTION, 1297),
-])
-def test_each_sun_and_sky_mode_carves_the_plots_side_toward_the_neighbour(tmp_path, request, mode, extra, removed):
+@pytest.mark.parametrize("mode,removed", [("time-based", 2077), ("irradiance", 1272), ("daylight", 1297)])
+def test_each_sun_and_sky_mode_carves_the_plots_side_toward_the_neighbour(tmp_path, request, mode, removed):
     epw_path = None if mode == "daylight" else request.getfixturevalue("example_epw_path")
-    voxels = _carve(tmp_path, mode, epw_path, **extra)
+    voxels = _carve(tmp_path, mode, epw_path)
     assert_carves_the_north_side(voxels)
     # Within 2 %: irradiance with its weights taken from the opposite sky (each patch given the value of the one
     # 180 degrees round) removes 1532 voxels, still on the north side.
@@ -66,8 +63,8 @@ def _removed_in_the_sites_frame(voxels):
 # the sample point's index) differs, the same voxels then go.
 @pytest.mark.parametrize("mode,extra,north_deg", [
     ("time-based", {}, 90.0),
-    ("irradiance", {**CARVE_FRACTION, "rays_per_patch": 1}, 180.0),
-    ("benefit", {**CARVE_FRACTION, "rays_per_patch": 1}, 180.0),
+    ("irradiance", {"rays_per_patch": 1}, 180.0),
+    ("benefit", {"rays_per_patch": 1}, 180.0),
 ])
 def test_a_site_turned_by_north_deg_is_carved_as_the_same_site_unturned(tmp_path, example_epw_path, mode, extra,
                                                                         north_deg):
@@ -80,9 +77,10 @@ def test_a_site_turned_by_north_deg_is_carved_as_the_same_site_unturned(tmp_path
 
 def test_a_site_turned_a_quarter_by_north_deg_loses_about_the_same_voxels(tmp_path, example_epw_path):
     # A quarter turn does not map the Tregenza patches onto each other, so the turned sky is binned into other
-    # patches. Measured: 1253 voxels against 1272 unturned, 33 of them different; weights left unturned remove 1463.
-    unturned = _carve(tmp_path / "unturned", "irradiance", example_epw_path, **CARVE_FRACTION)
-    turned = _carve(tmp_path / "turned", "irradiance", example_epw_path, north_deg=90.0, **CARVE_FRACTION)
+    # patches and the scores have another scale: both carve the same share of their own score. Measured 2026-12-23: 1308
+    # voxels against 1320 unturned, 42 of them different; weights left unturned remove 1620.
+    unturned = _carve(tmp_path / "unturned", "irradiance", example_epw_path, score_share=0.7)
+    turned = _carve(tmp_path / "turned", "irradiance", example_epw_path, north_deg=90.0, score_share=0.7)
     assert int(turned.removed.sum()) == pytest.approx(int(unturned.removed.sum()), rel=0.03)
     different = _removed_in_the_sites_frame(turned) ^ _removed_in_the_sites_frame(unturned)
     assert len(different) < 0.05 * int(unturned.removed.sum())

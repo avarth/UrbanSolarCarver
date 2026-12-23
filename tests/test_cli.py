@@ -208,7 +208,8 @@ def _write_cube_config(tmp_path, **overrides):
     from _stage_scene import daylight_cube_config
     conf = daylight_cube_config(tmp_path, **overrides)
     path = tmp_path / "config.yaml"
-    path.write_text(yaml.safe_dump(conf.model_dump(mode="json", exclude_none=True)),
+    # Every field but carve_fraction, which a numeric cutoff would report as unused.
+    path.write_text(yaml.safe_dump(conf.model_dump(mode="json", exclude_none=True, exclude={"carve_fraction"})),
                     encoding="utf-8")
     return path
 
@@ -364,8 +365,8 @@ def _chain_yaml(tmp_path):
     """A chain of two daylight criteria (south facade, then east facade) on the chain scene."""
     from _chain_scene import chain_scene, daylight_on_east, daylight_on_south
     scene = chain_scene(tmp_path)
-    south = {**daylight_on_south(0.3), "name": "South daylight"}
-    east = {**daylight_on_east(0.3), "name": "East daylight"}
+    south = {**daylight_on_south(), "name": "South daylight"}
+    east = {**daylight_on_east(), "name": "East daylight"}
     chain = scene.chain_config(tmp_path / "chain", [south, east])
     return chain, tmp_path / "chain" / "chain.yaml"
 
@@ -469,7 +470,7 @@ def test_thresholding_after_flag_writes_the_after_link(tmp_path):
     run = tmp_path / "chain" / "run"
     run_chain(chain, run, produce=["thresholding"])
     second = tmp_path / "second.yaml"
-    second.write_text(yaml.safe_dump(chain.criteria[1].config.model_dump(mode="json", exclude_none=True)),
+    second.write_text(yaml.safe_dump(chain.criteria[1].config.model_dump(mode="json", exclude_unset=True)),
                       encoding="utf-8")
     first_folder = run / "criteria" / "1" / "thresholding"
     out = tmp_path / "again"
