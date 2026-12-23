@@ -13,10 +13,12 @@ from _plot_scene import plot_scene
 from _stage_scene import cube_config
 from typologies import TYPOLOGIES
 from urbansolarcarver import exporting, preprocessing, thresholding
-from urbansolarcarver.api_core._performance_readout import performance_block
+from urbansolarcarver.api_core import _performance_readout
+from urbansolarcarver.api_core._performance_readout import EarlierCurve, performance_block
 from urbansolarcarver.api_core._reporting import generate_run_report
-from urbansolarcarver.errors import StageChainError
+from urbansolarcarver.errors import RunCancelled, StageChainError
 from urbansolarcarver.performance_measure import PerformanceMeasure
+from urbansolarcarver.run_context import RunContext, run_context
 from urbansolarcarver.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
@@ -228,7 +230,7 @@ def test_the_mask_is_the_same_with_the_readout_off(tmp_path):
         results[readout] = _carved(cube_config(folder, performance_readout=readout), folder)[1]
     assert np.array_equal(np.load(results[True].mask_path), np.load(results[False].mask_path))
     assert "performance" in _summary(results[True].out_dir)
-    assert "performance" not in _summary(results[False].out_dir)
+    assert not {"performance", "performance_curve_key"} & set(_summary(results[False].out_dir))
     assert results[False].performance is None and results[False].volume is None
 
 
@@ -319,6 +321,190 @@ def test_a_mode_without_a_measure_gives_no_block(tmp_path):
     config = plot_scene(tmp_path).config(tmp_path / "run", "tilted_plane", performance_readout=True)
     _, result = _carved(config, tmp_path)
     assert "performance" not in _summary(result.out_dir) and result.performance is None
+
+
+# --- the curve reused by a later run in the same folder ------------------------------------------------------------
+
+def _reused(block):
+    """What :func:`earlier_curve` gives for *block*."""
+    curve = block["curve"]
+    return EarlierCurve("key", curve["points"], curve["includes_slope_limit"], block["before"], block["performance_before"])
+
+
+@pytest.mark.parametrize("mask_at", [_nested, _not_nested], ids=["nested", "not nested"])
+def test_a_reused_curve_gives_the_block_of_a_fresh_one(mask_at):
+    for cutoff in (2.5, CUTOFF, 40.0):
+        fresh = _block(mask_at=mask_at, cutoff=cutoff)
+        again = _block(mask_at=mask_at, cutoff=cutoff, earlier=_reused(_block(mask_at=mask_at, cutoff=1.5)))
+        assert _chosen(again) == pytest.approx(_chosen(fresh))
+        assert {**again, "curve": None} == pytest.approx({**fresh, "curve": None})
+        assert again["curve"]["includes_slope_limit"] is (mask_at is _nested)
+        cutoffs = [p["cutoff"] for p in again["curve"]["points"]]
+        assert cutoffs == sorted(set(cutoffs)) and {1.5, cutoff} <= set(cutoffs)
+
+
+@pytest.fixture
+def curves_built(monkeypatch):
+    """The names of the two costly parts of a curve, in the order they ran: the candidate masks and the curve trace."""
+    built = []
+    count_masks, open_curve = _performance_readout._count_masks, PerformanceMeasure.open_curve
+
+    def counted_masks(*args, **kwargs):
+        built.append("candidate masks")
+        return count_masks(*args, **kwargs)
+
+    def counted_curve(self, *args, **kwargs):
+        built.append("curve trace")
+        return open_curve(self, *args, **kwargs)
+
+    monkeypatch.setattr(_performance_readout, "_count_masks", counted_masks)
+    monkeypatch.setattr(PerformanceMeasure, "open_curve", counted_curve)
+    return built
+
+
+FRESH = ["candidate masks", "curve trace"]
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.parametrize("change", [dict(carve_fraction=0.3), dict(threshold=1.0), dict(threshold="headtail")],
+                         ids=["amount", "cutoff", "rule"])
+def test_a_run_that_changes_only_the_cutoff_reuses_the_curve(tmp_path, curves_built, change):
+    config = cube_config(tmp_path, performance_readout=True, carve_fraction=0.5)
+    changed = cube_config(tmp_path, performance_readout=True, **change)
+    pre, first = _carved(config, tmp_path)
+    first_block = _summary(first.out_dir)["performance"]
+    assert curves_built == FRESH
+    second = thresholding(pre, changed, tmp_path / "thr")
+    assert curves_built == FRESH                                # nothing more was built
+    summary = _summary(second.out_dir)
+    fresh = thresholding(pre, changed, tmp_path / "fresh")
+    fresh_summary = _summary(fresh.out_dir)
+    block, fresh_block = summary["performance"], fresh_summary["performance"]
+    assert summary["performance_curve_key"] == fresh_summary["performance_curve_key"]
+    for field in ("empty", "before", "now", "performance", "performance_before", "volume", "volume_of_received"):
+        assert block[field] == pytest.approx(fresh_block[field], rel=1e-9), field
+    assert (second.performance, second.volume) == (block["performance"], block["volume"])
+    assert _chosen(block) == pytest.approx(_chosen(fresh_block), rel=1e-9)
+    cutoffs = [p["cutoff"] for p in block["curve"]["points"]]
+    assert block["curve"]["chosen_cutoff"] == second.threshold_value != first.threshold_value
+    assert cutoffs == sorted(set(cutoffs))
+    assert [p for p in block["curve"]["points"] if p["cutoff"] != second.threshold_value] == first_block["curve"]["points"]
+    assert np.array_equal(np.load(second.mask_path), np.load(fresh.mask_path))
+
+
+@REQUIRES_WARP_CPU
+def test_a_cutoff_the_curve_has_replaces_its_point(tmp_path, curves_built):
+    config = cube_config(tmp_path, performance_readout=True)
+    pre, first = _carved(config, tmp_path)
+    before = _summary(first.out_dir)["performance"]
+    after = _summary(thresholding(pre, config, tmp_path / "thr").out_dir)["performance"]
+    assert curves_built == FRESH
+    assert len(after["curve"]["points"]) == len(before["curve"]["points"])
+    assert _chosen(after) == pytest.approx(_chosen(before), rel=1e-9)
+
+
+def _kept_box(path, top):
+    box_between([-20, -20, -20], [20, 20, top]).export(path)
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.parametrize("change", [
+    dict(score_smoothing=0.0), dict(max_slope_deg=40.0), dict(carve_above=False), dict(carve_above_min_consecutive=3),
+    "another kept volume in the same file", "another preprocessing run", "another candidate count", "another method"], ids=str)
+def test_a_run_that_changes_what_the_curve_depends_on_builds_it_again(tmp_path, curves_built, monkeypatch, change):
+    kept = tmp_path / "kept.ply"
+    _kept_box(kept, -3.0)
+    settings = dict(performance_readout=True, kept_volume_path=str(kept))
+    config = cube_config(tmp_path, **settings)
+    pre, _ = _carved(config, tmp_path)
+    if isinstance(change, dict):
+        config = cube_config(tmp_path, **settings, **change)
+    elif change == "another kept volume in the same file":
+        _kept_box(kept, 0.0)
+    elif change == "another preprocessing run":
+        pre = preprocessing(config, tmp_path / "pre")
+    elif change == "another candidate count":
+        monkeypatch.setattr(_performance_readout, "_CANDIDATES", 16)
+    else:
+        monkeypatch.setattr(_performance_readout, "_CURVE_METHOD", _performance_readout._CURVE_METHOD + 1)
+    result = thresholding(pre, config, tmp_path / "thr")
+    assert curves_built == 2 * FRESH
+    fresh = thresholding(pre, config, tmp_path / "fresh")
+    assert _summary(result.out_dir)["performance"] == _summary(fresh.out_dir)["performance"]
+
+
+@REQUIRES_WARP_CPU
+def test_another_run_of_the_earlier_criterion_builds_the_curve_again(tmp_path, curves_built):
+    scene = chain_scene(tmp_path)
+    first = scene.config(tmp_path / "1", carve_fraction=0.5)
+    pre_of_first = preprocessing(first, tmp_path / "1/pre")
+    second = scene.config(tmp_path / "2", test_surface_path=scene.east, performance_readout=True)
+    pre = preprocessing(second, tmp_path / "2/pre")
+    earlier_criterion = thresholding(pre_of_first, first, tmp_path / "1/thr")
+    thresholding(pre, second, tmp_path / "2/thr", after=earlier_criterion)
+    thresholding(pre, second, tmp_path / "2/thr", after=earlier_criterion)
+    assert curves_built == FRESH                                # the same run of it: reused
+    earlier_criterion = thresholding(pre_of_first, first, tmp_path / "1/thr")
+    thresholding(pre, second, tmp_path / "2/thr", after=earlier_criterion)
+    assert curves_built == 2 * FRESH
+    thresholding(pre, second, tmp_path / "2/thr")               # no earlier criterion any more
+    assert curves_built == 3 * FRESH
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.parametrize("spoiled", ["not JSON", "not an object", "no block", "no key", "no curve", "a point without its volume"])
+def test_an_earlier_summary_that_cannot_be_used_builds_the_curve_again(tmp_path, curves_built, spoiled, recwarn):
+    config = cube_config(tmp_path, performance_readout=True)
+    pre, first = _carved(config, tmp_path)
+    path = first.out_dir / "diagnostics" / "diagnostic.json"
+    summary = _summary(first.out_dir)
+    expected = dict(summary["performance"])
+    if spoiled == "no block":
+        del summary["performance"]
+    elif spoiled == "no key":
+        del summary["performance_curve_key"]
+    elif spoiled == "no curve":
+        summary["performance"]["curve"] = None
+    elif spoiled == "a point without its volume":
+        summary = json.loads(json.dumps(summary))
+        del summary["performance"]["curve"]["points"][3]["volume"]
+    path.write_text({"not JSON": "{", "not an object": "[]"}.get(spoiled, json.dumps(summary)), encoding="utf-8")
+    recwarn.clear()
+    result = thresholding(pre, config, tmp_path / "thr")
+    assert curves_built == 2 * FRESH and not recwarn.list and not result.issues
+    assert _summary(result.out_dir)["performance"] == expected
+
+
+@REQUIRES_WARP_CPU
+def test_the_progress_of_the_readout_never_falls_and_ends_full(tmp_path):
+    config = cube_config(tmp_path, performance_readout=True)
+    pre = preprocessing(config, tmp_path / "pre")
+    for run in ("fresh", "reused"):
+        seen = []
+        with run_context(RunContext(on_progress=lambda stage, done, total: seen.append((stage, done / total)))):
+            thresholding(pre, config, tmp_path / "thr")
+        shares = [share for stage, share in seen]
+        assert {stage for stage, _ in seen} == {"thresholding"}
+        assert shares == sorted(shares) and shares[-1] == 1.0
+        assert len(shares) > 20 if run == "fresh" else len(shares) >= 1
+
+
+@REQUIRES_WARP_CPU
+def test_a_run_can_be_cancelled_between_the_candidate_masks(tmp_path, curves_built):
+    config = cube_config(tmp_path, performance_readout=True)
+    pre = preprocessing(config, tmp_path / "pre")
+    seen = []
+    context = RunContext()
+
+    def cancel_after_three(stage, done, total):
+        seen.append(done)
+        if len(seen) == 3:
+            context.cancel()
+
+    context.on_progress = cancel_after_three
+    with run_context(context), pytest.raises(RunCancelled):
+        thresholding(pre, config, tmp_path / "thr")
+    assert len(seen) == 3 and curves_built == ["candidate masks"]
 
 
 # --- in the run report ---------------------------------------------------------------------------------------------

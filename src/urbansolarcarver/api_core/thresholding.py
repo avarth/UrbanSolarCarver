@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 from ..stage_settings import (
     RunOptions, ThresholdingSettings, applied_smoothing_radius_m, requested_smoothing_radius_m,
 )
-from ._performance_readout import performance_block
+from ._performance_readout import EarlierCurve, curve_key, earlier_curve, performance_block
 from ._util import _resolve_cfg, ensure_diag, load_occupancy
 from ._stage_io import (
     LoadedManifest, _manifest_path_of, begin_stage, commit_manifest, load_upstream, new_run_id, stored_path,
@@ -400,7 +400,9 @@ def thresholding(
     of what an empty site gives them) and the volume left, before and after
     this criterion's carving, and the ``curve`` of both over at most 34
     cutoffs (:func:`~urbansolarcarver.api_core._performance_readout.performance_block`).
-    It changes no voxel.
+    It changes no voxel.  ``performance_curve_key`` beside it says what the
+    curve depends on: the next run in the same folder that changes only the
+    threshold reuses the curve and adds its own point.
 
     All threshold statistics, retention counts and smoothing use occupied
     voxels only; the mask is False on empty cells.  With ``carve_above``
@@ -530,6 +532,7 @@ def thresholding(
                 raise StageChainError(
                     f"The output folder {Path(out_dir)} is the previous criterion's thresholding folder; "
                     f"give this criterion its own output folder (--out). The previous output is untouched.")
+        earlier = None if out_dir is None else earlier_curve(Path(out_dir))     # read before begin_stage clears the folder
         out_path = begin_stage(out_dir, _THRESHOLDING_OUTPUTS)
         pre = load_upstream(volume, "preprocessing")
         previous = None if after is None else load_upstream(after, "thresholding")
@@ -545,7 +548,7 @@ def thresholding(
             )
         return _run_thresholding(
             ThresholdingSettings.from_config(conf), RunOptions.from_config(conf),
-            pre, out_path, context, previous)
+            pre, out_path, context, previous, earlier)
 
 
 def _check_same_grid(pre: LoadedManifest, previous_pre: LoadedManifest, occ: np.ndarray) -> None:
@@ -570,13 +573,16 @@ def _check_same_grid(pre: LoadedManifest, previous_pre: LoadedManifest, occ: np.
 
 def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstream: LoadedManifest,
                       out_path: Path, context: RunContext,
-                      previous: LoadedManifest | None = None) -> ThresholdingResult:
+                      previous: LoadedManifest | None = None,
+                      earlier: EarlierCurve | None = None) -> ThresholdingResult:
     """The computation of :func:`thresholding`, from its own settings only.
 
     *upstream* is the loaded preprocessing manifest: its mode and voxel size
     resolve the settings' defaults.  *out_path* is the stage folder, already
     cleared by :func:`begin_stage`.  *previous* is the loaded thresholding
-    manifest of the previous criterion, or None.
+    manifest of the previous criterion, or None.  *earlier* is the
+    performance curve the run before left in that folder, or None; it is
+    reused when only the cutoff, or the amount it comes from, changed.
     """
     t0_wall = time.perf_counter()
     t0_cpu = time.process_time()
@@ -896,13 +902,18 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 f"never carved.",
             )
 
-    performance = None
+    performance = performance_key = None
     if kind == "weighted_sum" and pre_manifest.mode != "view" and decide.any():
         measure = _load_performance_measure(pre)
         if measure is not None:
+            performance_key = curve_key(
+                preprocessing_run_id=pre_manifest.run_id, after_run_id=None if previous is None else previous.manifest.run_id,
+                effective_values=effective, kept_volume_path=settings.kept_volume_path)
             performance = performance_block(
                 measure, max_volume=max_volume, received=occ, decide=decide, compared=compared_with_cutoff,
-                scores=scores.reshape(grid_shape), mask_at=mask_at, cutoff=thr_val, device=options.device)
+                scores=scores.reshape(grid_shape), mask_at=mask_at, cutoff=thr_val, device=options.device,
+                progress=lambda share: report_progress(int(_PROGRESS_UNITS * share), _PROGRESS_UNITS),
+                earlier=earlier if earlier is not None and earlier.key == performance_key else None)
 
     mask_path = out_path / "mask.npy"
     np.save(mask_path, mask, allow_pickle=False)
@@ -962,6 +973,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         summary["view"] = view
     if performance is not None:
         summary["performance"] = performance
+        summary["performance_curve_key"] = performance_key
     # The scores' share removed, with the units from the mode registry
     weight_unit, score_unit = MODES[pre_manifest.mode].weight_unit, MODES[pre_manifest.mode].score_unit
     summary["score_unit"] = score_unit
