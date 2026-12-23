@@ -1,7 +1,6 @@
 """The performance block of thresholding (api_core/_performance_readout.py): what still reaches the test surfaces and the
 volume left, with the curve of both over the candidate cutoffs, in the summary, the result and the run report."""
 import json
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,11 +9,12 @@ import torch
 from _chain_scene import chain_scene
 from _geometry import box_between
 from _plot_scene import plot_scene
+from _readout_stubs import FRESH_CURVE, StubMeasure, masks, nested_masks, not_nested_masks, record_curves_built
 from _stage_scene import CUBE_CUTOFF, cube_config
 from typologies import TYPOLOGIES
 from urbansolarcarver import exporting, preprocessing, thresholding
 from urbansolarcarver.api_core import _performance_readout
-from urbansolarcarver.api_core._performance_readout import EarlierCurve, performance_block
+from urbansolarcarver.api_core._performance_readout import EarlierCurve, figures_at, performance_block, performance_curve
 from urbansolarcarver.api_core._reporting import generate_run_report
 from urbansolarcarver.errors import RunCancelled, StageChainError
 from urbansolarcarver.performance_measure import PerformanceMeasure
@@ -26,63 +26,27 @@ REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("c
 
 # --- the block's arithmetic, on a column of six voxels -------------------------------------------------------------
 
-class StubMeasure:
-    """A measure with a short list of rays, each the heights of the voxels it crosses and its weight, two test points and
-    a scale of 10."""
-    metric, unit, scale = "sky_component", "%", 10.0
-    points = np.zeros((2, 3))
-
-    def __init__(self, rays, reaching=1.0):
-        self.rays = rays
-        self.open_empty = np.full(2, sum(weight for _, weight in rays) / 2 * reaching)
-
-    def open_curve(self, bin_of_voxel, bin_count, device=None, progress=None):
-        bins = np.minimum(np.asarray(bin_of_voxel).ravel(), bin_count)
-        histogram = np.zeros(bin_count + 1)
-        for voxels, weight in self.rays:
-            histogram[min([bins[v] for v in voxels], default=bin_count)] += weight
-        return histogram
-
-    def open_weight(self, occupancy, device=None, progress=None):
-        occupied = np.asarray(occupancy).ravel().astype(bool)
-        weight = sum(weight for voxels, weight in self.rays if not any(occupied[v] for v in voxels))
-        return np.full(2, weight / 2)
-
-
 RAYS = [([0], 1.0), ([2, 3], 2.0), ([4], 3.0), ([5, 4], 4.0), ([6], 5.0)]      # voxel 6 is empty: its ray is always open
 SHAPE = (1, 1, 7)
 OCCUPIED = np.array([1, 1, 1, 1, 1, 1, 0], dtype=bool).reshape(SHAPE)
 SCORES = np.array([0, 1, 2, 3, 4, 5, 9], dtype=np.float32).reshape(SHAPE)
 CUTOFF = 3.0
+_nested = nested_masks(OCCUPIED, SCORES)
+_not_nested = not_nested_masks(_nested, (0, 0, 0), from_cutoff=3.0)     # the lowest voxel goes at the higher cutoffs only
 
 
-def _masks(final, before_slope=None):
-    return SimpleNamespace(final=final, before_slope=final if before_slope is None else before_slope)
-
-
-def _nested(cutoff):
-    return _masks(OCCUPIED & (SCORES <= cutoff))
-
-
-def _not_nested(cutoff):
-    """A slope limit that takes the lowest voxel off the higher masks only."""
-    before = OCCUPIED & (SCORES <= cutoff)
-    final = before.copy()
-    if cutoff >= 3.0:
-        final[0, 0, 0] = False
-    return _masks(final, before)
-
-
-def _fields(**changes):
-    return {**dict(max_volume=OCCUPIED, received=OCCUPIED, decide=OCCUPIED, compared=SCORES, scores=SCORES,
-                   mask_at=_nested, cutoff=CUTOFF), **changes}
-
-
-def _block(rays=RAYS, **changes):
-    return performance_block(StubMeasure(rays), **_fields(**changes))
+def _block(rays=RAYS, *, mask_at=_nested, cutoff=CUTOFF, received=OCCUPIED, decide=OCCUPIED, compared=SCORES, scores=SCORES,
+           earlier=None):
+    """The block of a cutoff that was given, as the stage makes it."""
+    measure = StubMeasure(rays)
+    curve = performance_curve(measure, received=received, decide=decide, compared=compared, mask_at=mask_at, earlier=earlier)
+    taken = figures_at(cutoff, curve, measure, mask_at)
+    return performance_block(measure, curve, taken, asked=None, max_volume=OCCUPIED, received=received, decide=decide,
+                             compared=compared, scores=scores, slope_limit_voxels=1)
 
 
 def _chosen(block):
+    """The point of the curve at the cutoff taken, for a cutoff that is a candidate."""
     curve = block["curve"]
     return next(p for p in curve["points"] if p["cutoff"] == curve["chosen_cutoff"])
 
@@ -106,16 +70,22 @@ def test_the_block_gives_the_shares_and_the_means_in_the_metrics_unit():
     assert (block["empty"], block["before"], block["now"]) == pytest.approx((75.0, 25.0, 60.0))     # sum / 2 points * 10
     assert block["volume"] == block["volume_of_received"] == pytest.approx(4 / 6)
     assert (block["metric"], block["unit"], block["points"]) == ("sky_component", "%", 2)
+    assert (block["asked"], block["outcome"], block["readings"]) == (None, None, 0)
+    assert block["slope_limit_volume"] == pytest.approx(1 / 6)
     assert _chosen(block)["carve_amount"] == pytest.approx((4 + 5) / 15)
     assert json.loads(json.dumps(block)) == block
 
 
-def test_the_figures_at_the_cutoff_taken_are_a_point_of_the_curve():
+def test_the_figures_at_the_cutoff_taken_are_those_of_its_final_mask_and_the_curve_holds_the_candidates_only():
+    candidates = [float(np.nextafter(np.float32(1), np.float32(0))), 2.0, 3.0, 4.0, 5.0]
+    measure = StubMeasure(RAYS)
     for cutoff in (-1.0, 0.0, 2.5, CUTOFF, 5.0, 40.0):
         block = _block(cutoff=cutoff)
-        chosen = _chosen(block)
+        final = _nested(cutoff).final
         assert block["curve"]["chosen_cutoff"] == cutoff
-        assert chosen["performance"] == block["performance"] and chosen["volume"] == block["volume"]
+        assert block["performance"] == pytest.approx(measure.open_weight(final).sum() / measure.open_empty.sum())
+        assert block["volume"] == pytest.approx(final.sum() / OCCUPIED.sum())
+        assert [point["cutoff"] for point in block["curve"]["points"]] == candidates
 
 
 def test_every_point_of_the_curve_is_the_open_weight_of_its_mask():
@@ -128,10 +98,10 @@ def test_every_point_of_the_curve_is_the_open_weight_of_its_mask():
 
 def test_a_carve_amount_counts_the_scores_of_what_goes_with_a_carved_voxel():
     # carve_above removes voxel 3 (score 1) with voxel 2 (score 4), so its compared value is 4 and its own score 1.
-    scores = np.array([0, 1, 4, 1, 2, 2, 0], dtype=np.float32).reshape(SHAPE)
-    compared = np.array([0, 1, 4, 4, 4, 4, 0], dtype=np.float32).reshape(SHAPE)
-    block = _block(scores=scores, compared=compared, cutoff=1.0, mask_at=lambda c: _masks(OCCUPIED & (compared <= c)))
-    assert _chosen(block)["carve_amount"] == pytest.approx(9 / 10)
+    scores = np.array([0.5, 1, 4, 1, 2, 2, 0], dtype=np.float32).reshape(SHAPE)
+    compared = np.array([0.5, 1, 4, 4, 4, 4, 0], dtype=np.float32).reshape(SHAPE)
+    block = _block(scores=scores, compared=compared, cutoff=1.0, mask_at=lambda c: masks(OCCUPIED & (compared <= c)))
+    assert _chosen(block)["carve_amount"] == pytest.approx(9 / 10.5)
     points = block["curve"]["points"]
     assert points[0]["carve_amount"] == pytest.approx(1.0) and points[-1]["carve_amount"] == 0.0
 
@@ -140,13 +110,15 @@ def test_a_carve_amount_counts_the_scores_of_what_goes_with_a_carved_voxel():
 def test_a_cutoff_that_ties_with_a_score_keeps_its_voxels_in_the_carve_amount(earlier):
     """The mask compares the float32 scores with the cutoff in float32, where 0.1 is the score 0.1: its voxels are kept, and
     the carve amount does not count them."""
-    scores = np.array([0, 0.1, 0.1, 0.1, 0.2, 0.3, 0], dtype=np.float32).reshape(SHAPE)
-    changes = dict(scores=scores, compared=scores, cutoff=0.1, mask_at=lambda c: _masks(OCCUPIED & (scores <= c)))
+    scores = np.array([0.05, 0.1, 0.1, 0.1, 0.2, 0.3, 0], dtype=np.float32).reshape(SHAPE)
+    changes = dict(scores=scores, compared=scores, cutoff=0.1, mask_at=lambda c: masks(OCCUPIED & (scores <= c)))
     if earlier:
         changes["earlier"] = _reused(_block(**{**changes, "cutoff": 0.25}))
     block = _block(**changes)
     assert block["volume"] == pytest.approx(4 / 6)
-    assert _chosen(block)["carve_amount"] == pytest.approx(0.5 / 0.8)
+    # The candidate is the score itself, which 0.1 is not in double precision.
+    point, = [point for point in block["curve"]["points"] if np.float32(point["cutoff"]) == np.float32(0.1)]
+    assert point["cutoff"] != 0.1 and point["carve_amount"] == pytest.approx(0.5 / 0.85)
 
 
 def test_what_the_slope_limit_takes_at_every_cutoff_still_counts_as_there_before_carving():
@@ -154,7 +126,7 @@ def test_what_the_slope_limit_takes_at_every_cutoff_still_counts_as_there_before
     def slope_takes_the_top(cutoff):
         final = OCCUPIED & (SCORES <= cutoff)
         final[0, 0, 5] = final[0, 0, 4] = False
-        return _masks(final)
+        return masks(final)
     block = _block(mask_at=slope_takes_the_top)
     assert block["performance_before"] == pytest.approx(5 / 15)
     assert block["curve"]["points"][-1]["performance"] == pytest.approx(12 / 15)
@@ -171,7 +143,7 @@ def test_masks_that_are_not_nested_give_the_curve_before_the_slope_limit():
 def test_masks_that_are_not_nested_give_the_figures_of_the_final_mask():
     received = OCCUPIED.copy()
     received[0, 0, 5] = False
-    block = _block(mask_at=lambda c: _masks(_not_nested(c).final & received, _not_nested(c).before_slope & received),
+    block = _block(mask_at=lambda c: masks(_not_nested(c).final & received, _not_nested(c).before_slope & received),
                    received=received, decide=received)
     final = _not_nested(CUTOFF).final
     measure = StubMeasure(RAYS)
@@ -182,13 +154,14 @@ def test_masks_that_are_not_nested_give_the_figures_of_the_final_mask():
     assert block["performance"] > _chosen(block)["performance"] and block["volume"] < _chosen(block)["volume"]
 
 
-def test_nothing_reaching_the_test_surfaces_gives_no_block():
-    assert performance_block(StubMeasure(RAYS, reaching=0.0), **_fields()) is None
+def test_nothing_reaching_the_test_surfaces_gives_no_curve():
+    assert performance_curve(StubMeasure(RAYS, reaching=0.0), received=OCCUPIED, decide=OCCUPIED, compared=SCORES,
+                             mask_at=_nested) is None
 
 
 def test_voxels_without_a_score_give_a_curve_that_carves_nothing():
     zeros = np.zeros(SHAPE, dtype=np.float32)
-    block = _block(scores=zeros, compared=zeros, cutoff=0.0, mask_at=lambda c: _masks(OCCUPIED & (zeros <= c)))
+    block = _block(scores=zeros, compared=zeros, cutoff=0.0, mask_at=lambda c: masks(OCCUPIED & (zeros <= c)))
     (point,) = block["curve"]["points"]
     assert point["carve_amount"] == 0.0 and block["volume"] == 1.0
     assert block["performance"] == block["performance_before"]
@@ -341,7 +314,8 @@ def test_a_mode_without_a_measure_gives_no_block(tmp_path):
 def _reused(block):
     """What :func:`earlier_curve` gives for *block*."""
     curve = block["curve"]
-    return EarlierCurve("key", curve["points"], curve["includes_slope_limit"], block["before"], block["performance_before"])
+    return EarlierCurve("key", curve["points"], curve["includes_slope_limit"], block["performance_before"],
+                        int(OCCUPIED.sum()))
 
 
 @pytest.mark.parametrize("mask_at", [_nested, _not_nested], ids=["nested", "not nested"])
@@ -349,33 +323,14 @@ def test_a_reused_curve_gives_the_block_of_a_fresh_one(mask_at):
     for cutoff in (2.5, CUTOFF, 40.0):
         fresh = _block(mask_at=mask_at, cutoff=cutoff)
         again = _block(mask_at=mask_at, cutoff=cutoff, earlier=_reused(_block(mask_at=mask_at, cutoff=1.5)))
-        assert _chosen(again) == pytest.approx(_chosen(fresh))
-        assert {**again, "curve": None} == pytest.approx({**fresh, "curve": None})
+        assert again == fresh
         assert again["curve"]["includes_slope_limit"] is (mask_at is _nested)
-        cutoffs = [p["cutoff"] for p in again["curve"]["points"]]
-        assert cutoffs == sorted(set(cutoffs)) and {1.5, cutoff} <= set(cutoffs)
 
 
 @pytest.fixture
 def curves_built(monkeypatch):
-    """The names of the two costly parts of a curve, in the order they ran: the candidate masks and the curve trace."""
-    built = []
-    count_masks, open_curve = _performance_readout._count_masks, PerformanceMeasure.open_curve
-
-    def counted_masks(*args, **kwargs):
-        built.append("candidate masks")
-        return count_masks(*args, **kwargs)
-
-    def counted_curve(self, *args, **kwargs):
-        built.append("curve trace")
-        return open_curve(self, *args, **kwargs)
-
-    monkeypatch.setattr(_performance_readout, "_count_masks", counted_masks)
-    monkeypatch.setattr(PerformanceMeasure, "open_curve", counted_curve)
-    return built
-
-
-FRESH = ["candidate masks", "curve trace"]
+    """The costly parts of the curves built during the test, in the order they ran (record_curves_built)."""
+    return record_curves_built(monkeypatch)
 
 
 @REQUIRES_WARP_CPU
@@ -387,9 +342,9 @@ def test_a_run_that_changes_only_the_cutoff_reuses_the_curve(tmp_path, curves_bu
     changed = cube_config(tmp_path, performance_readout=True, **change)
     pre, first = _carved(config, tmp_path)
     first_block = _summary(first.out_dir)["performance"]
-    assert curves_built == FRESH
+    assert curves_built == FRESH_CURVE
     second = thresholding(pre, changed, tmp_path / "thr")
-    assert curves_built == FRESH                                # nothing more was built
+    assert curves_built == FRESH_CURVE                          # nothing more was built
     summary = _summary(second.out_dir)
     fresh = thresholding(pre, changed, tmp_path / "fresh")
     fresh_summary = _summary(fresh.out_dir)
@@ -398,23 +353,31 @@ def test_a_run_that_changes_only_the_cutoff_reuses_the_curve(tmp_path, curves_bu
     for field in ("empty", "before", "now", "performance", "performance_before", "volume", "volume_of_received"):
         assert block[field] == pytest.approx(fresh_block[field], rel=1e-9), field
     assert (second.performance, second.volume) == (block["performance"], block["volume"])
-    assert _chosen(block) == pytest.approx(_chosen(fresh_block), rel=1e-9)
-    cutoffs = [p["cutoff"] for p in block["curve"]["points"]]
     assert block["curve"]["chosen_cutoff"] == second.threshold_value != first.threshold_value
-    assert cutoffs == sorted(set(cutoffs))
-    assert [p for p in block["curve"]["points"] if p["cutoff"] != second.threshold_value] == first_block["curve"]["points"]
+    assert block["curve"]["points"] == first_block["curve"]["points"] == fresh_block["curve"]["points"]
     assert np.array_equal(np.load(second.mask_path), np.load(fresh.mask_path))
 
 
 @REQUIRES_WARP_CPU
-def test_a_cutoff_the_curve_has_replaces_its_point(tmp_path, curves_built):
+def test_the_cutoff_of_a_candidate_takes_its_figures_from_the_curve(tmp_path, curves_built, monkeypatch):
     config = cube_config(tmp_path, performance_readout=True)
     pre, first = _carved(config, tmp_path)
-    before = _summary(first.out_dir)["performance"]
-    after = _summary(thresholding(pre, config, tmp_path / "thr").out_dir)["performance"]
-    assert curves_built == FRESH
-    assert len(after["curve"]["points"]) == len(before["curve"]["points"])
-    assert _chosen(after) == pytest.approx(_chosen(before), rel=1e-9)
+    curve = _summary(first.out_dir)["performance"]["curve"]
+    traced = []
+    open_weight = PerformanceMeasure.open_weight
+    monkeypatch.setattr(PerformanceMeasure, "open_weight",
+                        lambda self, *args, **kwargs: traced.append("mask") or open_weight(self, *args, **kwargs))
+    point = curve["points"][len(curve["points"]) // 2]
+    at_candidate = cube_config(tmp_path, performance_readout=True, threshold=point["cutoff"])
+    result = thresholding(pre, at_candidate, tmp_path / "thr")
+    block = _summary(result.out_dir)["performance"]
+    assert curves_built == FRESH_CURVE and not traced
+    assert block["curve"] == {**curve, "chosen_cutoff": point["cutoff"]}
+    assert (block["performance"], block["volume"]) == (point["performance"], point["volume"])
+    assert block["performance"] == pytest.approx(_share(_measure(pre), np.load(result.mask_path)), rel=1e-9)
+    traced.clear()
+    thresholding(pre, config, tmp_path / "thr")              # between two candidates: one trace, and the same curve
+    assert traced == ["mask"] and _summary(first.out_dir)["performance"]["curve"] == curve
 
 
 def _kept_box(path, top):
@@ -443,7 +406,7 @@ def test_a_run_that_changes_what_the_curve_depends_on_builds_it_again(tmp_path, 
     else:
         monkeypatch.setattr(_performance_readout, "_CURVE_METHOD", _performance_readout._CURVE_METHOD + 1)
     result = thresholding(pre, config, tmp_path / "thr")
-    assert curves_built == 2 * FRESH
+    assert curves_built == 2 * FRESH_CURVE
     fresh = thresholding(pre, config, tmp_path / "fresh")
     assert _summary(result.out_dir)["performance"] == _summary(fresh.out_dir)["performance"]
 
@@ -458,12 +421,12 @@ def test_another_run_of_the_earlier_criterion_builds_the_curve_again(tmp_path, c
     earlier_criterion = thresholding(pre_of_first, first, tmp_path / "1/thr")
     thresholding(pre, second, tmp_path / "2/thr", after=earlier_criterion)
     thresholding(pre, second, tmp_path / "2/thr", after=earlier_criterion)
-    assert curves_built == FRESH                                # the same run of it: reused
+    assert curves_built == FRESH_CURVE                          # the same run of it: reused
     earlier_criterion = thresholding(pre_of_first, first, tmp_path / "1/thr")
     thresholding(pre, second, tmp_path / "2/thr", after=earlier_criterion)
-    assert curves_built == 2 * FRESH
+    assert curves_built == 2 * FRESH_CURVE
     thresholding(pre, second, tmp_path / "2/thr")               # no earlier criterion any more
-    assert curves_built == 3 * FRESH
+    assert curves_built == 3 * FRESH_CURVE
 
 
 @REQUIRES_WARP_CPU
@@ -486,7 +449,7 @@ def test_an_earlier_summary_that_cannot_be_used_builds_the_curve_again(tmp_path,
     path.write_text({"not JSON": "{", "not an object": "[]"}.get(spoiled, json.dumps(summary)), encoding="utf-8")
     recwarn.clear()
     result = thresholding(pre, config, tmp_path / "thr")
-    assert curves_built == 2 * FRESH and not recwarn.list and not result.issues
+    assert curves_built == 2 * FRESH_CURVE and not recwarn.list and not result.issues
     assert _summary(result.out_dir)["performance"] == expected
 
 

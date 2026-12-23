@@ -268,6 +268,7 @@ MODE_LABELS: Dict[str, str] = {
 }
 # The app's names for the carving rules (threshold.method), as its Carving rule control gives them
 RULE_LABELS: Dict[str, str] = {
+    "performance_kept": "Performance to keep",
     "carve_fraction": "Manual",
     "headtail": "Automatic",
     "cutoff": "Fixed cutoff",

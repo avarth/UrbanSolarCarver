@@ -54,6 +54,10 @@ class ThresholdSpec(BaseModel):
 
     Methods
     -------
+    * ``performance_kept`` (the weighted modes but the view mode): the least
+        carving after which the test surfaces keep ``value`` (above 0, at most
+        1) of what reaches them on an empty site; it needs the performance
+        measure that preprocessing writes under ``performance_readout``.
     * ``carve_fraction``: carve the highest-scoring voxels that together
         hold ``value`` (0-1) of the total score mass.
     * ``headtail``: head/tail breaks (Jiang 2013); takes no value.
@@ -69,7 +73,7 @@ class ThresholdSpec(BaseModel):
     """
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    method: Literal["carve_fraction", "headtail", "cutoff", "view_kept", "view_from_height"]
+    method: Literal["performance_kept", "carve_fraction", "headtail", "cutoff", "view_kept", "view_from_height"]
     value: Optional[float] = None
 
     @model_validator(mode="after")
@@ -82,6 +86,9 @@ class ThresholdSpec(BaseModel):
                 )
             if self.value < 0:
                 raise ValueError("cutoff threshold must be >= 0")
+        elif self.method == "performance_kept":
+            if self.value is not None and not (0.0 < self.value <= 1.0):
+                raise ValueError("performance_kept threshold value must be above 0 and at most 1")
         elif self.method == "carve_fraction":
             if self.value is not None and not (0.0 <= self.value <= 1.0):
                 raise ValueError("carve_fraction threshold value must be in [0, 1]")
@@ -104,7 +111,8 @@ def _normalize_threshold(v):
 
     * ``None``: left as is; :func:`resolve_threshold` gives the mode default.
     * number: ``{method: cutoff, value: n}``. Booleans are rejected.
-    * ``'headtail'`` / ``'carve_fraction'`` / ``'view_kept'`` / ``'view_from_height'``: ``{method: <name>}``.
+    * ``'performance_kept'`` / ``'headtail'`` / ``'carve_fraction'`` / ``'view_kept'`` / ``'view_from_height'``:
+      ``{method: <name>}``.
     * mapping or :class:`ThresholdSpec`: passed on to :class:`ThresholdSpec`
       validation unchanged.
     """
@@ -121,12 +129,12 @@ def _normalize_threshold(v):
                 "threshold='numeric' requires an explicit number: set "
                 "threshold to the raw-score cutoff itself (e.g. threshold: 0.35)."
             )
-        if key in ("headtail", "carve_fraction", "view_kept", "view_from_height"):
+        if key in ("performance_kept", "headtail", "carve_fraction", "view_kept", "view_from_height"):
             return {"method": key}
         raise ValueError(
-            "threshold must be a number (raw-score cutoff), 'headtail', "
+            "threshold must be a number (raw-score cutoff), 'performance_kept', 'headtail', "
             "'carve_fraction', 'view_kept' or 'view_from_height' (view mode), or a mapping like "
-            "{method: carve_fraction, value: 0.7}"
+            "{method: performance_kept, value: 0.7}"
         )
     return v
 
@@ -151,17 +159,18 @@ def threshold_reads_carve_fraction(threshold) -> bool:
 
 def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
                       carve_fraction: float, view_kept: float = 0.75,
-                      view_from_height_m: float = 0.0) -> ThresholdSpec:
+                      view_from_height_m: float = 0.0, performance_kept: float = 0.7) -> ThresholdSpec:
     """The complete thresholding strategy for *mode*.
 
     *threshold* is the config's field as written: None takes the mode
     default (view_from_height with the *view_from_height_m* value for the
-    view mode, carve_fraction with the *carve_fraction* value for the other
-    weighted modes, cutoff 0 for the violation-count modes); a method
-    without a value takes its setting (``carve_fraction``, ``view_kept``,
-    ``view_from_height_m``).  Raises ValueError for a method the mode
-    cannot use: violation-count scores take only a cutoff, tilted_plane
-    only cutoff 0, and view_kept and view_from_height only the view mode.
+    view mode, carve_fraction with the *carve_fraction* value for the
+    other weighted modes, cutoff 0 for the violation-count modes); a method
+    without a value takes its setting (``performance_kept``,
+    ``carve_fraction``, ``view_kept``, ``view_from_height_m``).  Raises
+    ValueError for a method the mode cannot use: violation-count scores take
+    only a cutoff, tilted_plane only cutoff 0, view_kept and view_from_height
+    only the view mode, and performance_kept every weighted mode but that one.
     """
     if MODES[mode].score_kind == "violation_count":
         spec = threshold if threshold is not None else ThresholdSpec(method="cutoff", value=0.0)
@@ -187,10 +196,17 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
             f"threshold method '{threshold.method}' is only for the view mode, not for mode '{mode}': "
             f"it measures the view the test points keep toward view regions."
         )
+    if mode == "view" and threshold is not None and threshold.method == "performance_kept":
+        raise ValueError(
+            f"threshold method 'performance_kept' is not for mode '{mode}', which measures the view kept instead of a "
+            f"performance: use view_from_height or view_kept."
+        )
     if mode == "view" and (threshold is None or (threshold.method == "view_from_height" and threshold.value is None)):
         return ThresholdSpec(method="view_from_height", value=view_from_height_m)
     if mode == "view" and threshold.method == "view_kept" and threshold.value is None:
         return ThresholdSpec(method="view_kept", value=view_kept)
+    if threshold is not None and threshold.method == "performance_kept" and threshold.value is None:
+        return ThresholdSpec(method="performance_kept", value=performance_kept)
     if threshold is None or (threshold.method == "carve_fraction" and threshold.value is None):
         return ThresholdSpec(method="carve_fraction", value=carve_fraction)
     return threshold
@@ -644,10 +660,13 @@ class UserConfig(BaseModel):
         description=(
             "How to decide which voxels to carve. Canonical form is a mapping "
             "{method: ..., value: ...}; shorthands are accepted and normalized: "
-            "'carve_fraction' (recommended): remove a fraction of the obstructing "
+            "'performance_kept' (recommended): the least carving that keeps a share of what "
+            "reaches the test surfaces on an empty site (value from the performance_kept "
+            "parameter unless given; not for the view mode; needs performance_readout). "
+            "'carve_fraction': remove a fraction of the obstructing "
             "score mass (value from the carve_fraction parameter unless given). "
             "'headtail': automatic split biased toward removing only the worst "
-            "obstructors. Both are for weighted modes only. "
+            "obstructors. These three are for weighted modes only. "
             "A bare number (≥ 0): score cutoff; carve voxels scoring above it "
             "(inspect the score histogram first). It is in the mode's score unit: "
             "for time-based the tolerated shading in m²·h (shaded test-surface area "
@@ -662,6 +681,19 @@ class UserConfig(BaseModel):
             "value from the view_kept parameter unless given. The field keeps what was written (None or a "
             "ThresholdSpec); UserConfig.resolved_threshold() gives the strategy "
             "applied, which thresholding records in its manifest."
+        ),
+    )
+    performance_kept: float = Field(
+        0.7,
+        gt=0.0,
+        le=1.0,
+        description=(
+            "daylight, irradiance, benefit and radiative_cooling: the performance the carving "
+            "must keep (above 0, at most 1): what reaches the test surfaces, as a share of what "
+            "they would receive with the site empty. Higher values remove more volume. Used by "
+            "the performance_kept threshold method when the threshold gives no value of its own: "
+            "thresholding finds the least carving that "
+            "keeps this share. Set explicitly where it is not used, it gives a warning."
         ),
     )
     carve_fraction: float = Field(
@@ -679,8 +711,7 @@ class UserConfig(BaseModel):
             "Used by the carve_fraction threshold method when the threshold gives no value "
             "of its own, which includes the default for the sky-patch weighted modes (the "
             "view mode's default is view_from_height); set explicitly where it is not used "
-            "(headtail, a numeric cutoff, view_kept, view_from_height, time-based, tilted_plane), it gives a "
-            "warning."
+            "(any other method), it gives a warning."
         ),
     )
     view_kept: float = Field(
@@ -763,8 +794,8 @@ class UserConfig(BaseModel):
     performance_readout: bool = Field(
         True,
         description=(
-            "Write what thresholding needs to report the performance and the "
-            "volume of a carving (weighted modes)"
+            "Write what thresholding needs to carve by the performance to keep and to report the "
+            "performance and the volume of a carving (weighted modes)"
         ),
     )
     diagnostics: bool = Field(
@@ -896,21 +927,41 @@ class UserConfig(BaseModel):
     def resolved_threshold(self) -> ThresholdSpec:
         """The thresholding strategy this config applies; see :func:`resolve_threshold`."""
         return resolve_threshold(self.mode, self.threshold, self.carve_fraction, self.view_kept,
-                                 self.view_from_height_m)
+                                 self.view_from_height_m, self.performance_kept)
 
     @model_validator(mode='after')
     def _check_threshold(self) -> 'UserConfig':
-        """Check ``threshold`` against the mode, and warn about an unused
-        ``carve_fraction``, ``view_kept`` or ``view_from_height_m``, and about
-        a ``score_smoothing`` above 0 under ``view_from_height``.
+        """Check ``threshold`` against the mode and, under performance_kept,
+        that ``performance_readout`` is on; warn about an unused
+        ``performance_kept``, ``carve_fraction``, ``view_kept`` or
+        ``view_from_height_m``, and about a ``score_smoothing`` above 0 under
+        ``view_from_height``.
 
         ``threshold`` keeps the value as written (None = the mode default),
         so a dumped config loads back with the same meaning; the strategy
         is resolved by :meth:`resolved_threshold`.  An explicit
-        ``carve_fraction`` that the resolved strategy does not read gives a
-        warning.
+        ``performance_kept`` or ``carve_fraction`` that the resolved strategy
+        does not read gives a warning.
         """
         spec = self.resolved_threshold()  # raises for a method the mode cannot use
+        if spec.method == "performance_kept" and not self.performance_readout:
+            raise ValueError(
+                f"mode '{self.mode}' carves by the performance to keep (performance_kept), which needs the performance "
+                f"measure. Switch performance_readout on, or give a numeric threshold (a score cutoff)."
+            )
+        if (spec.method == "performance_kept" and self.threshold is not None and self.threshold.value is not None
+                and "performance_kept" in self.model_fields_set and spec.value != self.performance_kept):
+            report_issue(
+                "threshold_value_disagrees",
+                f"threshold value {spec.value} and performance_kept={self.performance_kept} "
+                f"disagree; using the threshold value {spec.value}.",
+            )
+        elif spec.method != "performance_kept" and "performance_kept" in self.model_fields_set:
+            report_issue(
+                "performance_kept_unused",
+                f"performance_kept={self.performance_kept} is unused: mode '{self.mode}' "
+                f"thresholds with '{spec}'.",
+            )
         reads_carve_fraction = threshold_reads_carve_fraction(self.threshold)
         if (spec.method == "carve_fraction" and not reads_carve_fraction
                 and "carve_fraction" in self.model_fields_set

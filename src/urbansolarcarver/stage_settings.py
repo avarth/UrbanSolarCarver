@@ -197,6 +197,7 @@ class PreprocessingSettings(_StageSettings):
 
 class ThresholdingSettings(_StageSettings):
     threshold: Optional[ThresholdSpec]
+    performance_kept: float
     carve_fraction: float
     view_kept: float
     view_from_height_m: float
@@ -213,7 +214,7 @@ class ThresholdingSettings(_StageSettings):
         ``view_from_height``, which cuts heights, not scores) and the resolved
         slope limit; the kept volume only when there is one."""
         threshold = resolve_threshold(mode, self.threshold, self.carve_fraction, self.view_kept,
-                                      self.view_from_height_m)
+                                      self.view_from_height_m, self.performance_kept)
         values = {
             "threshold": threshold.model_dump(),
             "score_smoothing_m": 0.0 if threshold.method == "view_from_height" else applied_smoothing_radius_m(

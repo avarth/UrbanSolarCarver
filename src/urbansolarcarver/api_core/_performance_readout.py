@@ -1,12 +1,17 @@
-"""The performance and the volume of a weighted criterion's carving, with the curve of both over the candidate cutoffs.
+"""The performance and the volume of a weighted criterion's carving, with the curve of both over the candidate cutoffs, and the
+cutoff that keeps a performance asked.
 
 The performance is what still reaches the test surfaces, in the mode's check metric, as a share of what an empty site gives
 them (:mod:`~urbansolarcarver.performance_measure`); the volume is the share of the maximum volume that is kept. The masks the
 candidate cutoffs give are nested: a voxel kept at one cutoff is kept at every higher one. So each voxel has one candidate from
-which it is kept, and one trace of the rays gives the performance at every candidate.
+which it is kept, and one trace of the rays gives the performance at every candidate (:func:`performance_curve`).
 
-A run that changes only the cutoff, or the amount it comes from, takes the curve of the run before it in the same folder
-(:func:`earlier_curve`, :func:`curve_key`) and traces its own mask only.
+The candidates come from the analysis alone. :func:`cutoff_keeping` reads the cutoff that keeps a share between two of them and
+measures it; :func:`figures_at` gives the figures of a cutoff that was given. :func:`performance_block` puts the curve and the
+figures into the run summary.
+
+A run that changes only the threshold takes the curve of the run before it in the same folder (:func:`earlier_curve`,
+:func:`curve_key`) and traces its own mask only.
 
 The figures count whole voxels, while the check of an envelope (:mod:`~urbansolarcarver.solar_check`) clips it by the maximum
 volume. The voxels stand out of the maximum volume by up to about half a voxel, so the performance read here is a little lower
@@ -25,26 +30,54 @@ import numpy as np
 from ..run_context import active_context
 from ..view_curve import candidate_cutoffs
 
-# The most cutoffs the curve takes from the scores; the cutoff taken and the one that carves nothing are added to them. Every
-# cutoff builds a mask, most of it the slope limit's work: on the district example (232 voxels a side) 33 masks take 6 s and
-# 129 take 23 s. The figures at the cutoff taken are exact with any number. Between the points, read against the carve amount,
-# the curve of 32 stays within 0.2 points (performance) and 1.6 points (volume) of that of 128 on three examples.
+# The most cutoffs the curve takes from the scores; the one that carves nothing is added to them. Every cutoff builds a mask,
+# most of it the slope limit's work: on the district example (232 voxels a side) 33 masks take 6 s and 129 take 23 s. The
+# figures at the cutoff taken are exact with any number. Between the points, read against the carve amount, the curve of 32
+# stays within 0.2 points (performance) and 1.6 points (volume) of that of 128 on three examples.
 _CANDIDATES = 32
 # Raised when the way the curve is computed changes, so that no run reuses a curve of an older version.
-_CURVE_METHOD = 1
-# The candidate masks' part of the progress of a new curve, the traces' the rest (about their times on the district example).
+_CURVE_METHOD = 2
+# The candidate masks' part of the progress of a new curve, the trace's the rest (about their times on the district example).
 _MASKS_PART = 0.75
 # The numbers of a curve point.
 _POINT_FIELDS = ("cutoff", "carve_amount", "performance", "volume")
+# The decimals the shares of the curve and of the readings are rounded to. The open weights are summed in varying order, so
+# their last digits differ between two runs of one trace; rounded, the same settings give the same cutoff in every run.
+_SHARE_DECIMALS = 12
+# A candidate reaches the share asked within this much.
+_CANDIDATE_TOLERANCE = 1e-9
+# A cutoff read between two candidates is taken when its share is short of the one asked by at most this much (0.1 point).
+_READING_TOLERANCE = 0.001
+# How many times a cutoff is read between two candidates before the lower one, which reaches the share, is taken.
+_MOST_READINGS = 3
+
+
+class Curve(NamedTuple):
+    """The open weight and the volume at the analysis's candidate cutoffs."""
+    cutoffs: np.ndarray            # ascending; the last carves nothing
+    open_at: np.ndarray            # the open weight through the mask of each
+    voxels_kept: np.ndarray
+    open_before: float             # with the volume the criterion received
+    includes_slope_limit: bool     # False: the masks are those before the slope limit
+
+
+class Taken(NamedTuple):
+    """The cutoff a carving takes, with the figures of its final mask."""
+    cutoff: float
+    open_now: float                # through the final mask of the cutoff
+    voxels_kept: int
+    outcome: str | None            # "reached", "already_there", "not_reached"; None for a cutoff that was given
+    readings: int                  # final masks traced to find the cutoff, 0 to 3
 
 
 class EarlierCurve(NamedTuple):
-    """The curve an earlier run wrote, with its key (:func:`curve_key`) and the values before carving that go with it."""
+    """The curve an earlier run wrote, with its key (:func:`curve_key`), the performance before carving and the voxels of the
+    maximum volume, which its volumes are shares of."""
     key: str
     points: list
     includes_slope_limit: bool
-    before: float
     performance_before: float
+    max_volume_voxels: int
 
 
 class _MaskCounts(NamedTuple):
@@ -54,37 +87,26 @@ class _MaskCounts(NamedTuple):
     voxels_kept: np.ndarray
 
 
-def performance_block(measure, *, max_volume: np.ndarray, received: np.ndarray, decide: np.ndarray, compared: np.ndarray,
-                      scores: np.ndarray, mask_at, cutoff: float, device=None, progress=None,
-                      earlier: EarlierCurve | None = None) -> dict | None:
-    """The run summary's "performance" block, or None when nothing reaches the test surfaces on an empty site.
+def performance_curve(measure, *, received: np.ndarray, decide: np.ndarray, compared: np.ndarray, mask_at, device=None,
+                      progress=None, earlier: EarlierCurve | None = None) -> Curve | None:
+    """The curve over the candidate cutoffs, or None when nothing reaches the test surfaces on an empty site.
 
-    ``empty``, ``before`` and ``now`` are means over the test points in the metric's unit: on an empty site, with the volume
-    this criterion received, and with what its carving left. ``performance_before`` and ``performance`` are the last two as
-    shares of ``empty``. ``volume`` is the kept voxels over those of the maximum volume, ``volume_of_received`` over those
-    this criterion received. ``curve`` has a point per candidate cutoff, ascending; the figures are those of its point at the
-    cutoff taken.
-
-    When a voxel is kept at one candidate and lost at a higher one, the curve is built from the masks before the slope limit
-    (``includes_slope_limit`` false). The figures are then those of the final mask, traced on its own, so they always
-    describe the mask that is exported.
-
-    With *earlier* no candidate mask is built and no curve is traced: its points stay, the figures are those of the final mask,
-    traced on its own, and the cutoff taken adds its point to the curve, in place of one with the same cutoff.
+    The candidates are at most 32 cutoffs from the values *compared* and the one that carves nothing. A new curve takes the
+    final mask of each and one trace. When a voxel is kept at one candidate and lost at a higher one, the curve is built from
+    the masks before the slope limit instead (``includes_slope_limit`` false). With *earlier* no mask is built and nothing is
+    traced: the curve is the one that run built, to the last digit.
 
     Parameters
     ----------
     measure : PerformanceMeasure
         What the preprocessing of this criterion wrote.
-    max_volume, received, decide : bool array, shape (X, Y, Z)
-        The occupied voxels of the maximum volume, those this criterion received (what the previous one kept), and those of
-        them it decides about (without the kept volume); the last holds at least one voxel.
-    compared, scores : array, shape (X, Y, Z)
-        The values the cutoff is compared with, and the scores a carve amount counts.
+    received, decide : bool array, shape (X, Y, Z)
+        The occupied voxels this criterion received (what the previous one kept), and those of them it decides about (without
+        the kept volume); the last holds at least one voxel.
+    compared : array, shape (X, Y, Z)
+        The values the cutoff is compared with.
     mask_at : callable
         ``mask_at(cutoff)`` gives an object with the masks ``before_slope`` and ``final``.
-    cutoff : float
-        The cutoff taken.
     device
         As in :meth:`PerformanceMeasure.open_curve`.
     progress : callable, optional
@@ -95,65 +117,162 @@ def performance_block(measure, *, max_volume: np.ndarray, received: np.ndarray, 
     Raises
     ------
     RunCancelled
-        When the active run context was cancelled, before the next mask or the next batch of a trace.
+        When the active run context was cancelled, before the next mask or the next batch of the trace.
     """
-    empty = float(measure.open_empty.sum())
+    empty = _open_empty(measure)
     if empty <= 0.0:
         return None
-    part = _parts_of(progress)
-    max_volume_voxels = int(max_volume.sum())
-    unit_per_weight = measure.scale / len(measure.points)
+    part = parts_of(progress)
+    if earlier is not None:
+        cutoffs, shares, volumes = (np.array([point[name] for point in earlier.points], dtype=np.float64)
+                                    for name in ("cutoff", "performance", "volume"))
+        kept = np.rint(volumes * earlier.max_volume_voxels).astype(np.int64)
+        curve = Curve(cutoffs, _rounded(shares) * empty, kept, float(_rounded(earlier.performance_before)) * empty,
+                      earlier.includes_slope_limit)
+        part(0.0, 1.0)(1.0)
+        return curve
 
-    def carve_amounts(cutoffs):
-        return _carve_amounts(compared[decide], scores[decide], cutoffs)
+    candidates = _candidates(compared[decide])
+    report = part(0.0, _MASKS_PART)
+    counts = _count_masks(lambda cutoff: mask_at(cutoff).final, candidates, received, report)
+    nested = counts is not None
+    if not nested:
+        counts = _count_masks(lambda cutoff: mask_at(cutoff).before_slope, candidates, received, report)
+        if counts is None:
+            raise RuntimeError("thresholding: a higher cutoff lost a voxel before the slope limit")
 
-    def open_weight(mask, report):
-        return float(measure.open_weight(mask, device=device, progress=report).sum())
+    # A voxel's bin is the first candidate that keeps it. The last bin is for a received voxel that no candidate keeps (the
+    # slope limit can take some even when the cutoff carves nothing): it blocks only before this criterion's carving.
+    count = len(candidates)
+    bins = np.full(received.shape, count + 1, dtype=np.int32)
+    bins[received] = count - counts.masks_holding
+    trace_report = part(_MASKS_PART, 1.0)
+    histogram = measure.open_curve(bins, count + 1, device=device, progress=trace_report)
+    trace_report(1.0)
+    # Entry j: the weight of the rays whose smallest bin is above j, which are open at candidate j.
+    open_above = np.cumsum(histogram[::-1])[::-1][1:]
+    return Curve(candidates, _rounded(open_above[:count] / empty) * empty, counts.voxels_kept,
+                 float(_rounded(float(histogram[-1]) / empty)) * empty, nested)
 
-    if earlier is None:
-        curve = _new_curve(measure, received, mask_at, _candidates(compared[decide], cutoff), device, part)
-        nested = curve.nested
-        before, performance_before = curve.open_before * unit_per_weight, curve.open_before / empty
-        points = [_point(*values) for values in zip(curve.cutoffs, carve_amounts(curve.cutoffs), curve.open_at / empty,
-                                                    curve.voxels_kept / max_volume_voxels)]
-        if nested:
-            chosen = int(np.searchsorted(curve.cutoffs, cutoff))
-            open_now, kept = float(curve.open_at[chosen]), int(curve.voxels_kept[chosen])
-        else:
-            final = mask_at(cutoff).final
-            open_now, kept = open_weight(final, part((1.0 + _MASKS_PART) / 2, 1.0)), int(final.sum())
+
+def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, device=None, progress=None) -> Taken:
+    """The cutoff that carves the least while the test surfaces keep the share *asked* of what an empty site gives them.
+
+    * The candidate that carves nothing keeps the share: it is taken (``already_there``).
+    * No candidate keeps it: of those that keep the most, the one that carves least is taken (``not_reached``).
+    * Else the cutoff is read on the straight line between the last candidate that keeps the share and the next one, and its
+      final mask is traced. It is taken when its share is short by 0.1 point at most; else it becomes the upper end and the
+      cutoff is read again, three times at most. After that the lower candidate is taken, which keeps the share (``reached``).
+
+    A curve without the slope limit gives the cutoff the same way. The final mask of that cutoff is then traced, and the
+    outcome is ``reached`` or ``not_reached`` by its share.
+
+    *measure*, *mask_at*, *device*, *progress* and the cancelling are as in :func:`performance_curve`.
+    """
+    part = parts_of(progress)
+    empty = _open_empty(measure)
+    shares = _rounded(curve.open_at / empty)
+    traces = _MOST_READINGS + 1          # the readings, and the trace of a candidate the curve gives no final figures of
+    readings = 0
+
+    def trace(cutoff: float) -> tuple[float, int]:
+        return _final_figures(cutoff, measure, mask_at, device, part(readings / traces, (readings + 1) / traces))
+
+    def taken_with(cutoff: float, figures: tuple[float, int], outcome: str) -> Taken:
+        open_now, kept = figures
+        if not curve.includes_slope_limit:
+            outcome = "reached" if open_now / empty >= asked - _READING_TOLERANCE else "not_reached"
+        part(0.0, 1.0)(1.0)
+        return Taken(float(cutoff), open_now, kept, outcome, readings)
+
+    def candidate(index: int, outcome: str) -> Taken:
+        cutoff = float(curve.cutoffs[index])
+        figures = ((float(curve.open_at[index]), int(curve.voxels_kept[index])) if curve.includes_slope_limit
+                   else trace(cutoff))
+        return taken_with(cutoff, figures, outcome)
+
+    def last_at_least(share: float) -> int:
+        """The highest candidate whose share is at least *share*; the shares fall as the cutoff rises."""
+        return int(np.nonzero(shares >= share - _CANDIDATE_TOLERANCE)[0][-1])
+
+    if shares[-1] >= asked - _CANDIDATE_TOLERANCE:
+        return candidate(len(shares) - 1, "already_there")
+    if shares[0] < asked - _CANDIDATE_TOLERANCE:
+        return candidate(last_at_least(shares[0]), "not_reached")
+    lower = last_at_least(asked)
+    cutoff_low, share_low = float(curve.cutoffs[lower]), float(shares[lower])
+    cutoff_high, share_high = float(curve.cutoffs[lower + 1]), float(shares[lower + 1])
+    while readings < _MOST_READINGS:
+        cutoff = cutoff_low + (cutoff_high - cutoff_low) * (share_low - asked) / (share_low - share_high)
+        if not cutoff_low < cutoff < cutoff_high:
+            break
+        figures = trace(cutoff)
+        readings += 1
+        share = float(_rounded(figures[0] / empty))
+        if share >= asked - _READING_TOLERANCE:
+            return taken_with(cutoff, figures, "reached")
+        cutoff_high, share_high = cutoff, share
+    return candidate(lower, "reached")
+
+
+def figures_at(cutoff: float, curve: Curve, measure, mask_at, *, device=None, progress=None) -> Taken:
+    """The figures of a *cutoff* that was given: those of the curve for a candidate, when the curve includes the slope limit,
+    else those of its final mask, traced. The other parameters are as in :func:`cutoff_keeping`."""
+    report = parts_of(progress)(0.0, 1.0)
+    at_candidate = np.nonzero(curve.cutoffs == cutoff)[0]
+    if curve.includes_slope_limit and at_candidate.size:
+        index = int(at_candidate[0])
+        open_now, kept = float(curve.open_at[index]), int(curve.voxels_kept[index])
     else:
-        # Kept as the earlier curve has it, without checking the new mask against the others: the figures of the setting taken
-        # are traced from the final mask either way.
-        nested = earlier.includes_slope_limit
-        before, performance_before = earlier.before, earlier.performance_before
-        masks = mask_at(cutoff)
-        open_now, kept = open_weight(masks.final, part(0.0, 1.0 if nested else 0.5)), int(masks.final.sum())
-        open_at_point, kept_at_point = open_now, kept
-        if not nested:      # the curve is of the masks before the slope limit, so its new point is too
-            open_at_point, kept_at_point = open_weight(masks.before_slope, part(0.5, 1.0)), int(masks.before_slope.sum())
-        taken = _point(cutoff, carve_amounts(np.array([cutoff]))[0], open_at_point / empty, kept_at_point / max_volume_voxels)
-        points = sorted([p for p in earlier.points if p["cutoff"] != taken["cutoff"]] + [taken], key=lambda p: p["cutoff"])
+        open_now, kept = _final_figures(cutoff, measure, mask_at, device, report)
+    report(1.0)
+    return Taken(float(cutoff), open_now, kept, None, 0)
 
+
+def performance_block(measure, curve: Curve, taken: Taken, *, asked: float | None, max_volume: np.ndarray,
+                      received: np.ndarray, decide: np.ndarray, compared: np.ndarray, scores: np.ndarray,
+                      slope_limit_voxels: int) -> dict:
+    """The run summary's "performance" block.
+
+    ``empty``, ``before`` and ``now`` are means over the test points in the metric's unit: on an empty site, with the volume
+    this criterion received, and with what its carving left. ``performance_before`` and ``performance`` are the last two as
+    shares of ``empty``; ``asked`` is the share asked for, None when the cutoff was given, and ``outcome`` and ``readings``
+    are those of *taken*. ``volume`` is the kept voxels over those of the maximum volume, ``volume_of_received`` over those
+    this criterion received, and ``slope_limit_volume`` the *slope_limit_voxels*, which the slope limit took, over those of
+    the maximum volume. ``curve`` has a point per candidate cutoff, ascending; ``chosen_cutoff`` is the cutoff taken, which
+    need not be one of them. The figures are always those of the mask that is exported.
+
+    *max_volume* is the occupied voxels of the maximum volume and *scores* the scores a carve amount counts; the other arrays
+    are as in :func:`performance_curve`.
+    """
+    empty = _open_empty(measure)
+    unit_per_weight = measure.scale / len(measure.points)
+    max_volume_voxels = int(max_volume.sum())
+    carve_amounts = _carve_amounts(compared[decide], scores[decide], curve.cutoffs)
+    points = [_point(*values) for values in zip(curve.cutoffs, carve_amounts, curve.open_at / empty,
+                                                curve.voxels_kept / max_volume_voxels)]
     return {
         "metric": measure.metric,
         "unit": measure.unit,
         "empty": empty * unit_per_weight,
-        "before": before,
-        "now": open_now * unit_per_weight,
-        "performance": open_now / empty,
-        "performance_before": performance_before,
-        "volume": kept / max_volume_voxels,
-        "volume_of_received": kept / int(received.sum()),
+        "before": curve.open_before * unit_per_weight,
+        "now": taken.open_now * unit_per_weight,
+        "performance": taken.open_now / empty,
+        "performance_before": curve.open_before / empty,
+        "asked": asked,
+        "outcome": taken.outcome,
+        "readings": taken.readings,
+        "volume": taken.voxels_kept / max_volume_voxels,
+        "volume_of_received": taken.voxels_kept / int(received.sum()),
+        "slope_limit_volume": slope_limit_voxels / max_volume_voxels,
         "points": len(measure.points),
-        "curve": {"points": points, "chosen_cutoff": float(cutoff), "includes_slope_limit": nested},
+        "curve": {"points": points, "chosen_cutoff": taken.cutoff, "includes_slope_limit": curve.includes_slope_limit},
     }
 
 
 def curve_key(*, preprocessing_run_id: str, after_run_id: str | None, effective_values: dict,
               kept_volume_path: str | None) -> str:
-    """The digest of everything the curve depends on: two runs with the same key have the same curve but for the point of the
-    cutoff taken.
+    """The digest of everything the curve depends on: two runs with the same key have the same curve.
 
     That is the analysis (its run id), the previous criterion's thresholding (its run id, None for a first criterion), the
     kept volume (its file's bytes, None without one), the stage's *effective_values* without the threshold
@@ -174,52 +293,14 @@ def earlier_curve(stage_folder: Path) -> EarlierCurve | None:
         block = summary["performance"]
         curve = block["curve"]
         points = [_point(*(point[name] for name in _POINT_FIELDS)) for point in curve["points"]]
-        found = EarlierCurve(summary["performance_curve_key"], points, curve["includes_slope_limit"], float(block["before"]),
-                             float(block["performance_before"]))
+        found = EarlierCurve(summary["performance_curve_key"], points, curve["includes_slope_limit"],
+                             float(block["performance_before"]), int(summary["voxels_max_volume"]))
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return found if points and isinstance(found.key, str) and isinstance(found.includes_slope_limit, bool) else None
 
 
-def _point(cutoff, carve_amount, performance, volume) -> dict:
-    """One point of the curve."""
-    return dict(zip(_POINT_FIELDS, map(float, (cutoff, carve_amount, performance, volume))))
-
-
-class _NewCurve(NamedTuple):
-    """The curve over ascending *cutoffs*: at each the open weight and the voxels kept, the open weight of the volume received,
-    and whether the masks are nested with the slope limit (else they are those before it)."""
-    cutoffs: np.ndarray
-    open_at: np.ndarray
-    voxels_kept: np.ndarray
-    open_before: float
-    nested: bool
-
-
-def _new_curve(measure, received: np.ndarray, mask_at, candidates: np.ndarray, device, part) -> _NewCurve:
-    """The curve at *candidates*: a mask for each, then one trace. *part* gives the progress of a part (:func:`_parts_of`)."""
-    report = part(0.0, _MASKS_PART)
-    counts = _count_masks(lambda cutoff: mask_at(cutoff).final, candidates, received, report)
-    nested = counts is not None
-    if not nested:
-        counts = _count_masks(lambda cutoff: mask_at(cutoff).before_slope, candidates, received, report)
-        if counts is None:
-            raise RuntimeError("thresholding: a higher cutoff lost a voxel before the slope limit")
-
-    # A voxel's bin is the first candidate that keeps it. The last bin is for a received voxel that no candidate keeps (the
-    # slope limit can take some even when the cutoff carves nothing): it blocks only before this criterion's carving.
-    count = len(candidates)
-    bins = np.full(received.shape, count + 1, dtype=np.int32)
-    bins[received] = count - counts.masks_holding
-    # Masks that are not nested leave the second half of the traces' part to the trace of the final mask.
-    histogram = measure.open_curve(bins, count + 1, device=device,
-                                   progress=part(_MASKS_PART, 1.0 if nested else (1.0 + _MASKS_PART) / 2))
-    # Entry j: the weight of the rays whose smallest bin is above j, which are open at candidate j.
-    open_above = np.cumsum(histogram[::-1])[::-1][1:]
-    return _NewCurve(candidates, open_above[:count], counts.voxels_kept, float(histogram[-1]), nested)
-
-
-def _parts_of(progress: Callable[[float], None] | None):
+def parts_of(progress: Callable[[float], None] | None):
     """``part(start, end)``, which gives the progress callback of a part of the work, from *start* to *end* of the whole: it
     takes the share of the part done and tells *progress* the share of the whole, never lower than one told before."""
     told = [0.0]
@@ -233,25 +314,57 @@ def _parts_of(progress: Callable[[float], None] | None):
     return part
 
 
-def _candidates(compared: np.ndarray, cutoff: float) -> np.ndarray:
-    """The cutoffs of the curve, ascending and distinct: from just below the smallest of the values *compared* that is above
-    0, which carves every voxel with a score, to the largest, which carves nothing; with *cutoff* among them."""
+def cutoff_carving_nothing(compared: np.ndarray) -> float:
+    """The lowest cutoff at or above every finite value *compared*, and at least 0: it carves no voxel that has one."""
     finite = compared[np.isfinite(compared)]
-    carves_nothing = max(float(finite.max()), 0.0) if finite.size else 0.0
+    return max(float(finite.max()), 0.0) if finite.size else 0.0
+
+
+def _point(cutoff, carve_amount, performance, volume) -> dict:
+    """One point of the curve."""
+    return dict(zip(_POINT_FIELDS, map(float, (cutoff, carve_amount, performance, volume))))
+
+
+def _open_empty(measure) -> float:
+    """The open weight of all the test points on an empty site."""
+    return float(measure.open_empty.sum())
+
+
+def _rounded(shares):
+    """*shares* rounded to ``_SHARE_DECIMALS``."""
+    return np.round(shares, _SHARE_DECIMALS)
+
+
+def _raise_if_cancelled() -> None:
+    """Stop here when the active run was cancelled."""
+    context = active_context()
+    if context is not None:
+        context.raise_if_cancelled()
+
+
+def _final_figures(cutoff: float, measure, mask_at, device, report) -> tuple[float, int]:
+    """The open weight through the final mask of *cutoff*, traced, and the voxels it keeps."""
+    _raise_if_cancelled()
+    final = mask_at(cutoff).final
+    _raise_if_cancelled()
+    return float(measure.open_weight(final, device=device, progress=report).sum()), int(final.sum())
+
+
+def _candidates(compared: np.ndarray) -> np.ndarray:
+    """The cutoffs of the curve, ascending and distinct: from just below the smallest of the values *compared* that is above
+    0, which carves every voxel with a score, to the largest, which carves nothing."""
     from_scores = candidate_cutoffs(compared, _CANDIDATES).astype(np.float64)
-    return np.unique(np.concatenate([from_scores, [carves_nothing, float(cutoff)]]))
+    return np.unique(np.append(from_scores, cutoff_carving_nothing(compared)))
 
 
 def _count_masks(mask_of, candidates: np.ndarray, received: np.ndarray, report) -> _MaskCounts | None:
     """The counts of the masks ``mask_of(cutoff)`` of *candidates*, from the lowest to the highest, over the voxels *received*
     (a mask holds no other); None when one of them lacks a voxel of the one before it. *report* is told the share of the masks
     done after each one, and the run can be cancelled before each one."""
-    context = active_context()
     previous = np.zeros(int(received.sum()), dtype=bool)
     masks_holding, voxels_kept = np.zeros(previous.shape, dtype=np.int32), []
     for done, cutoff in enumerate(candidates, start=1):
-        if context is not None:
-            context.raise_if_cancelled()
+        _raise_if_cancelled()
         kept = mask_of(float(cutoff))[received]
         if (previous & ~kept).any():
             return None
