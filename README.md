@@ -35,17 +35,18 @@ A project can combine several modes. More are planned, such as outdoor thermal c
 2. Choose the surfaces to protect: windows, facades, roofs or open spaces.
 3. Run the analysis. Each voxel of the volume is scored by how much it obstructs those surfaces, using sun and sky data from
    a weather file.
-4. Set how much to remove with a slider and review the resulting envelope.
+4. Set what each mode keeps (for daylight and solar energy, a share of what an empty site gives the surfaces) and review the
+   volume that is left.
 5. Export the envelope and a building massing with storeys and floor areas.
 
-![Changing the carve amount updates the envelope](docs/assets/readme/carve-slider.gif)
+![Changing the setting of a mode updates the envelope](docs/assets/readme/carve-slider.gif)
 
-*Changing the carve amount updates the envelope.*
+*Changing the setting of a mode updates the envelope (recorded in an earlier version).*
 
 | Carve | Simulate | Massing |
 |---|---|---|
 | ![Carve](docs/assets/readme/carve.png) | ![Simulate](docs/assets/readme/simulate.png) | ![Massing](docs/assets/readme/massing.png) |
-| Voxel scores, their histogram and the carve amount | Simulations to check a design: sun hours, solar energy or daylight on the surroundings and the new volume, compared with an empty site | Storeys that follow the envelope, with floor areas |
+| Voxel scores, their histogram and the setting of a mode (an earlier version) | Simulations to check a design: sun hours, solar energy or daylight on the surroundings and the new volume, compared with an empty site | Storeys that follow the envelope, with floor areas |
 
 ## Install (Windows)
 

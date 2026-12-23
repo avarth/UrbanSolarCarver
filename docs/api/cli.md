@@ -8,7 +8,7 @@ urbansolarcarver run -c config.yaml
 
 # Produce the floor plates too, or reuse the scores and re-threshold
 urbansolarcarver run -c config.yaml --produce exporting --produce massing
-urbansolarcarver run -c config.yaml --start-from thresholding -o carve_fraction=0.5
+urbansolarcarver run -c config.yaml --start-from thresholding -o performance_kept=0.8
 
 # Run pipeline stages
 urbansolarcarver preprocessing -c config.yaml

@@ -1,6 +1,6 @@
 # Running the tests
 
-The Python suite (about 2,030 tests in `tests/`) and the front-end suite (about 985 vitest tests in `app/`) run locally:
+The Python suite (about 3,340 tests in `tests/`) and the front-end suite (about 2,160 vitest tests in `app/`) run locally:
 there is no CI, because the engine runs on the GPU and hosted runners have none. Tests marked `gpu` are skipped
 automatically without CUDA.
 
@@ -11,17 +11,17 @@ git worktree that has no environment of its own, put the worktree's sources firs
 
 ## Four tiers
 
-Times are wall times on an 8-core / 16-thread AMD Zen 2 with an RTX 3060, measured 2026-11-02.
+Times are wall times on an 8-core / 16-thread AMD Zen 2 with an RTX 3060, measured 2026-12-23.
 
 | Tier | When | Command | Time |
 |---|---|---|---|
 | 0 | While editing | `python -m pytest tests/test_floor_plates.py -m "not slow"` | seconds |
-| 1 | After every change | `python -m pytest -m "not slow" -n 8` | about 55 s |
-| 2 | Before each commit | `python -m pytest -m "not sweep" -n 8` | about 2 min |
-| 3 | Before merging | `python -m pytest -n 8` | about 2.5 min |
+| 1 | After every change | `python -m pytest -m "not slow" -n 8` | about 100 s |
+| 2 | Before each commit | `python -m pytest -m "not sweep" -n 8` | about 3 min |
+| 3 | Before merging | `python -m pytest -n 8` | about 4 min |
 
-When `app/` changed, also run the front-end checks of the same tier (see below): `npm test` takes about 32 s (12 s of it ESLint),
-`npm run typecheck` 5 s and `npm run build` 7 s.
+When `app/` changed, also run the front-end checks of the same tier (see below): `npm test`, `npm run typecheck` and
+`npm run build` take about 95 s together.
 
 Every tier also checks the import rules of the [Project Map](project-map.md): `tests/test_architecture.py` for the
 Python package (with `npm test`'s `deps` script for the app). `npm test` also runs ESLint (`npm run lint`,
@@ -139,6 +139,7 @@ Before writing a scene or a fake of your own, use these.
 | `tests/_chain_scene.py` | a box with two facades, on which two chained criteria decide about different voxels |
 | `tests/cases.py`, `tests/oracle.py`, `tests/montecarlo.py` | the typology scenes run end to end, an independent reference implementation, and the randomised sweep |
 | `tests/local_web_test_support.py` | projects for the local web service (`add_project_with_inputs`, `box_bytes`), `FakeEngine` (writes run_chain's folders without computing), `FakeRecycleBin` |
+| `tests/_cutoffs.py` | `cutoff_removing(preprocessing, score_share)`: a numeric threshold for a test that only needs a mask of a weighted mode, not the rule that finds the cutoff |
 | `tests/_geometry.py` | `box_between(lo, hi)`: a box mesh from two corners |
 | `tests/_epw.py`, `tests/_daemon_home.py` | `BUNDLED_EPW` and `resolve_epw` (a test that needs a weather file asks for `example_epw_path`, which skips without one); `isolated_home_env` and `start_daemon(home, answers)`, a real daemon subprocess with a home folder of its own, started on a free port |
 | `app/src/workspace/project_workspace_for_test.tsx` | `FakeService`, the service an open project talks to; `json<Reply>(body)` checks a reply against the service's type when given it |

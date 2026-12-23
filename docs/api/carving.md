@@ -22,6 +22,6 @@ In the `view` mode the sky-patch carver traces direction cells of the view regio
 
 ## Column post-processing
 
-`column_postprocessing.py` holds the column rules thresholding applies after the score threshold: `carve_above_columns` (the `carve_above` setting), `carve_above_scores` (for each voxel, the score cutoff below which carve_above removes it; thresholding uses it so that `carve_fraction` counts what carve_above removes) and `limit_column_slope` (the slope limit, `max_slope_deg`).
+`column_postprocessing.py` holds the column rules thresholding applies after the score threshold: `carve_above_columns` (the `carve_above` setting), `carve_above_scores` (for each voxel, the score cutoff below which carve_above removes it; thresholding compares its cutoff with these values, so one comparison gives the mask with carve_above applied) and `limit_column_slope` (the slope limit, `max_slope_deg`).
 
 ::: urbansolarcarver.column_postprocessing

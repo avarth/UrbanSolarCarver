@@ -61,7 +61,7 @@ in front of it: a wall sees exactly half of the overcast sky.
 Measured in daylight mode on an RTX 3060. Allatini (19,193 test points), against 64 rays per patch; District of many
 buildings (527,000 test points, test surfaces beside the volumes, so little banding at 1 ray):
 
-| `rays_per_patch` | Allatini: voxels scoring 0 | Allatini: keep or carve decisions at 70 % that differ | Allatini: preprocessing | District: preprocessing |
+| `rays_per_patch` | Allatini: voxels scoring 0 | Allatini: keep or carve decisions that differ, when the voxels with 70 % of the score are removed | Allatini: preprocessing | District: preprocessing |
 |---|---|---|---|---|
 | 1 | 38 % | 30 % | 1.15 s | 12.3 s |
 | 4 | 6 % | 6.4 % | 1.18 s | 13.9 s |
@@ -175,7 +175,7 @@ Without obstacles every score is unchanged.
 
 ## Thresholding strategies
 
-USC supports three threshold strategies, and in the `view` mode two more, `view_from_height` and `view_kept`. The right choice depends on the mode.
+USC has two threshold strategies, the performance to keep (`performance_kept`) and a numeric cutoff on the scores, and in the `view` mode two more, `view_from_height` and `view_kept`. The right choice depends on the mode.
 
 ### For weighted modes (irradiance, benefit, daylight, radiative_cooling)
 
@@ -192,30 +192,51 @@ The patch weights of `irradiance` and `benefit` are kWh/m² per patch (Ladybug's
 
 | Strategy | How it works | When to use |
 |----------|---|---|
-| `carve_fraction` (default) | Removes the highest-scoring voxels until the removed part holds the target fraction of the building's total obstruction score, counting the voxels that `carve_above` removes with them. `0.7` = aggressive (tall, slim volumes). `0.3` = conservative (bulky volumes). | **Recommended.** Works as a slider; no knowledge of the score distribution needed. |
-| `headtail` | Jiang (2013) head/tail breaks: splits the scores at their mean, then splits the part above the mean again, for as long as that part holds at most 40% of the values. Suited to heavy-tailed distributions. | When you want an automatic, data-driven split without choosing a fraction. |
+| `performance_kept` (default, 0.7) | The least carving, highest scores first, that leaves the test surfaces this share of what an empty site gives them. The share is above 0 and at most 1; a higher one removes more volume. The volume left is the result. | **Recommended.** The setting says what the test surfaces keep, so it can be compared between projects, and no knowledge of the scores is needed. |
 | Numeric value | Manual cutoff on the scores, in the score unit above. Voxels scoring above this value are carved. | **Advanced.** Pick it from the score histogram in `diagnostics/` (or the browser UI's). It means the same at any sample spacing, but depends on the weather, the period and the protected surfaces, so it carries over between variants of one project rather than between projects. |
 
-**How carve_fraction and carve_above work together.** With `carve_above` (the default), a column loses everything above its lowest removed voxel. Each voxel therefore goes at the cutoff of the lowest high-scoring voxel below it, and carve_fraction counts the score of everything removed that way: `0.4` removes 40% of the obstruction score. (Before this was counted, carve_above removed extra score on top of the value set, so `0.4` removed 50-62% in the ReSBE test blocks.)
+**The cutoff and `carve_above`.** Under both strategies one cutoff on the scores decides. With `carve_above` (the default), a column loses everything above its lowest removed voxel, so each voxel goes at the cutoff of the lowest high-scoring voxel below it. The performance and the volume are measured after this rule and after the slope limit.
 
-**Slope limit (`max_slope_deg`, default 75 degrees for these modes, except `view`, where it is off).** Scores in a column are low near the ground, peak partway up and fall again, and a column is cut at its lowest voxel above the cutoff. Two neighboring columns whose peaks fall just above and just below the cutoff end 10-15 m apart, and small score differences leave single-column spires. After carve_above, each column may rise at most `tan(max_slope_deg)` above a 5 x 5 median of its neighbors' heights; anything higher is removed. Cliffs become ramps and spires end one step above their surroundings. The limit only removes voxels, and carving more before it never keeps more after it. In the ReSBE test blocks (33 m, 0.5 m voxels) it cut the spike area from 26-186 m² to 0-25 m² for 0-10% of extra obstruction score, reported as `obstruction_fraction_carved_by_slope_limit` (it is not counted in carve_fraction). The median window and the allowed step are counted in voxels, so at 1 m voxels the limit is weaker than at 0.5 m. `90` turns it off. Finer sampling (`grid_step`) reduces spikes only a little; they come from the column rule, not from rays missing voxels.
+**Slope limit (`max_slope_deg`, default 75 degrees for these modes, except `view`, where it is off).** Scores in a column are low near the ground, peak partway up and fall again, and a column is cut at its lowest voxel above the cutoff. Two neighboring columns whose peaks fall just above and just below the cutoff end 10-15 m apart, and small score differences leave single-column spires. After carve_above, each column may rise at most `tan(max_slope_deg)` above a 5 x 5 median of its neighbors' heights; anything higher is removed. Cliffs become ramps and spires end one step above their surroundings. The limit only removes voxels, and carving more before it never keeps more after it. In the ReSBE test blocks (33 m, 0.5 m voxels) it cut the spike area from 26-186 m² to 0-25 m² for 0-10% of extra obstruction score, reported as `obstruction_fraction_carved_by_slope_limit`. For the modes with a performance, `slope_limit_volume` gives what it took as a share of the maximum volume. The median window and the allowed step are counted in voxels, so at 1 m voxels the limit is weaker than at 0.5 m. `90` turns it off. Finer sampling (`grid_step`) reduces spikes only a little; they come from the column rule, not from rays missing voxels.
 
-All three strategies, the score smoothing and the reported retention consider **occupied voxels only**. Rays also cross the empty cells of streets, courtyards and the grid margin, and those cells typically hold 60-80% of the total score mass; including them would make the result depend on how much air the grid contains.
+Both strategies, the score smoothing and the reported retention consider **occupied voxels only**. Rays also cross the empty cells of streets, courtyards and the grid margin, and those cells typically hold 60-80% of the total score mass; including them would make the result depend on how much air the grid contains.
 
 #### Performance and volume of a carving
 
-A carve amount is a share of the obstruction scores. It does not say what the test surfaces still receive, because a ray that crosses several voxels is counted in the score of each of them. So after every carving in `daylight`, `irradiance`, `benefit` and `radiative_cooling`, thresholding reports two figures:
+The scores do not say what the test surfaces still receive, because a ray that crosses several voxels is counted in the score of each of them. So in `daylight`, `irradiance`, `benefit` and `radiative_cooling` thresholding measures two figures. The first is what `performance_kept` sets, and both are reported after every carving, also at a numeric cutoff:
 
 - **Performance**: what reaches the test surfaces with the kept volume in place, as a share of what they receive with the site empty (the context and the terrain stay, and block as they do in Simulate, also with `context_blocks_rays` off). It is the mean over all test points of the mode's own metric in Simulate, with the cosine of the angle between each ray and the surface: the overcast sky component for `daylight`, solar energy for `irradiance`, useful solar gains for `benefit`, cooling sky for `radiative_cooling`. The weights of `edge_taper` are not applied. The value **before carving** is the same share with the volume the criterion received.
 - **Volume**: the kept voxels as a share of those of the maximum volume and, in a chain, also of those the earlier criteria left.
 
-Both are also given along a curve of about 32 candidate cutoffs, each with the carve amount it stands for, plus the cutoff taken. Nothing is reported when nothing reaches the test surfaces on an empty site, or when no voxel is left to decide about. The view mode reports the view kept instead (see [view](#view)).
+Nothing is reported when nothing reaches the test surfaces on an empty site, or when no voxel is left to decide about. The view mode reports the view kept instead (see [view](#view)).
 
-`performance_readout: false` turns the readout off; it changes no voxel. The setting acts at preprocessing, which then writes no measure. Thresholding does not read it: over an analysis made with the readout on it measures and reports the performance, whatever the setting says by then. A first carving costs thresholding a slope-limited mask per candidate cutoff and one more trace of the rays; a run into the same folder that changes only the cutoff or the carve amount reuses the curve. On the district example thresholding takes 0.95 s without the readout, 8.3 s for a first carving and 2.65 s when only the cutoff or the amount changed. For a sweep over many settings, run preprocessing with the readout off.
+**How the cutoff is found.** The scores of the analysis give at most 32 candidate cutoffs, and the cutoff that cuts no score is added to them. Thresholding builds the final mask of each, slope limit included, and one trace of the rays gives the performance at all of them: a curve of performance and volume. The cutoff is read on the straight line between the two candidates that bracket the share asked, and the carving at that cutoff is traced. Where it falls short of the share asked by more than 0.1 point, the cutoff is read again inside the narrower bracket, up to three readings; after that the candidate that reaches the share is taken. Only the candidates of the analysis decide, so the same settings give the same mask in the app and from the command line, in a new folder or in one that holds an earlier run. On two example chains, at shares from 75 to 95 %, the share reached was between 0.09 points below and 0.15 points above the share asked, each in one reading, except where the least carving already gave more.
 
-**In a chain** a criterion's figures are of the volume left after its own carving, and its value before carving is that of the volume it received from the criterion before it. Later criteria only remove volume, so they can only raise its performance. The slope limit can remove voxels even at a carve amount of 0, so the curve's performance there can be above the value before carving.
+**What a carving can answer** (`outcome` in the summary):
 
-**Compared with Simulate.** These figures count whole voxels, while Simulate clips the envelope by the maximum volume. The voxels stand out of the maximum volume by up to about half a voxel, so the performance read here is a little lower than Simulate's: by about 0.1 to 0.2 points on the examples measured. On a plot only a few voxels wide the difference is larger, about 2 points on a 12 m plot at 1 m voxels. The value before carving is lower by more: about 0.5 points on those examples and 5 on that plot.
+| Outcome | Meaning |
+|---|---|
+| `reached` | The share asked is kept, to within 0.1 point |
+| `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning; at the starting 70 % it holds for most of the packaged examples |
+| `not_reached` | No cut reaches the share. The result is the least carving that reaches the most, with the issue `performance_kept_not_reached` |
+
+When nothing reaches the test surfaces on an empty site, no score is cut and the run reports `performance_no_open_rays`.
+
+**The least carving.** The slope limit acts at every setting, also when no score is cut. In a chain the least a criterion can carve is therefore what its slope limit alone takes from the volume it received, and that alone can raise the performance above the share asked. In the example *Tower beside a park* the Daylight criterion receives a volume at 73.4 % and its slope limit alone brings it to 78.9 %. `max_slope_deg: 90` switches the slope limit off.
+
+**What it costs.** Thresholding on the example *District of many buildings* (1 m voxels, RTX 3060):
+
+| Run | Time |
+|---|---|
+| At a numeric cutoff, analysed with `performance_readout: false` | 0.93 s |
+| A first carving at `performance_kept: 0.9` | 9.5 s |
+| Another share in the same output folder, which reuses the curve | 2.6 s |
+
+**Without the measure.** `performance_readout: false` acts at preprocessing, which then does not write what the performance is measured with. `performance_kept` needs it: a config with the setting off and no numeric threshold is refused when it is loaded, and an analysis without the measure is refused at thresholding, with a message to run preprocessing again. At a numeric threshold the setting changes no voxel, and over an analysis that has the measure thresholding reports the performance whatever the setting says by then. For a sweep over many cutoffs, run preprocessing with it off.
+
+**In a chain** a criterion's figures are of the volume left after its own carving, and its value before carving is that of the volume it received from the criterion before it. The share asked is always of what an empty site gives, not of what the earlier criteria left. Later criteria only remove volume, so they can only raise its performance.
+
+**Compared with Simulate.** These figures count whole voxels, while Simulate clips the envelope by the maximum volume. The voxels stand out of the maximum volume by up to about half a voxel, so Simulate reads a little higher: by 0.1 to 0.2 points on two packaged examples. On a plot only a few voxels wide the difference is larger, and it grows as less is carved: on a 12 m plot at 0.5 m voxels 0.9 points at 82 % kept and 1.5 points at 70 % kept, and at 1 m voxels 2 points at 82 % kept. The value before carving is lower by more: about 0.5 points on those examples and 5 on that plot.
 
 ### For violation-count modes (time-based, tilted_plane)
 
@@ -227,14 +248,14 @@ Both are also given along a curve of about 32 candidate cutoffs, each with the c
 | `5` | Tolerate a voxel that shades up to 5 m²·h, e.g. 5 m² of facade for one hour, or 1 m² for five hours |
 | `None` | Uses the default (0 = strict) |
 
-String strategies (`carve_fraction`, `headtail`) do **not apply** to violation counts and raise an error. `tilted_plane` is strictly binary (see below).
+`performance_kept` does **not apply** to violation counts and raises an error as their `threshold`. `tilted_plane` is strictly binary (see below).
 
 !!! tip "Physically interpretable thresholds"
     The time-based threshold has a direct meaning: `threshold: 0` means zero shadow tolerance during the analysis period; `threshold: 5` lets each voxel cast up to 5 m²·h of shadow on the protected surfaces. A numeric threshold of a weighted mode is read the same way in its unit: `threshold: 20` in `irradiance` keeps a voxel that blocks up to 20 kWh over the period.
 
 ### For the view mode
 
-The `view` mode has two rules of its own. The default is `threshold: view_from_height`: every test point at or above a height keeps its whole view, set with `view_from_height_m` (metres above the lowest test point of the criterion, default 0) or `threshold: {method: view_from_height, value: 12}`. The other is `threshold: view_kept`: the least carving that keeps a share of the view, above 0 and at most 1, set with `view_kept` (default 0.75) or `threshold: {method: view_kept, value: 0.6}`. `carve_fraction`, `headtail` and a numeric cutoff (in m² of fully hidden view) still work in a config file, as in the weighted modes; the app offers only the two rules. `view_from_height` and `view_kept` are refused in the other modes. See [view](#view).
+The `view` mode has two rules of its own. The default is `threshold: view_from_height`: every test point at or above a height keeps its whole view, set with `view_from_height_m` (metres above the lowest test point of the criterion, default 0) or `threshold: {method: view_from_height, value: 12}`. The other is `threshold: view_kept`: the least carving that keeps a share of the view, above 0 and at most 1, set with `view_kept` (default 0.75) or `threshold: {method: view_kept, value: 0.6}`. A numeric cutoff (in m² of fully hidden view) also works in a config file, as in the weighted modes; the app offers only the two rules. `performance_kept` is refused in this mode, which measures the view kept instead. `view_from_height` and `view_kept` are refused in the other modes. See [view](#view).
 
 ## time-based
 

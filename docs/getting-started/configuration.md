@@ -2,7 +2,7 @@
 
 USC uses YAML configuration files. Mode-specific templates are in `configs/`. Relative paths inside a config file (meshes, including `context_path`, `terrain_path` and `kept_volume_path`, EPW, `out_dir`, `simulated_weights_path`) are resolved against the folder that contains the YAML file.
 
-From Python, `load_config(path, overrides)` reads a file and `build_config(values)` validates values you already hold; both raise `ConfigError`, which lists the field and message of every problem. A client with no YAML file (the Grasshopper components, through the daemon) starts from the starting values of the chosen mode and applies its overrides. The starting values are the analysis period for `time-based` (21 Dec, 10:00 to 14:00), `irradiance` (the full year) and `benefit` (15 Oct 07:00 to 15 Apr 19:00), `tilted_plane_angle_deg: 45` for `tilted_plane` and `carve_fraction: 0.35` for `radiative_cooling`; the templates in `configs/` repeat them. They do not change the schema defaults.
+From Python, `load_config(path, overrides)` reads a file and `build_config(values)` validates values you already hold; both raise `ConfigError`, which lists the field and message of every problem. A client with no YAML file (the Grasshopper components, through the daemon) starts from the starting values of the chosen mode and applies its overrides. The starting values are the analysis period for `time-based` (21 Dec, 10:00 to 14:00), `irradiance` (the full year) and `benefit` (15 Oct 07:00 to 15 Apr 19:00), and `tilted_plane_angle_deg: 45` for `tilted_plane`; the templates in `configs/` repeat them. They do not change the schema defaults.
 
 ## Minimal configs by mode
 
@@ -58,8 +58,7 @@ terrain_path: "path/to/terrain.ply"        # optional
     end_month: 12
     end_day: 31
     end_hour: 18
-    threshold: "carve_fraction"
-    carve_fraction: 0.7
+    performance_kept: 0.7   # share of what an empty site gives the test surfaces (above 0 to 1)
     ```
 
 === "benefit"
@@ -79,8 +78,7 @@ terrain_path: "path/to/terrain.ply"        # optional
     end_hour: 16
     balance_temperature: 18.0
     balance_offset: 2.0
-    threshold: "carve_fraction"
-    carve_fraction: 0.7
+    performance_kept: 0.7   # share of what an empty site gives the test surfaces (above 0 to 1)
     ```
 
 === "daylight"
@@ -91,8 +89,7 @@ terrain_path: "path/to/terrain.ply"        # optional
     out_dir: "outputs"
     mode: "daylight"
     voxel_size: 1.0
-    threshold: "carve_fraction"
-    carve_fraction: 0.7
+    performance_kept: 0.7   # share of what an empty site gives the test surfaces (above 0 to 1)
     ```
 
 === "radiative_cooling"
@@ -105,8 +102,7 @@ terrain_path: "path/to/terrain.ply"        # optional
     voxel_size: 1.0
     dew_point_celsius: 14.0
     bliss_k: 1.8
-    threshold: "carve_fraction"
-    carve_fraction: 0.35   # cooling scores are diffuse; 0.7 over-carves
+    performance_kept: 0.7   # share of what an empty site gives the test surfaces (above 0 to 1)
     ```
 
 === "view"
@@ -134,13 +130,13 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `context_path` | `null` | Optional mesh of the existing surroundings that stay (buildings, large trees). Rays that hit it are dropped before scoring, and every voxel column of the maximum volume it overlaps is removed. Not for balconies or shading devices |
 | `sky_obstacles` | `null` | Directions that block sun and sky in every ray-based mode and in Simulate, for things too far to model as context (a ridge, a distant tower): a list of `{name, outlines}`, each outline a list of `[bearing, altitude]` corners in degrees, bearing clockwise from north. Views criteria and the angle rule ignore them. The app writes it from ticked distant features ([details](../modes.md#band-obstacles)) |
 | `terrain_path` | `null` | Optional terrain mesh. Rays that hit it are dropped, and only the voxels below the ground are removed, so the site stays buildable above it |
-| `kept_volume_path` | `null` | Optional closed mesh of a volume that is never carved, for example everything below a base height. The occupied voxels whose centres lie inside it are kept by every criterion, and the threshold (and `carve_fraction`) is taken over the other voxels only. Read by thresholding, so a change re-runs thresholding and not the analysis. Each closed body counts on its own, so overlapping bodies are fine |
+| `kept_volume_path` | `null` | Optional closed mesh of a volume that is never carved, for example everything below a base height. The occupied voxels whose centres lie inside it are kept by every criterion, and the threshold decides among the other voxels only. The performance is measured with the kept volume in place, so a high `performance_kept` can be out of reach. Read by thresholding, so a change re-runs thresholding and not the analysis. Each closed body counts on its own, so overlapping bodies are fine |
 | `context_blocks_rays` | true | With context or terrain, in the ray-based modes: drop the rays that hit them before scoring. `false` keeps the voxels they remove and their solid mass, but drops no ray, to compare with the carving that ignores them. The performance is measured with the context and the terrain blocking, as in Simulate, whatever this switch says |
 | `voxel_size` | 1.0 | Voxel edge length in meters (0.01-100) |
 | `grid_step` | `null` | Surface sampling spacing in meters; `null` = half the voxel size. An explicit value must be <= voxel_size |
 | `ray_length` | 3000.0 | Maximum ray cast distance in meters. A ray stops where it leaves the voxel grid, so a length beyond the grid costs nothing |
-| `threshold` | mode default | `carve_fraction` for weighted modes, `view_from_height` for `view`, `0` for `time-based`, unset for `tilted_plane`. See [Thresholding strategies](#thresholding-strategies) below |
-| `carve_fraction` | 0.7 | Solar protection slider: 0.7 = aggressive (remove the voxels that hold 70% of the total obstruction score, including what `carve_above` removes), 0.3 = conservative |
+| `threshold` | mode default | `performance_kept` for the weighted modes, `view_from_height` for `view`, `0` for `time-based`, unset for `tilted_plane`. See [Thresholding strategies](#thresholding-strategies) below |
+| `performance_kept` | 0.7 | `daylight`, `irradiance`, `benefit` and `radiative_cooling`: the performance to keep, above 0 and at most 1. It is what reaches the test surfaces after the carving, as a share of what an empty site gives them; thresholding removes the least volume that keeps it. A higher value removes more. Needs `performance_readout` |
 | `score_smoothing` | `null` | Gaussian blur radius (m) on the scores before thresholding; `null` = 1.1 x voxel_size, 0 = off. Weighted modes only |
 | `carve_above` | true | Carve all occupied voxels above the lowest carved region in each column, so the result is a buildable height field without floating mass (empty cells such as a ground-floor passage never trigger it). `false` keeps mass that floats above carved zones but casts no violating shadow |
 | `carve_above_min_consecutive` | 1 | Min consecutive carved voxels to trigger carve_above (2-3 avoid column removal from stray single voxels; shorter runs stay carved) |
@@ -149,12 +145,12 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `min_plate_dimension` | 3.0 | Massing: side of the square module and minimum floor-plate width (m) |
 | `plate_tolerance` | 0.2 | Massing: largest share of a module's volume on a floor outside the carved envelope; plates never leave the maximum volume |
 | `plate_stacking` | supported | Massing: `supported` builds a module only where it is built on the floor below; `free` decides each floor on its own |
-| `max_slope_deg` | 75 (weighted modes except `view`), off otherwise | Steepest rise (degrees) allowed between neighboring columns after carve_above; taller columns are cut into ramps, which removes cliffs and spires. `90` = off. The extra score it removes is reported, not counted in `carve_fraction` |
+| `max_slope_deg` | 75 (weighted modes except `view`), off otherwise | Steepest rise (degrees) allowed between neighboring columns after carve_above; taller columns are cut into ramps, which removes cliffs and spires. `90` = off. It acts whatever the threshold is, and the volume it took is reported. Under `performance_kept` the performance is measured after it, so it can leave more than the share asked |
 | `apply_smoothing` | false | SDF smoothing + marching cubes instead of cubic mesh |
 | `min_voxels` | 300 | Remove connected voxel clusters smaller than this |
 | `final_mesh_format` | `"ply"` | Mesh format of the envelope and the massing plates: `ply`, `obj`, `stl`, or `glb` (massing writes `plates.obj` as well) |
 | `device` | `"auto"` | `"auto"`, `"cpu"`, or `"cuda"` |
-| `performance_readout` | true | Write what thresholding needs to report the performance and the volume of a carving: preprocessing saves `performance_measure.npz` for `daylight`, `irradiance`, `benefit` and `radiative_cooling`. It changes no voxel. The setting acts at preprocessing (`false` = not written, which also saves one trace of the rays there): thresholding does not read it and reports the performance whenever the analysis has the file. A first carving then builds up to 34 slope-limited masks and traces once more: on the district example thresholding takes 8.3 s instead of 0.95 s, and 2.65 s when only the cutoff or the carve amount changed in the same output folder. For a sweep, run preprocessing with `false` |
+| `performance_readout` | true | Write what thresholding needs to carve by `performance_kept` and to report the performance and the volume of a carving: preprocessing saves `performance_measure.npz` for `daylight`, `irradiance`, `benefit` and `radiative_cooling`. A config of these modes with `false` and no numeric `threshold` is refused when it is loaded, and `performance_kept` over an analysis without the file stops with a message to run preprocessing again. At a numeric threshold it changes no voxel. The setting acts at preprocessing (`false` = not written, which also saves one trace of the rays there); thresholding reports the performance whenever the analysis has the file. On the District of many buildings example (RTX 3060) thresholding takes 9.5 s for a first carving at `performance_kept: 0.9`, 2.6 s when only the share changed in the same output folder, and 0.93 s at a cutoff with `false`. For a sweep over cutoffs, run preprocessing with `false` |
 | `diagnostics` | false | Add detailed score statistics (median, std, percentiles) to the diagnostics JSON. Basic statistics and timings are always written |
 | `diagnostic_plots` | false | Write plot images (score histograms, sky-patch weight plots, threshold histogram) |
 
@@ -194,11 +190,8 @@ After preprocessing computes per-voxel obstruction scores, thresholding decides 
 
     **`time-based`** scores are **shaded area x duration in m²·h** (how much protected surface the voxel shades, and for how long, during the period). Use a non-negative number: `threshold: 0` removes any voxel that shadows at any sampled moment (strict, default); `threshold: 5` tolerates up to 5 m²·h; and so on. See [Modes: violation-count thresholds](../modes.md#for-violation-count-modes-time-based-tilted_plane) for details.
 
-**`carve_fraction`** (recommended for weighted modes)
-:   Removes the highest-scoring voxels until they hold this fraction of the total obstruction score of the building's voxels, counting what `carve_above` removes. It is a share of the scores, not of what reaches the test surfaces: thresholding reports that as the performance (see [Performance and volume of a carving](../modes.md#performance-and-volume-of-a-carving)). Set `carve_fraction: 0.7` to remove 70% of the obstruction score (aggressive: taller, slimmer result with better solar access). Set `carve_fraction: 0.3` for a conservative result (bulkier volume, more floor area). It works as a **solar protection slider**.
-
-**`headtail`**
-:   Jiang (2013) head/tail breaks: splits the scores at their mean and keeps splitting the upper part while it holds at most 40% of the values. Designed for heavy-tailed score distributions where most voxels have low scores and a few have very high scores. Biased toward removing only the worst obstructors.
+**`performance_kept`** (the default of the weighted modes)
+:   Removes the least volume that leaves the test surfaces a given share of what an empty site gives them. You set the performance, and the volume is the result. `performance_kept: 0.9` keeps 90% of what an empty site gives and removes more than `performance_kept: 0.7`. The share can also be written with the rule, `threshold: {method: performance_kept, value: 0.9}`. The share reached is at most 0.1 point below the share asked, except where no cut reaches it (the issue `performance_kept_not_reached`). When the least carving already gives the share asked, no score is cut. See [Performance and volume of a carving](../modes.md#performance-and-volume-of-a-carving).
 
 **Numeric value** (e.g., `threshold: 0.35`)
 :   Manual cutoff on the scores, in the mode's score unit: kWh for `irradiance` and `benefit`, m² of fully hidden sky for `daylight` and `radiative_cooling`, m²·h for `time-based` (see [Modes](../modes.md)). Carves all voxels scoring above this value. Set `diagnostic_plots: true` to get the score histogram and pick a value from it.
@@ -211,7 +204,7 @@ After preprocessing computes per-voxel obstruction scores, thresholding decides 
 Any config value can be overridden from the command line:
 
 ```bash
-urbansolarcarver preprocessing -c config.yaml     -o voxel_size=0.5     -o mode=irradiance     -o threshold=carve_fraction
+urbansolarcarver preprocessing -c config.yaml     -o voxel_size=0.5     -o mode=irradiance     -o performance_kept=0.8
 ```
 
 Relative paths given in overrides are resolved against the current directory, not the YAML's folder.

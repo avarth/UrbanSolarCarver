@@ -14,14 +14,16 @@ own threshold. A **chain** carves them one after the other on one voxel grid, fr
 ## What a chain is
 
 A chain is an ordered list of **criteria**. Each criterion is one carving pass with its own mode, test surfaces,
-mode settings and carving rule (`carve_fraction`, `threshold`, smoothing, `carve_above`, `max_slope_deg`).
+mode settings and carving rule (`performance_kept`, `threshold`, smoothing, `carve_above`, `max_slope_deg`).
 
 - **The maximum volume stays as drawn.** Every criterion traces its rays over the same voxel grid, built once from the
   maximum volume, context and terrain. No mesh is made between criteria, so nothing is voxelized twice.
-- **Each criterion decides among what the one before it kept.** Its carve amount refers to the voxels still there when
-  it starts: `carve_fraction: 0.8` in the second criterion removes 80 % of the score over the voxels the first one
-  kept, not 80 % of the whole volume. Its histogram, `carve_above` and slope limit act on those voxels too, and it
-  never brings back a voxel an earlier criterion removed. The order therefore matters.
+- **Each criterion decides among what the one before it kept.** Its cutoff, `carve_above` and slope limit act on the
+  voxels still there when it starts, and it never brings back a voxel an earlier criterion removed. The order therefore
+  matters. The performance to keep is always a share of what an empty site gives: `performance_kept: 0.8` in the second
+  criterion asks that its own test surfaces keep 80 % of that, whatever the first one removed. When the first one left
+  enough open already, the second cuts no score, and only its slope limit can still remove voxels. Later criteria can
+  only raise a criterion's performance.
 - **Exporting and massing build once, from the last criterion.** Massing measures its floor plates against the
   maximum volume as drawn and its saved footprint, so the facades follow the drawn outline instead of the voxel
   staircase of the envelope.
@@ -47,7 +49,7 @@ criteria:
     name: Daylight on neighbors' windows
     mode: daylight
     test_surface_path: "protect/windows.ply"
-    carve_fraction: 0.7
+    performance_kept: 0.7
   - id: winter-sun
     name: Winter sun on the yard
     mode: benefit
@@ -58,7 +60,7 @@ criteria:
     end_month: 2
     end_day: 28
     end_hour: 16
-    carve_fraction: 0.8
+    performance_kept: 0.8
 ```
 
 Relative paths are resolved against the folder of the YAML file, as in any config. A file with a `criteria:` list
@@ -68,7 +70,7 @@ is a chain file, and `load_config` refuses it: use `load_chain`, or let `usc run
 
 | Belongs to | Settings |
 |---|---|
-| **Each criterion** | `id`, `name`, `mode`, `test_surface_path`; the carving rule (`threshold`, `carve_fraction`, `score_smoothing`, `carve_above`, `carve_above_min_consecutive`, `max_slope_deg`); the mode's own settings (the analysis period `start_month` .. `end_hour` or an `analysis_period:` mapping, `sun_steps_per_hour`, `min_altitude`, `time_basis`, `balance_temperature`, `balance_offset`, `simulated_weights_path`, `include_harm`, `tilted_plane_angle_deg`, `dew_point_celsius`, `bliss_k`, `min_sky_elevation_deg`, `view_regions`, `view_from_height_m`, `view_kept`); `edge_taper` |
+| **Each criterion** | `id`, `name`, `mode`, `test_surface_path`; the carving rule (`threshold`, `performance_kept`, `score_smoothing`, `carve_above`, `carve_above_min_consecutive`, `max_slope_deg`); the mode's own settings (the analysis period `start_month` .. `end_hour` or an `analysis_period:` mapping, `sun_steps_per_hour`, `min_altitude`, `time_basis`, `balance_temperature`, `balance_offset`, `simulated_weights_path`, `include_harm`, `tilted_plane_angle_deg`, `dew_point_celsius`, `bliss_k`, `min_sky_elevation_deg`, `view_regions`, `view_from_height_m`, `view_kept`); `edge_taper` |
 | **Shared by the chain** | `max_volume_path`, `context_path`, `terrain_path`, `context_blocks_rays`, `voxel_size`, `grid_step`, `ray_length`, `rays_per_patch` (a criterion's own setting until 2026-11-09; a criterion whose mode does not trace the sky is given none), `person_height_m` and `standing_max_slope_deg` (read by the mode `view`), `device`, `epw_path`, `out_dir`, `north_deg`, `margin_frac`, `performance_readout`, and the exporting and massing settings (`min_voxels`, `apply_smoothing`, `final_mesh_format`, `ground_floor_height`, `floor_height`, `min_plate_dimension`, `plate_tolerance`, `plate_stacking`, `diagnostics`, `diagnostic_plots`) |
 
 In code the first row is `urbansolarcarver.chain_config.CRITERION_KEYS`; every other config key is shared.
@@ -150,7 +152,7 @@ outputs/
 The run report has a "Criteria" section with one row per criterion (name, mode, rule, cutoff with its unit, voxels at
 start, voxels kept). With two or more criteria a "Chain" section follows: the maximum volume (the filled voxels the
 first criterion started with), the volume left after each criterion in m³, its share of the maximum volume and, when a
-criterion reports it, the performance after that criterion's carving, and the
+criterion reports it, the performance asked and the performance reached after that criterion's carving. The
 total time covers every criterion's analysis and carving. Its Settings, Analysis and Carving sections
 describe the last criterion.
 
@@ -191,7 +193,7 @@ function also takes its result). The mask of this run is never True where the pr
 
 Scores do not depend on the other criteria, so an earlier criterion's settings change only the thresholding of the
 criteria after it, which takes seconds. Only a change to a criterion's own mode settings or test surfaces, or to a
-shared setting such as the voxel size, needs its rays traced again. To change the carve amount of the first criterion
+shared setting such as the voxel size, needs its rays traced again. To change the performance to keep of the first criterion
 and see the effect on the whole chain, edit it and run `usc run -c chain.yaml --start-from thresholding`.
 
 ## In the browser app's service
@@ -200,7 +202,9 @@ The local service behind `usc ui` keeps the criteria of a project in `project.js
 
 A run does only what changed. The service compares each criterion's settings and test surfaces with the ones its results were made from, and asks the engine to trace only the criteria whose rays changed (`trace_criteria`), then to threshold the chain from the first traced criterion on. When a criterion earlier in the chain needs thresholding again while a later one is traced, it also sends `threshold_from_criterion`; when no criterion needs tracing, it thresholds the chain from the first criterion whose thresholding is out of date on (`threshold_from_criterion`), so the ones before it keep their results. The result of each criterion, the volume each one kept and the criterion that removed each voxel are served per criterion.
 
-On the packaged Perimeter block example (Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060), the first analysis took 2.4 s and kept 187,743 m³. After adding the Daylight criterion, the next analysis traced only that criterion and took 2.7 s; the chain then kept 187,743 m³ after the first criterion and 119,848 m³ after the second. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see [Several criteria](ui.md#several-criteria)). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in [Criteria in a project](ui.md#criteria-in-a-project).
+<!-- figures from before the performance setting; to update once the examples' performances are set -->
+
+On the packaged Perimeter block example (Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060; measured before Daylight was set by the performance to keep), the first analysis took 2.4 s and kept 187,743 m³. After adding the Daylight criterion, the next analysis traced only that criterion and took 2.7 s; the chain then kept 187,743 m³ after the first criterion and 119,848 m³ after the second. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see [Several criteria](ui.md#several-criteria)). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in [Criteria in a project](ui.md#criteria-in-a-project).
 
 ## Example: a gap plot in a row of townhouses
 
@@ -214,13 +218,19 @@ Buildings: © 3DBAG by tudelft3d and 3DGI, licensed under CC BY 4.0 ([copyright 
 
 The plot is 316 m², in the south row of the block. The 3DBAG has no windows, so the facades stand for them.
 
-| # | Criterion | Mode | Test surfaces | Period | `carve_fraction` |
-|---|---|---|---|---|---|
-| 1 | Daylight of the neighbors' facades | Daylight | the facades that face the plot, of the houses across the backyards (they face south) and across the street (they face north) | none | 0.75 |
-| 2 | Winter sun on the facades across the backyards | Solar heating | the facades across the backyards | 1 October to 30 April | 0.6 |
-| 3 | Solar energy on the roofs | Solar energy | the roofs of the houses across the backyards and of the houses on each side of the plot | the whole year | 0.9 |
+| # | Criterion | Mode | Test surfaces | Period |
+|---|---|---|---|---|
+| 1 | Daylight of the neighbors' facades | Daylight | the facades that face the plot, of the houses across the backyards (they face south) and across the street (they face north) | none |
+| 2 | Winter sun on the facades across the backyards | Solar heating | the facades across the backyards | 1 October to 30 April |
+| 3 | Solar energy on the roofs | Solar energy | the roofs of the houses across the backyards and of the houses on each side of the plot | the whole year |
 
-The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. Each criterion carves by `carve_fraction`: it removes the highest-scoring voxels that together hold that share of the obstruction scores of what the criterion before it kept, three quarters of the scores for the daylight criterion and nine tenths for the roofs criterion. The facades across the backyards are one file that the first two criteria share. At 0.5 m voxels the chain keeps:
+The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. The facades across the backyards are one file that the first two criteria share. Each criterion is set by the performance to keep (`performance_kept`) and starts at 70 %: it removes the least volume that leaves its test surfaces 70 % of what an empty site gives them.
+
+The figures below were measured before this setting existed, with another carving rule, so a run of the example as it starts gives others.
+
+<!-- figures from before the performance setting; to update once the examples' performances are set -->
+
+At 0.5 m voxels the chain kept:
 
 | After | Volume kept | Share of the maximum volume |
 |---|---|---|
@@ -228,19 +238,19 @@ The test surfaces are of the houses within 34 m of the plot's middle along the r
 | Winter sun | 3,166 m³ | 49 % |
 | Roofs | 3,088 m³ | 48 % |
 
-What each criterion's carving gives its own test surfaces, beside its carve amount (see [Performance and volume of a carving](modes.md#performance-and-volume-of-a-carving)):
+What each criterion's carving gave its own test surfaces (see [Performance and volume of a carving](modes.md#performance-and-volume-of-a-carving)):
 
-| Criterion | Carve amount | Performance, of what an empty site gives the test surfaces | Before carving | Volume, of the maximum volume | Volume, of what the earlier criteria left |
-|---|---|---|---|---|---|
-| Daylight | 75 % | 95.5 % | 85.7 % | 61.3 % | (first criterion) |
-| Winter sun | 60 % | 93.6 % | 87.9 % | 49.0 % | 79.9 % |
-| Roofs | 90 % | 99.95 % | 99.1 % | 47.8 % | 97.6 % |
+| Criterion | Performance, of what an empty site gives the test surfaces | Before carving | Volume, of the maximum volume | Volume, of what the earlier criteria left |
+|---|---|---|---|---|
+| Daylight | 95.5 % | 85.7 % | 61.3 % | (first criterion) |
+| Winter sun | 93.6 % | 87.9 % | 49.0 % | 79.9 % |
+| Roofs | 99.95 % | 99.1 % | 47.8 % | 97.6 % |
 
-The roofs already receive 99.1 % of what an empty site gives them when their criterion starts, so its carve amount of 90 % removes little volume and adds less than one point.
+The roofs already received 99.1 % of what an empty site gives them when their criterion started, so its carving removed little volume and added less than one point.
 
-The envelope is 11 to 11.5 m high over most of the plot, about the height of the row, and falls to 8.5 m at the back, where the plot stands south of the facades across the backyards, about 15 m away. So with these rules the neighbors' daylight, winter sun and roofs leave room for a building about as high as the row, not for the six storeys the developer wants. The carving rule is a choice: a lower `carve_fraction` protects less and keeps more (at 0.5 for all three, with the winter period from 15 October to 15 April, the chain keeps 58 % and reaches 18 m along the street). About 0.3 % of the test points have every ray blocked, where a facade meets a shed or an extension, and protect nothing; the run reports them.
+With those carvings the envelope is 11 to 11.5 m high over most of the plot, about the height of the row, and falls to 8.5 m at the back, where the plot stands south of the facades across the backyards, about 15 m away. So at those performances the neighbors' daylight, winter sun and roofs leave room for a building about as high as the row, not for the six storeys the developer wants. The performance to keep is a choice: a lower one protects less and keeps more volume. About 0.3 % of the test points have every ray blocked, where a facade meets a shed or an extension, and protect nothing; the run reports them.
 
-**Develop** starts with a 4 m ground floor, a 6 m module and 20 % of a module's volume allowed outside the envelope (`plate_tolerance: 0.2`): it builds 790 m² of floor area in three storeys (316, 316 and 158 m²).
+**Develop** starts with a 4 m ground floor, a 6 m module and 20 % of a module's volume allowed outside the envelope (`plate_tolerance: 0.2`): in that envelope it builds 790 m² of floor area in three storeys (316, 316 and 158 m²).
 
 **Simulate** starts with three studies, one like each criterion, each with the envelope standing on the plot: the overcast sky component on the facades, the useful solar gains from 1 October to 30 April on the facades across the backyards, and the solar energy of the year on the roofs. They are not run yet; Run computes them, each beside its value with nothing built on the plot.
 
@@ -262,10 +272,14 @@ Buildings: created by the Urban Solar Carver project by processing the 3D city m
 |---|---|---|---|---|
 | 1 | Winter sun on the park | Sun hours | the park, drawn on the ground | no shade on the park from 11:00 to 14:00, 1 November to 28 February (`threshold: 0`, the starting rule of the mode) |
 | 2 | View of the sea | Views | the facades that face the block of two towers of 100 m, one north of the block and one east of it | 80 % of the view kept (`threshold: view_kept`, `view_kept: 0.8`) |
-| 3 | Daylight of the facades around the block | Daylight | the facades that face the block, of the buildings within 90 m of it | the highest-scoring voxels that hold half of the obstruction scores are removed (`carve_fraction: 0.5`) |
+| 3 | Daylight of the facades around the block | Daylight | the facades that face the block, of the buildings within 90 m of it | the performance to keep, which starts at 70 % of what an empty site gives the facades (`performance_kept: 0.7`) |
 | 4 | Slant planes from the streets | Angle rule | the far side of each street, as an upright strip that faces the block | everything above a plane that rises 1.5 m per meter from the far side of the street (`tilted_plane_angle_deg: 56.31`) |
 
 The sea horizon is a distant feature: a band from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. Its direction is chosen for the example, not taken from the place. The example stores it in the project (Inputs, Distant features), where its squares can be painted anew, and the second criterion picks it. An entry of `examples.json` gives such features in `distant_features`, each with its bearings, its altitudes and the criteria that keep it in view.
+
+The figures below from the Daylight criterion on were measured before the performance setting existed, with another carving rule, so a run of the example as it starts gives others.
+
+<!-- figures from before the performance setting; to update once the examples' performances are set -->
 
 With voxels of 2 m:
 
@@ -280,7 +294,7 @@ With the park on the south side the sun rule costs little beyond the park's own 
 
 The layout decides the result. An earlier layout had the park in the north-east corner, north of most of the volume: the sun rule then left the full height only on a triangle of about 50 by 55 m in the north-west corner and a wedge of 16 to 50 m elsewhere, and the two criteria kept 350,080 m³. Moving the park to the south, as a designer would after seeing that, keeps 947,952 m³. Moving it in the app shows the same.
 
-**The Daylight criterion protects the facades around the block**: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It removes the highest-scoring voxels that together hold half of the obstruction scores (`carve_fraction: 0.5`, a share chosen for the example). It takes off 38 % of what the first two criteria kept, mostly on the east and north sides, where the volume stood at full height close to the facades across the street. With this carve amount of 50 % its performance is 88.1 % of what an empty site gives the test surfaces, against 73.4 % before carving, and the volume left is 22.6 % of the maximum volume, 61.8 % of what the earlier criteria left (see [Performance and volume of a carving](modes.md#performance-and-volume-of-a-carving)). It is the only criterion of this example that reports a performance.
+**The Daylight criterion protects the facades around the block**: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It is set by the performance to keep and starts at 70 %. The carving of the table took off 38 % of what the first two criteria kept, mostly on the east and north sides, where the volume stood at full height close to the facades across the street. Its performance was 88.1 % of what an empty site gives the test surfaces, against 73.4 % before carving, and the volume left was 22.6 % of the maximum volume, 61.8 % of what the earlier criteria left (see [Performance and volume of a carving](modes.md#performance-and-volume-of-a-carving)). It is the only criterion of this example that reports a performance.
 
 **The Angle rule follows the slant planes of the Japanese Building Standards Act** (article 56), which limits a building by planes that rise from the far side of each street it fronts: 1.5 m up per meter of distance in a commercial zone. The streets here are 19 m (north), 40 m (east), 31 m (south) and 33 m (west) from the block's outline to their far side, measured on the road polygons of the same data, so the planes stand 28.5, 60, 46.5 and 49.5 m high at the block's outline. They remove 27,904 m³, mostly along the north side, where the street is the narrowest. Two things differ from the Act. In the Act a plane applies only within 20 to 50 m of the far side of the street, by the zone's floor area ratio, and a building further back is free of it; the Angle rule has no such limit, so the planes here cover the whole block. And the east street is drawn 40 m wide, 2 m less than measured, because a building of 16 m reaches up to 1.6 m over the measured line. The example is an illustration, not a check against the Act.
 
