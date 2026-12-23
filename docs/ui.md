@@ -402,9 +402,9 @@ A project made with an earlier version opens as a chain of one criterion: one ca
 
 A project whose criterion still carries the earlier setting `carve_fraction` opens, but a save or a run is refused with a message that names `performance_kept`, the performance to keep. Three ways bring it up to date:
 
-- A project made from an example: **Reset to the example** in its menu.
+- A project made from an example: **Reset to the example** in its menu, which replaces the project by a fresh copy of the example and moves the old folder to the recycle bin. Changes you made to the project are not in the copy.
 - One criterion among several carries it: delete that criterion and add it again.
-- More than one criterion carries it, or the only one does: the app refuses to add or delete a criterion there. With the project closed, take `carve_fraction` out of the `settings` of each criterion in the project folder's `project.json`, then open the project and set the performance to keep. That save writes `config.yaml` again.
+- More than one criterion carries it, or the only one does: the app refuses to add or delete a criterion there. With the project closed, take `carve_fraction` out of both files of the project folder that hold it, for each criterion: from its `settings` in `project.json` and from its entry under `criteria:` in `config.yaml`. Then open the project; each of these criteria starts at a performance to keep of 70 %.
 
 ## The typical building
 

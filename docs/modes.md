@@ -217,7 +217,7 @@ Nothing is reported when nothing reaches the test surfaces on an empty site, or 
 | Outcome | Meaning |
 |---|---|
 | `reached` | The share asked is kept, to within 0.1 point |
-| `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning; at the starting 70 % it holds for most of the packaged examples |
+| `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning. Among the packaged examples, the starting 70 % is already there for the Daylight criterion of *Tower beside a park* (78.9 %), for *New building among neighbors* (94.9 %) and for the Daylight (85.7 %) and roofs criteria of *Gap plot in a row of townhouses* |
 | `not_reached` | No cut reaches the share. The result is the least carving that reaches the most, with the issue `performance_kept_not_reached` |
 
 When nothing reaches the test surfaces on an empty site, no score is cut and the run reports `performance_no_open_rays`.
@@ -229,6 +229,7 @@ When nothing reaches the test surfaces on an empty site, no score is cut and the
 | Run | Time |
 |---|---|
 | At a numeric cutoff, analysed with `performance_readout: false` | 0.93 s |
+| A first carving at a numeric cutoff with the readout on: the curve is built and the carving at the cutoff is traced once | 9.35 s |
 | A first carving at `performance_kept: 0.9` | 9.5 s |
 | Another share in the same output folder, which reuses the curve | 2.6 s |
 

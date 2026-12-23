@@ -80,7 +80,7 @@ npm test && npm run build
 python -m pytest -n 8
 ```
 
-The whole suite, sweeps included. From time to time, and before a release, run it without `-n` (about 5 minutes): a
+The whole suite, sweeps included. From time to time, and before a release, run it without `-n`: a
 serial run catches a test that only passes after another one has run. Also run, when they apply:
 
 - after a change to the engine's numerics, the randomised Monte Carlo sweep: `python tests/montecarlo.py` (see its
