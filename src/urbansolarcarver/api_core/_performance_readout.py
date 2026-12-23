@@ -123,6 +123,8 @@ def performance_block(measure, *, max_volume: np.ndarray, received: np.ndarray, 
             final = mask_at(cutoff).final
             open_now, kept = open_weight(final, part((1.0 + _MASKS_PART) / 2, 1.0)), int(final.sum())
     else:
+        # Kept as the earlier curve has it, without checking the new mask against the others: the figures of the setting taken
+        # are traced from the final mask either way.
         nested = earlier.includes_slope_limit
         before, performance_before = earlier.before, earlier.performance_before
         masks = mask_at(cutoff)
@@ -263,7 +265,8 @@ def _count_masks(mask_of, candidates: np.ndarray, received: np.ndarray, report) 
 def _carve_amounts(compared: np.ndarray, scores: np.ndarray, candidates: np.ndarray) -> np.ndarray:
     """Per candidate, the *scores* of the voxels whose value *compared* is above it over the scores of all of them, as
     :func:`~urbansolarcarver.scoring.carve_fraction_threshold` counts them: without the values that are not finite. 0 when no
-    voxel has a score."""
+    voxel has a score. The candidates are compared in the values' own type, as the mask compares them: a cutoff that rounds to
+    a value keeps its voxels."""
     finite = np.isfinite(compared) & np.isfinite(scores)
     order = np.argsort(compared[finite])
     ascending, mass = compared[finite][order], scores[finite][order].astype(np.float64)
@@ -271,4 +274,4 @@ def _carve_amounts(compared: np.ndarray, scores: np.ndarray, candidates: np.ndar
     mass_from = np.concatenate([np.cumsum(mass[::-1])[::-1], [0.0]])
     if mass_from[0] <= 0.0:
         return np.zeros(len(candidates))
-    return mass_from[np.searchsorted(ascending, candidates, side="right")] / mass_from[0]
+    return mass_from[np.searchsorted(ascending, candidates.astype(compared.dtype), side="right")] / mass_from[0]

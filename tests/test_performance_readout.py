@@ -136,6 +136,19 @@ def test_a_carve_amount_counts_the_scores_of_what_goes_with_a_carved_voxel():
     assert points[0]["carve_amount"] == pytest.approx(1.0) and points[-1]["carve_amount"] == 0.0
 
 
+@pytest.mark.parametrize("earlier", [False, True], ids=["new curve", "reused curve"])
+def test_a_cutoff_that_ties_with_a_score_keeps_its_voxels_in_the_carve_amount(earlier):
+    """The mask compares the float32 scores with the cutoff in float32, where 0.1 is the score 0.1: its voxels are kept, and
+    the carve amount does not count them."""
+    scores = np.array([0, 0.1, 0.1, 0.1, 0.2, 0.3, 0], dtype=np.float32).reshape(SHAPE)
+    changes = dict(scores=scores, compared=scores, cutoff=0.1, mask_at=lambda c: _masks(OCCUPIED & (scores <= c)))
+    if earlier:
+        changes["earlier"] = _reused(_block(**{**changes, "cutoff": 0.25}))
+    block = _block(**changes)
+    assert block["volume"] == pytest.approx(4 / 6)
+    assert _chosen(block)["carve_amount"] == pytest.approx(0.5 / 0.8)
+
+
 def test_what_the_slope_limit_takes_at_every_cutoff_still_counts_as_there_before_carving():
     """The slope limit can take a voxel although the cutoff carves nothing: it blocks before the carving, and at no cutoff."""
     def slope_takes_the_top(cutoff):

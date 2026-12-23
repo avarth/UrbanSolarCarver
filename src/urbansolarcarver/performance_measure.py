@@ -287,7 +287,8 @@ def build_performance_measure(*, mode, settings, points, normals, patch_weights,
     patch_weights : array, shape (145,)
         The carving's weight per sky patch (:func:`performance_patch_values`).
     blocking_mesh : context_geometry.BlockingMesh or None
-        The context and terrain, on *device*.
+        The context and terrain, on *device*; they block here also when the
+        scoring leaves them out (``context_blocks_rays`` off), as in the check.
     obstacles : sky_obstacles.ObstacleTable or None
         The band obstacles.
     skin_mass : array or tensor, shape (X, Y, Z)

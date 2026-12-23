@@ -551,7 +551,8 @@ def preprocessing(
         daylight, irradiance, benefit and radiative_cooling, with
         ``cfg.performance_readout``: the test points and the grid in the
         local frame, the check metric's value per sky patch, the rays that
-        are blocked and what reaches each test point on an empty site
+        the context, the terrain and the band obstacles block (also with
+        ``context_blocks_rays`` off) and what reaches each test point on an empty site
         (``performance_measure.PerformanceMeasure``), so thresholding can
         measure the performance without a mesh.
     ``manifest.json``
@@ -791,13 +792,17 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         pw_path = None
         pw_np = None
 
-    # The performance measure, in the local frame like the view measure: every test point, with the blocking mesh, the
-    # obstacles and the solid mass the scores were made with.
+    # The performance measure, in the local frame like the view measure: every test point, with the obstacles and the solid
+    # mass the scores were made with. The context and the terrain always block its rays, as they do in the check
+    # (solar_check): through scoring's mesh, or one built here when context_blocks_rays is off and scoring has none.
     performance_measure_path = None
     if settings.performance_readout and has_performance_measure(mode):
         performance_measure_path = out_path / "performance_measure.npz"
+        measure_blocking_mesh = blocking_mesh if blocking_mesh is not None else build_blocking_mesh(
+            [context_mesh, terrain_mesh], resolved_device)
         build_performance_measure(
-            mode=mode, settings=settings, points=pts, normals=norms, patch_weights=pw_np, blocking_mesh=blocking_mesh,
+            mode=mode, settings=settings, points=pts, normals=norms, patch_weights=pw_np,
+            blocking_mesh=measure_blocking_mesh,
             obstacles=obstacles, skin_mass=voxel_grid if solid is None else solid, origin=origin, extent=extent,
             resolution=resolution, device=resolved_device,
         ).save(performance_measure_path)

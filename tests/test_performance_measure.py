@@ -209,6 +209,23 @@ def test_the_empty_site_is_the_checks_open_column():
 
 
 @REQUIRES_WARP_CPU
+@pytest.mark.parametrize("surroundings", ["context", "terrain"])
+@pytest.mark.parametrize("context_blocks_rays", [True, False])
+def test_preprocessing_measures_with_the_surroundings_blocking_whatever_scoring_does(tmp_path, context_blocks_rays, surroundings):
+    """The check blocks with the context and the terrain always, so the measure does too when the scores ignore them."""
+    from urbansolarcarver import preprocessing
+    paths = {"max_volume_path": box_between(*MAX_VOLUME), "test_surface_path": _facade(), f"{surroundings}_path": _context()}
+    for name, mesh in paths.items():
+        mesh.export(tmp_path / f"{name}.ply")
+    config = _config(**{name: str(tmp_path / f"{name}.ply") for name in paths}, performance_readout=True,
+                     context_blocks_rays=context_blocks_rays)
+    preprocessing(config, tmp_path / "pre")
+    measure = PerformanceMeasure.load(tmp_path / "pre" / "performance_measure.npz")
+    _assert_the_checks_open_column(SimpleNamespace(measure=measure, config=config), _context())
+    assert measure.open_empty.sum() < 0.98 * _scene().measure.open_empty.sum()       # the surroundings block some sky
+
+
+@REQUIRES_WARP_CPU
 @pytest.mark.parametrize("change", [dict(rays_per_patch=1), dict(edge_taper=2.0), dict(sky_obstacles=[BAND]),
                                     dict(rays_per_patch=1, sky_obstacles=[BAND])],
                          ids=["patch centres", "edge taper", "obstacles", "obstacles and patch centres"])

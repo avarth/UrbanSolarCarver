@@ -122,9 +122,10 @@ def test_a_second_run_with_the_performance_readout_off_removes_the_measure(tmp_p
     assert not (tmp_path / "pre" / "performance_measure.npz").exists()
 
 
-@pytest.mark.parametrize("with_context", [True, False])
-def test_the_performance_measure_is_built_from_what_scoring_used(with_context, tmp_path, monkeypatch):
-    """The points, the grid, what blocks the rays and the solid mass of the skin rule are those the scores were made with."""
+@pytest.mark.parametrize("with_context, context_blocks_rays", [(True, True), (True, False), (False, True)])
+def test_the_performance_measure_is_built_from_what_scoring_used(with_context, context_blocks_rays, tmp_path, monkeypatch):
+    """The points, the grid, the band obstacles and the solid mass of the skin rule are those the scores were made with. So is
+    the blocking mesh when scoring has one; when scoring ignores the context, the measure gets a mesh of its own."""
     from _geometry import box_between
     module = importlib.import_module("urbansolarcarver.api_core.preprocessing")
     scored, measured = {}, {}
@@ -147,10 +148,17 @@ def test_the_performance_measure_is_built_from_what_scoring_used(with_context, t
         box_between([3.0, -5.0, -6.0], [9.0, 5.0, 5.0]).export(tmp_path / "context.ply")
         surroundings = dict(context_path=str(tmp_path / "context.ply"),
                             sky_obstacles=[{"name": "Ridge", "outlines": [[[150, 0], [200, 0], [200, 40], [150, 40]]]}])
-    _preprocessing_manifest(tmp_path, performance_readout=True, edge_taper=1.0, **surroundings)
-    for name in ("points", "normals", "origin", "extent", "resolution", "blocking_mesh", "obstacles"):
+    meshes_built = []
+    build_mesh = module.build_blocking_mesh
+    monkeypatch.setattr(module, "build_blocking_mesh", lambda *args: meshes_built.append(build_mesh(*args)) or meshes_built[-1])
+    _preprocessing_manifest(tmp_path, performance_readout=True, edge_taper=1.0, context_blocks_rays=context_blocks_rays,
+                            **surroundings)
+    for name in ("points", "normals", "origin", "extent", "resolution", "obstacles"):
         assert measured[name] is scored[name], name
     assert (measured["blocking_mesh"] is not None) == (measured["obstacles"] is not None) == with_context
+    assert (scored["blocking_mesh"] is not None) == (with_context and context_blocks_rays)
+    if with_context:
+        assert len(meshes_built) == 1 and measured["blocking_mesh"] is meshes_built[0]      # one mesh, also when both use it
     assert measured["skin_mass"] is scored["skin_occupancy" if with_context else "voxel_grid"]
 
 
