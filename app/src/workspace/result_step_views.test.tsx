@@ -53,7 +53,7 @@ afterEach(() => {
 function carvingProps(overrides: Partial<CarvingStepProps> = {}): CarvingStepProps {
   return {
     form: formFor("time-based", { threshold: { method: "cutoff", value: 1.5 } }), isWeightedMode: false, summary: CARVING, scorePoints: SCORE_POINTS,
-    analysisOutOfDate: false, carvingDimmed: false, autoUpdate: true, thresholdDisabledReason: null,
+    analysisOutOfDate: false, carvingDimmed: false, curveHolds: true, autoUpdate: true, thresholdDisabledReason: null,
     settingsDisabledReason: null, onChange: vi.fn(), onThresholdCommit: vi.fn(), onCarvingSettingCommit: vi.fn(), ...overrides,
   };
 }
@@ -876,24 +876,31 @@ test("the preview is worked out from the scores without a curve to read, or with
   }
 });
 
-test("the curve belongs to the carving it came with: after another carving setting changed the preview does not read it", () => {
+const withCarveAmount = (form: FormState, amount: number) => formReducer(form, { type: "values_changed", values: { carve_fraction: amount } });
+
+// When the curve holds is tested in ProjectWorkspace.performance_preview.
+test("the preview is read from the curve while it holds, also with the carving dimmed, and from the scores when it does not", () => {
   const props = weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE) });
-  const withChange = (values: Record<string, unknown>) => formReducer(props.form, { type: "values_changed", values });
-  rendered = renderForTest(<CarvingStep {...props} form={withChange({ max_slope_deg: 40 })} />);
-  pressHandleKey(rendered.container, "PageUp");
-  expect(previewNote(rendered.container)).toBe(PREVIEW_FROM_SCORES);
-  expect(rendered.container.querySelector(".performance-chart-preview")).toBeNull();
-  rendered.unmount();
-  // A change stored and not run yet: the carving is dimmed
-  rendered = renderForTest(<CarvingStep {...props} carvingDimmed />);
-  pressHandleKey(rendered.container, "PageUp");
-  expect(previewNote(rendered.container)).toContain("of the volume, before the slope limit.");
-  expect(rendered.container.querySelector(".performance-chart-preview")).toBeNull();
-  rendered.unmount();
-  // Another carve amount is a place on the same curve
-  rendered = renderForTest(<CarvingStep {...props} form={withChange({ carve_fraction: 0.3 })} />);
-  pressHandleKey(rendered.container, "PageUp");
+  for (const [curveHolds, analysisOutOfDate] of [[false, false], [true, true]]) {
+    const shown = renderForTest(<CarvingStep {...props} form={withCarveAmount(props.form, 0.3)} curveHolds={curveHolds} analysisOutOfDate={analysisOutOfDate} />);
+    expect(previewNote(shown.container)).toContain("of the volume, before the slope limit.");
+    expect(shown.container.querySelector(".performance-chart-preview")).toBeNull();
+    shown.unmount();
+  }
+  rendered = renderForTest(<CarvingStep {...props} form={withCarveAmount(props.form, 0.3)} carvingDimmed />);
   expect(previewNote(rendered.container)).toContain("performance about");
+  expect(rendered.container.querySelector(".performance-chart-preview")).not.toBeNull();
+});
+
+test("the preview's mark on the chart stands at the carve amount the note gives, not at the one the curve has at that cutoff", () => {
+  // The curve goes from 94 % at a cutoff of 1.5 to 62 % at 5.5; the scores give 94 % for a cut between the scores 1 and 5
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE) })} />);
+  pressHandleKey(rendered.container, "PageUp");
+  expect(previewNote(rendered.container)).toContain("carve amount 94\u00a0%");
+  const chart = rendered.container.querySelector(".performance-chart")!;
+  const xOf = (selector: string, end = "x1") => Number(chart.querySelector(selector)!.getAttribute(end));
+  const left = xOf(".histogram-axis"), right = xOf(".histogram-axis", "x2");
+  expect((xOf(".performance-chart-preview") - left) / (right - left)).toBeCloseTo((5 + 9.6) / (1 + 5 + 9.6), 3);
 });
 
 test("the performance and its chart are dimmed with the carving when the analysis is out of date, their text at full opacity", () => {

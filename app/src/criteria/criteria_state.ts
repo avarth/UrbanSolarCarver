@@ -10,6 +10,12 @@ export type CardStatus =
   | { kind: "current" | "out_of_date" | "running" | "bypassed" | "no_test_surfaces" | "not_run" }
   | { kind: "updates_from"; from: string };
 
+/** The criteria that are on before a criterion in the chain, in order, and whether the carving of each is current. */
+export interface EarlierCriteria {
+  ids: readonly string[];
+  everyCarvingCurrent: boolean;
+}
+
 /** What a run of the project would do: its analysis (and the carving after it), only the carving, or nothing (null). */
 export type RunAction = "analysis" | "carving" | null;
 

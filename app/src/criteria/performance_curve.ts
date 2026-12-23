@@ -1,5 +1,5 @@
 // Reading the curve a weighted criterion's carving reports (PerformanceCurve: what reaches the test surfaces and the volume left at
-// each candidate cutoff) at any cutoff, for the preview and the marks of its chart.
+// each candidate cutoff) at any cutoff, for the preview's figures and the setting's mark on its chart.
 import type { PerformanceCurve } from "../api_client/client";
 
 /** The figures at one cutoff, each a share from 0 to 1. */

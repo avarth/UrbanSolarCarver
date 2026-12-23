@@ -1,6 +1,6 @@
 // The performance and the volume of a weighted criterion against the carve amount, at every cutoff of the curve the run summary carries:
 // two lines, each named at its end and in a different stroke, so colour is not needed to tell them apart. A dotted vertical mark shows the
-// setting of the last carving, a dashed one the cutoff previewed on the histogram. The same points are in a table for screen readers.
+// setting of the last carving, a dashed one the carve amount previewed on the histogram, as the preview's note gives it. The same points are in a table for screen readers.
 // Drawn as SVG, as ViewCurveChart, whose grid it shares.
 import { formatNumber, formatPercent } from "../format_numbers";
 import { messages } from "../messages";
@@ -20,11 +20,10 @@ type CurvePoint = PerformanceCurve["points"][number];
 const xOfAmount = (carveAmount: number) => PLOT_LEFT + Math.min(1, Math.max(0, carveAmount)) * PLOT_WIDTH;
 const shareText = (share: number) => formatNumber(share * 100, "%", 1);
 
-/** *previewCutoff*: the cutoff previewed on the histogram, or null. Draws nothing for a curve of fewer than two points. */
-export function PerformanceChart({ curve, previewCutoff }: { curve: PerformanceCurve; previewCutoff: number | null }) {
+/** *previewCarveAmount*: the carve amount (0 to 1) of the cutoff previewed on the histogram, or null. Draws nothing for a curve of fewer than two points. */
+export function PerformanceChart({ curve, previewCarveAmount }: { curve: PerformanceCurve; previewCarveAmount: number | null }) {
   const setting = figuresAtCutoff(curve, curve.chosen_cutoff);
   if (setting === null) return null;
-  const preview = previewCutoff === null ? null : figuresAtCutoff(curve, previewCutoff);
   // The curve ascends by cutoff, so its carve amount descends: turned round, the points run from left to right.
   const points = [...curve.points].reverse();
   const path = (shareOf: (point: CurvePoint) => number) =>
@@ -45,8 +44,8 @@ export function PerformanceChart({ curve, previewCutoff }: { curve: PerformanceC
         ))}
         <line className="performance-chart-setting" x1={settingX} x2={settingX} y1={PLOT_TOP - 2} y2={BASELINE} />
         <text className="performance-chart-setting-label" x={settingX} y={PLOT_TOP - 6} textAnchor={setting.carveAmount > 0.5 ? "end" : "start"}>{words.setting}</text>
-        {preview !== null && (
-          <line className="performance-chart-preview" x1={xOfAmount(preview.carveAmount)} x2={xOfAmount(preview.carveAmount)} y1={PLOT_TOP - 2} y2={BASELINE} />
+        {previewCarveAmount !== null && (
+          <line className="performance-chart-preview" x1={xOfAmount(previewCarveAmount)} x2={xOfAmount(previewCarveAmount)} y1={PLOT_TOP - 2} y2={BASELINE} />
         )}
         <path className="performance-chart-line performance-chart-line-performance" d={path((point) => point.performance)} />
         <text className="performance-chart-line-label performance-chart-line-label-performance" x={nameX} y={performanceNameY} dominantBaseline="middle">{words.performance}</text>

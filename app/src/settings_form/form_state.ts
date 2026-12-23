@@ -102,7 +102,7 @@ export type FormAction =
   | { type: "form_restarted"; start: FormStart };
 
 /** A value with the keys of every object in sorted order, so two values that are the same data have the same text (arrays keep their order). */
-function inKeyOrder(value: unknown): unknown {
+export function inKeyOrder(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(inKeyOrder);
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))

@@ -471,6 +471,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     form, currentForm, dispatch, flushSave, changeAndSave, isWeightedMode: modeInfo?.score_kind === "weighted_sum", stages: shownStages,
     refreshStageStatus, runs, runBlocker: workspaceCriteria.runBlocker, everyCriterionCarved, projectRunActive: runActive, origin, openStep: openTheStep,
     carvingUpdatesItself, onGoToOutputs: goToOutputsFromLink,
+    baseHeights: siteInput.source === null ? null : JSON.stringify([siteInput.heights.base, siteInput.sites.map((site) => site.base_height ?? null)]),
     // A reason that names a setting of the project settings leads there: the window opens on that field; one that names the location or
     // the weather file leads to Inputs' Location. A reason that names another criterion without test surfaces leads to that criterion,
     // its Test surfaces section open.

@@ -25,7 +25,7 @@ const TOWER: PerformanceSummary = {
 const LATER_CRITERIA = "Later criteria can only raise this.";
 
 function show(props: Partial<Parameters<typeof PerformanceResults>[0]> = {}) {
-  rendered = renderForTest(<PerformanceResults performance={TOWER} first last previewCutoff={null} {...props} />);
+  rendered = renderForTest(<PerformanceResults performance={TOWER} first last previewCarveAmount={null} {...props} />);
   return rendered.container;
 }
 function helpOf(container: HTMLElement) {
@@ -66,6 +66,6 @@ test("a run without a curve shows the figures and no chart", () => {
   expect(container.querySelector("svg")).toBeNull();
 });
 
-test("the chart marks the cutoff previewed", () => {
-  expect(show({ previewCutoff: 30 }).querySelector(".performance-chart-preview")).not.toBeNull();
+test("the chart marks the carve amount previewed", () => {
+  expect(show({ previewCarveAmount: 0.25 }).querySelector(".performance-chart-preview")).not.toBeNull();
 });

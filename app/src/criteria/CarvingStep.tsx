@@ -48,7 +48,7 @@ const VIEW_MODE = "view";
 const CARVING_RULES: readonly CarvingRule[] = ["carve_fraction", "headtail"];
 const VIEW_CARVING_RULES: readonly CarvingRule[] = ["view_from_height", "view_kept"];
 // The settings that decide the cutoff: the rule (and its value), the carve amount, the view kept and the height.
-const THRESHOLD_SETTINGS = ["threshold", "carve_fraction", "view_kept", "view_from_height_m"] as const;
+export const THRESHOLD_SETTINGS = ["threshold", "carve_fraction", "view_kept", "view_from_height_m"] as const;
 const COUNTED_FROM_SETTING = "view_from_height_m";
 // The settings of a view criterion's two rules: Whole view's height and Share of the view's share.
 const VIEW_RULE_SETTINGS = ["view_from_height_m", "view_kept"] as const;
@@ -244,19 +244,8 @@ export function settingsForCutoff(isWeightedMode: boolean, ranked: RankedScorePo
   return isWeightedMode ? manualSettings(carveAmountSetting(ranked, cutoff)) : cutoffSettings(cutoff, highestScore);
 }
 
-/** The settings *names* of *values* as one text, to tell whether two sets of settings carve the same. */
-function settingsKeyOf(names: readonly string[], values: Record<string, unknown>): string {
-  return JSON.stringify(names.map((name) => values[name] ?? null));
-}
-
-const thresholdSettingsKey = (values: Record<string, unknown>) => settingsKeyOf(THRESHOLD_SETTINGS, values);
-
-/** Whether the form changes a carving setting other than the cutoff or amount (the slope limit, the smoothing) from the stored ones. */
-function changesOtherCarvingSettings(form: FormState): boolean {
-  const names = settingsForStep("carving", form.mode, null).flatMap((group) => [...group.essential, ...group.folded]).map((view) => view.name)
-    .filter((name) => !(THRESHOLD_SETTINGS as readonly string[]).includes(name));
-  return settingsKeyOf(names, form.userValues) !== settingsKeyOf(names, form.stored.values);
-}
+/** The threshold settings of *values* as one text, to tell whether two sets of settings cut the same. */
+const thresholdSettingsKey = (values: Record<string, unknown>) => JSON.stringify(THRESHOLD_SETTINGS.map((name) => values[name] ?? null));
 
 interface ThresholdControlProps {
   view: SettingView;
@@ -412,6 +401,8 @@ export interface CarvingStepProps {
   analysisOutOfDate: boolean;
   /** The carving shown is out of date or being replaced: drawn dimmed. */
   carvingDimmed: boolean;
+  /** The performance curve of *summary* holds for another cutoff: only the cutoff or the amount changed since its carving, or nothing (useCurveValidity). */
+  curveHolds: boolean;
   /** The project's choice (Settings > Carving): a change of the carving rule reruns the carving. */
   autoUpdate: boolean;
   /** Why the threshold cannot be changed now (a run other than a carving update, or the analysis out of date); null when it can. */
@@ -549,20 +540,20 @@ export function CarvingStep(props: CarvingStepProps) {
   const keptText = (cutoff: number) => formatNumber(keptShareAt(ranked!, cutoff) * 100, messages.units.percent);
   const carveAmountText = (amount: number) => formatNumber(amount * 100, messages.units.percent);
   const formCarveAmount = manualCarveAmountOf(form, ranked);
-  // What the last carving gives, in the weighted modes but Views. Its curve holds for any cutoff with the other carving settings of that
-  // carving: once one of them changed, or the carving is out of date, a preview is not read from it.
+  // What the last carving gives, in the weighted modes but Views. A preview is read from its curve while the curve holds, also from the
+  // release of the cutoff until the results of its run arrive.
   const reportsPerformance = isWeightedMode && form.mode !== VIEW_MODE;
   const performance = reportsPerformance ? summary?.performance ?? null : null;
   const lacksPerformanceMeasure = reportsPerformance && performance === null && summary?.performance_measure_missing === true;
-  const curveHolds = !props.carvingDimmed && !analysisOutOfDate && !changesOtherCarvingSettings(form);
-  const previewCutoffOnCurve = cutoffIsPreview && curveHolds ? shownCutoff : null;
+  const previewCutoffOnCurve = cutoffIsPreview && props.curveHolds && !analysisOutOfDate ? shownCutoff : null;
   // A curve from before the slope limit is no better than the score points, whose note says that it is from before it.
   const curveOfPreview = performance?.curve?.includes_slope_limit ? performance.curve : null;
   const previewFigures = curveOfPreview === null || previewCutoffOnCurve === null ? null : figuresAtCutoff(curveOfPreview, previewCutoffOnCurve);
+  // The carve amount the preview stands for, which the note gives and the chart marks.
+  const amount = draggedCutoff !== null && ranked !== null ? carveAmountAt(ranked, draggedCutoff) : heldControlNumber !== null ? heldControlNumber / 100
+    : formCarveAmount;
   let previewNote: string | null = null;
   if (cutoffIsPreview && ranked !== null && shownCutoff !== null) {
-    const amount = draggedCutoff !== null ? carveAmountAt(ranked, draggedCutoff) : heldControlNumber !== null ? heldControlNumber / 100
-      : formCarveAmount;
     // In the weighted modes a cut stands for a carve amount, also under Automatic, which letting go of the line turns into Manual.
     if (!isWeightedMode || amount === null) previewNote = messages.cutoffPreview(cutoffText(shownCutoff), keptText(shownCutoff));
     else if (previewFigures === null) previewNote = messages.cutoffPreviewWithCarveAmount(carveAmountText(amount), cutoffText(shownCutoff), keptText(shownCutoff));
@@ -681,7 +672,7 @@ export function CarvingStep(props: CarvingStepProps) {
           )}
           {performance !== null && (
             <PerformanceResults performance={performance} first={props.placeInChain?.first ?? true} last={props.placeInChain?.last ?? true}
-                                previewCutoff={previewCutoffOnCurve} metricName={props.metricNameOf?.(performance.metric)} />
+                                previewCarveAmount={previewCutoffOnCurve === null ? null : amount} metricName={props.metricNameOf?.(performance.metric)} />
           )}
           {lacksPerformanceMeasure && <p className="performance-older-analysis">{messages.performanceResults.olderAnalysis}</p>}
           {form.mode === VIEW_MODE && summary.view != null && (

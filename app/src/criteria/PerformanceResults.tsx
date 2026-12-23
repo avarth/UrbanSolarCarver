@@ -16,15 +16,15 @@ interface PerformanceResultsProps {
   first: boolean;
   /** The criterion is the last of the chain: no later one removes more volume. */
   last: boolean;
-  /** The cutoff previewed on the histogram, marked on the chart; null without one. */
-  previewCutoff: number | null;
+  /** The carve amount (0 to 1) of the cutoff previewed on the histogram, marked on the chart; null without one. */
+  previewCarveAmount: number | null;
   /** The measure as Simulate names it, for the help of Performance; absent or null while the names are not read yet. */
   metricName?: string | null;
 }
 
 const shareText = (share: number) => formatNumber(share * 100, "%", 1);
 
-export function PerformanceResults({ performance, first, last, previewCutoff, metricName = null }: PerformanceResultsProps) {
+export function PerformanceResults({ performance, first, last, previewCarveAmount, metricName = null }: PerformanceResultsProps) {
   return (
     <div className="performance-results">
       <Subheading className="performance-heading">{words.heading}</Subheading>
@@ -43,7 +43,7 @@ export function PerformanceResults({ performance, first, last, previewCutoff, me
           {first ? words.ofMaximumVolume : words.ofMaximumVolumeAndReceived(shareText(performance.volume_of_received))}
         </span>
       </div>
-      {performance.curve !== null && <PerformanceChart curve={performance.curve} previewCutoff={previewCutoff} />}
+      {performance.curve !== null && <PerformanceChart curve={performance.curve} previewCarveAmount={previewCarveAmount} />}
     </div>
   );
 }

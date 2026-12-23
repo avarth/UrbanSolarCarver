@@ -19,8 +19,8 @@ const CURVE: PerformanceCurve = {
   ],
 };
 
-function show(curve: PerformanceCurve, previewCutoff: number | null = null) {
-  rendered = renderForTest(<PerformanceChart curve={curve} previewCutoff={previewCutoff} />);
+function show(curve: PerformanceCurve, previewCarveAmount: number | null = null) {
+  rendered = renderForTest(<PerformanceChart curve={curve} previewCarveAmount={previewCarveAmount} />);
   return rendered.container;
 }
 const textsOf = (container: HTMLElement, selector: string) => [...container.querySelectorAll(selector)].map((element) => element.textContent);
@@ -49,8 +49,8 @@ test("both axes run from 0 to 100 %, however far the curve reaches", () => {
   expect(xOf(container, ".performance-chart-setting")).toBeCloseTo(placeOnAxis(container, 0.5));
 });
 
-test("a second mark follows the cutoff previewed", () => {
-  const container = show(CURVE, 30);         // halfway between the points at 50 % and 0 %
+test("a second mark stands at the carve amount previewed", () => {
+  const container = show(CURVE, 0.25);
   expect(xOf(container, ".performance-chart-preview")).toBeCloseTo(placeOnAxis(container, 0.25));
   expect(xOf(container, ".performance-chart-setting")).toBeCloseTo(placeOnAxis(container, 0.5));
 });

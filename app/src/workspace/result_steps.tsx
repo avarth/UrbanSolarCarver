@@ -6,7 +6,7 @@
 // each stage of a run is done.
 // Parts of it have files of their own: the stages each button runs (result_stages.ts), the layers dimmed, missing or unreadable
 // (result_layers.ts), the selected criterion's part of a run summary (results_of_criterion.ts), the queue of threshold changes
-// (use_threshold_updates.ts), the fetches of the results the service holds (use_result_fetches.ts) and the cards that wait for
+// (use_threshold_updates.ts), whether the performance curve holds for a preview (use_curve_validity.ts), the fetches of the results the service holds (use_result_fetches.ts) and the cards that wait for
 // their numbers after a run (use_criteria_awaiting_numbers.ts).
 import { useState, type ReactNode } from "react";
 import { downloadWithToken, failureTextOf, getHealth, getProject, getRunSummary, getScorePoints, getSkyPatches, getStudies, getStudyValues, reportServiceProblem } from "../api_client/client";
@@ -58,6 +58,7 @@ import { dimmedLayersOf, isStageDimmed, missingLayersOf, unreadableLayerNotes } 
 import { ANALYSIS_STAGES, BUILD_STAGES, CARVING_STAGES, ENVELOPE_STAGES, FORMAT_STAGES, MASSING_STAGES } from "./result_stages";
 import { carvingOfCriterion, placeInChainOf, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
 import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
+import { useCurveValidity } from "./use_curve_validity";
 import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
 import { useThresholdUpdates } from "./use_threshold_updates";
 
@@ -105,6 +106,8 @@ export interface ResultStepsContext extends CriteriaOfResults {
   everyCriterionCarved: boolean;
   /** The project's choice: the carving reruns as its settings change (Settings > Carving, project.json). */
   carvingUpdatesItself: boolean;
+  /** The project's base heights as text, below which nothing is carved: a change of them alone leaves the analysis current. Null: not read yet; absent: none. */
+  baseHeights?: string | null;
   /** Goes to the Outputs workspace (Files in Outputs, in Envelope and Develop). */
   onGoToOutputs: () => void;
   /** A run of this project is starting or in progress: the service refuses to save its settings. */
@@ -116,6 +119,8 @@ export interface ResultStepsContext extends CriteriaOfResults {
 
 /** The settings the report's Input data part lists besides the voxel size and north: the rules, and how a massing's floors are set. */
 const DEVELOP_RULES = ["floor_area_ratio", "site_coverage", "height_limit", "plot_area"], FLOOR_SETTINGS = ["ground_floor_height", "floor_height", "min_plate_dimension"];
+
+const NO_EARLIER_CRITERIA = { ids: [], everyCarvingCurrent: true };
 
 export interface ResultSteps {
   content: Record<"envelope_and_massing", ReactNode>;
@@ -270,6 +275,11 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const criterionCarving = carvingOfCriterion(results.summary, context.criterionId);
   const viewCells = viewCellsOfCriterion(results.summary, context.criterionId);
   const viewTargets = viewTargetsOfCriterion(results.summary, context.criterionId);
+  const carvingDimmed = isStageDimmed("thresholding", record, ownStages, stagesBeingFetched, context.criterionId);
+  const curveHolds = useCurveValidity({
+    criterionId: context.criterionId, form, summary: results.summary, carving: criterionCarving, record, stages: ownStages, carvingDimmed,
+    earlierCriteria: context.earlierCriteria ?? NO_EARLIER_CRITERIA, baseHeights: context.baseHeights === undefined ? "" : context.baseHeights,
+  });
   // A carving change of the selected criterion waits for another criterion's analysis: said over the carving when it updates on
   // its own, at Update carving otherwise.
   const waitsFor = context.analysisWaitsFor ?? null;
@@ -291,7 +301,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} viewTargets={viewTargets} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
                    placeInChain={placeInChainOf(results.summary, context.criterionId)} metricNameOf={context.metricNameOf}
                    analysisOutOfDate={analysisOutOfDate}
-                   carvingDimmed={isStageDimmed("thresholding", record, ownStages, stagesBeingFetched, context.criterionId)}
+                   carvingDimmed={carvingDimmed} curveHolds={curveHolds}
                    autoUpdate={autoUpdate}
                    thresholdDisabledReason={otherRunActive ? activeRunReason(runs.activeRun) : null} settingsDisabledReason={settingsDisabledReason}
                    onChange={changeSettings}

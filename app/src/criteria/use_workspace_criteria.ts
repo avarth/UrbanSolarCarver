@@ -16,7 +16,7 @@ import { placeOfSetting, runAnalysisBlockOf } from "../settings_form/SettingsSte
 import { VIEW_FEATURES_SETTING } from "../settings_form/presentation";
 import type { SettingPlace, StageState } from "../stages";
 import {
-  activeCriteria, cardLineOf, chainSummaryLine, criteriaProtectingNothing, criterionStatus, stagesDuringRun, type StagesByCriterion,
+  activeCriteria, cardLineOf, chainSummaryLine, criteriaProtectingNothing, criterionStatus, stagesDuringRun, type EarlierCriteria, type StagesByCriterion,
 } from "./criteria_state";
 import type { CriterionListProps } from "./CriterionList";
 import type { CriteriaHook } from "./use_criteria";
@@ -99,6 +99,8 @@ export interface CriteriaOfResults {
    * settings): its carving rule locks while its own analysis is out of date. Absent: the project's stages.
    */
   criterionStages?: Record<"preprocessing" | "thresholding", StageState>;
+  /** The criteria that are on before the selected one, whose carvings it receives (useCurveValidity). Absent: none. */
+  earlierCriteria?: EarlierCriteria;
   /** The ids of the criteria in chain order: the order of their stages in a run's progress. */
   chainOrder?: readonly string[];
   /** The criteria's names by id, which label their stages in a run's progress; absent with one criterion. */
@@ -240,6 +242,10 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
   // analysis out of date keeps a carving change from running (result_steps.tsx).
   const ownStages = resultsCriterionId === undefined ? undefined : shownAs(criterionStages[resultsCriterionId] ?? NOT_RUN);
   const waitedFor = active.find((entry) => entry.id !== resultsCriterionId && criterionStages[entry.id]?.preprocessing !== "current");
+  const earlier = active.slice(0, Math.max(0, active.findIndex((entry) => entry.id === resultsCriterionId)));
+  const earlierCriteria: EarlierCriteria = {
+    ids: earlier.map((entry) => entry.id), everyCarvingCurrent: earlier.every((entry) => shownAs(criterionStages[entry.id] ?? NOT_RUN).thresholding === "current"),
+  };
   const analysisWaitsFor = waitedFor === undefined ? null : { name: waitedFor.name, protectsNothing: protectingNothing.includes(waitedFor) };
   // With several criteria the builds name the first criterion that is on whose analysis is not current (the shown one as shown).
   const notAnalysed = active.find((entry) => (entry.id === resultsCriterionId ? ownStages : criterionStages[entry.id])?.preprocessing !== "current");
@@ -269,7 +275,7 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
     activeCriterionIds: active.map((entry) => entry.id),
     carvedByCriterionWanted,
     carvedByCriterionOutOfDate: active.some((entry) => shownAs(criterionStages[entry.id] ?? NOT_RUN).thresholding !== "current"),
-    criterionStages: ownStages,
+    criterionStages: ownStages, earlierCriteria,
     chainOrder: criteria.criteria.map((entry) => entry.id),
     analysisWaitsFor, buildWaitReason, showRefusalOfCriterion, saveToCriterion,
     criterionBypassed: criterion?.bypassed ?? false,
