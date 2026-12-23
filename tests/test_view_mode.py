@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import trimesh
 
-from _plot_scene import FACADE_HEIGHT, FACADE_NORTHING, PLOT_HALF_WIDTH, assert_carves_the_north_side, plot_scene
+from _plot_scene import FACADE_HEIGHT, FACADE_NORTHING, PLOT_HALF_WIDTH, VIEW_CUTOFF, assert_carves_the_north_side, plot_scene
 
 SOUTH = {"name": "South", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}
 EAST = {"name": "East", "outline": [[95, 0], [105, 0], [105, 20], [95, 20]]}      # passes east of the plot
@@ -52,7 +52,7 @@ def _ray_drop(folder):
 
 @pytest.mark.slow
 def test_a_region_beyond_the_plot_carves_the_side_toward_the_facade(tmp_path):
-    voxels = _carve(tmp_path, "view", view_regions=[SOUTH], threshold="carve_fraction", carve_fraction=0.7)
+    voxels = _carve(tmp_path, "view", view_regions=[SOUTH], threshold=VIEW_CUTOFF)
     assert_carves_the_north_side(voxels)
 
 
@@ -72,8 +72,7 @@ def test_a_region_the_context_hides_scores_nothing(tmp_path):
 
 @pytest.mark.slow
 def test_a_site_turned_by_north_deg_carves_the_same_side(tmp_path):
-    voxels = _carve(tmp_path, "view", north_deg=40.0, view_regions=[SOUTH], threshold="carve_fraction",
-                    carve_fraction=0.7)
+    voxels = _carve(tmp_path, "view", north_deg=40.0, view_regions=[SOUTH], threshold=0.92664)       # 70 % of its score
     assert_carves_the_north_side(voxels)
 
 

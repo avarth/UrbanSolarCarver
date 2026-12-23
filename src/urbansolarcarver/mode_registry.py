@@ -186,7 +186,6 @@ MODES: Dict[str, ModeSpec] = {
             "score is the cooling sky it hides, in m² of fully hidden sky. "
             "[Experimental]"
         ),
-        starting_values={"carve_fraction": 0.35},
     ),
     "tilted_plane": ModeSpec(
         name="tilted_plane",
@@ -269,8 +268,6 @@ MODE_LABELS: Dict[str, str] = {
 # The app's names for the carving rules (threshold.method), as its Carving rule control gives them
 RULE_LABELS: Dict[str, str] = {
     "performance_kept": "Performance to keep",
-    "carve_fraction": "Manual",
-    "headtail": "Automatic",
     "cutoff": "Fixed cutoff",
     "view_kept": "Share of the view",
     "view_from_height": "Whole view",

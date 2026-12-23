@@ -208,8 +208,8 @@ def _write_cube_config(tmp_path, **overrides):
     from _stage_scene import daylight_cube_config
     conf = daylight_cube_config(tmp_path, **overrides)
     path = tmp_path / "config.yaml"
-    # Every field but the two that a numeric cutoff would report as unused.
-    values = conf.model_dump(mode="json", exclude_none=True, exclude={"performance_kept", "carve_fraction"})
+    # Every field but the one that a numeric cutoff would report as unused.
+    values = conf.model_dump(mode="json", exclude_none=True, exclude={"performance_kept"})
     path.write_text(yaml.safe_dump(values), encoding="utf-8")
     return path
 

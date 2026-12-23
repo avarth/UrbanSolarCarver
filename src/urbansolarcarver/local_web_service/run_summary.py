@@ -161,7 +161,6 @@ def _carving_summary(diagnostic: dict, performance_measure_missing: bool) -> Car
         voxels_kept=diagnostic["voxels_kept"],
         voxels_removed=diagnostic["voxels_removed"],
         retention_pct=diagnostic["retention_pct"],
-        obstruction_fraction_carved=diagnostic.get("obstruction_fraction_carved"),
         carve_above_extra_voxels_removed=diagnostic["carve_above_extra_voxels_removed"],
         slope_limit_extra_voxels_removed=diagnostic["slope_limit_extra_voxels_removed"],
         kept_volume=None if not (kept := diagnostic.get("kept_volume")) else KeptVolumeSummary(

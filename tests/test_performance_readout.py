@@ -35,14 +35,13 @@ _nested = nested_masks(OCCUPIED, SCORES)
 _not_nested = not_nested_masks(_nested, (0, 0, 0), from_cutoff=3.0)     # the lowest voxel goes at the higher cutoffs only
 
 
-def _block(rays=RAYS, *, mask_at=_nested, cutoff=CUTOFF, received=OCCUPIED, decide=OCCUPIED, compared=SCORES, scores=SCORES,
-           earlier=None):
+def _block(rays=RAYS, *, mask_at=_nested, cutoff=CUTOFF, received=OCCUPIED, decide=OCCUPIED, compared=SCORES, earlier=None):
     """The block of a cutoff that was given, as the stage makes it."""
     measure = StubMeasure(rays)
     curve = performance_curve(measure, received=received, decide=decide, compared=compared, mask_at=mask_at, earlier=earlier)
     taken = figures_at(cutoff, curve, measure, mask_at)
-    return performance_block(measure, curve, taken, asked=None, max_volume=OCCUPIED, received=received, decide=decide,
-                             compared=compared, scores=scores, slope_limit_voxels=1)
+    return performance_block(measure, curve, taken, asked=None, max_volume=OCCUPIED, received=received,
+                             slope_limit_voxels=1)
 
 
 def _chosen(block):
@@ -57,9 +56,7 @@ def test_the_curve_rises_as_the_volume_falls():
     cutoffs = [p["cutoff"] for p in points]
     assert cutoffs == sorted(set(cutoffs)) and CUTOFF in cutoffs
     assert all(a["volume"] <= b["volume"] and a["performance"] >= b["performance"] for a, b in zip(points, points[1:]))
-    assert points[-1]["carve_amount"] == 0.0
     assert points[-1]["performance"] == pytest.approx(block["performance_before"])
-    assert points[0]["carve_amount"] == pytest.approx(1.0)
 
 
 def test_the_block_gives_the_shares_and_the_means_in_the_metrics_unit():
@@ -72,7 +69,6 @@ def test_the_block_gives_the_shares_and_the_means_in_the_metrics_unit():
     assert (block["metric"], block["unit"], block["points"]) == ("sky_component", "%", 2)
     assert (block["asked"], block["outcome"], block["readings"]) == (None, None, 0)
     assert block["slope_limit_volume"] == pytest.approx(1 / 6)
-    assert _chosen(block)["carve_amount"] == pytest.approx((4 + 5) / 15)
     assert json.loads(json.dumps(block)) == block
 
 
@@ -96,29 +92,19 @@ def test_every_point_of_the_curve_is_the_open_weight_of_its_mask():
         assert point["volume"] == pytest.approx(mask.sum() / OCCUPIED.sum())
 
 
-def test_a_carve_amount_counts_the_scores_of_what_goes_with_a_carved_voxel():
-    # carve_above removes voxel 3 (score 1) with voxel 2 (score 4), so its compared value is 4 and its own score 1.
-    scores = np.array([0.5, 1, 4, 1, 2, 2, 0], dtype=np.float32).reshape(SHAPE)
-    compared = np.array([0.5, 1, 4, 4, 4, 4, 0], dtype=np.float32).reshape(SHAPE)
-    block = _block(scores=scores, compared=compared, cutoff=1.0, mask_at=lambda c: masks(OCCUPIED & (compared <= c)))
-    assert _chosen(block)["carve_amount"] == pytest.approx(9 / 10.5)
-    points = block["curve"]["points"]
-    assert points[0]["carve_amount"] == pytest.approx(1.0) and points[-1]["carve_amount"] == 0.0
-
-
 @pytest.mark.parametrize("earlier", [False, True], ids=["new curve", "reused curve"])
-def test_a_cutoff_that_ties_with_a_score_keeps_its_voxels_in_the_carve_amount(earlier):
-    """The mask compares the float32 scores with the cutoff in float32, where 0.1 is the score 0.1: its voxels are kept, and
-    the carve amount does not count them."""
+def test_a_cutoff_that_ties_with_a_score_keeps_its_voxels(earlier):
+    """The mask compares the float32 scores with the cutoff in float32, where 0.1 is the score 0.1: its voxels are kept,
+    at the cutoff and at the candidate."""
     scores = np.array([0.05, 0.1, 0.1, 0.1, 0.2, 0.3, 0], dtype=np.float32).reshape(SHAPE)
-    changes = dict(scores=scores, compared=scores, cutoff=0.1, mask_at=lambda c: masks(OCCUPIED & (scores <= c)))
+    changes = dict(compared=scores, cutoff=0.1, mask_at=lambda c: masks(OCCUPIED & (scores <= c)))
     if earlier:
         changes["earlier"] = _reused(_block(**{**changes, "cutoff": 0.25}))
     block = _block(**changes)
     assert block["volume"] == pytest.approx(4 / 6)
     # The candidate is the score itself, which 0.1 is not in double precision.
     point, = [point for point in block["curve"]["points"] if np.float32(point["cutoff"]) == np.float32(0.1)]
-    assert point["cutoff"] != 0.1 and point["carve_amount"] == pytest.approx(0.5 / 0.85)
+    assert point["cutoff"] != 0.1 and point["volume"] == pytest.approx(4 / 6)
 
 
 def test_what_the_slope_limit_takes_at_every_cutoff_still_counts_as_there_before_carving():
@@ -161,9 +147,9 @@ def test_nothing_reaching_the_test_surfaces_gives_no_curve():
 
 def test_voxels_without_a_score_give_a_curve_that_carves_nothing():
     zeros = np.zeros(SHAPE, dtype=np.float32)
-    block = _block(scores=zeros, compared=zeros, cutoff=0.0, mask_at=lambda c: masks(OCCUPIED & (zeros <= c)))
+    block = _block(compared=zeros, cutoff=0.0, mask_at=lambda c: masks(OCCUPIED & (zeros <= c)))
     (point,) = block["curve"]["points"]
-    assert point["carve_amount"] == 0.0 and block["volume"] == 1.0
+    assert point["volume"] == block["volume"] == 1.0
     assert block["performance"] == block["performance_before"]
 
 
@@ -334,11 +320,10 @@ def curves_built(monkeypatch):
 
 
 @REQUIRES_WARP_CPU
-@pytest.mark.parametrize("change", [dict(threshold="carve_fraction", carve_fraction=0.3), dict(threshold=1.0),
-                                    dict(threshold="headtail")],
-                         ids=["amount", "cutoff", "rule"])
+@pytest.mark.parametrize("change", [dict(threshold=1.0), dict(threshold="performance_kept", performance_kept=0.9)],
+                         ids=["cutoff", "rule"])
 def test_a_run_that_changes_only_the_cutoff_reuses_the_curve(tmp_path, curves_built, change):
-    config = cube_config(tmp_path, performance_readout=True, threshold="carve_fraction", carve_fraction=0.5)
+    config = cube_config(tmp_path, performance_readout=True)
     changed = cube_config(tmp_path, performance_readout=True, **change)
     pre, first = _carved(config, tmp_path)
     first_block = _summary(first.out_dir)["performance"]
@@ -356,6 +341,21 @@ def test_a_run_that_changes_only_the_cutoff_reuses_the_curve(tmp_path, curves_bu
     assert block["curve"]["chosen_cutoff"] == second.threshold_value != first.threshold_value
     assert block["curve"]["points"] == first_block["curve"]["points"] == fresh_block["curve"]["points"]
     assert np.array_equal(np.load(second.mask_path), np.load(fresh.mask_path))
+
+
+@REQUIRES_WARP_CPU
+def test_a_curve_whose_points_hold_a_carve_amount_is_reused_without_it(tmp_path, curves_built):
+    """A run of a version before the removal of the carve amount wrote it into every point: the other numbers are read."""
+    pre, first = _carved(cube_config(tmp_path, performance_readout=True), tmp_path)
+    path = first.out_dir / "diagnostics" / "diagnostic.json"
+    summary = _summary(first.out_dir)
+    points = summary["performance"]["curve"]["points"]
+    summary["performance"]["curve"]["points"] = [{**point, "carve_amount": 0.5} for point in points]
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    again = thresholding(pre, cube_config(tmp_path, performance_readout=True, threshold=1.0), tmp_path / "thr")
+    assert curves_built == FRESH_CURVE                          # nothing more was built
+    assert _summary(again.out_dir)["performance"]["curve"]["points"] == points
+    assert all(set(point) == {"cutoff", "performance", "volume"} for point in points)
 
 
 @REQUIRES_WARP_CPU
@@ -499,7 +499,7 @@ def _write(path, data):
 
 def _report(folder, **diagnostic):
     _write(folder / "thr/diagnostics/diagnostic.json", {
-        "threshold_method": "carve_fraction", "threshold_value": 2.0, "obstruction_fraction_carved": 0.5, **diagnostic})
+        "threshold_method": "performance_kept", "threshold_value": 2.0, "obstruction_fraction_carved": 0.5, **diagnostic})
     return generate_run_report(folder, folder / "pre", folder / "thr").read_text(encoding="utf-8")
 
 
@@ -561,7 +561,7 @@ def _chain_report(run, blocks):
         folder = run / "criteria" / str(number)
         _write(folder / "thresholding/manifest.json", {"run_id": f"thr-{number}"})
         _write(folder / "thresholding/diagnostics/diagnostic.json", {
-            "threshold_method": "carve_fraction", "threshold_value": 1.0, "voxels_at_start": 1000, "voxels_kept": 500,
+            "threshold_method": "cutoff", "threshold_value": 1.0, "voxels_at_start": 1000, "voxels_kept": 500,
             **({} if block is None else {"performance": block})})
         _write(folder / "preprocessing/manifest.json", {"voxel_size": 1.0})
         listed.append({"id": str(number), "name": f"C{number}", "mode": "daylight", "thresholding_run_id": f"thr-{number}"})
@@ -606,14 +606,14 @@ def test_the_masks_of_every_typology_are_nested_under_the_slope_limit(typology, 
 @pytest.mark.slow
 def test_the_performance_agrees_with_the_check_of_the_envelope(tmp_path):
     """The check clips the envelope by the maximum volume, and the voxels stand out of it by up to half a voxel on each side.
-    On this 12 m plot that is 0.9 points at 0.5 m voxels and 2.0 at 1 m, measured 2026-12-23; without the clip the two agree
-    within 0.02."""
+    On this 12 m plot, with 82 % of the performance kept, that is 0.9 points at 0.5 m voxels and 2.0 at 1 m, measured 2026-12-23;
+    without the clip the two agree within 0.02. The less is carved, the larger it is: 1.5 points at 0.5 m voxels with 70 % kept."""
     from dataclasses import replace
     from urbansolarcarver.check_settings import CheckSettings
     from urbansolarcarver.solar_check import run_geometries, solar_check
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "daylight", voxel_size=0.5, grid_step=0.5, threshold="carve_fraction",
-                          performance_readout=True)
+    config = scene.config(tmp_path / "run", "daylight", voxel_size=0.5, grid_step=0.5, threshold="performance_kept",
+                          performance_kept=0.82, performance_readout=True)
     pre = preprocessing(config, tmp_path / "run/preprocessing")
     result = thresholding(pre, config, tmp_path / "run/thresholding")
     exporting(result, config, tmp_path / "run/exporting")

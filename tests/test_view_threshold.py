@@ -9,7 +9,7 @@ import pytest
 import trimesh
 import yaml
 
-from _plot_scene import DAYLIGHT_CUTOFF_CARVING_LESS, PLOT_CUTOFFS, SCENE_SETTINGS, plot_scene
+from _plot_scene import DAYLIGHT_CUTOFF_CARVING_LESS, PLOT_CUTOFFS, SCENE_SETTINGS, VIEW_CUTOFF, VIEW_CUTOFF_CARVING_LESS, plot_scene
 from test_view_mode import EAST, NORTH, SOUTH
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.load_config import build_config
@@ -95,7 +95,7 @@ def test_the_whole_view_takes_every_blocking_voxel(tmp_path):
 
 @pytest.mark.slow
 def test_the_other_methods_still_report_the_view(tmp_path):
-    _, view, _ = _view(tmp_path, threshold="carve_fraction", carve_fraction=0.7)
+    _, view, _ = _view(tmp_path, threshold=VIEW_CUTOFF)
     assert 0.0 < view["view_kept"] <= 1.0
     assert view["view_kept"] > view["view_kept_start"]
 
@@ -115,10 +115,10 @@ def test_view_kept_is_refused_outside_the_view_mode():
 
 
 def test_view_kept_without_a_value_takes_the_view_kept_setting():
-    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.7) == ThresholdSpec(method="view_kept", value=0.75)
-    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.7, view_kept=0.4).value == 0.4
-    assert resolve_threshold("view", ThresholdSpec(method="view_kept", value=0.6), 0.7, view_kept=0.4).value == 0.6
-    assert resolve_threshold("daylight", None, 0.7).method == "performance_kept"
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept")) == ThresholdSpec(method="view_kept", value=0.75)
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), view_kept=0.4).value == 0.4
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept", value=0.6), view_kept=0.4).value == 0.6
+    assert resolve_threshold("daylight", None).method == "performance_kept"
     with pytest.raises(ValueError):
         ThresholdSpec(method="view_kept", value=0.0)
 
@@ -251,11 +251,8 @@ def test_thresholding_in_the_view_mode_without_the_measure_file_raises(tmp_path)
 
 
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
-@pytest.mark.filterwarnings("ignore:Thresholding produced an all-False mask")
-@pytest.mark.parametrize("values", [dict(threshold="headtail"), dict(threshold=0.01)])
-def test_headtail_and_a_cutoff_also_write_the_view_block(tmp_path, values):
-    _, view, _ = _view(tmp_path, **values)
+def test_a_cutoff_also_writes_the_view_block(tmp_path):
+    _, view, _ = _view(tmp_path, threshold=0.5)
     assert view["view_kept"] is not None and [region["name"] for region in view["regions"]] == ["South"]
     assert view["by_height"]
 
@@ -281,7 +278,7 @@ def test_a_run_of_either_rule_reports_one_rising_progress(tmp_path, threshold):
 @pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
 @pytest.mark.filterwarnings("ignore:The view asked for is already kept")
 def test_a_view_the_volume_already_keeps_says_so_in_its_own_words(tmp_path):
-    _, start, _ = _view(tmp_path / "a", threshold="carve_fraction", carve_fraction=0.0)
+    _, start, _ = _view(tmp_path / "a", threshold=100.0)
     _, view, issues = _view(tmp_path / "b", view_kept=max(start["view_kept_start"] / 2, 1e-3))
     message = next(issue.message for issue in issues if issue.code == "nothing_carved")
     assert message == (f"The view asked for is already kept without carving: "
@@ -575,12 +572,11 @@ def test_the_curve_point_at_the_chosen_value_matches_the_result_without_a_slope_
     assert nearest_point["volume_kept"] == pytest.approx(summary["voxels_kept"] / summary["voxels_occupied"], abs=1e-9)
 
 
-@pytest.mark.parametrize("method", ["carve_fraction", "headtail"])
 @pytest.mark.slow
-def test_the_methods_set_in_a_config_only_report_no_curve(method, monkeypatch, thresholding_summary):
+def test_a_cutoff_reports_no_curve(monkeypatch, thresholding_summary):
     curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_weight")
     by_cell = _call_counter(monkeypatch, "open_by_cell")
-    view = thresholding_summary(threshold={"method": method, **({"value": 0.5} if method == "carve_fraction" else {})})["view"]
+    view = thresholding_summary(threshold=VIEW_CUTOFF_CARVING_LESS)["view"]
     assert view["curve"] is None
     # The start through open_weight, the final mask through open_by_cell.
     assert (len(curves), len(measures), len(by_cell)) == (0, 1, 1)

@@ -43,7 +43,7 @@ def test_summary_reads_carving_and_massing_numbers(project_with_inputs):
     store, name = project_with_inputs
     write_fake_finished_run(store.open(name))
     summary = build_run_summary(store, name)
-    assert summary.carving.retention_pct == 61.0 and summary.carving.obstruction_fraction_carved is None
+    assert summary.carving.retention_pct == 61.0
     assert (summary.carving.threshold_value, summary.carving.voxels_occupied, summary.carving.voxels_kept,
             summary.carving.voxels_removed) == (3.5, 100, 61, 39)
     assert (summary.carving.carve_above_extra_voxels_removed, summary.carving.slope_limit_extra_voxels_removed) == (4, 2)
@@ -60,12 +60,6 @@ def test_summary_reads_a_diagnostic_written_before_voxels_at_start(project_with_
     write_diagnostic(run / "criteria" / "1" / "thresholding", diagnostic)
     [criterion] = build_run_summary(store, name).criteria
     assert criterion.voxels_at_start == 100
-
-
-def test_summary_carries_the_obstruction_fraction_of_weighted_modes(project_with_inputs):
-    store, name = project_with_inputs
-    write_fake_finished_run(store.open(name), obstruction_fraction_carved=0.35)
-    assert build_run_summary(store, name).carving.obstruction_fraction_carved == 0.35
 
 
 def test_summary_parts_are_none_without_their_stage(project_with_inputs):
@@ -109,9 +103,9 @@ PERFORMANCE_BLOCK = {
     "metric": "daylight", "unit": "%", "empty": 38.2, "before": 11.9, "now": 27.05, "performance": 0.708, "performance_before": 0.311,
     "asked": 0.7, "outcome": "reached", "volume": 0.47, "volume_of_received": 0.61, "slope_limit_volume": 0.021, "points": 144,
     "curve": {"chosen_cutoff": 3.5, "includes_slope_limit": True, "points": [
-        {"cutoff": 0.0, "carve_amount": 1.0, "performance": 0.96, "volume": 0.12},
-        {"cutoff": 3.5, "carve_amount": 0.7, "performance": 0.708, "volume": 0.47},
-        {"cutoff": 9.0, "carve_amount": 0.0, "performance": 0.311, "volume": 0.77}]}}
+        {"cutoff": 0.0, "performance": 0.96, "volume": 0.12},
+        {"cutoff": 3.5, "performance": 0.708, "volume": 0.47},
+        {"cutoff": 9.0, "performance": 0.311, "volume": 0.77}]}}
 
 
 def summary_with_performance(project, block):
@@ -137,8 +131,10 @@ def test_the_run_summary_carries_the_share_asked_and_the_slope_limits_part(proje
 def test_a_performance_block_from_before_the_share_asked_is_read(project_with_inputs):
     added = ("asked", "outcome", "slope_limit_volume")
     block = {name: value for name, value in PERFORMANCE_BLOCK.items() if name not in added}
+    curve = PERFORMANCE_BLOCK["curve"]
+    block["curve"] = {**curve, "points": [{**point, "carve_amount": 0.5} for point in curve["points"]]}     # as such a run wrote it
     performance = summary_with_performance(project_with_inputs, block).performance
-    assert performance.performance == 0.708
+    assert performance.performance == 0.708 and performance.curve.model_dump() == curve
     assert [getattr(performance, name) for name in added] == [None, None, None]
 
 

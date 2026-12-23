@@ -63,6 +63,20 @@ def test_a_shared_setting_inside_a_criterion_is_refused(tmp_path):
     assert "criterion 2" in str(caught.value)
 
 
+@pytest.mark.parametrize("old", [{"carve_fraction": 0.7}, {"threshold": "carve_fraction"}, {"threshold": "headtail"}])
+def test_a_criterion_with_a_removed_carving_rule_is_refused_with_the_new_one(tmp_path, old):
+    path = write_yaml(tmp_path, chain_data(TILTED, {**DAYLIGHT, **old}))
+    with pytest.raises(ConfigError, match="was removed.*performance_kept") as caught:
+        load_chain(str(path))
+    assert str(caught.value).startswith("criterion 2 (Daylight on windows): ")
+
+
+def test_a_carve_fraction_above_the_criteria_is_refused_with_the_new_key(tmp_path):
+    path = write_yaml(tmp_path, chain_data(DAYLIGHT, carve_fraction=0.7))
+    with pytest.raises(ConfigError, match="carve_fraction was removed.*performance_kept"):
+        load_chain(str(path))
+
+
 def test_rays_per_patch_is_shared_by_the_criteria_that_trace_the_sky(tmp_path):
     path = write_yaml(tmp_path, chain_data(DAYLIGHT, TILTED, rays_per_patch=9))
     with warnings.catch_warnings():
@@ -156,7 +170,7 @@ def test_load_config_points_a_chain_file_to_load_chain(tmp_path):
 
 
 def test_the_criterion_keys_are_the_settings_one_criterion_decides():
-    assert {"name", "id", "mode", "test_surface_path", "edge_taper", "performance_kept", "carve_fraction", "threshold",
+    assert {"name", "id", "mode", "test_surface_path", "edge_taper", "performance_kept", "threshold",
             "tilted_plane_angle_deg", "start_month", "min_altitude"} <= CRITERION_KEYS
     assert set(ThresholdingSettings.model_fields) - {"kept_volume_path"} <= CRITERION_KEYS     # the kept volume is shared
     assert not {"epw_path", "voxel_size", "max_volume_path", "out_dir", "context_path", "final_mesh_format",

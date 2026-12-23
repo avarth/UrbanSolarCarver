@@ -25,9 +25,9 @@ const PERFORMANCE: PerformanceSummary = {
   curve: {
     chosen_cutoff: 1.5, includes_slope_limit: true,
     points: [
-      { cutoff: 1, carve_amount: 0, performance: 0.9, volume: 0.45 },
-      { cutoff: 5.5, carve_amount: 0, performance: 0.608, volume: 0.85 },
-      { cutoff: 9.6, carve_amount: 0, performance: 0.55, volume: 1 },
+      { cutoff: 1, performance: 0.9, volume: 0.45 },
+      { cutoff: 5.5, performance: 0.608, volume: 0.85 },
+      { cutoff: 9.6, performance: 0.55, volume: 1 },
     ],
   },
 };

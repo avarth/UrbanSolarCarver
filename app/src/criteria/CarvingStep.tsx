@@ -147,12 +147,12 @@ function countedFromHelp(view: SettingView, lowestZ: number | null | undefined):
 
 /**
  * The settings of one of a view criterion's rules at a value in the engine's units (metres, a share from 0 to 1): the rule's method and
- * value, and the setting of the other rule and carve_fraction unset, as the engine warns about a setting its rule does not read.
+ * value, and the setting of the other rule unset, as the engine warns about a setting its rule does not read.
  */
 function viewRuleSettings(rule: ViewRule, value: unknown): Record<string, unknown> {
   return rule === "view_from_height"
-    ? { threshold: { method: "view_from_height" }, view_from_height_m: value, view_kept: null, carve_fraction: null }
-    : { threshold: { method: "view_kept" }, view_kept: value, view_from_height_m: null, carve_fraction: null };
+    ? { threshold: { method: "view_from_height" }, view_from_height_m: value, view_kept: null }
+    : { threshold: { method: "view_kept" }, view_kept: value, view_from_height_m: null };
 }
 
 /** The number the threshold control shows: the cutoff (0 when unset, as the engine applies it), the height in m, or the view kept in %. */
@@ -174,12 +174,9 @@ function cutoffTheFormSets(form: FormState): number {
   return spec?.method === "cutoff" && typeof spec.value === "number" ? spec.value : 0;
 }
 
-/**
- * The settings of a cutoff let go on the histogram: the cutoff rounded as the slider rounds it. A cutoff reads no carve_fraction, so that
- * is unset, as the engine warns about one that its rule does not read.
- */
+/** The settings of a cutoff let go on the histogram: the cutoff rounded as the slider rounds it. */
 function cutoffSettings(cutoff: number, highestScore: number): Record<string, unknown> {
-  return { threshold: { method: "cutoff", value: roundedToStep(cutoff, cutoffStep(highestScore)) }, carve_fraction: null };
+  return { threshold: { method: "cutoff", value: roundedToStep(cutoff, cutoffStep(highestScore)) } };
 }
 
 /** The threshold settings of *values* as one text, to tell whether two sets of settings cut the same. */

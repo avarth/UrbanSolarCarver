@@ -16,9 +16,9 @@ const TOWER: PerformanceSummary = {
   curve: {
     chosen_cutoff: 20, includes_slope_limit: true,
     points: [
-      { cutoff: 10, carve_amount: 0, performance: 0.85, volume: 0.4 },
-      { cutoff: 20, carve_amount: 0, performance: 0.708, volume: 0.694 },
-      { cutoff: 40, carve_amount: 0, performance: 0.55, volume: 0.98 },
+      { cutoff: 10, performance: 0.85, volume: 0.4 },
+      { cutoff: 20, performance: 0.708, volume: 0.694 },
+      { cutoff: 40, performance: 0.55, volume: 0.98 },
     ],
   },
 };

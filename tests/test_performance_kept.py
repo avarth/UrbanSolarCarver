@@ -173,10 +173,10 @@ def test_a_cutoff_that_was_given_is_read_from_the_curve_or_traced():
 
 def test_a_curve_read_back_from_the_summary_is_the_curve_it_was():
     """To the last digit, so a run that reuses it takes the same cutoff."""
-    measure, scores = _measure(), dict(compared=SCORES, scores=SCORES)
+    measure = _measure()
     selection = dict(received=OCCUPIED, decide=OCCUPIED & ~NEVER_CARVED)
     block = performance_block(measure, CURVE, _taken(ASKED_BETWEEN), asked=ASKED_BETWEEN, max_volume=OCCUPIED,
-                              slope_limit_voxels=0, **selection, **scores)
+                              received=OCCUPIED, slope_limit_voxels=0)
     earlier = EarlierCurve("key", block["curve"]["points"], True, block["performance_before"], int(OCCUPIED.sum()))
     again = performance_curve(measure, compared=SCORES, mask_at=None, earlier=earlier, **selection)
     for field, value in CURVE._asdict().items():

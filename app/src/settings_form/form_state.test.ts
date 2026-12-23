@@ -8,7 +8,7 @@ import {
 } from "./form_state";
 
 // The service's schema and its six modes with their starting values (time-based 21 Dec 10 to 14 h, irradiance the whole year,
-// benefit 15 Oct to 15 Apr, radiative_cooling carve_fraction 0.35, tilted_plane 45 degrees).
+// benefit 15 Oct to 15 Apr, tilted_plane 45 degrees).
 const SCHEMA = SERVICE_SCHEMA;
 const MODES = SERVICE_MODES;
 
@@ -48,7 +48,6 @@ test("choosing a mode fills its starting values and keeps the shared ones the us
   // The time-based sun sampling is not read by irradiance, and a threshold belongs to the scores of its mode: both are dropped.
   expect(valuesToSend(state)).toEqual({ mode: "irradiance", voxel_size: 0.5, north_deg: 20 });
   state = formReducer(state, { type: "mode_chosen", mode: "radiative_cooling" });
-  expect(shownValue(state, "carve_fraction")).toBe(0.35);
   expect(shownValue(state, "start_month")).toBeNull();
   expect(valuesToSend(state)).toEqual({ mode: "radiative_cooling", voxel_size: 0.5, north_deg: 20 });
 });
@@ -345,13 +344,13 @@ test("changeAndSave sets values and saves them at once with the changes before t
   const form = renderedForm("first", { mode: "daylight" });
   act(() => form.current().dispatch({ type: "values_changed", values: { voxel_size: 2 } }));
   let outcome: unknown;
-  await act(async () => { outcome = await form.current().changeAndSave({ carve_fraction: 0.5 }); });
+  await act(async () => { outcome = await form.current().changeAndSave({ performance_kept: 0.5 }); });
   expect(outcome).toBe("saved");
   expect(fetchMock).toHaveBeenCalledOnce();
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ values: { voxel_size: 2, carve_fraction: 0.5, mode: "daylight" } });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ values: { voxel_size: 2, performance_kept: 0.5, mode: "daylight" } });
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(fetchMock).toHaveBeenCalledOnce();
-  expect(form.current().form.userValues).toEqual({ voxel_size: 2, carve_fraction: 0.5 });
+  expect(form.current().form.userValues).toEqual({ voxel_size: 2, performance_kept: 0.5 });
   expect(form.current().pendingSave).toBe(false);
   act(() => form.current().dispatch({ type: "values_changed", values: { north_deg: 10 } }));
   await act(() => vi.advanceTimersByTimeAsync(400));
@@ -453,9 +452,9 @@ test("the form knows when its mode or analysis settings are not the stored ones:
   expect(analysisDiffersFromStored(state)).toBe(false);
   expect(state.storedAnalysisRevision).toBe(1);                  // the stored analysis changed: its stage status is to come
   // A carving setting is not one the analysis reads.
-  state = formReducer(state, { type: "values_changed", values: { carve_fraction: 0.5 } });
+  state = formReducer(state, { type: "values_changed", values: { performance_kept: 0.5 } });
   expect(analysisDiffersFromStored(state)).toBe(false);
-  state = formReducer(state, { type: "save_succeeded", reply: { settings: { mode: "time-based", carve_fraction: 0.5 }, grid_plan: null } });
+  state = formReducer(state, { type: "save_succeeded", reply: { settings: { mode: "time-based", performance_kept: 0.5 }, grid_plan: null } });
   expect(state.storedAnalysisRevision).toBe(1);
   // A value typed back to the stored one is no change.
   state = formReducer(state, { type: "values_changed", values: { voxel_size: 1.0 } });

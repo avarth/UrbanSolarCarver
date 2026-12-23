@@ -327,23 +327,11 @@ class TestDefaultThresholdReporting:
         assert diag["max_slope_deg"] is None
         assert diag["slope_limit_extra_voxels_removed"] == 0
 
-    def test_carve_fraction_counts_carve_above(self, tmp_path):
-        """Without smoothing and slope limit, the removed voxels (carve_above
-        included) hold the carve_fraction share of the score, up to one
-        group of tied voxels."""
-        rng = np.random.default_rng(15)
-        scores = rng.uniform(0, 100, size=(8, 8, 8)).astype(np.float32)
-        result = self._run_thresholding(tmp_path, "share", scores, threshold="carve_fraction", carve_fraction=0.4,
-                                        score_smoothing=0, max_slope_deg=90)
-        mask = np.load(result.mask_path)
-        share = scores[~mask].sum(dtype=np.float64) / scores.sum(dtype=np.float64)
-        assert 0.4 - 0.03 < share <= 0.4 + 1e-9
-
-    @pytest.mark.parametrize("threshold", [None, "carve_fraction"])
+    @pytest.mark.parametrize("threshold", [None, 50.0])
     def test_thresholding_warns_on_nonfinite_scores(self, tmp_path, threshold):
         """Standalone thresholding (CLI/daemon/GH) must warn about NaN/Inf
         scores loaded from disk (preprocessing's guard does not cover this
-        path) and must not crash on the default strategy or on carve_fraction.
+        path) and must not crash on the default strategy or on a cutoff.
         NaN voxels are always carved and count for no score mass, so the rest
         of the mask is that of the same scores with 0 in their place."""
         rng = np.random.default_rng(13)

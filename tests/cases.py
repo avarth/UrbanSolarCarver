@@ -48,7 +48,8 @@ def config(scene_files, out: Path, epw: str, mode: str, voxel: float = 2.0, **ov
 
 def run(scene: Scene, root: Path, epw: str, mode: str, score_share: float | None = None, **over) -> Run:
     """Run *mode* on *scene* to exporting. A sky-patch mode carves at the cutoff that removes *score_share* of the score
-    (default: the mode's in ``MODE_DEFAULTS``), unless *over* gives a threshold of its own."""
+    (default: the mode's in ``MODE_DEFAULTS``), unless *over* gives a threshold of its own. With ``carve_above`` in *over* the
+    voxels above a carved run go too, so more than *score_share* is removed."""
     from urbansolarcarver import exporting, preprocessing, thresholding
     from urbansolarcarver.load_config import user_config
 

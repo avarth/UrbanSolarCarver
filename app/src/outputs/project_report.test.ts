@@ -11,7 +11,7 @@ const BUILT = { preprocessing: "current", thresholding: "current", exporting: "c
 const PICTURE = "data:image/jpeg;base64,AA";
 const resultOf = (id: string, kept: number, removed: number, performance: { asked: number | null; performance: number; outcome?: string | null } | null = null) => ({
   id, volume_kept_m3: kept, volume_removed_m3: removed,
-  carving: { threshold_value: 542, retention_pct: (100 * kept) / (kept + removed), obstruction_fraction_carved: 0.88, view: null, performance },
+  carving: { threshold_value: 542, retention_pct: (100 * kept) / (kept + removed), view: null, performance },
 }) as unknown as NonNullable<ReportCriterion["result"]>;
 const ROOFS: ReportCriterion = {
   id: "1", name: "Solar energy on roofs", colour: "#8080e0", on: true, mode: "Solar energy", modeKey: "irradiance", protects: ["roofs", "windows"],

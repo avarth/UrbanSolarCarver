@@ -181,8 +181,8 @@ def limit_column_slope(mask, occupancy, max_slope_deg: float, median_size: int =
     building (no occupied voxel) take no part.
 
     The cap never rises when the input loses voxels, so carving more before
-    this step never keeps more after it (a carve_fraction slider stays
-    nested).
+    this step never keeps more after it (the masks of rising
+    cutoffs stay nested).
 
     Parameters
     ----------

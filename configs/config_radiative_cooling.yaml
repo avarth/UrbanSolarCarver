@@ -23,11 +23,7 @@ bliss_k:            1.8   # angular attenuation constant (Bliss 1961); physical 
 voxel_size: 1.0
 
 # Thresholding
-# Cooling scores are DIFFUSE (every voxel above a surface obstructs some sky),
-# so a given carve_fraction removes far more volume than in the solar modes.
-# Start around 0.3-0.4 and inspect; 0.7 is usually far too aggressive here.
-threshold: carve_fraction
-carve_fraction: 0.35
+performance_kept: 0.7   # share of the empty site's performance to keep (above 0 to 1)
 
 # --- Design constraints (declared, not physics; see docs) -------------------
 # edge_taper: 1.5             # metres: sample points within this distance of a

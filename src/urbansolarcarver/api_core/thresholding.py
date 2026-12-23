@@ -1,10 +1,10 @@
 """Thresholding stage: decide which voxels to carve from their scores.
 
 Reads the preprocessing scores, optionally smooths them, applies the threshold (``performance_kept``, which keeps a share
-of what an empty site gives the test surfaces, ``carve_fraction``, ``headtail``, a number, or in the view mode
-``view_from_height``, which cuts the view height field, or ``view_kept``) together with ``carve_above`` and the slope limit,
-and writes the kept voxels to ``mask.npy``. With ``after`` (the previous criterion's result) it decides only among the voxels that
-criterion kept. It can be re-run with other threshold settings without tracing the rays again.
+of what an empty site gives the test surfaces, a number, or in the view mode ``view_from_height``, which cuts the view height
+field, or ``view_kept``) together with ``carve_above`` and the slope limit, and writes the kept voxels to ``mask.npy``. With
+``after`` (the previous criterion's result) it decides only among the voxels that criterion kept. It can be re-run with other
+threshold settings without tracing the rays again.
 """
 from __future__ import annotations
 import time
@@ -16,7 +16,6 @@ from ..load_config import user_config
 from ..errors import StageChainError
 from ..pydantic_schemas import ThresholdingManifest, ThresholdSpec
 from ..run_context import Issue, RunContext, report_issue, report_progress, stage_context
-from ..scoring import carve_fraction_threshold, headtail_threshold
 from ..column_postprocessing import carve_above_scores, limit_column_slope
 from ..mode_registry import MODES
 from ..compute_device import resolve_compute_device
@@ -292,29 +291,13 @@ def _thinned(count: int, chosen: int) -> np.ndarray:
     return np.union1d(steps, [chosen])
 
 
-def _resolve_threshold(scores, spec, removal_scores=None):
-    """Resolve a validated :class:`ThresholdSpec` into a numeric cutoff.
+def _resolve_threshold(spec: ThresholdSpec) -> float:
+    """The cutoff of a :class:`ThresholdSpec` that gives it as a number (``cutoff``).
 
-    *spec* is complete and valid for the mode
-    (``ThresholdingSettings.effective_values``), so this only
-    dispatches: ``cutoff`` is the value itself; ``headtail`` (Jiang 2013
-    head/tail breaks) and ``carve_fraction`` (a score-mass cutoff, not a
-    percentile of voxel counts) compute it from *scores*.
-
-    *removal_scores* (same shape as *scores*): the cutoff at which each
-    voxel is removed once carve_above runs
-    (:func:`~urbansolarcarver.column_postprocessing.carve_above_scores`).  carve_fraction
-    then ranks by it and counts *scores*, so the fraction includes what
-    carve_above removes.
+    The other methods find theirs in :func:`_run_thresholding`, from the performance or the view measured there.
     """
     if spec.method == "cutoff":
         return float(spec.value)
-    if spec.method == "headtail":
-        return float(headtail_threshold(scores, max_iterations=50))
-    if spec.method == "carve_fraction":
-        if removal_scores is None:
-            return carve_fraction_threshold(scores, float(spec.value))
-        return carve_fraction_threshold(removal_scores, float(spec.value), mass=scores)
     raise ValueError(f"Unknown threshold method: {spec.method!r}")
 
 
@@ -348,11 +331,6 @@ def thresholding(
 
     * ``cutoff`` (shorthand: a bare number): a literal cutoff; voxels with
       ``score <= value`` are kept.
-    * ``headtail``: head/tail breaks (Jiang 2013).  The scores are split at
-      their mean; while the part above the mean (the head) holds at most
-      40 % of the values, the head is split again at its own mean.  The
-      last such mean is the cutoff.  Suited to the heavy-tailed score
-      distributions common in urban solar access studies.
     * ``performance_kept`` (default for the weighted modes but the view
       mode): the least carving after which the test surfaces keep the given
       share of what reaches them on an empty site, in the mode's check
@@ -369,10 +347,6 @@ def thresholding(
       (``performance_no_open_rays``).  The slope limit acts in every case.
       The rule needs the performance measure that preprocessing writes under
       ``performance_readout``.
-    * ``carve_fraction``: cumulative-score
-      cutoff.  It finds the cutoff at which the removed voxels hold the
-      given fraction of the building's total score mass, counting the
-      voxels that carve_above removes along with them.
     * ``view_from_height`` (default for the view mode): every test point at
       or above the height (metres above the lowest test point) keeps every
       sight line it has to the view regions.  The cut compares the view
@@ -441,7 +415,7 @@ def thresholding(
     modes (or whenever ``max_slope_deg`` is set), columns that rise more
     steeply than ``max_slope_deg`` above their surroundings are cut down
     (:func:`~urbansolarcarver.column_postprocessing.limit_column_slope`); this removes
-    some score beyond the fraction, reported as
+    some score beyond the cutoff's, reported as
     ``obstruction_fraction_carved_by_slope_limit``.  ``mask.npy`` is the
     final mask that gets exported.
 
@@ -449,8 +423,8 @@ def thresholding(
     voxel grid, each criterion decides only among the voxels the previous
     one kept.  The base of this run is then the occupied voxels that the
     previous criterion's ``mask.npy`` keeps, instead of all occupied voxels:
-    smoothing, the threshold statistics, ``carve_fraction``, ``carve_above``
-    and the slope limit all act on those voxels, and the mask is never True
+    smoothing, the threshold and its statistics, ``carve_above`` and the
+    slope limit all act on those voxels, and the mask is never True
     where the previous mask is False.  Both runs must share the grid (max
     volume, context, terrain, voxel size and margin); otherwise a
     StageChainError is raised.  When the previous criterion kept no voxel,
@@ -646,8 +620,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     # Only occupied voxels can be kept or carved. Empty cells still hold
     # score (rays cross streets and courtyards), and 60-80% of the total
     # score mass can sit there, so every statistic below is taken over the
-    # building alone; otherwise carve_fraction/headtail would depend on how
-    # much air the grid happens to contain.
+    # building alone; otherwise the figures and the candidate cutoffs would
+    # depend on how much air the grid happens to contain.
     occ = load_occupancy(pre)
     max_volume = occ
     if previous is not None:
@@ -691,7 +665,6 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
 
     scores = raw.astype(np.float32, copy=False)
     occ_scores = scores[occ]
-    decided_scores = scores[decide]
     # The values the cutoff is compared with: the scores, or under view_from_height the height field.
     cut_values = _load_view_heights(pre, grid_shape) if height_rule else scores.reshape(grid_shape)
     if kind == "violation_count" and spec.method != "cutoff":
@@ -703,7 +676,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         )
     # With carve_above, each voxel goes at the cutoff of the lowest
     # carved run below it; comparing that value with the cutoff gives the
-    # mask after carve_above, and lets carve_fraction count what it removes.
+    # mask after carve_above.
     # With no voxel left to decide about there is nothing to resolve a cutoff
     # from or to carve: the mask stays empty.
     # A kept voxel never starts a carved run: its score is -inf for the column scan.
@@ -713,7 +686,6 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         run_scores = np.where(kept_voxels, np.float32(-np.inf), run_scores)
     removal_scores = (carve_above_scores(run_scores, occ, effective["carve_above_min_consecutive"])
                       if carve_above else None)
-    decided_removal_scores = None if removal_scores is None else removal_scores[decide]
     max_slope = effective["max_slope_deg"]
 
     def mask_at(cutoff: float) -> _Masks:
@@ -882,7 +854,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         # the "kept when at or below" comparison.
         thr_val = float(np.nextafter(np.float32(spec.value), np.float32(-np.inf)))
     else:
-        thr_val = _resolve_threshold(decided_scores, spec, decided_removal_scores)
+        thr_val = _resolve_threshold(spec)
 
     # The curve for the results: view kept and volume kept against the height (every height of the curve) or against
     # the view kept (a thinning of the candidates, the one taken among them, in ascending view kept).
@@ -990,8 +962,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     if taken is not None:
         performance = performance_block(
             measure, curve_of_performance, taken, asked=float(spec.value) if keeps_performance else None,
-            max_volume=max_volume, received=occ, decide=decide, compared=compared_with_cutoff,
-            scores=scores.reshape(grid_shape), slope_limit_voxels=slope_removed)
+            max_volume=max_volume, received=occ, slope_limit_voxels=slope_removed)
 
     mask_path = out_path / "mask.npy"
     np.save(mask_path, mask, allow_pickle=False)

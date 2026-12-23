@@ -16,8 +16,7 @@ mode: daylight
 voxel_size: 1.0
 
 # Thresholding
-threshold: carve_fraction
-carve_fraction: 0.7
+performance_kept: 0.7   # share of the empty site's performance to keep (above 0 to 1)
 
 # --- Defaults you may want to override --------------------------------------
 # score_smoothing: null  # Gaussian blur radius (m) on scores before thresholding. null = auto (1.1× voxel_size). 0 = off. Try 1.0-1.2× voxel_size.

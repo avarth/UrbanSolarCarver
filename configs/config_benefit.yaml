@@ -48,8 +48,7 @@ balance_offset:       2.0   # °C, dead-band below the balance point (>= 0)
 voxel_size: 1.0
 
 # Thresholding
-threshold: carve_fraction
-carve_fraction: 0.7
+performance_kept: 0.7   # share of the empty site's performance to keep (above 0 to 1)
 
 # --- Defaults you may want to override --------------------------------------
 # score_smoothing: null  # Gaussian blur radius (m) on scores before thresholding. null = auto (1.1× voxel_size). 0 = off. Try 1.0-1.2× voxel_size.
@@ -57,8 +56,7 @@ carve_fraction: 0.7
 # grid_step:       0.5    # test-surface sampling spacing in metres; unset = half the voxel size
 # ray_length:      3000.0 # max ray distance in metres
 # rays_per_patch:  4      # rays per sky patch: 1 (centre), 4, 9 or 16 (spread over the patch)
-# carve_fraction:  0.7    # fraction of obstruction weight to remove (0-1)
-# threshold:       'carve_fraction'   # or 'headtail', or a numeric value
+# threshold:       2.0    # a score cutoff in kWh, in place of performance_kept
 # apply_smoothing: false  # true = SDF smooth + marching cubes
 # device:          'auto' # 'auto', 'cpu', or 'cuda'
 # See REFERENCE_all_options.yaml for the complete parameter list.

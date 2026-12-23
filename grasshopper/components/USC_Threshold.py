@@ -7,22 +7,20 @@ Inputs
 ------
 method : str, optional
     Threshold strategy. One of:
-      "carve_fraction": remove the highest-scoring voxels that together
-                        hold the given fraction of the total score
-      "headtail":       head-tail breaks (for skewed distributions)
-      "numeric":        direct raw-score cutoff
+      "performance_kept": the least carving that keeps a share of what an
+                          empty site gives the test surfaces
+      "numeric":          direct raw-score cutoff
     A number typed here is used as a numeric cutoff. If None, the mode
-    default applies (carve_fraction for weighted modes, cutoff 0 for
+    default applies (performance_kept for weighted modes, cutoff 0 for
     time-based and tilted_plane).
 value : float, optional
     Meaning depends on method:
-      carve_fraction → fraction of total obstruction to remove (0-1).
-      headtail       → ignored (algorithm is automatic).
-      numeric        → raw score threshold in the mode's score unit (kWh
-                       for irradiance and benefit, m² for daylight and
-                       radiative_cooling, m²·h for time-based); voxels
-                       above are removed.
-      no method      → used as carve_fraction.
+      performance_kept → share to keep (above 0, at most 1).
+      numeric          → raw score threshold in the mode's score unit (kWh
+                         for irradiance and benefit, m² for daylight and
+                         radiative_cooling, m²·h for time-based); voxels
+                         above are removed.
+      no method        → used as performance_kept.
 score_smoothing : float, optional
     Gaussian blur radius (meters) applied to the score volume before
     thresholding.  Smooths resolution-dependent noise so the carved
@@ -63,8 +61,8 @@ try:
     ghenv.Component.Description = (
         "Controls how the carving threshold is determined, optional score smoothing, "
         "and column-based carve-above post-processing. "
-        "'carve_fraction' (default for weighted modes) removes a fraction of the total obstruction weight. "
-        "'headtail' uses head-tail breaks for automatic statistical splitting. "
+        "'performance_kept' (default for weighted modes) carves the least that keeps a share of what an empty site "
+        "gives the test surfaces. "
         "'numeric' applies a direct raw-score cutoff. "
         "score_smoothing applies Gaussian blur to scores before thresholding for cleaner results. "
         "carve_above removes floating occupied voxels above carved zones. "
@@ -76,20 +74,18 @@ try:
     for i, (n, d) in enumerate([
         ("method", (
             "How to determine the carving threshold. Options: "
-            "'carve_fraction' (remove a fraction of the total obstruction weight; default for weighted modes), "
-            "'headtail' (automatic heavy-tail distribution split; value is ignored), "
+            "'performance_kept' (the least carving that keeps a share of what an empty site gives the test surfaces; "
+            "default for weighted modes), "
             "'numeric' (direct raw-score cutoff; set the exact threshold via value). "
-            "Unset: the mode default (carve_fraction, or cutoff 0 for time-based and tilted_plane)."
+            "Unset: the mode default (performance_kept, or cutoff 0 for time-based and tilted_plane)."
         )),
         ("value", (
             "Threshold parameter whose meaning depends on method:\n"
-            "  carve_fraction → fraction to carve (0.0-1.0). "
-            "0.7 = remove 70% of obstruction weight, including what carve_above removes. "
-            "Start with 0.5.\n"
-            "  headtail → ignored (automatic).\n"
+            "  performance_kept → share to keep (above 0, at most 1). "
+            "0.7 = the test surfaces keep 70% of what an empty site gives them. Higher values remove more volume.\n"
             "  numeric → raw score cutoff in the mode's score unit (kWh for irradiance and benefit, "
             "m² for daylight and radiative_cooling, m²·h for time-based). Voxels scoring above this are removed.\n"
-            "  no method → used as carve_fraction."
+            "  no method → used as performance_kept."
         )),
         ("score_smoothing", (
             "Gaussian blur radius in meters applied to the score volume before thresholding. "
@@ -148,22 +144,21 @@ if _m == "numeric":
     else:
         _warn("method='numeric' needs a number in the 'value' input; "
               "no threshold override emitted (the mode default is used).")
-elif _m in ("headtail", "carve_fraction"):
-    _items.append(f"threshold={_m}")
-    # carve_fraction: value is the fraction to carve; headtail ignores value.
-    if _m == "carve_fraction" and value is not None:
-        _items.append(f"carve_fraction={float(value)}")
+elif _m == "performance_kept":
+    _items.append("threshold=performance_kept")
+    if value is not None:
+        _items.append(f"performance_kept={float(value)}")
 elif _m is not None:
     # A number typed straight into 'method' is accepted as a numeric threshold.
     try:
         float(_m)
         _items.append(f"threshold={_m}")
     except ValueError:
-        _warn(f"Unknown method {method!r}: use numeric, headtail or carve_fraction. "
+        _warn(f"Unknown method {method!r}: use numeric or performance_kept. "
               "No threshold override emitted.")
 elif value is not None:
-    # No method connected: value maps to carve_fraction (the mode default).
-    _items.append(f"carve_fraction={float(value)}")
+    # No method connected: value maps to performance_kept (the mode default).
+    _items.append(f"performance_kept={float(value)}")
 
 if score_smoothing is not None:
     _items.append(f"score_smoothing={float(score_smoothing)}")

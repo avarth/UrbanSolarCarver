@@ -479,6 +479,32 @@ def test_run_stages_without_after_does_not_ping(gh, monkeypatch):
     assert sent == ["run"]
 
 
+@pytest.mark.parametrize("method, value, expected", [
+    ("performance_kept", 0.8, "threshold=performance_kept;performance_kept=0.8"),
+    ("Performance_Kept", None, "threshold=performance_kept"),
+    (None, 0.8, "performance_kept=0.8"),            # the rule of the weighted modes when none is named
+    ("numeric", 2, "threshold=2.0"), ("1.5", None, "threshold=1.5"), (None, None, None)])
+def test_threshold_writes_the_rule_and_its_value(method, value, expected):
+    out = _run_component("USC_Threshold.py", method=method, value=value, score_smoothing=None, carve_above=None,
+                         carve_above_min=None, max_slope=None)
+    assert out["overrides"] == expected
+
+
+@pytest.mark.parametrize("method", ["carve_fraction", "headtail", "view_kept"])
+def test_threshold_refuses_another_word_with_a_warning_and_writes_no_rule(monkeypatch, method):
+    warnings_shown = []
+    kernel = types.ModuleType("Grasshopper.Kernel")
+    kernel.GH_RuntimeMessageLevel = types.SimpleNamespace(Warning="warning")
+    monkeypatch.setitem(sys.modules, "Grasshopper", types.ModuleType("Grasshopper"))
+    monkeypatch.setitem(sys.modules, "Grasshopper.Kernel", kernel)
+    component = types.SimpleNamespace(AddRuntimeMessage=lambda level, text: warnings_shown.append((level, text)))
+    out = _run_component("USC_Threshold.py", method=method, value=0.7, score_smoothing=None, carve_above=True,
+                         carve_above_min=None, max_slope=None, ghenv=types.SimpleNamespace(Component=component))
+    assert out["overrides"] == "carve_above=true"
+    (level, text), = warnings_shown
+    assert level == "warning" and "use numeric or performance_kept" in text and method in text
+
+
 _STUB_GH = """
 from pathlib import Path
 calls = []

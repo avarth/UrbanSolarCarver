@@ -32,7 +32,7 @@ from ..view_curve import candidate_cutoffs
 
 # The most cutoffs the curve takes from the scores; the one that carves nothing is added to them. Every cutoff builds a mask,
 # most of it the slope limit's work: on the district example (232 voxels a side) 33 masks take 6 s and 129 take 23 s. The
-# figures at the cutoff taken are exact with any number. Between the points, read against the carve amount, the curve of 32
+# figures at the cutoff taken are exact with any number. Between the points, read at the same share of the score carved, the curve of 32
 # stays within 0.2 points (performance) and 1.6 points (volume) of that of 128 on three examples.
 _CANDIDATES = 32
 # Raised when the way the curve is computed changes, so that no run reuses a curve of an older version.
@@ -40,7 +40,7 @@ _CURVE_METHOD = 2
 # The candidate masks' part of the progress of a new curve, the trace's the rest (about their times on the district example).
 _MASKS_PART = 0.75
 # The numbers of a curve point.
-_POINT_FIELDS = ("cutoff", "carve_amount", "performance", "volume")
+_POINT_FIELDS = ("cutoff", "performance", "volume")
 # The decimals the shares of the curve and of the readings are rounded to. The open weights are summed in varying order, so
 # their last digits differ between two runs of one trace; rounded, the same settings give the same cutoff in every run.
 _SHARE_DECIMALS = 12
@@ -230,8 +230,7 @@ def figures_at(cutoff: float, curve: Curve, measure, mask_at, *, device=None, pr
 
 
 def performance_block(measure, curve: Curve, taken: Taken, *, asked: float | None, max_volume: np.ndarray,
-                      received: np.ndarray, decide: np.ndarray, compared: np.ndarray, scores: np.ndarray,
-                      slope_limit_voxels: int) -> dict:
+                      received: np.ndarray, slope_limit_voxels: int) -> dict:
     """The run summary's "performance" block.
 
     ``empty``, ``before`` and ``now`` are means over the test points in the metric's unit: on an empty site, with the volume
@@ -242,15 +241,12 @@ def performance_block(measure, curve: Curve, taken: Taken, *, asked: float | Non
     the maximum volume. ``curve`` has a point per candidate cutoff, ascending; ``chosen_cutoff`` is the cutoff taken, which
     need not be one of them. The figures are always those of the mask that is exported.
 
-    *max_volume* is the occupied voxels of the maximum volume and *scores* the scores a carve amount counts; the other arrays
-    are as in :func:`performance_curve`.
+    *max_volume* is the occupied voxels of the maximum volume; *received* is as in :func:`performance_curve`.
     """
     empty = _open_empty(measure)
     unit_per_weight = measure.scale / len(measure.points)
     max_volume_voxels = int(max_volume.sum())
-    carve_amounts = _carve_amounts(compared[decide], scores[decide], curve.cutoffs)
-    points = [_point(*values) for values in zip(curve.cutoffs, carve_amounts, curve.open_at / empty,
-                                                curve.voxels_kept / max_volume_voxels)]
+    points = [_point(*values) for values in zip(curve.cutoffs, curve.open_at / empty, curve.voxels_kept / max_volume_voxels)]
     return {
         "metric": measure.metric,
         "unit": measure.unit,
@@ -287,7 +283,7 @@ def curve_key(*, preprocessing_run_id: str, after_run_id: str | None, effective_
 
 def earlier_curve(stage_folder: Path) -> EarlierCurve | None:
     """The curve an earlier run left in the summary of *stage_folder*, or None without one that can be used. Read it before
-    ``begin_stage`` clears the folder."""
+    ``begin_stage`` clears the folder. A point's other numbers (a run of an earlier version wrote a carve amount) are left out."""
     try:
         summary = json.loads((Path(stage_folder) / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
         block = summary["performance"]
@@ -320,9 +316,9 @@ def cutoff_carving_nothing(compared: np.ndarray) -> float:
     return max(float(finite.max()), 0.0) if finite.size else 0.0
 
 
-def _point(cutoff, carve_amount, performance, volume) -> dict:
+def _point(cutoff, performance, volume) -> dict:
     """One point of the curve."""
-    return dict(zip(_POINT_FIELDS, map(float, (cutoff, carve_amount, performance, volume))))
+    return dict(zip(_POINT_FIELDS, map(float, (cutoff, performance, volume))))
 
 
 def _open_empty(measure) -> float:
@@ -373,18 +369,3 @@ def _count_masks(mask_of, candidates: np.ndarray, received: np.ndarray, report) 
         previous = kept
         report(done / len(candidates))
     return _MaskCounts(masks_holding, np.array(voxels_kept))
-
-
-def _carve_amounts(compared: np.ndarray, scores: np.ndarray, candidates: np.ndarray) -> np.ndarray:
-    """Per candidate, the *scores* of the voxels whose value *compared* is above it over the scores of all of them, as
-    :func:`~urbansolarcarver.scoring.carve_fraction_threshold` counts them: without the values that are not finite. 0 when no
-    voxel has a score. The candidates are compared in the values' own type, as the mask compares them: a cutoff that rounds to
-    a value keeps its voxels."""
-    finite = np.isfinite(compared) & np.isfinite(scores)
-    order = np.argsort(compared[finite])
-    ascending, mass = compared[finite][order], scores[finite][order].astype(np.float64)
-    # Entry i: the score of the voxels from the i-th smallest value up.
-    mass_from = np.concatenate([np.cumsum(mass[::-1])[::-1], [0.0]])
-    if mass_from[0] <= 0.0:
-        return np.zeros(len(candidates))
-    return mass_from[np.searchsorted(ascending, candidates.astype(compared.dtype), side="right")] / mass_from[0]

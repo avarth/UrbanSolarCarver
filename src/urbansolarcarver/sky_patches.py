@@ -747,10 +747,9 @@ def compute_EPW_based_weights(
         Weights are non-negative.  irradiance and benefit keep the
         physical scale returned by Ladybug (kWh/m²); daylight weights are
         shares of the overcast sky and sum to 1, as the weights of
-        :func:`compute_radiative_cooling_weights` do.  The threshold
-        methods (carve_fraction, headtail) are scale-invariant, so the
-        scale does not affect their carving results; a numeric cutoff
-        depends on it.
+        :func:`compute_radiative_cooling_weights` do.  The rule
+        performance_kept does not depend on the scale; a numeric cutoff
+        does.
         In benefit mode an all-zero vector is returned, with a warning,
         when no hour in the period qualifies.
 

@@ -13,7 +13,8 @@ import trimesh
 import yaml
 from _epw import BUNDLED_EPW
 from local_web_test_support import (
-    FakeRecycleBin, box_bytes, make_link_to_folder, pretend_to_be_on_windows_volume, wait_until_finished,
+    ALL_MISSING, FakeEngine, FakeRecycleBin, box_bytes, make_link_to_folder, make_worker, pretend_to_be_on_windows_volume,
+    wait_until_finished,
 )
 
 from urbansolarcarver.errors import ConfigError
@@ -24,8 +25,11 @@ from urbansolarcarver.surface_sampling import discretize_surface_with_normals
 from urbansolarcarver.local_web_service import project_removal, projects
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from urbansolarcarver.local_web_service.project_removal import ProjectRemovalRefused
-from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore, mesh_extension_refusal, sanitize_file_name
+from urbansolarcarver.local_web_service.projects import (
+    CriterionConfigError, ProjectError, ProjectStore, mesh_extension_refusal, sanitize_file_name,
+)
 from urbansolarcarver.local_web_service.server import _example_input_files
+from urbansolarcarver.local_web_service.stage_records import stage_status
 
 
 
@@ -958,7 +962,7 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
     assert all(criterion.named_by_user for criterion in criteria)
     assert [criterion.settings["mode"] for criterion in criteria] == ["daylight", "benefit", "irradiance"]
     # none names a share: each starts at the default performance to keep
-    assert not any({"performance_kept", "carve_fraction", "threshold"} & set(criterion.settings) for criterion in criteria)
+    assert not any({"performance_kept", "threshold"} & set(criterion.settings) for criterion in criteria)
     assert [criterion.test_surface_files for criterion in criteria] == [
         ["facades_across_the_backyards.ply", "facades_across_the_street.ply"], ["facades_across_the_backyards.ply"], ["roofs.ply"]]
     # the file two criteria protect is stored once
@@ -982,7 +986,7 @@ def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_
     sun, view, daylight, planes = store.criteria("p")
     assert [c.settings["mode"] for c in (sun, view, daylight, planes)] == ["time-based", "view", "daylight", "tilted_plane"]
     # daylight of the facades across the four streets, then planes of 1.5 : 1 from the far sides of those streets
-    assert daylight.test_surface_files == ["facades_around_the_block.ply"] and "carve_fraction" not in daylight.settings
+    assert daylight.test_surface_files == ["facades_around_the_block.ply"]
     assert (planes.test_surface_files, planes.settings["tilted_plane_angle_deg"]) == (["far_sides_of_the_streets.ply"], 56.31)
     assert (sun.settings["start_hour"], sun.settings["end_hour"]) == (11, 14)
     # the park is a set drawn on the ground, so Edit outline can move it; the example brings no file for it
@@ -1387,3 +1391,42 @@ def test_typed_regions_keep_colour_but_not_their_ground_and_a_taken_name_gets_a_
     assert all(set(f.model_dump()) == {"id", "name", "colour", "squares", "blocks_sun_and_sky"} for f in project_json.view_features)
     # the same region in two criteria is one feature that both pick
     assert [criterion.view_feature_ids for criterion in project_json.criteria] == [[1], [2, 1]]
+
+
+def _carry_carve_fraction(store, name, criterion_id):
+    """Leave a carve_fraction in a criterion as a version before its removal stored it: in project.json, which holds the criterion's
+    settings, and in the config.yaml generated from it."""
+    project_folder = store.open(name)
+    project_json = store.read_project_json(name)
+    next(entry for entry in project_json.criteria if entry.id == criterion_id).settings["carve_fraction"] = 0.7
+    store.write_project_json(name, project_json)
+    stored = yaml.safe_load((project_folder / "config.yaml").read_text(encoding="utf-8"))
+    next(entry for entry in stored["criteria"] if str(entry["id"]) == criterion_id)["carve_fraction"] = 0.7
+    (project_folder / "config.yaml").write_text(yaml.safe_dump(stored), encoding="utf-8")
+
+
+def test_a_project_whose_criterion_carries_carve_fraction_opens_and_refuses_its_run_with_the_message(project_with_inputs):
+    store, name = project_with_inputs
+    store.add_criterion(name, "daylight")
+    store.add_criterion_test_surface(name, "2", "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
+    _carry_carve_fraction(store, name, "2")
+    files_before = [(store.open(name) / file).read_bytes() for file in ("project.json", "config.yaml")]
+    # it opens: it is listed, its settings and its status are read, and the key stays in them
+    assert [summary.name for summary in store.list()] == [name]
+    settings = store.read_settings(name, "2")
+    assert settings["mode"] == "daylight" and settings["carve_fraction"] == 0.7
+    assert "carve_fraction" not in store.read_settings(name, "1")
+    assert stage_status(store, name) == ALL_MISSING
+    # a save of the criterion with what was read, a save of the shared settings and a run are refused on that criterion
+    engine = FakeEngine()
+    for attempt in (lambda: store.update_criterion(name, "2", values={**settings, "carve_above": False}),
+                    lambda: store.write_config_from_values(name, settings, criterion_id="2"),
+                    lambda: store.write_shared_settings(name, {"voxel_size": 2.0}),
+                    lambda: make_worker(store, handle_request=engine).start(name, ["thresholding"])):
+        with pytest.raises(ConfigError, match="carve_fraction was removed.*performance_kept") as refused:
+            attempt()
+        assert getattr(refused.value, "criterion", "2") == "2" and len(refused.value.errors) == 1
+        assert "performance_kept" in refused.value.errors[0].message
+    assert isinstance(refused.value, CriterionConfigError)
+    assert engine.requests == []
+    assert [(store.open(name) / file).read_bytes() for file in ("project.json", "config.yaml")] == files_before

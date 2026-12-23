@@ -108,17 +108,16 @@ score_smoothing: null
 
 # Thresholding and scoring for weighted carving.
 # Canonical form is a mapping:
-#   threshold: {method: carve_fraction, value: 0.7}   # methods: carve_fraction | headtail | cutoff | view_kept | view_from_height
+#   threshold: {method: performance_kept, value: 0.7}   # methods: performance_kept | cutoff | view_kept | view_from_height
 # Shorthands are accepted and normalized:
-#   threshold: carve_fraction   # value taken from the carve_fraction key below
-#   threshold: headtail         # automatic split, no value
+#   threshold: performance_kept # value taken from the performance_kept key below; needs performance_readout
 #   threshold: 0.35             # bare number = score cutoff in the mode's score unit (kWh, m², m²·h)
 #                               # (for time-based: tolerated shading in m²·h, area x duration)
 #   threshold: view_from_height # view mode only: every test point from the view_from_height_m height up keeps its whole view
 #   threshold: view_kept        # view mode only: the least carving that keeps the view_kept share of the view
-# Unset = mode default (view_from_height for the view mode, carve_fraction for the other weighted modes, 0 for count modes).
-threshold: 'carve_fraction'
-carve_fraction: 0.7
+# Unset = mode default (view_from_height for the view mode, performance_kept for the other weighted modes, 0 for count modes).
+threshold: 'performance_kept'
+performance_kept: 0.7   # share of the empty site's performance to keep (above 0 to 1)
 # view_kept: 0.75              # view mode: share of the view an empty site leaves to keep (above 0, at most 1);
 #                               # left unset here, as a mode that thresholds otherwise warns that it is unused
 view_from_height_m: 0.0        # view mode: height (m above the lowest test point) from which every view is kept (>= 0)

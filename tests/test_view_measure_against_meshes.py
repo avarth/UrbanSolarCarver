@@ -1,6 +1,6 @@
 """The view kept the thresholding summary reports, measured on the voxel grid, against the same measure on meshes.
 
-The plot scene (tests/_plot_scene.py), the SOUTH region and a carve fraction of 0.5. The meshes side rebuilds the
+The plot scene (tests/_plot_scene.py), the SOUTH region and a cutoff that carves half of the score. The meshes side rebuilds the
 view measure's sub-rays part by part (``carving.view_cell_ray_set``, as ``ViewMeasure.open_weight`` does) and tests
 them with ``ray_tracing.mesh_blocks_sky_sub_rays`` against the context alone and against the context plus the
 exported envelope mesh: view kept = open weight against both over open weight against the context.
@@ -11,7 +11,7 @@ import pytest
 import torch
 import trimesh
 
-from _plot_scene import plot_scene
+from _plot_scene import VIEW_CUTOFF_CARVING_LESS, plot_scene
 from test_view_mode import SOUTH
 from urbansolarcarver.carving import view_cell_ray_set
 from urbansolarcarver.context_geometry import build_blocking_mesh
@@ -38,8 +38,7 @@ def _both_measures(folder):
     """(view kept on the voxel grid as the summary reports it, view kept on meshes) of the plot scene."""
     from urbansolarcarver import run_pipeline
     scene = plot_scene(folder)
-    config = scene.config(folder / "run", "view", view_regions=[SOUTH], threshold="carve_fraction",
-                          carve_fraction=0.5)
+    config = scene.config(folder / "run", "view", view_regions=[SOUTH], threshold=VIEW_CUTOFF_CARVING_LESS)
     result = run_pipeline(config, folder / "run")
     summary = json.loads((result.thresholding.out_dir / "diagnostics" / "diagnostic.json").read_text("utf-8"))
     on_voxels = summary["view"]["view_kept"]
@@ -62,7 +61,7 @@ def _both_measures(folder):
 
 @pytest.mark.slow
 def test_view_kept_on_voxels_is_close_to_view_kept_on_meshes(tmp_path):
-    """Plot scene, SOUTH region, carve fraction 0.5: the view kept the thresholding summary reports against the same
+    """Plot scene, SOUTH region, half of the score carved: the view kept the thresholding summary reports against the same
     sub-rays tested with mesh_blocks_sky_sub_rays on the context plus the exported envelope mesh.
 
     Measured 2026-11-28 on CPU: 0.2637 on voxels, 0.2634 on meshes, a difference of 0.0003 (the bound is 0.05)."""

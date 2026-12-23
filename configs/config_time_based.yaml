@@ -35,7 +35,7 @@ voxel_size: 1.0
 # non-negative number:
 #   threshold: 0   strict: keep only voxels that never shadow test surfaces (default)
 #   threshold: 5   tolerate up to 5 m²·h (e.g. 5 m² of facade for one hour)
-# String methods (headtail/carve_fraction) do not apply and raise an error.
+# The named methods (performance_kept and those of the view mode) do not apply and raise an error.
 # sun_steps_per_hour: 12   # sun sampled every 5 min (default); hourly leaves gaps
 # threshold: 0    # uncomment to set explicitly; None uses the strict default (0)
 

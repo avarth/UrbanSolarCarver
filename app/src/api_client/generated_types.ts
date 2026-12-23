@@ -2045,8 +2045,6 @@ export interface components {
             voxels_removed: number;
             /** Retention Pct */
             retention_pct: number;
-            /** Obstruction Fraction Carved */
-            obstruction_fraction_carved: number | null;
             /** Carve Above Extra Voxels Removed */
             carve_above_extra_voxels_removed: number;
             /** Slope Limit Extra Voxels Removed */
@@ -2717,8 +2715,6 @@ export interface components {
         PerformanceCurvePoint: {
             /** Cutoff */
             cutoff: number;
-            /** Carve Amount */
-            carve_amount: number;
             /** Performance */
             performance: number;
             /** Volume */

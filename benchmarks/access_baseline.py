@@ -171,7 +171,7 @@ def run_case(geometry, mode, out):
                 "case": case, "geometry": geometry, "mode": mode, "target": target,
                 "removed_share": removed / int(occ.sum()), "removed_m3": removed * voxel ** 3, "cutoff": cutoff,
                 "slope_limit_removed_share": (kept_before_slope_limit - int(mask.sum())) / int(occ.sum()),
-                "carve_fraction_equivalent": float(smoothed[occ & ~mask].sum()) / total_mass,
+                "score_share_removed": float(smoothed[occ & ~mask].sum()) / total_mass,
                 "gain_total": float(gain.sum()) * sample_area,
                 "gain_per_m3": float(gain.sum()) * sample_area / max(removed * voxel ** 3, 1e-12),
                 "freed_share_of_blocked": float(gain.sum()) / max(float(base_blocked.sum()), 1e-12),
@@ -185,7 +185,7 @@ def run_case(geometry, mode, out):
             }
             records.append(rec)
             print(f"   target {target:.0%}: removed {rec['removed_share']:.1%}, gain/m3 {rec['gain_per_m3']:.4g}, "
-                  f"improved {rec['points_improved']:.0%}, carve_fraction {rec['carve_fraction_equivalent']:.2f}, "
+                  f"improved {rec['points_improved']:.0%}, score share removed {rec['score_share_removed']:.2f}, "
                   f"cliffs {rec['cliff_columns_10m']}", flush=True)
     return records
 
@@ -203,13 +203,13 @@ def summary_markdown(records):
                   f"{first['n_points']} test points, grid {first['grid_res']}³ at {first['voxel_size']} m. "
                   f"Gain unit: {first['gain_unit']} per m³ (weights in {first['weight_unit']}). Preprocessing "
                   f"{first['preprocessing_s']:.1f} s, peak GPU {(first['peak_gpu_mb'] or 0):.0f} MB.", "",
-                  "| Target | Removed | By slope limit | Gain per m³ | Freed share of blocked | Mean gain/pt | Pts improved | Pts worse | carve_fraction equiv. | Spires | Floating vox | Cols to ground | Cliffs ≥10 m |",
+                  "| Target | Removed | By slope limit | Gain per m³ | Freed share of blocked | Mean gain/pt | Pts improved | Pts worse | Share of the score removed | Spires | Floating vox | Cols to ground | Cliffs ≥10 m |",
                   "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for r in recs:
             lines.append(
                 f"| {r['target']:.0%} | {r['removed_share']:.1%} | {r['slope_limit_removed_share']:.1%} | "
                 f"{r['gain_per_m3']:.4g} | {r['freed_share_of_blocked']:.1%} | {r['gain_mean_per_point']:.4g} | "
-                f"{r['points_improved']:.0%} | {r['points_worse']:.1%} | {r['carve_fraction_equivalent']:.2f} | "
+                f"{r['points_improved']:.0%} | {r['points_worse']:.1%} | {r['score_share_removed']:.2f} | "
                 f"{r['spire_columns']} | {r['floating_voxels']} | {r['columns_cut_to_ground']}/{r['building_columns']} | "
                 f"{r['cliff_columns_10m']} |")
         lines.append("")

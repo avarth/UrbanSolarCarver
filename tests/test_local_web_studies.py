@@ -101,7 +101,7 @@ def test_a_study_like_a_criterion_copies_its_time_basis(project_with_inputs):
 def test_study_from_criterion_takes_only_the_keys_the_metric_reads(project_with_inputs):
     store, name = project_with_inputs
     entry = store.criteria(name)[0]
-    entry.settings = {**entry.settings, "mode": "time-based", "start_month": 6, "include_harm": True, "threshold": "carve_fraction"}
+    entry.settings = {**entry.settings, "mode": "time-based", "start_month": 6, "include_harm": True, "threshold": "performance_kept"}
     metric, settings, files, view_from = study_from_criterion(entry)
     assert metric == "sun_hours" and files == entry.test_surface_files == ["surface.ply"]
     assert settings["start_month"] == 6 and "include_harm" not in settings and "threshold" not in settings

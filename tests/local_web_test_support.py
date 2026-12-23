@@ -544,7 +544,7 @@ def write_diagnostic(stage_folder: Path, content: dict) -> None:
     (stage_folder / "diagnostics" / "diagnostic.json").write_text(json.dumps(content), encoding="utf-8")
 
 
-def thresholding_diagnostic(voxels_at_start=100, voxels_kept=61, obstruction_fraction_carved=None, performance=None) -> dict:
+def thresholding_diagnostic(voxels_at_start=100, voxels_kept=61, performance=None) -> dict:
     """The diagnostic.json content of a thresholding run that decided among *voxels_at_start* voxels and kept *voxels_kept*, with
     *performance* as its performance block (no such key without one, as the engine writes it)."""
     diagnostic = {
@@ -552,18 +552,15 @@ def thresholding_diagnostic(voxels_at_start=100, voxels_kept=61, obstruction_fra
         "voxels_removed": voxels_at_start - voxels_kept, "voxels_at_start": voxels_at_start,
         "retention_pct": round(100.0 * voxels_kept / voxels_at_start, 2),
         "carve_above_extra_voxels_removed": 4, "slope_limit_extra_voxels_removed": 2, "threshold_method": "cutoff"}
-    if obstruction_fraction_carved is not None:
-        diagnostic["obstruction_fraction_carved"] = obstruction_fraction_carved
     if performance is not None:
         diagnostic["performance"] = performance
     return diagnostic
 
 
-def write_fake_finished_run(tmp_path, obstruction_fraction_carved=None):
+def write_fake_finished_run(tmp_path):
     """write_fake_run of criterion "1" with its thresholding diagnostic (100 voxels decided about, 61 kept) and massing."""
     run = write_fake_run(tmp_path)
-    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding_diagnostic(
-        voxels_at_start=100, voxels_kept=61, obstruction_fraction_carved=obstruction_fraction_carved))
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding_diagnostic(voxels_at_start=100, voxels_kept=61))
     (run / "massing").mkdir()
     (run / "massing" / "plates.json").write_text(
         json.dumps({"plates": [], "floor_area_m2_per_floor": [120.0, 80.0], "total_floor_area_m2": 200.0}), encoding="utf-8")
@@ -576,9 +573,9 @@ def write_fake_finished_run(tmp_path, obstruction_fraction_carved=None):
 
 
 
-def write_fake_finished_run_with_envelope(tmp_path, obstruction_fraction_carved=None):
+def write_fake_finished_run_with_envelope(tmp_path):
     """A finished run whose exporting, built on its thresholding run, left 50 voxels of 2 m after its cleanup."""
-    run = write_fake_finished_run(tmp_path, obstruction_fraction_carved)
+    run = write_fake_finished_run(tmp_path)
     write_diagnostic(run / "exporting", {"voxels_original": 100, "voxels_retained": 50})
     (run / "exporting" / "manifest.json").write_text(schema_to_json(ExportingManifest(
         run_id="exp-run", mesh_path="export.ply", upstream_manifest="../criteria/1/thresholding/manifest.json",

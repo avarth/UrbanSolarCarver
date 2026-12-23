@@ -7,7 +7,7 @@ from urbansolarcarver.api_core._reporting import generate_run_report
 VOXEL_SIZE = 2.0
 # id, name, mode, method, resolved cutoff, voxels at start, voxels kept, preprocessing seconds, thresholding seconds
 CRITERIA = [
-    ("1", "South daylight", "daylight", "carve_fraction", 278.1, 1000, 800, 10.0, 1.0),
+    ("1", "South daylight", "daylight", "performance_kept", 278.1, 1000, 800, 10.0, 1.0),
     ("2", "East daylight", "daylight", "cutoff", 0.0, 800, 400, 20.0, 2.0),
 ]
 
@@ -120,9 +120,9 @@ def test_a_report_without_a_chain_keeps_its_own_total_time(tmp_path):
 def test_the_criteria_table_separates_rule_and_cutoff(tmp_path):
     report = _report(tmp_path)
     assert "| # | Name | Mode | Rule | Cutoff | Voxels at start | Voxels kept |" in report
-    assert "| 1 | South daylight | Daylight (`daylight`) | Manual (`carve_fraction`) | 278.1 | 1,000 | 800 |" in report
+    assert "| 1 | South daylight | Daylight (`daylight`) | Performance to keep (`performance_kept`) | 278.1 | 1,000 | 800 |" in report
     assert "| 2 | East daylight | Daylight (`daylight`) | Fixed cutoff (`cutoff`) | 0 | 800 | 400 |" in report
-    assert "carve_fraction 278.1" not in report
+    assert "performance_kept 278.1" not in report
 
 
 def test_the_cutoff_has_the_score_unit_beside_it(tmp_path):

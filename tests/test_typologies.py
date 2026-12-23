@@ -85,8 +85,9 @@ def test_threshold_ignores_empty_cells(tmp_path, epw):
     from urbansolarcarver.api_core.thresholding import thresholding
     from urbansolarcarver.load_config import user_config
 
-    run = cases.run(build(SceneSpec("courtyard")), tmp_path / "a", epw, "benefit", threshold="carve_fraction",
-                    carve_fraction=0.6, performance_readout=True)
+    run = cases.run(build(SceneSpec("courtyard")), tmp_path / "a", epw, "benefit", threshold="performance_kept",
+                    performance_kept=0.9, performance_readout=True)
+    assert run.diag("thr")["performance"]["outcome"] == "reached"
     rng = np.random.default_rng(0)
     noisy = run.scores.copy()
     noisy[~run.occ] = rng.uniform(0, 10 * float(run.scores.max()), (~run.occ).sum())
@@ -95,10 +96,11 @@ def test_threshold_ignores_empty_cells(tmp_path, epw):
     assert np.array_equal(np.load(thr.mask_path).reshape(run.shape), run.mask)
 
 
-@pytest.mark.parametrize("method", ["carve_fraction", "headtail"])
-def test_mask_is_false_on_empty_cells(tmp_path, epw, method):
-    run = cases.run(build(SceneSpec("rows")), tmp_path, epw, "benefit", threshold=method,
-                    performance_readout=True)
+@pytest.mark.parametrize("rule", [dict(threshold="performance_kept", performance_kept=0.9, performance_readout=True),
+                                  dict(score_share=0.6)], ids=["performance_kept", "cutoff"])
+def test_mask_is_false_on_empty_cells(tmp_path, epw, rule):
+    run = cases.run(build(SceneSpec("rows")), tmp_path, epw, "benefit", **rule)
+    assert (run.occ & ~run.mask).any()
     assert not run.mask[~run.occ].any()
 
 
@@ -126,7 +128,7 @@ def test_a_carving_with_slope_limit_leaves_no_spires(tmp_path, epw, typology):
     voxels per column, too much for this criterion.)"""
     from numpy.lib.stride_tricks import sliding_window_view
     run = cases.run(build(SceneSpec(typology, seed=7)), tmp_path, epw, "benefit",
-                    score_share=0.4, carve_above=True, max_slope_deg=45.0)
+                    score_share=0.2, carve_above=True, max_slope_deg=45.0)
     z = np.arange(run.shape[2])
     kept = run.mask.any(axis=2)
     h = np.where(kept, (run.mask * (z + 1)).max(axis=2), np.nan)
@@ -137,16 +139,18 @@ def test_a_carving_with_slope_limit_leaves_no_spires(tmp_path, epw, typology):
     assert not ((h - med) >= 4)[kept].any()
 
 
-def test_carve_fraction_share_includes_carve_above(tmp_path, epw):
-    """With the slope limit off, the removed share of the obstruction score
-    is the carve_fraction value (carve_above included), up to one group of
-    tied voxels."""
+def test_the_score_share_reported_includes_carve_above(tmp_path, epw):
+    """The share of the obstruction score reported as carved is that of every removed voxel, those carve_above
+    removes among them; with the slope limit off it takes none of it."""
     run = cases.run(build(SceneSpec("courtyard")), tmp_path, epw, "benefit",
-                    threshold="carve_fraction", carve_fraction=0.5, carve_above=True, max_slope_deg=90.0,
-                    performance_readout=True)
+                    score_share=0.3, carve_above=True, max_slope_deg=90.0, score_smoothing=0.0)
     d = run.diag("thr")
     assert d["obstruction_fraction_carved_by_slope_limit"] == 0.0
-    assert 0.5 - 0.02 < d["obstruction_fraction_carved"] <= 0.5 + 1e-4
+    assert d["carve_above_extra_voxels_removed"] > 0
+    removed_share = run.scores[run.occ & ~run.mask].sum(dtype=np.float64) / run.scores[run.occ].sum(dtype=np.float64)
+    assert d["obstruction_fraction_carved"] == pytest.approx(removed_share, abs=1e-4)
+    above_the_cutoff = run.occ & (run.scores > run.cfg["threshold"])
+    assert removed_share > run.scores[above_the_cutoff].sum(dtype=np.float64) / run.scores[run.occ].sum(dtype=np.float64)
 
 
 def test_tilted_angle_monotone(tmp_path, epw):

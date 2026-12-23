@@ -29,7 +29,6 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .. import __version__
-from ..chain_config import CRITERION_KEYS
 from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
@@ -51,7 +50,7 @@ from .api_models import (
     TypicalBuildingProgressReply, UpdateLibraryEntryRequest, MaxVolumeSourceRequest, SitesReply, SitesRequest, HeightsJson,
     ViewFeaturePicksRequest, ViewFeaturesBody, ViewFeaturesReply, ViewSquaresResult, ViewTargetPicksRequest, ViewTargetsResult,
 )
-from .criteria import active_criteria, find_criterion
+from .criteria import CRITERION_SETTINGS, active_criteria, find_criterion
 from .example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from .folder_picker import FolderPickerUnavailable
 from .gpu_warm_up import GpuWarmUp
@@ -761,7 +760,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     @router.get("/criterion-keys")
     def criterion_keys() -> list[str]:
         """The names of the settings that belong to a criterion; every other setting is shared by the criteria."""
-        return sorted(CRITERION_KEYS)
+        return sorted(CRITERION_SETTINGS)
 
     @router.post("/projects/{name}/surface-sets/picked", responses=_ERROR_RESPONSES)
     def pick_surface_set(name: str, request: PickedSurfacesRequest) -> InputFileInfo:

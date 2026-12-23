@@ -29,7 +29,7 @@ function formFor(modeName: string, settings: Record<string, unknown> = {}): Form
 }
 
 const CARVING: NonNullable<RunSummary["carving"]> = {
-  threshold_value: 1.5, voxels_occupied: 1000, voxels_kept: 610, voxels_removed: 390, retention_pct: 61, obstruction_fraction_carved: 0.42,
+  threshold_value: 1.5, voxels_occupied: 1000, voxels_kept: 610, voxels_removed: 390, retention_pct: 61,
   carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 312, performance_measure_missing: false,
 };
 
@@ -674,7 +674,7 @@ test("a weighted criterion has no carving rule choice and no carve amount", () =
     expect(control.querySelector("input[type=range]")).toBeNull();                 // the chart is the slider
     expect(control.querySelector(".setting-unit")!.textContent).toBe("%");
     unfoldCarvingSettings(container);
-    for (const setting of ["threshold", "performance_kept", "carve_fraction"]) expect(container.querySelector(`.carving-settings [data-setting="${setting}"]`)).toBeNull();
+    for (const setting of ["threshold", "performance_kept"]) expect(container.querySelector(`.carving-settings [data-setting="${setting}"]`)).toBeNull();
     rendered.unmount();
   }
   rendered = null;
@@ -748,7 +748,7 @@ test("in Sun hours, moving the cutoff line previews what it keeps, shows it in t
   expect(controlNumber(container).value).toBe("2.46");
   expect(onThresholdCommit).not.toHaveBeenCalled();
   releaseHandleKey(container, "PageUp");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 2.46 }, carve_fraction: null });
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 2.46 } });
   // Until the carving it started comes back, the line stays where it was let go.
   expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("2.46");
   expect(container.querySelector(".score-histogram-axis-title")!.textContent).toBe("Shade each voxel casts, m²·h");
@@ -759,7 +759,7 @@ test("in Sun hours an arrow key moves the cutoff line by a hundredth of the rang
   rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);         // cut at 1.5 m²·h
   pressHandleKey(rendered.container, "ArrowRight");
   releaseHandleKey(rendered.container, "ArrowRight");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 1.6 }, carve_fraction: null });
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 1.6 } });
 });
 
 test("the line follows the pointer while it is dragged and is set when the pointer lets go", () => {
@@ -776,7 +776,7 @@ test("the line follows the pointer while it is dragged and is set when the point
   expect(rendered.container.querySelector(".histogram-cutoff-label")!.textContent).toBe("4.8");
   expect(onThresholdCommit).not.toHaveBeenCalled();
   pointer("pointerup", 171);
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 4.8 }, carve_fraction: null });
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 4.8 } });
 });
 
 test("with auto-update off, a cutoff let go changes the form and stays on the histogram as a preview until a carving update runs it", () => {
@@ -785,7 +785,7 @@ test("with auto-update off, a cutoff let go changes the form and stays on the hi
   rendered = renderForTest(<CarvingStep {...props} />);
   pressHandleKey(rendered.container, "PageUp");
   releaseHandleKey(rendered.container, "PageUp");
-  const values = { threshold: { method: "cutoff", value: 2.46 }, carve_fraction: null };
+  const values = { threshold: { method: "cutoff", value: 2.46 } };
   expect(onChange).toHaveBeenCalledExactlyOnceWith(values);
   expect(onThresholdCommit).not.toHaveBeenCalled();
   // The form holds the new cutoff, not stored yet: the line is there, a preview.
@@ -811,9 +811,9 @@ const PERFORMANCE: PerformanceSummary = {
   curve: {
     chosen_cutoff: 1.5, includes_slope_limit: true,
     points: [
-      { cutoff: 1, carve_amount: 0, performance: 0.9, volume: 0.45 },
-      { cutoff: 5.5, carve_amount: 0, performance: 0.608, volume: 0.85 },
-      { cutoff: 9.6, carve_amount: 0, performance: 0.55, volume: 1 },
+      { cutoff: 1, performance: 0.9, volume: 0.45 },
+      { cutoff: 5.5, performance: 0.608, volume: 0.85 },
+      { cutoff: 9.6, performance: 0.55, volume: 1 },
     ],
   },
 };
@@ -1241,7 +1241,7 @@ test("a new view criterion opens on Whole view, with Share of the view beside it
     "Whole view (the default): every counted test point keeps its whole view of the features. All test points of this criterion count unless a height is set under More carving settings.");
 });
 
-test("the fold holds Count test points from first, in m at 0, a number field before an analysis; the view kept and the carve amount are not there", () => {
+test("the fold holds Count test points from first, in m at 0, a number field before an analysis; the view kept is not there", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   const container = rendered.container;
   unfoldCarvingSettings(container);
@@ -1252,7 +1252,6 @@ test("the fold holds Count test points from first, in m at 0, a number field bef
   expect(heightNumber(container).value).toBe("0");
   expect(heightSlider(container)).toBeNull();
   expect(container.querySelector('.carving-settings [data-setting="view_kept"]')).toBeNull();
-  expect(container.querySelector('.carving-settings [data-setting="carve_fraction"]')).toBeNull();
   // A highest test point at 0 m gives no slider either.
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { viewCells: { ...VIEW_CELLS, points_top_m: 0 } })} />);
@@ -1449,29 +1448,29 @@ test("moving the height to 12 m in the fold saves the rule, the height and nothi
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { onThresholdCommit })} />);
   unfoldCarvingSettings(rendered.container);
   typeAndLeave(heightNumber(rendered.container), "12");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_from_height" }, view_from_height_m: 12, view_kept: null, carve_fraction: null });
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_from_height" }, view_from_height_m: 12, view_kept: null });
 });
 
 test("moving the share to 60 % saves the rule, the share and nothing of the other rule", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } }, { onThresholdCommit })} />);
   typeAndLeave(controlNumber(rendered.container), "60");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null, carve_fraction: null });
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null });
 });
 
 test("choosing a rule saves exactly its settings, starting at the setting's default unless the form holds a value", () => {
   const onChange = vi.fn();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { autoUpdate: false, onChange })} />);
   click(ruleChoices(rendered.container)[1]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.75, view_from_height_m: null, carve_fraction: null });
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.75, view_from_height_m: null });
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" }, view_kept: 0.5 }, { autoUpdate: false, onChange })} />);
   click(ruleChoices(rendered.container)[0]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 0, view_kept: null, carve_fraction: null });
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 0, view_kept: null });
   rendered.unmount();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" }, view_kept: 0.5, view_from_height_m: 8 }, { autoUpdate: false, onChange })} />);
   click(ruleChoices(rendered.container)[0]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null, carve_fraction: null });
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null });
 });
 
 test("a view rule chosen again starts where the user left it, per criterion: Share and back to Whole view keeps the height", () => {
@@ -1479,24 +1478,24 @@ test("a view rule chosen again starts where the user left it, per criterion: Sha
   const props = (settings: Record<string, unknown>, criterionId = "a") => viewCarvingProps(settings, { autoUpdate: false, onChange, criterionId });
   rendered = renderForTest(<CarvingStep {...props({ view_from_height_m: 8 })} />);
   click(ruleChoices(rendered.container)[1]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.75, view_from_height_m: null, carve_fraction: null });
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.75, view_from_height_m: null });
   // The form as that choice left it, with the share then moved to 60 %: back to Whole view starts at 8 m, not 0.
   rendered.rerender(<CarvingStep {...props({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null })} />);
   click(ruleChoices(rendered.container)[0]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null, carve_fraction: null });
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null });
   // And Share again starts at 60 %, not the default 75 %.
   rendered.rerender(<CarvingStep {...props({ threshold: { method: "view_from_height" }, view_from_height_m: 8, view_kept: null })} />);
   click(ruleChoices(rendered.container)[1]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null, carve_fraction: null });
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null });
   // Another criterion does not take this one's height: it starts at the default.
   rendered.rerender(<CarvingStep {...props({ threshold: { method: "view_kept" }, view_kept: 0.5 }, "b")} />);
   click(ruleChoices(rendered.container)[0]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 0, view_kept: null, carve_fraction: null });
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "view_from_height" }, view_from_height_m: 0, view_kept: null });
 });
 
 test("a view criterion whose config names another rule shows neither rule chosen and says it can be replaced", () => {
   const line = "The carving rule of this criterion was set in its config file. Choose a rule here to replace it.";
-  for (const settings of [{ threshold: { method: "carve_fraction" } }, { threshold: { method: "headtail" } }, { threshold: { method: "cutoff", value: 1.5 } }]) {
+  for (const settings of [{ threshold: { method: "cutoff", value: 1.5 } }, { threshold: { method: "performance_kept" } }]) {
     rendered = renderForTest(<CarvingStep {...viewCarvingProps(settings)} />);
     expect(ruleChoices(rendered.container).map((choice) => choice.checked)).toEqual([false, false]);
     expect(rendered.container.querySelector(".threshold-control")).toBeNull();

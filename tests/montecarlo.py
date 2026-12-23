@@ -55,7 +55,8 @@ def _draw_carve_above(rng) -> dict:
 
 
 def _draw_mode_settings(rng, mode: str) -> dict:
-    """The settings of one criterion that depend on its mode: angles, analysis period, threshold."""
+    """The settings of one criterion that depend on its mode: angles, analysis period, threshold. ``score_share`` is no engine
+    setting: it is the share of the score to carve, by the cutoff that :func:`_cutoffs.cutoff_removing` gives (cases.run)."""
     over = {}
     if mode == "tilted_plane":
         over["tilted_plane_angle_deg"] = (float(rng.uniform(25, 70)) if rng.random() < 0.6
@@ -69,10 +70,10 @@ def _draw_mode_settings(rng, mode: str) -> dict:
             over.update(_random_period(rng))
             if mode == "benefit":
                 over.update(start_hour=7, end_hour=18, end_day=min(over["start_day"] + 20, 28))
-        if rng.random() < 0.7:
-            over.update(threshold="carve_fraction", carve_fraction=float(rng.uniform(0.2, 0.85)))
+        if rng.random() < 0.5:
+            over.update(threshold="performance_kept", performance_kept=float(rng.uniform(0.5, 0.98)), performance_readout=True)
         else:
-            over.update(threshold="headtail")
+            over["score_share"] = float(rng.uniform(0.2, 0.85))     # carved at the cutoff of cutoff_removing
         over["score_smoothing"] = None if rng.random() < 0.7 else 0.0
         if mode == "benefit" and rng.random() < 0.25:
             over["edge_taper"] = float(rng.uniform(0.5, 4.0))
@@ -166,19 +167,18 @@ def check(run, mode, epw, root: Path, rng, export: bool = True) -> tuple[dict, l
     if run.mask[~occ].any():
         failed.append("mask_true_on_air")
 
-    # 3. carve_fraction: the share removed before the slope limit is the
-    # value set (carve_above included), and the slider nests
-    if run.cfg.get("threshold") == "carve_fraction":
-        d = run.diag("thr")
-        if "obstruction_fraction_carved" in d:
-            share = d["obstruction_fraction_carved"] - d.get(
-                "obstruction_fraction_carved_by_slope_limit", 0.0)
-            metrics["carve_fraction_share"] = round(share, 4)
-            if not run.cfg["carve_fraction"] - 0.05 < share <= run.cfg["carve_fraction"] + 1e-3:
-                failed.append("carve_fraction_share")
-        tighter = _rethreshold(run, root / "nest", carve_fraction=min(run.cfg["carve_fraction"] + 0.1, 0.99))
-        if (tighter & ~run.mask).any():
-            failed.append("carve_fraction_not_nested")
+    # 3. performance_kept: the share reached is the one asked, unless no cutoff reaches it, and a higher share keeps no voxel
+    # that this one carved. Without a block nothing reaches the test surfaces.
+    if run.cfg.get("threshold") == "performance_kept":
+        asked, performance = run.cfg["performance_kept"], run.diag("thr").get("performance")
+        if performance is not None:
+            metrics.update(performance_asked=round(asked, 4), performance_reached=round(performance["performance"], 4),
+                           performance_outcome=performance["outcome"])
+            if performance["outcome"] != "not_reached" and performance["performance"] < asked - 1e-3:
+                failed.append("performance_not_kept")
+        higher = _rethreshold(run, root / "nest", performance_kept=min(asked + 0.05, 1.0))
+        if (higher & ~run.mask).any():
+            failed.append("performance_kept_not_nested")
 
     # 4. carve_above: no floating mass, and it only ever removes voxels
     if run.cfg.get("carve_above"):
@@ -300,7 +300,8 @@ def run_chain_case(seed: int, epw: str, device: str, workdir: Path, modes: tuple
     """
     import yaml
     from _chain_scene import copy_preprocessing_with_occupancy
-    from urbansolarcarver import run_chain
+    from _cutoffs import cutoff_removing
+    from urbansolarcarver import preprocessing, run_chain
     from urbansolarcarver.api_core.thresholding import thresholding
     from urbansolarcarver.chain_config import CRITERION_KEYS, load_chain
     from urbansolarcarver.load_config import user_config
@@ -319,8 +320,18 @@ def run_chain_case(seed: int, epw: str, device: str, workdir: Path, modes: tuple
         out = root / "out"
         # One config dict per criterion as a single run would take it; the chain file splits it into the settings
         # the criteria share and the ones each decides.
-        cfgs = [cases.config((volume, surface), out, epw, mode, **shared, **over)
+        shares = [over.get("score_share") for over in drawn]
+        cfgs = [cases.config((volume, surface), out, epw, mode, **shared,
+                             **{key: value for key, value in over.items() if key != "score_share"})
                 for mode, surface, over in zip(modes, surfaces, drawn)]
+        # The measure is a setting the criteria share: on when one of them carves by it.
+        with_measure = any(cfg["performance_readout"] for cfg in cfgs)
+        for position, (cfg, share) in enumerate(zip(cfgs, shares), start=1):
+            cfg["performance_readout"] = with_measure
+            if share is not None:       # the cutoff comes from the scores of the criterion's own analysis
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    cfg["threshold"] = cutoff_removing(preprocessing(user_config(**cfg), root / f"scores_{position}"), share)
         top = {key: value for key, value in cfgs[0].items() if key not in CRITERION_KEYS}
         top["epw_path"] = epw
         data = dict(top, criteria=[{key: value for key, value in cfg.items() if key in CRITERION_KEYS}

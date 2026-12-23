@@ -424,7 +424,7 @@ def cmd_thresholding(
     ``mask.npy`` (True = voxel kept).
 
     This is the cheapest stage and is meant for quick iteration.  Re-run with
-    different ``-o threshold=...`` or ``-o carve_fraction=...`` values without
+    different ``-o threshold=...`` or ``-o performance_kept=...`` values without
     recomputing scores.
 
     With ``--after`` the threshold applies only to the voxels the previous

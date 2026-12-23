@@ -5,7 +5,7 @@ import { ReportMarkdown, reportBlocks } from "./report_markdown";
 const REPORT = [
   "# UrbanSolarCarver run report", "", "*Generated 2026-12-17 15:10:09*", "", "## Configuration", "",
   "| Parameter | Value |", "|-----------|-------|", "| Mode | Solar energy (`irradiance`) |", "| Voxel size | 1.0 m |", "",
-  "## Thresholding", "", "- **Carving rule:** Manual, carve amount (`carve_fraction`)", "- **Volume kept:** 66.2%", "",
+  "## Thresholding", "", "- **Carving rule:** Performance to keep (`performance_kept`)", "- **Volume kept:** 66.2%", "",
   "### Context and terrain", "", "Each criterion decides among", "the voxels the one before it kept.",
 ].join("\r\n");
 
@@ -16,7 +16,7 @@ test("the report's markdown becomes headings, a table, a list and a paragraph of
     { kind: "heading", level: 2, text: "Configuration" },
     { kind: "table", header: ["Parameter", "Value"], rows: [["Mode", "Solar energy (`irradiance`)"], ["Voxel size", "1.0 m"]] },
     { kind: "heading", level: 2, text: "Thresholding" },
-    { kind: "list", items: ["**Carving rule:** Manual, carve amount (`carve_fraction`)", "**Volume kept:** 66.2%"] },
+    { kind: "list", items: ["**Carving rule:** Performance to keep (`performance_kept`)", "**Volume kept:** 66.2%"] },
     { kind: "heading", level: 3, text: "Context and terrain" },
     { kind: "paragraph", text: "Each criterion decides among the voxels the one before it kept." },
   ]);

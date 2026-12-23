@@ -44,7 +44,19 @@ def schema_to_json(model: BaseModel, *, indent: int = 2) -> str:
 DEFAULT_PERSON_HEIGHT_M, MAX_PERSON_HEIGHT_M = 1.5, 10.0
 DEFAULT_STANDING_SLOPE_DEG = 20.0
 
+# Settings that were removed, each with the message that refuses a config that still carries it.
+REMOVED_SETTINGS = {
+    "carve_fraction": (
+        "carve_fraction was removed. A weighted criterion is set by the performance to keep: use performance_kept "
+        "(above 0, at most 1), or a number as threshold for a score cutoff."),
+}
+
+
 # ---------- Threshold specification ----------
+# The threshold methods that were removed; a config that names one is refused with what to use instead.
+_REMOVED_THRESHOLD_METHODS = ("carve_fraction", "headtail")
+
+
 class ThresholdSpec(BaseModel):
     """Canonical thresholding strategy: how per-voxel scores become a mask.
 
@@ -58,9 +70,6 @@ class ThresholdSpec(BaseModel):
         carving after which the test surfaces keep ``value`` (above 0, at most
         1) of what reaches them on an empty site; it needs the performance
         measure that preprocessing writes under ``performance_readout``.
-    * ``carve_fraction``: carve the highest-scoring voxels that together
-        hold ``value`` (0-1) of the total score mass.
-    * ``headtail``: head/tail breaks (Jiang 2013); takes no value.
     * ``cutoff``: carve voxels scoring strictly above ``value``; for
         time-based this is the tolerated shading in m²·h.
     * ``view_kept`` (view mode only): the least carving whose test points
@@ -73,7 +82,7 @@ class ThresholdSpec(BaseModel):
     """
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    method: Literal["performance_kept", "carve_fraction", "headtail", "cutoff", "view_kept", "view_from_height"]
+    method: Literal["performance_kept", "cutoff", "view_kept", "view_from_height"]
     value: Optional[float] = None
 
     @model_validator(mode="after")
@@ -89,17 +98,12 @@ class ThresholdSpec(BaseModel):
         elif self.method == "performance_kept":
             if self.value is not None and not (0.0 < self.value <= 1.0):
                 raise ValueError("performance_kept threshold value must be above 0 and at most 1")
-        elif self.method == "carve_fraction":
-            if self.value is not None and not (0.0 <= self.value <= 1.0):
-                raise ValueError("carve_fraction threshold value must be in [0, 1]")
         elif self.method == "view_kept":
             if self.value is not None and not (0.0 < self.value <= 1.0):
                 raise ValueError("view_kept threshold value must be above 0 and at most 1")
         elif self.method == "view_from_height":
             if self.value is not None and not self.value >= 0.0:
                 raise ValueError("view_from_height threshold value must be a height >= 0 m")
-        elif self.method == "headtail" and self.value is not None:
-            raise ValueError("threshold method 'headtail' takes no value")
         return self
 
     def __str__(self) -> str:
@@ -111,10 +115,11 @@ def _normalize_threshold(v):
 
     * ``None``: left as is; :func:`resolve_threshold` gives the mode default.
     * number: ``{method: cutoff, value: n}``. Booleans are rejected.
-    * ``'performance_kept'`` / ``'headtail'`` / ``'carve_fraction'`` / ``'view_kept'`` / ``'view_from_height'``:
-      ``{method: <name>}``.
+    * ``'performance_kept'`` / ``'view_kept'`` / ``'view_from_height'``: ``{method: <name>}``.
     * mapping or :class:`ThresholdSpec`: passed on to :class:`ThresholdSpec`
       validation unchanged.
+
+    A removed method, as a name or in a mapping, raises a ValueError that says what to use instead.
     """
     if v is None or isinstance(v, ThresholdSpec):
         return v
@@ -122,6 +127,12 @@ def _normalize_threshold(v):
         raise ValueError("threshold cannot be a boolean")
     if isinstance(v, (int, float)):
         return {"method": "cutoff", "value": float(v)}
+    named = v.get("method") if isinstance(v, dict) else v
+    if isinstance(named, str) and named.strip().lower() in _REMOVED_THRESHOLD_METHODS:
+        raise ValueError(
+            f"threshold method '{named.strip().lower()}' was removed. Use 'performance_kept' (the weighted modes), a number "
+            f"(a score cutoff), or in the view mode 'view_kept' or 'view_from_height'."
+        )
     if isinstance(v, str):
         key = v.strip().lower()
         if key == "numeric":
@@ -129,35 +140,18 @@ def _normalize_threshold(v):
                 "threshold='numeric' requires an explicit number: set "
                 "threshold to the raw-score cutoff itself (e.g. threshold: 0.35)."
             )
-        if key in ("performance_kept", "headtail", "carve_fraction", "view_kept", "view_from_height"):
+        if key in ("performance_kept", "view_kept", "view_from_height"):
             return {"method": key}
         raise ValueError(
-            "threshold must be a number (raw-score cutoff), 'performance_kept', 'headtail', "
-            "'carve_fraction', 'view_kept' or 'view_from_height' (view mode), or a mapping like "
-            "{method: performance_kept, value: 0.7}"
+            "threshold must be a number (raw-score cutoff), 'performance_kept', 'view_kept' or "
+            "'view_from_height' (view mode), or a mapping like {method: performance_kept, value: 0.7}"
         )
     return v
 
 
-def threshold_reads_carve_fraction(threshold) -> bool:
-    """Whether a ``threshold``, in any spelling the config accepts, takes its value from ``carve_fraction``.
-
-    It does when it names the carve_fraction method without a value; an unset
-    threshold does not. A spelling the schema refuses reads nothing here;
-    validation reports it.
-    """
-    try:
-        spec = _normalize_threshold(threshold)
-    except ValueError:
-        return False
-    if isinstance(spec, ThresholdSpec):
-        return spec.method == "carve_fraction" and spec.value is None
-    return isinstance(spec, dict) and spec.get("method") == "carve_fraction" and spec.get("value") is None
-
-
 def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
-                      carve_fraction: float, view_kept: float = 0.75,
-                      view_from_height_m: float = 0.0, performance_kept: float = 0.7) -> ThresholdSpec:
+                      view_kept: float = 0.75, view_from_height_m: float = 0.0,
+                      performance_kept: float = 0.7) -> ThresholdSpec:
     """The complete thresholding strategy for *mode*.
 
     *threshold* is the config's field as written: None takes the mode
@@ -165,10 +159,10 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
     view mode, performance_kept with the *performance_kept* value for the
     other weighted modes, cutoff 0 for the violation-count modes); a method
     without a value takes its setting (``performance_kept``,
-    ``carve_fraction``, ``view_kept``, ``view_from_height_m``).  Raises
-    ValueError for a method the mode cannot use: violation-count scores take
-    only a cutoff, tilted_plane only cutoff 0, view_kept and view_from_height
-    only the view mode, and performance_kept every weighted mode but that one.
+    ``view_kept``, ``view_from_height_m``).  Raises ValueError for a method
+    the mode cannot use: violation-count scores take only a cutoff,
+    tilted_plane only cutoff 0, view_kept and view_from_height only the view
+    mode, and performance_kept every weighted mode but that one.
     """
     if MODES[mode].score_kind == "violation_count":
         spec = threshold if threshold is not None else ThresholdSpec(method="cutoff", value=0.0)
@@ -205,8 +199,6 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
         return ThresholdSpec(method="view_kept", value=view_kept)
     if threshold is None or (threshold.method == "performance_kept" and threshold.value is None):
         return ThresholdSpec(method="performance_kept", value=performance_kept)
-    if threshold.method == "carve_fraction" and threshold.value is None:
-        return ThresholdSpec(method="carve_fraction", value=carve_fraction)
     return threshold
 
 
@@ -383,6 +375,15 @@ class SkyObstacle(BaseModel):
 
 class UserConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_removed_settings(cls, data):
+        """Refuse a config that still carries a removed setting, with what to use instead."""
+        removed = [key for key in REMOVED_SETTINGS if isinstance(data, dict) and key in data]
+        if removed:
+            raise ValueError(" ".join(REMOVED_SETTINGS[key] for key in removed))
+        return data
 
     @model_validator(mode="before")
     @classmethod
@@ -660,11 +661,7 @@ class UserConfig(BaseModel):
             "{method: ..., value: ...}; shorthands are accepted and normalized: "
             "'performance_kept' (recommended): the least carving that keeps a share of what "
             "reaches the test surfaces on an empty site (value from the performance_kept "
-            "parameter unless given; not for the view mode; needs performance_readout). "
-            "'carve_fraction': remove a fraction of the obstructing "
-            "score mass (value from the carve_fraction parameter unless given). "
-            "'headtail': automatic split biased toward removing only the worst "
-            "obstructors. These three are for weighted modes only. "
+            "parameter unless given; for the weighted modes but the view mode; needs performance_readout). "
             "A bare number (≥ 0): score cutoff; carve voxels scoring above it "
             "(inspect the score histogram first). It is in the mode's score unit: "
             "for time-based the tolerated shading in m²·h (shaded test-surface area "
@@ -692,23 +689,6 @@ class UserConfig(BaseModel):
             "the performance_kept threshold method when the threshold gives no value of its own, "
             "which includes the default of these modes: thresholding finds the least carving that "
             "keeps this share. Set explicitly where it is not used, it gives a warning."
-        ),
-    )
-    carve_fraction: float = Field(
-        0.7,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "How aggressively to carve (0.0-1.0): the fraction of the building's total "
-            "obstruction score to remove, not the fraction of voxels removed. Because a few "
-            "highly-obstructing voxels dominate the score distribution, 0.7 typically removes "
-            "far fewer than 70% of voxels. "
-            "0.7 = aggressive (removes the voxels holding 70% of the obstruction score; "
-            "taller, slimmer volumes). "
-            "0.3 = conservative (removes 30%; bulkier volumes, more floor area). "
-            "Used by the carve_fraction threshold method when the threshold gives no value "
-            "of its own; set explicitly where it is not used (an unset threshold, any other "
-            "method), it gives a warning."
         ),
     )
     view_kept: float = Field(
@@ -923,22 +903,20 @@ class UserConfig(BaseModel):
 
     def resolved_threshold(self) -> ThresholdSpec:
         """The thresholding strategy this config applies; see :func:`resolve_threshold`."""
-        return resolve_threshold(self.mode, self.threshold, self.carve_fraction, self.view_kept,
-                                 self.view_from_height_m, self.performance_kept)
+        return resolve_threshold(self.mode, self.threshold, self.view_kept, self.view_from_height_m, self.performance_kept)
 
     @model_validator(mode='after')
     def _check_threshold(self) -> 'UserConfig':
         """Check ``threshold`` against the mode and, under performance_kept,
         that ``performance_readout`` is on; warn about an unused
-        ``performance_kept``, ``carve_fraction``, ``view_kept`` or
-        ``view_from_height_m``, and about a ``score_smoothing`` above 0 under
-        ``view_from_height``.
+        ``performance_kept``, ``view_kept`` or ``view_from_height_m``, and
+        about a ``score_smoothing`` above 0 under ``view_from_height``.
 
         ``threshold`` keeps the value as written (None = the mode default),
         so a dumped config loads back with the same meaning; the strategy
         is resolved by :meth:`resolved_threshold`.  An explicit
-        ``performance_kept`` or ``carve_fraction`` that the resolved strategy
-        does not read gives a warning.
+        ``performance_kept`` that the resolved strategy does not read gives
+        a warning.
         """
         spec = self.resolved_threshold()  # raises for a method the mode cannot use
         if spec.method == "performance_kept" and not self.performance_readout:
@@ -957,21 +935,6 @@ class UserConfig(BaseModel):
             report_issue(
                 "performance_kept_unused",
                 f"performance_kept={self.performance_kept} is unused: mode '{self.mode}' "
-                f"thresholds with '{spec}'.",
-            )
-        reads_carve_fraction = threshold_reads_carve_fraction(self.threshold)
-        if (spec.method == "carve_fraction" and not reads_carve_fraction
-                and "carve_fraction" in self.model_fields_set
-                and spec.value != self.carve_fraction):
-            report_issue(
-                "threshold_value_disagrees",
-                f"threshold value {spec.value} and carve_fraction={self.carve_fraction} "
-                f"disagree; using the threshold value {spec.value}.",
-            )
-        elif spec.method != "carve_fraction" and "carve_fraction" in self.model_fields_set:
-            report_issue(
-                "carve_fraction_unused",
-                f"carve_fraction={self.carve_fraction} is unused: mode '{self.mode}' "
                 f"thresholds with '{spec}'.",
             )
         if (spec.method == "view_kept" and self.threshold is not None and self.threshold.value is not None

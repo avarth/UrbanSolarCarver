@@ -55,7 +55,7 @@ try:
     ii[3].Name, ii[3].Description = "run", "Boolean toggle. True to execute thresholding."
     ii[4].Name, ii[4].Description = "after", "Optional. The thr_result of the previous criterion's USC_ThresholdStage. This criterion then decides only among the voxels that one kept, so the two carvings chain. Leave empty for a single criterion."
     oo[0].Name, oo[0].Description = "thr_result", "Path to the thresholding manifest file. Connect to USC_Export's 'thr_result' input."
-    oo[1].Name, oo[1].Description = "threshold_value", "The numeric threshold that was actually applied. Useful for understanding what the algorithm chose (especially with 'headtail' or 'carve_fraction')."
+    oo[1].Name, oo[1].Description = "threshold_value", "The numeric threshold that was actually applied. Useful for seeing the cutoff that 'performance_kept' found."
     oo[2].Name, oo[2].Description = "diagnostics", "Text summary: threshold method, value, voxel retention percentage and counts, timing."
     if len(oo) > 3:
         oo[3].Name, oo[3].Description = "diag_images", "Path to the threshold histogram (shows score distribution with the threshold line). Feed to Ladybug Image Viewer. Empty unless plots are enabled (USC_Diagnostics)."

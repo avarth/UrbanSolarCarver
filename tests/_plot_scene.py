@@ -37,6 +37,9 @@ JANUARY_DAY = dict(start_month=1, start_day=1, start_hour=8, end_month=1, end_da
 # and benefit 1,939 (every hour of that day is below the balance point, so their scores are the same), and radiative_cooling
 # 1,961 with the street as the test surface (test_sky_modes_unchanged.py), since it refuses a facade.
 PLOT_CUTOFFS = {"daylight": 0.073208, "irradiance": 1.0671, "benefit": 1.0671, "radiative_cooling": 0.18224}
+# The same for a view criterion with the SOUTH region of test_view_mode.py, in m² of fully hidden view: these carve 70 % and
+# 50 % of the score and keep 1,301 and 1,925 voxels.
+VIEW_CUTOFF, VIEW_CUTOFF_CARVING_LESS = 0.79201, 0.86528
 # Daylight before a view criterion: keeps 2,642 voxels (carves 40 % of the score), so part of the view stays blocked.
 DAYLIGHT_CUTOFF_CARVING_LESS = 0.12545
 

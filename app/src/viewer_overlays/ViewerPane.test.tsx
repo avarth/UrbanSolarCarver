@@ -90,7 +90,7 @@ const VIEW_SCORE_POINTS: ScorePoints = {
   indices: Uint32Array.from([0]), scores: Float32Array.from([0.5]), kept: Uint8Array.from([1]), comparedScores: Float32Array.from([5]),
 };
 const VIEW_CARVING = {
-  threshold_value: 12, voxels_occupied: 1, voxels_kept: 1, voxels_removed: 0, retention_pct: 100, obstruction_fraction_carved: null,
+  threshold_value: 12, voxels_occupied: 1, voxels_kept: 1, voxels_removed: 0, retention_pct: 100,
   carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0, performance_measure_missing: false,
 };
 const VIEW_SUMMARY = { looks_at: "features" as const, view_kept: 1, view_kept_start: 1, points_with_view: 1, points_without_view_left: 0, regions: [], by_height: [] };

@@ -47,7 +47,7 @@ def test_regions_in_another_mode_only_warn(base):
 
 def test_an_explicit_view_kept_that_nothing_reads_warns(base):
     with pytest.warns(UrbanSolarCarverWarning, match="view_kept"):
-        build_config({**base, "view_regions": [SEA], "threshold": "carve_fraction", "view_kept": 0.6})
+        build_config({**base, "view_regions": [SEA], "threshold": 0.5, "view_kept": 0.6})
 
 
 def test_a_view_kept_value_beside_another_view_kept_warns(base):
@@ -61,23 +61,23 @@ def _thresholding_settings(base, **values):
 
 
 def test_view_mode_defaults_to_views_from_a_height():
-    assert resolve_threshold("view", None, 0.5) == ThresholdSpec(method="view_from_height", value=0.0)
+    assert resolve_threshold("view", None) == ThresholdSpec(method="view_from_height", value=0.0)
 
 
 def test_view_from_height_takes_its_value_from_the_setting():
-    spec = resolve_threshold("view", ThresholdSpec(method="view_from_height"), 0.5, 0.75, 12.0)
+    spec = resolve_threshold("view", ThresholdSpec(method="view_from_height"), 0.75, 12.0)
     assert spec.value == 12.0
-    assert resolve_threshold("view", None, 0.5, 0.75, 6.0).value == 6.0
-    assert resolve_threshold("view", ThresholdSpec(method="view_from_height", value=3.0), 0.5, 0.75, 6.0).value == 3.0
+    assert resolve_threshold("view", None, 0.75, 6.0).value == 6.0
+    assert resolve_threshold("view", ThresholdSpec(method="view_from_height", value=3.0), 0.75, 6.0).value == 3.0
 
 
 def test_view_kept_is_still_a_method_of_the_view_mode():
-    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.5, 0.9).value == 0.9
+    assert resolve_threshold("view", ThresholdSpec(method="view_kept"), 0.9).value == 0.9
 
 
 def test_view_from_height_is_refused_in_other_modes():
     with pytest.raises(ValueError, match="only for the view mode"):
-        resolve_threshold("daylight", ThresholdSpec(method="view_from_height", value=3.0), 0.5)
+        resolve_threshold("daylight", ThresholdSpec(method="view_from_height", value=3.0))
 
 
 def test_a_negative_height_is_refused():
@@ -108,7 +108,7 @@ def test_no_slope_limit_by_default_under_the_share_rule_and_the_smoothing_of_the
     assert values["max_slope_deg"] is None and values["score_smoothing_m"] == pytest.approx(1.1)
 
 
-@pytest.mark.parametrize("threshold", ["view_from_height", "view_kept", "carve_fraction", "headtail", 0.5])
+@pytest.mark.parametrize("threshold", ["view_from_height", "view_kept", 0.5])
 def test_a_slope_limit_the_user_sets_applies_under_every_rule_of_a_view_criterion(base, threshold):
     settings = _thresholding_settings(base, threshold=threshold, max_slope_deg=60.0)
     assert settings.effective_values("view", 1.0)["max_slope_deg"] == 60.0

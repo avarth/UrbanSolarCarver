@@ -75,13 +75,12 @@ test("time-based carving folds the cut-above and slope settings", () => {
   expect(group.foldLabel).toBe("More carving settings");
 });
 
-test("weighted carving shows the performance to keep and folds the carving rule; no setting is the carve amount", () => {
+test("weighted carving shows the performance to keep and folds the carving rule", () => {
   const [group] = settingsForStep("carving", "daylight");
   expect(names(group.essential)).toEqual(["performance_kept"]);
   expect(group.essential[0]).toMatchObject({ label: "Performance to keep", unit: "%", display: "percent" });
   expect(names(group.folded)).toEqual(["threshold", "score_smoothing", "carve_above", "carve_above_min_consecutive", "max_slope_deg"]);
   expect(group.folded[0]).toMatchObject({ label: "Carving rule", unit: "choice" });
-  expect(presentedSettingOf("carve_fraction")).toBeNull();
   expect(names(settingsForStep("carving", "tilted_plane")[0].essential)).toEqual([]);
 });
 

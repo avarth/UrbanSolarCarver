@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.load_config import build_config
 from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.pydantic_schemas import ThresholdSpec, threshold_reads_carve_fraction
+from urbansolarcarver.pydantic_schemas import ThresholdSpec
 from urbansolarcarver.run_context import RunContext, run_context
 
 
@@ -174,24 +174,6 @@ class TestDateValidation:
                          end_month=3, end_day=1, end_hour=16)
 
 
-class TestCarveFractionBounds:
-    def test_zero_valid(self):
-        cfg = _make_config(carve_fraction=0.0)
-        assert cfg.carve_fraction == 0.0
-
-    def test_one_valid(self):
-        cfg = _make_config(carve_fraction=1.0)
-        assert cfg.carve_fraction == 1.0
-
-    def test_above_one_rejected(self):
-        with pytest.raises(ValidationError):
-            _make_config(carve_fraction=1.1)
-
-    def test_negative_rejected(self):
-        with pytest.raises(ValidationError):
-            _make_config(carve_fraction=-0.1)
-
-
 class TestThresholdValidation:
     def _benefit_base(self, **kw):
         """Use benefit mode (accepts all threshold types) for threshold tests."""
@@ -204,8 +186,8 @@ class TestThresholdValidation:
         )
 
     def test_string_shorthand_normalized(self):
-        cfg = self._benefit_base(threshold="headtail")
-        assert cfg.threshold.method == "headtail"
+        cfg = self._benefit_base(threshold="performance_kept")
+        assert cfg.threshold.method == "performance_kept"
         assert cfg.threshold.value is None
 
     @pytest.mark.parametrize("method", ["bogus", "otsu"])     # otsu: a known method name the carver does not offer
@@ -228,19 +210,9 @@ class TestThresholdValidation:
         assert cfg.resolved_threshold().value == 0.6
 
     def test_canonical_mapping_accepted(self):
-        cfg = self._benefit_base(threshold={"method": "carve_fraction", "value": 0.4})
-        assert cfg.threshold.method == "carve_fraction"
+        cfg = self._benefit_base(threshold={"method": "performance_kept", "value": 0.4})
+        assert cfg.threshold.method == "performance_kept"
         assert cfg.threshold.value == 0.4
-
-    def test_carve_fraction_shorthand_fills_value(self):
-        cfg = self._benefit_base(threshold="carve_fraction", carve_fraction=0.3)
-        assert cfg.threshold.method == "carve_fraction"
-        assert cfg.threshold.value is None
-        assert cfg.resolved_threshold().value == 0.3
-
-    def test_headtail_with_value_rejected(self):
-        with pytest.raises(ValidationError):
-            self._benefit_base(threshold={"method": "headtail", "value": 0.5})
 
     def test_cutoff_requires_value(self):
         with pytest.raises(ValidationError):
@@ -270,11 +242,11 @@ class TestThresholdValidation:
 
     def test_violation_mode_rejects_strategy(self):
         with pytest.raises(ValidationError):
-            self._timebased_base(threshold="carve_fraction")
+            self._timebased_base(threshold="performance_kept")
 
     def test_tilted_plane_rejects_string_threshold(self):
         with pytest.raises(ValidationError):
-            _make_config(threshold="headtail")
+            _make_config(threshold="performance_kept")
 
     def test_tilted_plane_rejects_nonzero_numeric(self):
         with pytest.raises(ValidationError):
@@ -313,39 +285,6 @@ class TestThresholdRoundTrip:
         reloaded = self._reload(cfg, mode="time-based")
         assert reloaded.resolved_threshold().method == "cutoff"
         assert reloaded.resolved_threshold().value == 0.0
-
-
-class TestUnusedCarveFraction:
-    """carve_fraction set explicitly where the threshold method or the mode
-    does not read it gives a warning."""
-
-    _PERIOD = TestThresholdRoundTrip._PERIOD
-
-    def test_headtail_warns(self):
-        from urbansolarcarver.pydantic_schemas import UrbanSolarCarverWarning
-        with pytest.warns(UrbanSolarCarverWarning, match="carve_fraction"):
-            _make_config(mode="benefit", threshold="headtail", carve_fraction=0.5, **self._PERIOD)
-
-    def test_numeric_cutoff_warns(self):
-        from urbansolarcarver.pydantic_schemas import UrbanSolarCarverWarning
-        with pytest.warns(UrbanSolarCarverWarning, match="carve_fraction"):
-            _make_config(mode="benefit", threshold=2.0, carve_fraction=0.5, **self._PERIOD)
-
-    def test_time_based_warns(self):
-        from urbansolarcarver.pydantic_schemas import UrbanSolarCarverWarning
-        with pytest.warns(UrbanSolarCarverWarning, match="carve_fraction"):
-            _make_config(mode="time-based", carve_fraction=0.5, **self._PERIOD)
-
-    def test_used_value_does_not_warn(self):
-        import warnings
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            _make_config(mode="benefit", threshold="carve_fraction", carve_fraction=0.5, **self._PERIOD)
-
-    def test_an_unset_threshold_warns(self):
-        from urbansolarcarver.pydantic_schemas import UrbanSolarCarverWarning
-        with pytest.warns(UrbanSolarCarverWarning, match="carve_fraction=0.5 is unused.*performance_kept=0.7"):
-            _make_config(mode="benefit", carve_fraction=0.5, **self._PERIOD)
 
 
 # --- the performance to keep ---------------------------------------------------------------------------------------
@@ -406,9 +345,8 @@ def test_performance_kept_needs_the_performance_readout():
             _config("daylight", threshold=threshold, performance_readout=False)
 
 
-@pytest.mark.parametrize("threshold", [0.5, "carve_fraction", "headtail"])
-def test_a_rule_that_is_named_needs_no_performance_readout(threshold):
-    assert _config("daylight", threshold=threshold, performance_readout=False).threshold is not None
+def test_a_cutoff_needs_no_performance_readout():
+    assert _config("daylight", threshold=0.5, performance_readout=False).threshold is not None
 
 
 @pytest.mark.parametrize("mode, threshold, applied", [("daylight", 0.5, "cutoff=0.5"), ("time-based", None, "cutoff=0"),
@@ -427,10 +365,27 @@ def test_a_performance_kept_that_disagrees_with_the_threshold_is_warned_about():
     assert _issues_of("daylight", threshold=threshold, performance_kept=0.8) == []
 
 
-@pytest.mark.parametrize("threshold, reads", [(None, False), ("carve_fraction", True), ({"method": "carve_fraction"}, True),
-                                              ({"method": "carve_fraction", "value": 0.4}, False), ("performance_kept", False)])
-def test_only_the_carve_fraction_rule_reads_a_carve_amount(threshold, reads):
-    assert threshold_reads_carve_fraction(threshold) is reads
+CARVE_FRACTION_REMOVED = ("carve_fraction was removed. A weighted criterion is set by the performance to keep: use performance_kept "
+                          "(above 0, at most 1), or a number as threshold for a score cutoff.")
+
+
+@pytest.mark.parametrize("mode", ["daylight", "time-based", "view"])
+@pytest.mark.parametrize("value", [0.7, None])
+def test_a_config_with_carve_fraction_is_refused_with_the_new_key(mode, value):
+    with pytest.raises(ConfigError, match="performance_kept") as error:
+        _config(mode, carve_fraction=value)
+    assert CARVE_FRACTION_REMOVED in str(error.value)
+
+
+@pytest.mark.parametrize("old", ["carve_fraction", "headtail", " HeadTail ", {"method": "carve_fraction", "value": 0.7},
+                                 {"method": "headtail"}])
+def test_a_threshold_that_names_a_removed_rule_is_refused_with_the_new_one(old):
+    name = (old["method"] if isinstance(old, dict) else old).strip().lower()
+    with pytest.raises(ConfigError) as error:
+        _config("daylight", threshold=old)
+    assert (f"threshold method '{name}' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
+            "or in the view mode 'view_kept' or 'view_from_height'.") in str(error.value)
+    assert [problem.field for problem in error.value.errors] == ["threshold"]
 
 
 class TestAnalysisPeriodMapping:

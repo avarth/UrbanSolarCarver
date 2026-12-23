@@ -765,7 +765,6 @@ class ViewTargetsSummary(BaseModel):
 
 class PerformanceCurvePoint(BaseModel):
     cutoff: float
-    carve_amount: float                 # the share of the score carved at the cutoff, 0 to 1
     performance: float                  # as PerformanceSummary.performance and volume, at the cutoff
     volume: float
 
@@ -802,7 +801,6 @@ class CarvingSummary(BaseModel):
     voxels_kept: int
     voxels_removed: int
     retention_pct: float
-    obstruction_fraction_carved: float | None   # weighted modes only
     carve_above_extra_voxels_removed: int
     slope_limit_extra_voxels_removed: int
     kept_volume: KeptVolumeSummary | None = None     # with a base height only

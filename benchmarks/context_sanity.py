@@ -54,6 +54,8 @@ from urbansolarcarver.sky_patches import fetch_tregenza_patch_directions  # noqa
 EPW = str(REPO / "examples" / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw")
 RAY_LENGTH = 200.0          # cases.config
 SOUTH_FACTOR = 1.3
+# The rule of the runs whose cutoff is not given; the others take the cutoff of the first.
+KEEPING = dict(threshold="performance_kept", performance_kept=0.9, performance_readout=True)
 
 
 def box(lo, hi):
@@ -159,7 +161,7 @@ def check_scene(s, root, results):
         results.append({"scene": s.typology, "check": name, "ok": bool(ok) if ok is not None else None, "detail": detail})
         print(f"{'PASS' if ok else ('INFO' if ok is None else 'FAIL'):4}  {s.typology}: {name}: {detail}", flush=True)
 
-    plain = s.run(root, "plain", "daylight", carve_fraction=0.7)
+    plain = s.run(root, "plain", "daylight", **KEEPING)
     cut = cutoff(plain)
     runs = {
         "neighbours": s.run(root, "neighbours", "daylight", context=s.neighbours, threshold=cut),
@@ -254,13 +256,13 @@ def check_scene(s, root, results):
     del tb_plain
 
     # A context that blocks nothing (below everything, outside the grid columns): bit for bit.
-    buried = s.run(root, "buried", "daylight", context=box((-300, -300, -50), (300, 300, -30)), carve_fraction=0.7)
+    buried = s.run(root, "buried", "daylight", context=box((-300, -300, -50), (300, 300, -30)), **KEEPING)
     same = np.array_equal(plain.scores, buried.scores) and np.array_equal(plain.occ, buried.occ)
     add("context that blocks nothing: bit for bit", same and context_report(buried)["rays_dropped"] == 0,
         f"identical {same}, rays dropped {context_report(buried)['rays_dropped']}")
 
     # A canopy 150 m up: it blocks exactly the rays steep enough to reach it within the 200 m ray length.
-    canopy = s.run(root, "canopy", "daylight", context=box((-2000, -2000, 150), (2000, 2000, 151)), carve_fraction=0.7)
+    canopy = s.run(root, "canopy", "daylight", context=box((-2000, -2000, 150), (2000, 2000, 151)), **KEEPING)
     o, n, d, _pi, _di = sky_rays(canopy)
     reach = int(((150.0 - (o[:, 2] + 0.01 * n[:, 2])) / np.maximum(d[:, 2], 1e-12) <= RAY_LENGTH).sum())
     add("canopy within the ray length", context_report(canopy)["rays_dropped"] == reach,

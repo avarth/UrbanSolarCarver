@@ -3698,8 +3698,8 @@
                   <chunks count="3">
                     <chunk name="ListItem" index="0">
                       <items count="3">
-                        <item name="Expression" type_name="gh_string" type_code="10">"carve_fraction"</item>
-                        <item name="Name" type_name="gh_string" type_code="10">carve_fraction</item>
+                        <item name="Expression" type_name="gh_string" type_code="10">"performance_kept"</item>
+                        <item name="Name" type_name="gh_string" type_code="10">performance_kept</item>
                         <item name="Selected" type_name="gh_bool" type_code="1">true</item>
                       </items>
                     </chunk>
@@ -14604,8 +14604,8 @@ direction (8 dirs, starting from north, clockwise)</item>
                   <chunks count="4">
                     <chunk name="ListItem" index="0">
                       <items count="3">
-                        <item name="Expression" type_name="gh_string" type_code="10">"carve_fraction"</item>
-                        <item name="Name" type_name="gh_string" type_code="10">carve_fraction</item>
+                        <item name="Expression" type_name="gh_string" type_code="10">"performance_kept"</item>
+                        <item name="Name" type_name="gh_string" type_code="10">performance_kept</item>
                         <item name="Selected" type_name="gh_bool" type_code="1">true</item>
                       </items>
                     </chunk>
@@ -18037,8 +18037,8 @@ Try different values. </item>
                   <chunks count="4">
                     <chunk name="ListItem" index="0">
                       <items count="3">
-                        <item name="Expression" type_name="gh_string" type_code="10">"carve_fraction"</item>
-                        <item name="Name" type_name="gh_string" type_code="10">carve_fraction</item>
+                        <item name="Expression" type_name="gh_string" type_code="10">"performance_kept"</item>
+                        <item name="Name" type_name="gh_string" type_code="10">performance_kept</item>
                         <item name="Selected" type_name="gh_bool" type_code="1">true</item>
                       </items>
                     </chunk>

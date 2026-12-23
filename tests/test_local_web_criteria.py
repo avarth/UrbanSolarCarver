@@ -90,15 +90,15 @@ def test_a_new_project_has_one_criterion_and_a_chain_config(tmp_path):
 # What a save of these mixed values (shared and criterion keys, the way the current app sends them) on a project made from
 # the example "New building among neighbors" returned before criteria existed, and what reading it back returned.
 MIXED_VALUES = {
-    "mode": "irradiance", "voxel_size": 2.0, "threshold": "carve_fraction", "carve_fraction": 0.4, "north_deg": 20,
+    "mode": "irradiance", "voxel_size": 2.0, "threshold": "performance_kept", "performance_kept": 0.4, "north_deg": 20,
     "start_month": 5, "end_month": 8, "start_day": 1, "end_day": 31, "start_hour": 8, "end_hour": 16, "smooth_iters": 2,
     "final_mesh_format": "obj", "carve_above": True, "max_slope_deg": 60, "ground_floor_height": 3.0, "floor_height": 3.2,
     "out_dir": "elsewhere", "device": "cuda", "grid_step": 0.5, "epw_path": "x.epw", "max_volume_path": "y.ply",
 }
 SETTINGS_BEFORE_CRITERIA = {
-    "carve_above": True, "carve_fraction": 0.4, "end_day": 31, "end_hour": 16, "end_month": 8, "final_mesh_format": "obj",
+    "carve_above": True, "performance_kept": 0.4, "end_day": 31, "end_hour": 16, "end_month": 8, "final_mesh_format": "obj",
     "floor_height": 3.2, "ground_floor_height": 3.0, "max_slope_deg": 60.0, "mode": "irradiance", "north_deg": 20.0,
-    "smooth_iters": 2, "start_day": 1, "start_hour": 8, "start_month": 5, "threshold": {"method": "carve_fraction"},
+    "smooth_iters": 2, "start_day": 1, "start_hour": 8, "start_month": 5, "threshold": {"method": "performance_kept"},
     "voxel_size": 2.0,
 }
 
@@ -113,9 +113,9 @@ def test_the_apps_settings_save_reads_back_unchanged(tmp_path, example_project_t
     assert store.read_settings("p", "1") == SETTINGS_BEFORE_CRITERIA
     stored = _stored(store, "p")
     assert stored["voxel_size"] == 2.0 and stored["epw_path"] == "inputs/weather.epw" and stored["device"] == "cpu"
-    assert stored["criteria"][0]["carve_fraction"] == 0.4 and "voxel_size" not in stored["criteria"][0]
+    assert stored["criteria"][0]["performance_kept"] == 0.4 and "voxel_size" not in stored["criteria"][0]
     config = store.load_project_config("p")
-    assert (config.mode, config.voxel_size, config.carve_fraction) == ("irradiance", 2.0, 0.4)
+    assert (config.mode, config.voxel_size, config.performance_kept) == ("irradiance", 2.0, 0.4)
     assert config.test_surface_path.endswith("test_surfaces_1.ply")
     again = store.write_config_from_values("p", {**store.read_settings("p")})      # the app saves what it read
     assert again.settings == SETTINGS_BEFORE_CRITERIA
@@ -290,7 +290,7 @@ def test_an_invalid_criterion_setting_changes_nothing(tmp_path):
     ]
     other_attempts = [
         lambda: store.add_criterion("p", "no-such-mode"),
-        lambda: store.write_config_from_values("p", {"mode": "time-based", "carve_fraction": -1}, criterion_id="2"),
+        lambda: store.write_config_from_values("p", {"mode": "time-based", "performance_kept": -1}, criterion_id="2"),
     ]
     for attempt in changes_of_criterion_2 + other_attempts:
         with pytest.raises(ConfigError) as refused:
@@ -324,8 +324,8 @@ def test_a_criterions_config_equals_the_one_the_engine_builds_from_config_yaml(t
     """The service builds each criterion's config from the flat mapping; the engine's loader reads the file: same result."""
     store = ProjectStore(tmp_path, device="cpu")
     store.create("p", "daylight")
-    store.write_config_from_values("p", {"mode": "daylight", "voxel_size": 2.0, "north_deg": 10, "carve_fraction": 0.3,
-                                         "threshold": "carve_fraction"})
+    store.write_config_from_values("p", {"mode": "daylight", "voxel_size": 2.0, "north_deg": 10, "performance_kept": 0.3,
+                                         "threshold": "performance_kept"})
     store.add_criterion("p", "time-based")
     store.update_criterion("p", "2", values={"mode": "time-based", "start_month": 6, "end_month": 7})
     store.add_criterion("p", "irradiance")
@@ -351,9 +351,9 @@ def test_a_chain_with_every_criterion_bypassed_is_still_written(tmp_path):
 
 
 def test_split_settings_keeps_shared_and_criterion_keys_apart_and_never_takes_a_name_or_id():
-    shared, criterion = split_settings({"voxel_size": 2.0, "mode": "daylight", "carve_fraction": 0.3, "north_deg": 5,
+    shared, criterion = split_settings({"voxel_size": 2.0, "mode": "daylight", "performance_kept": 0.3, "north_deg": 5,
                                         "name": "typed in the browser", "id": "9"})
-    assert shared == {"voxel_size": 2.0, "north_deg": 5} and criterion == {"mode": "daylight", "carve_fraction": 0.3}
+    assert shared == {"voxel_size": 2.0, "north_deg": 5} and criterion == {"mode": "daylight", "performance_kept": 0.3}
 
 
 def test_chain_config_document_lists_the_criteria_that_are_on(tmp_path):
@@ -453,7 +453,7 @@ def test_shared_settings_refuse_criterion_keys(tmp_path):
     project_json_path, config_path = store.open("p") / "project.json", _config_path(store, "p")
     json_before, config_before = project_json_path.read_bytes(), config_path.read_bytes()
     with pytest.raises(ConfigError) as refused:
-        store.write_shared_settings("p", {"voxel_size": 2.0, "threshold": "carve_fraction", "mode": "daylight"})
+        store.write_shared_settings("p", {"voxel_size": 2.0, "threshold": "performance_kept", "mode": "daylight"})
     assert [error.field for error in refused.value.errors] == ["mode", "threshold"]
     assert "threshold" in str(refused.value) and "criterion" in str(refused.value)
     assert project_json_path.read_bytes() == json_before and config_path.read_bytes() == config_before

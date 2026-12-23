@@ -52,18 +52,33 @@ def test_the_kept_voxels_stay_whatever_the_cutoff(scene, tmp_path):
     assert not (kept & ~mask).any()
 
 
-def test_the_cutoff_is_taken_over_the_voxels_above_the_base(scene, tmp_path):
-    # Without carve_above, the slope limit and smoothing, the result is the base plus what thresholding keeps
-    # of the other voxels alone. The rule works the cutoff out from the scores, so it shows which voxels it reads.
-    plain = dict(threshold="carve_fraction", carve_fraction=0.4, carve_above=False, max_slope_deg=90.0, score_smoothing=0.0,
-                 performance_readout=True)
+def test_a_carving_over_the_base_is_the_base_and_what_the_cutoff_keeps_of_the_voxels_above_it(scene, tmp_path):
+    # Without carve_above, the slope limit and smoothing, the result is the base plus what thresholding keeps of the other voxels alone.
+    plain = dict(carve_above=False, max_slope_deg=90.0, score_smoothing=0.0)
     conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path), **plain)
     pre = preprocessing(conf, tmp_path / "a/pre")
     mask = np.load(thresholding(pre, conf, tmp_path / "a/thr").mask_path)
     kept, occ = _kept_cells(pre)
     reference_pre = copy_preprocessing_with_occupancy(pre, occ & ~kept, tmp_path / "ref/pre")
     reference = np.load(thresholding(reference_pre, scene.config(tmp_path / "ref", **plain), tmp_path / "ref/thr").mask_path)
-    assert np.array_equal(mask, reference | kept)
+    assert np.array_equal(mask, reference | kept) and (occ & ~mask).any()
+
+
+def test_the_cutoff_of_a_performance_is_taken_over_the_voxels_above_the_base(scene, tmp_path):
+    # The candidate cutoffs come from the scores of the voxels it decides about: those of a run on these voxels alone, and not
+    # those of a run without the base.
+    plain = dict(threshold="performance_kept", performance_kept=0.7, carve_above=False, max_slope_deg=90.0, score_smoothing=0.0,
+                 performance_readout=True)
+
+    def candidates(preprocessing_folder, name, **values):
+        result = thresholding(preprocessing_folder, scene.config(tmp_path / name, **plain, **values), tmp_path / name / "thr")
+        summary = json.loads((result.out_dir / "diagnostics/diagnostic.json").read_text(encoding="utf-8"))
+        return [point["cutoff"] for point in summary["performance"]["curve"]["points"]]
+    pre = preprocessing(scene.config(tmp_path / "a", **plain), tmp_path / "a/pre")
+    with_base = candidates(pre, "with_base", kept_volume_path=_kept_box(tmp_path))
+    kept, occ = _kept_cells(pre)
+    alone = candidates(copy_preprocessing_with_occupancy(pre, occ & ~kept, tmp_path / "ref/pre"), "alone")
+    assert with_base == alone != candidates(pre, "without_base")
 
 
 @pytest.mark.parametrize("values", [dict(carve_above=True), dict(carve_above=True, max_slope_deg=30.0)])

@@ -20,16 +20,17 @@ def _first_criterion(s, tmp_path, name="c1", **values):
 
 def test_a_criterion_after_another_equals_thresholding_on_its_kept_voxels(tmp_path):
     # Reference: the same thresholding with the preprocessing occupancy replaced by criterion 1's mask. Criterion 2 works its
-    # cutoff out from the scores, so the test also shows that it reads those of the kept voxels only.
+    # cutoff out from the performance over candidate scores, so the test also shows that it reads those of the kept voxels only.
     s = chain_scene(tmp_path)
     _, _, thr1 = _first_criterion(s, tmp_path)
-    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, threshold="carve_fraction", carve_fraction=0.5,
+    c2 = s.config(tmp_path / "c2", test_surface_path=s.east, threshold="performance_kept", performance_kept=0.8,
                   performance_readout=True)
     pre2 = preprocessing(c2, tmp_path / "c2/pre")
     thr2 = thresholding(pre2, c2, tmp_path / "c2/thr", after=thr1)
     ref_pre = copy_preprocessing_with_occupancy(pre2, np.load(thr1.mask_path), tmp_path / "ref/pre")
     ref = thresholding(ref_pre, c2, tmp_path / "ref/thr")
     assert np.array_equal(np.load(thr2.mask_path), np.load(ref.mask_path))
+    assert json.loads((ref.out_dir / "diagnostics/diagnostic.json").read_text())["performance"]["outcome"] == "reached"
     assert not (np.load(thr2.mask_path) & ~np.load(thr1.mask_path)).any()
     manifest = json.loads((thr2.out_dir / "manifest.json").read_text())
     assert manifest["after_run_id"] == thr1.run_id and manifest["after_manifest"].endswith("manifest.json")

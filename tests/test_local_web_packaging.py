@@ -129,7 +129,6 @@ STEP_STAGES = {"settings": {*PreprocessingSettings.model_fields, *RunOptions.mod
 # rules_per_site and site_rules are drawn by the Develop panel itself (develop/SiteRules.tsx), not by the settings form
 NOT_IN_THE_FORM = {*SERVICE_OWNED_SETTINGS, "mode", "diagnostic_plots", "grid_step", "margin_frac", "ray_length", "bliss_k", "diagnostics", "min_face_count",
                    "performance_readout",
-                   "carve_fraction",   # removed with the engine's key (Task 6)
                    "rules_per_site", "site_rules", "transfer_shortfall"}
 
 

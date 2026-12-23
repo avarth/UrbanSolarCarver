@@ -13,6 +13,7 @@ import yaml
 
 from ..chain_config import CRITERION_KEYS
 from ..mode_registry import MODE_LABELS, MODES, canonical_mode_name
+from ..pydantic_schemas import REMOVED_SETTINGS
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson
 from .picked_surfaces import shown_name
 from .project_names import ProjectError
@@ -25,6 +26,10 @@ CRITERION_COLOURS = ("#7F77DD", "#D85A30", "#1D9E75", "#D4537E", "#BA7517", "#37
 CONFIG_COMMENT = "# Written by the UrbanSolarCarver app from project.json; change settings in the app."
 # The name and id of a criterion are the service's: the browser never sets them through settings.
 NOT_FROM_THE_BROWSER = ("name", "id")
+
+# The settings of a criterion: the engine's, and those it removed, which a project of an earlier version may still carry. Such a one
+# stays with its criterion, so that a save or a run of it reaches the engine, which refuses it with what to use instead.
+CRITERION_SETTINGS = CRITERION_KEYS | REMOVED_SETTINGS.keys()
 
 # The paths the service sets in config.yaml, relative to the project folder; epw_path only when a criterion reads a weather file.
 SERVICE_PATHS = {
@@ -306,12 +311,12 @@ def flat_settings(shared_and_paths: dict, entry: CriterionEntry | None, for_engi
 
 
 def split_settings(values: Mapping[str, Any]) -> tuple[dict, dict]:
-    """The settings split into (shared, criterion) by the engine's CRITERION_KEYS. A name or id is dropped."""
+    """The settings split into (shared, criterion) by CRITERION_SETTINGS. A name or id is dropped."""
     shared, criterion = {}, {}
     for key, value in values.items():
         if key in NOT_FROM_THE_BROWSER:
             continue
-        (criterion if key in CRITERION_KEYS else shared)[key] = value
+        (criterion if key in CRITERION_SETTINGS else shared)[key] = value
     return shared, criterion
 
 

@@ -1,24 +1,15 @@
 """
 UrbanSolarCarver scoring module
 
-Sky-patch weight computation and threshold selection for voxel carving.
+Sky-patch weight computation for voxel carving.
 
-1. get_weights(mode, device, epw_file, hoys, …) → torch.Tensor
+get_weights(mode, device, epw_file, hoys, …) → torch.Tensor
    Per-patch weight vector for the specified mode.  Delegates to
    compute_EPW_based_weights (sky_patches.py) for irradiance, benefit and
    daylight, and to compute_radiative_cooling_weights for radiative_cooling.
    Inside a CarverSession the result is cached, keyed by every argument
    and by the contents of the EPW and simulated-weights files, so a
    preprocessing run with unchanged weather settings skips the sky matrix.
-
-2. carve_fraction_threshold(scores, fraction) → float
-   Score cutoff above which the highest-scoring voxels hold *fraction* of
-   the total score.
-
-3. headtail_threshold(scores) → float
-   Head/tail breaks (Jiang 2013): repeatedly splits a right-skewed score
-   distribution at its arithmetic mean.  Suited to obstruction scores,
-   which are usually heavy-tailed.
 """
 import hashlib
 import inspect
@@ -191,126 +182,3 @@ def get_weights(
         )
 
     raise ValueError(f"get_weights: unsupported mode '{mode}'")
-
-
-
-
-def carve_fraction_threshold(scores: np.ndarray, fraction: float,
-                             mass: "np.ndarray | None" = None) -> float:
-    """Score-mass cutoff: the threshold above which voxels collectively
-    account for *fraction* of the total score mass.
-
-    Equivalent to sorting all scores descending and walking the cumulative
-    sum until it reaches ``fraction * total``.  With *mass*, the voxels are
-    ranked by *scores* but the sum counts *mass* (thresholding ranks by the
-    cutoff at which carve_above removes a voxel and counts each voxel's own
-    score, so the fraction includes what carve_above removes).  A full sort of a large grid
-    is O(N log N) and takes seconds to minutes at 300³ voxels and above, so
-    this implementation makes two O(N) passes instead:
-
-    1. A weighted histogram locates the bin containing the cutoff.
-    2. Only the scores inside that single bin (N / n_bins expected) are
-       sorted exactly, reproducing the argsort result.
-
-    Parameters
-    ----------
-    scores : np.ndarray
-        Array of non-negative voxel scores (any shape).
-    fraction : float
-        Fraction of the total score mass to carve, in [0, 1].
-    mass : np.ndarray, optional
-        Non-negative mass of each voxel, same shape as *scores*; default
-        *scores* itself.
-
-    Returns
-    -------
-    float
-        Threshold value; voxels scoring strictly above it are carved.
-    """
-    flat = scores.ravel()
-    weight = flat if mass is None else np.asarray(mass).ravel()
-    if flat.size == 0:
-        return 0.0
-    finite = np.isfinite(flat) & np.isfinite(weight)
-    if not finite.all():
-        # NaN and +Inf scores are always carved by the downstream
-        # `score <= threshold` comparison, so exclude them from the mass
-        # calculation instead of letting max()/np.histogram raise on a
-        # non-finite range.
-        flat, weight = flat[finite], weight[finite]
-        if flat.size == 0:
-            return 0.0
-    vmax = float(flat.max())
-    if vmax <= 0.0:
-        return 0.0
-    # float64 accumulation: float32 cumsum over many elements loses mass
-    total = float(weight.sum(dtype=np.float64))
-    target = float(fraction) * total
-    if target <= 0.0:
-        return vmax  # carve nothing: only scores above the max qualify
-
-    # Pass 1: weighted histogram → mass contributed by each score bin.
-    n_bins = 8192
-    hist, edges = np.histogram(flat, bins=n_bins, range=(0.0, vmax),
-                               weights=weight.astype(np.float64, copy=False))
-    # Cumulative mass from the top bin downward; mass_above[b] is the mass
-    # in bins strictly above b.
-    mass_from_top = np.cumsum(hist[::-1])[::-1]
-    mass_above = np.concatenate([mass_from_top[1:], [0.0]])
-    # Boundary bin: highest bin where including it reaches the target.
-    candidates = np.nonzero(mass_from_top >= target)[0]
-    if candidates.size == 0:
-        return float(flat.min())  # target exceeds all mass (fraction ~ 1)
-    b = int(candidates[-1])
-
-    # Pass 2: exact resolution inside the boundary bin only.
-    lo_edge = edges[b]
-    if b == n_bins - 1:
-        in_bin = flat >= lo_edge  # last bin includes vmax
-    else:
-        in_bin = (flat >= lo_edge) & (flat < edges[b + 1])
-    if not in_bin.any():
-        return float(lo_edge)
-    order = np.argsort(flat[in_bin], kind="stable")[::-1]
-    desc = flat[in_bin][order]
-    csum = mass_above[b] + np.cumsum(weight[in_bin][order].astype(np.float64))
-    idx = int(np.searchsorted(csum, target, side="right"))
-    if idx < desc.size:
-        return float(desc[idx])
-    # Cutoff falls just below this bin: threshold is the largest lower score.
-    below = flat[flat < lo_edge]
-    return float(below.max()) if below.size else float(desc[-1])
-
-
-def headtail_threshold(
-    scores: np.ndarray,
-    max_iterations: int = 50,
-    head_limit: float = 0.40,
-) -> float:
-    """Head/tail breaks cutoff (Jiang, 2013).
-
-    Split the scores at their mean.  If the part above the mean (the head)
-    is a minority (at most *head_limit* of the values), the mean is a valid
-    break; split the head again at its own mean, and so on.  Stop when the
-    head is no longer a minority (or is empty).
-
-    Returns the last valid break, so only the heaviest obstructors score
-    above it.  If even the first split has a majority head (no heavy tail),
-    the overall mean is returned.
-
-    Example: 80 values of 1, 16 of 10 and 4 of 100 give breaks 6.4 (head
-    20 %) and 28 (head 20 %), then an empty head: the cutoff is 28.
-    """
-    current = np.asarray(scores, dtype=np.float64).ravel()
-    current = current[np.isfinite(current)]
-    if current.size == 0:
-        return 0.0
-    threshold = float(current.mean())
-    for _ in range(max_iterations):
-        mean_val = float(current.mean())
-        head = current[current > mean_val]
-        if head.size == 0 or head.size / current.size > head_limit:
-            break
-        threshold = mean_val
-        current = head
-    return threshold

@@ -52,7 +52,8 @@ test("the carving rule in one line: the performance to keep, a fixed cutoff, a v
   expect(carvingRuleSummary(formFor({ mode: "view", view_from_height_m: 12 }))).toBe("Whole view kept from 12\u00a0m up");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" } }))).toBe("Required view 75\u00a0%");
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "view_kept" }, view_kept: 0.6 }))).toBe("Required view 60\u00a0%");
-  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "carve_fraction" } }))).toBe("Set in the config file");
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "cutoff", value: 0.5 } }), "m²")).toBe("Cutoff 0.5\u00a0m²");
+  expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "performance_kept" } }))).toBe("Set in the config file");       // no rule of its own
 });
 
 test("the section that holds a setting: Carving rule for a carving setting, Settings for the others", () => {

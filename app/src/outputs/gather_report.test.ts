@@ -27,7 +27,7 @@ const sources = (overrides: Partial<ReportSources> = {}): ReportSources => ({
 });
 const CONTEXT: ReportContext = {
   stages: BUILT, runInProgress: false, develop: null, drawnSites: null, massingFloors: null, surroundingsBlock: null, voxelSize: 1, keySettings: [], north: 0, written: new Date(2026, 11, 17),
-  word: () => ({ settingsLine: "21 Dec, 7 to 19 h", changedSettings: [], ruleLine: "Carve amount 70 %" }), scoreUnitOf: () => "h", painter: null,
+  word: () => ({ settingsLine: "21 Dec, 7 to 19 h", changedSettings: [], ruleLine: "Performance to keep 70 %" }), scoreUnitOf: () => "h", painter: null,
 };
 
 test("each study with its card, one whose values fail without a card, one not run without fetching its values", async () => {
@@ -46,7 +46,7 @@ test("the project's location, weather file, site and criteria, worded as the car
   expect(input.location).toMatchObject({ latitude: 39.74, weatherFile: "weather.epw", weatherPlace: "Golden, CO, USA" });
   expect(input.site).toEqual({ maxVolumeFiles: ["volume.obj"], drawnSites: null, contextFiles: [], terrainFiles: [], distantFeatures: [], drawnFeatures: [], testSurfaceFiles: ["surfaces.obj"] });
   expect(input.criteria).toHaveLength(1);
-  expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Carve amount 70 %", outOfDate: false });
+  expect(input.criteria[0]).toMatchObject({ on: true, mode: "Sun hours", settingsLine: "21 Dec, 7 to 19 h", ruleLine: "Performance to keep 70 %", outOfDate: false });
 });
 
 test("the summary or the studies failing leave their parts empty; the report is still gathered", async () => {

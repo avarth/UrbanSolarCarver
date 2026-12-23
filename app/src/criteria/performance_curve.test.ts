@@ -9,9 +9,9 @@ const CARVING: PerformanceSummary = {
   curve: {
     chosen_cutoff: 15, includes_slope_limit: true,
     points: [
-      { cutoff: 10, carve_amount: 0, performance: 0.75, volume: 0.6 },
-      { cutoff: 20, carve_amount: 0, performance: 0.55, volume: 0.9 },
-      { cutoff: 40, carve_amount: 0, performance: 0.5, volume: 1 },
+      { cutoff: 10, performance: 0.75, volume: 0.6 },
+      { cutoff: 20, performance: 0.55, volume: 0.9 },
+      { cutoff: 40, performance: 0.5, volume: 1 },
     ],
   },
 };

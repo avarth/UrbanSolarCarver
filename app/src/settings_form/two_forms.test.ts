@@ -17,8 +17,8 @@ const GRID_PLAN = { resolution: 62, voxel_size: 1, total_voxels: 238328, extent:
 const CRITERION_KEYS = SERVICE_CRITERION_KEYS;
 
 test("settings split into the shared ones and the criterion's by the criterion keys, the mode among the criterion's", () => {
-  expect(splitSettings({ mode: "daylight", voxel_size: 2, north_deg: 10, threshold: { method: "headtail" } }, CRITERION_KEYS))
-    .toEqual({ shared: { voxel_size: 2, north_deg: 10 }, criterion: { mode: "daylight", threshold: { method: "headtail" } } });
+  expect(splitSettings({ mode: "daylight", voxel_size: 2, north_deg: 10, threshold: { method: "performance_kept" } }, CRITERION_KEYS))
+    .toEqual({ shared: { voxel_size: 2, north_deg: 10 }, criterion: { mode: "daylight", threshold: { method: "performance_kept" } } });
 });
 
 

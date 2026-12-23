@@ -504,9 +504,9 @@ def test_a_file_changed_in_the_folder_during_a_run_waits_for_the_run_to_end(clie
 
 def test_results_of_a_finished_run_are_served(client_with_inputs, tmp_path):
     client = client_with_inputs
-    write_fake_finished_run_with_envelope(ProjectStore(tmp_path / "projects").open("p"), obstruction_fraction_carved=0.35)
+    write_fake_finished_run_with_envelope(ProjectStore(tmp_path / "projects").open("p"))
     summary = client.get("/api/projects/p/run/summary").json()
-    assert summary["carving"]["voxels_kept"] == 61 and summary["carving"]["obstruction_fraction_carved"] == 0.35
+    assert summary["carving"]["voxels_kept"] == 61
     assert summary["massing"]["total_floor_area_m2"] == 200.0
     # No run of this project recorded exporting, so the envelope's voxel size is the one of its manifest chain: 2 m.
     assert summary["envelope"] == {"mesh_file": "export.ply", "envelope_volume_m3": 50 * 2.0 ** 3}
@@ -1364,7 +1364,15 @@ def client_with_two_criteria(client_with_inputs):
 def test_the_criterion_keys_are_listed_sorted(client):
     from urbansolarcarver.chain_config import CRITERION_KEYS
     reply = client.get("/api/criterion-keys")
-    assert reply.status_code == 200 and reply.json() == sorted(CRITERION_KEYS) and "mode" in reply.json()
+    # with the removed carve_fraction, so the app sends one a project still carries with its criterion, where the engine refuses it
+    assert reply.status_code == 200 and reply.json() == sorted({*CRITERION_KEYS, "carve_fraction"}) and "mode" in reply.json()
+
+
+def test_a_save_of_a_criterion_that_carries_carve_fraction_is_refused_on_it(client_with_two_criteria):
+    reply = client_with_two_criteria.patch("/api/projects/p/criteria/1", json={"values": {"mode": "daylight", "carve_fraction": 0.7}})
+    assert reply.status_code == 422 and reply.json()["criterion"] == "1"
+    [error] = reply.json()["field_errors"]
+    assert "carve_fraction was removed." in error["message"] and "performance_kept" in error["message"]
 
 
 def test_an_opened_project_lists_its_criteria_and_their_status(client_with_inputs):
@@ -1571,7 +1579,7 @@ def test_shared_settings_are_saved_without_a_mode_and_refused_with_a_criterion_k
     assert saved.json()["grid_plan"]["voxel_size"] == 2.0
     assert criteria_of(client) == criteria_before
     assert client.get("/api/projects/p").json()["settings"]["voxel_size"] == 2.0
-    refused = client.put("/api/projects/p/shared-settings", json={"values": {"voxel_size": 3.0, "threshold": "carve_fraction"}})
+    refused = client.put("/api/projects/p/shared-settings", json={"values": {"voxel_size": 3.0, "threshold": "performance_kept"}})
     assert refused.status_code == 422
     assert [error["field"] for error in refused.json()["field_errors"]] == ["threshold"] and refused.json()["criterion"] is None
     broken = client.put("/api/projects/p/shared-settings", json={"values": {"voxel_size": 0.0}})
