@@ -763,6 +763,35 @@ class ViewTargetsSummary(BaseModel):
     points_lowest_z: float | None = None    # the z of the lowest test point in the model's coordinates
 
 
+class PerformanceCurvePoint(BaseModel):
+    cutoff: float
+    carve_amount: float                 # the share of the score carved at the cutoff, 0 to 1
+    performance: float                  # as PerformanceSummary.performance and volume, at the cutoff
+    volume: float
+
+
+class PerformanceCurve(BaseModel):
+    """The performance and the volume at each candidate cutoff, ascending, and the cutoff taken, which is that of one point."""
+    points: list[PerformanceCurvePoint]
+    chosen_cutoff: float
+    includes_slope_limit: bool          # false when the curve is of the masks before the slope limit
+
+
+class PerformanceSummary(BaseModel):
+    """What thresholding reports for a weighted criterion: what reaches the test surfaces and the volume left. The shares are 0 to 1."""
+    metric: str                         # the check metric of the mode (check_settings.DEFAULT_CHECK_METRIC)
+    unit: str                           # of empty, before and now, which are means over the test points
+    empty: float                        # on an empty site
+    before: float                       # with the volume the criterion received
+    now: float                          # with what its carving left
+    performance: float                  # now over empty
+    performance_before: float           # before over empty
+    volume: float                       # the kept voxels over those of the maximum volume
+    volume_of_received: float           # the kept voxels over those the criterion received
+    points: int                         # the test points
+    curve: PerformanceCurve | None
+
+
 class CarvingSummary(BaseModel):
     """The numbers thresholding reports for the run summary of the carving screen."""
     threshold_value: float
@@ -775,6 +804,10 @@ class CarvingSummary(BaseModel):
     slope_limit_extra_voxels_removed: int
     kept_volume: KeptVolumeSummary | None = None     # with a base height only
     view: ViewKeptSummary | None = None              # the view mode only
+    performance: PerformanceSummary | None = None    # the other weighted modes only; None when thresholding reported none
+    performance_measure_missing: bool = Field(False, description=(
+        "Whether the criterion's analysis lacks the performance measure it would keep with the current settings, so that "
+        "running the analysis again gives the performance. False when there is no performance for another reason."))
 
 
 class EnvelopeSummary(BaseModel):

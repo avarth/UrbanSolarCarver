@@ -161,6 +161,13 @@ def criteria_in_config(run_folder: Path) -> list[tuple[str, str]]:
     return [(str(criterion["id"]), criterion.get("mode", "daylight")) for criterion in stored["criteria"]]
 
 
+def performance_readout_in_config(run_folder: Path) -> bool:
+    """The performance_readout setting in the config.yaml of the project whose run folder this is: on unless the file switches it off."""
+    config_path = run_folder.parent / "config.yaml"
+    stored = (yaml.safe_load(config_path.read_text(encoding="utf-8")) if config_path.is_file() else None) or {}
+    return stored.get("performance_readout", True)
+
+
 def run_id_in(manifest_folder: Path) -> str:
     """The run_id of the manifest in a stage folder."""
     return json.loads((manifest_folder / "manifest.json").read_text(encoding="utf-8"))["run_id"]
@@ -195,7 +202,7 @@ def write_fake_stage_output(run_folder: Path, stage: str, criteria: list[tuple[s
                     # As the engine records them; stage status reads grid_step only to tell a manifest from before it was
                     # recorded, and score_unit to tell scores of another unit than the criterion's mode now writes.
                     manifest.update(max_volume_lowest_z=0.0, max_volume_highest_z=10.0, grid_step=0.5, score_unit=MODES[mode].score_unit)
-                    if has_performance_measure(mode):       # without it stage status asks for the analysis again
+                    if has_performance_measure(mode) and performance_readout_in_config(run_folder):      # without it stage status asks for the analysis again
                         manifest.update(performance_measure_path="performance_measure.npz")
                 else:
                     manifest.update(upstream_manifest="../preprocessing/manifest.json", upstream_run_id=run_id_in(folder.parent / "preprocessing"))
@@ -486,14 +493,16 @@ def fake_run_id(stage: str, criterion_id: str) -> str:
 
 
 def write_fake_run(tmp_path, shape=(4, 3, 2), with_mask=True, with_patch_weights=False,
-                   thresholding_upstream_run_id=None, criterion_id="1", mask=None, after_criterion_id=None):
+                   thresholding_upstream_run_id=None, criterion_id="1", mask=None, after_criterion_id=None,
+                   performance_measure_path=None):
     """Write the preprocessing (and thresholding) outputs of one criterion of a run, in the chain layout
     (run/criteria/<criterion_id>/{preprocessing,thresholding}); every voxel with i < 3 is occupied. Returns the run folder,
     which a second call with another *criterion_id* adds a criterion to.
 
     *mask* is the kept mask (default: the voxels with an even flat index); *after_criterion_id* names the criterion whose
     thresholding this one was decided after (its manifest's after_manifest and after_run_id); *thresholding_upstream_run_id*
-    is the preprocessing run the thresholding read (default: the one written here).
+    is the preprocessing run the thresholding read (default: the one written here); *performance_measure_path* is what the
+    preprocessing manifest names as its performance measure (the file is not written).
     """
     run = tmp_path / "run"
     preprocessing = run / "criteria" / criterion_id / "preprocessing"
@@ -511,7 +520,7 @@ def write_fake_run(tmp_path, shape=(4, 3, 2), with_mask=True, with_patch_weights
         origin=(10.0, 20.0, 30.0), voxel_size=2.0, mode="time-based", voxel_grid_path="voxel_grid.npy",
         patch_weights_path="patch_weights.npy" if with_patch_weights else None,
         sample_point_count=5, grid_step=1.0, score_unit="m²·h", footprint_path="footprint.json", max_volume_lowest_z=30.0,
-        max_volume_highest_z=34.0)),
+        max_volume_highest_z=34.0, performance_measure_path=performance_measure_path)),
         encoding="utf-8")
     if with_mask:
         thresholding = run / "criteria" / criterion_id / "thresholding"
@@ -535,8 +544,9 @@ def write_diagnostic(stage_folder: Path, content: dict) -> None:
     (stage_folder / "diagnostics" / "diagnostic.json").write_text(json.dumps(content), encoding="utf-8")
 
 
-def thresholding_diagnostic(voxels_at_start=100, voxels_kept=61, obstruction_fraction_carved=None) -> dict:
-    """The diagnostic.json content of a thresholding run that decided among *voxels_at_start* voxels and kept *voxels_kept*."""
+def thresholding_diagnostic(voxels_at_start=100, voxels_kept=61, obstruction_fraction_carved=None, performance=None) -> dict:
+    """The diagnostic.json content of a thresholding run that decided among *voxels_at_start* voxels and kept *voxels_kept*, with
+    *performance* as its performance block (no such key without one, as the engine writes it)."""
     diagnostic = {
         "threshold_value": 3.5, "voxels_occupied": voxels_at_start, "voxels_kept": voxels_kept,
         "voxels_removed": voxels_at_start - voxels_kept, "voxels_at_start": voxels_at_start,
@@ -544,6 +554,8 @@ def thresholding_diagnostic(voxels_at_start=100, voxels_kept=61, obstruction_fra
         "carve_above_extra_voxels_removed": 4, "slope_limit_extra_voxels_removed": 2, "threshold_method": "cutoff"}
     if obstruction_fraction_carved is not None:
         diagnostic["obstruction_fraction_carved"] = obstruction_fraction_carved
+    if performance is not None:
+        diagnostic["performance"] = performance
     return diagnostic
 
 

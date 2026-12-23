@@ -9,16 +9,18 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TypeVar
 
 import numpy as np
+from pydantic import BaseModel
 
 from ..mode_registry import canonical_mode_name
 from ..pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdingManifest, UserConfig
 from ..site_location import ladybug_location, site_of
 from ..stage_settings import stage_folder
 from .api_models import (
-    CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, ProjectJson,
-    RunSummary, SkippedSurfaces, SkyDome, StageRecord,
+    CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, PerformanceSummary,
+    ProjectJson, RunSummary, SkippedSurfaces, SkyDome, StageRecord,
     SunMarker, SunPath, SunPathDay, ViewCellsSummary, ViewKeptSummary, ViewSquaresOfFeature, ViewSquaresResult, ViewTargetPatches,
     ViewTargetsResult, ViewTargetsSummary,
 )
@@ -27,8 +29,10 @@ from .project_names import ProjectError
 from .projects import RUN_FOLDER, ProjectStore
 from .criteria import TEST_SURFACES_ROLE, active_criteria, criterion_run_folder
 from .score_points import NO_SCORES_MESSAGE, chosen_criterion_id, read_stage_manifest, resolve_stored_path
-from .stage_records import envelope_voxel_size
+from .stage_records import criterion_config, envelope_voxel_size, lacks_performance_measure
 from .view_features import region_names_now, squares_of_cells
+
+Block = TypeVar("Block", bound=BaseModel)
 
 DIAGNOSTIC_PATH = Path("diagnostics") / "diagnostic.json"
 PLATES_FILE_NAME = "plates.json"
@@ -56,7 +60,7 @@ def build_run_summary(store: ProjectStore, name: str) -> RunSummary:
     """
     run_folder = store.open(name) / RUN_FOLDER
     project_json = store.read_project_json(name)
-    results = [_with_region_names_now(_criterion_results(run_folder, criterion), project_json)
+    results = [_with_region_names_now(_criterion_results(store, name, criterion), project_json)
                for criterion in active_criteria(project_json.criteria)]
     criteria = [summary for summary, _voxel_size in results]
     return RunSummary(carving=criteria[-1].carving if criteria else None,
@@ -71,11 +75,13 @@ def _read_json(path: Path) -> dict | None:
         return None
 
 
-def _criterion_results(run_folder: Path, criterion: CriterionEntry) -> tuple[CriterionCarvingSummary, float | None]:
+def _criterion_results(store: ProjectStore, name: str, criterion: CriterionEntry) -> tuple[CriterionCarvingSummary, float | None]:
     """The summary of one criterion from its folder, and the voxel size of its grid (None without its preprocessing manifest)."""
+    run_folder = store.open(name) / RUN_FOLDER
     diagnostic = _read_json(criterion_run_folder(run_folder, criterion.id, "thresholding") / DIAGNOSTIC_PATH)
-    carving = None if diagnostic is None else _carving_summary(diagnostic)
     preprocessing = read_stage_manifest(run_folder, "preprocessing", PreprocessingManifest, criterion.id)
+    carving = None if diagnostic is None else _carving_summary(
+        diagnostic, _performance_measure_missing(store, name, criterion.id, None if preprocessing is None else preprocessing[0]))
     voxel_size = None if preprocessing is None else preprocessing[0].voxel_size
     # A diagnostic written before voxels_at_start was added has only voxels_occupied, which is the same number.
     voxels_at_start = None if diagnostic is None else diagnostic.get("voxels_at_start", diagnostic["voxels_occupied"])
@@ -141,7 +147,14 @@ def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) 
                         max_volume_m3=max_volume)
 
 
-def _carving_summary(diagnostic: dict) -> CarvingSummary:
+def _performance_measure_missing(store: ProjectStore, name: str, criterion_id: str, preprocessing: PreprocessingManifest | None) -> bool:
+    """Whether the criterion's analysis (*preprocessing*, its manifest) lacks the performance measure its current settings keep
+    (stage_records.lacks_performance_measure); false when the settings do not validate."""
+    config = criterion_config(store, name, criterion_id)
+    return config is not None and lacks_performance_measure(config, None if preprocessing is None else preprocessing.performance_measure_path)
+
+
+def _carving_summary(diagnostic: dict, performance_measure_missing: bool) -> CarvingSummary:
     return CarvingSummary(
         threshold_value=diagnostic["threshold_value"],
         voxels_occupied=diagnostic["voxels_occupied"],
@@ -154,7 +167,9 @@ def _carving_summary(diagnostic: dict) -> CarvingSummary:
         kept_volume=None if not (kept := diagnostic.get("kept_volume")) else KeptVolumeSummary(
             volume_m3=kept["volume_m3"], score_mass_share=kept["score_mass_share"], decided_volume_m3=kept["decided_volume_m3"],
             decided_volume_kept_m3=kept["decided_volume_kept_m3"]),
-        view=_view_block(diagnostic, ViewKeptSummary),
+        view=_diagnostic_block(diagnostic, "view", ViewKeptSummary),
+        performance=_diagnostic_block(diagnostic, "performance", PerformanceSummary),
+        performance_measure_missing=performance_measure_missing,
     )
 
 
@@ -163,7 +178,7 @@ def _view_cells_summary(diagnostic: dict | None) -> ViewCellsSummary | None:
     criterion that looked at targets (its block names targets)."""
     if diagnostic is None or _looked_at_targets(diagnostic):
         return None
-    return _view_block(diagnostic, ViewCellsSummary)
+    return _diagnostic_block(diagnostic, "view", ViewCellsSummary)
 
 
 def _view_targets_summary(diagnostic: dict | None) -> ViewTargetsSummary | None:
@@ -171,7 +186,7 @@ def _view_targets_summary(diagnostic: dict | None) -> ViewTargetsSummary | None:
     the block, and for a criterion that looked at features."""
     if diagnostic is None or not _looked_at_targets(diagnostic):
         return None
-    return _view_block(diagnostic, ViewTargetsSummary)
+    return _diagnostic_block(diagnostic, "view", ViewTargetsSummary)
 
 
 def _looked_at_targets(diagnostic: dict) -> bool:
@@ -181,9 +196,9 @@ def _looked_at_targets(diagnostic: dict) -> bool:
     return isinstance(block, dict) and "targets" in block
 
 
-def _view_block(diagnostic: dict, model: type[ViewKeptSummary] | type[ViewCellsSummary] | type[ViewTargetsSummary]):
-    """The ``view`` block of a stage diagnostic as *model*; None when it is missing, partial or from an older run."""
-    block = diagnostic.get("view") if isinstance(diagnostic, dict) else None
+def _diagnostic_block(diagnostic: dict, key: str, model: type[Block]) -> Block | None:
+    """The block *key* of a stage diagnostic as *model*; None when it is missing, partial or from an older run."""
+    block = diagnostic.get(key) if isinstance(diagnostic, dict) else None
     if not isinstance(block, dict):
         return None
     try:

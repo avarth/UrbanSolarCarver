@@ -43,7 +43,7 @@ export const CRITERION_KEYS: ReadonlySet<string> = SERVICE_CRITERION_KEYS;
 export const TRIANGLE_OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 export const CARVING = {
   threshold_value: 1.5, voxels_occupied: 1000, voxels_kept: 610, voxels_removed: 390, retention_pct: 61, obstruction_fraction_carved: null,
-  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0,
+  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0, performance_measure_missing: false,
 };
 export const ENVELOPE = { mesh_file: "export.ply", envelope_volume_m3: 4150 };
 export const MASSING = { export_mesh_file: "plates.ply", floor_area_m2_per_storey: [500, 380], total_floor_area_m2: 880, storeys_built: 2 };

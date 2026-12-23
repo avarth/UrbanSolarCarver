@@ -116,7 +116,7 @@ test("the words of each status; a current criterion has none because its result 
 
 const CARVING = {
   threshold_value: 1.5, voxels_occupied: 1000, voxels_kept: 610, voxels_removed: 390, retention_pct: 61, obstruction_fraction_carved: null,
-  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0,
+  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0, performance_measure_missing: false,
 };
 
 function summary(carving: CriterionCarvingSummary["carving"], volumeRemoved: number | null): CriterionCarvingSummary {

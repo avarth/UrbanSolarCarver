@@ -10,7 +10,7 @@ import pytest
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import (
-    thresholding_diagnostic, write_diagnostic, write_fake_chain_run, write_fake_finished_run, write_fake_finished_run_with_envelope,
+    change_settings, thresholding_diagnostic, write_diagnostic, write_fake_chain_run, write_fake_finished_run, write_fake_finished_run_with_envelope,
     write_fake_run,
 )
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
@@ -103,6 +103,69 @@ def test_the_summary_gives_the_volume_each_criterion_removed(project_with_inputs
     first, second = build_run_summary(store, name).criteria
     assert first.volume_removed_m3 is None and first.volume_kept_m3 is None
     assert second.volume_removed_m3 is None and second.voxels_at_start is None
+
+
+PERFORMANCE_BLOCK = {
+    "metric": "daylight", "unit": "%", "empty": 38.2, "before": 11.9, "now": 27.05, "performance": 0.708, "performance_before": 0.311,
+    "volume": 0.47, "volume_of_received": 0.61, "points": 144,
+    "curve": {"chosen_cutoff": 3.5, "includes_slope_limit": True, "points": [
+        {"cutoff": 0.0, "carve_amount": 1.0, "performance": 0.96, "volume": 0.12},
+        {"cutoff": 3.5, "carve_amount": 0.7, "performance": 0.708, "volume": 0.47},
+        {"cutoff": 9.0, "carve_amount": 0.0, "performance": 0.311, "volume": 0.77}]}}
+
+
+def summary_with_performance(project, block):
+    """The carving summary of criterion "1" after a fake run whose thresholding diagnostic has *block* as its performance block."""
+    store, name = project
+    run = write_fake_run(store.open(name))
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding_diagnostic(performance=block))
+    return build_run_summary(store, name).carving
+
+
+def test_the_run_summary_carries_the_performance_block(project_with_inputs):
+    performance = summary_with_performance(project_with_inputs, PERFORMANCE_BLOCK).performance
+    assert performance.performance == 0.708 and len(performance.curve.points) == 3
+    assert performance.model_dump() == PERFORMANCE_BLOCK        # every field of the engine's block, unchanged
+
+
+def test_a_diagnostic_without_the_performance_block_gives_none(project_with_inputs):
+    carving = summary_with_performance(project_with_inputs, None)
+    assert carving.performance is None and carving.voxels_kept == 61
+
+
+@pytest.mark.parametrize("block", [
+    {"performance": 0.708},                                                     # partial
+    {**PERFORMANCE_BLOCK, "curve": {"points": [{"cutoff": 3.5}]}},              # a point without its figures
+    "not a block",
+])
+def test_a_performance_block_that_does_not_validate_gives_none(project_with_inputs, block):
+    carving = summary_with_performance(project_with_inputs, block)
+    assert carving.performance is None and carving.voxels_kept == 61
+
+
+@pytest.mark.parametrize("settings, performance_measure_path, missing", [
+    ({"mode": "daylight"}, None, True),
+    ({"mode": "daylight"}, "performance_measure.npz", False),
+    ({"mode": "tilted_plane"}, None, False),                                    # a mode that keeps no measure
+    ({"mode": "daylight", "performance_readout": False}, None, False),
+])
+def test_the_summary_says_when_the_analysis_lacks_its_performance_measure(project_with_inputs, settings, performance_measure_path, missing):
+    """The carving has no performance block in any of these; only an analysis run again would give one in the first."""
+    store, name = project_with_inputs
+    change_settings(store, name, **settings)
+    run = write_fake_run(store.open(name), performance_measure_path=performance_measure_path)
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding_diagnostic())
+    carving = build_run_summary(store, name).carving
+    assert carving.performance is None and carving.performance_measure_missing is missing
+
+
+def test_settings_that_do_not_validate_do_not_ask_for_the_performance_measure(project_with_inputs):
+    """A hand-edited config.yaml: the summary still opens, and the stage status says the results are out of date."""
+    store, name = project_with_inputs
+    run = write_fake_run(store.open(name))
+    write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding_diagnostic())
+    (store.open(name) / "config.yaml").write_text("mode: [not valid", encoding="utf-8")
+    assert build_run_summary(store, name).carving.performance_measure_missing is False
 
 
 def view_figures(kept, kept_start, with_view, without_left):

@@ -199,7 +199,7 @@ def _project_status(store: ProjectStore, name: str) -> _ProjectStatus:
                     if any(uses_typical_building(criterion) for criterion in active) else None)
     for criterion in active:
         criterion_id = criterion.id
-        last_config = _criterion_config(store, name, criterion_id)
+        last_config = criterion_config(store, name, criterion_id)
         records = project_json.criterion_records.get(criterion_id, {})
         preprocessing = _preprocessing_state(
             store, name, project_json, inputs_now, records.get("preprocessing"), _output_of_criterion_stage(run_folder, criterion_id, "preprocessing"),
@@ -217,7 +217,7 @@ def _project_status(store: ProjectStore, name: str) -> _ProjectStatus:
     return _ProjectStatus(criteria=criteria, stages=stages)
 
 
-def _criterion_config(store: ProjectStore, name: str, criterion_id: str) -> UserConfig | None:
+def criterion_config(store: ProjectStore, name: str, criterion_id: str) -> UserConfig | None:
     """The validated config of a criterion; None when its stored settings do not validate."""
     try:
         return store.load_project_config(name, criterion_id)

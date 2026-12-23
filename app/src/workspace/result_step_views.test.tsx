@@ -30,7 +30,7 @@ function formFor(modeName: string, settings: Record<string, unknown> = {}): Form
 
 const CARVING: NonNullable<RunSummary["carving"]> = {
   threshold_value: 1.5, voxels_occupied: 1000, voxels_kept: 610, voxels_removed: 390, retention_pct: 61, obstruction_fraction_carved: 0.42,
-  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 312,
+  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 312, performance_measure_missing: false,
 };
 
 const SCORE_POINTS: ScorePoints = {

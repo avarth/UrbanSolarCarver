@@ -195,7 +195,7 @@ test("a threshold run whose follow-up brings no run (a failed save, results up t
 
 const CARVING_SUMMARY = {
   threshold_value: 1.5, voxels_occupied: 1000, voxels_kept: 610, voxels_removed: 390, retention_pct: 61, obstruction_fraction_carved: null,
-  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0,
+  carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0, performance_measure_missing: false,
 };
 
 test("after a follow-up with nothing to run, the carving stays dimmed until the results the service holds have arrived", async () => {

@@ -2053,6 +2053,13 @@ export interface components {
             slope_limit_extra_voxels_removed: number;
             kept_volume?: components["schemas"]["KeptVolumeSummary"] | null;
             view?: components["schemas"]["ViewKeptSummary"] | null;
+            performance?: components["schemas"]["PerformanceSummary"] | null;
+            /**
+             * Performance Measure Missing
+             * @description Whether the criterion's analysis lacks the performance measure it would keep with the current settings, so that running the analysis again gives the performance. False when there is no performance for another reason.
+             * @default false
+             */
+            performance_measure_missing: boolean;
         };
         /**
          * CarvingUpdatesRequest
@@ -2693,6 +2700,56 @@ export interface components {
             left_out: string[];
             /** Distance From Inputs */
             distance_from_inputs: number | null;
+        };
+        /**
+         * PerformanceCurve
+         * @description The performance and the volume at each candidate cutoff, ascending, and the cutoff taken, which is that of one point.
+         */
+        PerformanceCurve: {
+            /** Points */
+            points: components["schemas"]["PerformanceCurvePoint"][];
+            /** Chosen Cutoff */
+            chosen_cutoff: number;
+            /** Includes Slope Limit */
+            includes_slope_limit: boolean;
+        };
+        /** PerformanceCurvePoint */
+        PerformanceCurvePoint: {
+            /** Cutoff */
+            cutoff: number;
+            /** Carve Amount */
+            carve_amount: number;
+            /** Performance */
+            performance: number;
+            /** Volume */
+            volume: number;
+        };
+        /**
+         * PerformanceSummary
+         * @description What thresholding reports for a weighted criterion: what reaches the test surfaces and the volume left. The shares are 0 to 1.
+         */
+        PerformanceSummary: {
+            /** Metric */
+            metric: string;
+            /** Unit */
+            unit: string;
+            /** Empty */
+            empty: number;
+            /** Before */
+            before: number;
+            /** Now */
+            now: number;
+            /** Performance */
+            performance: number;
+            /** Performance Before */
+            performance_before: number;
+            /** Volume */
+            volume: number;
+            /** Volume Of Received */
+            volume_of_received: number;
+            /** Points */
+            points: number;
+            curve: components["schemas"]["PerformanceCurve"] | null;
         };
         /**
          * PickedSurfacesRequest
