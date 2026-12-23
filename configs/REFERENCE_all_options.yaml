@@ -140,6 +140,10 @@ simulated_weights_path:     null      # benefit only: path to a simulated_weight
                                # artifact's harm series.
 
 
+# Performance readout (daylight, irradiance, benefit, radiative_cooling)
+performance_readout: true  # write performance_measure.npz in preprocessing: what thresholding needs to report
+                           # the performance and the volume of a carving. Changes no voxel. false = not written.
+
 # Diagnostics and devices
 diagnostics: true   # add median/std/percentiles to the diagnostics JSON (default false; basic stats always written)
 diagnostic_plots: false  # Generate diagnostic plot images (histograms, sky patches).

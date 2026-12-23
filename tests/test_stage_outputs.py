@@ -9,6 +9,7 @@ import warnings
 import numpy as np
 import pytest
 
+from _epw import BUNDLED_EPW
 from _stage_scene import daylight_cube_config
 
 
@@ -72,6 +73,85 @@ def test_preprocessing_again_removes_plots_it_no_longer_writes(tmp_path):
     assert (out / "diagnostics" / "score_histogram.png").is_file()
     _quietly(preprocessing, daylight_cube_config(tmp_path), out)
     assert not (out / "diagnostics" / "score_histogram.png").exists()
+
+
+JANUARY_DAY = dict(start_month=1, start_day=1, start_hour=8, end_month=1, end_day=1, end_hour=16)
+
+
+def _preprocessing_manifest(tmp_path, mode="daylight", **settings):
+    """Run preprocessing of *mode* on the cube into tmp_path/pre and return its manifest."""
+    from urbansolarcarver import preprocessing
+    if mode in ("time-based", "irradiance", "benefit"):
+        settings = {"epw_path": str(BUNDLED_EPW), **JANUARY_DAY, **settings}
+    _quietly(lambda: preprocessing(daylight_cube_config(tmp_path, mode=mode, **settings), tmp_path / "pre"))
+    return json.loads((tmp_path / "pre" / "manifest.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("mode", ["daylight", "irradiance", "benefit", "radiative_cooling"])
+def test_a_weighted_mode_writes_the_performance_measure(mode, tmp_path):
+    from urbansolarcarver.check_settings import DEFAULT_CHECK_METRIC
+    from urbansolarcarver.performance_measure import PerformanceMeasure
+    manifest = _preprocessing_manifest(tmp_path, mode, performance_readout=True)
+    assert manifest["performance_measure_path"] == "performance_measure.npz"
+    measure = PerformanceMeasure.load(tmp_path / "pre" / "performance_measure.npz")
+    assert measure.metric == DEFAULT_CHECK_METRIC[mode]
+    assert len(measure.open_empty) == manifest["sample_point_count"] and measure.open_empty.min() > 0.0
+
+
+@pytest.mark.parametrize("mode, settings", [
+    ("time-based", {}),
+    ("tilted_plane", {"tilted_plane_angle_deg": 45.0}),
+    ("view", {"view_regions": [{"name": "Sky", "outline": [[0, 20], [40, 20], [40, 40], [0, 40]]}]}),
+])
+def test_the_other_modes_write_no_performance_measure(mode, settings, tmp_path):
+    manifest = _preprocessing_manifest(tmp_path, mode, performance_readout=True, **settings)
+    assert manifest["performance_measure_path"] is None
+    assert not (tmp_path / "pre" / "performance_measure.npz").exists()
+
+
+def test_the_performance_readout_off_writes_no_measure(tmp_path):
+    manifest = _preprocessing_manifest(tmp_path, performance_readout=False)
+    assert manifest["performance_measure_path"] is None
+    assert not (tmp_path / "pre" / "performance_measure.npz").exists()
+
+
+def test_a_second_run_with_the_performance_readout_off_removes_the_measure(tmp_path):
+    _preprocessing_manifest(tmp_path, performance_readout=True)
+    assert (tmp_path / "pre" / "performance_measure.npz").is_file()
+    assert _preprocessing_manifest(tmp_path, performance_readout=False)["performance_measure_path"] is None
+    assert not (tmp_path / "pre" / "performance_measure.npz").exists()
+
+
+@pytest.mark.parametrize("with_context", [True, False])
+def test_the_performance_measure_is_built_from_what_scoring_used(with_context, tmp_path, monkeypatch):
+    """The points, the grid, what blocks the rays and the solid mass of the skin rule are those the scores were made with."""
+    from _geometry import box_between
+    module = importlib.import_module("urbansolarcarver.api_core.preprocessing")
+    scored, measured = {}, {}
+    score, build = module._compute_raw_scores_and_ray_drop, module.build_performance_measure
+
+    def recording_score(voxel_grid, origin, extent, resolution, points, normals, *args, **kwargs):
+        scored.update(kwargs, voxel_grid=voxel_grid, origin=origin, extent=extent, resolution=resolution, points=points,
+                      normals=normals)
+        return score(voxel_grid, origin, extent, resolution, points, normals, *args, **kwargs)
+
+    def recording_build(**kwargs):
+        measured.update(kwargs)
+        return build(**kwargs)
+
+    monkeypatch.setattr(module, "_compute_raw_scores_and_ray_drop", recording_score)
+    monkeypatch.setattr(module, "build_performance_measure", recording_build)
+    surroundings = {}
+    if with_context:
+        # A block that takes one side of the cube, and a band over a part of the sky.
+        box_between([3.0, -5.0, -6.0], [9.0, 5.0, 5.0]).export(tmp_path / "context.ply")
+        surroundings = dict(context_path=str(tmp_path / "context.ply"),
+                            sky_obstacles=[{"name": "Ridge", "outlines": [[[150, 0], [200, 0], [200, 40], [150, 40]]]}])
+    _preprocessing_manifest(tmp_path, performance_readout=True, edge_taper=1.0, **surroundings)
+    for name in ("points", "normals", "origin", "extent", "resolution", "blocking_mesh", "obstacles"):
+        assert measured[name] is scored[name], name
+    assert (measured["blocking_mesh"] is not None) == (measured["obstacles"] is not None) == with_context
+    assert measured["skin_mass"] is scored["skin_occupancy" if with_context else "voxel_grid"]
 
 
 def test_failed_thresholding_diagnostics_leave_no_manifest(tmp_path, thresholded_run, monkeypatch):

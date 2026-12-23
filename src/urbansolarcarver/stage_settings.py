@@ -91,6 +91,12 @@ def applied_smoothing_radius_m(kind: str, voxel_size: float, score_smoothing: Op
     return clipped_voxels * voxel_size
 
 
+def has_performance_measure(mode: str) -> bool:
+    """Whether preprocessing writes the performance measure in *mode* when ``performance_readout`` is on: the weighted
+    modes that trace the sky patches (daylight, irradiance, benefit and radiative_cooling)."""
+    return MODES[mode].score_kind == "weighted_sum" and mode != "view"
+
+
 class _StageSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -141,6 +147,7 @@ class PreprocessingSettings(_StageSettings):
     person_height_m: float
     standing_max_slope_deg: float
     sky_obstacles: Optional[List[SkyObstacle]]
+    performance_readout: bool
 
     @classmethod
     def from_config(cls, config: UserConfig):
@@ -154,8 +161,8 @@ class PreprocessingSettings(_StageSettings):
         """Every field except the mode-specific ones this mode does not read, ``context_blocks_rays`` where it has no
         effect (no context or terrain, or tilted_plane, which traces no rays to the sky), ``rays_per_patch`` for a
         view criterion with targets (a target ray has no sub-rays), the person's height and the slope limit of a view
-        criterion that looks from the surface (the limit then only warns), and the site's location for a mode that reads neither the
-        sun nor a sky matrix."""
+        criterion that looks from the surface (the limit then only warns), the site's location for a mode that reads neither the
+        sun nor a sky matrix, and ``performance_readout`` for a mode without a performance measure."""
         unread = set(_MODE_SPECIFIC_FIELDS - MODES[self.mode].extra_params)
         if (self.context_path is None and self.terrain_path is None) or self.mode == "tilted_plane":
             unread.add("context_blocks_rays")
@@ -166,6 +173,8 @@ class PreprocessingSettings(_StageSettings):
         if not MODES[self.mode].needs_epw:
             # No sun and no sky matrix: where the site is changes nothing in the run (daylight, night cooling, views, angle rule)
             unread.update({"latitude", "longitude", "time_zone"})
+        if not has_performance_measure(self.mode):
+            unread.add("performance_readout")
         values = {name: value for name, value in self.model_dump().items() if name not in unread}
         if self.mode in ("view", "tilted_plane"):
             # These two never get the table of obstacles, so the setting changes nothing in them.

@@ -111,6 +111,20 @@ def test_preprocessing_effective_values_leave_out_unread_mode_fields(tmp_path):
     values = PreprocessingSettings.from_config(config).effective_values()
     assert "bliss_k" not in values and "epw_path" not in values
     assert values["mode"] == "daylight" and values["voxel_size"] == 1.0
+    assert values["performance_readout"] is False
+
+
+@pytest.mark.filterwarnings("ignore:Mode 'radiative_cooling' is experimental")
+def test_the_performance_readout_reruns_preprocessing_only_in_the_modes_that_write_its_measure(tmp_path):
+    from _epw import BUNDLED_EPW
+    period = dict(epw_path=str(BUNDLED_EPW), start_month=1, start_day=1, start_hour=8, end_month=1, end_day=1, end_hour=16)
+    region = dict(name="Sky", outline=[[0, 20], [90, 20], [90, 60], [0, 60]])
+    modes = {"daylight": {}, "radiative_cooling": {}, "irradiance": period, "benefit": period, "time-based": period,
+             "tilted_plane": dict(tilted_plane_angle_deg=45.0), "view": dict(view_regions=[region])}
+    reruns = {mode for mode, settings in modes.items() if stages_to_rerun(
+        daylight_cube_config(tmp_path, mode=mode, **settings),
+        daylight_cube_config(tmp_path, mode=mode, performance_readout=True, **settings), {"preprocessing"})}
+    assert reruns == {"daylight", "radiative_cooling", "irradiance", "benefit"}
 
 
 @pytest.mark.parametrize("kind, voxel_size, smoothing, expected", [

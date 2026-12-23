@@ -154,6 +154,7 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `min_voxels` | 300 | Remove connected voxel clusters smaller than this |
 | `final_mesh_format` | `"ply"` | Mesh format of the envelope and the massing plates: `ply`, `obj`, `stl`, or `glb` (massing writes `plates.obj` as well) |
 | `device` | `"auto"` | `"auto"`, `"cpu"`, or `"cuda"` |
+| `performance_readout` | true | Write what thresholding needs to report the performance and the volume of a carving: preprocessing saves `performance_measure.npz` for `daylight`, `irradiance`, `benefit` and `radiative_cooling`. It changes no voxel and takes one more trace of the rays; `false` = not written |
 | `diagnostics` | false | Add detailed score statistics (median, std, percentiles) to the diagnostics JSON. Basic statistics and timings are always written |
 | `diagnostic_plots` | false | Write plot images (score histograms, sky-patch weight plots, threshold histogram) |
 
@@ -234,7 +235,7 @@ outputs/
 
 Every manifest carries a `run_id`, new on each run of its stage, and the manifests after preprocessing record the `run_id` they were built from. A stage refuses an upstream that was re-run since (`StageChainError`, naming the stage to re-run), so re-run preprocessing once for a run folder written by an earlier version.
 
-Weighted modes also write `preprocessing/patch_weights.npy`.
+Weighted modes also write `preprocessing/patch_weights.npy`. With `performance_readout` on, `daylight`, `irradiance`, `benefit` and `radiative_cooling` also write `preprocessing/performance_measure.npz`: the test points, the value of each sky patch, the rays the surroundings block and what reaches each test point on an empty site, so that thresholding can measure the performance without a mesh.
 
 A chain (`criteria:`) writes each criterion's `preprocessing` and `thresholding` folders to
 `<out_dir>/criteria/<id>/`, with `criteria/chain.json` beside them; `exporting`, `massing` and `run_report.md` stay

@@ -24,10 +24,10 @@ FACADE_HEIGHT = 12.0
 FACADE_GAP = 0.05               # the facade quad stands this far in front of the neighbour's mass
 
 # Settings shared by every mode on this scene: 1 m voxels and 1 m sample spacing (the largest a 1 m voxel allows;
-# 13 x 13 points on the facade, its edges included).
+# 13 x 13 points on the facade, its edges included), without the performance readout.
 SCENE_SETTINGS = dict(
     voxel_size=1.0, grid_step=1.0, ray_length=60.0, device="cpu",
-    apply_smoothing=False, min_voxels=1, min_face_count=1,
+    apply_smoothing=False, min_voxels=1, min_face_count=1, performance_readout=False,
 )
 # The EPW modes look at one January day, when the sun stays low in the south (Golden, Colorado, 39.7 N).
 JANUARY_DAY = dict(start_month=1, start_day=1, start_hour=8, end_month=1, end_day=1, end_hour=16)

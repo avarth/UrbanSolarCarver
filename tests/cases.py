@@ -33,6 +33,8 @@ def config(scene_files, out: Path, epw: str, mode: str, voxel: float = 2.0, **ov
         device="cpu",
         # Off unless a check asks for it: the export then equals the thresholded mask.
         carve_above=False,
+        # Off as in the other scenes of the tests: only the readout's own tests pay for its measure.
+        performance_readout=False,
     )
     cfg.update(MODE_DEFAULTS[mode])
     if MODE_DEFAULTS[mode].get("mode") not in ("tilted_plane", "daylight"):

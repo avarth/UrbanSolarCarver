@@ -760,6 +760,13 @@ class UserConfig(BaseModel):
     )
 
     # misc
+    performance_readout: bool = Field(
+        True,
+        description=(
+            "Write what thresholding needs to report the performance and the "
+            "volume of a carving (weighted modes)"
+        ),
+    )
     diagnostics: bool = Field(
         False,
         description=(
@@ -1123,6 +1130,9 @@ class PreprocessingManifest(BaseModel):
     skipped_surfaces_path: Optional[str] = None
     # The view mode's view measure (view_measure.ViewMeasure); None in the other modes.
     view_measure_path: Optional[str] = None
+    # The performance measure (performance_measure.PerformanceMeasure) of daylight, irradiance, benefit and
+    # radiative_cooling; None in the other modes and with performance_readout off.
+    performance_measure_path: Optional[str] = None
     # The view mode's height field (per voxel, the height of the highest test point whose sight line crosses it) and
     # the highest test point above the lowest, in metres; None in the other modes.
     view_heights_path: Optional[str] = None

@@ -23,7 +23,7 @@ def surface_under_cube(offset=(0.0, 0.0, 0.0)):
 
 def cube_config(folder, offset=(0.0, 0.0, 0.0), **settings):
     """Write the scene meshes, moved by *offset*, into *folder* (vol.ply, srf.ply) and return a validated config on them:
-    daylight, 1 m voxels and sample spacing, the CPU, the run folder ``folder / "run"``. *settings* change any of it."""
+    daylight, 1 m voxels and sample spacing, the CPU, the run folder ``folder / "run"``, without the performance readout. *settings* change any of it."""
     from urbansolarcarver.io import save_mesh
     from urbansolarcarver.load_config import user_config
     volume_path, surface_path = folder / "vol.ply", folder / "srf.ply"
@@ -34,7 +34,7 @@ def cube_config(folder, offset=(0.0, 0.0, 0.0), **settings):
         max_volume_path=str(volume_path), test_surface_path=str(surface_path),
         out_dir=str(folder / "run"), mode="daylight",
         voxel_size=1.0, grid_step=1.0, ray_length=50.0,
-        min_voxels=1, min_face_count=1, device="cpu",
+        min_voxels=1, min_face_count=1, device="cpu", performance_readout=False,
     )
     values.update(settings)
     return user_config(**values)

@@ -930,6 +930,12 @@
         "title": "Include Harm",
         "type": "boolean"
       },
+      "performance_readout": {
+        "default": true,
+        "description": "Write what thresholding needs to report the performance and the volume of a carving (weighted modes)",
+        "title": "Performance Readout",
+        "type": "boolean"
+      },
       "diagnostics": {
         "default": false,
         "description": "Include detailed score statistics (median, std, percentiles) in the per-stage diagnostics JSON. Basic statistics (count, min, max, mean) and timings are always written; the detailed set adds sorting passes over the full score volume, which is slow on large grids.",

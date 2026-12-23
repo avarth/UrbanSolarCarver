@@ -18,17 +18,17 @@ class ChainScene:
     east: Path
 
     def config(self, folder, **values):
-        """A daylight config on this scene whose run folder is *folder*."""
+        """A daylight config on this scene whose run folder is *folder*, without the performance readout unless *values* switch it on."""
         from urbansolarcarver.load_config import user_config
         settings = dict(
             max_volume_path=str(self.volume), test_surface_path=str(self.south),
             out_dir=str(folder), mode="daylight", voxel_size=1.0, grid_step=1.0,
-            ray_length=80.0, device="cpu", min_voxels=1, min_face_count=0,
+            ray_length=80.0, device="cpu", min_voxels=1, min_face_count=0, performance_readout=False,
         )
         settings.update({k: str(v) if isinstance(v, Path) else v for k, v in values.items()})
         return user_config(**settings)
 
-    def chain_config(self, folder, criteria):
+    def chain_config(self, folder, criteria, performance_readout=False):
         """A chain on this scene: *criteria* (dicts, see :func:`daylight_on_south`) under shared settings, written as
         ``<folder>/chain.yaml`` and loaded from it. The run folder of the chain is ``<folder>/run``."""
         from urbansolarcarver.chain_config import load_chain
@@ -37,7 +37,7 @@ class ChainScene:
         surfaces = {"south": str(self.south), "east": str(self.east)}
         data = dict(
             max_volume_path=str(self.volume), out_dir=str(folder / "run"), voxel_size=1.0, grid_step=1.0,
-            ray_length=80.0, device="cpu", min_voxels=1, min_face_count=0,
+            ray_length=80.0, device="cpu", min_voxels=1, min_face_count=0, performance_readout=performance_readout,
             criteria=[{**item, "test_surface_path": surfaces.get(item["test_surface_path"], item["test_surface_path"])}
                       for item in criteria],
         )

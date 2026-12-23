@@ -23,7 +23,7 @@ from .. import floor_plates
 from ..pydantic_schemas import PreprocessingManifest
 from ..errors import InputError
 from ..run_context import Issue, RunContext, report_issue, stage_context
-from ..stage_settings import PreprocessingSettings, RunOptions
+from ..stage_settings import PreprocessingSettings, RunOptions, has_performance_measure
 from ..check_files import slopes_of
 from ..carving import carve_with_sky_patch_rays, carve_with_sun_rays, carve_with_planes
 from ..sky_obstacles import obstacle_table
@@ -38,6 +38,7 @@ from ..surface_sampling import SkippedSurfaces, sample_surface
 from ..mode_registry import MODES, MODES_NEEDING_PERIOD
 from ..view_regions import cells_of_run, outlines_of
 from ..view_measure import ViewMeasure
+from ..performance_measure import build_performance_measure
 from ..view_targets import MAX_TARGET_SAMPLES, TARGET_END_OFFSET_M, target_samples
 
 log = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ log = logging.getLogger(__name__)
 _PREPROCESSING_OUTPUTS = (
     "scores.npy", "voxel_grid.npy", "patch_weights.npy", "test_points.npy",
     "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json", "view_measure.npz",
-    "view_heights.npy",
+    "view_heights.npy", "performance_measure.npz",
     "diagnostics/diagnostic.json", "diagnostics/config_snapshot.json",
     "diagnostics/score_histogram.png", "diagnostics/sky_patch_weights.png",
     "diagnostics/sky_patch_weights_intensity.png", "diagnostics/sky_patch_comparison.png",
@@ -546,6 +547,13 @@ def preprocessing(
         the height above the lowest test point of the highest one whose
         sight line crosses it, -1.0 where none does
         (``carving.VIEW_HEIGHT_NONE``).
+    ``performance_measure.npz``
+        daylight, irradiance, benefit and radiative_cooling, with
+        ``cfg.performance_readout``: the test points and the grid in the
+        local frame, the check metric's value per sky patch, the rays that
+        are blocked and what reaches each test point on an empty site
+        (``performance_measure.PerformanceMeasure``), so thresholding can
+        measure the performance without a mesh.
     ``manifest.json``
         Machine-readable manifest (``PreprocessingManifest``) recording a
         random ``run_id`` (new on every run), grid shape, world origin, voxel
@@ -783,6 +791,17 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         pw_path = None
         pw_np = None
 
+    # The performance measure, in the local frame like the view measure: every test point, with the blocking mesh, the
+    # obstacles and the solid mass the scores were made with.
+    performance_measure_path = None
+    if settings.performance_readout and has_performance_measure(mode):
+        performance_measure_path = out_path / "performance_measure.npz"
+        build_performance_measure(
+            mode=mode, settings=settings, points=pts, normals=norms, patch_weights=pw_np, blocking_mesh=blocking_mesh,
+            obstacles=obstacles, skin_mass=voxel_grid if solid is None else solid, origin=origin, extent=extent,
+            resolution=resolution, device=resolved_device,
+        ).save(performance_measure_path)
+
     # Persist test points and normals for diagnostics and GH visualization
     test_points_path = out_path / "test_points.npy"
     test_normals_path = out_path / "test_normals.npy"
@@ -834,6 +853,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         view_measure_path=stored_path(view_measure_path, out_path) if view_measure_path else None,
         view_heights_path=stored_path(view_heights_path, out_path) if view_heights_path else None,
         view_points_top_m=view_points_top_m,
+        performance_measure_path=stored_path(performance_measure_path, out_path) if performance_measure_path else None,
         max_volume_lowest_z=float(frame[2]),
         max_volume_highest_z=max_volume_highest_z,
         context_path=settings.context_path,
