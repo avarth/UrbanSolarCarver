@@ -122,9 +122,6 @@ layers = [
   "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : run_context : errors : compute_device : site_location : archetype_defaults : grid_planning : daemon_client : view_regions",
   "weather_file",
 ]
-# The performance measure of a criterion takes its weights from the check (solar_check.check_directions), so the two always
-# agree, and the stages read the measure: it stays in the engine layer, below api_core, with this one import upward.
-ignore_imports = ["urbansolarcarver.performance_measure -> urbansolarcarver.solar_check"]
 
 [[tool.importlinter.contracts]]
 name = "Settings modules load without torch, Warp or the web server"

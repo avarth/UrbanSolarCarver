@@ -40,7 +40,7 @@ from .carving import SkyPatchRaySet, _resolve_batch_size, drop_blocked_patch_ray
 from .check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, CheckSettings
 from .compute_device import resolve_compute_device
 from .ray_tracing import trace_min_bin_dda, trace_point_access_dda
-from .solar_check import check_directions, sky_patch_values
+from .sky_patches import sky_metric_patch_values
 from .view_measure import _cell_count, _flat_occupancy, trace_in_batches
 from .warp_kernels import require_dda_backend
 
@@ -237,8 +237,9 @@ def performance_patch_values(mode: str, settings, patch_weights: np.ndarray) -> 
     irradiance and benefit the values are *patch_weights*, the carving's own,
     which the check computes with the same function. For daylight and
     radiative_cooling they are the check's for *settings* (a
-    PreprocessingSettings), as the carving scales its weights differently and
-    can leave out the lowest patches (``min_sky_elevation_deg``).
+    PreprocessingSettings), from :func:`sky_patches.sky_metric_patch_values`:
+    the carving scales its weights differently and can leave out the lowest
+    patches (``min_sky_elevation_deg``).
 
     Raises
     ------
@@ -251,8 +252,9 @@ def performance_patch_values(mode: str, settings, patch_weights: np.ndarray) -> 
     unit = CHECK_METRICS[metric].unit
     if mode in ("irradiance", "benefit"):
         return np.asarray(patch_weights, dtype=np.float64), 1.0, metric, unit
-    directions = check_directions(CheckSettings.for_config(settings, metric=metric))
-    return sky_patch_values(directions), float(directions.scale), metric, unit
+    check = CheckSettings.for_config(settings, metric=metric)
+    values, scale = sky_metric_patch_values(metric, check.rays_per_patch, check.dew_point_celsius, check.bliss_k)
+    return values, scale, metric, unit
 
 
 def _skip_bits(rays: SkyPatchRaySet, blocking_mesh, obstacles, ray_length: float) -> "np.ndarray | None":

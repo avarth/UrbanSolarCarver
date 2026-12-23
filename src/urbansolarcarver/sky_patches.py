@@ -28,6 +28,12 @@ Core Functions
    (Martin-Berdahl sky emissivity with Bliss angular variation).
    Assumes a horizontal analysis surface.
 
+5. sky_metric_patch_values(metric, rays_per_patch, dew_point_celsius,
+   bliss_k) → (np.ndarray, float)
+   Value per patch and scale of the check metrics given in percent of an
+   unobstructed horizontal surface; read by the sun and sky check and the
+   performance measure.
+
 The weights are combined with per-voxel sky-patch visibility to accumulate
 exposure scores. The Tregenza vectors and solid angles are also usable on
 their own for diagnostics or custom weighting schemes.
@@ -344,6 +350,45 @@ def sky_emissivity_deficit(dewpoint_celsius: float, bliss_k: float, cos_zenith) 
     eps_global = min(max(0.758 + 0.521 * x + 0.625 * x * x, 0.0), 0.999)
     cos_zen = np.maximum(np.asarray(cos_zenith, dtype=np.float64), 1e-3)
     return np.power(1.0 - eps_global, 1.0 / (bliss_k * cos_zen))
+
+
+def sky_metric_patch_values(metric: str, rays_per_patch: int, dew_point_celsius: float,
+                            bliss_k: float) -> "tuple[np.ndarray, float]":
+    """The value of each Tregenza patch for a sky metric of the check, (145,) float64 before the cosine, and the scale.
+
+    * sky_component: CIE overcast luminance (1 + 2 sin α) / 3 at the patch
+      centre times the patch's solid angle.
+    * cooling_sky: the solid angle times the clear sky's emissivity deficit
+      at the centre (:func:`sky_emissivity_deficit`, which alone reads
+      *dew_point_celsius* and *bliss_k*).
+    * sky_view: the solid angle over π.
+
+    The scale turns a sum of values times cosines into a percentage of an
+    unobstructed horizontal surface: 100 over the cosine-weighted sum of
+    every patch for a normal pointing up, the cosine taken at the patch
+    centre for one ray per patch and as its mean over the patch for
+    sub-rays, so that jittered sub-rays reach 100 on average.
+
+    Raises
+    ------
+    ValueError
+        If *metric* is another one.
+    """
+    cells = tregenza_patch_cells()
+    solid_angles = (cells[:, 1] - cells[:, 0]) * (cells[:, 3] - cells[:, 2])
+    sin_alt = np.array([v.z for v in _load_view_sphere().tregenza_dome_vectors], dtype=np.float64)
+    if metric == "sky_component":
+        values = solid_angles * (1.0 + 2.0 * sin_alt) / 3.0
+    elif metric == "cooling_sky":
+        values = solid_angles * sky_emissivity_deficit(dew_point_celsius, bliss_k, sin_alt)
+    elif metric == "sky_view":
+        values = solid_angles / math.pi
+    else:
+        raise ValueError(f"sky_metric_patch_values: '{metric}' is not a percentage of a horizontal surface's sky")
+    # Sub-rays are uniform in solid angle over their patch, so sin(altitude) averages (low + high) / 2 there.
+    horizontal_cosine = sin_alt if math.isqrt(rays_per_patch) == 1 else (cells[:, 0] + cells[:, 1]) / 2.0
+    return values, 100.0 / float(np.sum(values * horizontal_cosine))
+
 
 def compute_radiative_cooling_weights(
     dewpoint_celsius: float,   # outdoor dew point in °C (input to Eq. 1)

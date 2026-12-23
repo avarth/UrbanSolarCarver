@@ -1065,9 +1065,6 @@ def drop_blocked_patch_rays(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh |
     return rays, None, ray_drop
 
 
-_drop_blocked = drop_blocked_patch_rays     # the name tests/test_view_targets_mode.py imports it by
-
-
 def _traced_per_ray(rays: SkyPatchRaySet) -> int:
     """The rays traced (kernel threads) per ray of *rays*: its sub-rays, or 1 for rays as given."""
     return 1 if rays.sub_rays is None else int(rays.sub_rays.count)

@@ -126,7 +126,8 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
       centre times the patch's solid angle; cooling_sky: the solid angle
       times the clear sky's emissivity deficit at the centre
       (:func:`sky_patches.sky_emissivity_deficit`); sky_view: the solid
-      angle over π.  These are percentages of an unobstructed horizontal
+      angle over π.  :func:`sky_patches.sky_metric_patch_values` gives the
+      three.  These are percentages of an unobstructed horizontal
       surface: ``scale`` is 100 over the cosine-weighted sum of every patch
       for a normal pointing up, the cosine taken at the patch centre for one
       ray per patch and as its mean over the patch for sub-rays, so that
@@ -176,13 +177,12 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
         return CheckDirections(suns.astype(np.float32), values, False, 1.0, spec.unit, day_step=day_step)
 
     from ladybug.viewsphere import view_sphere
-    from .sky_patches import tregenza_patch_cells
+    from .sky_patches import sky_metric_patch_values, tregenza_patch_cells
     side = math.isqrt(settings.rays_per_patch)
     sub = side * side
     centres = np.array([[v.x, v.y, v.z] for v in view_sphere.tregenza_dome_vectors], dtype=np.float64)
     cells = tregenza_patch_cells()
     solid_angles = (cells[:, 1] - cells[:, 0]) * (cells[:, 3] - cells[:, 2])
-    sin_alt = centres[:, 2]
 
     def slots(values, scale):
         patch_ids = np.repeat(np.arange(len(centres), dtype=np.int32), sub)
@@ -193,17 +193,9 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
         return slots(_patch_radiation(settings), 1.0)
     if settings.metric == "sky_exposure":
         return slots(solid_angles, 100.0 / float(solid_angles.sum()))._replace(use_cosine=False)
-    if settings.metric == "sky_component":
-        values = solid_angles * (1.0 + 2.0 * sin_alt) / 3.0
-    elif settings.metric == "cooling_sky":
-        from .sky_patches import sky_emissivity_deficit
-        values = solid_angles * sky_emissivity_deficit(settings.dew_point_celsius, settings.bliss_k, sin_alt)
-    else:   # sky_view
-        values = solid_angles / math.pi
-    # Sub-rays are uniform in solid angle over their patch, so sin(altitude) averages (low + high) / 2 there.
-    horizontal_cosine = sin_alt if side == 1 else (cells[:, 0] + cells[:, 1]) / 2.0
-    horizontal = float(np.sum(values * horizontal_cosine))
-    return slots(values, 100.0 / horizontal)
+    # sky_component, cooling_sky and sky_view
+    return slots(*sky_metric_patch_values(settings.metric, settings.rays_per_patch, settings.dew_point_celsius,
+                                          settings.bliss_k))
 
 
 def _cell_directions(cells: np.ndarray, side: int, unit: str) -> CheckDirections:

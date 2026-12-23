@@ -518,9 +518,9 @@ def _wall_at_y(y):
 
 def test_the_context_test_of_rays_as_given_keeps_the_lengths_of_the_rays_it_keeps():
     """A wall at y = 5; one ray 10 m long goes up +y into it, the other, 3 m long, down -y away from it."""
-    from urbansolarcarver.carving import _drop_blocked
+    from urbansolarcarver.carving import drop_blocked_patch_rays
     rays = _rays_as_given([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]], [10.0, 3.0])
-    kept, skip, _ = _drop_blocked(rays, _wall_at_y(5.0), ray_length=60.0)
+    kept, skip, _ = drop_blocked_patch_rays(rays, _wall_at_y(5.0), ray_length=60.0)
     assert skip is None and kept.origins.shape[0] == 1
     assert kept.lengths.tolist() == [3.0]
 
