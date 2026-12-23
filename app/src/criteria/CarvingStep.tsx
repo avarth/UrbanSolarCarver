@@ -374,7 +374,8 @@ export function CarvingStep(props: CarvingStepProps) {
   const fieldsWithErrorEditable = analysisOutOfDate && props.settingsDisabledReason === null;
   // The angle rule has no threshold, so nothing updates on its own there: Update carving runs it.
   const autoUpdating = autoUpdate && thresholdView !== null;
-  const applyThreshold = (values: Record<string, unknown>) => (autoUpdating ? props.onThresholdCommit(values) : props.onChange(values));
+  // With the analysis out of date nothing runs, and the queue of carving updates drops a value: the form saves it (a refused rule replaced).
+  const applyThreshold = (values: Record<string, unknown>) => (autoUpdating && !analysisOutOfDate ? props.onThresholdCommit(values) : props.onChange(values));
   // Every change goes to the form at once; with auto-update on the run follows when the user is done with the field, so typing
   // "45" saves and runs 45, not 4 (a run disables the settings and would take the focus away mid-number).
   const changeCarvingSetting = (values: Record<string, unknown>) => {

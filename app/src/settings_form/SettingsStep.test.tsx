@@ -165,6 +165,29 @@ test("a step that cannot be used yet still shows its settings to fix, so they ca
   expect(rendered.container.querySelector(".setting-field")).toBeNull();
 });
 
+const REMOVED_RULE = "Value error, threshold method 'headtail' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
+  + "or in the view mode 'view_kept' or 'view_from_height'.";
+const REMOVED_RULE_TEXT = "The carving rule stored for this criterion no longer exists. Set a performance to keep to replace it.";
+
+/** A Daylight criterion whose stored rule the engine refused. */
+function withRemovedRule(): FormState {
+  const opened = initialFormState({ schema: SCHEMA, modes: serviceModes("daylight"), settings: { mode: "daylight", threshold: { method: "headtail" } }, gridPlan: null });
+  return formReducer(opened, { type: "save_rejected", reply: { field_errors: [{ field: "threshold", message: REMOVED_RULE }], grid_plan: null } });
+}
+
+test("a refused carving rule of a weighted criterion never carved is fixed in its performance to keep, which replaces the rule", () => {
+  const onChange = vi.fn();
+  rendered = renderForTest(<SettingsToFix step="carving" form={withRemovedRule()} onChange={onChange} disabledReason={null} />);
+  const fields = rendered.container.querySelectorAll<HTMLElement>(".setting-field");
+  expect([...fields].map((field) => field.dataset.setting)).toEqual(["performance_kept"]);
+  expect(fields[0].querySelector(".setting-error")!.textContent).toBe(REMOVED_RULE_TEXT);
+  const input = fields[0].querySelector<HTMLInputElement>("input[inputmode]")!;
+  expect(input.disabled).toBe(false);
+  type(input, "60");
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.6 });
+  expect(runAnalysisBlocker(conditions({ form: withRemovedRule() }))).toBe("Fix the performance to keep to run the analysis");
+});
+
 test("a setting to fix in another place is named with that place under the run button, which can lead there", () => {
   const slopeRefused = rejected([{ field: "max_slope_deg", message: "Input should be greater than 0" }]);
   expect(runAnalysisBlockOf(conditions({ form: slopeRefused }))).toEqual({ reason: "Fix the steepest slope of the envelope to run the analysis", settingsElsewhere: null });

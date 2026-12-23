@@ -27,6 +27,19 @@ export function performanceToKeepOf(form: FormState): number | null {
   return typeof share === "number" ? share : null;
 }
 
+/**
+ * What the step says of a rule the config holds in place of a performance to keep, which a performance set here replaces: a score cutoff,
+ * or a rule the engine refuses. Null without one.
+ */
+function noteOnStoredRule(form: FormState): string | null {
+  const stored = shownValue(form, "threshold") as ThresholdSpec | string | number | null | undefined;
+  if (stored === null || stored === undefined) return null;
+  // A config file may write the rule alone: its name, or a number for a cutoff.
+  const method = typeof stored === "number" ? "cutoff" : typeof stored === "string" ? stored : stored.method;
+  if (method === PERFORMANCE_SETTING) return null;
+  return method === "cutoff" ? messages.cutoffFromConfig : messages.ruleNotUsable;
+}
+
 /** The settings of a performance to keep, given in %: the threshold unset, so the engine carves by it. */
 function performanceSettings(percent: number): Record<string, unknown> {
   return { threshold: null, [PERFORMANCE_SETTING]: fromDisplayValue(PERFORMANCE_SETTING, percent) };
@@ -56,7 +69,7 @@ interface PerformanceToKeepProps {
  * curve, and a line gives the performance and the volume there where the curve still holds.
  */
 export function PerformanceToKeep({ view, form, performance, curveHolds, formDiffersFromCarving, disabled, analysisOutOfDate, resultsClassName, placeInChain, metricName,
-                             onCommit }: PerformanceToKeepProps) {
+                                    onCommit }: PerformanceToKeepProps) {
   const formShare = performanceToKeepOf(form);
   const stored = formShare === null ? null : percentOf(formShare);
   // The share last handed on, until new results come: a carving that was asked no share cannot tell that the form's is not its own.
@@ -85,14 +98,14 @@ export function PerformanceToKeep({ view, form, performance, curveHolds, formDif
   const curve = performance?.curve ?? null;
   const previewFiguresHold = curveHolds && curve !== null && curve.points.length >= 2 && curve.includes_slope_limit;
   const preview = previewShare !== null && previewFiguresHold ? figuresAtPerformance(points, previewShare) : null;
-  const carvesAtCutoff = (shownValue(form, "threshold") as ThresholdSpec | null)?.method === "cutoff";
+  const storedRuleNote = noteOnStoredRule(form);
   return (
     <>
       <div className="carving-content">
         <ThresholdField view={view} form={form} storedNumber={stored} shownNumber={shownPercent} held={held} disabled={disabled} lockedUnlessError={analysisOutOfDate}
                         range={{ exclusiveMinimum: 0, maximum: 100 }}
                         onNumber={(typed) => held.hold(typed === null ? null : settable(percentOf(typed / 100)))} />
-        {carvesAtCutoff && <p className="step-reason">{messages.cutoffFromConfig}</p>}
+        {storedRuleNote !== null && <p className="step-reason">{storedRuleNote}</p>}
       </div>
       {performance !== null && (
         <div className={resultsClassName}>

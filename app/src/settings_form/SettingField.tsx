@@ -66,9 +66,9 @@ const CHOICE_NAMES: Record<string, Record<string, string>> = {
   keep_side: messages.keepSideChoices, viewpoint: messages.viewpoints,
 };
 
-/** The messages of the last rejected save for the settings *view* draws (the six of the analysis period), or undefined. */
+/** The messages of the last rejected save for the settings *view* draws (the six of the analysis period; a weighted criterion's threshold with its performance to keep), or undefined. */
 export function fieldErrorOf(form: FormState, view: SettingView): string | undefined {
-  const errors = settingsOfField(view.name).map((name) => form.fieldErrors[name]).filter((error) => error !== undefined);
+  const errors = settingsOfField(view.name, form.mode).map((name) => form.fieldErrors[name]).filter((error) => error !== undefined);
   return errors.length === 0 ? undefined : errors.join(" ");
 }
 

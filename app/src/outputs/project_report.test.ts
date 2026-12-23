@@ -281,7 +281,7 @@ test("the terms at the end are those the report uses, and no others", () => {
 });
 
 test("the terms of the report have no carve amount", () => {
-  const terms = [...documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, ruleLine: "Carve amount 70 %" }] }).querySelectorAll("table")].at(-1)!;
+  const terms = [...documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, ruleLine: "Performance to keep 70 %" }] }).querySelectorAll("table")].at(-1)!;
   expect(rowsOf(terms).map(([term]) => term)).toEqual(["Term", "Voxel", "Cutoff", "Performance"]);
 });
 

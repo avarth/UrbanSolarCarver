@@ -88,11 +88,11 @@ export function carvingRuleSummary(form: FormState, scoreUnit = ""): string {
  * The settings to fix in each section: the criterion's fields with an error of its last save, counted as the steps count them
  * (fieldsWithErrors), and the messages that name no setting, which Settings shows.
  */
-export function settingsToFixBySection(form: { fieldErrors: FormState["fieldErrors"]; stepErrors: readonly string[] }, criterionKeys: ReadonlySet<string>)
+export function settingsToFixBySection(form: { fieldErrors: FormState["fieldErrors"]; stepErrors: readonly string[]; mode?: string }, criterionKeys: ReadonlySet<string>)
   : Partial<Record<PanelSectionId, number>> {
   const counts: Partial<Record<PanelSectionId, number>> = {};
   const count = (section: PanelSectionId, added: number) => { if (added > 0) counts[section] = (counts[section] ?? 0) + added; };
-  for (const name of fieldsWithErrors(form.fieldErrors)) if (criterionKeys.has(name)) count(sectionOfSetting(name), 1);
+  for (const name of fieldsWithErrors(form.fieldErrors, form.mode)) if (criterionKeys.has(name)) count(sectionOfSetting(name), 1);
   count("settings", form.stepErrors.length);
   return counts;
 }

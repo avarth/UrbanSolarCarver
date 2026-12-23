@@ -53,6 +53,10 @@ test("settings drawn as one field are found by the name of their first setting",
   expect(settingsOfField("balance_temperature")).toEqual(["balance_temperature", "balance_offset"]);
   expect(settingsOfField("start_month")).toHaveLength(6);
   expect(settingsOfField("voxel_size")).toEqual(["voxel_size"]);
+  // The threshold of a weighted criterion is set by its performance to keep; Sun hours and Views draw it themselves
+  expect(fieldSettingOf("threshold", "daylight")).toBe("performance_kept");
+  expect(settingsOfField("performance_kept", "daylight")).toEqual(["performance_kept", "threshold"]);
+  for (const mode of ["time-based", "view"]) expect(fieldSettingOf("threshold", mode)).toBe("threshold");
 });
 
 test("a ranged setting has its slider in the units shown: a share stored as 0 to 1 slides from 0 to 100 %", () => {

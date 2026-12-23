@@ -14,7 +14,7 @@ import {
 import { shownValue, type FormState, type SaveOutcome } from "./form_state";
 import {
   ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingHasInputs, settingIsShownIn, settingsForStep, settingView, VIEW_FEATURES_SETTING,
-  type StepName as FormStepName,
+  type SettingView, type StepName as FormStepName,
 } from "./presentation";
 import { fieldErrorOf, gridLineOf, SettingField, WarningIcon, type SettingFieldExtras } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
@@ -92,12 +92,12 @@ export function placeTitleOf(place: SettingPlace): string {
 
 /**
  * The label of a setting as the form shows it; settings drawn as one field have its label (the six period settings, "Analysis
- * period"); the mode, which has tiles and no label, is "Mode"; a setting the form does not show has its config name.
+ * period"; the threshold of a weighted criterion, "Performance to keep"); the mode, which has tiles and no label, is "Mode"; a setting the form does not show has its config name.
  */
 export function shownLabelOf(settingName: string, mode: string): string {
   if (settingName === VIEW_FEATURES_SETTING) return messages.viewFeaturePicks.heading;
   if (settingName === "mode") return messages.modeGroupLabel;
-  return presentedSettingOf(settingName) === null ? settingName : settingView(fieldSettingOf(settingName), mode).label;
+  return presentedSettingOf(settingName) === null ? settingName : settingView(fieldSettingOf(settingName, mode), mode).label;
 }
 
 /** Why Run analysis cannot start, and the place of the settings to fix when they are not in the button's step. */
@@ -202,7 +202,7 @@ export function SaveFailureNotice({ text, onSaveAgain }: { text: SaveFailureText
   );
 }
 
-type FormErrors = Pick<FormState, "fieldErrors" | "stepErrors">;
+type FormErrors = Pick<FormState, "fieldErrors" | "stepErrors"> & { mode?: string };
 
 /**
  * The settings to fix of each place (UX 4.1, 11): the fields with an error of either form, counted in the place that draws them (the
@@ -211,7 +211,7 @@ type FormErrors = Pick<FormState, "fieldErrors" | "stepErrors">;
  * and the Settings button in the top bar read them.
  */
 export function settingsToFixByPlace(shared: FormErrors, criterion: FormErrors, criterionKeys: ReadonlySet<string>): Partial<Record<SettingPlace, number>> {
-  const fields = fieldsWithErrors({ ...shared.fieldErrors, ...criterion.fieldErrors });
+  const fields = fieldsWithErrors({ ...shared.fieldErrors, ...criterion.fieldErrors }, criterion.mode);
   const counts: Partial<Record<SettingPlace, number>> = {};
   const count = (place: SettingPlace, added: number) => { if (added > 0) counts[place] = (counts[place] ?? 0) + added; };
   for (const name of fields) count(placeOfSetting(name, criterionKeys) ?? "project_settings", 1);
@@ -222,16 +222,16 @@ export function settingsToFixByPlace(shared: FormErrors, criterion: FormErrors, 
 
 /**
  * The fields that hold an error, each counted once by the setting that draws it: the six period settings are one field, as are the
- * balance temperature and its dead band; the mode is one (its tiles). The places (settingsToFixByPlace) and a criterion's sections
+ * balance temperature and its dead band, and in a weighted *mode* the threshold and the performance to keep; the mode is one (its tiles). The places (settingsToFixByPlace) and a criterion's sections
  * (settingsToFixBySection) count these.
  */
-export function fieldsWithErrors(fieldErrors: FormState["fieldErrors"]): Set<string> {
-  return new Set(Object.keys(fieldErrors).map(fieldSettingOf));
+export function fieldsWithErrors(fieldErrors: FormState["fieldErrors"], mode?: string): Set<string> {
+  return new Set(Object.keys(fieldErrors).map((name) => fieldSettingOf(name, mode)));
 }
 
 /** All the settings to fix of a form: its fields with an error and its messages that name no field. */
 export function settingsToFixCount(form: FormErrors): number {
-  return fieldsWithErrors(form.fieldErrors).size + form.stepErrors.length;
+  return fieldsWithErrors(form.fieldErrors, form.mode).size + form.stepErrors.length;
 }
 
 interface SettingsToFixProps {
@@ -242,14 +242,18 @@ interface SettingsToFixProps {
   disabledReason: string | null;
 }
 
-/** The fields of *step* that hold an error, for a step that cannot be used yet: its own content is not shown, these are. */
+/**
+ * The fields of *step* that hold an error, for a step that cannot be used yet: its own content is not shown, these are. A performance to
+ * keep set here replaces the rule the criterion stores, as in its carving step (PerformanceToKeep).
+ */
 export function SettingsToFix({ step, form, onChange, disabledReason }: SettingsToFixProps) {
   const views = settingsForStep(step, form.mode).flatMap((group) => [...group.essential, ...group.folded])
-    .filter((view) => fieldErrorOf(form, view) !== undefined);
+    .filter((view) => fieldSettingOf(view.name, form.mode) === view.name && fieldErrorOf(form, view) !== undefined);
+  const changeOf = (view: SettingView) => (view.name === "performance_kept" ? (values: Record<string, unknown>) => onChange({ threshold: null, ...values }) : onChange);
   if (views.length === 0) return null;
   return (
     <div className="settings-to-fix">
-      {views.map((view) => <SettingField key={view.name} view={view} form={form} onChange={onChange} disabled={disabledReason !== null} />)}
+      {views.map((view) => <SettingField key={view.name} view={view} form={form} onChange={changeOf(view)} disabled={disabledReason !== null} />)}
     </div>
   );
 }

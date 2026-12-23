@@ -76,6 +76,12 @@ test("the settings to fix by section: the criterion's fields with an error, one 
   expect(settingsToFixByPlace({ fieldErrors: {}, stepErrors: [] }, form, CRITERION_KEYS)).toEqual({ criteria: 4, project_settings: 1 });
 });
 
+test("an error on the threshold of a weighted criterion is one of its performance to keep: the two count once", () => {
+  const form = { ...formFor({ mode: "daylight" }), fieldErrors: { threshold: "removed", performance_kept: "too high" } };
+  expect(settingsToFixBySection(form, CRITERION_KEYS)).toEqual({ carving: 1 });
+  expect(settingsToFixByPlace(formFor({ mode: "daylight" }), form, CRITERION_KEYS)).toEqual({ criteria: 1 });
+});
+
 test("the angle rule's settings in one line: its angle, or one per direction", () => {
   expect(criterionSettingsSummary(formFor({ mode: "tilted_plane", tilted_plane_angle_deg: 60 }), CRITERION_KEYS)).toBe("60\u00a0°");
   expect(criterionSettingsSummary(formFor({ mode: "tilted_plane", tilted_plane_angle_deg: [10, 20, 30, 40, 50, 60, 70, 80] }), CRITERION_KEYS)).toBe("One angle per direction");

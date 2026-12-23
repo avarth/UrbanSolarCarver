@@ -105,6 +105,8 @@ export interface CriteriaOfResults {
   chainOrder?: readonly string[];
   /** The criteria's names by id, which label their stages in a run's progress; absent with one criterion. */
   criterionNames?: Readonly<Record<string, string>>;
+  /** The criteria's modes by id: how a run's failure or warning names the settings of a criterion that is not shown. */
+  criterionModes?: Readonly<Record<string, string>>;
   /**
    * Another criterion that is on and whose analysis is not current (and whether it protects nothing): a carving change of the
    * selected one is then saved but runs nothing, since the run would trace that criterion first, which only Run analysis starts
@@ -279,6 +281,7 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
     chainOrder: criteria.criteria.map((entry) => entry.id),
     analysisWaitsFor, buildWaitReason, showRefusalOfCriterion, saveToCriterion,
     criterionBypassed: criterion?.bypassed ?? false,
+    criterionModes: Object.fromEntries(criteria.criteria.map((entry) => [entry.id, String(modeOf(entry) ?? "")])),
     criterionNames: severalCriteria ? Object.fromEntries(criteria.criteria.map((entry) => [entry.id, entry.name])) : undefined,
   };
 

@@ -6,7 +6,7 @@
 // service had nothing to run, "A run is in progress" for a press during a run.
 import { useEffect, useId, useState } from "react";
 import { messages } from "../messages";
-import { presentedSettingOf, VIEW_FEATURES_SETTING } from "../settings_form/presentation";
+import { presentedSettingOf, replacingSettingOf, VIEW_FEATURES_SETTING } from "../settings_form/presentation";
 import { formatNumber } from "../format_numbers";
 import { criterionOfKey, SIMULATE_STAGE, stageDisplayName, stageOfKey, type RunLoop, type RunOrigin, type RunRecord, type RunState } from "./run_state";
 import { shownLabelOf } from "../settings_form/SettingsStep";
@@ -98,18 +98,29 @@ interface EndedRunContext {
   onGoToSetting: GoToSetting;
   shownCriterionId?: string;
   criterionNames?: Readonly<Record<string, string>>;
+  criterionModes?: Readonly<Record<string, string>>;
   criterionKeys?: ReadonlySet<string>;
   studyNames?: Readonly<Record<string, string>>;
 }
 
-function RunFailure({ record, mode, onGoToSetting, shownCriterionId, criterionNames, criterionKeys }: EndedRunContext & { record: RunRecord }) {
+/** The mode of the criterion a run names, which says how its settings are called and which one a link leads to; the shown mode without one. */
+function modeOfCriterion(criterion: string | null, { mode, shownCriterionId, criterionModes }: Pick<EndedRunContext, "mode" | "shownCriterionId" | "criterionModes">): string {
+  return criterion === null || criterion === shownCriterionId ? mode : criterionModes?.[criterion] ?? mode;
+}
+
+function RunFailure({ record, mode: shownMode, onGoToSetting, shownCriterionId, criterionNames, criterionModes, criterionKeys }: EndedRunContext & { record: RunRecord }) {
   const failure = record.state.failure!;
   if (failure.error_type === STAGE_CHAIN_ERROR) return <p className="run-outcome run-outcome-error">{messages.resultsOutOfDate}</p>;
-  const settingOf = (field: string | null) => (field === null ? null : field === VIEW_FEATURES_SETTING ? field : presentedSettingOf(field));
+  const criterion = failure.criterion ?? null;
+  const mode = modeOfCriterion(criterion, { mode: shownMode, shownCriterionId, criterionModes });
+  const settingOf = (field: string | null) => {
+    if (field === null || field === VIEW_FEATURES_SETTING) return field;
+    const setting = presentedSettingOf(field);
+    return setting === null ? null : replacingSettingOf(setting, mode);
+  };
   const namedSettings = [...new Set(failure.field_errors.map((fieldError) => settingOf(fieldError.field)).filter((name): name is string => name !== null))];
   // The settings of a criterion other than the one shown are said with its name, so they are not taken for the shown one's; a
   // shared setting (not a criterion key) is the project's, and is said without it.
-  const criterion = failure.criterion ?? null;
   const isCriterionSetting = (name: string) => isOfCriterion(name, criterionKeys);
   // The sentences about the criterion's features are the app's own, and are said at once: the refusal's, and the stop of a run whose
   // feature is too small.
@@ -166,12 +177,12 @@ const WORDING_THE_APP_REPLACES: ReadonlySet<string> = new Set(["view_below_horiz
  * The warnings a run reported, in plain words (issueTextOf), each with a link to the setting that changes it, and the engine's
  * own wording in a fold: listed under a title, or folded behind a toggle that says how many.
  */
-function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, criterionNames, criterionKeys, studyNames }:
+function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, criterionNames, criterionModes, criterionKeys, studyNames }:
                      EndedRunContext & { issues: RunState["issues"]; folded: boolean }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
-  const labelOf = (name: string) => shownLabelOf(name, mode);
-  const texts = issues.map((issue) => issueTextOf(issue, labelOf));
+  const modeOf = (issue: RunState["issues"][number]) => modeOfCriterion(issue.criterion ?? null, { mode, shownCriterionId, criterionModes });
+  const texts = issues.map((issue) => issueTextOf(issue, (name) => shownLabelOf(name, modeOf(issue)), modeOf(issue)));
   // The engine's wording is folded under the list when the app said any warning in other words.
   const isReworded = texts.some(({ text }, index) => text !== issues[index].message);
   const list = (
@@ -193,7 +204,7 @@ function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, crit
                 <>
                   {" "}
                   <button type="button" className="link-button" onClick={() => goTo(onGoToSetting, setting, ofCriterion ? criterion : null, feature)}>
-                    {otherName === null || !ofCriterion ? messages.goToSetting(labelOf(setting)) : messages.goToSettingOf(labelOf(setting), otherName)}
+                    {otherName === null || !ofCriterion ? messages.goToSetting(shownLabelOf(setting, modeOf(issue))) : messages.goToSettingOf(shownLabelOf(setting, modeOf(issue)), otherName)}
                   </button>
                 </>
               )}
@@ -246,6 +257,8 @@ interface RunProgressProps {
    * names alone.
    */
   criterionNames?: Readonly<Record<string, string>>;
+  /** The modes of the criteria, by id: a failure or a warning of another criterion than the one shown names its settings as that one does. */
+  criterionModes?: Readonly<Record<string, string>>;
   /** The warnings fold behind one line, so a bar that holds the progress stays short; absent: they are listed. */
   foldWarnings?: boolean;
   /** The names of the studies, by id: a simulation's progress names the study being run. */
@@ -254,7 +267,7 @@ interface RunProgressProps {
   finishedNote?: string | null;
 }
 
-export function RunProgress({ runs, project, origin, mode, onGoToSetting, criterionNames, shownCriterionId, criterionKeys, foldWarnings = false,
+export function RunProgress({ runs, project, origin, mode, onGoToSetting, criterionNames, criterionModes, shownCriterionId, criterionKeys, foldWarnings = false,
                               studyNames, finishedNote }: RunProgressProps) {
   const record = runs.current;
   const isThisButton = record !== null && record.project === project && record.origin === origin;
@@ -269,10 +282,10 @@ export function RunProgress({ runs, project, origin, mode, onGoToSetting, criter
             ? <StageList state={record.state} onCancel={runs.cancel} criterionNameOf={(id) => criterionNames?.[id] ?? null}
                          studyNameOf={(id) => studyNames?.[id] ?? null} />
             : <RunEnded record={record} mode={mode} onGoToSetting={onGoToSetting} shownCriterionId={shownCriterionId} criterionNames={criterionNames}
-                        criterionKeys={criterionKeys} finishedNote={finishedNote} />}
+                        criterionModes={criterionModes} criterionKeys={criterionKeys} finishedNote={finishedNote} />}
           {record.state.issues.length > 0 && <RunIssues key={record.serial} issues={record.state.issues} folded={foldWarnings} mode={mode}
                                                                  onGoToSetting={onGoToSetting} shownCriterionId={shownCriterionId}
-                                                                 criterionNames={criterionNames} criterionKeys={criterionKeys} studyNames={studyNames} />}
+                                                                 criterionNames={criterionNames} criterionModes={criterionModes} criterionKeys={criterionKeys} studyNames={studyNames} />}
         </>
       )}
     </div>

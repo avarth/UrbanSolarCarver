@@ -220,7 +220,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
 
   const feedback = (origin: RunOrigin, foldWarnings = false, finishedNote: string | null = null) => (
     <RunProgress runs={runs} project={project} origin={origin} mode={form.mode} onGoToSetting={context.goToSetting} criterionNames={context.criterionNames}
-                 shownCriterionId={context.criterionId} criterionKeys={context.criterionKeys} foldWarnings={foldWarnings} finishedNote={finishedNote} />
+                 criterionModes={context.criterionModes} shownCriterionId={context.criterionId} criterionKeys={context.criterionKeys} foldWarnings={foldWarnings} finishedNote={finishedNote} />
   );
 
   const carvingUpdateRunning = runs.activeRun?.project === project && runs.activeRun.origin === "carving_update";

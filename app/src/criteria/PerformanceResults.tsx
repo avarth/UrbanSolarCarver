@@ -62,7 +62,9 @@ export function PerformanceResults({ performance, first, last, previewShare, pre
         <span className="performance-row-note">
           {first ? words.ofMaximumVolume : words.ofMaximumVolumeAndReceived(shareText(performance.volume_of_received))}
         </span>
-        {slopeLimitText !== shareText(0) && <span className="performance-row-note">{words.slopeLimitTook(slopeLimitText)}</span>}
+        {slopeLimitText !== shareText(0) && (
+          <span className="performance-row-note">{first ? words.slopeLimitTook(slopeLimitText) : words.slopeLimitTookOfMaximum(slopeLimitText)}</span>
+        )}
       </div>
       <PerformanceChart performance={performance} previewShare={previewShare} previewFiguresHold={previewFiguresHold} disabled={chartDisabled} onMove={onMove} onRelease={onRelease} />
     </div>

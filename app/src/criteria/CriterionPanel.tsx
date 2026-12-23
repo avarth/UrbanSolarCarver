@@ -146,7 +146,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
   const hoursCounted = form.mode === "benefit" ? props.hoursCounted : undefined;
   const energyWeighted = hoursCounted?.energyWeighted ?? false;
   const readKeys = energyWeighted ? new Set([...criterionKeys].filter((name) => !BALANCE_TEMPERATURE.includes(name))) : criterionKeys;
-  const toFix = settingsToFixBySection({ fieldErrors: form.fieldErrors, stepErrors: props.stepErrors }, readKeys);
+  const toFix = settingsToFixBySection({ fieldErrors: form.fieldErrors, stepErrors: props.stepErrors, mode: form.mode }, readKeys);
   const criterionOn = props.criterionOn ?? true;
   const needsWeatherFile = criterionOn && props.weatherDropZone !== null && props.weatherDropZone !== undefined && props.weatherDropZone !== false;
   // What a section has to fix: its summary is in the warning colour.

@@ -2,7 +2,7 @@
 // (config names, "all-False mask"). The app says it by its code, with numbers read from the message, and names the setting that
 // changes it, which the run panel links to. A code the app does not know shows the engine's message as written.
 import { messages } from "../messages";
-import { VIEW_FEATURES_SETTING } from "../settings_form/presentation";
+import { replacingSettingOf, VIEW_FEATURES_SETTING } from "../settings_form/presentation";
 import { groupedDigits } from "../format_numbers";
 import type { RunIssue } from "./run_state";
 
@@ -34,8 +34,8 @@ export function viewFeatureFailureOf(message: string): IssueText | null {
   return name === null ? null : { text: messages.viewFeatureTooSmall(name), setting: VIEW_FEATURES_SETTING, feature: name };
 }
 
-/** The plain text of an issue and its setting; *labelOf* gives a setting's label in the form. */
-export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: (settingName: string) => string): IssueText {
+/** The plain text of an issue and its setting; *labelOf* gives a setting's label in the form, *mode* is that of the issue's criterion. */
+export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: (settingName: string) => string, mode = ""): IssueText {
   const { code, message } = issue;
   const words = messages.issues;
   const n = numbersIn(message);
@@ -48,7 +48,7 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
         const height = between(message, "Keeping every view from ", " m up");
         if (height !== null) return { text: words.viewHeightEverythingCarved(height), setting: "view_from_height_m" };
       }
-      return { text: words.everythingCarved, setting: "threshold" };
+      return { text: words.everythingCarved, setting: replacingSettingOf("threshold", mode) };
     case "nothing_carved":
       if (message.includes("view asked for is already kept")) return { text: words.viewKeptNothingCarved, setting: "view_kept" };
       if (message.includes("No voxel this criterion decides stands on a sight line")) {
@@ -59,11 +59,13 @@ export function issueTextOf(issue: Pick<RunIssue, "code" | "message">, labelOf: 
         const height = between(message, "test points from ", " m up");
         if (height !== null) return { text: words.viewHeightNothingCarved(height), setting: "view_from_height_m" };
       }
-      return { text: words.nothingCarved, setting: "threshold" };
+      return { text: words.nothingCarved, setting: replacingSettingOf("threshold", mode) };
     case "nothing_left_to_carve":
       return { text: words.nothingLeftToCarve, setting: null };
     case "threshold_value_disagrees":
       if (message.includes("view_kept=")) return { text: words.viewKeptDisagrees, setting: "view_kept" };
+      if (message.includes("view_from_height_m=")) return { text: words.thresholdValueDisagrees, setting: "view_from_height_m" };
+      if (message.includes("performance_kept=")) return { text: words.thresholdValueDisagrees, setting: "performance_kept" };
       return { text: words.thresholdValueDisagrees, setting: "threshold" };
     case "performance_kept_not_reached": {
       const most = between(message, "the performance is ", "% at most");

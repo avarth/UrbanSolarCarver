@@ -13,7 +13,7 @@ import { DevelopView, type DevelopViewProps } from "../develop/DevelopView";
 import { exportDownloads } from "../steps/ExportStep";
 import { RunProgress } from "../common/RunProgress";
 import { RunReportPanel } from "../steps/RunReportPanel";
-import { initialRunState, runReducer, type RunLoop, type RunRecord } from "../common/run_state";
+import { initialRunState, runReducer, type RunLoop, type RunRecord, type RunState } from "../common/run_state";
 import { ScoreHistogram } from "../criteria/ScoreHistogram";
 import { createThresholdUpdateQueue } from "./threshold_queue";
 import { placeInChainOf, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
@@ -146,6 +146,41 @@ test("an analysis out of date dims the carving, disables its controls and says s
   expect(rendered.container.querySelector(".carving-content-dimmed")).not.toBeNull();
   expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.disabled).toBe(true);
   expect([...rendered.container.querySelectorAll("button")].some((button) => button.textContent === "Run analysis")).toBe(false);
+});
+
+const REMOVED_RULE = "Value error, threshold method 'headtail' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
+  + "or in the view mode 'view_kept' or 'view_from_height'.";
+const REPLACES_RULE = "This criterion has a carving rule that no longer exists or does not fit its mode. Set a performance here to replace it.";
+
+/** A Daylight criterion whose stored rule the engine refused with *message*. */
+function withRefusedRule(method: string, message: string): FormState {
+  return formReducer(formFor("daylight", { threshold: { method } }), { type: "save_rejected", reply: { field_errors: [{ field: "threshold", message }], grid_plan: null } });
+}
+
+test("a refused carving rule of a weighted criterion shows on its performance to keep, and a share typed there replaces it", () => {
+  const onThresholdCommit = vi.fn();
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form: withRefusedRule("headtail", REMOVED_RULE), isWeightedMode: true, onThresholdCommit })} />);
+  const control = rendered.container.querySelector<HTMLElement>('[data-setting="performance_kept"]')!;
+  const input = control.querySelector<HTMLInputElement>("input[inputmode]")!;
+  expect(control.querySelector(".setting-error")!.textContent).toBe("The carving rule stored for this criterion no longer exists. Set a performance to keep to replace it.");
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(input.value).toBe("");
+  expect(rendered.container.textContent).toContain(REPLACES_RULE);
+  typeAndLeave(input, "60");
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.6 });
+});
+
+test("with the analysis out of date the performance to keep stays open while the stored rule is refused; a share typed is saved and runs nothing", () => {
+  const onThresholdCommit = vi.fn(), onChange = vi.fn();
+  const form = withRefusedRule("view_kept", "Value error, threshold method 'view_kept' is only for the view mode, not for mode 'daylight': it measures the view.");
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form, isWeightedMode: true, analysisOutOfDate: true, onThresholdCommit, onChange })} />);
+  const input = rendered.container.querySelector<HTMLInputElement>('[data-setting="performance_kept"] input[inputmode]')!;
+  expect(input.disabled).toBe(false);
+  expect(rendered.container.textContent).toContain(REPLACES_RULE);
+  typeAndLeave(input, "60");
+  // The queue of carving updates drops a value while the analysis is out of date, so the share goes to the form, which saves it
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.6 });
+  expect(onThresholdCommit).not.toHaveBeenCalled();
 });
 
 test("the auto-update choice an earlier version kept in this browser is read per project until it is forgotten", () => {
@@ -436,6 +471,36 @@ test("a failed run of another criterion names it for its own settings, not for a
   rendered.rerender(view("max_slope_deg"));
   expect(rendered.container.textContent).toContain("The run failed because of an error in the settings of Windows.");
   expect(linkText()).toBe("Go to steepest slope of the envelope of Windows");
+});
+
+test("an error or a warning on the threshold links to the performance to keep of a weighted criterion, by the mode of its criterion", () => {
+  const onGoToSetting = vi.fn();
+  const everything = "Thresholding produced an all-False mask (everything carved). Threshold value 0.12 may be too low.";
+  const refused = runReducer(initialRunState(["preprocessing"]), {
+    type: "run_failed", error_type: "ConfigError", message: "invalid", field_errors: [{ field: "threshold", message: REMOVED_RULE }],
+  });
+  const warned = runReducer(initialRunState(["thresholding"]), { type: "issue", stage: "thresholding", criterion: "2", code: "everything_carved", message: everything });
+  const view = (state: RunState, mode: string, modeOfOther: string) => (
+    <RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state, refusal: null })} project="p" origin="carving_run_analysis"
+                 mode={mode} onGoToSetting={onGoToSetting} shownCriterionId="1" criterionNames={{ 1: "Facades", 2: "Windows" }}
+                 criterionModes={{ 1: mode, 2: modeOfOther }} criterionKeys={SERVICE_CRITERION_KEYS} />
+  );
+  const link = () => [...rendered!.container.querySelectorAll("button")].find((button) => button.textContent!.startsWith("Go to"))!;
+  const failureOf = (criterion: string) => ({ ...refused, failure: { ...refused.failure!, criterion } });
+  rendered = renderForTest(view(failureOf("1"), "daylight", "time-based"));
+  expect(link().textContent).toBe("Go to performance to keep");
+  click(link());
+  expect(onGoToSetting).toHaveBeenLastCalledWith("performance_kept", "1");
+  for (const state of [failureOf("2"), { ...warned, final: "finished" as const }]) {
+    rendered.rerender(view(state, "time-based", "daylight"));
+    expect(link().textContent).toBe("Go to performance to keep of Windows");
+    click(link());
+    expect(onGoToSetting).toHaveBeenLastCalledWith("performance_kept", "2");
+    rendered.rerender(view(state, "daylight", "time-based"));
+    expect(link().textContent).toBe("Go to shade allowed per voxel of Windows");
+    click(link());
+    expect(onGoToSetting).toHaveBeenLastCalledWith("threshold", "2");
+  }
 });
 
 function failedRunOf(overrides: Record<string, unknown>, mode = "view") {

@@ -73,7 +73,7 @@ export interface ThresholdFieldProps {
 
 /** The number field of the threshold with its label, its slider where it has one, and the message of a number refused. */
 export function ThresholdField({ view, form, storedNumber, shownNumber, held, help = view.help, disabled: disabledOtherwise, lockedUnlessError = false, range, slider,
-                          highestScore, onNumber }: ThresholdFieldProps) {
+                                 highestScore, onNumber }: ThresholdFieldProps) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const errorId = `${inputId}-error`;

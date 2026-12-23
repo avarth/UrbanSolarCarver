@@ -1144,7 +1144,7 @@ export const messages = {
     rayBatchClamped: (size: string) => `Rays per batch was too large and was lowered to ${size}.`,
     keptLargestPart: "Every piece of the envelope is smaller than the limit in Drop pieces smaller than, so only the largest was kept.",
     experimentalMode: "This mode is experimental and may change.",
-    viewKeptDisagrees: "The settings give both a cutoff and a different required view. The cutoff is used.",
+    viewKeptDisagrees: "The settings give the required view two different values. The one written with the rule is used.",
     viewPointsBlocked: (blocked: string, total: string) =>
       `${blocked} of ${total} test points have no view, because they are inside the context or below the terrain, or because existing buildings or the terrain hide the features. Check the position and orientation of the test surfaces.`,
     viewPointsBlockedBuildingsDoNotHide: (blocked: string, total: string) =>
@@ -1527,6 +1527,12 @@ export const messages = {
   viewRuleFromConfig: "The carving rule of this criterion was set in its config file. Choose a rule here to replace it.",
   // A weighted criterion whose config holds a cutoff: its number field is empty
   cutoffFromConfig: "This criterion carves at a score cutoff set in its config file. Set a performance here to replace it.",
+  // One whose config holds another rule, which the engine refuses: its number field is empty too
+  ruleNotUsable: "This criterion has a carving rule that no longer exists or does not fit its mode. Set a performance here to replace it.",
+  // The engine's refusals of a carving rule and of the carve amount an earlier version stored (settings_form/engine_errors.ts)
+  removedCarvingRule: "The carving rule stored for this criterion no longer exists. Set a performance to keep to replace it.",
+  removedCarveAmount: "This criterion still has a carve amount from an earlier version, which no longer exists. Reset the project to its example, or see "
+    + "Earlier projects in the help for how to take the old setting out.",
   // The results of a view criterion (criteria/ViewKeptResults.tsx)
   viewKeptResults: {
     viewKept: "View kept",
@@ -1602,6 +1608,8 @@ export const messages = {
     ofMaximumVolumeAndReceived: (receivedText: string) => `of the maximum volume; ${receivedText} of what the earlier criteria left`,
     laterCriteria: "Later criteria can only raise this.",
     slopeLimitTook: (shareText: string) => `The slope limit took ${shareText} of it.`,
+    // In a later criterion, whose volume line ends with what the earlier criteria left
+    slopeLimitTookOfMaximum: (shareText: string) => `The slope limit took ${shareText} of the maximum volume.`,
     // In place of the figures, for a criterion whose analysis is from before they were reported
     olderAnalysis: "Run the analysis again to see what this setting gives.",
     // The fold under the figures that holds the histogram of the scores

@@ -1,8 +1,8 @@
 // The histogram of a criterion's carving rule (UX 5.5, 9, 12): the scores the engine compared with the cutoff, for the occupied voxels
-// sent, each bar split into its kept part (accent), the part the slope limit removed (its own colour, only when the carving's
-// slope limit removed voxels) and its carved part (carved colour), stacked in that order, the cutoff as a dashed
-// ink line with its value on an ink label. Log counts by default, with a Log / Linear switch at the title's right. Hovering a
-// bar, or moving along the bars with the arrow keys, shows its range and its counts. Drawn in the browser as SVG.
+// sent, each bar split into its kept part (accent), the part the slope limit removed (its own colour, only when the carving's slope
+// limit removed voxels) and its carved part (carved colour), stacked in that order, the cutoff as a dashed ink line with its value on
+// an ink label. Log counts by default, with a Log / Linear switch at the title's right. Hovering a bar, or moving along the bars with
+// the arrow keys, shows its range and its counts. Drawn in the browser as SVG.
 // The cutoff line can be dragged, or moved with the keys of its handle (a slider): the step shows what the new cutoff would keep
 // while it moves (onCutoffMove) and sets it when the line is let go (onCutoffRelease). Without these two the line is a mark, with
 // no handle: the setting is not a cutoff. A cutoff shown before its run (a preview)

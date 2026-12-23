@@ -91,6 +91,11 @@ test("the slope limit's part is under the volume when it took something", () => 
   for (const nothing of [0, 0.0004, null, undefined]) expect(volumeTexts(nothing)).toEqual(["69.4\u00a0%", "of the maximum volume"]);
 });
 
+test("the slope limit's part in a later criterion names what it is a share of", () => {
+  const volumeRow = rowsOf(show({ first: false, performance: { ...TOWER, slope_limit_volume: 0.086 } }))[1];
+  expect(textsOf(volumeRow)).toEqual(["69.4\u00a0%", "of the maximum volume; 61.8\u00a0% of what the earlier criteria left", "The slope limit took 8.6\u00a0% of the maximum volume."]);
+});
+
 test("adds what the earlier criteria left for a criterion that is not the first", () => {
   expect(show({ first: false }).textContent).toContain("Volume69.4\u00a0%of the maximum volume; 61.8\u00a0% of what the earlier criteria left");
 });

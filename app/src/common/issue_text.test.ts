@@ -140,22 +140,38 @@ test("the view warnings read in plain words and point to their setting", () => {
   expect(of("everything_carved", "Thresholding produced an all-False mask (everything carved). Threshold value 0.12 may be too low.").text)
     .toBe("The whole volume was removed. The cutoff is probably too low.");
   expect(of("threshold_value_disagrees", VIEW_MESSAGES.disagrees)).toEqual({
-    text: "The settings give both a cutoff and a different required view. The cutoff is used.",
+    text: "The settings give the required view two different values. The one written with the rule is used.",
     setting: "view_kept",
   });
   expect(of("threshold_value_disagrees", "threshold value 0.8 and performance_kept=0.7 disagree; using the threshold value 0.8.")).toEqual({
     text: "The settings give the carving rule two different values. The one written with the rule is used.",
-    setting: "threshold",
+    setting: "performance_kept",
+  });
+  expect(of("threshold_value_disagrees", "threshold value 6.0 and view_from_height_m=12.0 disagree; using the threshold value 6.0.")).toEqual({
+    text: "The settings give the carving rule two different values. The one written with the rule is used.",
+    setting: "view_from_height_m",
   });
 });
 
+test("a cutoff that carves everything or nothing links to the performance to keep in a weighted criterion, to the cutoff in Sun hours", () => {
+  const everything = { code: "everything_carved", message: "Thresholding produced an all-False mask (everything carved). Threshold value 0.12 may be too low." };
+  const nothing = { code: "nothing_carved", message: "Thresholding produced an all-True mask (nothing carved). Threshold value 3 may be too high." };
+  for (const issue of [everything, nothing]) {
+    for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) expect(issueTextOf(issue, labelOf, mode).setting).toBe("performance_kept");
+    for (const mode of ["time-based", "view"]) expect(issueTextOf(issue, labelOf, mode).setting).toBe("threshold");
+  }
+});
+
 test("a performance no cut reaches is said in plain words", () => {
-  const message = "thresholding: the performance is 79.97% at most, less than the 80.0% asked for. The result carves the least that keeps this much.";
+  const message = "thresholding: the performance is 79.97% at most, less than the 80% asked for. The result carves the least that keeps this much.";
   const text = "The performance asked cannot be reached: a cut gives 79.97\u00a0% at most. The result removes the least that keeps this much.";
   const textOf = (engineMessage: string) => issueTextOf({ code: "performance_kept_not_reached", message: engineMessage }, labelOf);
   expect(textOf(message)).toEqual({ text, setting: "performance_kept" });
   expect(textOf(`${message} The kept volume holds voxels that stand in the way and are never carved.`))
     .toEqual({ text: `${text} The volume under the base height is never removed.`, setting: "performance_kept" });
+  // A share asked with more than one decimal is written with those it has
+  expect(textOf("thresholding: the performance is 70.0% at most, less than the 70.049% asked for. The result carves the least that keeps this much.").text)
+    .toBe("The performance asked cannot be reached: a cut gives 70.0\u00a0% at most. The result removes the least that keeps this much.");
   expect(textOf("a message without the share")).toEqual({ text: "a message without the share", setting: null });
 });
 
