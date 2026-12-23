@@ -262,10 +262,10 @@ function envelopePart(input: ProjectReportInput): string[] {
   const { maxVolume, envelope, share } = builtOf(input);
   const on = input.criteria.filter((criterion) => criterion.on);
   const run = on.flatMap((criterion) => (criterion.result?.carving == null ? [] : [{ criterion, result: criterion.result, carving: criterion.result.carving }]));
-  // A view criterion takes away no sun or sky: it has the view kept, as on its card
-  const shadingOf = ({ criterion, carving }: (typeof run)[number]) => (criterion.modeKey === "view" ? null : carving.obstruction_fraction_carved);
+  // A view criterion has no performance: it has the view kept, as on its card
+  const performanceOf = ({ carving }: (typeof run)[number]) => carving.performance?.performance ?? null;
   const viewKeptOf = ({ criterion, carving }: (typeof run)[number]) => (criterion.modeKey === "view" ? carving.view?.view_kept ?? null : null);
-  const shading = run.some((each) => shadingOf(each) !== null), views = run.some((each) => viewKeptOf(each) !== null);
+  const performance = run.some((each) => performanceOf(each) !== null), views = run.some((each) => viewKeptOf(each) !== null);
   const shareOrNone = (share: number | null) => (share === null ? NONE : percent(share));
   const figures = [...rowIf(maxVolume !== null, cubic(maxVolume), () => text.maxVolume),
                    ...rowIf(envelope !== null, cubic(envelope), () => (share === null ? text.envelope : text.envelopeShare(percent(share))))];
@@ -276,9 +276,9 @@ function envelopePart(input: ProjectReportInput): string[] {
     picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
       heading(3, text.stepsHeading),
-      table([...text.stepColumns, ...(shading ? [text.shadingRemoved] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
+      table([...text.stepColumns, ...(performance ? [text.performance] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
-        ...(shading ? [shareOrNone(shadingOf(each))] : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
+        ...(performance ? [shareOrNone(performanceOf(each))] : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
         { caption: text.stepsTable }),
       volumeFigure(run),
     ]),
@@ -497,7 +497,7 @@ function termsPart(input: ProjectReportInput): string[] {
     ...(run.some(({ ruleLine }) => ruleLine.startsWith(CARVE_AMOUNT)) ? [terms.carveAmount] : []),
     ...(run.some(({ scores }) => scores !== null) ? [terms.cutoff] : []),
     ...(run.some(({ changedSettings }) => changedSettings.some(([label]) => label === settingView("balance_temperature", "benefit").label)) ? [terms.balanceTemperature] : []),
-    ...(run.some(({ modeKey, result }) => modeKey !== "view" && result!.carving!.obstruction_fraction_carved !== null) ? [terms.shading] : []),
+    ...(run.some(({ result }) => result!.carving!.performance != null) ? [terms.performance] : []),
     ...(run.some(({ modeKey }) => modeKey === "view") ? [terms.viewKept] : []),
     ...(hasMassing ? [terms.far, ...(input.keySettings.some(([label]) => label === settingView("min_plate_dimension", "").label) ? [terms.gridModule] : []), terms.footprint] : []),
     ...metrics,

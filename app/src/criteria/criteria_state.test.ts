@@ -119,13 +119,25 @@ const CARVING = {
   carve_above_extra_voxels_removed: 0, slope_limit_extra_voxels_removed: 0, performance_measure_missing: false,
 };
 
+/** A weighted criterion's carving with its performance block; the block's volume differs from the share the card gives. */
+const WITH_PERFORMANCE = {
+  ...CARVING, obstruction_fraction_carved: 0.7,
+  performance: { metric: "sky_component", unit: "%", empty: 30, before: 12, now: 21.3, performance: 0.71, performance_before: 0.4, volume: 0.5, volume_of_received: 0.61,
+                 points: 100, curve: null },
+};
+
 function summary(carving: CriterionCarvingSummary["carving"], volumeRemoved: number | null): CriterionCarvingSummary {
   return { id: "1", name: "Criterion 1", colour: "#336699", mode: "daylight", carving, voxels_at_start: 1000, volume_kept_m3: 5000, volume_removed_m3: volumeRemoved };
 }
 
-test("the result line of a weighted mode gives the share of the volume it kept and of its shading it removed, with no m³", () => {
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, 18400))).toBe("Keeps 61 % of the volume, removes 70 % of the shading");
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, null))).toBe("Keeps 61 % of the volume, removes 70 % of the shading");
+test("the result line of a weighted mode gives the share of the volume it kept and the performance, with no m³", () => {
+  expect(cardResultLine(summary(WITH_PERFORMANCE, 18400))).toBe("Keeps 61 % of the volume, performance 71 %");
+  expect(cardResultLine(summary(WITH_PERFORMANCE, null))).toBe("Keeps 61 % of the volume, performance 71 %");
+});
+
+test("the result line of a weighted mode without a performance block is the line the other modes get", () => {
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, performance: null }, null))).toBe("Keeps 61 % of the volume");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, performance: null }, null), false)).toBe("Keeps 61 % of the remaining volume");
 });
 
 test("the result line of an unweighted mode gives the share it kept of the volume that reached it, with no m³", () => {
@@ -144,8 +156,8 @@ test("the result line of a view criterion on Whole view gives the height above 0
 test("the result line of a view criterion gives the view kept, and without a view block the line the other modes get", () => {
   const view = { looks_at: "features" as const, view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
   expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view }, null))).toBe("View kept 75 %");
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: null }, null))).toBe("Keeps 61 % of the volume, removes 70 % of the shading");
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: { ...view, view_kept: null } }, null))).toBe("Keeps 61 % of the volume, removes 70 % of the shading");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: null }, null))).toBe("Keeps 61 % of the volume");
+  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, view: { ...view, view_kept: null } }, null))).toBe("Keeps 61 % of the volume");
 });
 
 test("the combined result gives the share of the maximum volume kept with two or more criteria, and the volume above a base height", () => {
@@ -194,7 +206,7 @@ test("a card dropped on another takes its place, the cards between moving one pl
 
 test("from the second criterion on, the result line says the share is of the volume that the one before left", () => {
   expect(cardResultLine(summary(CARVING, null), false)).toBe("Keeps 61\u00a0% of the remaining volume");
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7 }, null), false)).toBe("Keeps 61\u00a0% of the remaining volume, removes 70\u00a0% of the shading");
+  expect(cardResultLine(summary(WITH_PERFORMANCE, null), false)).toBe("Keeps 61\u00a0% of the remaining volume, performance 71\u00a0%");
   expect(cardLineOf({ kind: "current" }, summary(CARVING, null), false)).toBe("Keeps 61\u00a0% of the remaining volume");
 });
 
@@ -222,5 +234,5 @@ test("the run a project needs: the analysis when it is not current, else the car
 
 test("with a base height the card gives only the shares, not the volume above the base", () => {
   const kept = { volume_m3: 54000, score_mass_share: 0.35, decided_volume_m3: 31000, decided_volume_kept_m3: 12400 };
-  expect(cardResultLine(summary({ ...CARVING, obstruction_fraction_carved: 0.7, kept_volume: kept }, null))).toBe("Keeps 61 % of the volume, removes 70 % of the shading");
+  expect(cardResultLine(summary({ ...WITH_PERFORMANCE, kept_volume: kept }, null))).toBe("Keeps 61 % of the volume, performance 71 %");
 });

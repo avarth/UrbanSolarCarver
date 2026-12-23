@@ -120,8 +120,8 @@ export function cardStatusText(status: CardStatus): string | null {
 }
 
 /**
- * "Whole view kept" for a view criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one whose run reports the share, "61 % of the volume kept, 70 % of its shading removed" for a weighted mode
- * (it reports the obstruction fraction it carved), "61 % of the volume kept" for the others; null while the criterion has no numbers.
+ * "Whole view kept" for a view criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one whose run reports the share, "Keeps 61 % of the volume, performance 71 %" for a weighted mode
+ * whose run reports the performance, "Keeps 61 % of the volume" for the others; null while the criterion has no numbers.
  * The volume is the one that reached the criterion: the maximum volume for the *first*, what the one before kept for a later one ("the
  * remaining volume").
  */
@@ -136,8 +136,9 @@ export function cardResultLine(summary: CriterionCarvingSummary, first = true): 
   const viewKept = carving.view?.view_kept ?? null;
   if (viewKept !== null) return messages.viewKeptSummary(formatPercent(viewKept * 100));
   const kept = formatPercent(carving.retention_pct);
-  return carving.obstruction_fraction_carved !== null
-    ? messages.criterionVolumeKeptShadingRemoved(kept, formatPercent(carving.obstruction_fraction_carved * 100), first)
+  const performance = carving.performance?.performance ?? null;
+  return performance !== null
+    ? messages.criterionVolumeKeptWithPerformance(kept, formatPercent(performance * 100), first)
     : messages.criterionVolumeKept(kept, first);
 }
 

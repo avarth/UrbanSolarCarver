@@ -309,10 +309,10 @@ export const messages = {
     termColumns: ["Term", "Definition"],
     terms: {
       voxel: (size: string) => ["Voxel", `Cube of ${size} into which the maximum volume is divided. Volumes are calculated by counting voxels.`],
-      carveAmount: ["Carve amount", "Percentage of the total shading on the test surfaces that the criterion must remove."],
+      carveAmount: ["Carve amount", "Share of the obstruction scores that the criterion removes, highest first."],
       cutoff: ["Cutoff", "Voxel value above which a criterion removes the voxel."],
       balanceTemperature: ["Balance temperature", "Outdoor temperature below which a building needs heating. Sun is useful in the hours that are colder."],
-      shading: ["Shading removed", "Percentage of the shading on the test surfaces that the criterion eliminates."],
+      performance: ["Performance", "What reaches the test surfaces, as a percentage of what they would receive with the site empty."],
       viewKept: ["View kept", "Percentage of the view across the empty site that remains visible from the test surfaces."],
       far: ["FAR", "Floor area ratio: total floor area divided by site area."],
       gridModule: ["Grid module", "Square floor unit from which the storeys of the massing are built."],
@@ -367,7 +367,7 @@ export const messages = {
     stepsHeading: "Volume removed by each criterion",
     stepColumns: ["Criterion", "Volume before", "Removed", "Kept", "Share kept"],
     stepsTable: "Volume before and after each criterion.",
-    shadingRemoved: "Shading removed",
+    performance: "Performance",
     after: (criterion: string) => `After ${criterion}`,
     volumeCaption: "Volume remaining after each criterion. The colored end of each bar is the volume removed by that criterion.",
     carvedPicture: "Volume removed by each criterion.",
@@ -653,10 +653,10 @@ export const messages = {
   outOfDateSummary: "Out of date",
   // A criterion's card (7.2): the result line of one that is current, else its status
   // The share of the volume that reached the criterion it kept (the maximum volume for the first, what the one before kept for a
-  // later one) and, in a weighted mode, the share of the shading that volume cast on the test surfaces it removed (carve_fraction)
+  // later one) and, in a weighted mode, the performance: what reaches the test surfaces, as a share of what an empty site gives them
   criterionVolumeKept: (percentText: string, first: boolean) => `Keeps ${percentText} of the ${first ? "" : "remaining "}volume`,
-  criterionVolumeKeptShadingRemoved: (keptText: string, removedText: string, first: boolean) =>
-    `Keeps ${keptText} of the ${first ? "" : "remaining "}volume, removes ${removedText} of the shading`,
+  criterionVolumeKeptWithPerformance: (keptText: string, performanceText: string, first: boolean) =>
+    `Keeps ${keptText} of the ${first ? "" : "remaining "}volume, performance ${performanceText}`,
   // Under the cards (7.2): the share of the maximum volume the criteria kept together and, with a base height
   // (design/base-height.md), the volume of it above the base height. "Result" with one criterion, "Combined result" with more.
   chainKept: (percentText: string, aboveBaseText: string | null, criteriaOn: number) =>
