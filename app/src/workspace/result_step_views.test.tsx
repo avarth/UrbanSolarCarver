@@ -729,6 +729,14 @@ test("in Sun hours, moving the cutoff line previews what it keeps, shows it in t
   expect(container.querySelector(".score-histogram-axis-title")!.textContent).toBe("Shade each voxel casts, m²·h");
 });
 
+test("in Sun hours an arrow key moves the cutoff line by a hundredth of the range, and letting go sets the cutoff rounded", () => {
+  const onThresholdCommit = vi.fn();
+  rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);         // cut at 1.5 m²·h
+  pressHandleKey(rendered.container, "ArrowRight");
+  releaseHandleKey(rendered.container, "ArrowRight");
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 1.6 }, carve_fraction: null });
+});
+
 test("the line follows the pointer while it is dragged and is set when the pointer lets go", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);         // Sun hours, cut at 1.5 m²·h
@@ -840,7 +848,7 @@ test("typing a performance and leaving the field runs the carving with performan
   expect(controlNumber(container).value).toBe("70");
   type(controlNumber(container), "82");
   expect(onThresholdCommit).not.toHaveBeenCalled();
-  expect(settingText(container)).toBe("Performance 82.0\u00a0%, volume 55.2\u00a0%");       // the handle goes along
+  expect(settingText(container)).toBe("Performance 82.0\u00a0%, volume about 55.2\u00a0%");       // the handle goes along
   typeAndLeave(controlNumber(container), "82");
   expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.82 });
   expect(onChange).not.toHaveBeenCalled();
@@ -918,7 +926,7 @@ test("a share handed on stays in the field and on the chart until the form holds
     const shown = renderForTest(<CarvingStep {...props} />);
     const expectHeld = () => {
       expect(controlNumber(shown.container).value).toBe("90");
-      expect(settingText(shown.container)).toBe("Performance 90.0\u00a0%, volume 45.0\u00a0%");
+      expect(settingText(shown.container)).toBe("Performance 90.0\u00a0%, volume about 45.0\u00a0%");
       expect(performanceNote(shown.container)).toBe("Preview: performance 90\u00a0%, volume about 45\u00a0%.");
     };
     press(yourSetting(shown.container), "Home");
@@ -938,6 +946,27 @@ test("a share handed on stays in the field and on the chart until the form holds
   }
 });
 
+test("the results of a first share leave the field and the handle on a second one handed on during its run", () => {
+  const onThresholdCommit = vi.fn();
+  const props = performanceProps({ onThresholdCommit });
+  rendered = renderForTest(<CarvingStep {...props} />);
+  press(yourSetting(rendered.container), "Home");
+  releaseKey(yourSetting(rendered.container), "Home");
+  rendered.rerender(<CarvingStep {...props} form={storedShare(0.9)} carvingDimmed />);           // the run of 90 %
+  typeAndLeave(controlNumber(rendered.container), "82");                                         // waits behind it
+  expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.82 });
+  const first = performanceCarving({ ...PERFORMANCE, asked: 0.9, performance: 0.9, volume: 0.45 });
+  const expectSecond = () => {
+    expect(controlNumber(rendered!.container).value).toBe("82");
+    expect(settingText(rendered!.container)).toMatch(/^Performance 82\.0\u00a0%, volume about /);
+    expect(performanceNote(rendered!.container)).toMatch(/^Preview: performance 82\u00a0%/);
+  };
+  rendered.rerender(<CarvingStep {...props} form={storedShare(0.9)} summary={first} />);         // its results, the form still at 90 %
+  expectSecond();
+  rendered.rerender(<CarvingStep {...props} form={storedShare(0.82)} summary={first} carvingDimmed />);
+  expectSecond();
+});
+
 test("a share typed after another was moved on the chart replaces it, also back to the stored one while the other is on its way", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit })} />);
@@ -952,7 +981,7 @@ test("a share below what the least carving gives previews the least carving", ()
   rendered = renderForTest(<CarvingStep {...performanceProps()} />);
   type(controlNumber(rendered.container), "30");
   expect(performanceNote(rendered.container)).toBe("Preview: performance 55\u00a0%, volume about 100\u00a0%.");
-  expect(settingText(rendered.container)).toBe("Performance 55.0\u00a0%, volume 100.0\u00a0%");
+  expect(settingText(rendered.container)).toBe("Performance 55.0\u00a0%, volume about 100.0\u00a0%");
   type(controlNumber(rendered.container), "95");                                             // and one above the most a cut gives, that cut
   expect(performanceNote(rendered.container)).toBe("Preview: performance 90\u00a0%, volume about 45\u00a0%.");
 });
@@ -1023,6 +1052,8 @@ test("without a curve that holds, Your setting still moves and is handed on, but
     press(yourSetting(shown.container), "Home");
     expect(controlNumber(shown.container).value).toBe("90");
     expect(performanceNote(shown.container)).toBeNull();
+    expect(settingText(shown.container)).toBe("Performance 90.0\u00a0%");
+    expect(shown.container.querySelector(".performance-chart svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 90.0\u00a0%.");
     releaseKey(yourSetting(shown.container), "Home");
     expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.9 });
     shown.unmount();

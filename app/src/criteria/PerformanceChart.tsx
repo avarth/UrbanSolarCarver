@@ -27,6 +27,8 @@ interface PerformanceChartProps {
   performance: PerformanceSummary;
   /** The share (0 to 1) of a setting not carved yet, shown on the line; null: the setting is the last carving's, at its own point. */
   previewShare: number | null;
+  /** The curve holds for a preview, so its figures may be given; else only the share set is spoken, and the handle keeps its place on the line. */
+  previewFiguresHold: boolean;
   /** The setting cannot be moved now (a run is under way, the analysis is out of date). */
   disabled: boolean;
   /** Your setting is being moved: the performance (0 to 1) where it is on the line. */
@@ -36,7 +38,7 @@ interface PerformanceChartProps {
 }
 
 /** Draws nothing for a curve of fewer than two points. */
-export function PerformanceChart({ performance, previewShare, disabled, onMove, onRelease }: PerformanceChartProps) {
+export function PerformanceChart({ performance, previewShare, previewFiguresHold, disabled, onMove, onRelease }: PerformanceChartProps) {
   const dragging = useRef(false);
   // The share last told while the setting is moved, handed on when it is let go; null when it has not moved.
   const movedShare = useRef<number | null>(null);
@@ -48,6 +50,8 @@ export function PerformanceChart({ performance, previewShare, disabled, onMove, 
   const leastVolume = points[0].volume, mostVolume = points[points.length - 1].volume;
   const setting = previewShare === null ? { performance: performance.performance, volume: performance.volume } : figuresAtPerformance(points, previewShare);
   const settingX = xOfVolume(setting.volume), settingY = yOfShare(setting.performance);
+  const spokenPerformance = shareText(previewShare !== null && !previewFiguresHold ? previewShare : setting.performance);
+  const spokenVolume = previewShare === null ? shareText(setting.volume) : previewFiguresHold ? words.aboutVolume(shareText(setting.volume)) : null;
   // The line falls to the right, so the name has room above the handle in the left half and under it in the right half.
   const isInLeftHalf = setting.volume <= 0.5;
 
@@ -87,7 +91,7 @@ export function PerformanceChart({ performance, previewShare, disabled, onMove, 
   return (
     <figure className="performance-chart">
       <div className="performance-chart-plot">
-        <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={words.chartLabel(shareText(setting.performance), shareText(setting.volume))}>
+        <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={words.chartLabel(spokenPerformance, spokenVolume)}>
           <ShareGrid plotWidth={PLOT_WIDTH} />
           <text className="performance-chart-axis-title" x={0} y={0} dominantBaseline="hanging">{words.performance}</text>
           {VOLUME_TICKS.map((volume) => (
@@ -106,8 +110,8 @@ export function PerformanceChart({ performance, previewShare, disabled, onMove, 
         <div className="performance-chart-handle" tabIndex={disabled ? -1 : 0}
              style={{ left: `${(settingX / CHART_WIDTH) * 100}%`, top: `${(settingY / CHART_HEIGHT) * 100}%` }}
              {...(disabled ? {} : {
-               role: "slider", "aria-label": words.setting, "aria-valuemin": percentOf(least), "aria-valuemax": percentOf(most),
-               "aria-valuenow": percentOf(setting.performance), "aria-valuetext": words.handleValue(shareText(setting.performance), shareText(setting.volume)),
+               role: "slider", "aria-orientation": "vertical", "aria-label": words.setting, "aria-valuemin": percentOf(least), "aria-valuemax": percentOf(most),
+               "aria-valuenow": percentOf(setting.performance), "aria-valuetext": words.handleValue(spokenPerformance, spokenVolume),
              })}
              onPointerDown={startDrag} onPointerMove={drag} onPointerUp={letGo} onPointerCancel={letGo}
              onKeyDown={moveWithKeys} onKeyUp={(event) => { if (isHandleKey(event.key)) letGo(); }} onBlur={letGo} />

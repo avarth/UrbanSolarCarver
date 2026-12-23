@@ -27,7 +27,7 @@ const CARVING: PerformanceSummary = {
 
 type ChartProps = Parameters<typeof PerformanceChart>[0];
 function chart(props: Partial<ChartProps> = {}) {
-  return <PerformanceChart performance={CARVING} previewShare={null} disabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />;
+  return <PerformanceChart performance={CARVING} previewShare={null} previewFiguresHold disabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />;
 }
 function show(props: Partial<ChartProps> = {}) {
   rendered = renderForTest(chart(props));
@@ -61,6 +61,7 @@ test("one line of performance against volume, with Your setting as a slider on i
   expect(slider.getAttribute("aria-valuetext")).toBe("Performance 80.2\u00a0%, volume 61.3\u00a0%");
   expect(["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => Number(slider.getAttribute(name)))).toEqual([60, 80.2, 90]);
   expect(slider.tabIndex).toBe(0);
+  expect(slider.getAttribute("aria-orientation")).toBe("vertical");         // its value is the performance, the vertical axis
   expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 80.2\u00a0%, volume 61.3\u00a0%.");
   expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.613, 0.802));
   expect(textsOf(container, ".performance-chart-setting-label")).toEqual(["Your setting"]);
@@ -69,15 +70,28 @@ test("one line of performance against volume, with Your setting as a slider on i
 
 test("a share previewed moves Your setting to its place on the line and leaves a dotted mark at the carving's own point", () => {
   const container = show({ previewShare: 0.65 });
-  expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 65.0\u00a0%, volume 90.0\u00a0%");
+  expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 65.0\u00a0%, volume about 90.0\u00a0%");
   expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.9, 0.65));
   expectAt(centreOf(container, ".performance-chart-carving"), placeInChart(container, 0.613, 0.802));
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 65.0\u00a0%, volume about 90.0\u00a0%.");
+});
+
+test("a share previewed on a curve that does not hold keeps its place, and is spoken as set, without a volume", () => {
+  const container = show({ previewShare: 0.65, previewFiguresHold: false });
+  expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.9, 0.65));
+  expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 65.0\u00a0%");
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 65.0\u00a0%.");
+  // Beyond the line it is the share set, not the figure of the line's end; the carving's own figures are spoken in full
+  rendered!.rerender(chart({ previewShare: 0.95, previewFiguresHold: false }));
+  expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 95.0\u00a0%");
+  rendered!.rerender(chart({ previewFiguresHold: false }));
+  expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 80.2\u00a0%, volume 61.3\u00a0%");
 });
 
 test("a share outside what the curve spans rests on the end of the line nearest to it", () => {
-  expect(setting(show({ previewShare: 0.3 })).getAttribute("aria-valuetext")).toBe("Performance 60.0\u00a0%, volume 100.0\u00a0%");
+  expect(setting(show({ previewShare: 0.3 })).getAttribute("aria-valuetext")).toBe("Performance 60.0\u00a0%, volume about 100.0\u00a0%");
   rendered!.unmount();
-  expect(setting(show({ previewShare: 0.99 })).getAttribute("aria-valuetext")).toBe("Performance 90.0\u00a0%, volume 20.0\u00a0%");
+  expect(setting(show({ previewShare: 0.99 })).getAttribute("aria-valuetext")).toBe("Performance 90.0\u00a0%, volume about 20.0\u00a0%");
 });
 
 test("the arrow keys move Your setting along the line and letting go of the key hands the share on", () => {

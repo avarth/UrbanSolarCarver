@@ -410,8 +410,8 @@ function PerformanceToKeep({ view, form, performance, curveHolds, formDiffersFro
     return settable(passes(least) || passes(most) ? roundedToStep(percent - PERCENT_STEP, PERCENT_STEP) : percent);
   };
   const curve = performance?.curve ?? null;
-  const showsPreview = previewShare !== null && curveHolds && curve !== null && curve.points.length >= 2 && curve.includes_slope_limit;
-  const preview = showsPreview ? figuresAtPerformance(points, previewShare) : null;
+  const previewFiguresHold = curveHolds && curve !== null && curve.points.length >= 2 && curve.includes_slope_limit;
+  const preview = previewShare !== null && previewFiguresHold ? figuresAtPerformance(points, previewShare) : null;
   const carvesAtCutoff = (shownValue(form, "threshold") as ThresholdSpec | null)?.method === "cutoff";
   return (
     <>
@@ -424,7 +424,7 @@ function PerformanceToKeep({ view, form, performance, curveHolds, formDiffersFro
       {performance !== null && (
         <div className={resultsClassName}>
           <PerformanceResults performance={performance} first={placeInChain.first} last={placeInChain.last} metricName={metricName}
-                              previewShare={previewShare} chartDisabled={disabled || analysisOutOfDate}
+                              previewShare={previewShare} previewFiguresHold={previewFiguresHold} chartDisabled={disabled || analysisOutOfDate}
                               onMove={(share) => held.hold(percentOnChart(share))} onRelease={(share) => held.handOn(percentOnChart(share))} />
           {preview !== null && (
             <p className="performance-preview-note">{messages.performancePreview(askedShareText(preview.performance), formatPercent(preview.volume * 100))}</p>

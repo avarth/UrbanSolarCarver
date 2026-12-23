@@ -20,6 +20,8 @@ interface PerformanceResultsProps {
   last: boolean;
   /** The share (0 to 1) of a setting not carved yet, shown on the chart; null: the setting is the last carving's. */
   previewShare: number | null;
+  /** The curve holds for a preview, so the chart may give its figures. */
+  previewFiguresHold: boolean;
   /** The setting cannot be moved on the chart now. */
   chartDisabled: boolean;
   /** The setting is moved on the chart, and let go: the share (0 to 1) it stands at. */
@@ -45,7 +47,7 @@ function reachedText(asked: number, { performance, outcome }: PerformanceSummary
   return outcome === "already_there" ? words.alreadyThere(shareText(performance)) : words.reached(shareText(performance));
 }
 
-export function PerformanceResults({ performance, first, last, previewShare, chartDisabled, onMove, onRelease, metricName = null }: PerformanceResultsProps) {
+export function PerformanceResults({ performance, first, last, previewShare, previewFiguresHold, chartDisabled, onMove, onRelease, metricName = null }: PerformanceResultsProps) {
   // A carving at a cutoff from the config, or from an earlier version, was asked no share: the share reached stands alone.
   const asked = performance.asked ?? null;
   const slopeLimitText = shareText(performance.slope_limit_volume ?? 0);
@@ -69,7 +71,7 @@ export function PerformanceResults({ performance, first, last, previewShare, cha
         </span>
         {slopeLimitText !== shareText(0) && <span className="performance-row-note">{words.slopeLimitTook(slopeLimitText)}</span>}
       </div>
-      <PerformanceChart performance={performance} previewShare={previewShare} disabled={chartDisabled} onMove={onMove} onRelease={onRelease} />
+      <PerformanceChart performance={performance} previewShare={previewShare} previewFiguresHold={previewFiguresHold} disabled={chartDisabled} onMove={onMove} onRelease={onRelease} />
     </div>
   );
 }

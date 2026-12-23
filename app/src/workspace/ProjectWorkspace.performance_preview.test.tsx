@@ -98,11 +98,14 @@ function expectPreview() {
   expect(note()).toBe("Preview: performance 90\u00a0%, volume about 45\u00a0%.");
   expect(fieldShown()).toBe("90");
 }
-/** The setting stands at 90 % in the field and on the chart, without figures of what it would give. */
+/** The setting stands at 90 % in the field and on the chart, without figures of what it would give, shown or spoken. */
 function expectNoFigures() {
   expect(note()).toBeNull();
   expect(fieldShown()).toBe("90");
   expect(container().querySelector(".performance-chart-carving")).not.toBeNull();
+  expect(container().querySelector(".performance-chart svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 90.0\u00a0%.");
+  // An analysis out of date locks the chart, which then has no slider to speak
+  if (handle().getAttribute("role") === "slider") expect(handle().getAttribute("aria-valuetext")).toBe("Performance 90.0\u00a0%");
 }
 const steepestSlope = () => {
   const field = () => panel().querySelector<HTMLInputElement>('[data-setting="max_slope_deg"] input[inputmode]');

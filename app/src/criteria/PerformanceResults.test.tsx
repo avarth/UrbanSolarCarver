@@ -26,7 +26,7 @@ const LATER_CRITERIA = "Later criteria can only raise this.";
 
 function show(props: Partial<Parameters<typeof PerformanceResults>[0]> = {}) {
   rendered = renderForTest((
-    <PerformanceResults performance={TOWER} first last previewShare={null} chartDisabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />
+    <PerformanceResults performance={TOWER} first last previewShare={null} previewFiguresHold chartDisabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />
   ));
   return rendered.container;
 }

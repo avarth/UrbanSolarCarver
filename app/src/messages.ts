@@ -1606,9 +1606,12 @@ export const messages = {
   },
   // The chart of the performance against the volume (criteria/PerformanceChart.tsx): its axes, also the columns of its table, and the handle
   performanceChart: {
-    chartLabel: (performanceText: string, volumeText: string) =>
-      `Performance against volume. Your setting: performance ${performanceText}, volume ${volumeText}.`,
-    handleValue: (performanceText: string, volumeText: string) => `Performance ${performanceText}, volume ${volumeText}`,
+    // *volumeText*: null where the volume of the setting is not known
+    chartLabel: (performanceText: string, volumeText: string | null) =>
+      `Performance against volume. Your setting: performance ${performanceText}${volumeText === null ? "" : `, volume ${volumeText}`}.`,
+    handleValue: (performanceText: string, volumeText: string | null) => `Performance ${performanceText}${volumeText === null ? "" : `, volume ${volumeText}`}`,
+    // The volume of a preview, read from the curve
+    aboutVolume: (volumeText: string) => `about ${volumeText}`,
     performance: "Performance",
     volume: "Volume",
     setting: "Your setting",
