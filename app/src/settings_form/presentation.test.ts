@@ -75,27 +75,27 @@ test("time-based carving folds the cut-above and slope settings", () => {
   expect(group.foldLabel).toBe("More carving settings");
 });
 
-test("weighted carving shows the carve amount and folds the carving rule", () => {
+test("weighted carving shows the performance to keep and folds the carving rule; no setting is the carve amount", () => {
   const [group] = settingsForStep("carving", "daylight");
-  expect(names(group.essential)).toEqual(["carve_fraction"]);
-  expect(group.essential[0]).toMatchObject({ unit: "%", display: "percent" });
-  expect(names(group.folded)).toEqual(["threshold", "performance_kept", "score_smoothing", "carve_above", "carve_above_min_consecutive", "max_slope_deg"]);
+  expect(names(group.essential)).toEqual(["performance_kept"]);
+  expect(group.essential[0]).toMatchObject({ label: "Performance to keep", unit: "%", display: "percent" });
+  expect(names(group.folded)).toEqual(["threshold", "score_smoothing", "carve_above", "carve_above_min_consecutive", "max_slope_deg"]);
   expect(group.folded[0]).toMatchObject({ label: "Carving rule", unit: "choice" });
-  expect(group.folded[1]).toMatchObject({ label: "Performance to keep", unit: "%", display: "percent" });
+  expect(presentedSettingOf("carve_fraction")).toBeNull();
   expect(names(settingsForStep("carving", "tilted_plane")[0].essential)).toEqual([]);
 });
 
 test("percent settings convert both ways", () => {
-  expect(toDisplayValue("carve_fraction", 0.3)).toBe(30);
+  expect(toDisplayValue("performance_kept", 0.3)).toBe(30);
   expect(fromDisplayValue("plate_tolerance", 20)).toBe(0.2);
   expect(toDisplayValue("voxel_size", 0.3)).toBe(0.3);
-  expect(fromDisplayValue("carve_fraction", null)).toBeNull();
+  expect(fromDisplayValue("performance_kept", null)).toBeNull();
 });
 
 test("which modes show a setting", () => {
   expect(settingIsShownIn("voxel_size", "daylight")).toBe(true);
   expect(settingIsShownIn("start_day", "daylight")).toBe(false);
-  expect(settingIsShownIn("carve_fraction", "time-based")).toBe(false);
+  expect(settingIsShownIn("performance_kept", "time-based")).toBe(false);
   expect(settingIsShownIn("threshold", "tilted_plane")).toBe(false);
 });
 
@@ -122,7 +122,7 @@ test("Drop pieces smaller than is shown in m³ at the voxel size the form shows,
   expect(fromDisplayValue("min_voxels", 40, 0.5)).toBe(320);
   expect(fromDisplayValue("min_voxels", 0.01, 1)).toBe(1);
   expect(toDisplayValue("min_voxels", null, 0.5)).toBeNull();
-  expect(toDisplayValue("carve_fraction", 0.3)).toBe(30);            // the percent display needs no voxel size
+  expect(toDisplayValue("performance_kept", 0.3)).toBe(30);          // the percent display needs no voxel size
 });
 
 test("Account for context blocking shows in Settings only for a project with context or terrain, in a mode that traces rays", () => {

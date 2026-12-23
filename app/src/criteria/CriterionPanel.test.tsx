@@ -159,12 +159,12 @@ test("the panel shows three sections with carving open", () => {
 });
 
 test("a closed section shows its summary", () => {
-  const daylight = { ...formFor("daylight"), userValues: { carve_fraction: 0.7 } };
+  const daylight = { ...formFor("daylight"), userValues: { performance_kept: 0.7 } };
   rendered = renderForTest(<PanelInStep {...panelProps({ form: daylight })} />);
   expect(sectionSummary("carving")).toBeNull();                       // open: no summary
   expect(sectionSummary("settings")!.textContent).toBe("Defaults");
   click(sectionHeader("carving"));
-  expect(sectionSummary("carving")!.textContent).toBe("Carve amount 70 %");
+  expect(sectionSummary("carving")!.textContent).toBe("Performance to keep 70\u00a0%");
   expect(sectionSummary("test_surfaces")!.textContent).toBe("windows.ply");
   expect(sectionHeader("settings").textContent).toBe("SettingsDefaults");      // in the header, after the title
   rendered.unmount();
@@ -205,7 +205,7 @@ test("a criterion that is off needs no weather file: the weather box is no probl
 });
 
 test("closed, the carving rule of a criterion that is off reads Off", () => {
-  const daylight = { ...formFor("daylight"), userValues: { carve_fraction: 0.7 } };
+  const daylight = { ...formFor("daylight"), userValues: { performance_kept: 0.7 } };
   rendered = renderForTest(<PanelInStep {...panelProps({ form: daylight, criterionOn: false })} />);
   click(sectionHeader("carving"));
   expect(sectionSummary("carving")!.textContent).toBe("Off");

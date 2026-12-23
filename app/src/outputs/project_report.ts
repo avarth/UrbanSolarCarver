@@ -480,7 +480,7 @@ function calculationPart(studies: ReportStudy[]): string[] {
   return rows.length === 0 ? [] : [heading(2, messages.viewMethodTitle), table(text.calculationColumns, rows, { words: true, caption: text.calculationTable })];
 }
 
-const CARVE_AMOUNT = messages.carveAmountSummary("").trim();
+const [CARVE_AMOUNT] = text.terms.carveAmount;
 
 /** The terms of the report with their definitions: those that this report uses, and no others. */
 function termsPart(input: ProjectReportInput): string[] {

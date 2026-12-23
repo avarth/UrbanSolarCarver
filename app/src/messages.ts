@@ -1206,7 +1206,9 @@ export const messages = {
   fileCount: (count: number) => `${count} ${count === 1 ? "file" : "files"}`,
   startingValues: "Defaults",
   settingsChanged: (count: number) => `${count} ${count === 1 ? "setting" : "settings"} changed`,
-  carveAmountSummary: (percentText: string) => `Carve amount ${percentText}`,
+  performanceKeptSummary: (percentText: string) => `Performance to keep ${percentText}`,
+  // A criterion whose config names a carving rule the app does not offer
+  ruleFromConfigSummary: "Set in the config file",
   viewKeptSummary: (percentText: string) => `View kept ${percentText}`,
   requiredViewSummary: (percentText: string) => `Required view ${percentText}`,
   // A view criterion on the rule Whole view: every test point included, or those from a height up.
@@ -1239,11 +1241,8 @@ export const messages = {
   // Under the histogram while the line shows a cutoff not run yet: dragged, or set in the form since the carving shown.
   cutoffPreview: (cutoffText: string, keptText: string) =>
     `Preview: a cutoff at ${cutoffText} keeps about ${keptText} of the volume, before the slope limit.`,
-  cutoffPreviewWithCarveAmount: (carveAmountText: string, cutoffText: string, keptText: string) =>
-    `Preview: carve amount ${carveAmountText}, a cutoff at ${cutoffText}, keeps about ${keptText} of the volume, before the slope limit.`,
-  // The same preview for a criterion whose carving reports its performance: both figures are read from the curve, after the slope limit.
-  cutoffPreviewWithPerformance: (carveAmountText: string, cutoffText: string, volumeText: string, performanceText: string) =>
-    `Preview: carve amount ${carveAmountText}, a cutoff at ${cutoffText}: volume about ${volumeText}, performance about ${performanceText}.`,
+  // Under the chart of a weighted criterion while it shows a performance not carved yet: both figures are read from the curve.
+  performancePreview: (performanceText: string, volumeText: string) => `Preview: performance ${performanceText}, volume about ${volumeText}.`,
   slopeLimitNote: (count: number) => `The slope limit also removed ${groupedDigits(count)} ${count === 1 ? "voxel" : "voxels"} below the cutoff.`,
 
   // Envelope and massing (5.6; R2 5: two parts, each built on its own)
@@ -1510,8 +1509,8 @@ export const messages = {
   meshFormatNames: { ply: "PLY", obj: "OBJ", stl: "STL", glb: "GLB" },
   timeBasisChoices: { standard: "Standard time", daylight_saving: "Daylight saving time", solar: "Solar time" },
   raysPerPatchChoices: { "1": "1, at the patch center", "4": "4, spread over the patch", "9": "9, spread over the patch", "16": "16, spread over the patch" },
-  // The first two are the rules of a view criterion, the last two those of the other weighted modes.
-  carvingRuleChoices: { view_from_height: "Whole view", view_kept: "Share of the view", carve_fraction: "Manual", headtail: "Automatic" },
+  // The two rules of a view criterion
+  carvingRuleChoices: { view_from_height: "Whole view", view_kept: "Share of the view" },
   // Under Whole view with a height above 0, in the main view: the height in use, with the test points counted when the results are in date.
   countingFrom: (heightText: string) => `Test points included from ${heightText} up`,
   countingFromOf: (heightText: string, counted: string, total: string) => `Test points included from ${heightText} up: ${counted} of ${total}`,
@@ -1520,8 +1519,10 @@ export const messages = {
   // The last sentence of the height's help (setting_presentation.json), and the same with the elevation of the lowest test point of the last analysis.
   countedFromDatum: "Heights are measured from the lowest test point of this criterion.",
   countedFromDatumAt: (elevationText: string) => `Heights are measured from the lowest test point of this criterion (elevation ${elevationText} in the model).`,
-  // A view criterion whose config names a rule the app does not offer (a carve amount, automatic, a cutoff).
+  // A view criterion whose config names a rule the app does not offer (a cutoff).
   viewRuleFromConfig: "The carving rule of this criterion was set in its config file. Choose a rule here to replace it.",
+  // A weighted criterion whose config holds a cutoff: its number field is empty
+  cutoffFromConfig: "This criterion carves at a score cutoff set in its config file. Set a performance here to replace it.",
   // The results of a view criterion (criteria/ViewKeptResults.tsx)
   viewKeptResults: {
     viewKept: "View kept",
@@ -1588,29 +1589,30 @@ export const messages = {
     heading: "With current settings",
     performance: "Performance",
     volume: "Volume",
+    // After the share asked ("80 %"), what the carving reached of it
+    reached: (reachedText: string) => `asked; ${reachedText} reached`,
+    alreadyThere: (reachedText: string) => `asked; ${reachedText} already there`,
+    mostACutGives: (reachedText: string) => `asked; ${reachedText} is the most a cut gives`,
     ofEmptySite: (beforeText: string) => `of what an empty site gives the test surfaces; ${beforeText} before carving`,
     ofMaximumVolume: "of the maximum volume",
     ofMaximumVolumeAndReceived: (receivedText: string) => `of the maximum volume; ${receivedText} of what the earlier criteria left`,
     laterCriteria: "Later criteria can only raise this.",
+    slopeLimitTook: (shareText: string) => `The slope limit took ${shareText} of it.`,
     // In place of the figures, for a criterion whose analysis is from before they were reported
     olderAnalysis: "Run the analysis again to see what this setting gives.",
     // The help of Performance; *metricName*: the measure of the criterion's mode as Simulate names it, null while the names are not read yet
     performanceHelp: (metricName: string | null) =>
       `What reaches the test surfaces, as a share of what they would receive with the site empty.${metricName === null ? "" : ` Measure in Simulate: ${metricName}.`}`,
   },
-  // The chart of the performance and the volume against the carve amount (criteria/PerformanceChart.tsx): its axis, lines and table columns
+  // The chart of the performance against the volume (criteria/PerformanceChart.tsx): its axes, also the columns of its table, and the handle
   performanceChart: {
-    chartLabel: (settingText: string) => `Performance and volume against the carve amount. Your setting: ${settingText}.`,
-    carveAmount: "Carve amount",
+    chartLabel: (performanceText: string, volumeText: string) =>
+      `Performance against volume. Your setting: performance ${performanceText}, volume ${volumeText}.`,
+    handleValue: (performanceText: string, volumeText: string) => `Performance ${performanceText}, volume ${volumeText}`,
     performance: "Performance",
     volume: "Volume",
     setting: "Your setting",
   },
-  // Under the carving rule Automatic, which has no setting: the cut of the last carving.
-  automaticCut: (cutoffText: string) =>
-    `Cutoff ${cutoffText}, calculated from the distribution of the voxel scores. If you drag the line on the histogram, the rule changes to Manual.`,
-  automaticBeforeCarving: "The cutoff is calculated from the distribution of the voxel scores during the carving.",
-  ruleSwitchedFromAutomatic: "The carving rule changed from Automatic to Manual, because you moved the cutoff.",
   // The balance temperature strip: the names of its two handles, the two ends of the dead band.
   balanceLowerEnd: "Useful below",
   balanceUpperEnd: "Overheating above",

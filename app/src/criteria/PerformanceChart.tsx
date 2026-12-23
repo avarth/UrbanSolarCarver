@@ -1,76 +1,134 @@
-// The performance and the volume of a weighted criterion against the carve amount, at every cutoff of the curve the run summary carries:
-// two lines, each named at its end and in a different stroke, so colour is not needed to tell them apart. A dotted vertical mark shows the
-// setting of the last carving, a dashed one the carve amount previewed on the histogram, as the preview's note gives it. The same points are in a table for screen readers.
-// Drawn as SVG, as ViewCurveChart, whose grid it shares.
+// The performance of a weighted criterion against the volume it leaves: one line through the cuts of the curve the run summary carries and
+// the carving's own point, with "Your setting" as a handle on it. The handle is dragged sideways or moved with its keys; it follows the line,
+// and the step hands the share on when it is let go. While it shows another share than the last carving's, a dotted mark stays at the carving.
+// The same points are in a table for screen readers. Drawn as SVG, as ViewCurveChart, whose vertical grid it shares.
+import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import type { PerformanceSummary } from "../api_client/client";
 import { formatNumber, formatPercent } from "../format_numbers";
 import { messages } from "../messages";
-import type { PerformanceCurve } from "../api_client/client";
-import { figuresAtCutoff } from "./performance_curve";
-import { BASELINE, CHART_HEIGHT, CHART_WIDTH, PLOT_LEFT, PLOT_TOP, ShareGrid, spreadApart, yOfShare } from "./ViewCurveChart";
+import { figuresAtPerformance, performanceAtVolume, percentOf, performanceRange, pointsByVolume } from "./performance_curve";
+import { BASELINE, CHART_HEIGHT, CHART_WIDTH, PLOT_LEFT, PLOT_TOP, ShareGrid, yOfShare } from "./ViewCurveChart";
 import "../theme/panels.css";
 
 const words = messages.performanceChart;
 
-const ROOM_FOR_LINE_NAMES = 66;
-const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - ROOM_FOR_LINE_NAMES;
-const X_TICKS = [{ amount: 0, anchor: "start" }, { amount: 0.5, anchor: "middle" }, { amount: 1, anchor: "end" }] as const;
+const PLOT_RIGHT = 12;                 // room for half of the last tick label
+const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT;
+const VOLUME_TICKS = [0, 0.5, 1];
+const HANDLE_RADIUS = 5;
+// A key moves the setting by half a point of performance. Up and left are the same way along the line, as are down and right.
+const KEY_STEPS: Record<string, number> = { ArrowUp: 0.005, ArrowLeft: 0.005, ArrowDown: -0.005, ArrowRight: -0.005 };
+const isHandleKey = (key: string) => key === "Home" || key === "End" || KEY_STEPS[key] !== undefined;
 
-type CurvePoint = PerformanceCurve["points"][number];
+const xOfVolume = (volume: number) => PLOT_LEFT + Math.min(1, Math.max(0, volume)) * PLOT_WIDTH;
+const shareText = (share: number) => formatNumber(share * 100, messages.units.percent, 1);
 
-const xOfAmount = (carveAmount: number) => PLOT_LEFT + Math.min(1, Math.max(0, carveAmount)) * PLOT_WIDTH;
-const shareText = (share: number) => formatNumber(share * 100, "%", 1);
+interface PerformanceChartProps {
+  performance: PerformanceSummary;
+  /** The share (0 to 1) of a setting not carved yet, shown on the line; null: the setting is the last carving's, at its own point. */
+  previewShare: number | null;
+  /** The setting cannot be moved now (a run is under way, the analysis is out of date). */
+  disabled: boolean;
+  /** Your setting is being moved: the performance (0 to 1) where it is on the line. */
+  onMove: (share: number) => void;
+  /** Your setting was let go at this performance. */
+  onRelease: (share: number) => void;
+}
 
-/** *previewCarveAmount*: the carve amount (0 to 1) of the cutoff previewed on the histogram, or null. Draws nothing for a curve of fewer than two points. */
-export function PerformanceChart({ curve, previewCarveAmount }: { curve: PerformanceCurve; previewCarveAmount: number | null }) {
-  const setting = figuresAtCutoff(curve, curve.chosen_cutoff);
-  if (setting === null) return null;
-  // The curve ascends by cutoff, so its carve amount descends: turned round, the points run from left to right.
-  const points = [...curve.points].reverse();
-  const path = (shareOf: (point: CurvePoint) => number) =>
-    points.map((point, index) => `${index === 0 ? "M" : "L"}${xOfAmount(point.carve_amount).toFixed(1)} ${yOfShare(shareOf(point)).toFixed(1)}`).join(" ");
+/** Draws nothing for a curve of fewer than two points. */
+export function PerformanceChart({ performance, previewShare, disabled, onMove, onRelease }: PerformanceChartProps) {
+  const dragging = useRef(false);
+  // The share last told while the setting is moved, handed on when it is let go; null when it has not moved.
+  const movedShare = useRef<number | null>(null);
+  const { curve } = performance;
+  if (curve === null || curve.points.length < 2) return null;
 
-  const end = points[points.length - 1];
-  const performanceEnd = yOfShare(end.performance), volumeEnd = yOfShare(end.volume);
-  const [performanceNameY, volumeNameY] = performanceEnd <= volumeEnd ? spreadApart(performanceEnd, volumeEnd) : spreadApart(volumeEnd, performanceEnd).reverse();
-  const nameX = xOfAmount(end.carve_amount) + 4;
-  const settingX = xOfAmount(setting.carveAmount);
+  const points = pointsByVolume(performance);
+  const { least, most } = performanceRange(points);
+  const leastVolume = points[0].volume, mostVolume = points[points.length - 1].volume;
+  const setting = previewShare === null ? { performance: performance.performance, volume: performance.volume } : figuresAtPerformance(points, previewShare);
+  const settingX = xOfVolume(setting.volume), settingY = yOfShare(setting.performance);
+  // The line falls to the right, so the name has room above the handle in the left half and under it in the right half.
+  const isInLeftHalf = setting.volume <= 0.5;
+
+  const move = (share: number) => {
+    movedShare.current = share;
+    onMove(share);
+  };
+  const letGo = () => {
+    const share = movedShare.current;
+    dragging.current = false;
+    movedShare.current = null;
+    if (share !== null) onRelease(share);
+  };
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    event.preventDefault();
+    // A number still being typed in the field is done with, and the keys move the handle after the drag
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragging.current = true;
+  };
+  // The pointer is read against the chart's box, the handle's parent.
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    if (!dragging.current) return;
+    const bounds = event.currentTarget.parentElement!.getBoundingClientRect();
+    if (bounds.width === 0) return;
+    const volume = (((event.clientX - bounds.left) / bounds.width) * CHART_WIDTH - PLOT_LEFT) / PLOT_WIDTH;
+    move(performanceAtVolume(points, Math.min(mostVolume, Math.max(leastVolume, volume))));
+  };
+  const moveWithKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || !isHandleKey(event.key)) return;
+    event.preventDefault();
+    const to = event.key === "Home" ? most : event.key === "End" ? least : Math.min(most, Math.max(least, setting.performance + KEY_STEPS[event.key]));
+    if (to !== setting.performance) move(to);
+  };
 
   return (
     <figure className="performance-chart">
-      <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={words.chartLabel(formatPercent(setting.carveAmount * 100))}>
-        <ShareGrid plotWidth={PLOT_WIDTH} />
-        {X_TICKS.map(({ amount, anchor }) => (
-          <text key={amount} className="histogram-tick" x={xOfAmount(amount)} y={BASELINE + 4} textAnchor={anchor} dominantBaseline="hanging">{formatPercent(amount * 100)}</text>
-        ))}
-        <line className="performance-chart-setting" x1={settingX} x2={settingX} y1={PLOT_TOP - 2} y2={BASELINE} />
-        <text className="performance-chart-setting-label" x={settingX} y={PLOT_TOP - 6} textAnchor={setting.carveAmount > 0.5 ? "end" : "start"}>{words.setting}</text>
-        {previewCarveAmount !== null && (
-          <line className="performance-chart-preview" x1={xOfAmount(previewCarveAmount)} x2={xOfAmount(previewCarveAmount)} y1={PLOT_TOP - 2} y2={BASELINE} />
-        )}
-        <path className="performance-chart-line performance-chart-line-performance" d={path((point) => point.performance)} />
-        <text className="performance-chart-line-label performance-chart-line-label-performance" x={nameX} y={performanceNameY} dominantBaseline="middle">{words.performance}</text>
-        <path className="performance-chart-line performance-chart-line-volume" d={path((point) => point.volume)} />
-        <text className="performance-chart-line-label performance-chart-line-label-volume" x={nameX} y={volumeNameY} dominantBaseline="middle">{words.volume}</text>
-      </svg>
+      <div className="performance-chart-plot">
+        <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={words.chartLabel(shareText(setting.performance), shareText(setting.volume))}>
+          <ShareGrid plotWidth={PLOT_WIDTH} />
+          <text className="performance-chart-axis-title" x={0} y={0} dominantBaseline="hanging">{words.performance}</text>
+          {VOLUME_TICKS.map((volume) => (
+            <text key={volume} className="histogram-tick" x={xOfVolume(volume)} y={BASELINE + 4} textAnchor="middle" dominantBaseline="hanging">{formatPercent(volume * 100)}</text>
+          ))}
+          <path className="performance-chart-line"
+                d={points.map((point, index) => `${index === 0 ? "M" : "L"}${xOfVolume(point.volume).toFixed(1)} ${yOfShare(point.performance).toFixed(1)}`).join(" ")} />
+          {previewShare !== null && (
+            <circle className="performance-chart-carving" cx={xOfVolume(performance.volume)} cy={yOfShare(performance.performance)} r={HANDLE_RADIUS} />
+          )}
+          <circle className="performance-chart-handle-point" cx={settingX} cy={settingY} r={HANDLE_RADIUS} />
+          <text className="performance-chart-setting-label" textAnchor={isInLeftHalf ? "start" : "end"} x={isInLeftHalf ? settingX + 8 : settingX - 8}
+                y={isInLeftHalf ? Math.max(PLOT_TOP + 6, settingY - 6) : Math.min(BASELINE - 4, settingY + 16)}>{words.setting}</text>
+        </svg>
+        {/* Locked it is no slider, but stays in the page, so a drag under way when a run starts is still let go */}
+        <div className="performance-chart-handle" tabIndex={disabled ? -1 : 0}
+             style={{ left: `${(settingX / CHART_WIDTH) * 100}%`, top: `${(settingY / CHART_HEIGHT) * 100}%` }}
+             {...(disabled ? {} : {
+               role: "slider", "aria-label": words.setting, "aria-valuemin": percentOf(least), "aria-valuemax": percentOf(most),
+               "aria-valuenow": percentOf(setting.performance), "aria-valuetext": words.handleValue(shareText(setting.performance), shareText(setting.volume)),
+             })}
+             onPointerDown={startDrag} onPointerMove={drag} onPointerUp={letGo} onPointerCancel={letGo}
+             onKeyDown={moveWithKeys} onKeyUp={(event) => { if (isHandleKey(event.key)) letGo(); }} onBlur={letGo} />
+      </div>
       <figcaption className="performance-chart-caption">
-        <span className="performance-chart-axis-title">{words.carveAmount}</span>
+        <span className="performance-chart-axis-title">{words.volume}</span>
         {!curve.includes_slope_limit && <span className="performance-chart-note">{messages.viewCurve.beforeSlopeLimit}</span>}
       </figcaption>
       <div className="visually-hidden">
         <table>
           <thead>
             <tr>
-              <th scope="col">{words.carveAmount}</th>
-              <th scope="col">{words.performance}</th>
               <th scope="col">{words.volume}</th>
+              <th scope="col">{words.performance}</th>
             </tr>
           </thead>
           <tbody>
             {points.map((point, index) => (
               <tr key={index}>
-                <th scope="row">{shareText(point.carve_amount)}</th>
+                <th scope="row">{shareText(point.volume)}</th>
                 <td>{shareText(point.performance)}</td>
-                <td>{shareText(point.volume)}</td>
               </tr>
             ))}
           </tbody>

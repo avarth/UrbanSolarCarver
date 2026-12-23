@@ -8,7 +8,7 @@ import { plainModeName } from "../modes";
 import type { ColdPeriodState, Hemisphere } from "./analysis_period";
 import { defaultValue, shownValue, type FormState, type SchemaProperty } from "./form_state";
 import {
-  ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS, fromDisplayValue, settingsOfField, shownSliderOf, thresholdIsShadowToleratedIn,
+  ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS, fromDisplayValue, settingsOfField, settingView, shownSliderOf, thresholdIsShadowToleratedIn,
   toDisplayValue, unitBesideValue, type SettingView,
 } from "./presentation";
 import { SettingTooltip } from "./SettingTooltip";
@@ -173,6 +173,11 @@ export function automaticValueOf(view: SettingView, form: FormState): AutomaticV
   return null;
 }
 
+/** The carving rule of a weighted mode whose threshold is unset: a view criterion keeps the whole view, the others the performance to keep. */
+function defaultRuleOf(form: FormState): string {
+  return isViewCriterion(form) ? messages.carvingRuleChoices.view_from_height : settingView("performance_kept", form.mode).label;
+}
+
 /** The default as the tooltip writes it ("1.0 m", "on", "21 Dec, 10 to 14 h", "automatic"). */
 export function defaultTextOf(view: SettingView, form: FormState, isShadowTolerated: boolean): string {
   if (view.widget === "analysis_period") {
@@ -182,7 +187,7 @@ export function defaultTextOf(view: SettingView, form: FormState, isShadowTolera
   }
   const value = toDisplayValue(view.name, defaultValue(form, view.name), shownValue(form, "voxel_size"));
   const unit = unitBesideValue(view, value);
-  if (view.widget === "threshold" && value === null) return isShadowTolerated ? withUnit("0", unit) : messages.carvingRuleChoices.carve_fraction;
+  if (view.widget === "threshold" && value === null) return isShadowTolerated ? withUnit("0", unit) : defaultRuleOf(form);
   if (value === null) return view.emptyText ?? (automaticValueOf(view, form)?.text === messages.switchedOff ? messages.switchedOff : messages.automatic);
   if (typeof value === "boolean") return value ? messages.switchedOn : messages.switchedOff;
   if (typeof value === "string") return CHOICE_NAMES[view.name]?.[value] ?? value;
@@ -241,7 +246,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       );
       break;
     case "threshold":
-      controlElement = <ThresholdRule {...control} value={shown as ThresholdSpec | null} isShadowTolerated={isShadowTolerated} unit={unit} onThreshold={changeTo} />;
+      controlElement = <ThresholdRule {...control} value={shown as ThresholdSpec | null} defaultRule={defaultRuleOf(form)} isShadowTolerated={isShadowTolerated} unit={unit} onThreshold={changeTo} />;
       break;
     case "tilted_plane_angles":
       controlElement = (

@@ -5,7 +5,7 @@ import { SERVICE_CRITERION_KEYS, SERVICE_SCHEMA, serviceModes } from "../api_cli
 import { formReducer, initialFormState, type FormState } from "../settings_form/form_state";
 import { settingView } from "../settings_form/presentation";
 import { automaticValueOf, emptyMeaningOf } from "../settings_form/SettingField";
-import { addStyleSheetForTest, click, press, renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { addStyleSheetForTest, byRole, click, press, renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { CarvingStep, browserAutoUpdateChoice, forgetBrowserAutoUpdateChoice, testPointHeightsOf, type CarvingStepProps } from "../criteria/CarvingStep";
 import { EnvelopeAndMassingStep, StoreyTable, storeyRows, type EnvelopeAndMassingStepProps, type PlatesFile } from "../steps/EnvelopeAndMassingStep";
@@ -22,7 +22,7 @@ import { messages } from "../messages";
 import { inProjectSession } from "../api_client/project_session_for_test";
 
 const SCHEMA = SERVICE_SCHEMA;
-const MODES = serviceModes("time-based", "daylight", "tilted_plane", "view");
+const MODES = serviceModes("time-based", "daylight", "irradiance", "benefit", "radiative_cooling", "tilted_plane", "view");
 
 function formFor(modeName: string, settings: Record<string, unknown> = {}): FormState {
   return initialFormState({ schema: SCHEMA, modes: MODES, settings: { mode: modeName, ...settings }, gridPlan: null });
@@ -129,9 +129,9 @@ test("leaving the threshold field at the stored number submits nothing after the
   expect(field().value).toBe("3");
 });
 
-test("a weighted mode shows Carve amount in % and no number tiles; the angle rule says it has no threshold and no histogram", () => {
+test("a weighted mode shows Performance to keep in % and no number tiles; the angle rule says it has no threshold and no histogram", () => {
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("daylight"), isWeightedMode: true })} />);
-  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Carve amount");
+  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Performance to keep");
   expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("70");
   expect(rendered.container.textContent).not.toContain("Obstruction removed");
   rendered.unmount();
@@ -656,34 +656,43 @@ const releaseHandleKey = (container: HTMLElement, key: string) => act(() => {
   cutoffHandle(container).dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
 });
 
-test("a weighted mode: Manual or Automatic at the top, the control of the rule under it, and the histogram in both", () => {
-  for (const [threshold, controlLabel] of [[null, "Carve amount"], [{ method: "headtail" }, null]] as const) {
-    rendered = renderForTest(<CarvingStep {...weightedCarvingProps(threshold === null ? {} : { threshold })} />);
-    const container = rendered.container;
-    // The panel's section is titled Carving rule: the choice's own label is for screen readers only.
-    expect(container.querySelector(".carving-rule-choice .setting-label")!.textContent).toBe("Carving rule");
-    expect(container.querySelector(".carving-rule-choice .setting-label")!.classList.contains("visually-hidden")).toBe(true);
-    expect(ruleChoices(container).map((choice) => [choice.parentElement!.textContent, choice.checked]))
-      .toEqual([["Manual", threshold === null], ["Automatic", threshold !== null]]);
-    expect(container.querySelector(".threshold-control label")?.textContent ?? null).toBe(controlLabel);
-    expect(container.querySelector(".score-histogram")).not.toBeNull();
-    expect(container.querySelector(".score-histogram-axis-title")!.textContent).toBe("Overcast sky each voxel hides, m²");
-    // The rule is no longer in the fold, and the histogram comes before it.
-    expect(container.querySelector('.carving-settings [data-setting="threshold"]')).toBeNull();
-    expect(container.querySelector(".score-histogram")!.compareDocumentPosition(container.querySelector(".carving-settings")!))
-      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    rendered.unmount();
-  }
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({ threshold: { method: "headtail" } })} />);
-  expect(rendered.container.textContent).toContain("Cutoff 1.5 m², calculated from the distribution of the voxel scores. If you drag the line on the histogram, the rule changes to Manual.");
+test("a warning that names a setting the form does not show gives its config name", () => {
+  const state = { ...initialRunState(["thresholding"]), issues: [{ code: "carve_fraction_unused", message: "carve_fraction=0.5 is unused", stage: "thresholding" }] } as unknown as RunRecord["state"];
+  rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_update", runId: "r", state, refusal: null })} project="p"
+                                        origin="carving_update" mode="daylight" onGoToSetting={vi.fn()} />);
+  expect(rendered.container.textContent).toContain(messages.issues.settingUnused("carve_fraction"));
 });
 
-test("a cutoff the config holds in a weighted mode shows as Manual, at the carve amount it stands for", () => {
-  // The cut at 1.5 carves the points scoring 5 and 9.6: 14.6 of 15.6, a carve amount of 93.6 %.
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({ threshold: { method: "cutoff", value: 1.5 } })} />);
-  expect(ruleChoices(rendered.container).map((choice) => choice.checked)).toEqual([true, false]);
-  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Carve amount");
-  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("93.6");
+test("a weighted criterion has no carving rule choice and no carve amount", () => {
+  for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) {
+    rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor(mode), isWeightedMode: true, scorePoints: DAYLIGHT_POINTS })} />);
+    const container = rendered.container;
+    expect(container.querySelector(".carving-rule-choice")).toBeNull();
+    expect(container.textContent).not.toMatch(/carve amount|Manual|Automatic/i);
+    const control = container.querySelector<HTMLElement>(".threshold-control")!;
+    expect(control.dataset.setting).toBe("performance_kept");
+    expect(control.querySelector("input[type=range]")).toBeNull();                 // the chart is the slider
+    expect(control.querySelector(".setting-unit")!.textContent).toBe("%");
+    unfoldCarvingSettings(container);
+    for (const setting of ["threshold", "performance_kept", "carve_fraction"]) expect(container.querySelector(`.carving-settings [data-setting="${setting}"]`)).toBeNull();
+    rendered.unmount();
+  }
+  rendered = null;
+});
+
+test("the histogram of a weighted criterion shows the last carving's cutoff, which cannot be moved", () => {
+  const onThresholdCommit = vi.fn(), onChange = vi.fn();
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { onThresholdCommit, onChange })} />);
+  const container = rendered.container;
+  expect(container.querySelector(".score-histogram-axis-title")!.textContent).toBe("Overcast sky each voxel hides, m²");
+  expect(cutoffHandle(container).getAttribute("aria-disabled")).toBe("true");
+  pressHandleKey(container, "PageUp");
+  releaseHandleKey(container, "PageUp");
+  type(controlNumber(container), "90");
+  expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("1.5");
+  expect(container.querySelector(".score-histogram-preview")).toBeNull();
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 test("the Shade allowed per voxel slider ends at the highest score the cutoff is compared with", () => {
@@ -699,62 +708,25 @@ test("the Shade allowed per voxel slider ends at the highest score the cutoff is
   expect(rendered.container.querySelector(".threshold-slider-ends")!.textContent).toBe("09.6 m²·h, the highest of any voxel");
 });
 
-test("choosing Manual starts from the amount the cut on the histogram carves; Automatic unsets the carve amount", () => {
-  const onChange = vi.fn();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { autoUpdate: false, onChange })} />);
-  click(ruleChoices(rendered.container)[1]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "headtail" }, carve_fraction: null });
-  rendered.unmount();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({ threshold: { method: "headtail" } }, { autoUpdate: false, onChange })} />);
-  // The cut at 1.5 carves the points scoring 5 and 9.6: 14.6 of 15.6, a carve amount of 93.6 %.
-  click(ruleChoices(rendered.container)[0]);
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: null, carve_fraction: 0.936 });
-});
-
-test("under Manual, moving the cutoff line previews what it keeps, shows the amount it stands for, and sets that amount when let go", () => {
-  // The points score 0, 1, 5 and 9.6 (15.6 in all); the cut is at 1.5. Page Up moves it a tenth of the range, to 2.46: the points
-  // 5 and 9.6 go, 14.6 of 15.6 (93.6 %), and two of the four points stay.
+test("in Sun hours, moving the cutoff line previews what it keeps, shows it in the control, and sets the cutoff when let go", () => {
+  // The points score 0, 1, 5 and 9.6; the cut is at 1.5. Page Up moves it a tenth of the range, to 2.46: two of the four points stay.
   const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { onThresholdCommit })} />);
+  rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);
   const container = rendered.container;
   expect(cutoffHandle(container).getAttribute("role")).toBe("slider");
-  expect(cutoffHandle(container).getAttribute("aria-valuetext")).toBe("1.5 m², keeps about 50 % of the volume");
+  expect(cutoffHandle(container).getAttribute("aria-valuetext")).toBe("1.5 m²·h, keeps about 50 % of the volume");
   expect(container.querySelector(".score-histogram-preview-note")).toBeNull();
   pressHandleKey(container, "PageUp");
   expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("2.46");
   expect(container.querySelector(".score-histogram-preview-note")!.textContent)
-    .toBe("Preview: carve amount 94 %, a cutoff at 2.46 m², keeps about 50 % of the volume, before the slope limit.");
-  expect(container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("93.6");
+    .toBe("Preview: a cutoff at 2.46 m²·h keeps about 50 % of the volume, before the slope limit.");
+  expect(controlNumber(container).value).toBe("2.46");
   expect(onThresholdCommit).not.toHaveBeenCalled();
   releaseHandleKey(container, "PageUp");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, carve_fraction: 0.936 });
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 2.46 }, carve_fraction: null });
   // Until the carving it started comes back, the line stays where it was let go.
   expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("2.46");
-});
-
-test("the line sets Manual's carve amount, also over a cutoff the config holds; under Automatic it switches to Manual and says so; in Sun hours it sets the cutoff", () => {
-  const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({ threshold: { method: "cutoff", value: 1.5 } }, { onThresholdCommit })} />);
-  pressHandleKey(rendered.container, "PageUp");
-  releaseHandleKey(rendered.container, "PageUp");
-  expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, carve_fraction: 0.936 });
-  rendered.unmount();
-
-  const props = weightedCarvingProps({ threshold: { method: "headtail" } }, { onThresholdCommit });
-  rendered = renderForTest(<CarvingStep {...props} />);
-  pressHandleKey(rendered.container, "End");
-  expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent).toMatch(/^Preview: carve amount 0 %, a cutoff at 9.6/);
-  releaseHandleKey(rendered.container, "End");
-  expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, carve_fraction: 0 });     // nothing scores above the highest
-  rendered.rerender(<CarvingStep {...props} form={formFor("daylight", { carve_fraction: 0 })} />);
-  expect(rendered.container.textContent).toContain("The carving rule changed from Automatic to Manual, because you moved the cutoff.");
-  rendered.unmount();
-
-  rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);         // Sun hours, cut at 1.5 m²·h
-  pressHandleKey(rendered.container, "ArrowRight");
-  releaseHandleKey(rendered.container, "ArrowRight");
-  expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: { method: "cutoff", value: 1.6 }, carve_fraction: null });
-  expect(rendered.container.querySelector(".score-histogram-axis-title")!.textContent).toBe("Shade each voxel casts, m²·h");
+  expect(container.querySelector(".score-histogram-axis-title")!.textContent).toBe("Shade each voxel casts, m²·h");
 });
 
 test("the line follows the pointer while it is dragged and is set when the pointer lets go", () => {
@@ -776,39 +748,38 @@ test("the line follows the pointer while it is dragged and is set when the point
 
 test("with auto-update off, a cutoff let go changes the form and stays on the histogram as a preview until a carving update runs it", () => {
   const onChange = vi.fn(), onThresholdCommit = vi.fn();
-  const props = weightedCarvingProps({}, { autoUpdate: false, onChange, onThresholdCommit });
+  const props = carvingProps({ autoUpdate: false, onChange, onThresholdCommit });
   rendered = renderForTest(<CarvingStep {...props} />);
   pressHandleKey(rendered.container, "PageUp");
   releaseHandleKey(rendered.container, "PageUp");
-  expect(onChange).toHaveBeenCalledExactlyOnceWith({ threshold: null, carve_fraction: 0.936 });
+  const values = { threshold: { method: "cutoff", value: 2.46 }, carve_fraction: null };
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(values);
   expect(onThresholdCommit).not.toHaveBeenCalled();
-  // The form holds the new amount, not stored yet: the line is where that amount cuts, a preview.
-  const changed = formReducer(props.form, { type: "values_changed", values: { carve_fraction: 0.936 } });
-  rendered.rerender(<CarvingStep {...props} form={changed} />);
+  // The form holds the new cutoff, not stored yet: the line is there, a preview.
+  rendered.rerender(<CarvingStep {...props} form={formReducer(props.form, { type: "values_changed", values })} />);
   expect(rendered.container.querySelector(".score-histogram-preview")).not.toBeNull();
-  expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent).toContain("carve amount 94 %");
+  expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent).toContain("Preview: a cutoff at 2.46");
 });
 
-test("the line follows the Carve amount slider before it is let go, as a preview", () => {
-  // 95 % of the 15.6 is 14.8: the cut falls at the point scoring 1, which keeps two of the four points.
+test("the line follows the Shade allowed per voxel slider before it is let go, as a preview", () => {
   const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { onThresholdCommit })} />);
-  type(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!, "95");
+  rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit })} />);
+  type(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[type=range]")!, "6");
   expect(onThresholdCommit).not.toHaveBeenCalled();
-  expect(rendered.container.querySelector(".histogram-cutoff-label")!.textContent).toBe("1");
+  expect(rendered.container.querySelector(".histogram-cutoff-label")!.textContent).toBe("6");
   expect(rendered.container.querySelector(".score-histogram-preview-note")!.textContent)
-    .toBe("Preview: carve amount 95 %, a cutoff at 1 m², keeps about 50 % of the volume, before the slope limit.");
+    .toBe("Preview: a cutoff at 6\u00a0m²·h keeps about 75\u00a0% of the volume, before the slope limit.");
 });
 
-/** What the carving of SCORE_POINTS at a cutoff of 1.5 reports as a Daylight criterion. */
+/** What the carving of SCORE_POINTS at a cutoff of 1.5 reports as a Daylight criterion that was asked 70 %. */
 const PERFORMANCE: PerformanceSummary = {
   metric: "sky_component", unit: "%", empty: 33.97, before: 18.42, now: 24.05,
-  performance: 0.708, performance_before: 0.542, volume: 0.694, volume_of_received: 0.618, points: 40,
+  performance: 0.708, performance_before: 0.542, asked: 0.7, outcome: "reached", volume: 0.694, volume_of_received: 0.618, points: 40,
   curve: {
     chosen_cutoff: 1.5, includes_slope_limit: true,
     points: [
-      { cutoff: 1.5, carve_amount: 0.936, performance: 0.708, volume: 0.45 },
-      { cutoff: 5.5, carve_amount: 0.615, performance: 0.608, volume: 0.85 },
+      { cutoff: 1, carve_amount: 0, performance: 0.9, volume: 0.45 },
+      { cutoff: 5.5, carve_amount: 0, performance: 0.608, volume: 0.85 },
       { cutoff: 9.6, carve_amount: 0, performance: 0.55, volume: 1 },
     ],
   },
@@ -816,19 +787,23 @@ const PERFORMANCE: PerformanceSummary = {
 const OLDER_ANALYSIS_NOTE = "Run the analysis again to see what this setting gives.";
 const performanceCarving = (performance: PerformanceSummary | null, measureMissing = false) =>
   ({ ...CARVING, performance, performance_measure_missing: measureMissing });
-const previewNote = (container: HTMLElement) => container.querySelector(".score-histogram-preview-note")!.textContent;
-// The preview of the cutoff Page Up moves the line to, 2.46: worked out from the score points, and read from the curve (24 % of the way
-// from the point at 1.5 to the one at 5.5: 0.45 + 0.24 x 0.4 and 0.708 - 0.24 x 0.1).
-const PREVIEW_FROM_SCORES = "Preview: carve amount 94\u00a0%, a cutoff at 2.46\u00a0m², keeps about 50\u00a0% of the volume, before the slope limit.";
-const PREVIEW_FROM_CURVE = "Preview: carve amount 94\u00a0%, a cutoff at 2.46\u00a0m²: volume about 55\u00a0%, performance about 68\u00a0%.";
+const performanceNote = (container: HTMLElement) => container.querySelector(".performance-preview-note")?.textContent ?? null;
+const yourSetting = (container: HTMLElement) => byRole(container, "slider", "Your setting");
+const settingText = (container: HTMLElement) => yourSetting(container).getAttribute("aria-valuetext");
+const releaseKey = (element: Element, key: string) => act(() => { element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true })); });
+const performanceProps = (overrides: Partial<CarvingStepProps> = {}, settings: Record<string, unknown> = {}) =>
+  weightedCarvingProps(settings, { summary: performanceCarving(PERFORMANCE), ...overrides });
+const formWithShare = (form: FormState, share: number) => formReducer(form, { type: "values_changed", values: { threshold: null, performance_kept: share } });
+/** The form once *share* is stored. */
+const storedShare = (share: number) => formFor("daylight", { performance_kept: share });
 
-test("a weighted criterion shows its performance and volume under the histogram; Sun hours, the angle rule and Views do not", () => {
+test("a weighted criterion shows its performance and volume under the number field; Sun hours, the angle rule and Views do not", () => {
   const summary = performanceCarving(PERFORMANCE);
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary })} />);
   const results = rendered.container.querySelector(".performance-results")!;
   expect(results.textContent).toContain("With current settings");
-  expect(results.textContent).toContain("Performance70.8\u00a0%of what an empty site gives the test surfaces; 54.2\u00a0% before carving");
-  expect(rendered.container.querySelector(".score-histogram")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(results.textContent).toContain("Performance70\u00a0%asked; 70.8\u00a0% reachedof what an empty site gives the test surfaces; 54.2\u00a0% before carving");
+  expect(rendered.container.querySelector(".threshold-control")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
   rendered.unmount();
   // Even beside the block of another mode's carving (the mode was changed since)
@@ -858,49 +833,223 @@ test("the figures of a run are shown also when its analysis lacks the measure th
   expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
 });
 
-test("while the cutoff line is moved the preview and a mark on the chart follow the curve", () => {
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE) })} />);
-  expect(rendered.container.querySelector(".performance-chart-preview")).toBeNull();
-  pressHandleKey(rendered.container, "PageUp");
-  expect(previewNote(rendered.container)).toBe(PREVIEW_FROM_CURVE);
-  expect(rendered.container.querySelector(".performance-chart-preview")).not.toBeNull();
+test("typing a performance and leaving the field runs the carving with performance_kept", () => {
+  const onThresholdCommit = vi.fn(), onChange = vi.fn();
+  rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit, onChange })} />);
+  const container = rendered.container;
+  expect(controlNumber(container).value).toBe("70");
+  type(controlNumber(container), "82");
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+  expect(settingText(container)).toBe("Performance 82.0\u00a0%, volume 55.2\u00a0%");       // the handle goes along
+  typeAndLeave(controlNumber(container), "82");
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.82 });
+  expect(onChange).not.toHaveBeenCalled();
+  // A share is set to a tenth of a percent, and never to 0
+  typeAndLeave(controlNumber(container), "82.46");
+  expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.825 });
+  expect(controlNumber(container).value).toBe("82.5");
+  typeAndLeave(controlNumber(container), "0.04");
+  expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.001 });
 });
 
-test("the preview is worked out from the scores without a curve to read, or with one from before the slope limit", () => {
-  const curve = PERFORMANCE.curve!;
-  for (const unread of [null, { ...curve, points: curve.points.slice(0, 1) }, { ...curve, includes_slope_limit: false }]) {
-    const shown = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving({ ...PERFORMANCE, curve: unread }) })} />);
-    pressHandleKey(shown.container, "PageUp");
-    expect(previewNote(shown.container)).toBe(PREVIEW_FROM_SCORES);
+test("with auto-update off a performance typed or moved goes to the form once the user is done with it, and runs nothing", () => {
+  const onThresholdCommit = vi.fn(), onChange = vi.fn();
+  const props = performanceProps({ autoUpdate: false, onThresholdCommit, onChange });
+  rendered = renderForTest(<CarvingStep {...props} />);
+  type(controlNumber(rendered.container), "82");
+  expect(onChange).not.toHaveBeenCalled();
+  typeAndLeave(controlNumber(rendered.container), "82");
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.82 });
+  rendered.rerender(<CarvingStep {...props} form={formWithShare(props.form, 0.82)} />);
+  expect(performanceNote(rendered.container)).toBe("Preview: performance 82\u00a0%, volume about 55\u00a0%.");
+  press(yourSetting(rendered.container), "Home");
+  releaseKey(yourSetting(rendered.container), "Home");
+  expect(onChange).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.9 });
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+});
+
+test("0 and a number above 100 are refused in the field", () => {
+  const onThresholdCommit = vi.fn();
+  // Also in the empty field of a criterion that carves at a cutoff, which stays empty
+  for (const [settings, shown] of [[{}, "70"], [{ threshold: { method: "cutoff", value: 1.5 } }, ""]] as const) {
+    rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit }, settings)} />);
+    for (const refused of ["0", "150"]) {
+      const field = controlNumber(rendered.container);
+      typeKeys(field, refused);
+      expect(rendered.container.querySelector(".threshold-control .setting-error")!.textContent).toBe("Use a number above 0, up to 100.");
+      act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+      expect(field.value).toBe(shown);
+      expect(performanceNote(rendered.container)).toBeNull();
+    }
+    rendered.unmount();
+  }
+  rendered = null;
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+});
+
+test("while Your setting is dragged the note gives the preview", () => {
+  const onThresholdCommit = vi.fn();
+  rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit })} />);
+  const container = rendered.container, handle = yourSetting(container);
+  expect(settingText(container)).toBe("Performance 70.8\u00a0%, volume 69.4\u00a0%");         // the carving's own point
+  expect(performanceNote(container)).toBeNull();
+  // The chart is 260 px wide, as its view box
+  vi.spyOn(handle.parentElement!, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 260, height: 130 }));
+  const axis = container.querySelector(".performance-chart .histogram-axis")!;
+  const left = Number(axis.getAttribute("x1")), right = Number(axis.getAttribute("x2"));
+  const pointer = (type: string, volume: number) => act(() => {
+    handle.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: left + volume * (right - left) }));
+  });
+  pointer("pointerdown", 0.694);
+  pointer("pointermove", 0.5517);
+  expect(performanceNote(container)).toBe("Preview: performance 82\u00a0%, volume about 55\u00a0%.");
+  expect(controlNumber(container).value).toBe("82");
+  expect(container.querySelector(".performance-chart-carving")).not.toBeNull();
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+  pointer("pointerup", 0.5517);
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.82 });
+});
+
+test("a share handed on stays in the field and on the chart until the form holds it and its results arrive", () => {
+  // Also for a carving that was asked no share (a cutoff from the config, or an earlier version), which cannot tell that the form's is new
+  for (const asked of [0.7, null]) {
+    const summary = performanceCarving({ ...PERFORMANCE, asked });
+    const props = performanceProps({ summary });
+    const shown = renderForTest(<CarvingStep {...props} />);
+    const expectHeld = () => {
+      expect(controlNumber(shown.container).value).toBe("90");
+      expect(settingText(shown.container)).toBe("Performance 90.0\u00a0%, volume 45.0\u00a0%");
+      expect(performanceNote(shown.container)).toBe("Preview: performance 90\u00a0%, volume about 45\u00a0%.");
+    };
+    press(yourSetting(shown.container), "Home");
+    releaseKey(yourSetting(shown.container), "Home");
+    expectHeld();                                                                              // waiting behind another run
+    shown.rerender(<CarvingStep {...props} form={formWithShare(props.form, 0.9)} />);
+    expectHeld();                                                                              // in the form, not stored yet
+    shown.rerender(<CarvingStep {...props} form={storedShare(0.9)} />);
+    expectHeld();                                                                              // stored, the stage status not read yet
+    shown.rerender(<CarvingStep {...props} form={storedShare(0.9)} carvingDimmed />);
+    expectHeld();                                                                              // running
+    const reached = performanceCarving({ ...PERFORMANCE, asked: 0.9, performance: 0.901, volume: 0.448 });
+    shown.rerender(<CarvingStep {...props} form={storedShare(0.9)} summary={reached} />);
+    expect(settingText(shown.container)).toBe("Performance 90.1\u00a0%, volume 44.8\u00a0%");
+    expect(performanceNote(shown.container)).toBeNull();
     shown.unmount();
   }
 });
 
-const withCarveAmount = (form: FormState, amount: number) => formReducer(form, { type: "values_changed", values: { carve_fraction: amount } });
+test("a share typed after another was moved on the chart replaces it, also back to the stored one while the other is on its way", () => {
+  const onThresholdCommit = vi.fn();
+  rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit })} />);
+  press(yourSetting(rendered.container), "Home");
+  releaseKey(yourSetting(rendered.container), "Home");
+  typeAndLeave(controlNumber(rendered.container), "70");
+  expect(onThresholdCommit.mock.calls).toEqual([[{ threshold: null, performance_kept: 0.9 }], [{ threshold: null, performance_kept: 0.7 }]]);
+  expect(settingText(rendered.container)).toBe("Performance 70.8\u00a0%, volume 69.4\u00a0%");
+});
+
+test("a share below what the least carving gives previews the least carving", () => {
+  rendered = renderForTest(<CarvingStep {...performanceProps()} />);
+  type(controlNumber(rendered.container), "30");
+  expect(performanceNote(rendered.container)).toBe("Preview: performance 55\u00a0%, volume about 100\u00a0%.");
+  expect(settingText(rendered.container)).toBe("Performance 55.0\u00a0%, volume 100.0\u00a0%");
+  type(controlNumber(rendered.container), "95");                                             // and one above the most a cut gives, that cut
+  expect(performanceNote(rendered.container)).toBe("Preview: performance 90\u00a0%, volume about 45\u00a0%.");
+});
+
+test("Your setting moved to an end of the line asks for no more than that end gives", () => {
+  const onThresholdCommit = vi.fn();
+  const curve = PERFORMANCE.curve!;
+  const [most, middle, least] = curve.points;
+  // 90.0 and 54.8 % rounded; and 0, which the engine refuses as a share to keep
+  for (const [ends, atHome, atEnd] of [[[0.8996, 0.5478], 0.899, 0.547], [[0.9, 0], 0.9, 0.001]] as const) {
+    const points = [{ ...most, performance: ends[0] }, middle, { ...least, performance: ends[1] }];
+    rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit, summary: performanceCarving({ ...PERFORMANCE, curve: { ...curve, points } }) })} />);
+    for (const [key, share] of [["Home", atHome], ["End", atEnd]] as const) {
+      press(yourSetting(rendered.container), key);
+      releaseKey(yourSetting(rendered.container), key);
+      expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, performance_kept: share });
+    }
+    rendered.unmount();
+  }
+  rendered = null;
+});
+
+test("a criterion that carves at a cutoff from its config has an empty field, and a share typed replaces the cutoff", () => {
+  const onThresholdCommit = vi.fn();
+  const summary = performanceCarving({ ...PERFORMANCE, asked: null, outcome: null });
+  const line = "This criterion carves at a score cutoff set in its config file. Set a performance here to replace it.";
+  rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit, summary }, { threshold: { method: "cutoff", value: 1.5 } })} />);
+  const container = rendered.container;
+  expect(controlNumber(container).value).toBe("");
+  expect(container.querySelector(".step-reason")!.textContent).toBe(line);
+  expect(container.querySelector(".performance-row-figure")!.textContent).toBe("70.8\u00a0%");
+  expect(container.querySelector(".performance-row-asked")).toBeNull();
+  expect(settingText(container)).toBe("Performance 70.8\u00a0%, volume 69.4\u00a0%");
+  expect(performanceNote(container)).toBeNull();
+  // Entered and left empty: the cutoff stays
+  typeAndLeave(controlNumber(container), "");
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+  typeAndLeave(controlNumber(container), "82");
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.82 });
+  rendered.rerender(<CarvingStep {...performanceProps({ onThresholdCommit, summary })} form={storedShare(0.82)} />);
+  expect(container.textContent).not.toContain(line);
+  expect(controlNumber(container).value).toBe("82");
+});
+
+test("before a carving there is the number field and no chart", () => {
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: null, scorePoints: null })} />);
+  expect(controlNumber(rendered.container).value).toBe("70");
+  expect(rendered.container.querySelector(".performance-results")).toBeNull();
+  rendered.unmount();
+  // Nor where nothing reaches the test surfaces on an empty site, whose carving reports no curve
+  for (const performance of [null, { ...PERFORMANCE, curve: null }]) {
+    const shown = renderForTest(<CarvingStep {...performanceProps({ summary: performanceCarving(performance) })} />);
+    expect(controlNumber(shown.container).disabled).toBe(false);
+    expect(shown.container.querySelector(".performance-chart")).toBeNull();
+    type(controlNumber(shown.container), "82");
+    expect(performanceNote(shown.container)).toBeNull();
+    shown.unmount();
+  }
+  rendered = null;
+});
 
 // When the curve holds is tested in ProjectWorkspace.performance_preview.
-test("the preview is read from the curve while it holds, also with the carving dimmed, and from the scores when it does not", () => {
-  const props = weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE) });
-  for (const [curveHolds, analysisOutOfDate] of [[false, false], [true, true]]) {
-    const shown = renderForTest(<CarvingStep {...props} form={withCarveAmount(props.form, 0.3)} curveHolds={curveHolds} analysisOutOfDate={analysisOutOfDate} />);
-    expect(previewNote(shown.container)).toContain("of the volume, before the slope limit.");
-    expect(shown.container.querySelector(".performance-chart-preview")).toBeNull();
+test("without a curve that holds, Your setting still moves and is handed on, but no preview figures are given", () => {
+  const beforeSlopeLimit = performanceCarving({ ...PERFORMANCE, curve: { ...PERFORMANCE.curve!, includes_slope_limit: false } });
+  for (const overrides of [{ curveHolds: false }, { summary: beforeSlopeLimit }]) {
+    const onThresholdCommit = vi.fn();
+    const shown = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit, ...overrides })} />);
+    press(yourSetting(shown.container), "Home");
+    expect(controlNumber(shown.container).value).toBe("90");
+    expect(performanceNote(shown.container)).toBeNull();
+    releaseKey(yourSetting(shown.container), "Home");
+    expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.9 });
     shown.unmount();
   }
-  rendered = renderForTest(<CarvingStep {...props} form={withCarveAmount(props.form, 0.3)} carvingDimmed />);
-  expect(previewNote(rendered.container)).toContain("performance about");
-  expect(rendered.container.querySelector(".performance-chart-preview")).not.toBeNull();
 });
 
-test("the preview's mark on the chart stands at the carve amount the note gives, not at the one the curve has at that cutoff", () => {
-  // The curve goes from 94 % at a cutoff of 1.5 to 62 % at 5.5; the scores give 94 % for a cut between the scores 1 and 5
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE) })} />);
-  pressHandleKey(rendered.container, "PageUp");
-  expect(previewNote(rendered.container)).toContain("carve amount 94\u00a0%");
-  const chart = rendered.container.querySelector(".performance-chart")!;
-  const xOf = (selector: string, end = "x1") => Number(chart.querySelector(selector)!.getAttribute(end));
-  const left = xOf(".histogram-axis"), right = xOf(".histogram-axis", "x2");
-  expect((xOf(".performance-chart-preview") - left) / (right - left)).toBeCloseTo((5 + 9.6) / (1 + 5 + 9.6), 3);
+test("a performance not handed on yet is not taken to another criterion, nor to another mode of the same one", () => {
+  rendered = renderForTest(<CarvingStep {...performanceProps({ criterionId: "1" })} />);
+  type(controlNumber(rendered.container), "82");
+  rendered.rerender(<CarvingStep {...performanceProps({ criterionId: "2" })} />);
+  expect(controlNumber(rendered.container).value).toBe("70");
+  type(controlNumber(rendered.container), "82");
+  rendered.rerender(<CarvingStep {...performanceProps({ criterionId: "2", form: formFor("irradiance") })} />);
+  expect(controlNumber(rendered.container).value).toBe("70");
+});
+
+test("a view criterion and Sun hours keep their controls", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } }, { summary: performanceCarving(PERFORMANCE) })} />);
+  expect(ruleChoices(rendered.container).map((choice) => choice.parentElement!.textContent)).toEqual(["Whole view", "Share of the view"]);
+  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Required view");
+  expect(rendered.container.querySelector(".threshold-control input[type=range]")).not.toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...carvingProps({ summary: performanceCarving(PERFORMANCE) })} />);
+  expect(ruleChoices(rendered.container)).toEqual([]);
+  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Shade allowed per voxel");
+  expect(rendered.container.querySelector(".threshold-control input[type=range]")).not.toBeNull();
+  expect(cutoffHandle(rendered.container).getAttribute("aria-disabled")).toBe("false");
 });
 
 test("the performance and its chart are dimmed with the carving when the analysis is out of date, their text at full opacity", () => {
@@ -932,9 +1081,15 @@ test("a criterion's place in the chain comes from the run summary, and says what
 
 test("the cutoff line cannot be moved while the threshold cannot be changed", () => {
   const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { onThresholdCommit, thresholdDisabledReason: "A run is in progress" })} />);
-  expect(cutoffHandle(rendered.container).getAttribute("aria-disabled")).toBe("true");
+  rendered = renderForTest(<CarvingStep {...performanceProps({ thresholdDisabledReason: "A run is in progress" })} />);
+  expect(controlNumber(rendered.container).disabled).toBe(true);
+  expect(rendered.container.querySelector('.performance-chart [role="slider"]')).toBeNull();
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { thresholdDisabledReason: "A run is in progress" })} />);
   expect(ruleChoices(rendered.container).every((choice) => choice.disabled)).toBe(true);
+  rendered.unmount();
+  rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit, thresholdDisabledReason: "A run is in progress" })} />);
+  expect(cutoffHandle(rendered.container).getAttribute("aria-disabled")).toBe("true");
   pressHandleKey(rendered.container, "PageUp");
   releaseHandleKey(rendered.container, "PageUp");
   expect(onThresholdCommit).not.toHaveBeenCalled();
@@ -957,12 +1112,12 @@ function typeKeys(input: HTMLInputElement, text: string) {
   for (let length = 1; length <= text.length; length++) type(input, text.slice(0, length));
 }
 
-test("Carve amount typed past 100 keystroke by keystroke keeps the stored amount and runs nothing on leave", () => {
+test("Performance to keep typed past 100 keystroke by keystroke keeps the stored share and runs nothing on leave", () => {
   const onThresholdCommit = vi.fn(), onChange = vi.fn();
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("daylight"), isWeightedMode: true, onThresholdCommit, onChange })} />);
   const field = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
   typeKeys(field, "150");
-  expect(rendered.container.querySelector(".threshold-control .setting-error")!.textContent).toBe("Use 0 to 100.");
+  expect(rendered.container.querySelector(".threshold-control .setting-error")!.textContent).toBe("Use a number above 0, up to 100.");
   act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
   expect(onThresholdCommit).not.toHaveBeenCalled();
   expect(field.value).toBe("70");
@@ -987,11 +1142,11 @@ test("while the analysis is out of date, only a carving setting with an error st
   expect(onCarvingSettingCommit).not.toHaveBeenCalled();
 });
 
-test("the carving rule's info sits beside Manual | Automatic on one row, not on a line of its own", () => {
+test("the carving rule's info sits beside Whole view | Share of the view on one row, not on a line of its own", () => {
   // A setting field is a column (settings_form.css); the carving rule's is a row (panels.css).
   const removeStyleSheets = [addStyleSheetForTest("src/settings_form/settings_form.css"), addStyleSheetForTest("src/theme/panels.css")];
   try {
-    rendered = renderForTest(<CarvingStep {...weightedCarvingProps({})} />);
+    rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
     const choice = rendered.container.querySelector('[data-setting="threshold"]')!;
     expect(getComputedStyle(choice).flexDirection).toBe("row");
     // The "i" comes after the radios in the page, so the reading and tab order are the order on the screen
@@ -1012,12 +1167,9 @@ const heightNumber = (container: HTMLElement) => heightField(container)!.querySe
 const heightSlider = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[type=range]");
 const countingLine = (container: HTMLElement) => container.querySelector<HTMLElement>(".counting-from-line");
 
-test("the two rules of a view criterion share one row in equal columns; the two of another mode keep their own look", () => {
+test("the two rules of a view criterion share one row in equal columns", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-view")).toBe(true);
-  rendered.unmount();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({})} />);
-  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-view")).toBe(false);
 });
 
 test("a new view criterion opens on Whole view, with Share of the view beside it, no control and no height line in the main view", () => {
@@ -1342,10 +1494,9 @@ test("the 3D view cuts the selected criterion's test surfaces only on Whole view
   expect(testSurfacesCutOf(formFor("view", { view_from_height_m: 12 }), undefined, null, cells, origin)).toBeNull();
 });
 
-test("a daylight criterion saves what it saved before", () => {
+test("a daylight criterion saves its performance to keep and nothing of the view rules", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { onThresholdCommit })} />);
   typeAndLeave(controlNumber(rendered.container), "50");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, carve_fraction: 0.5 });
-  expect(ruleChoices(rendered.container).map((choice) => choice.parentElement!.textContent)).toEqual(["Manual", "Automatic"]);
+  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.5 });
 });

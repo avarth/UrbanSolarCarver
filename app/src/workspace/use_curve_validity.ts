@@ -1,5 +1,5 @@
-// Whether the performance curve of the selected criterion's last carving still holds for the preview of another cutoff (CarvingStep). It is a
-// curve over the cutoff, so it stays right while only the criterion's own cutoff or amount changes, stored or not, running or not; anything
+// Whether the performance curve of the selected criterion's last carving still holds for the preview of another performance (CarvingStep). It is
+// a curve over the cuts, so it stays right while only the criterion's own performance to keep or cutoff changes, stored or not, running or not; anything
 // else the carving reads makes it another curve: the analysis, what the earlier criteria left, the base height, the other carving settings.
 // The stage status says that a carving is out of date but not why. So the page notes what a carving was made with when its summary comes
 // while the service calls it current, and compares it with what holds now. Without such a note (a project opened with its carving out of
@@ -18,7 +18,7 @@ import type { StageState } from "../stages";
 interface CarvingNote {
   /** The carving's numbers, as text: the note is of these and no others. */
   carving: string;
-  /** The stored carving settings other than the cutoff or the amount, and those of the cutoff or the amount. */
+  /** The stored carving settings other than the performance or the cutoff, and those of the performance or the cutoff. */
   otherSettings: string;
   thresholdSettings: string;
   earlierIds: readonly string[];
@@ -48,7 +48,7 @@ function settingsKey(form: FormState, names: readonly string[], values: Record<s
   return JSON.stringify(names.map((name) => inKeyOrder(shownValue(withValues, name) ?? null)));
 }
 
-/** The carving settings of the form's mode other than the cutoff or the amount (the slope limit, the smoothing). */
+/** The carving settings of the form's mode other than the performance or the cutoff (the slope limit, the smoothing). */
 function otherCarvingSettings(mode: string): string[] {
   return settingsForStep("carving", mode, null).flatMap((group) => [...group.essential, ...group.folded]).map((view) => view.name)
     .filter((name) => !(THRESHOLD_SETTINGS as readonly string[]).includes(name));

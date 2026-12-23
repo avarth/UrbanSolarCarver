@@ -1,6 +1,7 @@
-import { afterEach, expect, test } from "vitest";
-import type { PerformanceCurve } from "../api_client/client";
-import { renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { act } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+import type { PerformanceSummary } from "../api_client/client";
+import { byRole, press, renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { PerformanceChart } from "./PerformanceChart";
 
 let rendered: RenderedOverlay | null = null;
@@ -10,72 +11,186 @@ afterEach(() => {
   rendered = null;
 });
 
-const CURVE: PerformanceCurve = {
-  chosen_cutoff: 20, includes_slope_limit: true,
-  points: [
-    { cutoff: 10, carve_amount: 1, performance: 0.9, volume: 0.2 },
-    { cutoff: 20, carve_amount: 0.5, performance: 0.708, volume: 0.694 },
-    { cutoff: 40, carve_amount: 0, performance: 0.55, volume: 0.98 },
-  ],
+/** A carving that was asked 80 % and keeps 80.2 % with 61.3 % of the volume. */
+const CARVING: PerformanceSummary = {
+  metric: "sky_component", unit: "%", empty: 33.97, before: 18.42, now: 27.24,
+  performance: 0.802, performance_before: 0.542, volume: 0.613, volume_of_received: 0.613, points: 40, asked: 0.8, outcome: "reached",
+  curve: {
+    chosen_cutoff: 15, includes_slope_limit: true,
+    points: [
+      { cutoff: 10, carve_amount: 0, performance: 0.9, volume: 0.2 },
+      { cutoff: 20, carve_amount: 0, performance: 0.7, volume: 0.8 },
+      { cutoff: 40, carve_amount: 0, performance: 0.6, volume: 1 },
+    ],
+  },
 };
 
-function show(curve: PerformanceCurve, previewCarveAmount: number | null = null) {
-  rendered = renderForTest(<PerformanceChart curve={curve} previewCarveAmount={previewCarveAmount} />);
+type ChartProps = Parameters<typeof PerformanceChart>[0];
+function chart(props: Partial<ChartProps> = {}) {
+  return <PerformanceChart performance={CARVING} previewShare={null} disabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />;
+}
+function show(props: Partial<ChartProps> = {}) {
+  rendered = renderForTest(chart(props));
   return rendered.container;
 }
 const textsOf = (container: HTMLElement, selector: string) => [...container.querySelectorAll(selector)].map((element) => element.textContent);
-const xOf = (container: HTMLElement, selector: string) => Number(container.querySelector(selector)!.getAttribute("x1"));
-/** Where a carve amount (0 to 1) falls on the axis, from the axis line's two ends. */
-function placeOnAxis(container: HTMLElement, carveAmount: number) {
-  const axis = container.querySelector(".histogram-axis")!;
-  const left = Number(axis.getAttribute("x1")), right = Number(axis.getAttribute("x2"));
-  return left + carveAmount * (right - left);
+const setting = (container: HTMLElement) => byRole(container, "slider", "Your setting");
+const release = (element: Element, key: string) => act(() => { element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true })); });
+/** Where the volume and the performance (0 to 1) fall in the chart, from the axis line and the grid. */
+function placeInChart(container: HTMLElement, volume: number, performance: number) {
+  const axis = container.querySelector(".histogram-axis")!, top = container.querySelectorAll(".histogram-grid-line")[2];
+  const [left, right, bottom] = ["x1", "x2", "y1"].map((name) => Number(axis.getAttribute(name)));
+  return { x: left + volume * (right - left), y: bottom - performance * (bottom - Number(top.getAttribute("y1"))) };
+}
+const centreOf = (container: HTMLElement, selector: string) => {
+  const circle = container.querySelector(selector)!;
+  return { x: Number(circle.getAttribute("cx")), y: Number(circle.getAttribute("cy")) };
+};
+function expectAt(place: { x: number; y: number }, wanted: { x: number; y: number }) {
+  expect(place.x).toBeCloseTo(wanted.x, 3);
+  expect(place.y).toBeCloseTo(wanted.y, 3);
 }
 
-test("draws two lines against the carve amount and marks the setting", () => {
-  const container = show(CURVE);
-  expect(container.querySelectorAll("path.performance-chart-line")).toHaveLength(2);
-  expect(textsOf(container, ".performance-chart-line-label")).toEqual(["Performance", "Volume"]);
-  expect(textsOf(container, ".performance-chart-setting-label")).toEqual(["Your setting"]);
-  expect(xOf(container, ".performance-chart-setting")).toBeCloseTo(placeOnAxis(container, 0.5));
-  expect(textsOf(container, ".performance-chart-axis-title")).toEqual(["Carve amount"]);
-  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance and volume against the carve amount. Your setting: 50\u00a0%.");
-  expect(container.querySelector(".performance-chart-preview")).toBeNull();
-});
-
-test("both axes run from 0 to 100 %, however far the curve reaches", () => {
-  const container = show({ ...CURVE, points: CURVE.points.slice(1) });
+test("one line of performance against volume, with Your setting as a slider on it", () => {
+  const container = show();
+  expect(container.querySelectorAll("path")).toHaveLength(1);
+  expect(container.querySelector("path")!.getAttribute("d")!.match(/[ML]/g)).toHaveLength(4);        // three candidates and the carving's own point
   expect(textsOf(container, "svg .histogram-tick")).toEqual(["0\u00a0%", "50\u00a0%", "100\u00a0%", "0\u00a0%", "50\u00a0%", "100\u00a0%"]);
-  expect(xOf(container, ".performance-chart-setting")).toBeCloseTo(placeOnAxis(container, 0.5));
+  expect(textsOf(container, ".performance-chart-axis-title")).toEqual(["Performance", "Volume"]);
+  const slider = setting(container);
+  expect(slider.getAttribute("aria-valuetext")).toBe("Performance 80.2\u00a0%, volume 61.3\u00a0%");
+  expect(["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => Number(slider.getAttribute(name)))).toEqual([60, 80.2, 90]);
+  expect(slider.tabIndex).toBe(0);
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 80.2\u00a0%, volume 61.3\u00a0%.");
+  expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.613, 0.802));
+  expect(textsOf(container, ".performance-chart-setting-label")).toEqual(["Your setting"]);
+  expect(container.querySelector(".performance-chart-carving")).toBeNull();
 });
 
-test("a second mark stands at the carve amount previewed", () => {
-  const container = show(CURVE, 0.25);
-  expect(xOf(container, ".performance-chart-preview")).toBeCloseTo(placeOnAxis(container, 0.25));
-  expect(xOf(container, ".performance-chart-setting")).toBeCloseTo(placeOnAxis(container, 0.5));
+test("a share previewed moves Your setting to its place on the line and leaves a dotted mark at the carving's own point", () => {
+  const container = show({ previewShare: 0.65 });
+  expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 65.0\u00a0%, volume 90.0\u00a0%");
+  expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.9, 0.65));
+  expectAt(centreOf(container, ".performance-chart-carving"), placeInChart(container, 0.613, 0.802));
 });
 
-test("the table for screen readers holds every point, by carve amount, also two at the same amount", () => {
-  const sameAmount = { cutoff: 50, carve_amount: 0, performance: 0.542, volume: 1 };
-  const container = show({ ...CURVE, points: [...CURVE.points, sameAmount] });
-  expect(textsOf(container, "thead th")).toEqual(["Carve amount", "Performance", "Volume"]);
-  const rows = [...container.querySelectorAll("tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent));
-  expect(rows).toEqual([
-    ["0.0\u00a0%", "54.2\u00a0%", "100.0\u00a0%"], ["0.0\u00a0%", "55.0\u00a0%", "98.0\u00a0%"],
-    ["50.0\u00a0%", "70.8\u00a0%", "69.4\u00a0%"], ["100.0\u00a0%", "90.0\u00a0%", "20.0\u00a0%"],
+test("a share outside what the curve spans rests on the end of the line nearest to it", () => {
+  expect(setting(show({ previewShare: 0.3 })).getAttribute("aria-valuetext")).toBe("Performance 60.0\u00a0%, volume 100.0\u00a0%");
+  rendered!.unmount();
+  expect(setting(show({ previewShare: 0.99 })).getAttribute("aria-valuetext")).toBe("Performance 90.0\u00a0%, volume 20.0\u00a0%");
+});
+
+test("the arrow keys move Your setting along the line and letting go of the key hands the share on", () => {
+  const onMove = vi.fn(), onRelease = vi.fn();
+  const container = show({ previewShare: 0.65, onMove, onRelease });
+  const shareAfter = (key: string) => {
+    expect(press(setting(container), key)).toBe(true);          // the page does not scroll
+    return onMove.mock.lastCall![0];
+  };
+  // Up and left are the same way along the line, to more performance; down and right to more volume
+  for (const key of ["ArrowUp", "ArrowLeft"]) expect(shareAfter(key)).toBeCloseTo(0.655);
+  for (const key of ["ArrowDown", "ArrowRight"]) expect(shareAfter(key)).toBeCloseTo(0.645);
+  expect(shareAfter("Home")).toBe(0.9);
+  expect(shareAfter("End")).toBe(0.6);
+  expect(onRelease).not.toHaveBeenCalled();
+  release(setting(container), "End");
+  expect(onRelease).toHaveBeenCalledExactlyOnceWith(0.6);
+  release(setting(container), "Tab");
+  expect(press(setting(container), "a")).toBe(false);
+  expect(onRelease).toHaveBeenCalledOnce();
+});
+
+test("a key at the end of the line moves nothing and hands nothing on", () => {
+  const onMove = vi.fn(), onRelease = vi.fn();
+  const container = show({ previewShare: 0.3, onMove, onRelease });
+  press(setting(container), "ArrowDown");
+  release(setting(container), "ArrowDown");
+  expect(onMove).not.toHaveBeenCalled();
+  expect(onRelease).not.toHaveBeenCalled();
+});
+
+/** Sends pointer events to the handle of a chart drawn at the size of its view box. */
+function pointerOn(container: HTMLElement) {
+  const handle = container.querySelector<HTMLElement>(".performance-chart-handle")!;
+  const [, , width, height] = container.querySelector("svg")!.getAttribute("viewBox")!.split(" ").map(Number);
+  vi.spyOn(handle.parentElement!, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width, height }));
+  return (type: string, clientX: number) => act(() => { handle.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX })); });
+}
+
+test("dragging tells the share under the pointer and letting go hands it on once", () => {
+  const onMove = vi.fn(), onRelease = vi.fn();
+  const container = show({ onMove, onRelease });
+  const pointer = pointerOn(container);
+  const at = (volume: number) => placeInChart(container, volume, 0).x;
+  pointer("pointermove", at(0.9));                 // nothing is held yet
+  expect(onMove).not.toHaveBeenCalled();
+  pointer("pointerdown", at(0.613));
+  pointer("pointermove", at(0.9));                 // halfway between 80 % and 100 % of the volume
+  expect(onMove.mock.lastCall![0]).toBeCloseTo(0.65);
+  pointer("pointermove", at(0.05));                // past the end of the line
+  expect(onMove.mock.lastCall![0]).toBe(0.9);
+  expect(onRelease).not.toHaveBeenCalled();
+  pointer("pointerup", at(0.05));
+  expect(onRelease).toHaveBeenCalledExactlyOnceWith(0.9);
+  pointer("pointerup", at(0.05));
+  pointer("pointermove", at(0.5));
+  expect(onRelease).toHaveBeenCalledOnce();
+  expect(onMove).toHaveBeenCalledTimes(2);
+  // Pressed and let go without a move: nothing was set
+  pointer("pointerdown", at(0.613));
+  pointer("pointerup", at(0.613));
+  expect(onRelease).toHaveBeenCalledOnce();
+});
+
+test("a disabled chart has no slider to move", () => {
+  const onMove = vi.fn(), onRelease = vi.fn();
+  const container = show({ disabled: true, onMove, onRelease });
+  expect(container.querySelector('[role="slider"]')).toBeNull();
+  expect(container.querySelector(".performance-chart-handle-point")).not.toBeNull();         // where the setting stands is still shown
+  const handle = container.querySelector<HTMLElement>(".performance-chart-handle")!;
+  expect(handle.tabIndex).toBe(-1);
+  const pointer = pointerOn(container);
+  pointer("pointerdown", 100);
+  pointer("pointermove", 120);
+  pointer("pointerup", 120);
+  press(handle, "ArrowUp");
+  release(handle, "ArrowUp");
+  expect(onMove).not.toHaveBeenCalled();
+  expect(onRelease).not.toHaveBeenCalled();
+});
+
+test("a chart disabled while Your setting is dragged still hands the share on when it is let go", () => {
+  const onRelease = vi.fn();
+  const container = show({ onRelease });
+  const pointer = pointerOn(container);
+  pointer("pointerdown", 100);
+  pointer("pointermove", placeInChart(container, 0.9, 0).x);
+  rendered!.rerender(chart({ onRelease, disabled: true }));
+  pointer("pointerup", 100);
+  expect(onRelease).toHaveBeenCalledOnce();
+  expect(onRelease.mock.lastCall![0]).toBeCloseTo(0.65);
+});
+
+test("a curve of fewer than two points draws nothing", () => {
+  const curve = CARVING.curve!;
+  for (const drawn of [null, { ...curve, points: [] }, { ...curve, points: curve.points.slice(0, 1) }]) {
+    expect(show({ performance: { ...CARVING, curve: drawn } }).innerHTML).toBe("");
+    rendered!.unmount();
+  }
+  rendered = null;
+});
+
+test("the table for screen readers has the columns Volume and Performance", () => {
+  const container = show();
+  expect(textsOf(container, "thead th")).toEqual(["Volume", "Performance"]);
+  expect([...container.querySelectorAll("tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+    ["20.0\u00a0%", "90.0\u00a0%"], ["61.3\u00a0%", "80.2\u00a0%"], ["80.0\u00a0%", "70.0\u00a0%"], ["100.0\u00a0%", "60.0\u00a0%"],
   ]);
 });
 
 test("a curve from before the slope limit says so", () => {
   const note = "Calculated before the slope limit, which removes slightly more volume.";
-  expect(show(CURVE).textContent).not.toContain(note);
+  expect(show().textContent).not.toContain(note);
   rendered!.unmount();
-  expect(show({ ...CURVE, includes_slope_limit: false }).textContent).toContain(note);
-});
-
-test("draws no chart for a curve of one point, and one of two points as two straight lines", () => {
-  expect(show({ ...CURVE, points: [CURVE.points[1]] }).innerHTML).toBe("");
-  rendered!.unmount();
-  const paths = [...show({ ...CURVE, points: CURVE.points.slice(0, 2) }).querySelectorAll("path.performance-chart-line")];
-  expect(paths.map((path) => path.getAttribute("d")!.match(/[ML]/g)!.join(""))).toEqual(["ML", "ML"]);
+  expect(show({ performance: { ...CARVING, curve: { ...CARVING.curve!, includes_slope_limit: false } } }).textContent).toContain(note);
 });

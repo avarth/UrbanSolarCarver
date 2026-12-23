@@ -69,14 +69,14 @@ test("the tooltip opens on hover, focus and click, closes with Escape, and gives
 
 test("a field has its label, its unit, and its value in the unit shown", () => {
   const onChange = vi.fn();
-  rendered = renderForTest(<SettingField view={viewOf("carving", "daylight", "carve_fraction")} form={formFor("daylight")} onChange={onChange} />);
-  expect(rendered.container.textContent).toContain("Carve amount");
+  rendered = renderForTest(<SettingField view={viewOf("carving", "daylight", "performance_kept")} form={formFor("daylight")} onChange={onChange} />);
+  expect(rendered.container.textContent).toContain("Performance to keep");
   expect(rendered.container.textContent).toContain("%");
   const numberField = rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
   expect(numberField.value).toBe("70");
   expect(rendered.container.querySelector<HTMLInputElement>("input[type='range']")!.value).toBe("70");
   type(numberField, "30");
-  expect(onChange).toHaveBeenLastCalledWith({ carve_fraction: 0.3 });
+  expect(onChange).toHaveBeenLastCalledWith({ performance_kept: 0.3 });
 });
 
 test("the analysis period is one widget that changes the six period settings", () => {
@@ -99,7 +99,7 @@ test("the plane angle takes one value or one per compass direction", () => {
   expect(onChange).toHaveBeenLastCalledWith({ tilted_plane_angle_deg: [45, 45, 45, 45, 45, 45, 45, 45] });
 });
 
-test("the shadow tolerated number sets a cutoff, and the weighted modes choose a carving rule", () => {
+test("the shadow tolerated number sets a cutoff, and in the weighted modes the carving rule is named, not chosen", () => {
   const onChange = vi.fn();
   rendered = renderForTest(<SettingField view={viewOf("carving", "time-based", "threshold")} form={formFor("time-based")} onChange={onChange} />);
   expect(rendered.container.textContent).toContain("Shade allowed per voxel");
@@ -108,12 +108,15 @@ test("the shadow tolerated number sets a cutoff, and the weighted modes choose a
   rendered.unmount();
   rendered = renderForTest(<SettingField view={viewOf("carving", "daylight", "threshold")} form={formFor("daylight")} onChange={onChange} />);
   expect(rendered.container.textContent).toContain("Carving rule");
-  const rule = rendered.container.querySelector<HTMLSelectElement>("select")!;
-  expect(rule.value).toBe("carve_fraction");
-  type(rule, "headtail");
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "headtail" } });
-  type(rule, "carve_fraction");
-  expect(onChange).toHaveBeenLastCalledWith({ threshold: null });
+  expect(rendered.container.querySelector("select")).toBeNull();
+  rendered.unmount();
+  for (const [mode, threshold, shown] of [["daylight", null, "Performance to keep"], ["view", null, "Whole view"], ["view", { method: "view_kept" }, "Share of the view"],
+                                          ["daylight", { method: "cutoff", value: 1.5 }, "Cutoff 1.5"]] as const) {
+    rendered = renderForTest(<SettingField view={viewOf("carving", mode, "threshold")} form={{ ...formFor(mode), userValues: { threshold } }} onChange={onChange} />);
+    expect(rendered.container.querySelector("output")!.textContent).toBe(shown);
+    rendered.unmount();
+  }
+  rendered = null;
 });
 
 test("a group folds its other settings under a link-styled button named after the group", () => {

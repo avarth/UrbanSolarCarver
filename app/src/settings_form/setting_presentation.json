@@ -153,7 +153,7 @@
     },
     "threshold": {
       "label": "Carving rule", "unit": "choice",
-      "help": "Manual (default): you set the carve amount with the slider, or move the cutoff line on the histogram. Automatic: the cutoff is calculated from the distribution of the voxel scores. If you move the line, the rule changes to Manual.",
+      "help": "What decides the cutoff above which a voxel is removed.",
       "label_for_modes": { "time-based": "Shade allowed per voxel" },
       "unit_for_modes": { "time-based": "m²·h" },
       "help_for_modes": {
@@ -177,14 +177,8 @@
     "performance_kept": {
       "label": "Performance to keep", "unit": "%",
       "help": "The performance the carving must keep: what reaches the test surfaces, as a share of what they would receive with the site empty. Higher values remove more volume.",
-      "step": "carving", "group": "How much to carve", "essential": false,
-      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling"], "display": "percent", "slider": { "low": 0.05, "high": 1, "step": 0.01 }
-    },
-    "carve_fraction": {
-      "label": "Carve amount", "unit": "%",
-      "help": "Share of the obstruction scores that the criterion removes, highest first. The results below say what that keeps for the test surfaces and for the site.",
       "step": "carving", "group": "How much to carve", "essential": ["irradiance", "benefit", "daylight", "radiative_cooling"],
-      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling", "view"], "display": "percent", "slider": { "low": 0, "high": 1, "step": 0.01 }
+      "modes": ["irradiance", "benefit", "daylight", "radiative_cooling"], "display": "percent", "slider": { "low": 0.05, "high": 1, "step": 0.01 }
     },
     "score_smoothing": {
       "label": "Score smoothing", "unit": "m",

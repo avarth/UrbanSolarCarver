@@ -1,34 +1,69 @@
-// Reading the curve a weighted criterion's carving reports (PerformanceCurve: what reaches the test surfaces and the volume left at
-// each candidate cutoff) at any cutoff, for the preview's figures and the setting's mark on its chart.
-import type { PerformanceCurve } from "../api_client/client";
+// Reading the curve of performance against volume that a weighted criterion's carving reports (PerformanceSummary), for the chart on which
+// "Your setting" is moved and for the preview's figures.
+import type { PerformanceSummary } from "../api_client/client";
+import { formattedNumber, withUnit } from "../format_numbers";
+import { messages } from "../messages";
+import { roundedToStep } from "./cutoff_preview";
 
-/** The figures at one cutoff, each a share from 0 to 1. */
-export interface FiguresAtCutoff {
-  performance: number;
-  volume: number;
-  carveAmount: number;
+// A performance to keep is set to a tenth of a percent.
+export const PERCENT_STEP = 0.1;
+
+/** A share (0 to 1) in percent to one decimal, as the number field of Performance to keep shows it. */
+export function percentOf(share: number): number {
+  return roundedToStep(share * 100, PERCENT_STEP);
 }
 
-const figuresOf = (point: PerformanceCurve["points"][number]): FiguresAtCutoff =>
-  ({ performance: point.performance, volume: point.volume, carveAmount: point.carve_amount });
+/** A share asked, written as the number field shows it, without a trailing zero: "80 %", "82.5 %". */
+export function askedShareText(share: number): string {
+  return withUnit(formattedNumber(percentOf(share)), messages.units.percent);
+}
+
+/** What one cut gives, each a share from 0 to 1. */
+export interface CurveFigures {
+  performance: number;
+  volume: number;
+}
+
+/** The candidates and the carving's own point, ascending by volume (of two with the same volume, the one that performs better first). */
+export function pointsByVolume(performance: PerformanceSummary): CurveFigures[] {
+  const own = { performance: performance.performance, volume: performance.volume };
+  const candidates = (performance.curve?.points ?? []).map((point) => ({ performance: point.performance, volume: point.volume }));
+  const holdsOwn = candidates.some((point) => point.performance === own.performance && point.volume === own.volume);
+  return [...candidates, ...(holdsOwn ? [] : [own])].sort((first, second) => first.volume - second.volume || second.performance - first.performance);
+}
+
+const between = (low: number, high: number, fraction: number) => low + (high - low) * fraction;
+
+/** The most a cut gives and the least carving's performance. */
+export function performanceRange(points: readonly CurveFigures[]): { least: number; most: number } {
+  return { least: points[points.length - 1].performance, most: Math.max(...points.map((point) => point.performance)) };
+}
 
 /**
- * The figures of the curve at *cutoff*: a point's own at its cutoff, between two points in proportion to the distance from each, the
- * end point's beyond either end. Null for a curve of fewer than two points.
+ * The volume the curve gives at a performance asked, as the engine reads it: the most volume that keeps the share. The first point's above
+ * its performance (the most a cut gives), the last point's (the least carving) at or below its.
  */
-export function figuresAtCutoff(curve: PerformanceCurve, cutoff: number): FiguresAtCutoff | null {
-  const { points } = curve;         // ascending by cutoff
-  if (points.length < 2) return null;
-  const upperIndex = points.findIndex((point) => point.cutoff >= cutoff);
-  if (upperIndex === -1) return figuresOf(points[points.length - 1]);
-  const upper = points[upperIndex];
-  if (upperIndex === 0 || upper.cutoff === cutoff) return figuresOf(upper);
-  const lower = points[upperIndex - 1];
-  const fraction = (cutoff - lower.cutoff) / (upper.cutoff - lower.cutoff);
-  const between = (low: number, high: number) => low + (high - low) * fraction;
-  return {
-    performance: between(lower.performance, upper.performance),
-    volume: between(lower.volume, upper.volume),
-    carveAmount: between(lower.carve_amount, upper.carve_amount),
-  };
+export function volumeAtPerformance(points: readonly CurveFigures[], asked: number): number {
+  const last = points[points.length - 1];
+  if (asked <= last.performance) return last.volume;
+  const reachable = Math.min(asked, performanceRange(points).most);
+  const lower = points.map((point) => point.performance >= reachable).lastIndexOf(true);
+  const keeps = points[lower], falls = points[lower + 1];
+  return falls === undefined ? keeps.volume
+    : between(keeps.volume, falls.volume, (keeps.performance - reachable) / (keeps.performance - falls.performance));
+}
+
+/** The performance the curve gives at a volume: on the line between two points, an end point's beyond either end. */
+export function performanceAtVolume(points: readonly CurveFigures[], volume: number): number {
+  const upper = points.findIndex((point) => point.volume >= volume);
+  if (upper === -1) return points[points.length - 1].performance;
+  if (upper === 0 || points[upper].volume === volume) return points[upper].performance;
+  const low = points[upper - 1], high = points[upper];
+  return between(low.performance, high.performance, (volume - low.volume) / (high.volume - low.volume));
+}
+
+/** What the curve gives for a performance asked: the share itself where a cut reaches it, else the end of the curve nearest to it. */
+export function figuresAtPerformance(points: readonly CurveFigures[], asked: number): CurveFigures {
+  const { least, most } = performanceRange(points);
+  return { performance: Math.min(most, Math.max(least, asked)), volume: volumeAtPerformance(points, asked) };
 }

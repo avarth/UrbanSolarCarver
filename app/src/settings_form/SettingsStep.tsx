@@ -13,7 +13,7 @@ import {
 } from "./analysis_period";
 import { shownValue, type FormState, type SaveOutcome } from "./form_state";
 import {
-  ANALYSIS_PERIOD_FIELDS, fieldSettingOf, SETTING_PRESENTATIONS, settingHasInputs, settingIsShownIn, settingsForStep, settingView, VIEW_FEATURES_SETTING,
+  ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingHasInputs, settingIsShownIn, settingsForStep, settingView, VIEW_FEATURES_SETTING,
   type StepName as FormStepName,
 } from "./presentation";
 import { fieldErrorOf, gridLineOf, SettingField, WarningIcon, type SettingFieldExtras } from "./SettingField";
@@ -92,11 +92,12 @@ export function placeTitleOf(place: SettingPlace): string {
 
 /**
  * The label of a setting as the form shows it; settings drawn as one field have its label (the six period settings, "Analysis
- * period"); the mode, which has tiles and no label, is "Mode".
+ * period"); the mode, which has tiles and no label, is "Mode"; a setting the form does not show has its config name.
  */
 export function shownLabelOf(settingName: string, mode: string): string {
   if (settingName === VIEW_FEATURES_SETTING) return messages.viewFeaturePicks.heading;
-  return settingName === "mode" ? messages.modeGroupLabel : settingView(fieldSettingOf(settingName), mode).label;
+  if (settingName === "mode") return messages.modeGroupLabel;
+  return presentedSettingOf(settingName) === null ? settingName : settingView(fieldSettingOf(settingName), mode).label;
 }
 
 /** Why Run analysis cannot start, and the place of the settings to fix when they are not in the button's step. */
