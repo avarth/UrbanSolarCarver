@@ -1106,12 +1106,12 @@ export const messages = {
       `Nothing was removed. No part that can be carved blocks the view of the test points from ${height} m up.`,
     viewKeptNothingCarved: "Nothing was removed, because the volume already allows the required view.",
     nothingLeftToCarve: "The previous criterion removed the whole volume, so this criterion had no effect.",
-    performanceEverythingCarved: "The whole volume had to be removed to keep this performance. Lower the performance to keep.",
+    performanceEverythingCarved: "Everything this criterion can remove had to be removed to keep this performance. Lower the performance to keep.",
     performanceNotReached: (mostPercent: string, volumeNeverRemoved: boolean) =>
       `The performance asked cannot be reached: a cut gives ${mostPercent}\u00a0% at most. The result removes the least that keeps this much.`
       + (volumeNeverRemoved ? " The volume under the base height is never removed." : ""),
     performanceNoOpenRays: "Nothing reaches the test surfaces of this criterion on an empty site, so there is no performance to keep.",
-    thresholdValueDisagrees: "The settings give both a cutoff and another value for the rule. The cutoff is used.",
+    thresholdValueDisagrees: "The settings give the carving rule two different values. The one written with the rule is used.",
     settingsUnused: (labels: string[]) => `This mode does not use: ${labels.join(", ")}.`,
     smoothingClipped: (radius: string | null) =>
       radius === null ? "Score smoothing was reduced to the maximum for this voxel size."
