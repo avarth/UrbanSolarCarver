@@ -117,7 +117,7 @@ For `daylight`, `irradiance`, `benefit` and `radiative_cooling`, when preprocess
 | `performance`, `performance_before` | `now` and `before` as shares of `empty` (0 to 1) |
 | `asked` | the share asked (0 to 1), None at a numeric cutoff |
 | `outcome` | `reached`, `already_there` (the least carving gives the share asked, so no score is cut) or `not_reached` (no cut reaches it; the issue `performance_kept_not_reached`); None at a numeric cutoff |
-| `readings` | how many times the cutoff was read between two candidates and traced, 0 to 3 |
+| `readings` | how many times the cutoff was read between two candidates and traced, 0 to 6 |
 | `volume`, `volume_of_received` | the kept voxels over those of the maximum volume, and over those this criterion received |
 | `slope_limit_volume` | the voxels the slope limit took over those of the maximum volume |
 | `points` | the number of test points |

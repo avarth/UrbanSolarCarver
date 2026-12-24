@@ -210,7 +210,24 @@ The scores do not say what the test surfaces still receive, because a ray that c
 
 Nothing is reported when nothing reaches the test surfaces on an empty site, or when no voxel is left to decide about. The view mode reports the view kept instead (see [view](#view)).
 
-**How the cutoff is found.** The scores of the analysis give at most 32 candidate cutoffs, and the cutoff that cuts no score is added to them. Thresholding builds the final mask of each, slope limit included, and one trace of the rays gives the performance at all of them: a curve of performance and volume. The cutoff is read on the straight line between the two candidates that bracket the share asked, and the carving at that cutoff is traced. Where it falls short of the share asked by more than 0.1 point, the cutoff is read again inside the narrower bracket, up to three readings; after that the candidate that reaches the share is taken. Only the candidates of the analysis decide, so the same settings give the same mask in the app and from the command line, in a new folder or in one that holds an earlier run. On two example chains, at shares from 75 to 95 %, the share reached was between 0.09 points below and 0.15 points above the share asked, each in one reading, except where the least carving already gave more. On a small volume close to its test surfaces the candidates are coarse: on a 10 m cube at 0.5 m voxels the share reached was up to 4.5 points above the share asked (above 1 point for 17 of 60 shares from 40 to 99 %), and in 6 places a share 1 point lower gave a slightly smaller volume. On a 12 m plot across a street the excess was at most 1.0 point at 1 m voxels and 0.3 at 0.5 m.
+**How the cutoff is found.** The scores of the analysis give at most 32 candidate cutoffs, and the cutoff that cuts no score is added to them. Thresholding builds the final mask of each, slope limit included, and one trace of the rays gives the performance at all of them: a curve of performance and volume. The search then narrows between the two candidates around the share asked, from both sides:
+
+- A cutoff is read where the straight line between the two ends gives the share asked, and the carving at that cutoff is traced. When the last two readings moved the same end, the next one is at the middle between the ends.
+- A reading that reaches the share, to within 0.1 point below it, becomes the lower end. One that falls short becomes the upper end.
+- The search ends when the lower end gives at most 0.2 point more than the share asked, or after six readings. The lower end is the cutoff taken. A candidate that is already this close is taken without a reading.
+
+Only the candidates of the analysis decide, so the same settings give the same mask in the app and from the command line, in a new folder or in one that holds an earlier run. On two example chains, at shares from 75 to 95 %, the share reached was between 0.09 points below and 0.15 points above the share asked, each in one reading, except where the least carving already gave more.
+
+On a small volume close to its test surfaces single voxels change the performance by more, so the share reached can be further above the share asked. Measured at 60 shares from 40 to 99 %, where a cut was needed, against a search with 4,000 candidates, which is close to what the voxels allow:
+
+| Scene | Search | Mean excess | Largest excess |
+|---|---|---|---|
+| 10 m cube, 0.5 m voxels | as described | 0.27 points | 2.98 points |
+| | 4,000 candidates | 0.25 | 1.42 |
+| 12 m plot across a street, 1 m voxels | as described | 0.04 | 0.39 |
+| | 4,000 candidates | 0.05 | 0.39 |
+
+On the cube the excess was above 1 point at 2 of the 60 shares (40 and 41 %, where six readings did not reach the closest cutoff), with 3.8 readings on average. In both scenes a higher share never kept more volume. On the same plot at 0.5 m voxels the largest excess was 0.18 points.
 
 **What a carving can answer** (`outcome` in the summary):
 
@@ -232,6 +249,8 @@ When nothing reaches the test surfaces on an empty site, no score is cut and the
 | A first carving at a numeric cutoff with the readout on: the curve is built and the carving at the cutoff is traced once | 9.35 s |
 | A first carving at `performance_kept: 0.9` | 9.5 s |
 | Another share in the same output folder, which reuses the curve | 2.6 s |
+
+The last two took one reading each. Each further reading, up to six in all, builds and traces one more mask, which takes about 1.5 s here.
 
 **Without the measure.** `performance_readout: false` acts at preprocessing, which then does not write what the performance is measured with. `performance_kept` needs it: a config with the setting off and no numeric threshold is refused when it is loaded, and an analysis without the measure is refused at thresholding, with a message to run preprocessing again. At a numeric threshold the setting changes no voxel, and over an analysis that has the measure thresholding reports the performance whatever the setting says by then. For a sweep over many cutoffs, run preprocessing with it off.
 
