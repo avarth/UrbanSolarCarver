@@ -1,11 +1,17 @@
-// What a view criterion kept of the view (the run summary's view block), shown under the score histogram: the view kept with the share
-// before this criterion carved, a table by region when there are two or more, one bar per height band of the test points (highest
-// first, the share before carving marked on the bar), and folded the cells the regions were cut into.
+// What a view criterion kept of the view (the run summary's view block), shown under its rule: in the result block every kind of criterion
+// has (ResultBlock), the view kept as the large figure with what the rule required or counted, the share before this criterion carved
+// and the test points left without a view, then the volume left; then the chart of the view and the volume along the rule's value, a
+// table by region when there are two or more, one bar per height band of the test points (highest first, the share before carving
+// marked on the bar), and folded the cells the regions were cut into.
 import type { ViewCellsSummary, ViewKeptSummary } from "../api_client/client";
-import { formatNumber, formatPercent, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
+import { formatPercent, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
 import { messages } from "../messages";
+import { SettingTooltip } from "../settings_form/SettingTooltip";
 import { Subheading } from "../settings_form/Subheading";
+import { askedShareText } from "./performance_curve";
+import { blockShareText, ResultBlock, ResultRow, VolumeRow } from "./ResultBlock";
 import { ViewCurveChart } from "./ViewCurveChart";
+import type { VolumeFigures } from "./volume_figures";
 import "../theme/panels.css";
 
 const words = messages.viewKeptResults;
@@ -20,6 +26,12 @@ interface ViewKeptResultsProps {
   cells: ViewCellsSummary | null;
   /** The colour of a region in the criterion's settings; undefined for a region without one. */
   colourOfRegion: (name: string) => string | undefined;
+  /** The volume the carving leaves, from the run summary's voxel counts; null while they are not known, and the row is left out. */
+  volume: VolumeFigures | null;
+  /** The criterion is the first of the chain: no earlier one left it less than the maximum volume. */
+  first: boolean;
+  /** The measure of the view as Simulate names it, for the help of View kept; absent or null without one. */
+  metricName?: string | null;
 }
 
 /** A share (0 to 1) as a whole percent, or a dash when no test point has a view. */
@@ -31,28 +43,33 @@ const trackPercent = (share: number) => `${Number((Math.min(Math.max(share, 0), 
 const degrees = (value: number) => withUnit(formattedNumber(value), words.degrees);
 
 /**
- * What the rule counted (Whole view: every test point with a view at 0, those from the height up above it, out of all with a view) or the
- * share it asked against the share it reached (Share of the view); nothing for an older run.
+ * What is said first under the view kept. Under Whole view: that the figure is of every test point with a view (counted from 0), or the
+ * points counted from the height up, out of all with a view, and what they keep. Under Share of the view: the share required. Null for an
+ * older run, which reports neither.
  */
-function RuleRow({ view }: { view: ViewKeptSummary }) {
+function ruleNote(view: ViewKeptSummary): string | null {
   const { counted, curve } = view;
   const wording = wordsOf(view);
   if (counted != null) {
     const from = withUnit(formattedNumber(counted.from_m), wording.metres);
-    const kept = counted.view_kept === null ? "" : formatPercent(counted.view_kept * 100);
-    return (
-      <p className="view-kept-rule-row">
-        {counted.points === 0 || counted.view_kept === null ? wording.countedPointsNoView(from)
-          : counted.from_m > 0 ? wording.countedPoints(from, groupedDigits(counted.points), groupedDigits(view.points_with_view), kept)
-          : wording.allPoints(groupedDigits(view.points_with_view), kept)}
-      </p>
-    );
+    if (counted.points === 0 || counted.view_kept === null) return wording.countedPointsNoView(from);
+    if (counted.from_m > 0) {
+      return wording.countedPoints(from, groupedDigits(counted.points), groupedDigits(view.points_with_view), formatPercent(counted.view_kept * 100));
+    }
+    return wording.ofAllPoints(groupedDigits(view.points_with_view));
   }
-  if (curve?.against === "view_kept") {
-    const reached = view.view_kept === null ? wording.none : formatNumber(view.view_kept * 100, "%", 1);
-    return <p className="view-kept-rule-row">{wording.askedAndReached(formatPercent(curve.chosen * 100), reached)}</p>;
-  }
+  if (curve?.against === "view_kept") return wording.required(askedShareText(curve.chosen));
   return null;
+}
+
+/** The notes under the view kept, in order: the rule's, the share before this criterion carved, the test points left without a view. */
+function notesOf(view: ViewKeptSummary): string[] {
+  const notes: string[] = [];
+  const rule = ruleNote(view);
+  if (rule !== null) notes.push(rule);
+  if (view.view_kept_start !== null) notes.push(words.beforeCarving(blockShareText(view.view_kept_start)));
+  notes.push(words.pointsWithoutView(groupedDigits(view.points_without_view_left), groupedDigits(view.points_with_view)));
+  return notes;
 }
 
 function RegionTable({ view, colourOfRegion }: Pick<ViewKeptResultsProps, "view" | "colourOfRegion">) {
@@ -131,24 +148,14 @@ function CellDetails({ cells }: { cells: ViewCellsSummary }) {
   );
 }
 
-export function ViewKeptResults({ view, cells, colourOfRegion }: ViewKeptResultsProps) {
+export function ViewKeptResults({ view, cells, colourOfRegion, volume, first, metricName = null }: ViewKeptResultsProps) {
   return (
     <div className="view-kept-results">
-      <div className="view-kept-headline">
-        <span className="view-kept-pair view-kept-pair-main">
-          <span className="view-kept-figure">{shareText(view.view_kept)}</span>
-          <span className="view-kept-caption">{words.viewKept}</span>
-        </span>
-        <span className="view-kept-pair">
-          <span className="view-kept-figure">{shareText(view.view_kept_start)}</span>
-          <span className="view-kept-caption">{words.withMaximumVolume}</span>
-        </span>
-        <span className="view-kept-pair">
-          <span className="view-kept-figure">{words.pointsOf(groupedDigits(view.points_without_view_left), groupedDigits(view.points_with_view))}</span>
-          <span className="view-kept-caption">{words.pointsWithoutView}</span>
-        </span>
-      </div>
-      <RuleRow view={view} />
+      <ResultBlock>
+        <ResultRow name={words.viewKept} figure={view.view_kept === null ? words.none : blockShareText(view.view_kept)} notes={notesOf(view)}
+                   help={<SettingTooltip settingLabel={words.viewKept} help={wordsOf(view).viewKeptHelp(metricName)} />} />
+        {volume !== null && <VolumeRow figures={volume} first={first} />}
+      </ResultBlock>
       {view.curve != null && <ViewCurveChart curve={view.curve} ofTargets={view.looks_at === "targets"} />}
       {view.regions.length >= 2 && <RegionTable view={view} colourOfRegion={colourOfRegion} />}
       <HeightBands view={view} />

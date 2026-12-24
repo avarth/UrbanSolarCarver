@@ -1,11 +1,16 @@
-// A criterion's carving rule (UX 5.5, 11; once the Carving step, now in the criterion's panel, CriterionPanel). A weighted criterion but
-// Views has one setting, the performance to keep: a number field and, once it has been carved, what the carving gives with a chart of
-// performance against volume, on which the setting can be moved (PerformanceToKeep). A view criterion has its two rules at the top, Whole
-// view, which it opens on, and Share of the view with its share in %. Sun hours has Shade allowed per voxel in m²·h, the angle rule a
-// message. Then the histogram with its cutoff line, under a closed Details in a weighted criterion (none in a view criterion, whose rules are
-// not a cutoff on the scores), and the other carving settings folded last. Whole view has no control in the main view: the height from which
-// test points are counted is first in the fold, 0 (every test point) by default, and a height above 0 is said in one line under the rule,
-// with a Change that opens the fold at it. What the carving removed is on the criterion's card (cardResultLine).
+// A criterion's carving rule (UX 5.5, 11; once the Carving step, now in the criterion's panel, CriterionPanel). Every kind of criterion
+// reads in the same order (design/carving-rule-frame.md): the rule and its setting; "With current settings", the result block (ResultBlock),
+// whose large figures are what the carving gives and which always has the volume left; the kind's chart; its breakdowns; a closed
+// Details; and the other carving settings folded last.
+// A weighted criterion but Views has one setting, the performance to keep: a number field and, once it has been carved, the block with
+// the performance and the volume, and a chart of one against the other on which the setting can be moved (PerformanceToKeep); the
+// histogram is under Details. A view criterion has its two rules at the top, Whole view, which it opens on, and Share of the view with
+// its share in %; its block has the view kept and the volume, then its chart and tables (ViewKeptResults), and it has no histogram, as
+// its rules are not a cutoff on the scores. Sun hours has Shade allowed per voxel in m²·h, the block with the volume alone, and the
+// histogram with its cutoff line. The angle rule has a message and the block with the volume alone. Whole view has no control in the
+// main view: the height from which test points are counted is first in the fold, 0 (every test point) by default, and a height above 0 is
+// said in one line under the rule, with a Change that opens the fold at it. The criterion's card says the same result in one line
+// (cardResultLine).
 // With the project's "Update the carving as I change its settings" on (Settings > Carving, kept in project.json), letting go of a
 // slider, of the setting on the chart, of the line on the histogram or leaving the number field reruns the carving, as does a change of
 // another carving setting (a switch or a choice at once, a number field when the user leaves it, a slider when it is let go); off, Update
@@ -28,6 +33,7 @@ import type { ScorePoints } from "../viewer/score_points_decoder";
 import { cutoffStep, keptShareAt, rankScorePoints, roundedToStep } from "./cutoff_preview";
 import { formatNumber, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
 import { PerformanceToKeep } from "./PerformanceToKeep";
+import { ResultBlock, VolumeRow } from "./ResultBlock";
 import { ScoreHistogram } from "./ScoreHistogram";
 import { SLIDER_KEYS, ThresholdField, useHeldNumber, type ThresholdFieldProps } from "./ThresholdField";
 import { ViewKeptResults } from "./ViewKeptResults";
@@ -45,6 +51,8 @@ const VIEW_RULES: readonly ViewRule[] = ["view_from_height", "view_kept"];
 // The settings that decide the cutoff: the rule (and its value), the performance to keep, the view kept and the height.
 export const THRESHOLD_SETTINGS = ["threshold", "performance_kept", "view_kept", "view_from_height_m"] as const;
 const COUNTED_FROM_SETTING = "view_from_height_m";
+// The measure in Simulate that reads what a view criterion protects when it looks at distant features
+const VIEW_METRIC = "view_features";
 // The settings of a view criterion's two rules: Whole view's height and Share of the view's share.
 const VIEW_RULE_SETTINGS = ["view_from_height_m", "view_kept"] as const;
 // A height's slider moves in steps of one metre.
@@ -423,6 +431,11 @@ export function CarvingStep(props: CarvingStepProps) {
   const performance = performanceControl === null ? null : summary?.performance ?? null;
   // The volume figures are of the carving shown: without one there is no row.
   const volume = summary === null ? null : props.volume ?? null;
+  const placeInChain = props.placeInChain ?? { first: true, last: true };
+  // What a view criterion kept, drawn with its volume by ViewKeptResults; the performance of a weighted one, by PerformanceToKeep. Every
+  // other carving (Sun hours, the Angle rule, a run that reported neither) has the result block with the Volume row alone.
+  const viewKept = form.mode === VIEW_MODE ? summary?.view ?? null : null;
+  const volumeStandsAlone = performance === null && viewKept === null;
   const lacksPerformanceMeasure = performanceControl !== null && performance === null && summary?.performance_measure_missing === true;
   // While the line is dragged, the control of the rule shows the number it stands for.
   const previewNumber = draggedCutoff === null ? null : roundedToStep(draggedCutoff, cutoffStep(highestScore ?? 0));
@@ -506,7 +519,7 @@ export function CarvingStep(props: CarvingStepProps) {
       {performanceControl !== null ? (
         <PerformanceToKeep key={`${props.criterionId ?? ""}/${form.mode}`} view={performanceControl} form={form} performance={performance} volume={volume} curveHolds={props.curveHolds && !analysisOutOfDate}
                            formDiffersFromCarving={formDiffersFromCarving} disabled={thresholdDisabled} analysisOutOfDate={analysisOutOfDate}
-                           resultsClassName={resultsClassName} placeInChain={props.placeInChain ?? { first: true, last: true }}
+                           resultsClassName={resultsClassName} placeInChain={placeInChain}
                            metricName={performance === null ? null : props.metricNameOf?.(performance.metric)} onCommit={applyThreshold} />
       ) : (
         <div className="carving-content">
@@ -530,14 +543,16 @@ export function CarvingStep(props: CarvingStepProps) {
       {lacksPerformanceMeasure && <p className="performance-older-analysis">{messages.performanceResults.olderAnalysis}</p>}
       {summary !== null && (
         <div className={resultsClassName}>
+          {volume !== null && volumeStandsAlone && <ResultBlock><VolumeRow figures={volume} first={placeInChain.first} /></ResultBlock>}
           {histogram !== null && performanceControl !== null ? (
             <details className="score-histogram-details">
               <summary>{messages.performanceResults.details}</summary>
               {histogram}
             </details>
           ) : histogram}
-          {form.mode === VIEW_MODE && summary.view != null && (
-            <ViewKeptResults view={summary.view} cells={props.viewCells ?? null} colourOfRegion={colourOfRegion} />
+          {viewKept !== null && (
+            <ViewKeptResults view={viewKept} cells={props.viewCells ?? null} colourOfRegion={colourOfRegion} volume={volume} first={placeInChain.first}
+                             metricName={looksAtTargets ? null : props.metricNameOf?.(VIEW_METRIC)} />
           )}
         </div>
       )}

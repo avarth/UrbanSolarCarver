@@ -1625,3 +1625,61 @@ test("a daylight criterion saves its performance to keep and nothing of the view
   typeAndLeave(controlNumber(rendered.container), "50");
   expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.5 });
 });
+
+// The result block every kind of criterion has (ResultBlock): Sun hours and the Angle rule have its Volume row alone.
+const VOLUME_OF_CARVING = { volume: 0.61, volumeOfReceived: 0.61, parts: { kept: 0.61, removedByRule: 0.078, removedBySlopeLimit: 0.312, removedByEarlierCriteria: 0 } };
+const comesBefore = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+const rowNames = (block: Element) => [...block.querySelectorAll(".result-row-name")].map((name) => name.textContent);
+
+test("a Sun hours criterion shows its volume between its setting and the histogram", () => {
+  rendered = renderForTest(<CarvingStep {...carvingProps({ volume: VOLUME_OF_CARVING })} />);
+  const container = rendered.container;
+  const block = container.querySelector(".result-block")!;
+  expect(block.querySelector("h3")!.textContent).toBe("With current settings");
+  expect(rowNames(block)).toEqual(["Volume"]);
+  expect(block.querySelector(".result-row-figure")!.textContent).toBe("61.0\u00a0%");
+  expect(block.querySelector(".volume-bar")!.getAttribute("aria-label")).toBe("Of the maximum volume: kept 61.0\u00a0%, removed 7.8\u00a0%, slope limit 31.2\u00a0%.");
+  expect(comesBefore(container.querySelector(".threshold-control")!, block)).toBe(true);
+  expect(comesBefore(block, container.querySelector(".score-histogram")!)).toBe(true);
+});
+
+test("the Angle rule shows its volume under its sentence", () => {
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("tilted_plane"), volume: VOLUME_OF_CARVING })} />);
+  const container = rendered.container;
+  const block = container.querySelector(".result-block")!;
+  expect(rowNames(block)).toEqual(["Volume"]);
+  expect(comesBefore(container.querySelector(".step-reason")!, block)).toBe(true);
+});
+
+test("a view criterion shows its volume under the view kept, in one block", () => {
+  rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { summary: { ...CARVING, view: VIEW_KEPT }, volume: VOLUME_OF_CARVING })} />);
+  const blocks = rendered.container.querySelectorAll(".result-block");
+  expect(blocks).toHaveLength(1);
+  expect(rowNames(blocks[0])).toEqual(["View kept", "Volume"]);
+});
+
+test("without volume figures, or before a carving, Sun hours and the Angle rule show no block", () => {
+  for (const props of [carvingProps(), carvingProps({ summary: null, volume: VOLUME_OF_CARVING }), carvingProps({ form: formFor("tilted_plane") })]) {
+    const shown = renderForTest(<CarvingStep {...props} />);
+    expect(shown.container.querySelector(".result-block")).toBeNull();
+    shown.unmount();
+  }
+});
+
+test("the block is dimmed with a carving that is out of date or being replaced, for every kind of criterion", () => {
+  const dimmedBlock = (props: CarvingStepProps) => {
+    const shown = renderForTest(<CarvingStep {...props} />);
+    const dimmed = shown.container.querySelector(".carving-content-dimmed .result-block") !== null;
+    shown.unmount();
+    return dimmed;
+  };
+  const view = { summary: { ...CARVING, view: VIEW_KEPT }, volume: VOLUME_OF_CARVING };
+  const weighted = { summary: performanceCarving(PERFORMANCE), volume: VOLUME_OF_CARVING };
+  for (const state of [{ carvingDimmed: true }, { analysisOutOfDate: true }]) {
+    expect(dimmedBlock(carvingProps({ volume: VOLUME_OF_CARVING, ...state }))).toBe(true);
+    expect(dimmedBlock(carvingProps({ form: formFor("tilted_plane"), volume: VOLUME_OF_CARVING, ...state }))).toBe(true);
+    expect(dimmedBlock(viewCarvingProps({}, { ...view, ...state }))).toBe(true);
+    expect(dimmedBlock(weightedCarvingProps({}, { ...weighted, ...state }))).toBe(true);
+  }
+  expect(dimmedBlock(carvingProps({ volume: VOLUME_OF_CARVING }))).toBe(false);
+});

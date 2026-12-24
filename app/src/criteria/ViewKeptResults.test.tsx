@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "vitest";
 import type { ViewCellsSummary, ViewCurve, ViewKeptSummary } from "../api_client/client";
-import { renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
+import { click, renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { ViewKeptResults } from "./ViewKeptResults";
+import type { VolumeFigures } from "./volume_figures";
 
 let rendered: RenderedOverlay | null = null;
 
@@ -23,22 +24,58 @@ const VIEW: ViewKeptSummary = {
 };
 const CELLS: ViewCellsSummary = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, protect_hidden_views: false };
 
-function show(view: ViewKeptSummary, cells: ViewCellsSummary | null = CELLS, colours: Record<string, string> = {}) {
-  rendered = renderForTest(<ViewKeptResults view={view} cells={cells} colourOfRegion={(name) => colours[name]} />);
+type MoreProps = Partial<Pick<Parameters<typeof ViewKeptResults>[0], "volume" | "first" | "metricName">>;
+
+function show(view: ViewKeptSummary, cells: ViewCellsSummary | null = CELLS, colours: Record<string, string> = {}, more: MoreProps = {}) {
+  rendered = renderForTest(<ViewKeptResults view={view} cells={cells} colourOfRegion={(name) => colours[name]} volume={null} first {...more} />);
   return rendered.container;
 }
 const text = (element: Element | null) => element?.textContent?.trim();
 const nbsp = " ", thin = " ";
 
-const pairsOf = (root: Element) => [...root.querySelectorAll(".view-kept-pair")].map((pair) => [text(pair.querySelector(".view-kept-figure")), text(pair.querySelector(".view-kept-caption"))]);
+// The row of the view kept in the result block: its figure, and the notes under it in order
+const viewRow = (container: Element) => container.querySelector(".result-row")!;
+const figureOf = (container: Element) => text(viewRow(container).querySelector(".result-row-figure"));
+const notesOf = (container: Element) => [...viewRow(container).querySelectorAll(".result-row-note")].map((note) => text(note));
+const BEFORE_AND_POINTS = [`2.1${nbsp}% before carving`, `2${thin}275 of 8${thin}798 test points have no view`];
 
-test("shows the view kept with the share before carving and the points without a view", () => {
+test("the row shows the view kept as its figure, then the share before carving and the points without a view", () => {
   const container = show(VIEW);
-  expect(pairsOf(container.querySelector(".view-kept-headline")!)).toEqual([
-    [`75${nbsp}%`, "View kept"],
-    [`2${nbsp}%`, "before carving"],
-    [`2${thin}275 of 8${thin}798`, "test points have no view"],
-  ]);
+  expect(text(container.querySelector("h3"))).toBe("With current settings");
+  expect(text(viewRow(container).querySelector(".result-row-name"))).toBe("View kept");
+  expect(figureOf(container)).toBe(`75.2${nbsp}%`);
+  expect(notesOf(container)).toEqual(BEFORE_AND_POINTS);
+});
+
+test("the volume row is under the view, and the chart and the tables under both", () => {
+  const volume: VolumeFigures = { volume: 0.366, volumeOfReceived: 0.523, parts: { kept: 0.366, removedByRule: 0.333, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.301 } };
+  const container = show({ ...VIEW, curve: SHARE_CURVE }, CELLS, {}, { volume, first: false });
+  const rows = [...container.querySelectorAll(".result-row")];
+  expect(rows.map((row) => text(row.querySelector(".result-row-name")))).toEqual(["View kept", "Volume"]);
+  expect(text(rows[1].querySelector(".result-row-figure"))).toBe(`36.6${nbsp}%`);
+  expect(text(rows[1].querySelector(".result-row-note"))).toBe(`of the maximum volume; 52.3${nbsp}% of what the earlier criteria left`);
+  const follows = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(follows(container.querySelector(".result-block")!, container.querySelector(".view-curve")!)).toBe(true);
+  expect(follows(container.querySelector(".view-curve")!, container.querySelector(".view-kept-heights")!)).toBe(true);
+});
+
+test("without volume figures there is no volume row", () => {
+  expect(show(VIEW).querySelectorAll(".result-row")).toHaveLength(1);
+});
+
+test("the help of View kept says what it is, with the measure as Simulate names it for a criterion that looks at distant features", () => {
+  const helpOf = (container: Element) => {
+    click(container.querySelector('button[aria-label="About view kept"]')!);
+    const help = text(container.querySelector('[role="tooltip"]'));
+    rendered!.unmount();
+    rendered = null;
+    return help;
+  };
+  const sentence = "The view from the test surfaces that remains, as a share of their view with the site empty.";
+  expect(helpOf(show(VIEW))).toBe(sentence);
+  expect(helpOf(show(VIEW, CELLS, {}, { metricName: "Distant features in view" }))).toBe(`${sentence} Measure in Simulate: Distant features in view.`);
+  expect(helpOf(show(TARGETS, null, {}, { metricName: null })))
+    .toBe("The surface of the view targets that the test surfaces still see, as a share of what they see with the site empty.");
 });
 
 test("draws one bar per height band, highest first", () => {
@@ -119,48 +156,54 @@ const SHARE_CURVE: ViewCurve = {
   against: "view_kept", chosen: 0.75, before_slope_limit: false,
   points: [{ value: 0, view_kept: 0, volume_kept: 1 }, { value: 1, view_kept: 1, volume_kept: 0.2 }],
 };
-const rowText = (container: Element) => text(container.querySelector(".view-kept-rule-row"));
+/** The first note under the view kept: what the rule required or counted. */
+const ruleNote = (container: Element) => notesOf(container)[0];
 
-test("under Whole view from a height a row counts the points from the height out of all with a view, and the view they keep", () => {
+test("under Whole view from a height the first note counts the points from the height out of all with a view, and the view they keep", () => {
   const container = show({ ...VIEW, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
-  expect(rowText(container)).toBe(`View kept of the 3${thin}874 test points from 12${nbsp}m up (of 10${thin}416): 100${nbsp}%`);
+  expect(ruleNote(container)).toBe(`View kept of the 3${thin}874 test points from 12${nbsp}m up (of 10${thin}416): 100${nbsp}%`);
   expect(container.querySelector(".view-curve")).not.toBeNull();
 });
 
-test("under Whole view at 0 m the row says every test point with a view keeps it", () => {
-  const container = show({ ...VIEW, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 0, points: 10416, view_kept: 1 } });
-  expect(rowText(container)).toBe(`View kept of all 10${thin}416 test points: 100${nbsp}%`);
+test("under Whole view at 0 m the first note says the figure is of every test point with a view", () => {
+  const container = show({ ...VIEW, view_kept: 1, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 0, points: 10416, view_kept: 1 } });
+  expect(figureOf(container)).toBe(`100.0${nbsp}%`);
+  expect(ruleNote(container)).toBe(`of all 10${thin}416 test points`);
 });
 
-test("when no counted point has a view, or none is counted, the row says no test point from the height sees a feature", () => {
+test("when no counted point has a view, or none is counted, the first note says no test point from the height sees a feature", () => {
   const none = `No feature is visible from the test points at 12${nbsp}m or higher`;
-  expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 40, view_kept: null } }))).toBe(none);
+  expect(ruleNote(show({ ...VIEW, counted: { from_m: 12, points: 40, view_kept: null } }))).toBe(none);
   rendered!.unmount();
-  expect(rowText(show({ ...VIEW, counted: { from_m: 12, points: 0, view_kept: 0.5 } }))).toBe(none);
+  expect(ruleNote(show({ ...VIEW, counted: { from_m: 12, points: 0, view_kept: 0.5 } }))).toBe(none);
 });
 
-test("under the share rule a row gives the share asked and the share reached to a decimal", () => {
+test("under the share rule the figure is the share reached to a decimal, and the first note the share required", () => {
   const container = show({ ...VIEW, view_kept: 0.752, curve: SHARE_CURVE });
-  expect(rowText(container)).toBe(`Required 75${nbsp}%, result 75.2${nbsp}%`);
+  expect(figureOf(container)).toBe(`75.2${nbsp}%`);
+  expect(notesOf(container)).toEqual([`Required 75${nbsp}%`, ...BEFORE_AND_POINTS]);
 });
 
-test("without counted points and without the share rule there is no such row", () => {
-  expect(show(VIEW).querySelector(".view-kept-rule-row")).toBeNull();
+test("without counted points and without the share rule no note names a rule", () => {
+  expect(notesOf(show(VIEW))).toEqual(BEFORE_AND_POINTS);
   rendered!.unmount();
-  expect(show({ ...VIEW, curve: HEIGHT_CURVE }).querySelector(".view-kept-rule-row")).toBeNull();
+  expect(notesOf(show({ ...VIEW, curve: HEIGHT_CURVE }))).toEqual(BEFORE_AND_POINTS);
 });
 
-test("a share rule that reached nothing says so in the row", () => {
-  expect(rowText(show({ ...VIEW, view_kept: null, curve: SHARE_CURVE }))).toBe(`Required 75${nbsp}%, result –`);
+test("a share rule that reached nothing shows a dash, and the note claims nothing reached", () => {
+  const container = show({ ...VIEW, view_kept: null, curve: SHARE_CURVE });
+  expect(figureOf(container)).toBe("–");
+  expect(notesOf(container)).toEqual([`Required 75${nbsp}%`, ...BEFORE_AND_POINTS]);
 });
 
 test("a summary without a curve draws no chart", () => {
   expect(show(VIEW).querySelector(".view-curve")).toBeNull();
 });
 
-test("a view kept nobody has a view of shows a dash", () => {
+test("a view kept nobody has a view of shows a dash, and no share before carving", () => {
   const container = show({ ...VIEW, view_kept: null, view_kept_start: null });
-  expect(text(container.querySelector(".view-kept-headline"))).toContain("–");
+  expect(figureOf(container)).toBe("–");
+  expect(notesOf(container)).toEqual([BEFORE_AND_POINTS[1]]);
 });
 
 // A run that looks at targets (design/view-targets.md, "Results and report"): a target is a region, the surface of the targets is the view
@@ -184,11 +227,11 @@ test("a single target shows no table", () => {
 
 test("a target run says of the view targets' surface where a run of features says of the view", () => {
   const counted = show({ ...TARGETS, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
-  expect(rowText(counted)).toBe(`Surface of the view targets visible from the 3${thin}874 test points from 12${nbsp}m up (of 10${thin}416): 100${nbsp}%`);
+  expect(ruleNote(counted)).toBe(`Surface of the view targets visible from the 3${thin}874 test points from 12${nbsp}m up (of 10${thin}416): 100${nbsp}%`);
   rendered!.unmount();
-  expect(rowText(show({ ...TARGETS, points_with_view: 10416, counted: { from_m: 0, points: 10416, view_kept: 1 } }))).toBe(`Surface of the view targets visible from all 10${thin}416 test points: 100${nbsp}%`);
+  expect(ruleNote(show({ ...TARGETS, points_with_view: 10416, counted: { from_m: 0, points: 10416, view_kept: 1 } }))).toBe(`of all 10${thin}416 test points`);
   rendered!.unmount();
-  expect(rowText(show({ ...TARGETS, counted: { from_m: 12, points: 0, view_kept: null } }))).toBe(`No view target is visible from the test points at 12${nbsp}m or higher`);
+  expect(ruleNote(show({ ...TARGETS, counted: { from_m: 12, points: 0, view_kept: null } }))).toBe(`No view target is visible from the test points at 12${nbsp}m or higher`);
 });
 
 test("the chart of a target run under the share rule names the share of the view targets' surface", () => {

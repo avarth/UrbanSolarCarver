@@ -1536,9 +1536,12 @@ export const messages = {
   // The results of a view criterion (criteria/ViewKeptResults.tsx)
   viewKeptResults: {
     viewKept: "View kept",
-    withMaximumVolume: "before carving",
-    pointsWithoutView: "test points have no view",
-    pointsOf: (without: string, all: string) => `${without} of ${all}`,
+    // The notes under the view kept, in the result block: the share before this criterion carved, and the test points left without a view
+    beforeCarving: (beforeText: string) => `${beforeText} before carving`,
+    pointsWithoutView: (without: string, all: string) => `${without} of ${all} test points have no view`,
+    // The help of View kept; *metricName*: the measure as Simulate names it, null without one
+    viewKeptHelp: (metricName: string | null) =>
+      `The view from the test surfaces that remains, as a share of their view with the site empty.${metricName === null ? "" : ` Measure in Simulate: ${metricName}.`}`,
     byRegion: "By feature",
     regionColumn: "Feature",
     keptColumn: "Kept",
@@ -1555,19 +1558,20 @@ export const messages = {
     metres: "m",
     degrees: "°",
     existingBuildingsDoNotHide: "Views hidden by existing buildings are included",
-    // The counted points under "Whole view" (all of them at 0, those from a height up above it), and the share asked against the share
-    // reached under "Share of the view".
-    allPoints: (points: string, kept: string) => `View kept of all ${points} test points: ${kept}`,
+    // The first note under the view kept, which is the share reached. Under "Whole view": that the figure is of every test point (from 0),
+    // or the points counted from a height up and what they keep. Under "Share of the view": the share required.
+    ofAllPoints: (points: string) => `of all ${points} test points`,
     countedPoints: (from: string, points: string, total: string, kept: string) => `View kept of the ${points} test points from ${from} up (of ${total}): ${kept}`,
     countedPointsNoView: (from: string) => `No feature is visible from the test points at ${from} or higher`,
-    askedAndReached: (asked: string, reached: string) => `Required ${asked}, result ${reached}`,
+    required: (requiredText: string) => `Required ${requiredText}`,
   },
   // What differs when the criterion looks at view targets (criteria/ViewKeptResults.tsx): a view target is a region, and the surface of the
   // view targets stands where the view stood.
   viewKeptResultsOfTargets: {
     byRegion: "View target",
     regionColumn: "View target",
-    allPoints: (points: string, kept: string) => `Surface of the view targets visible from all ${points} test points: ${kept}`,
+    // No measure in Simulate reads the view targets, so the help names none
+    viewKeptHelp: (_metricName: string | null) => "The surface of the view targets that the test surfaces still see, as a share of what they see with the site empty.",
     countedPoints: (from: string, points: string, total: string, kept: string) => `Surface of the view targets visible from the ${points} test points from ${from} up (of ${total}): ${kept}`,
     countedPointsNoView: (from: string) => `No view target is visible from the test points at ${from} or higher`,
   },
