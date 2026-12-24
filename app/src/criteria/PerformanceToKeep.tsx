@@ -6,7 +6,7 @@ import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
 import { fromDisplayValue, type SettingView } from "../settings_form/presentation";
-import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
+import { storedRuleMethodOf, type ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
 import { roundedToStep } from "./cutoff_preview";
 import { formatPercent } from "../format_numbers";
 import { askedShareText, figuresAtPerformance, PERCENT_STEP, percentOf, performanceRange, pointsByVolume } from "./performance_curve";
@@ -33,11 +33,8 @@ export function performanceToKeepOf(form: FormState): number | null {
  * or a rule the engine refuses. Null without one.
  */
 function noteOnStoredRule(form: FormState): string | null {
-  const stored = shownValue(form, "threshold") as ThresholdSpec | string | number | null | undefined;
-  if (stored === null || stored === undefined) return null;
-  // A config file may write the rule alone: its name, or a number for a cutoff.
-  const method = typeof stored === "number" ? "cutoff" : typeof stored === "string" ? stored : stored.method;
-  if (method === PERFORMANCE_SETTING) return null;
+  const method = storedRuleMethodOf(shownValue(form, "threshold"));
+  if (method === null || method === PERFORMANCE_SETTING) return null;
   return method === "cutoff" ? messages.cutoffFromConfig : messages.ruleNotUsable;
 }
 

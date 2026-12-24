@@ -188,6 +188,17 @@ test("a refused carving rule of a weighted criterion never carved is fixed in it
   expect(runAnalysisBlocker(conditions({ form: withRemovedRule() }))).toBe("Fix the performance to keep to run the analysis");
 });
 
+test("under the settings to fix, Performance to keep is empty while the criterion stores another rule: the mode's 70 % is not what it carves by", () => {
+  rendered = renderForTest(<SettingsToFix step="carving" form={withRemovedRule()} onChange={vi.fn()} disabledReason={null} />);
+  expect(rendered.container.querySelector<HTMLInputElement>('[data-setting="performance_kept"] input[inputmode]')!.value).toBe("");
+  rendered.unmount();
+  // A share of its own that the engine refused is shown as it was typed
+  const opened = initialFormState({ schema: SCHEMA, modes: serviceModes("daylight"), settings: { mode: "daylight", performance_kept: 1.5 }, gridPlan: null });
+  const refusedShare = formReducer(opened, { type: "save_rejected", reply: { field_errors: [{ field: "performance_kept", message: "Input should be less than or equal to 1" }], grid_plan: null } });
+  rendered = renderForTest(<SettingsToFix step="carving" form={refusedShare} onChange={vi.fn()} disabledReason={null} />);
+  expect(rendered.container.querySelector<HTMLInputElement>('[data-setting="performance_kept"] input[inputmode]')!.value).toBe("150");
+});
+
 test("a setting to fix in another place is named with that place under the run button, which can lead there", () => {
   const slopeRefused = rejected([{ field: "max_slope_deg", message: "Input should be greater than 0" }]);
   expect(runAnalysisBlockOf(conditions({ form: slopeRefused }))).toEqual({ reason: "Fix the steepest slope of the envelope to run the analysis", settingsElsewhere: null });

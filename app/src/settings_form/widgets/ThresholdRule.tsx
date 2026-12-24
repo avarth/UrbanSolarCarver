@@ -10,6 +10,18 @@ export interface ThresholdSpec {
   value?: number | null;
 }
 
+/**
+ * The method of a carving rule as a config holds it: the rule's object, its name alone, or a number, which is a score cutoff. Null when
+ * no rule is stored, so the criterion carves by its mode's own setting.
+ */
+export function storedRuleMethodOf(stored: unknown): string | null {
+  if (stored === null || stored === undefined) return null;
+  if (typeof stored === "number") return "cutoff";
+  if (typeof stored === "string") return stored;
+  const method = (stored as { method?: unknown }).method;
+  return typeof method === "string" ? method : null;
+}
+
 interface ThresholdRuleProps extends ControlProps {
   value: ThresholdSpec | null;
   /** The rule of the mode when the threshold is unset, as the form names it. */

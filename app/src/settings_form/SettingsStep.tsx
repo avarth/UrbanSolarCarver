@@ -18,6 +18,7 @@ import {
 } from "./presentation";
 import { fieldErrorOf, gridLineOf, SettingField, WarningIcon, type SettingFieldExtras } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
+import { storedRuleMethodOf } from "./widgets/ThresholdRule";
 import { gridIsOverBudget, smallestVoxelSizeWithinBudget } from "./grid_budget";
 import type { SettingPlace, StepName } from "../stages";
 import type { WeatherChangeSuggestion } from "./weather_change_notice";
@@ -234,6 +235,9 @@ export function settingsToFixCount(form: FormErrors): number {
   return fieldsWithErrors(form.fieldErrors, form.mode).size + form.stepErrors.length;
 }
 
+// The setting a weighted criterion carves by, which replaces a rule it stores
+const PERFORMANCE_SETTING = "performance_kept";
+
 interface SettingsToFixProps {
   /** The part of the form whose fields to show (Envelope and massing, Export, a criterion's carving rule). */
   step: FormStepName;
@@ -244,16 +248,20 @@ interface SettingsToFixProps {
 
 /**
  * The fields of *step* that hold an error, for a step that cannot be used yet: its own content is not shown, these are. A performance to
- * keep set here replaces the rule the criterion stores, as in its carving step (PerformanceToKeep).
+ * keep set here replaces the rule the criterion stores, as in its carving step (PerformanceToKeep); while it stores another rule (a cutoff,
+ * or one the engine refuses) the field is empty, as it is there: the mode's own share is not what the criterion carves by.
  */
 export function SettingsToFix({ step, form, onChange, disabledReason }: SettingsToFixProps) {
   const views = settingsForStep(step, form.mode).flatMap((group) => [...group.essential, ...group.folded])
     .filter((view) => fieldSettingOf(view.name, form.mode) === view.name && fieldErrorOf(form, view) !== undefined);
-  const changeOf = (view: SettingView) => (view.name === "performance_kept" ? (values: Record<string, unknown>) => onChange({ threshold: null, ...values }) : onChange);
+  const changeOf = (view: SettingView) => (view.name === PERFORMANCE_SETTING ? (values: Record<string, unknown>) => onChange({ threshold: null, ...values }) : onChange);
+  const storedRule = storedRuleMethodOf(shownValue(form, "threshold"));
+  const storesAnotherRule = storedRule !== null && storedRule !== PERFORMANCE_SETTING;
+  const extrasOf = (view: SettingView): SettingFieldExtras | undefined => (view.name === PERFORMANCE_SETTING && storesAnotherRule ? { shownValue: null } : undefined);
   if (views.length === 0) return null;
   return (
     <div className="settings-to-fix">
-      {views.map((view) => <SettingField key={view.name} view={view} form={form} onChange={changeOf(view)} disabled={disabledReason !== null} />)}
+      {views.map((view) => <SettingField key={view.name} view={view} form={form} onChange={changeOf(view)} disabled={disabledReason !== null} extras={extrasOf(view)} />)}
     </div>
   );
 }
