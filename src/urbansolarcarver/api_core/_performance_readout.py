@@ -7,7 +7,8 @@ candidate cutoffs give are nested: a voxel kept at one cutoff is kept at every h
 which it is kept, and one trace of the rays gives the performance at every candidate (:func:`performance_curve`).
 
 The candidates come from the analysis alone. :func:`cutoff_keeping` searches between two of them for the cutoff that keeps a
-share, and measures each cutoff it reads; :func:`figures_at` gives the figures of a cutoff that was given.
+share: it reads cutoffs at the scores of the voxels that lie between the two, and measures each one it reads.
+:func:`figures_at` gives the figures of a cutoff that was given.
 :func:`performance_block` puts the curve and the figures into the run summary.
 
 A run that changes only the threshold takes the curve of the run before it in the same folder (:func:`earlier_curve`,
@@ -157,7 +158,8 @@ def performance_curve(measure, *, received: np.ndarray, decide: np.ndarray, comp
                  float(_rounded(float(histogram[-1]) / empty)) * empty, nested)
 
 
-def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, device=None, progress=None) -> Taken:
+def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, decided_values: np.ndarray, device=None,
+                   progress=None) -> Taken:
     """The cutoff that carves the least while the test surfaces keep the share *asked* of what an empty site gives them.
 
     * The candidate that carves nothing keeps the share: it is taken (``already_there``).
@@ -165,16 +167,21 @@ def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, device=None,
     * Else the cutoff is searched between the last candidate that keeps the share, the lower end, and the next one, the upper
       end. A cutoff between the two is read and its final mask traced: it becomes the lower end when it reaches the share, to
       within 0.1 point, else the upper end. The search ends when the share of the lower end is at most 0.2 point above the one
-      asked, or after six readings, and the lower end is taken (``reached``): the last reading that reached the share, or the
-      candidate when none did.
+      asked, when no cutoff is left to read between the two ends, or after six readings, and the lower end is taken
+      (``reached``): the last reading that reached the share, or the candidate when none did.
 
-    A cutoff is read where the straight line between the two ends gives the share asked, or at the middle between them when the
-    last two readings moved the same end: on a curve that bends, the line alone would approach the share from one side only.
+    The mask changes only at the score of a voxel: a cutoff between two scores gives the mask of the lower one again. So a
+    cutoff is read at one of the *decided_values* that lie between the two ends, and none is left once every score between
+    them has been an end. The score read is the one nearest to where the straight line between the two ends gives the share
+    asked, or the middle one of those between the ends when the last two readings moved the same end: on a curve that bends,
+    the line alone would approach the share from one side only.
 
     A curve without the slope limit gives the cutoff the same way. Its outcome is ``reached`` or ``not_reached`` by the share of
     its final mask, which is traced for a candidate too.
 
-    *measure*, *mask_at*, *device*, *progress* and the cancelling are as in :func:`performance_curve`.
+    *decided_values* are the values the cutoff is compared with, of the voxels this criterion decides about (any shape; a value
+    that is not finite is left out). *measure*, *mask_at*, *device*, *progress* and the cancelling are as in
+    :func:`performance_curve`.
     """
     part = parts_of(progress)
     empty = _open_empty(measure)
@@ -212,13 +219,18 @@ def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, device=None,
     cutoff_high, share_high = float(curve.cutoffs[lower + 1]), float(shares[lower + 1])
     figures_low = None                   # the figures of the lower end, once a reading is the lower end
     ends_moved = []                      # by each reading, "lower" or "upper"
+    scores = None                        # the scores a cutoff can be read at, ascending; sorted once a reading is needed
     while share_low > asked + _READING_EXCESS and readings < _MOST_READINGS:
-        if ends_moved[-2:] in (["lower", "lower"], ["upper", "upper"]):
-            cutoff = (cutoff_low + cutoff_high) / 2
-        else:
-            cutoff = cutoff_low + (cutoff_high - cutoff_low) * (share_low - asked) / (share_low - share_high)
-        if not cutoff_low < cutoff < cutoff_high:
+        if scores is None:
+            scores = _distinct_ascending(decided_values)
+        between = scores[np.searchsorted(scores, cutoff_low, side="right"):np.searchsorted(scores, cutoff_high, side="left")]
+        if between.size == 0:
             break
+        if ends_moved[-2:] in (["lower", "lower"], ["upper", "upper"]):
+            cutoff = float(between[between.size // 2])
+        else:
+            on_the_line = cutoff_low + (cutoff_high - cutoff_low) * (share_low - asked) / (share_low - share_high)
+            cutoff = _nearest(between, on_the_line)
         figures = trace(cutoff)
         readings += 1
         share = float(_rounded(figures[0] / empty))
@@ -347,6 +359,21 @@ def _open_empty(measure) -> float:
 def _rounded(shares):
     """*shares* rounded to ``_SHARE_DECIMALS``."""
     return np.round(shares, _SHARE_DECIMALS)
+
+
+def _distinct_ascending(values: np.ndarray) -> np.ndarray:
+    """The finite *values*, each once, ascending, as float64."""
+    values = np.asarray(values).ravel()
+    return np.unique(values[np.isfinite(values)]).astype(np.float64)
+
+
+def _nearest(ascending: np.ndarray, value: float) -> float:
+    """The one of the *ascending* values (at least one) nearest to *value*; of two as near, the lower."""
+    above = int(np.searchsorted(ascending, value))
+    if above == 0 or above == ascending.size:
+        return float(ascending[min(above, ascending.size - 1)])
+    lower, upper = float(ascending[above - 1]), float(ascending[above])
+    return lower if value - lower <= upper - value else upper
 
 
 def _raise_if_cancelled() -> None:

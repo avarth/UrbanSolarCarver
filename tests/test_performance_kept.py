@@ -15,7 +15,7 @@ from _readout_stubs import FRESH_CURVE, StubMeasure, nested_masks, not_nested_ma
 from _stage_scene import cube_config
 from urbansolarcarver import preprocessing, run_chain, thresholding
 from urbansolarcarver.api_core._performance_readout import (
-    EarlierCurve, Taken, cutoff_keeping, figures_at, performance_block, performance_curve,
+    Curve, EarlierCurve, Taken, cutoff_keeping, figures_at, performance_block, performance_curve,
 )
 from urbansolarcarver.chain_config import load_chain
 from urbansolarcarver.errors import RunCancelled, StageChainError
@@ -42,7 +42,7 @@ OCCUPIED = SCORES < VOXELS                                        # the last cel
 NEVER_CARVED = SCORES == 0
 
 # The brackets of the cases, by their lower candidate.
-LOWER, BEND, STEP, LATE_BEND, LATE_STEP = 10, 15, 20, 25, 27
+LOWER, BEND, STEP, CLUSTER, LATE_BEND, LATE_STEP = 10, 15, 20, 22, 25, 27
 
 
 def _between(candidate):
@@ -57,6 +57,8 @@ WEIGHTS[0] = 10.0
 WEIGHTS[_between(BEND)] = [1.6] * 5 + [0.4] * 5                   # eight tenths of it lost in the lower half
 WEIGHTS[_between(STEP)] = [10.0] + [0.0] * 9                      # all of it lost just above the lower candidate
 SCORES[..., _between(STEP).start] = STEP_OF_CANDIDATES * STEP + 1.01    # so close that no reading comes below it
+# Nine of its ten voxels have scores a hundredth apart just above the lower candidate, so most of the bracket holds no score
+SCORES[..., _between(CLUSTER).start:_between(CLUSTER).stop - 1] = STEP_OF_CANDIDATES * CLUSTER + 1 + 0.01 * np.arange(1, 10)
 WEIGHTS[_between(LATE_BEND)] = [0.4] * 5 + [1.6] * 5              # eight tenths of it lost in the upper half
 WEIGHTS[_between(LATE_STEP)] = [0.0] * 6 + [10.0] + [0.0] * 3     # all of it lost a little above the middle
 WEIGHTS[VOXELS] = 60.0
@@ -76,6 +78,7 @@ def _curve(mask_at=_nested, **changes):
 
 
 CURVE = _curve()
+DECIDED_SCORES = SCORES[OCCUPIED & ~NEVER_CARVED]         # of the voxels the cutoff decides about, as the search is given them
 
 
 def _asked_below(candidate, weight):
@@ -86,6 +89,7 @@ def _asked_below(candidate, weight):
 ASKED_BETWEEN = _asked_below(LOWER, 4.4)
 ASKED_ON_THE_BEND = _asked_below(BEND, 5.0)
 ASKED_ON_THE_STEP = _asked_below(STEP, 5.0)
+ASKED_IN_THE_CLUSTER = _asked_below(CLUSTER, 5.0)
 ASKED_ON_THE_LATE_BEND = _asked_below(LATE_BEND, 5.0)
 ASKED_ON_THE_LATE_STEP = _asked_below(LATE_STEP, 5.0)
 PERFORMANCE_OF_THE_LEAST_CARVING = CURVE.open_at[-1] / EMPTY
@@ -97,7 +101,7 @@ def _taken_with_trace(asked, mask_at=_nested):
     def traced(cutoff):
         cutoffs_traced.append(cutoff)
         return mask_at(cutoff)
-    return cutoff_keeping(asked, curve, _measure(), traced), cutoffs_traced
+    return cutoff_keeping(asked, curve, _measure(), traced, decided_values=DECIDED_SCORES), cutoffs_traced
 
 
 def _taken(asked, mask_at=_nested):
@@ -107,6 +111,41 @@ def _taken(asked, mask_at=_nested):
 def _share_at(cutoff):
     """The share the test surfaces keep through the final mask of *cutoff*."""
     return _measure().open_weight(_nested(cutoff).final).sum() / EMPTY
+
+
+def _scores_between(candidate):
+    """The scores of the voxels that lie between *candidate* and the next one, ascending."""
+    scores = np.unique(DECIDED_SCORES).astype(np.float64)
+    return scores[(scores > CURVE.cutoffs[candidate]) & (scores < CURVE.cutoffs[candidate + 1])]
+
+
+@pytest.mark.parametrize("asked, bracket", [
+    (ASKED_BETWEEN, LOWER), (ASKED_ON_THE_BEND, BEND), (ASKED_ON_THE_STEP, STEP), (ASKED_IN_THE_CLUSTER, CLUSTER),
+    (ASKED_ON_THE_LATE_BEND, LATE_BEND), (ASKED_ON_THE_LATE_STEP, LATE_STEP),
+])
+def test_every_cutoff_read_is_a_score_between_the_two_candidates_and_none_is_read_twice(asked, bracket):
+    """The mask changes only at a voxel's score: a cutoff anywhere else gives the mask of the score below it again."""
+    _, cutoffs_traced = _taken_with_trace(asked)
+    assert cutoffs_traced and set(cutoffs_traced) <= set(_scores_between(bracket))
+    assert len(set(cutoffs_traced)) == len(cutoffs_traced)
+
+
+def test_scores_close_together_in_a_bracket_are_told_apart():
+    """Nine scores a hundredth apart just above the lower candidate. A cutoff read on the line, or at the middle of what is
+    left, lies above them all for six readings; the fifth of them keeps the share."""
+    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_IN_THE_CLUSTER)
+    fifth = float(SCORES[0, 0, _between(CLUSTER).start + 4])
+    assert (taken.outcome, taken.cutoff) == ("reached", fifth) and taken.readings == len(cutoffs_traced) <= 6
+    assert taken.open_now / EMPTY == pytest.approx(ASKED_IN_THE_CLUSTER)
+
+
+def test_the_search_ends_when_no_score_is_left_between_the_two_ends():
+    """All the weight of the bracket is lost at its lowest score: every reading falls short, down to that score."""
+    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_ON_THE_STEP)
+    assert all(_share_at(cutoff) < ASKED_ON_THE_STEP - SHORT for cutoff in cutoffs_traced)
+    assert cutoffs_traced[-1] == _scores_between(STEP)[0] and taken.readings == len(cutoffs_traced) < 6
+    assert taken.cutoff == CURVE.cutoffs[STEP] and taken.outcome == "reached"
+    assert (taken.open_now, taken.voxels_kept) == (CURVE.open_at[STEP], CURVE.voxels_kept[STEP])
 
 
 def test_the_curve_holds_the_candidates_only():
@@ -155,28 +194,54 @@ def test_a_candidate_within_two_tenths_of_a_point_of_the_share_is_taken_without_
     assert _taken(asked=just_beyond).readings > 0
 
 
-def test_two_readings_that_moved_the_same_end_are_followed_by_one_at_the_middle():
-    _, from_below = _taken_with_trace(asked=ASKED_ON_THE_LATE_BEND)       # the first two reach the share
-    assert from_below[2] == pytest.approx((from_below[1] + CURVE.cutoffs[LATE_BEND + 1]) / 2)
-    _, from_above = _taken_with_trace(asked=_asked_below(STEP, 2.0))      # the first two fall short
-    assert from_above[2] == pytest.approx((CURVE.cutoffs[STEP] + from_above[1]) / 2)
+def _searched_between_two_candidates(scores, weights, asked):
+    """The search between a candidate that carves every voxel (cutoff 0) and one that carves none (cutoff 1,000), on voxels of
+    the *scores* given, each in the way of one ray of its weight in *weights*; a voxel of weight 10 has the upper candidate's
+    score, and rays of weight 80 are always open. Returns what the search takes and the cutoffs it reads."""
+    scores, weights = np.append(scores, 1000.0), np.append(weights, 10.0)
+    occupied = np.ones(len(scores), dtype=bool)
+    measure = StubMeasure([([voxel], weight) for voxel, weight in enumerate(weights)] + [([], 80.0)])
+    mask_at, cutoffs_traced = nested_masks(occupied, scores), []
+    open_at = np.array([measure.open_weight(mask_at(cutoff).final).sum() for cutoff in (0.0, 1000.0)])
+    curve = Curve(np.array([0.0, 1000.0]), open_at, np.array([0, len(scores)]), open_at[1], True)
+
+    def traced(cutoff):
+        cutoffs_traced.append(cutoff)
+        return mask_at(cutoff)
+    return cutoff_keeping(asked, curve, measure, traced, decided_values=scores), cutoffs_traced
+
+
+def test_a_cutoff_is_read_at_the_score_nearest_to_the_line_and_after_two_moves_of_one_end_at_the_middle_score():
+    """Scores 1 to 9; 9 % of what an empty site gives is lost at the lowest and 1 % at the two highest, so every reading
+    falls short of the 91.9 % asked. On the line between the two ends lie 405 and then 7.29: the scores nearest are 9 and 7.
+    Both moved the upper end, so the middle one of the six scores left is read, 4 (the line lies at 6.3), then of the three
+    left, 2, then the one left; with no score left the candidate is taken."""
+    weights = np.array([9.0, 0, 0, 0, 0, 0, 0, 0.5, 0.5])
+    taken, cutoffs_traced = _searched_between_two_candidates(np.arange(1.0, 10.0), weights, asked=0.919)
+    assert cutoffs_traced == [9.0, 7.0, 4.0, 2.0, 1.0]
+    assert (taken.outcome, taken.cutoff, taken.readings, taken.open_now) == ("reached", 0.0, 5, 100.0)
 
 
 def test_after_six_readings_that_all_fall_short_the_candidate_is_taken():
-    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_ON_THE_STEP)
-    assert all(_share_at(cutoff) < ASKED_ON_THE_STEP - SHORT for cutoff in cutoffs_traced)
-    assert taken.readings == len(cutoffs_traced) == 6
-    assert taken.cutoff == CURVE.cutoffs[STEP] and taken.outcome == "reached"
-    assert (taken.open_now, taken.voxels_kept) == (CURVE.open_at[STEP], CURVE.voxels_kept[STEP])
+    """200 scores with all the weight lost at the lowest: each reading leaves scores between the two ends, and the sixth is
+    the last."""
+    weights = np.zeros(200)
+    weights[0] = 10.0
+    taken, cutoffs_traced = _searched_between_two_candidates(np.arange(1.0, 201.0), weights, asked=0.95)
+    assert len(cutoffs_traced) == 6 and min(cutoffs_traced) > 1.0 and cutoffs_traced == sorted(cutoffs_traced, reverse=True)
+    assert (taken.outcome, taken.cutoff, taken.readings, taken.open_now) == ("reached", 0.0, 6, 100.0)
 
 
-def test_the_cutoff_taken_is_the_last_reading_that_reached_the_share():
+def test_the_cutoff_taken_is_the_last_reading_that_reached_the_share_and_the_next_score_falls_short():
     taken, cutoffs_traced = _taken_with_trace(asked=ASKED_ON_THE_LATE_STEP)
     reached = [cutoff for cutoff in cutoffs_traced if _share_at(cutoff) >= ASKED_ON_THE_LATE_STEP - SHORT]
-    assert taken.readings == 6 and len(reached) >= 2 and cutoffs_traced[-1] not in reached
+    assert taken.readings == len(cutoffs_traced) and len(reached) >= 2
     assert taken.cutoff == reached[-1] == max(reached) and taken.outcome == "reached"
     final = _nested(taken.cutoff).final
     assert (taken.open_now, taken.voxels_kept) == (_measure().open_weight(final).sum(), final.sum())
+    # It is the least carving that reaches the share: the next score above it loses the weight of the bracket
+    next_score = _scores_between(LATE_STEP)[np.searchsorted(_scores_between(LATE_STEP), taken.cutoff, side="right")]
+    assert _share_at(next_score) < ASKED_ON_THE_LATE_STEP - SHORT
 
 
 def test_the_share_of_a_candidate_takes_that_candidate_without_a_reading():
@@ -197,7 +262,7 @@ def test_a_share_no_cut_reaches_takes_the_least_carving_that_reaches_the_most():
 
 
 @pytest.mark.parametrize("asked, readings, takes_a_reading", [
-    (ASKED_BETWEEN, 2, True), (ASKED_ON_THE_LATE_STEP, 6, True), (ASKED_ON_THE_STEP, 6, False),
+    (ASKED_BETWEEN, 2, True), (ASKED_ON_THE_LATE_STEP, 4, True), (ASKED_ON_THE_STEP, 4, False),
 ])
 def test_masks_that_are_not_nested_give_the_figures_of_the_final_mask(asked, readings, takes_a_reading):
     taken, cutoffs_traced = _taken_with_trace(asked, _not_nested)
@@ -244,7 +309,7 @@ def test_a_curve_read_back_from_the_summary_is_the_curve_it_was():
 @pytest.mark.parametrize("asked", [ASKED_BETWEEN, ASKED_ON_THE_BEND, ASKED_ON_THE_STEP, ASKED_ON_THE_LATE_STEP, 1.0])
 def test_the_progress_of_the_reading_never_falls_and_ends_full(asked, mask_at):
     seen = []
-    cutoff_keeping(asked, _curve(mask_at), _measure(), mask_at, progress=seen.append)
+    cutoff_keeping(asked, _curve(mask_at), _measure(), mask_at, decided_values=DECIDED_SCORES, progress=seen.append)
     assert seen == sorted(seen) and seen[-1] == 1.0
 
 
@@ -256,7 +321,7 @@ def test_the_reading_can_be_cancelled_before_a_mask():
         context.cancel()
         return _nested(cutoff)
     with run_context(context), pytest.raises(RunCancelled):
-        cutoff_keeping(ASKED_ON_THE_STEP, CURVE, _measure(), cancel_after_the_first)
+        cutoff_keeping(ASKED_ON_THE_STEP, CURVE, _measure(), cancel_after_the_first, decided_values=DECIDED_SCORES)
     assert len(built) == 1
 
 

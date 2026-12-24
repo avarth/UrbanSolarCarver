@@ -327,10 +327,12 @@ def thresholding(
       share of what reaches them on an empty site, in the mode's check
       metric.  The performance at up to 33 candidate cutoffs gives the
       cutoff, searched between two of them with at most six readings, each
-      measured on its final mask, the slope limit included
+      at the score of a voxel that lies between them and measured on its
+      final mask, the slope limit included
       (:func:`~urbansolarcarver.api_core._performance_readout.cutoff_keeping`):
       the share reached is short of the one asked by 0.1 point at most, and
-      the search ends once it is at most 0.2 point above it.
+      the search ends once it is at most 0.2 point above it, or when no
+      score is left between the two ends.
       When the least carving already keeps the share, no score is cut, which
       the ``outcome`` of the ``performance`` block says (``already_there``).
       When no cutoff keeps it, the one that keeps the most and carves least
@@ -796,7 +798,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     elif keeps_performance and curve_of_performance is None:
         thr_val = cutoff_carving_nothing(compared_with_cutoff[decide])
     elif keeps_performance:
-        taken = cutoff_keeping(float(spec.value), curve_of_performance, measure, mask_at, device=options.device,
+        taken = cutoff_keeping(float(spec.value), curve_of_performance, measure, mask_at,
+                               decided_values=compared_with_cutoff[decide], device=options.device,
                                progress=performance_part(curve_part, 1.0))
         thr_val = taken.cutoff
         if taken.outcome == "not_reached":

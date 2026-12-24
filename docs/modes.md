@@ -212,22 +212,22 @@ Nothing is reported when nothing reaches the test surfaces on an empty site, or 
 
 **How the cutoff is found.** The scores of the analysis give at most 32 candidate cutoffs, and the cutoff that cuts no score is added to them. Thresholding builds the final mask of each, slope limit included, and one trace of the rays gives the performance at all of them: a curve of performance and volume. The search then narrows between the two candidates around the share asked, from both sides:
 
-- A cutoff is read where the straight line between the two ends gives the share asked, and the carving at that cutoff is traced. When the last two readings moved the same end, the next one is at the middle between the ends.
+- The mask changes only at the score of a voxel, so a cutoff is read at one of the scores that lie between the two ends: the one nearest to where the straight line between the ends gives the share asked. The carving at that cutoff is traced. When the last two readings moved the same end, the next one is the middle one of the scores between the ends.
 - A reading that reaches the share, to within 0.1 point below it, becomes the lower end. One that falls short becomes the upper end.
-- The search ends when the lower end gives at most 0.2 point more than the share asked, or after six readings. The lower end is the cutoff taken. A candidate that is already this close is taken without a reading.
+- The search ends when the lower end gives at most 0.2 point more than the share asked, when no score is left between the two ends, or after six readings. The lower end is the cutoff taken. A candidate that is already this close is taken without a reading.
 
-Only the candidates of the analysis decide, so the same settings give the same mask in the app and from the command line, in a new folder or in one that holds an earlier run. On two example chains, at shares from 75 to 95 %, the share reached was between 0.09 points below and 0.15 points above the share asked, each in one reading, except where the least carving already gave more.
+Only the candidates and the scores of the analysis decide, so the same settings give the same mask in the app and from the command line, in a new folder or in one that holds an earlier run. On two example chains, at shares from 75 to 95 %, the share reached was between 0.09 points below and 0.15 points above the share asked, each in one reading, except where the least carving already gave more.
 
-On a small volume close to its test surfaces single voxels change the performance by more, so the share reached can be further above the share asked. Measured at 60 shares from 40 to 99 %, where a cut was needed, against a search with 4,000 candidates, which is close to what the voxels allow:
+On a small volume close to its test surfaces single voxels change the performance by more, so the share reached can be further above the share asked. Measured at 60 shares from 40 to 99 %, where a cut was needed:
 
-| Scene | Search | Mean excess | Largest excess |
+| Scene | Mean excess | Largest excess | Readings on average |
 |---|---|---|---|
-| 10 m cube, 0.5 m voxels | as described | 0.27 points | 2.98 points |
-| | 4,000 candidates | 0.25 | 1.42 |
-| 12 m plot across a street, 1 m voxels | as described | 0.04 | 0.39 |
-| | 4,000 candidates | 0.05 | 0.39 |
+| 10 m cube, 0.5 m voxels | 0.17 points | 1.00 points | 2.6 |
+| 10 m cube, 1 m voxels | 0.66 | 1.69 | 1.8 |
+| 12 m plot across a street, 1 m voxels | 0.04 | 0.39 | 1.6 |
+| 12 m plot across a street, 0.5 m voxels | 0.03 | 0.18 | 1.3 |
 
-On the cube the excess was above 1 point at 2 of the 60 shares (40 and 41 %, where six readings did not reach the closest cutoff), with 3.8 readings on average. In both scenes a higher share never kept more volume. On the same plot at 0.5 m voxels the largest excess was 0.18 points.
+On the two cubes the largest excess is a step between two neighboring scores: a search with no limit on its readings, down to the last score between the two ends, gave the same largest excess. In no scene did a higher share keep more volume. On District of many buildings (Solar energy over the year, 1 m voxels) every share from 70 to 95 % in steps of 5 took one reading and was reached to within 0.03 points.
 
 **What a carving can answer** (`outcome` in the summary):
 
