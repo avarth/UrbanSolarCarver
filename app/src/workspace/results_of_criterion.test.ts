@@ -52,3 +52,19 @@ test("no figures while a criterion, or the first one, has no voxels at start or 
   const notCarved = { ...entryOf("2", 100, 60), carving: null };
   expect(volumeFiguresOfCriterion(summaryOf([entryOf("1", 200, 100), notCarved]), "2")).toBeNull();
 });
+
+test("criteria listed in another order than they were carved in give no figures", () => {
+  // Carved as A (1000 to 700) then B (700 to 400); B was moved first since, and nothing has been carved again
+  const reordered = summaryOf([entryOf("B", 700, 400), entryOf("A", 1000, 700)]);
+  expect(volumeFiguresOfCriterion(reordered, "A")).toBeNull();
+});
+
+test("a criterion gives no figures while one before it was carved again and it was not", () => {
+  // A now keeps 800, and B still holds the 700 it received from A's carving before
+  const carvedAgain = summaryOf([entryOf("A", 1000, 800), entryOf("B", 700, 400)]);
+  expect(volumeFiguresOfCriterion(carvedAgain, "B")).toBeNull();
+  expect(volumeFiguresOfCriterion(carvedAgain, "A")!.volume).toBe(0.8);
+  // Three in a row: a break before the second one leaves the third without figures too
+  const three = summaryOf([entryOf("A", 1000, 800), entryOf("B", 700, 400), entryOf("C", 400, 100)]);
+  expect(volumeFiguresOfCriterion(three, "C")).toBeNull();
+});

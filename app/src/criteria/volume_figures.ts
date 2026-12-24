@@ -1,7 +1,8 @@
-// The volume a criterion leaves, from the voxel counts of the run summary: as a share of the maximum volume and of what the criterion
-// received, and the parts of the maximum volume the result block's bar shows (ResultBlock). Every kind of criterion has these counts, so
-// every kind shows its volume the same way.
-import type { RunSummary } from "../api_client/client";
+// The volume a criterion leaves: as a share of the maximum volume and of what the criterion received, and the parts of the maximum volume
+// the result block's bar shows (ResultBlock), so every kind of criterion shows its volume the same way. Two sources give the same figures:
+// the shares the engine reports with a weighted criterion's performance, which it measures against the maximum volume itself, and for the
+// other kinds the voxel counts of the run summary. Figures that do not fit each other are refused, never drawn.
+import type { PerformanceSummary, RunSummary } from "../api_client/client";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
 
@@ -27,7 +28,8 @@ export interface VolumeFigures {
 
 /**
  * The volume figures of a carving that received *voxelsAtStart* voxels of a maximum volume of *maximumVolumeVoxels*. Null while either
- * count is not known or not above 0.
+ * count is not known or not above 0, and for counts that do not fit each other (more received than the maximum volume holds, more kept
+ * and taken by the slope limit than received): those are counts of different carvings, as after the criteria were reordered.
  */
 export function volumeFiguresOf(carving: Pick<CarvingSummary, "voxels_kept" | "slope_limit_extra_voxels_removed">, voxelsAtStart: number | null | undefined,
                                 maximumVolumeVoxels: number | null | undefined): VolumeFigures | null {
@@ -36,6 +38,7 @@ export function volumeFiguresOf(carving: Pick<CarvingSummary, "voxels_kept" | "s
   const removedBySlopeLimit = carving.slope_limit_extra_voxels_removed;
   const removedByRule = voxelsAtStart - kept - removedBySlopeLimit;
   const removedByEarlierCriteria = maximumVolumeVoxels - voxelsAtStart;
+  if (kept < 0 || removedBySlopeLimit < 0 || removedByRule < 0 || removedByEarlierCriteria < 0) return null;
   return {
     volume: kept / maximumVolumeVoxels,
     volumeOfReceived: kept / voxelsAtStart,
@@ -45,5 +48,30 @@ export function volumeFiguresOf(carving: Pick<CarvingSummary, "voxels_kept" | "s
       removedBySlopeLimit: removedBySlopeLimit / maximumVolumeVoxels,
       removedByEarlierCriteria: removedByEarlierCriteria / maximumVolumeVoxels,
     },
+  };
+}
+
+// A share that is 0 but for the rounding of the engine's divisions
+const ROUNDING = 1e-9;
+
+/**
+ * The volume figures of a weighted criterion's carving, from the shares its performance block reports. The engine measures them against
+ * the maximum volume itself, so they hold for the carving whatever the run summary lists now. Null when the criterion received nothing, and
+ * for shares that do not fit each other.
+ */
+export function volumeFiguresOfPerformance(performance: Pick<PerformanceSummary, "volume" | "volume_of_received" | "slope_limit_volume">): VolumeFigures | null {
+  const kept = performance.volume;
+  const keptOfReceived = performance.volume_of_received;
+  if (keptOfReceived <= 0) return null;
+  // What the criterion received, as a share of the maximum volume
+  const received = kept / keptOfReceived;
+  const removedBySlopeLimit = performance.slope_limit_volume ?? 0;
+  const removedByRule = received - kept - removedBySlopeLimit;
+  const removedByEarlierCriteria = 1 - received;
+  if (removedByRule < -ROUNDING || removedByEarlierCriteria < -ROUNDING) return null;
+  return {
+    volume: kept,
+    volumeOfReceived: keptOfReceived,
+    parts: { kept, removedByRule: Math.max(0, removedByRule), removedBySlopeLimit, removedByEarlierCriteria: Math.max(0, removedByEarlierCriteria) },
   };
 }

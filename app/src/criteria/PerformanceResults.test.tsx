@@ -29,7 +29,7 @@ const SENTENCE = "What reaches the test surfaces, as a share of what they would 
 
 function show(props: Partial<Parameters<typeof PerformanceResults>[0]> = {}) {
   rendered = renderForTest((
-    <PerformanceResults performance={TOWER} volume={TOWER_VOLUME} first last previewShare={null} previewFiguresHold chartDisabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />
+    <PerformanceResults performance={TOWER} volume={TOWER_VOLUME} last previewShare={null} previewFiguresHold chartDisabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />
   ));
   return rendered.container;
 }
@@ -90,7 +90,7 @@ test("a cutoff from the config shows the share reached and names no share requir
 
 test("the volume row is drawn from the run summary's voxel counts, for a later criterion with what the earlier ones left", () => {
   const laterVolume: VolumeFigures = { volume: 0.28, volumeOfReceived: 0.766, parts: { kept: 0.28, removedByRule: 0, removedBySlopeLimit: 0.086, removedByEarlierCriteria: 0.634 } };
-  const volumeRow = rowsOf(show({ first: false, volume: laterVolume }))[1];
+  const volumeRow = rowsOf(show({ volume: laterVolume }))[1];
   expect(textsOf(volumeRow)).toEqual(["28.0\u00a0%", "of the maximum volume; 76.6\u00a0% of what the earlier criteria left"]);
   expect(volumeRow.querySelector(".volume-bar")!.getAttribute("aria-label")).toBe("Of the maximum volume: kept 28.0\u00a0%, slope limit 8.6\u00a0%, earlier criteria 63.4\u00a0%.");
 });

@@ -55,17 +55,18 @@ const BAR_PARTS: readonly { part: keyof VolumeParts; className: string; text: (s
   { part: "removedByEarlierCriteria", className: "earlier", text: words.volumeParts.removedByEarlierCriteria },
 ];
 
-interface VolumeRowProps {
-  figures: VolumeFigures;
-  /** The criterion is the first of the chain: it received the whole maximum volume, so one share says it all. */
-  first: boolean;
-}
+/** Whether a share reads as none in the block: "0.0 %". */
+const readsAsNone = (share: number) => blockShareText(share) === blockShareText(0);
 
-/** The volume a criterion leaves: its share of the maximum volume, of what the earlier criteria left, and the bar of the maximum volume. */
-export function VolumeRow({ figures, first }: VolumeRowProps) {
+/**
+ * The volume a criterion leaves: its share of the maximum volume, of what the earlier criteria left, and the bar of the maximum volume.
+ * A criterion that received the whole maximum volume (the first of the chain, or one after criteria that removed nothing) has one share
+ * to give. That is read from the figures themselves, which are the carving's, not from the criterion's place in the list today.
+ */
+export function VolumeRow({ figures }: { figures: VolumeFigures }) {
   const shown = BAR_PARTS.map(({ part, className, text }) => ({ className, share: figures.parts[part], text: text(blockShareText(figures.parts[part])) }))
-    .filter(({ share }) => blockShareText(share) !== blockShareText(0));
-  const note = first ? words.ofMaximumVolume : words.ofMaximumVolumeAndReceived(blockShareText(figures.volumeOfReceived));
+    .filter(({ share }) => !readsAsNone(share));
+  const note = readsAsNone(figures.parts.removedByEarlierCriteria) ? words.ofMaximumVolume : words.ofMaximumVolumeAndReceived(blockShareText(figures.volumeOfReceived));
   return (
     <ResultRow name={words.volume} figure={blockShareText(figures.volume)} notes={[note]}>
       <span className="volume-bar" role="img" aria-label={words.volumeBarLabel(shown.map(({ text }) => text))}>

@@ -16,8 +16,8 @@ const TOWER_DAYLIGHT: VolumeFigures = {
   parts: { kept: 0.28, removedByRule: 0, removedBySlopeLimit: 0.0856, removedByEarlierCriteria: 0.6344 },
 };
 
-function show(figures: VolumeFigures, first = false) {
-  rendered = renderForTest(<ResultBlock><VolumeRow figures={figures} first={first} /></ResultBlock>);
+function show(figures: VolumeFigures) {
+  rendered = renderForTest(<ResultBlock><VolumeRow figures={figures} /></ResultBlock>);
   return rendered.container;
 }
 const noteTexts = (container: HTMLElement) => [...container.querySelectorAll(".result-row-note")].map((note) => note.textContent);
@@ -39,16 +39,20 @@ test("the block has its heading, and a row its name, its figure and its notes in
   expect(noteTexts(container)).toEqual(["Required 70\u00a0%, already there", "73.4\u00a0% before carving"]);
 });
 
-test("the volume row of a later criterion names both shares", () => {
+test("the volume row of a criterion that received less than the maximum volume names both shares", () => {
   const container = show(TOWER_DAYLIGHT);
   expect(container.querySelector(".result-row-name")!.textContent).toBe("Volume");
   expect(container.querySelector(".result-row-figure")!.textContent).toBe("28.0\u00a0%");
   expect(noteTexts(container)).toEqual(["of the maximum volume; 76.6\u00a0% of what the earlier criteria left"]);
 });
 
-test("the volume row of the first criterion names the maximum volume alone", () => {
+test("the volume row of a criterion that received the whole maximum volume names it alone", () => {
   const first: VolumeFigures = { volume: 0.6988, volumeOfReceived: 0.6988, parts: { kept: 0.6988, removedByRule: 0.3012, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
-  expect(noteTexts(show(first, true))).toEqual(["of the maximum volume"]);
+  expect(noteTexts(show(first))).toEqual(["of the maximum volume"]);
+  rendered!.unmount();
+  // Also a later criterion, when the ones before it removed nothing that reads above 0.0 %
+  const afterNothingRemoved: VolumeFigures = { volume: 0.5, volumeOfReceived: 0.5002, parts: { kept: 0.5, removedByRule: 0.4996, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.0004 } };
+  expect(noteTexts(show(afterNothingRemoved))).toEqual(["of the maximum volume"]);
 });
 
 test("the bar has a part for each share that is not 0.0 %, as wide as its share, and its label says them", () => {
@@ -70,7 +74,7 @@ test("what the criterion's rule removed has a part of its own", () => {
 
 test("a share that reads 0.0 % has no part and is not named", () => {
   const sliver: VolumeFigures = { volume: 0.9996, volumeOfReceived: 0.9996, parts: { kept: 0.9996, removedByRule: 0.0004, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
-  const container = show(sliver, true);
+  const container = show(sliver);
   expect(partNames(container)).toEqual(["kept"]);
   expect(keyTexts(container)).toEqual(["kept 100.0\u00a0%"]);
 });

@@ -28,8 +28,6 @@ interface ViewKeptResultsProps {
   colourOfRegion: (name: string) => string | undefined;
   /** The volume the carving leaves, from the run summary's voxel counts; null while they are not known, and the row is left out. */
   volume: VolumeFigures | null;
-  /** The criterion is the first of the chain: no earlier one left it less than the maximum volume. */
-  first: boolean;
   /** The measure of the view as Simulate names it, for the help of View kept; absent or null without one. */
   metricName?: string | null;
 }
@@ -148,13 +146,13 @@ function CellDetails({ cells }: { cells: ViewCellsSummary }) {
   );
 }
 
-export function ViewKeptResults({ view, cells, colourOfRegion, volume, first, metricName = null }: ViewKeptResultsProps) {
+export function ViewKeptResults({ view, cells, colourOfRegion, volume, metricName = null }: ViewKeptResultsProps) {
   return (
     <div className="view-kept-results">
       <ResultBlock>
         <ResultRow name={words.viewKept} figure={view.view_kept === null ? words.none : blockShareText(view.view_kept)} notes={notesOf(view)}
                    help={<SettingTooltip settingLabel={words.viewKept} help={wordsOf(view).viewKeptHelp(metricName)} />} />
-        {volume !== null && <VolumeRow figures={volume} first={first} />}
+        {volume !== null && <VolumeRow figures={volume} />}
       </ResultBlock>
       {view.curve != null && <ViewCurveChart curve={view.curve} ofTargets={view.looks_at === "targets"} />}
       {view.regions.length >= 2 && <RegionTable view={view} colourOfRegion={colourOfRegion} />}

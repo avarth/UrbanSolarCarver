@@ -276,10 +276,13 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const viewCells = viewCellsOfCriterion(results.summary, context.criterionId);
   const viewTargets = viewTargetsOfCriterion(results.summary, context.criterionId);
   const carvingDimmed = isStageDimmed("thresholding", record, ownStages, stagesBeingFetched, context.criterionId);
-  const curveHolds = useCurveValidity({
+  const carvingValidity = useCurveValidity({
     criterionId: context.criterionId, form, summary: results.summary, carving: criterionCarving, record, stages: ownStages, carvingDimmed,
     earlierCriteria: context.earlierCriteria ?? NO_EARLIER_CRITERIA, baseHeights: context.baseHeights === undefined ? "" : context.baseHeights,
   });
+  // The summary's voxel counts give this carving's volume only while its list is the chain as it was carved: the same criteria before this
+  // one. A first criterion switched off since leaves counts that still fit each other, so the counts alone cannot tell.
+  const volumeFromSummary = carvingValidity.earlierAsCarved ? volumeFiguresOfCriterion(results.summary, context.criterionId) : null;
   // A carving change of the selected criterion waits for another criterion's analysis: said over the carving when it updates on
   // its own, at Update carving otherwise.
   const waitsFor = context.analysisWaitsFor ?? null;
@@ -298,11 +301,11 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   ) : (
     <>
       {carvingWaitReason !== null && carvingUpdatesOnItsOwn && <p className="step-reason">{carvingWaitReason}</p>}
-      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} volume={volumeFiguresOfCriterion(results.summary, context.criterionId)}
+      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} volume={volumeFromSummary}
                    viewCells={viewCells} viewTargets={viewTargets} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
                    placeInChain={placeInChainOf(results.summary, context.criterionId)} metricNameOf={context.metricNameOf}
                    analysisOutOfDate={analysisOutOfDate}
-                   carvingDimmed={carvingDimmed} curveHolds={curveHolds}
+                   carvingDimmed={carvingDimmed} curveHolds={carvingValidity.curveHolds}
                    autoUpdate={autoUpdate}
                    thresholdDisabledReason={otherRunActive ? activeRunReason(runs.activeRun) : null} settingsDisabledReason={settingsDisabledReason}
                    onChange={changeSettings}

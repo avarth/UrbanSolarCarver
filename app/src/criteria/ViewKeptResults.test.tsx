@@ -24,10 +24,10 @@ const VIEW: ViewKeptSummary = {
 };
 const CELLS: ViewCellsSummary = { regions: ["Sea"], cells: 1504, cell_deg: 0.75, cell_deg_wanted: null, protect_hidden_views: false };
 
-type MoreProps = Partial<Pick<Parameters<typeof ViewKeptResults>[0], "volume" | "first" | "metricName">>;
+type MoreProps = Partial<Pick<Parameters<typeof ViewKeptResults>[0], "volume" | "metricName">>;
 
 function show(view: ViewKeptSummary, cells: ViewCellsSummary | null = CELLS, colours: Record<string, string> = {}, more: MoreProps = {}) {
-  rendered = renderForTest(<ViewKeptResults view={view} cells={cells} colourOfRegion={(name) => colours[name]} volume={null} first {...more} />);
+  rendered = renderForTest(<ViewKeptResults view={view} cells={cells} colourOfRegion={(name) => colours[name]} volume={null} {...more} />);
   return rendered.container;
 }
 const text = (element: Element | null) => element?.textContent?.trim();
@@ -49,7 +49,7 @@ test("the row shows the view kept as its figure, then the share before carving a
 
 test("the volume row is under the view, and the chart and the tables under both", () => {
   const volume: VolumeFigures = { volume: 0.366, volumeOfReceived: 0.523, parts: { kept: 0.366, removedByRule: 0.333, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.301 } };
-  const container = show({ ...VIEW, curve: SHARE_CURVE }, CELLS, {}, { volume, first: false });
+  const container = show({ ...VIEW, curve: SHARE_CURVE }, CELLS, {}, { volume });
   const rows = [...container.querySelectorAll(".result-row")];
   expect(rows.map((row) => text(row.querySelector(".result-row-name")))).toEqual(["View kept", "Volume"]);
   expect(text(rows[1].querySelector(".result-row-figure"))).toBe(`36.6${nbsp}%`);

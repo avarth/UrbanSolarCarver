@@ -14,10 +14,8 @@ const words = messages.performanceResults;
 
 interface PerformanceResultsProps {
   performance: PerformanceSummary;
-  /** The volume the carving leaves, from the run summary's voxel counts; null while they are not known, and the row is left out. */
+  /** The volume the carving leaves (volume_figures); null while it is not known, and the row is left out. */
   volume: VolumeFigures | null;
-  /** The criterion is the first of the chain: no earlier one left it less than the maximum volume. */
-  first: boolean;
   /** The criterion is the last of the chain: no later one removes more volume. */
   last: boolean;
   /** The share (0 to 1) of a setting not carved yet, shown on the chart; null: the setting is the last carving's. */
@@ -44,7 +42,7 @@ function requiredNote(performance: PerformanceSummary): string | null {
   return performance.outcome === "not_reached" ? words.requiredNotReached(required) : words.required(required);
 }
 
-export function PerformanceResults({ performance, volume, first, last, previewShare, previewFiguresHold, chartDisabled, onMove, onRelease, metricName = null }: PerformanceResultsProps) {
+export function PerformanceResults({ performance, volume, last, previewShare, previewFiguresHold, chartDisabled, onMove, onRelease, metricName = null }: PerformanceResultsProps) {
   const required = requiredNote(performance);
   const beforeCarving = words.beforeCarving(blockShareText(performance.performance_before));
   return (
@@ -52,7 +50,7 @@ export function PerformanceResults({ performance, volume, first, last, previewSh
       <ResultBlock>
         <ResultRow name={words.performance} figure={reachedShareText(performance)} notes={required === null ? [beforeCarving] : [required, beforeCarving]}
                    help={<SettingTooltip settingLabel={words.performance} help={words.performanceHelp(metricName, last)} />} />
-        {volume !== null && <VolumeRow figures={volume} first={first} />}
+        {volume !== null && <VolumeRow figures={volume} />}
       </ResultBlock>
       <PerformanceChart performance={performance} previewShare={previewShare} previewFiguresHold={previewFiguresHold} disabled={chartDisabled} onMove={onMove} onRelease={onRelease} />
     </div>

@@ -4,6 +4,8 @@
 // The stage status says that a carving is out of date but not why. So the page notes what a carving was made with when its summary comes
 // while the service calls it current, and compares it with what holds now. Without such a note (a project opened with its carving out of
 // date), or once something happened that the note cannot answer for, the reason is not known and the curve does not hold.
+// The same note says whether the criteria before the selected one are those its carving was made after (earlierAsCarved), which the Volume
+// row of a criterion without a performance needs: the run summary lists the criteria that are on now, not those a carving followed.
 import { useMemo, useState } from "react";
 import type { RunSummary } from "../api_client/client";
 import { criterionOfKey, stageOfKey, stageRunState, type RunRecord } from "../common/run_state";
@@ -62,7 +64,19 @@ function runChangedWhatItReceived(run: RunRecord, id: string, note: CarvingNote)
   });
 }
 
-export function useCurveValidity(source: CurveValiditySource): boolean {
+/** What the page knows of the carving shown for the selected criterion. */
+export interface CarvingValidity {
+  /** Its performance curve holds for the preview of another performance. */
+  curveHolds: boolean;
+  /**
+   * The criteria before the selected one are those its carving was made after, in the same order: the run summary's list is then the
+   * chain as it was carved, and its first criterion's voxels are this carving's maximum volume. False once one before it was switched off,
+   * removed or moved, and while the page cannot tell (a project opened with this carving out of date).
+   */
+  earlierAsCarved: boolean;
+}
+
+export function useCurveValidity(source: CurveValiditySource): CarvingValidity {
   const { criterionId, form, summary, carving, record, stages, earlierCriteria, baseHeights } = source;
   // By criterion, so the note of one stays while another is selected.
   const [notes, setNotes] = useState<Readonly<Record<string, CarvingNote>>>({});
@@ -101,5 +115,9 @@ export function useCurveValidity(source: CurveValiditySource): boolean {
     setNotes(Object.fromEntries(Object.entries(notes).filter(([noted]) => !isDropped(noted))));
   }
 
-  return receivesTheSame && !isDropped(id) && note.otherSettings === settingsKey(form, otherNames, form.userValues);
+  const noteStands = noteIsOfCarving && !isDropped(id);
+  return {
+    curveHolds: receivesTheSame && noteStands && note.otherSettings === settingsKey(form, otherNames, form.userValues),
+    earlierAsCarved: noteStands && note.earlierIds.join() === earlierCriteria.ids.join(),
+  };
 }

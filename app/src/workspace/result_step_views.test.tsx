@@ -896,7 +896,7 @@ test("the line follows the Shade allowed per voxel slider before it is let go, a
 /** What the carving of SCORE_POINTS at a cutoff of 1.5 reports as a Daylight criterion that was asked 70 %. */
 const PERFORMANCE: PerformanceSummary = {
   metric: "sky_component", unit: "%", empty: 33.97, before: 18.42, now: 24.05,
-  performance: 0.708, performance_before: 0.542, asked: 0.7, outcome: "reached", volume: 0.694, volume_of_received: 0.618, points: 40,
+  performance: 0.708, performance_before: 0.542, asked: 0.7, outcome: "reached", volume: 0.694, volume_of_received: 0.8675, points: 40,       // it received 80 % of the maximum volume
   curve: {
     chosen_cutoff: 1.5, includes_slope_limit: true,
     points: [
@@ -1222,9 +1222,9 @@ test("a criterion's place in the chain comes from the run summary, and says what
   expect(placeInChainOf(summary)).toEqual({ first: false, last: true });              // the carving shown is then the last criterion's
   expect(placeInChainOf({ ...summary, criteria: [] }, "1")).toEqual({ first: true, last: true });
   expect(placeInChainOf(null, "1")).toEqual({ first: true, last: true });
-  const volume = { volume: 0.694, volumeOfReceived: 0.618, parts: { kept: 0.694, removedByRule: 0.1, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.206 } };
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), volume, placeInChain: { first: false, last: false } })} />);
-  expect(rendered.container.textContent).toContain("61.8\u00a0% of what the earlier criteria left");
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), placeInChain: { first: false, last: false } })} />);
+  // What the earlier criteria left is read from the carving's own figures, not from its place in the list
+  expect(rendered.container.textContent).toContain("86.8\u00a0% of what the earlier criteria left");
   click(rendered.container.querySelector('button[aria-label="About performance"]')!);
   expect(rendered.container.querySelector('[role="tooltip"]')!.textContent).toContain("Later criteria can only raise it.");
 });
@@ -1706,4 +1706,16 @@ test("the block is dimmed with a carving that is out of date or being replaced, 
     expect(dimmedBlock(weightedCarvingProps({}, { ...weighted, ...state }))).toBe(true);
   }
   expect(dimmedBlock(carvingProps({ volume: VOLUME_OF_CARVING }))).toBe(false);
+});
+
+test("a weighted criterion's volume row is the engine's own measure of its carving, whatever the run summary lists now", () => {
+  // The figures from the list of criteria are withheld (the criteria were reordered since) or are another carving's: the row keeps the engine's
+  const otherFigures = { volume: 0.2, volumeOfReceived: 0.2, parts: { kept: 0.2, removedByRule: 0.8, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
+  for (const volume of [null, otherFigures]) {
+    const shown = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), volume })} />);
+    const volumeRow = shown.container.querySelectorAll(".performance-results .result-row")[1];
+    expect(volumeRow.querySelector(".result-row-name")!.textContent).toBe("Volume");
+    expect(volumeRow.querySelector(".result-row-figure")!.textContent).toBe("69.4\u00a0%");
+    shown.unmount();
+  }
 });

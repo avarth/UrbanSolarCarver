@@ -37,7 +37,7 @@ import { ResultBlock, VolumeRow } from "./ResultBlock";
 import { ScoreHistogram } from "./ScoreHistogram";
 import { SLIDER_KEYS, ThresholdField, useHeldNumber, type ThresholdFieldProps } from "./ThresholdField";
 import { ViewKeptResults } from "./ViewKeptResults";
-import type { VolumeFigures } from "./volume_figures";
+import { volumeFiguresOfPerformance, type VolumeFigures } from "./volume_figures";
 import "../theme/panels.css";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
@@ -273,7 +273,10 @@ export interface CarvingStepProps {
   form: FormState;
   isWeightedMode: boolean;
   summary: CarvingSummary | null;
-  /** The volume the carving of *summary* leaves, from the run summary's voxel counts (volumeFiguresOfCriterion); null or absent while they are not known, and the Volume row is left out. */
+  /**
+   * The volume the carving of *summary* leaves, from the run summary's voxel counts (volumeFiguresOfCriterion); null or absent while they are
+   * not known, or are not those of one chain. A criterion without a performance of its own shows its Volume row from these.
+   */
   volume?: VolumeFigures | null;
   /** How the criterion's regions were cut into cells in the last run (a view criterion); null or absent without one. */
   viewCells?: ViewCellsSummary | null;
@@ -430,8 +433,9 @@ export function CarvingStep(props: CarvingStepProps) {
   const keptText = (cutoff: number) => formatNumber(keptShareAt(ranked!, cutoff) * 100, messages.units.percent);
   const previewNote = cutoffIsPreview && ranked !== null && shownCutoff !== null ? messages.cutoffPreview(cutoffText(shownCutoff), keptText(shownCutoff)) : null;
   const performance = performanceControl === null ? null : summary?.performance ?? null;
-  // The volume figures are of the carving shown: without one there is no row.
-  const volume = summary === null ? null : props.volume ?? null;
+  // The volume figures are of the carving shown: without one there is no row. A weighted criterion's are the engine's own measure of its
+  // carving, which holds whatever the run summary lists now; another kind's are read from the summary's voxel counts (*props.volume*).
+  const volume = summary === null ? null : performance !== null ? volumeFiguresOfPerformance(performance) : props.volume ?? null;
   const placeInChain = props.placeInChain ?? { first: true, last: true };
   // What a view criterion kept, drawn with its volume by ViewKeptResults; the performance of a weighted one, by PerformanceToKeep. Every
   // other carving (Sun hours, the Angle rule, a run that reported neither) has the result block with the Volume row alone.
@@ -544,7 +548,7 @@ export function CarvingStep(props: CarvingStepProps) {
       {lacksPerformanceMeasure && <p className="performance-older-analysis">{messages.performanceResults.olderAnalysis}</p>}
       {summary !== null && (
         <div className={resultsClassName}>
-          {volume !== null && volumeStandsAlone && <ResultBlock><VolumeRow figures={volume} first={placeInChain.first} /></ResultBlock>}
+          {volume !== null && volumeStandsAlone && <ResultBlock><VolumeRow figures={volume} /></ResultBlock>}
           {histogram !== null && performanceControl !== null ? (
             <details className="score-histogram-details">
               <summary>{messages.performanceResults.details}</summary>
@@ -552,7 +556,7 @@ export function CarvingStep(props: CarvingStepProps) {
             </details>
           ) : histogram}
           {viewKept !== null && (
-            <ViewKeptResults view={viewKept} cells={props.viewCells ?? null} colourOfRegion={colourOfRegion} volume={volume} first={placeInChain.first}
+            <ViewKeptResults view={viewKept} cells={props.viewCells ?? null} colourOfRegion={colourOfRegion} volume={volume}
                              metricName={looksAtTargets ? null : props.metricNameOf?.(VIEW_METRIC)} />
           )}
         </div>

@@ -48,7 +48,7 @@ interface PerformanceToKeepProps {
   form: FormState;
   /** What the last carving gives; null before a carving, or where it reported none. */
   performance: PerformanceSummary | null;
-  /** The volume the last carving leaves, from the run summary's voxel counts; null while they are not known. */
+  /** The volume the last carving leaves (volume_figures); null while it is not known. */
   volume: VolumeFigures | null;
   /** Its curve holds for another performance (useCurveValidity) and the analysis is up to date. */
   curveHolds: boolean;
@@ -109,7 +109,7 @@ export function PerformanceToKeep({ view, form, performance, volume, curveHolds,
       </div>
       {performance !== null && (
         <div className={resultsClassName}>
-          <PerformanceResults performance={performance} volume={volume} first={placeInChain.first} last={placeInChain.last} metricName={metricName}
+          <PerformanceResults performance={performance} volume={volume} last={placeInChain.last} metricName={metricName}
                               previewShare={previewShare} previewFiguresHold={previewFiguresHold} chartDisabled={disabled || analysisOutOfDate}
                               onMove={(share) => held.hold(percentOnChart(share))} onRelease={(share) => held.handOn(percentOnChart(share))} />
           {preview !== null && (
