@@ -36,11 +36,18 @@ function show(props: Partial<ChartProps> = {}) {
 const textsOf = (container: HTMLElement, selector: string) => [...container.querySelectorAll(selector)].map((element) => element.textContent);
 const setting = (container: HTMLElement) => byRole(container, "slider", "Your setting");
 const release = (element: Element, key: string) => act(() => { element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true })); });
-/** Where the volume and the performance (0 to 1) fall in the chart, from the axis line and the grid. */
+/** The shares (0 to 1) an axis is named with, lowest first: "70 %", "85 %", "100 %" gives 0.7, 0.85, 1. */
+const ticksOf = (container: HTMLElement, axis: "performance" | "volume") =>
+  textsOf(container, `svg .performance-chart-tick-${axis}`).map((label) => Number(label!.replace("\u00a0%", "")) / 100);
+/** Where the volume and the performance (0 to 1) fall in the chart, from the axis line, the grid and the ends the axes are named with. */
 function placeInChart(container: HTMLElement, volume: number, performance: number) {
   const axis = container.querySelector(".histogram-axis")!, top = container.querySelectorAll(".histogram-grid-line")[2];
   const [left, right, bottom] = ["x1", "x2", "y1"].map((name) => Number(axis.getAttribute(name)));
-  return { x: left + volume * (right - left), y: bottom - performance * (bottom - Number(top.getAttribute("y1"))) };
+  const [volumeLow, , volumeHigh] = ticksOf(container, "volume"), [performanceLow, , performanceHigh] = ticksOf(container, "performance");
+  return {
+    x: left + ((volume - volumeLow) / (volumeHigh - volumeLow)) * (right - left),
+    y: bottom - ((performance - performanceLow) / (performanceHigh - performanceLow)) * (bottom - Number(top.getAttribute("y1"))),
+  };
 }
 const centreOf = (container: HTMLElement, selector: string) => {
   const circle = container.querySelector(selector)!;
@@ -55,7 +62,9 @@ test("one line of performance against volume, with Your setting as a slider on i
   const container = show();
   expect(container.querySelectorAll("path")).toHaveLength(1);
   expect(container.querySelector("path")!.getAttribute("d")!.match(/[ML]/g)).toHaveLength(4);        // three candidates and the carving's own point
-  expect(textsOf(container, "svg .histogram-tick")).toEqual(["0\u00a0%", "50\u00a0%", "100\u00a0%", "0\u00a0%", "50\u00a0%", "100\u00a0%"]);
+  // The curve spans 60 to 90 % of performance and 20 to 100 % of volume
+  expect(textsOf(container, "svg .performance-chart-tick-performance")).toEqual(["60\u00a0%", "80\u00a0%", "100\u00a0%"]);
+  expect(textsOf(container, "svg .performance-chart-tick-volume")).toEqual(["0\u00a0%", "50\u00a0%", "100\u00a0%"]);
   expect(textsOf(container, ".performance-chart-axis-title")).toEqual(["Performance", "Volume"]);
   const slider = setting(container);
   expect(slider.getAttribute("aria-valuetext")).toBe("Performance 80.2\u00a0%, volume 61.3\u00a0%");
@@ -66,6 +75,58 @@ test("one line of performance against volume, with Your setting as a slider on i
   expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.613, 0.802));
   expect(textsOf(container, ".performance-chart-setting-label")).toEqual(["Your setting"]);
   expect(container.querySelector(".performance-chart-carving")).toBeNull();
+});
+
+/** The Daylight of the example "Tower beside a park": the least carving keeps 78.9 % with 28 % of the volume, so the curve is in one corner of the whole range. */
+const TOWER: PerformanceSummary = {
+  ...CARVING, performance: 0.789, volume: 0.28, asked: 0.7, outcome: "already_there",
+  curve: {
+    chosen_cutoff: 40, includes_slope_limit: true,
+    points: [{ cutoff: 5, performance: 1, volume: 0.02 }, { cutoff: 20, performance: 0.94, volume: 0.14 }, { cutoff: 40, performance: 0.789, volume: 0.28 }],
+  },
+};
+
+test("the axes fit the curve, and are named at their ends and their middle", () => {
+  const container = show({ performance: TOWER });
+  expect(textsOf(container, "svg .performance-chart-tick-volume")).toEqual(["0\u00a0%", "15\u00a0%", "30\u00a0%"]);
+  expect(textsOf(container, "svg .performance-chart-tick-performance")).toEqual(["70\u00a0%", "85\u00a0%", "100\u00a0%"]);
+  // The setting is at 28 of 30 % along the volume axis, and 8.9 of 30 points up the performance axis
+  const axis = container.querySelector(".histogram-axis")!, grid = [...container.querySelectorAll(".histogram-grid-line")];
+  const [left, right, bottom] = ["x1", "x2", "y1"].map((name) => Number(axis.getAttribute(name)));
+  const top = Number(grid[2].getAttribute("y1"));
+  expectAt(centreOf(container, ".performance-chart-handle-point"), { x: left + (0.28 / 0.3) * (right - left), y: bottom - (0.089 / 0.3) * (bottom - top) });
+  // A grid line for each value named on the performance axis
+  expect(grid.map((line) => Number(line.getAttribute("y1")))).toEqual([bottom, (bottom + top) / 2, top]);
+});
+
+test("a drag reads the pointer against the fitted volume axis", () => {
+  const onMove = vi.fn();
+  const container = show({ performance: TOWER, onMove });
+  const pointer = pointerOn(container);
+  pointer("pointerdown", placeInChart(container, 0.28, 0).x);
+  pointer("pointermove", placeInChart(container, 0.14, 0).x);
+  expect(onMove.mock.lastCall![0]).toBeCloseTo(0.94);
+  pointer("pointermove", placeInChart(container, 0.08, 0).x);          // halfway between 2 and 14 % of the volume
+  expect(onMove.mock.lastCall![0]).toBeCloseTo(0.97);
+});
+
+test("a curve that is flat, at 100 % throughout or at one volume, is drawn inside the plot", () => {
+  const flat = [{ cutoff: 5, performance: 1, volume: 0.1 }, { cutoff: 20, performance: 1, volume: 0.3 }];
+  const oneVolume = [{ cutoff: 5, performance: 0.9, volume: 0.3 }, { cutoff: 20, performance: 0.8, volume: 0.3 }];
+  for (const points of [flat, oneVolume]) {
+    const own = points[points.length - 1];
+    const container = show({ performance: { ...TOWER, performance: own.performance, volume: own.volume, curve: { ...TOWER.curve!, points } } });
+    const axis = container.querySelector(".histogram-axis")!, top = Number(container.querySelectorAll(".histogram-grid-line")[2].getAttribute("y1"));
+    const [left, right, bottom] = ["x1", "x2", "y1"].map((name) => Number(axis.getAttribute(name)));
+    const handle = centreOf(container, ".performance-chart-handle-point");
+    expect(handle.x).toBeGreaterThanOrEqual(left);
+    expect(handle.x).toBeLessThanOrEqual(right);
+    expect(handle.y).toBeGreaterThanOrEqual(top);
+    expect(handle.y).toBeLessThanOrEqual(bottom);
+    expect(container.querySelector("path")!.getAttribute("d")).not.toContain("NaN");
+    rendered!.unmount();
+  }
+  rendered = null;
 });
 
 test("a share previewed moves Your setting to its place on the line and leaves a dotted mark at the carving's own point", () => {

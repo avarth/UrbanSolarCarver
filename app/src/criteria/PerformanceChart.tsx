@@ -1,26 +1,27 @@
 // The performance of a weighted criterion against the volume it leaves: one line through the cuts of the curve the run summary carries and
 // the carving's own point, with "Your setting" as a handle on it. The handle is dragged sideways or moved with its keys; it follows the line,
 // and the step hands the share on when it is let go. While it shows another share than the last carving's, a dotted mark stays at the carving.
-// The same points are in a table for screen readers. Drawn as SVG, as ViewCurveChart, whose vertical grid it shares.
+// Its two axes are fitted to the curve (chart_axes), so the line fills the plot, and each is named at its ends and its middle.
+// The same points are in a table for screen readers. Drawn as SVG, at the size of ViewCurveChart.
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { PerformanceSummary } from "../api_client/client";
 import { formatNumber, formatPercent } from "../format_numbers";
 import { messages } from "../messages";
+import { performanceAxisOf, placeOnAxis, volumeAxisOf } from "./chart_axes";
 import { figuresAtPerformance, performanceAtVolume, percentOf, performanceRange, pointsByVolume } from "./performance_curve";
-import { BASELINE, CHART_HEIGHT, CHART_WIDTH, PLOT_LEFT, PLOT_TOP, ShareGrid, yOfShare } from "./ViewCurveChart";
+import { BASELINE, CHART_HEIGHT, CHART_WIDTH, PLOT_LEFT, PLOT_TOP } from "./ViewCurveChart";
 import "../theme/panels.css";
 
 const words = messages.performanceChart;
 
 const PLOT_RIGHT = 12;                 // room for half of the last tick label
 const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT;
-const VOLUME_TICKS = [0, 0.5, 1];
+const PLOT_HEIGHT = BASELINE - PLOT_TOP;
 const HANDLE_RADIUS = 5;
 // A key moves the setting by half a point of performance. Up and left are the same way along the line, as are down and right.
 const KEY_STEPS: Record<string, number> = { ArrowUp: 0.005, ArrowLeft: 0.005, ArrowDown: -0.005, ArrowRight: -0.005 };
 const isHandleKey = (key: string) => key === "Home" || key === "End" || KEY_STEPS[key] !== undefined;
 
-const xOfVolume = (volume: number) => PLOT_LEFT + Math.min(1, Math.max(0, volume)) * PLOT_WIDTH;
 const shareText = (share: number) => formatNumber(share * 100, messages.units.percent, 1);
 
 interface PerformanceChartProps {
@@ -48,12 +49,15 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
   const points = pointsByVolume(performance);
   const { least, most } = performanceRange(points);
   const leastVolume = points[0].volume, mostVolume = points[points.length - 1].volume;
+  const volumeAxis = volumeAxisOf(points), performanceAxis = performanceAxisOf(points);
+  const xOfVolume = (volume: number) => PLOT_LEFT + placeOnAxis(volumeAxis, volume) * PLOT_WIDTH;
+  const yOfPerformance = (share: number) => BASELINE - placeOnAxis(performanceAxis, share) * PLOT_HEIGHT;
   const setting = previewShare === null ? { performance: performance.performance, volume: performance.volume } : figuresAtPerformance(points, previewShare);
-  const settingX = xOfVolume(setting.volume), settingY = yOfShare(setting.performance);
+  const settingX = xOfVolume(setting.volume), settingY = yOfPerformance(setting.performance);
   const spokenPerformance = shareText(previewShare !== null && !previewFiguresHold ? previewShare : setting.performance);
   const spokenVolume = previewShare === null ? shareText(setting.volume) : previewFiguresHold ? words.aboutVolume(shareText(setting.volume)) : null;
-  // The line falls to the right, so the name has room above the handle in the left half and under it in the right half.
-  const isInLeftHalf = setting.volume <= 0.5;
+  // The line falls to the right, so the name has room above the handle in the left half of the plot and under it in the right half.
+  const isInLeftHalf = placeOnAxis(volumeAxis, setting.volume) <= 0.5;
 
   const move = (share: number) => {
     movedShare.current = share;
@@ -78,7 +82,8 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
     if (!dragging.current) return;
     const bounds = event.currentTarget.parentElement!.getBoundingClientRect();
     if (bounds.width === 0) return;
-    const volume = (((event.clientX - bounds.left) / bounds.width) * CHART_WIDTH - PLOT_LEFT) / PLOT_WIDTH;
+    const alongAxis = (((event.clientX - bounds.left) / bounds.width) * CHART_WIDTH - PLOT_LEFT) / PLOT_WIDTH;
+    const volume = volumeAxis.low + alongAxis * (volumeAxis.high - volumeAxis.low);
     move(performanceAtVolume(points, Math.min(mostVolume, Math.max(leastVolume, volume))));
   };
   const moveWithKeys = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -92,15 +97,25 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
     <figure className="performance-chart">
       <div className="performance-chart-plot">
         <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={words.chartLabel(spokenPerformance, spokenVolume)}>
-          <ShareGrid plotWidth={PLOT_WIDTH} />
+          {performanceAxis.ticks.map((share) => (
+            <g key={share}>
+              <line className="histogram-grid-line" x1={PLOT_LEFT} x2={PLOT_LEFT + PLOT_WIDTH} y1={yOfPerformance(share)} y2={yOfPerformance(share)} />
+              <text className="histogram-tick performance-chart-tick-performance" x={PLOT_LEFT - 4} y={yOfPerformance(share)} textAnchor="end" dominantBaseline="middle">
+                {formatPercent(share * 100)}
+              </text>
+            </g>
+          ))}
+          <line className="histogram-axis" x1={PLOT_LEFT} x2={PLOT_LEFT + PLOT_WIDTH} y1={BASELINE} y2={BASELINE} />
           <text className="performance-chart-axis-title" x={0} y={0} dominantBaseline="hanging">{words.performance}</text>
-          {VOLUME_TICKS.map((volume) => (
-            <text key={volume} className="histogram-tick" x={xOfVolume(volume)} y={BASELINE + 4} textAnchor="middle" dominantBaseline="hanging">{formatPercent(volume * 100)}</text>
+          {volumeAxis.ticks.map((volume) => (
+            <text key={volume} className="histogram-tick performance-chart-tick-volume" x={xOfVolume(volume)} y={BASELINE + 4} textAnchor="middle" dominantBaseline="hanging">
+              {formatPercent(volume * 100)}
+            </text>
           ))}
           <path className="performance-chart-line"
-                d={points.map((point, index) => `${index === 0 ? "M" : "L"}${xOfVolume(point.volume).toFixed(1)} ${yOfShare(point.performance).toFixed(1)}`).join(" ")} />
+                d={points.map((point, index) => `${index === 0 ? "M" : "L"}${xOfVolume(point.volume).toFixed(1)} ${yOfPerformance(point.performance).toFixed(1)}`).join(" ")} />
           {previewShare !== null && (
-            <circle className="performance-chart-carving" cx={xOfVolume(performance.volume)} cy={yOfShare(performance.performance)} r={HANDLE_RADIUS} />
+            <circle className="performance-chart-carving" cx={xOfVolume(performance.volume)} cy={yOfPerformance(performance.performance)} r={HANDLE_RADIUS} />
           )}
           <circle className="performance-chart-handle-point" cx={settingX} cy={settingY} r={HANDLE_RADIUS} />
           <text className="performance-chart-setting-label" textAnchor={isInLeftHalf ? "start" : "end"} x={isInLeftHalf ? settingX + 8 : settingX - 8}

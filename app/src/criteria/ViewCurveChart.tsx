@@ -11,7 +11,7 @@ import "../theme/panels.css";
 const viewWords = messages.viewCurve;
 const targetWords = { ...viewWords, ...messages.viewCurveOfTargets };
 
-// The sizes, the scale and the grid of a chart of shares, which PerformanceChart shares.
+// The size of the chart and of its plot, which PerformanceChart shares (it has its own axes, fitted to its curve).
 export const CHART_WIDTH = 260;
 export const CHART_HEIGHT = 130;
 export const PLOT_LEFT = 34;
@@ -26,10 +26,10 @@ const PLOT_HEIGHT = CHART_HEIGHT - PLOT_TOP - PLOT_BOTTOM;
 export const BASELINE = PLOT_TOP + PLOT_HEIGHT;
 
 /** The height in the chart of a share (0 to 1). */
-export const yOfShare = (share: number) => BASELINE - Math.min(1, Math.max(0, share)) * PLOT_HEIGHT;
+const yOfShare = (share: number) => BASELINE - Math.min(1, Math.max(0, share)) * PLOT_HEIGHT;
 
 /** The vertical axis of a chart of shares, from 0 to 100 %: its grid lines with their values, and the line at the foot. */
-export function ShareGrid({ plotWidth }: { plotWidth: number }) {
+function ShareGrid({ plotWidth }: { plotWidth: number }) {
   return (
     <>
       {Y_TICKS.map((tick) => (
