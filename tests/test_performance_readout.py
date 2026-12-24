@@ -543,7 +543,7 @@ def test_the_performance_table_gives_the_measure_in_its_own_unit(tmp_path):
 
 def test_the_performance_table_of_a_later_criterion_names_the_volume_it_started_with(tmp_path):
     report = _report(tmp_path, performance=BLOCK, after_run_id="earlier")
-    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%", started_with="the volume the earlier criteria left") in report
+    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%", started_with="the volume from the previous criterion") in report
 
 
 def test_the_report_says_when_the_least_carving_gives_the_performance_required(tmp_path):

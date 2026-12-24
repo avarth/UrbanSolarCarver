@@ -104,12 +104,12 @@ def _measure_text(value: float, unit: str) -> str:
 def _performance_table(block: dict, after_another: bool) -> list:
     """The performance of a carving as a table of three states, from the ``performance`` block: the test surfaces on an empty
     site, with the volume the criterion started with, and with the volume its carving left. A criterion started with the
-    maximum volume, or, when it comes after another one (*after_another*), with what the earlier criteria left; the block has
+    maximum volume, or, when it comes after another one (*after_another*), with what the previous criterion kept; the block has
     no figure of the maximum volume for such a criterion. Each row gives the mean of the measure on the test surfaces, which
     the heading names as Simulate does, and its share of the empty site's."""
     measure = CHECK_METRICS[block["metric"]].label
     unit = block["unit"]
-    started_with = "the volume the earlier criteria left" if after_another else "the maximum volume"
+    started_with = "the volume from the previous criterion" if after_another else "the maximum volume"
     return [
         f"| Performance | {measure} on the test surfaces | Share of the empty site |",
         "|---|---|---|",
