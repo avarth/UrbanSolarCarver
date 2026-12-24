@@ -152,7 +152,7 @@ outputs/
 The run report has a "Criteria" section with one row per criterion (name, mode, rule, cutoff with its unit, voxels at
 start, voxels kept). With two or more criteria a "Chain" section follows: the maximum volume (the filled voxels the
 first criterion started with), the volume left after each criterion in m³, its share of the maximum volume and, when a
-criterion reports it, the performance asked and the performance reached after that criterion's carving. The
+criterion reports it, the performance required and the performance reached after that criterion's carving. The
 total time covers every criterion's analysis and carving. Its Settings, Analysis and Carving sections
 describe the last criterion.
 
