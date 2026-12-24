@@ -759,6 +759,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
 
     # The other weighted modes measure the performance: its curve comes before the cutoff, which performance_kept reads from it.
     measure = curve_of_performance = performance_key = None
+    curve_part = 0.0            # a new curve's part of the stage's progress; none without a curve, or with one that is reused
     keeps_performance = spec.method == "performance_kept"
     if kind == "weighted_sum" and pre_manifest.mode != "view" and decide.any():
         measure = _load_performance_measure(pre)
@@ -773,7 +774,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             preprocessing_run_id=pre_manifest.run_id, after_run_id=None if previous is None else previous.manifest.run_id,
             effective_values=effective, kept_volume_path=settings.kept_volume_path)
         reused = earlier if earlier is not None and earlier.key == performance_key else None
-        curve_part = _PERFORMANCE_CURVE_PART if reused is None else 0.0
+        if reused is None:
+            curve_part = _PERFORMANCE_CURVE_PART
         curve_of_performance = performance_curve(
             measure, received=occ, decide=decide, compared=compared_with_cutoff, mask_at=mask_at, device=options.device,
             progress=performance_part(0.0, curve_part), earlier=reused)

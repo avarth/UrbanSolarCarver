@@ -212,8 +212,8 @@ class ThresholdingSettings(_StageSettings):
         threshold, the smoothing radius in meters after clipping (0 under
         ``view_from_height``, which cuts heights, not scores) and the resolved
         slope limit; the kept volume only when there is one."""
-        threshold = resolve_threshold(mode, self.threshold, self.view_kept, self.view_from_height_m,
-                                      self.performance_kept)
+        threshold = resolve_threshold(mode, self.threshold, view_kept=self.view_kept,
+                                      view_from_height_m=self.view_from_height_m, performance_kept=self.performance_kept)
         values = {
             "threshold": threshold.model_dump(),
             "score_smoothing_m": 0.0 if threshold.method == "view_from_height" else applied_smoothing_radius_m(

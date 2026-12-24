@@ -913,7 +913,8 @@ class UserConfig(BaseModel):
 
     def resolved_threshold(self) -> ThresholdSpec:
         """The thresholding strategy this config applies; see :func:`resolve_threshold`."""
-        return resolve_threshold(self.mode, self.threshold, self.view_kept, self.view_from_height_m, self.performance_kept)
+        return resolve_threshold(self.mode, self.threshold, view_kept=self.view_kept, view_from_height_m=self.view_from_height_m,
+                                 performance_kept=self.performance_kept)
 
     @model_validator(mode='after')
     def _check_threshold(self) -> 'UserConfig':
