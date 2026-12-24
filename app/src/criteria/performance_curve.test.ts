@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { PerformanceSummary } from "../api_client/client";
-import { figuresAtPerformance, performanceAtVolume, pointsByVolume, volumeAtPerformance } from "./performance_curve";
+import { figuresAtPerformance, performanceAtVolume, pointsByVolume, shareShortOfText, volumeAtPerformance } from "./performance_curve";
 
 /** A carving at 60 % of the performance and 85 % of the volume, between two of the analysis's candidates. */
 const CARVING: PerformanceSummary = {
@@ -55,4 +55,9 @@ test("the performance at a volume lies on the line between two points, and is an
   expect(performanceAtVolume(POINTS, 0.9)).toBe(0.55);
   expect(performanceAtVolume(POINTS, 0.1)).toBe(0.75);
   expect(performanceAtVolume(POINTS, 1.2)).toBe(0.5);
+});
+
+test("a share the curve stays short of is written with as many decimals as it takes to read below the share asked", () => {
+  expect(shareShortOfText(0.9997, 1)).toBe("99.97\u00a0%");
+  expect(shareShortOfText(0.85, 0.9)).toBe("85.0\u00a0%");
 });

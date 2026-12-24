@@ -1729,3 +1729,11 @@ test("a weighted criterion whose carving kept nothing has its Volume row from th
   expect(rows.map((row) => row.querySelector(".result-row-name")!.textContent)).toEqual(["Performance", "Volume"]);
   expect(rows[1].querySelector(".result-row-figure")!.textContent).toBe("0.0\u00a0%");
 });
+
+test("the preview of a share that no cut reaches gives the most a cut gives, not rounded up to the share", () => {
+  // The most a cut gives is 99.97 %: at 100 % asked the carving will read "99.97 %", not reached
+  const most = { ...PERFORMANCE, curve: { ...PERFORMANCE.curve!, points: [{ cutoff: 1, performance: 0.9997, volume: 0.45 }, ...PERFORMANCE.curve!.points.slice(1)] } };
+  rendered = renderForTest(<CarvingStep {...performanceProps({ summary: performanceCarving(most) })} />);
+  type(controlNumber(rendered.container), "100");
+  expect(performanceNote(rendered.container)).toBe("Preview: performance 99.97\u00a0%, volume about 45\u00a0%.");
+});

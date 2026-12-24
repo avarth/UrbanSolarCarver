@@ -1,6 +1,7 @@
 // The performance of a weighted criterion against the volume it leaves: one line through the cuts of the curve the run summary carries and
 // the carving's own point, with a handle on it, named "Selected". The handle is dragged sideways or moved with its keys; it follows the line,
-// and the step hands the share on when it is let go. While it shows another share than the last carving's, a dotted mark stays at the carving.
+// and the step hands the share on when it is let go. A press that does not move the pointer by a few pixels moves nothing. While the handle
+// shows another share than the last carving's, a dotted mark stays at the carving.
 // Its two axes are fitted to the curve (chart_axes), so the line fills the plot, and each is named at its ends and its middle.
 // The same points are in a table for screen readers. Drawn as SVG, at the size of ViewCurveChart.
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
@@ -8,7 +9,7 @@ import type { PerformanceSummary } from "../api_client/client";
 import { formatNumber, formatPercent } from "../format_numbers";
 import { messages } from "../messages";
 import { performanceAxisOf, placeOnAxis, volumeAxisOf } from "./chart_axes";
-import { figuresAtPerformance, performanceAtVolume, percentOf, performanceRange, pointsByVolume } from "./performance_curve";
+import { figuresAtPerformance, performanceAtVolume, percentOf, performanceRange, pointsByVolume, shareShortOfText } from "./performance_curve";
 import { BASELINE, CHART_HEIGHT, CHART_WIDTH, PLOT_LEFT, PLOT_TOP } from "./ViewCurveChart";
 import "../theme/panels.css";
 
@@ -21,6 +22,9 @@ const VOLUME_TICK_ANCHORS = ["start", "middle", "end"] as const;
 const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT;
 const PLOT_HEIGHT = BASELINE - PLOT_TOP;
 const HANDLE_RADIUS = 5;
+// A press whose pointer travels less than this many pixels is no move of the handle. The handle stands at the share the carving reached,
+// which is rarely the share required: without this, a press that slips by a pixel would replace the one by the other and start a run.
+const DRAG_START_PIXELS = 3;
 // A key moves the setting by half a point of performance. Up and left are the same way along the line, as are down and right.
 const KEY_STEPS: Record<string, number> = { ArrowUp: 0.005, ArrowLeft: 0.005, ArrowDown: -0.005, ArrowRight: -0.005 };
 const isHandleKey = (key: string) => key === "Home" || key === "End" || KEY_STEPS[key] !== undefined;
@@ -44,6 +48,9 @@ interface PerformanceChartProps {
 /** Draws nothing for a curve of fewer than two points. */
 export function PerformanceChart({ performance, previewShare, previewFiguresHold, disabled, onMove, onRelease }: PerformanceChartProps) {
   const dragging = useRef(false);
+  // Where the pointer was pressed on the handle, and whether it has travelled far enough since for the press to be a move.
+  const pressedAtX = useRef(0);
+  const pointerTravelled = useRef(false);
   // The share last told while the setting is moved, handed on when it is let go; null when it has not moved.
   const movedShare = useRef<number | null>(null);
   const { curve } = performance;
@@ -57,7 +64,10 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
   const yOfPerformance = (share: number) => BASELINE - placeOnAxis(performanceAxis, share) * PLOT_HEIGHT;
   const setting = previewShare === null ? { performance: performance.performance, volume: performance.volume } : figuresAtPerformance(points, previewShare);
   const settingX = xOfVolume(setting.volume), settingY = yOfPerformance(setting.performance);
-  const spokenPerformance = shareText(previewShare !== null && !previewFiguresHold ? previewShare : setting.performance);
+  // A share previewed that no cut reaches is spoken as the most a cut gives, written to read below the share, not rounded up to it
+  const spokenPerformance = previewShare === null ? shareText(setting.performance)
+    : !previewFiguresHold ? shareText(previewShare)
+    : setting.performance < previewShare ? shareShortOfText(setting.performance, previewShare) : shareText(setting.performance);
   const spokenVolume = previewShare === null ? shareText(setting.volume) : previewFiguresHold ? words.aboutVolume(shareText(setting.volume)) : null;
   // The line falls to the right, so the name has room above the handle in the left half of the plot and under it in the right half.
   const isInLeftHalf = placeOnAxis(volumeAxis, setting.volume) <= 0.5;
@@ -79,10 +89,14 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
     event.currentTarget.focus();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     dragging.current = true;
+    pressedAtX.current = event.clientX;
+    pointerTravelled.current = false;
   };
   // The pointer is read against the chart's box, the handle's parent.
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
+    pointerTravelled.current ||= Math.abs(event.clientX - pressedAtX.current) >= DRAG_START_PIXELS;
+    if (!pointerTravelled.current) return;
     const bounds = event.currentTarget.parentElement!.getBoundingClientRect();
     if (bounds.width === 0) return;
     const alongAxis = (((event.clientX - bounds.left) / bounds.width) * CHART_WIDTH - PLOT_LEFT) / PLOT_WIDTH;

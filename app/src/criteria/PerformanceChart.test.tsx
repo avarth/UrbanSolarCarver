@@ -271,3 +271,29 @@ test("a curve from before the slope limit says so", () => {
   rendered!.unmount();
   expect(show({ performance: { ...CARVING, curve: { ...CARVING.curve!, includes_slope_limit: false } } }).textContent).toContain(note);
 });
+
+test("a press on the handle that moves the pointer by less than three pixels moves nothing and hands nothing on", () => {
+  // The handle stands at the share reached (80.2 %), not the share required (80 %): a press alone must not replace one by the other
+  const onMove = vi.fn(), onRelease = vi.fn();
+  const container = show({ onMove, onRelease });
+  const pointer = pointerOn(container);
+  const pressed = placeInChart(container, 0.613, 0).x;
+  pointer("pointerdown", pressed);
+  pointer("pointermove", pressed + 1);
+  pointer("pointermove", pressed - 2);
+  pointer("pointerup", pressed - 2);
+  expect(onMove).not.toHaveBeenCalled();
+  expect(onRelease).not.toHaveBeenCalled();
+  // Once the pointer has travelled further the handle follows it, also back to where it was pressed
+  pointer("pointerdown", pressed);
+  pointer("pointermove", pressed + 10);
+  pointer("pointermove", pressed + 1);
+  expect(onMove).toHaveBeenCalledTimes(2);
+  pointer("pointerup", pressed + 1);
+  expect(onRelease).toHaveBeenCalledOnce();
+});
+
+test("a share previewed that no cut reaches is spoken as the most a cut gives, not rounded up to the share", () => {
+  const most = { ...CARVING, curve: { ...CARVING.curve!, points: [{ cutoff: 10, performance: 0.9997, volume: 0.2 }, ...CARVING.curve!.points.slice(1)] } };
+  expect(setting(show({ performance: most, previewShare: 1 })).getAttribute("aria-valuetext")).toBe("Performance 99.97\u00a0%, volume about 20.0\u00a0%");
+});

@@ -9,7 +9,7 @@ import { fromDisplayValue, PERFORMANCE_SETTING, type SettingView } from "../sett
 import { storedRuleMethodOf, type ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
 import { roundedToStep } from "./cutoff_preview";
 import { formatPercent } from "../format_numbers";
-import { askedShareText, figuresAtPerformance, PERCENT_STEP, percentOf, performanceRange, pointsByVolume } from "./performance_curve";
+import { figuresAtPerformance, PERCENT_STEP, percentOf, performanceRange, pointsByVolume, previewShareText } from "./performance_curve";
 import { PerformanceResults } from "./PerformanceResults";
 import { ThresholdField, useHeldNumber } from "./ThresholdField";
 import type { VolumeFigures } from "./volume_figures";
@@ -110,8 +110,10 @@ export function PerformanceToKeep({ view, form, performance, volume, curveHolds,
           <PerformanceResults performance={performance} volume={volume} last={placeInChain.last} metricName={metricName}
                               previewShare={previewShare} previewFiguresHold={previewFiguresHold} chartDisabled={disabled || analysisOutOfDate}
                               onMove={(share) => held.hold(percentOnChart(share))} onRelease={(share) => held.handOn(percentOnChart(share))} />
-          {preview !== null && (
-            <p className="performance-preview-note">{messages.performancePreview(askedShareText(preview.performance), formatPercent(preview.volume * 100))}</p>
+          {preview !== null && previewShare !== null && (
+            <p className="performance-preview-note">
+              {messages.performancePreview(previewShareText(preview.performance, previewShare), formatPercent(preview.volume * 100))}
+            </p>
           )}
         </div>
       )}

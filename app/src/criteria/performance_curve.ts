@@ -18,18 +18,27 @@ export function askedShareText(share: number): string {
   return withUnit(formattedNumber(percentOf(share)), messages.units.percent);
 }
 
-/**
- * The share a carving reached, with one decimal: "80.2 %". Where no cut reaches the share asked, with as many more as it takes to read
- * below it: "79.97 %" of "80 %".
- */
-export function reachedShareText({ performance, asked, outcome }: PerformanceSummary): string {
-  const percent = performance * 100;
+/** A share that stays short of the share *asked*, with one decimal, or with as many more as it takes to read below it: "79.97 %" of "80 %". */
+export function shareShortOfText(share: number, asked: number): string {
+  const percent = share * 100, askedPercent = percentOf(asked);
   let decimals = 1;
-  if (outcome === "not_reached" && asked != null) {
-    const askedPercent = percentOf(asked);
-    while (percent < askedPercent && Number(percent.toFixed(decimals)) >= askedPercent) decimals += 1;
-  }
+  while (percent < askedPercent && Number(percent.toFixed(decimals)) >= askedPercent) decimals += 1;
   return formatNumber(percent, messages.units.percent, decimals);
+}
+
+/** The share a carving reached, with one decimal: "80.2 %". Where no cut reaches the share asked, as shareShortOfText writes it. */
+export function reachedShareText({ performance, asked, outcome }: PerformanceSummary): string {
+  return outcome === "not_reached" && asked != null ? shareShortOfText(performance, asked) : formatNumber(performance * 100, messages.units.percent, 1);
+}
+
+/**
+ * The performance the curve gives for a share asked, as the preview's line writes it: like a share asked ("82 %"). Where the curve stays
+ * short of the share and would still read as it, with the decimals it takes to read below it ("99.97 %" of "100 %"), as the result block
+ * writes it once that share is carved.
+ */
+export function previewShareText(performance: number, asked: number): string {
+  const text = askedShareText(performance);
+  return performance < asked && text === askedShareText(asked) ? shareShortOfText(performance, asked) : text;
 }
 
 /** What one cut gives, each a share from 0 to 1. */
