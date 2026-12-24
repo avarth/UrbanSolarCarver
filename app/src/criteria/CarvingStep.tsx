@@ -385,7 +385,8 @@ export function CarvingStep(props: CarvingStepProps) {
   const fieldsWithErrorEditable = analysisOutOfDate && props.settingsDisabledReason === null;
   // The angle rule has no threshold, so nothing updates on its own there: Update carving runs it.
   const autoUpdating = autoUpdate && thresholdView !== null;
-  // With the analysis out of date nothing runs, and the queue of carving updates drops a value: the form saves it (a refused rule replaced).
+  // With the analysis out of date nothing runs, and the queue of carving updates drops a value: the form saves it (a refused rule replaced,
+  // a refused cutoff, height or share fixed). Every control of the rule hands its number on through here.
   const applyThreshold = (values: Record<string, unknown>) => (autoUpdating && !analysisOutOfDate ? props.onThresholdCommit(values) : props.onChange(values));
   // Every change goes to the form at once; with auto-update on the run follows when the user is done with the field, so typing
   // "45" saves and runs 45, not 4 (a run disables the settings and would take the focus away mid-number).
@@ -494,7 +495,7 @@ export function CarvingStep(props: CarvingStepProps) {
                         autoUpdate={autoUpdating} disabled={thresholdDisabled} lockedUnlessError={analysisOutOfDate}
                         onHeldNumberChange={setHeldControlNumber}
                         onChangeValue={(shownNumber) => props.onChange(thresholdControlValues(countedFromControl, shownNumber))}
-                        onCommit={(shownNumber) => props.onThresholdCommit(thresholdControlValues(countedFromControl, shownNumber))} />
+                        onCommit={(shownNumber) => applyThreshold(thresholdControlValues(countedFromControl, shownNumber))} />
     ),
   };
   const histogram = summary !== null && hasHistogram && thresholdView !== null && comparedScores !== null && kept !== null && shownCutoff !== null ? (
@@ -534,7 +535,7 @@ export function CarvingStep(props: CarvingStepProps) {
                                   disabled={thresholdDisabled} lockedUnlessError={analysisOutOfDate} previewNumber={previewNumber}
                                   onHeldNumberChange={setHeldControlNumber}
                                   onChangeValue={(shownNumber) => props.onChange(thresholdControlValues(ruleControl, shownNumber))}
-                                  onCommit={(shownNumber) => props.onThresholdCommit(thresholdControlValues(ruleControl, shownNumber))} />
+                                  onCommit={(shownNumber) => applyThreshold(thresholdControlValues(ruleControl, shownNumber))} />
               )}
             </>
           )}

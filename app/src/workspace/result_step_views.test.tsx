@@ -183,6 +183,30 @@ test("with the analysis out of date the performance to keep stays open while the
   expect(onThresholdCommit).not.toHaveBeenCalled();
 });
 
+test("with the analysis out of date a number typed in Shade allowed per voxel, or in Required view, is saved and runs nothing", () => {
+  const refusedIn = (form: FormState, field: string) =>
+    formReducer(form, { type: "save_rejected", reply: { field_errors: [{ field, message: "Input should be greater than or equal to 0" }], grid_plan: null } });
+  // Sun hours: the cutoff the last save refused stays open to be fixed
+  const onThresholdCommit = vi.fn(), onChange = vi.fn();
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form: refusedIn(carvingProps().form, "threshold"), analysisOutOfDate: true, onThresholdCommit, onChange })} />);
+  const cutoff = rendered.container.querySelector<HTMLInputElement>('[data-setting="threshold"] input[inputmode]')!;
+  expect(cutoff.disabled).toBe(false);
+  typeAndLeave(cutoff, "3");
+  // The queue of carving updates drops a value while the analysis is out of date, so the number goes to the form, which saves it
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 3 } });
+  expect(onThresholdCommit).not.toHaveBeenCalled();
+  rendered.unmount();
+  // A view criterion on Share of the view
+  const onViewCommit = vi.fn(), onViewChange = vi.fn();
+  const viewForm = refusedIn(formFor("view", { threshold: { method: "view_kept" }, view_kept: 0.8 }), "view_kept");
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form: viewForm, isWeightedMode: true, analysisOutOfDate: true, onThresholdCommit: onViewCommit, onChange: onViewChange })} />);
+  const share = rendered.container.querySelector<HTMLInputElement>('[data-setting="view_kept"] input[inputmode]')!;
+  expect(share.disabled).toBe(false);
+  typeAndLeave(share, "60");
+  expect(onViewChange).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "view_kept" }, view_kept: 0.6, view_from_height_m: null });
+  expect(onViewCommit).not.toHaveBeenCalled();
+});
+
 test("the auto-update choice an earlier version kept in this browser is read per project until it is forgotten", () => {
   expect(browserAutoUpdateChoice("p")).toBeNull();
   window.localStorage.setItem("usc.autoUpdate.p", "off");
