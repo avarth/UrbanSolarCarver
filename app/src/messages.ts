@@ -1533,6 +1533,9 @@ export const messages = {
   ruleNotUsable: "This criterion has a carving rule that no longer exists or does not fit its mode. Set a performance here to replace it.",
   // The engine's refusals of a carving rule and of the carve amount an earlier version stored (settings_form/engine_errors.ts)
   removedCarvingRule: "The carving rule stored for this criterion no longer exists. Set a performance to keep to replace it.",
+  // The same in a Sun hours criterion, whose rule is a cutoff, and in a view criterion, which has two rules to choose from
+  removedCarvingRuleOfCutoff: "The carving rule stored for this criterion no longer exists. Set Shade allowed per voxel to replace it.",
+  removedCarvingRuleOfView: "The carving rule stored for this criterion no longer exists. Choose Whole view or Share of the view to replace it.",
   removedCarveAmount: "This criterion still has a carve amount from an earlier version, which no longer exists. Reset the project to its example, or see "
     + "Earlier projects in the help for how to take the old setting out.",
   // The results of a view criterion (criteria/ViewKeptResults.tsx)

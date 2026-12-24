@@ -4,7 +4,7 @@
 // folds open; the known ones are said in the interface's own sentences, and any other has the labels in place of the names.
 import { inSentence, messages } from "../messages";
 import { plainModeName } from "../modes";
-import { ANALYSIS_PERIOD_FIELDS, presentedSettingOf, replacingSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, settingView } from "./presentation";
+import { ANALYSIS_PERIOD_FIELDS, presentedSettingOf, replacingSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, settingView, thresholdIsShadowToleratedIn } from "./presentation";
 import { LOCATION_SETTINGS } from "./site_location";
 
 /** An engine error as the form shows it: under each of *settings*, or for the step when it names none. */
@@ -27,6 +27,7 @@ const LOCATION_PARTLY_TYPED = /\blatitude, longitude and time_zone go together\b
 // A setting and a carving rule that were removed, in a criterion stored by an earlier version (REMOVED_SETTINGS, _normalize_threshold)
 const CARVE_AMOUNT_REMOVED = /\bcarve_fraction was removed\b/;
 const CARVING_RULE_REMOVED = /\bthreshold method '[^']*' was removed\b/;
+const VIEW_MODE = "view";
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -87,9 +88,22 @@ export function shownConfigErrorOf(field: string | null, message: string, mode: 
   if (setting === null) {
     return { settings: [], message: messages.settingProblem(field === "mode" ? messages.modeGroupLabel : field, inInterfaceWords(message, mode, false)) };
   }
-  // Only a criterion with a performance to keep can replace a removed rule with one.
-  if (CARVING_RULE_REMOVED.test(message) && replacingSettingOf(setting, mode) !== setting) return { settings: [setting], message: messages.removedCarvingRule };
+  if (CARVING_RULE_REMOVED.test(message)) {
+    const sentence = removedRuleSentenceOf(setting, mode);
+    if (sentence !== null) return { settings: [setting], message: sentence };
+  }
   return { settings: [setting], message: inInterfaceWords(message, mode) };
+}
+
+/**
+ * The interface's sentence for a removed carving rule stored in *setting*, which names what replaces the rule in *mode*: a performance to
+ * keep, Sun hours' cutoff, or one of a view criterion's two rules. Null in a mode that has no rule to set (the angle rule), where the
+ * engine's message is shown in the interface's words.
+ */
+function removedRuleSentenceOf(setting: string, mode: string): string | null {
+  if (replacingSettingOf(setting, mode) !== setting) return messages.removedCarvingRule;
+  if (mode === VIEW_MODE) return messages.removedCarvingRuleOfView;
+  return thresholdIsShadowToleratedIn(mode) ? messages.removedCarvingRuleOfCutoff : null;
 }
 
 /** An error on a setting the mode does not show, said for the step with the setting's name (once, when it already names it). */

@@ -43,6 +43,17 @@ test("a removed carving rule in a weighted criterion is said in the interface's 
   expect(shownConfigErrorOf("threshold", message, "time-based").message).not.toContain("Set a performance to keep");
 });
 
+test("a removed carving rule in a Sun hours or a Views criterion is said in the interface's sentence too, with what replaces it there", () => {
+  const message = "Value error, threshold method 'carve_fraction' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
+    + "or in the view mode 'view_kept' or 'view_from_height'.";
+  expect(shownConfigErrorOf("threshold", message, "time-based")).toEqual({
+    settings: ["threshold"], message: "The carving rule stored for this criterion no longer exists. Set Shade allowed per voxel to replace it.",
+  });
+  expect(shownConfigErrorOf("threshold", message, "view")).toEqual({
+    settings: ["threshold"], message: "The carving rule stored for this criterion no longer exists. Choose Whole view or Share of the view to replace it.",
+  });
+});
+
 test("the refusal of a stored carve amount says how to take it out, with the section of the help as it is written there", () => {
   const message = "Value error, carve_fraction was removed. A weighted criterion is set by the performance to keep: use performance_kept (above 0, at most 1), "
     + "or a number as threshold for a score cutoff.";
