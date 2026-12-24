@@ -126,22 +126,25 @@ export function cardStatusText(status: CardStatus): string | null {
 }
 
 /**
- * "Whole view kept" for a view criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one whose run reports the share, "Performance 71 %, keeps 61 % of the volume" for a weighted mode
- * whose run reports the performance, "Keeps 61 % of the volume" for the others; null while the criterion has no numbers.
+ * What a criterion's carving gives, in one line that always ends with the volume it kept. Before the volume: "Whole view kept" for a view
+ * criterion that counts every test point, "Whole view kept from 12 m up" for one that counts them from a height, "View kept 75 %" for one
+ * whose run reports the share, "Performance 71 %" for a weighted mode whose run reports the performance, and nothing for the others
+ * ("Keeps 61 % of the volume"). Null while the criterion has no numbers.
  * The volume is the one that reached the criterion: the maximum volume for the *first*, what the one before kept for a later one ("the
  * remaining volume").
  */
 export function cardResultLine(summary: CriterionCarvingSummary, first = true): string | null {
   const carving = summary.carving;
   if (carving === null) return null;
+  const kept = formatPercent(carving.retention_pct);
   // Under Whole view the run counts the test points from the height up (all of them at 0); under Share of the view it reports the share kept.
   const counted = carving.view?.counted ?? null;
   if (counted !== null) {
-    return counted.from_m > 0 ? messages.wholeViewKeptFromSummary(withUnit(formattedNumber(counted.from_m), messages.units.metres)) : messages.wholeViewKeptSummary;
+    const wholeView = counted.from_m > 0 ? messages.wholeViewKeptFromSummary(withUnit(formattedNumber(counted.from_m), messages.units.metres)) : messages.wholeViewKeptSummary;
+    return messages.criterionVolumeKeptAfter(wholeView, kept, first);
   }
   const viewKept = carving.view?.view_kept ?? null;
-  if (viewKept !== null) return messages.viewKeptSummary(formatPercent(viewKept * 100));
-  const kept = formatPercent(carving.retention_pct);
+  if (viewKept !== null) return messages.criterionVolumeKeptAfter(messages.viewKeptSummary(formatPercent(viewKept * 100)), kept, first);
   const performance = carving.performance?.performance ?? null;
   return performance !== null
     ? messages.criterionVolumeKeptWithPerformance(formatPercent(performance * 100), kept, first)

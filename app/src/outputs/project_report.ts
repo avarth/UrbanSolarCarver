@@ -266,7 +266,7 @@ function envelopePart(input: ProjectReportInput): string[] {
   // A view criterion has no performance: it has the view kept, as on its card
   const viewKeptOf = ({ criterion, carving }: (typeof run)[number]) => (criterion.modeKey === "view" ? carving.view?.view_kept ?? null : null);
   const performances = run.some(({ carving }) => carving.performance != null), views = run.some((each) => viewKeptOf(each) !== null);
-  // The share asked and the share reached; a carving at a cutoff from the config was asked none
+  // The share required and the share reached; a carving at a cutoff from the config was asked none
   const performanceCells = ({ performance }: (typeof run)[number]["carving"]): Cell[] => (
     performance == null ? [NONE, NONE] : [performance.asked == null ? NONE : askedShareText(performance.asked), reachedShareText(performance)]);
   const shareOrNone = (share: number | null) => (share === null ? NONE : percent(share));
@@ -279,7 +279,7 @@ function envelopePart(input: ProjectReportInput): string[] {
     picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
       heading(3, text.stepsHeading),
-      table([...text.stepColumns, ...(performances ? [text.performanceAsked, text.performanceReached] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
+      table([...text.stepColumns, ...(performances ? [text.performanceRequired, text.performanceReached] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
         ...(performances ? performanceCells(carving) : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
         { caption: text.stepsTable }),

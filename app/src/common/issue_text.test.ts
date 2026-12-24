@@ -164,14 +164,14 @@ test("a cutoff that carves everything or nothing links to the performance to kee
 
 test("a performance no cut reaches is said in plain words", () => {
   const message = "thresholding: the performance is 79.97% at most, less than the 80% asked for. The result carves the least that keeps this much.";
-  const text = "The performance asked cannot be reached: a cut gives 79.97\u00a0% at most. The result removes the least that keeps this much.";
+  const text = "The required performance cannot be reached: a cut gives 79.97\u00a0% at most. The result removes the least that keeps this much.";
   const textOf = (engineMessage: string) => issueTextOf({ code: "performance_kept_not_reached", message: engineMessage }, labelOf);
   expect(textOf(message)).toEqual({ text, setting: "performance_kept" });
   expect(textOf(`${message} The kept volume holds voxels that stand in the way and are never carved.`))
     .toEqual({ text: `${text} The volume under the base height is never removed.`, setting: "performance_kept" });
   // A share asked with more than one decimal is written with those it has
   expect(textOf("thresholding: the performance is 70.0% at most, less than the 70.049% asked for. The result carves the least that keeps this much.").text)
-    .toBe("The performance asked cannot be reached: a cut gives 70.0\u00a0% at most. The result removes the least that keeps this much.");
+    .toBe("The required performance cannot be reached: a cut gives 70.0\u00a0% at most. The result removes the least that keeps this much.");
   expect(textOf("a message without the share")).toEqual({ text: "a message without the share", setting: null });
 });
 

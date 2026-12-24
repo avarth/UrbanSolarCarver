@@ -64,7 +64,7 @@ test("every criterion has its row in one table and the same part of its own: set
   expect(rowsOf(captioned(input, messages.report.criteriaTable)).slice(1).map((row) => row.slice(0, 3))).toEqual([
     ["Solar energy on roofs", "Solar energy", "roofs and windows"], ["Sun hours on facades", "Sun hours", "roofs and windows"]]);
   expect(rowsOf(captioned(input, messages.report.stepsTable))).toEqual([
-    ["Criterion", "Volume before", "Removed", "Kept", "Share kept", "Performance asked", "Performance reached"],
+    ["Criterion", "Volume before", "Removed", "Kept", "Share kept", "Performance required", "Performance reached"],
     ["1. Solar energy on roofs", formatNumber(6338, "m³"), formatNumber(2139, "m³"), formatNumber(4199, "m³"), "66\u00a0%", "70\u00a0%", "71.2\u00a0%"],
     ["2. Sun hours on facades", formatNumber(4199, "m³"), formatNumber(1199, "m³"), formatNumber(3000, "m³"), "71\u00a0%", "–", "–"]]);
   const withoutBlock = { ...input, criteria: [FACADES] };
@@ -141,12 +141,12 @@ test("one file: the style and pictures are inside it, and names cannot add marku
   expect(html).toContain("<style>");
 });
 
-test("the project report gives the performance asked and reached", () => {
+test("the project report gives the performance required and reached", () => {
   const performanceCells = (asked: number | null, performance: number, outcome: string | null = null) => {
     const criteria = [{ ...ROOFS, result: resultOf("1", 4199, 2139, { asked, performance, outcome }) }];
     return rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria }, messages.report.stepsTable)).map((row) => row.slice(5));
   };
-  const columns = ["Performance asked", "Performance reached"];
+  const columns = ["Performance required", "Performance reached"];
   expect(performanceCells(0.825, 0.83, "reached")).toEqual([columns, ["82.5\u00a0%", "83.0\u00a0%"]]);
   // A share no cut reaches is not rounded up to the share asked
   expect(performanceCells(0.8, 0.7997, "not_reached")).toEqual([columns, ["80\u00a0%", "79.97\u00a0%"]]);
@@ -165,7 +165,7 @@ test("a Views criterion has what it kept of the view by region, by height and al
   expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.viewTable)).slice(1)).toEqual([["Sea", "80\u00a0%", "50\u00a0%"], ["Hills", "–", "70\u00a0%"], ["All", "90\u00a0%", "60\u00a0%"]]);
   // Beside a criterion of the sun: the view kept has a column of its own, and is not called performance
   expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, views] }, messages.report.stepsTable)).map((row) => row.slice(5))).toEqual([
-    ["Performance asked", "Performance reached", "View kept"], ["70\u00a0%", "71.2\u00a0%", "–"], ["–", "–", "60\u00a0%"]]);
+    ["Performance required", "Performance reached", "View kept"], ["70\u00a0%", "71.2\u00a0%", "–"], ["–", "–", "60\u00a0%"]]);
   const alone = captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.stepsTable);
   expect(rowsOf(alone)[0].slice(5)).toEqual(["View kept"]);
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);

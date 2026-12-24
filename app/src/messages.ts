@@ -366,7 +366,7 @@ export const messages = {
     stepsHeading: "Volume removed by each criterion",
     stepColumns: ["Criterion", "Volume before", "Removed", "Kept", "Share kept"],
     stepsTable: "Volume before and after each criterion.",
-    performanceAsked: "Performance asked",
+    performanceRequired: "Performance required",
     performanceReached: "Performance reached",
     after: (criterion: string) => `After ${criterion}`,
     volumeCaption: "Volume remaining after each criterion. The colored end of each bar is the volume removed by that criterion.",
@@ -657,6 +657,8 @@ export const messages = {
   criterionVolumeKept: (percentText: string, first: boolean) => `Keeps ${percentText} of the ${first ? "" : "remaining "}volume`,
   criterionVolumeKeptWithPerformance: (performanceText: string, keptText: string, first: boolean) =>
     `Performance ${performanceText}, keeps ${keptText} of the ${first ? "" : "remaining "}volume`,
+  // A view criterion's line: what it kept of the view ("View kept 80 %", "Whole view kept"), then the volume as the other cards give it
+  criterionVolumeKeptAfter: (resultText: string, keptText: string, first: boolean) => `${resultText}, keeps ${keptText} of the ${first ? "" : "remaining "}volume`,
   // Under the cards (7.2): the share of the maximum volume the criteria kept together and, with a base height
   // (design/base-height.md), the volume of it above the base height. "Result" with one criterion, "Combined result" with more.
   chainKept: (percentText: string, aboveBaseText: string | null, criteriaOn: number) =>
@@ -1108,7 +1110,7 @@ export const messages = {
     nothingLeftToCarve: "The previous criterion removed the whole volume, so this criterion had no effect.",
     performanceEverythingCarved: "Everything this criterion can remove had to be removed to keep this performance. Lower the performance to keep.",
     performanceNotReached: (mostPercent: string, volumeNeverRemoved: boolean) =>
-      `The performance asked cannot be reached: a cut gives ${mostPercent}\u00a0% at most. The result removes the least that keeps this much.`
+      `The required performance cannot be reached: a cut gives ${mostPercent}\u00a0% at most. The result removes the least that keeps this much.`
       + (volumeNeverRemoved ? " The volume under the base height is never removed." : ""),
     performanceNoOpenRays: "Nothing reaches the test surfaces of this criterion on an empty site, so there is no performance to keep.",
     thresholdValueDisagrees: "The settings give the carving rule two different values. The one written with the rule is used.",
