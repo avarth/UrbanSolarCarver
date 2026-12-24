@@ -910,8 +910,8 @@ const OLDER_ANALYSIS_NOTE = "Run the analysis again to see what this setting giv
 const performanceCarving = (performance: PerformanceSummary | null, measureMissing = false) =>
   ({ ...CARVING, performance, performance_measure_missing: measureMissing });
 const performanceNote = (container: HTMLElement) => container.querySelector(".performance-preview-note")?.textContent ?? null;
-const yourSetting = (container: HTMLElement) => byRole(container, "slider", "Your setting");
-const settingText = (container: HTMLElement) => yourSetting(container).getAttribute("aria-valuetext");
+const selectedHandle = (container: HTMLElement) => byRole(container, "slider", "Selected");
+const settingText = (container: HTMLElement) => selectedHandle(container).getAttribute("aria-valuetext");
 const releaseKey = (element: Element, key: string) => act(() => { element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true })); });
 const performanceProps = (overrides: Partial<CarvingStepProps> = {}, settings: Record<string, unknown> = {}) =>
   weightedCarvingProps(settings, { summary: performanceCarving(PERFORMANCE), ...overrides });
@@ -987,8 +987,8 @@ test("with auto-update off a performance typed or moved goes to the form once th
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.82 });
   rendered.rerender(<CarvingStep {...props} form={formWithShare(props.form, 0.82)} />);
   expect(performanceNote(rendered.container)).toBe("Preview: performance 82\u00a0%, volume about 55\u00a0%.");
-  press(yourSetting(rendered.container), "Home");
-  releaseKey(yourSetting(rendered.container), "Home");
+  press(selectedHandle(rendered.container), "Home");
+  releaseKey(selectedHandle(rendered.container), "Home");
   expect(onChange).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.9 });
   expect(onThresholdCommit).not.toHaveBeenCalled();
 });
@@ -1012,10 +1012,10 @@ test("0 and a number above 100 are refused in the field", () => {
   expect(onThresholdCommit).not.toHaveBeenCalled();
 });
 
-test("while Your setting is dragged the note gives the preview", () => {
+test("while the Selected handle is dragged the note gives the preview", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit })} />);
-  const container = rendered.container, handle = yourSetting(container);
+  const container = rendered.container, handle = selectedHandle(container);
   expect(settingText(container)).toBe("Performance 70.8\u00a0%, volume 69.4\u00a0%");         // the carving's own point
   expect(performanceNote(container)).toBeNull();
   // The chart is 260 px wide, as its view box
@@ -1046,8 +1046,8 @@ test("a share handed on stays in the field and on the chart until the form holds
       expect(settingText(shown.container)).toBe("Performance 90.0\u00a0%, volume about 45.0\u00a0%");
       expect(performanceNote(shown.container)).toBe("Preview: performance 90\u00a0%, volume about 45\u00a0%.");
     };
-    press(yourSetting(shown.container), "Home");
-    releaseKey(yourSetting(shown.container), "Home");
+    press(selectedHandle(shown.container), "Home");
+    releaseKey(selectedHandle(shown.container), "Home");
     expectHeld();                                                                              // waiting behind another run
     shown.rerender(<CarvingStep {...props} form={formWithShare(props.form, 0.9)} />);
     expectHeld();                                                                              // in the form, not stored yet
@@ -1067,8 +1067,8 @@ test("the results of a first share leave the field and the handle on a second on
   const onThresholdCommit = vi.fn();
   const props = performanceProps({ onThresholdCommit });
   rendered = renderForTest(<CarvingStep {...props} />);
-  press(yourSetting(rendered.container), "Home");
-  releaseKey(yourSetting(rendered.container), "Home");
+  press(selectedHandle(rendered.container), "Home");
+  releaseKey(selectedHandle(rendered.container), "Home");
   rendered.rerender(<CarvingStep {...props} form={storedShare(0.9)} carvingDimmed />);           // the run of 90 %
   typeAndLeave(controlNumber(rendered.container), "82");                                         // waits behind it
   expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.82 });
@@ -1087,8 +1087,8 @@ test("the results of a first share leave the field and the handle on a second on
 test("a share typed after another was moved on the chart replaces it, also back to the stored one while the other is on its way", () => {
   const onThresholdCommit = vi.fn();
   rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit })} />);
-  press(yourSetting(rendered.container), "Home");
-  releaseKey(yourSetting(rendered.container), "Home");
+  press(selectedHandle(rendered.container), "Home");
+  releaseKey(selectedHandle(rendered.container), "Home");
   typeAndLeave(controlNumber(rendered.container), "70");
   expect(onThresholdCommit.mock.calls).toEqual([[{ threshold: null, performance_kept: 0.9 }], [{ threshold: null, performance_kept: 0.7 }]]);
   expect(settingText(rendered.container)).toBe("Performance 70.8\u00a0%, volume 69.4\u00a0%");
@@ -1103,7 +1103,7 @@ test("a share below what the least carving gives previews the least carving", ()
   expect(performanceNote(rendered.container)).toBe("Preview: performance 90\u00a0%, volume about 45\u00a0%.");
 });
 
-test("Your setting moved to an end of the line asks for no more than that end gives", () => {
+test("the Selected handle moved to an end of the line asks for no more than that end gives", () => {
   const onThresholdCommit = vi.fn();
   const curve = PERFORMANCE.curve!;
   const [most, middle, least] = curve.points;
@@ -1112,8 +1112,8 @@ test("Your setting moved to an end of the line asks for no more than that end gi
     const points = [{ ...most, performance: ends[0] }, middle, { ...least, performance: ends[1] }];
     rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit, summary: performanceCarving({ ...PERFORMANCE, curve: { ...curve, points } }) })} />);
     for (const [key, share] of [["Home", atHome], ["End", atEnd]] as const) {
-      press(yourSetting(rendered.container), key);
-      releaseKey(yourSetting(rendered.container), key);
+      press(selectedHandle(rendered.container), key);
+      releaseKey(selectedHandle(rendered.container), key);
       expect(onThresholdCommit).toHaveBeenLastCalledWith({ threshold: null, performance_kept: share });
     }
     rendered.unmount();
@@ -1161,17 +1161,17 @@ test("before a carving there is the number field and no chart", () => {
 });
 
 // When the curve holds is tested in ProjectWorkspace.performance_preview.
-test("without a curve that holds, Your setting still moves and is handed on, but no preview figures are given", () => {
+test("without a curve that holds, the Selected handle still moves and is handed on, but no preview figures are given", () => {
   const beforeSlopeLimit = performanceCarving({ ...PERFORMANCE, curve: { ...PERFORMANCE.curve!, includes_slope_limit: false } });
   for (const overrides of [{ curveHolds: false }, { summary: beforeSlopeLimit }]) {
     const onThresholdCommit = vi.fn();
     const shown = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit, ...overrides })} />);
-    press(yourSetting(shown.container), "Home");
+    press(selectedHandle(shown.container), "Home");
     expect(controlNumber(shown.container).value).toBe("90");
     expect(performanceNote(shown.container)).toBeNull();
     expect(settingText(shown.container)).toBe("Performance 90.0\u00a0%");
-    expect(shown.container.querySelector(".performance-chart svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 90.0\u00a0%.");
-    releaseKey(yourSetting(shown.container), "Home");
+    expect(shown.container.querySelector(".performance-chart svg")!.getAttribute("aria-label")).toBe("Performance against volume. Selected: performance 90.0\u00a0%.");
+    releaseKey(selectedHandle(shown.container), "Home");
     expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.9 });
     shown.unmount();
   }

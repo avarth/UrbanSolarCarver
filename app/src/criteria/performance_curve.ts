@@ -1,5 +1,5 @@
 // Reading the curve of performance against volume that a weighted criterion's carving reports (PerformanceSummary), for the chart on which
-// "Your setting" is moved and for the preview's figures.
+// the handle is moved and for the preview's figures.
 import type { PerformanceSummary } from "../api_client/client";
 import { formatNumber, formattedNumber, withUnit } from "../format_numbers";
 import { messages } from "../messages";

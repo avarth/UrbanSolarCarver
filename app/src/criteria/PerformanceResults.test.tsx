@@ -67,8 +67,8 @@ test("the large figure is the share reached, and the note under it the share req
   expect(performanceTexts({ asked: 0.825, performance: 0.83 })).toEqual(["83.0\u00a0%", "Required 82.5\u00a0%"]);
 });
 
-test("a share already there says so", () => {
-  expect(performanceTexts({ asked: 0.7, performance: 0.857, outcome: "already_there" })).toEqual(["85.7\u00a0%", "Required 70\u00a0%, already there"]);
+test("a share already reached without a cut says so", () => {
+  expect(performanceTexts({ asked: 0.7, performance: 0.857, outcome: "already_there" })).toEqual(["85.7\u00a0%", "Required 70\u00a0%, already reached"]);
 });
 
 test("a share no cut reaches says that the figure is the most a cut gives", () => {

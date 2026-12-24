@@ -28,7 +28,7 @@ const keyTexts = (container: HTMLElement) => [...container.querySelectorAll(".vo
 test("the block has its heading, and a row its name, its figure and its notes in order", () => {
   rendered = renderForTest((
     <ResultBlock>
-      <ResultRow name="Performance" figure={"78.9\u00a0%"} notes={["Required 70\u00a0%, already there", "73.4\u00a0% before carving"]} />
+      <ResultRow name="Performance" figure={"78.9\u00a0%"} notes={["Required 70\u00a0%, already reached", "73.4\u00a0% before carving"]} />
     </ResultBlock>
   ));
   const { container } = rendered;
@@ -36,7 +36,7 @@ test("the block has its heading, and a row its name, its figure and its notes in
   const row = container.querySelector(".result-row")!;
   expect(row.querySelector(".result-row-name")!.textContent).toBe("Performance");
   expect(row.querySelector(".result-row-figure")!.textContent).toBe("78.9\u00a0%");
-  expect(noteTexts(container)).toEqual(["Required 70\u00a0%, already there", "73.4\u00a0% before carving"]);
+  expect(noteTexts(container)).toEqual(["Required 70\u00a0%, already reached", "73.4\u00a0% before carving"]);
 });
 
 test("the volume row of a criterion that received less than the maximum volume names both shares", () => {

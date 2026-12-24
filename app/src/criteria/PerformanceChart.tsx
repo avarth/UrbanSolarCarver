@@ -1,5 +1,5 @@
 // The performance of a weighted criterion against the volume it leaves: one line through the cuts of the curve the run summary carries and
-// the carving's own point, with "Your setting" as a handle on it. The handle is dragged sideways or moved with its keys; it follows the line,
+// the carving's own point, with a handle on it, named "Selected". The handle is dragged sideways or moved with its keys; it follows the line,
 // and the step hands the share on when it is let go. While it shows another share than the last carving's, a dotted mark stays at the carving.
 // Its two axes are fitted to the curve (chart_axes), so the line fills the plot, and each is named at its ends and its middle.
 // The same points are in a table for screen readers. Drawn as SVG, at the size of ViewCurveChart.
@@ -35,9 +35,9 @@ interface PerformanceChartProps {
   previewFiguresHold: boolean;
   /** The setting cannot be moved now (a run is under way, the analysis is out of date). */
   disabled: boolean;
-  /** Your setting is being moved: the performance (0 to 1) where it is on the line. */
+  /** The handle is being moved: the performance (0 to 1) where it is on the line. */
   onMove: (share: number) => void;
-  /** Your setting was let go at this performance. */
+  /** The handle was let go at this performance. */
   onRelease: (share: number) => void;
 }
 

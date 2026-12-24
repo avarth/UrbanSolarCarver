@@ -34,7 +34,7 @@ function show(props: Partial<ChartProps> = {}) {
   return rendered.container;
 }
 const textsOf = (container: HTMLElement, selector: string) => [...container.querySelectorAll(selector)].map((element) => element.textContent);
-const setting = (container: HTMLElement) => byRole(container, "slider", "Your setting");
+const setting = (container: HTMLElement) => byRole(container, "slider", "Selected");
 const release = (element: Element, key: string) => act(() => { element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true })); });
 /** The shares (0 to 1) an axis is named with, lowest first: "70 %", "85 %", "100 %" gives 0.7, 0.85, 1. */
 const ticksOf = (container: HTMLElement, axis: "performance" | "volume") =>
@@ -58,7 +58,7 @@ function expectAt(place: { x: number; y: number }, wanted: { x: number; y: numbe
   expect(place.y).toBeCloseTo(wanted.y, 3);
 }
 
-test("one line of performance against volume, with Your setting as a slider on it", () => {
+test("one line of performance against volume, with the Selected handle as a slider on it", () => {
   const container = show();
   expect(container.querySelectorAll("path")).toHaveLength(1);
   expect(container.querySelector("path")!.getAttribute("d")!.match(/[ML]/g)).toHaveLength(4);        // three candidates and the carving's own point
@@ -71,9 +71,9 @@ test("one line of performance against volume, with Your setting as a slider on i
   expect(["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => Number(slider.getAttribute(name)))).toEqual([60, 80.2, 90]);
   expect(slider.tabIndex).toBe(0);
   expect(slider.getAttribute("aria-orientation")).toBe("vertical");         // its value is the performance, the vertical axis
-  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 80.2\u00a0%, volume 61.3\u00a0%.");
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Selected: performance 80.2\u00a0%, volume 61.3\u00a0%.");
   expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.613, 0.802));
-  expect(textsOf(container, ".performance-chart-setting-label")).toEqual(["Your setting"]);
+  expect(textsOf(container, ".performance-chart-setting-label")).toEqual(["Selected"]);
   expect(container.querySelector(".performance-chart-carving")).toBeNull();
 });
 
@@ -131,19 +131,19 @@ test("a curve that is flat, at 100 % throughout or at one volume, is drawn insid
   rendered = null;
 });
 
-test("a share previewed moves Your setting to its place on the line and leaves a dotted mark at the carving's own point", () => {
+test("a share previewed moves the Selected handle to its place on the line and leaves a dotted mark at the carving's own point", () => {
   const container = show({ previewShare: 0.65 });
   expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 65.0\u00a0%, volume about 90.0\u00a0%");
   expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.9, 0.65));
   expectAt(centreOf(container, ".performance-chart-carving"), placeInChart(container, 0.613, 0.802));
-  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 65.0\u00a0%, volume about 90.0\u00a0%.");
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Selected: performance 65.0\u00a0%, volume about 90.0\u00a0%.");
 });
 
 test("a share previewed on a curve that does not hold keeps its place, and is spoken as set, without a volume", () => {
   const container = show({ previewShare: 0.65, previewFiguresHold: false });
   expectAt(centreOf(container, ".performance-chart-handle-point"), placeInChart(container, 0.9, 0.65));
   expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 65.0\u00a0%");
-  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 65.0\u00a0%.");
+  expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe("Performance against volume. Selected: performance 65.0\u00a0%.");
   // Beyond the line it is the share set, not the figure of the line's end; the carving's own figures are spoken in full
   rendered!.rerender(chart({ previewShare: 0.95, previewFiguresHold: false }));
   expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 95.0\u00a0%");
@@ -157,7 +157,7 @@ test("a share outside what the curve spans rests on the end of the line nearest 
   expect(setting(show({ previewShare: 0.99 })).getAttribute("aria-valuetext")).toBe("Performance 90.0\u00a0%, volume about 20.0\u00a0%");
 });
 
-test("the arrow keys move Your setting along the line and letting go of the key hands the share on", () => {
+test("the arrow keys move the Selected handle along the line and letting go of the key hands the share on", () => {
   const onMove = vi.fn(), onRelease = vi.fn();
   const container = show({ previewShare: 0.65, onMove, onRelease });
   const shareAfter = (key: string) => {
@@ -236,7 +236,7 @@ test("a disabled chart has no slider to move", () => {
   expect(onRelease).not.toHaveBeenCalled();
 });
 
-test("a chart disabled while Your setting is dragged still hands the share on when it is let go", () => {
+test("a chart disabled while the Selected handle is dragged still hands the share on when it is let go", () => {
   const onRelease = vi.fn();
   const container = show({ onRelease });
   const pointer = pointerOn(container);

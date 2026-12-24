@@ -1625,7 +1625,8 @@ export const messages = {
     performance: "Performance",
     // The note under the share reached: the share required ("70 %") and, where there is one to say, how the carving met it
     required: (requiredText: string) => `Required ${requiredText}`,
-    requiredAlreadyThere: (requiredText: string) => `Required ${requiredText}, already there`,
+    // The least carving already gives the share, so no score is cut (the engine's outcome "already_there")
+    requiredAlreadyThere: (requiredText: string) => `Required ${requiredText}, already reached`,
     requiredNotReached: (requiredText: string) => `Required ${requiredText}, not reached: this is the most a cut gives`,
     beforeCarving: (beforeText: string) => `${beforeText} before carving`,
     // In place of the figures, for a criterion whose analysis is from before they were reported
@@ -1642,13 +1643,14 @@ export const messages = {
   performanceChart: {
     // *volumeText*: null where the volume of the setting is not known
     chartLabel: (performanceText: string, volumeText: string | null) =>
-      `Performance against volume. Your setting: performance ${performanceText}${volumeText === null ? "" : `, volume ${volumeText}`}.`,
+      `Performance against volume. Selected: performance ${performanceText}${volumeText === null ? "" : `, volume ${volumeText}`}.`,
     handleValue: (performanceText: string, volumeText: string | null) => `Performance ${performanceText}${volumeText === null ? "" : `, volume ${volumeText}`}`,
     // The volume of a preview, read from the curve
     aboutVolume: (volumeText: string) => `about ${volumeText}`,
     performance: "Performance",
     volume: "Volume",
-    setting: "Your setting",
+    // The name of the handle, the word the chart of a view criterion has for the value its rule is set to ("Selected: 80 %")
+    setting: "Selected",
   },
   // The balance temperature strip: the names of its two handles, the two ends of the dead band.
   balanceLowerEnd: "Useful below",

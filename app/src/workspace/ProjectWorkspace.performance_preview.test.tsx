@@ -85,7 +85,7 @@ async function updateByHand() {
 }
 const handle = () => container().querySelector<HTMLElement>(".performance-chart-handle")!;
 const pressKey = (type: "keydown" | "keyup", key: string) => act(async () => { handle().dispatchEvent(new KeyboardEvent(type, { key, bubbles: true })); });
-/** Moves Your setting to the end of the line, to 90 %, and lets it go. */
+/** Moves the Selected handle to the end of the line, to 90 %, and lets it go. */
 async function moveAndRelease() {
   await pressKey("keydown", "Home");
   await pressKey("keyup", "Home");
@@ -103,7 +103,7 @@ function expectNoFigures() {
   expect(note()).toBeNull();
   expect(fieldShown()).toBe("90");
   expect(container().querySelector(".performance-chart-carving")).not.toBeNull();
-  expect(container().querySelector(".performance-chart svg")!.getAttribute("aria-label")).toBe("Performance against volume. Your setting: performance 90.0\u00a0%.");
+  expect(container().querySelector(".performance-chart svg")!.getAttribute("aria-label")).toBe("Performance against volume. Selected: performance 90.0\u00a0%.");
   // An analysis out of date locks the chart, which then has no slider to speak
   if (handle().getAttribute("role") === "slider") expect(handle().getAttribute("aria-valuetext")).toBe("Performance 90.0\u00a0%");
 }
