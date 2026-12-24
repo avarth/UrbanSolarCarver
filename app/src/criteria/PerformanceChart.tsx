@@ -14,7 +14,10 @@ import "../theme/panels.css";
 
 const words = messages.performanceChart;
 
-const PLOT_RIGHT = 12;                 // room for half of the last tick label
+const PLOT_RIGHT = 12;
+// Where the three names of the volume axis are held: the first and the last inside the axis, so the first does not run under the lowest
+// performance, which is named beside it
+const VOLUME_TICK_ANCHORS = ["start", "middle", "end"] as const;
 const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT;
 const PLOT_HEIGHT = BASELINE - PLOT_TOP;
 const HANDLE_RADIUS = 5;
@@ -107,8 +110,9 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
           ))}
           <line className="histogram-axis" x1={PLOT_LEFT} x2={PLOT_LEFT + PLOT_WIDTH} y1={BASELINE} y2={BASELINE} />
           <text className="performance-chart-axis-title" x={0} y={0} dominantBaseline="hanging">{words.performance}</text>
-          {volumeAxis.ticks.map((volume) => (
-            <text key={volume} className="histogram-tick performance-chart-tick-volume" x={xOfVolume(volume)} y={BASELINE + 4} textAnchor="middle" dominantBaseline="hanging">
+          {volumeAxis.ticks.map((volume, index) => (
+            <text key={volume} className="histogram-tick performance-chart-tick-volume" x={xOfVolume(volume)} y={BASELINE + 4} textAnchor={VOLUME_TICK_ANCHORS[index]}
+                  dominantBaseline="hanging">
               {formatPercent(volume * 100)}
             </text>
           ))}

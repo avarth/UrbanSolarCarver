@@ -95,6 +95,8 @@ test("the axes fit the curve, and are named at their ends and their middle", () 
   const [left, right, bottom] = ["x1", "x2", "y1"].map((name) => Number(axis.getAttribute(name)));
   const top = Number(grid[2].getAttribute("y1"));
   expectAt(centreOf(container, ".performance-chart-handle-point"), { x: left + (0.28 / 0.3) * (right - left), y: bottom - (0.089 / 0.3) * (bottom - top) });
+  // The first and the last volume are named inside the axis, so the first does not run under the lowest performance beside it
+  expect([...container.querySelectorAll("svg .performance-chart-tick-volume")].map((label) => label.getAttribute("text-anchor"))).toEqual(["start", "middle", "end"]);
   // A grid line for each value named on the performance axis
   expect(grid.map((line) => Number(line.getAttribute("y1")))).toEqual([bottom, (bottom + top) / 2, top]);
 });
