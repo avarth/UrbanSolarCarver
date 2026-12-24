@@ -1041,6 +1041,33 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .view-curve-axis-title { color: var(--colour-muted); }
 .view-curve-note { color: var(--colour-muted); }
 .carving-content-dimmed .view-curve { opacity: 0.55; }
+/* What a criterion's carving gives (ResultBlock), the same for every kind of criterion: a row has its name, "i" and figure on one line and
+   its notes under them; the Volume row ends with a bar of the maximum volume in parts and the key that names them. */
+.result-block { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); font-variant-numeric: tabular-nums; }
+.result-block-heading { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.result-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(var(--space-unit) * 1.5); }
+.result-row-figure { order: 1; margin-left: auto; font-size: var(--text-key-number); font-weight: 700; line-height: 1.2; }
+.result-row-note { order: 2; flex-basis: 100%; color: var(--colour-muted); font-size: var(--text-secondary); }
+.volume-bar { order: 3; display: flex; flex-basis: 100%; height: 8px; margin-top: var(--space-unit); overflow: hidden; border-radius: 2px; }
+.volume-bar-part { min-width: 2px; }     /* a part that is named can be seen */
+.volume-bar-part-kept { background: var(--colour-accent); }
+.volume-bar-part-rule { background: var(--colour-carved); }
+.volume-bar-part-slope { background: var(--colour-slope-limit); }
+.volume-bar-part-earlier { background: color-mix(in srgb, var(--colour-muted) 40%, transparent); }
+.volume-bar-key {
+  order: 4;
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 0 calc(var(--space-unit) * 2.5);
+  margin-top: var(--space-unit);
+  color: var(--colour-muted);
+  font-size: var(--text-secondary);
+}
+.volume-bar-key-part { display: inline-flex; align-items: center; gap: var(--space-unit); white-space: nowrap; }
+.volume-bar-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.carving-content-dimmed .volume-bar-part,
+.carving-content-dimmed .volume-bar-swatch { opacity: 0.55; }
 /* What the carving of a weighted criterion gives (PerformanceResults): a row each for the performance and the volume, its name, "i" and
    figure on one line and what the figure is a share of under them, then the chart of one against the other. The setting is a filled point
    on the line, which can be dragged along it; the last carving, while the setting is another, a dotted circle. */

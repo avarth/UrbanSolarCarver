@@ -1594,6 +1594,22 @@ export const messages = {
     axisShare: "Required share of the view targets' surface, %",
     shareColumn: "Required share of the view targets' surface",
   },
+  // What a criterion's carving gives, the same block for every kind of criterion (criteria/ResultBlock.tsx): its heading, and the Volume
+  // row with the bar of the maximum volume in parts.
+  resultBlock: {
+    heading: "With current settings",
+    volume: "Volume",
+    ofMaximumVolume: "of the maximum volume",
+    ofMaximumVolumeAndReceived: (receivedText: string) => `of the maximum volume; ${receivedText} of what the earlier criteria left`,
+    // The parts of the bar, each with its share ("28.0 %"): in the key under the bar, and in what the bar says to a screen reader
+    volumeParts: {
+      kept: (shareText: string) => `kept ${shareText}`,
+      removedByRule: (shareText: string) => `removed ${shareText}`,
+      removedBySlopeLimit: (shareText: string) => `slope limit ${shareText}`,
+      removedByEarlierCriteria: (shareText: string) => `earlier criteria ${shareText}`,
+    },
+    volumeBarLabel: (partTexts: readonly string[]) => `Of the maximum volume: ${partTexts.join(", ")}.`,
+  },
   // What the carving of a weighted criterion gives (criteria/PerformanceResults.tsx): what reaches the test surfaces and the volume left.
   performanceResults: {
     heading: "With current settings",

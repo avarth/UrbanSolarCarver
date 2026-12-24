@@ -1,8 +1,9 @@
-// What the result steps read for the selected criterion from a run summary of the whole chain: its carving, its place in the chain, how its view regions were
+// What the result steps read for the selected criterion from a run summary of the whole chain: its carving, its place in the chain, the volume it leaves, how its view regions were
 // cut into cells or its targets sampled, and from those where the 3D view cuts its test surfaces (a Views criterion that counts its
 // points from a height).
 import type { RunSummary, ViewCellsSummary, ViewTargetsSummary } from "../api_client/client";
 import { countedFromHeightOf, type TestPointHeights } from "../criteria/CarvingStep";
+import { volumeFiguresOf, type VolumeFigures } from "../criteria/volume_figures";
 import type { FormState } from "../settings_form/form_state";
 import type { Point3 } from "../viewer/local_origin";
 
@@ -30,6 +31,18 @@ export function placeInChainOf(summary: RunSummary | null, criterionId?: string)
 function entryOfCriterion(summary: RunSummary | null, criterionId?: string) {
   const entries = summary?.criteria ?? [];
   return criterionId === undefined ? entries[entries.length - 1] : entries.find((candidate) => candidate.id === criterionId);
+}
+
+/**
+ * The volume the selected criterion leaves (volumeFiguresOf), read against the maximum volume: the voxels the first listed criterion
+ * started with. Null for a summary that lists no criteria, for a criterion it does not list or that has no carving, and while a count is
+ * missing.
+ */
+export function volumeFiguresOfCriterion(summary: RunSummary | null, criterionId?: string): VolumeFigures | null {
+  const entry = entryOfCriterion(summary, criterionId);
+  const first = summary?.criteria?.[0];
+  if (entry === undefined || first === undefined || entry.carving === null) return null;
+  return volumeFiguresOf(entry.carving, entry.voxels_at_start, first.voxels_at_start);
 }
 
 /**
