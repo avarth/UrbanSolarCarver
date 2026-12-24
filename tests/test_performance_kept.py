@@ -196,10 +196,15 @@ def test_a_share_no_cut_reaches_takes_the_least_carving_that_reaches_the_most():
     assert taken.cutoff > CURVE.cutoffs[0] and taken.readings == 0
 
 
-def test_masks_that_are_not_nested_give_the_figures_of_the_final_mask():
-    taken = _taken(asked=ASKED_BETWEEN, mask_at=_not_nested)
+@pytest.mark.parametrize("asked, readings, takes_a_reading", [
+    (ASKED_BETWEEN, 2, True), (ASKED_ON_THE_LATE_STEP, 6, True), (ASKED_ON_THE_STEP, 6, False),
+])
+def test_masks_that_are_not_nested_give_the_figures_of_the_final_mask(asked, readings, takes_a_reading):
+    taken, cutoffs_traced = _taken_with_trace(asked, _not_nested)
     assert _curve(_not_nested).includes_slope_limit is False
-    assert taken.outcome == "reached"
+    assert (taken.outcome, taken.readings) == ("reached", readings)
+    assert (taken.cutoff in cutoffs_traced[:readings]) is takes_a_reading
+    assert len(cutoffs_traced) == readings + (not takes_a_reading)          # a candidate is traced after the readings
     assert taken.open_now == _measure().open_weight(_not_nested(taken.cutoff).final).sum()
 
 
@@ -235,10 +240,11 @@ def test_a_curve_read_back_from_the_summary_is_the_curve_it_was():
         assert np.array_equal(getattr(again, field), value), field
 
 
+@pytest.mark.parametrize("mask_at", [_nested, _not_nested], ids=["nested", "not nested"])
 @pytest.mark.parametrize("asked", [ASKED_BETWEEN, ASKED_ON_THE_BEND, ASKED_ON_THE_STEP, ASKED_ON_THE_LATE_STEP, 1.0])
-def test_the_progress_of_the_reading_never_falls_and_ends_full(asked):
+def test_the_progress_of_the_reading_never_falls_and_ends_full(asked, mask_at):
     seen = []
-    cutoff_keeping(asked, CURVE, _measure(), _nested, progress=seen.append)
+    cutoff_keeping(asked, _curve(mask_at), _measure(), mask_at, progress=seen.append)
     assert seen == sorted(seen) and seen[-1] == 1.0
 
 

@@ -250,7 +250,7 @@ When nothing reaches the test surfaces on an empty site, no score is cut and the
 | A first carving at `performance_kept: 0.9` | 9.5 s |
 | Another share in the same output folder, which reuses the curve | 2.6 s |
 
-The last two took one reading each. Each further reading, up to six in all, builds and traces one more mask, which takes about 1.5 s here.
+The last two took one reading each. Each further reading, up to six in all, builds and traces one more mask. On this example a carving that reused the curve took 2.4 s with one reading and 0.95 s with none, so by that difference each further reading adds about 1.5 s.
 
 **Without the measure.** `performance_readout: false` acts at preprocessing, which then does not write what the performance is measured with. `performance_kept` needs it: a config with the setting off and no numeric threshold is refused when it is loaded, and an analysis without the measure is refused at thresholding, with a message to run preprocessing again. At a numeric threshold the setting changes no voxel, and over an analysis that has the measure thresholding reports the performance whatever the setting says by then. For a sweep over many cutoffs, run preprocessing with it off.
 
