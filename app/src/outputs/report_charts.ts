@@ -275,17 +275,29 @@ const lettersIn = (width: number, { strong, muted }: { strong?: boolean; muted?:
 /** The height of a box of the chain chart that holds *lineCount* lines of text. */
 const chainBoxHeight = (lineCount: number) => 13 + CHAIN.linePitch * Math.max(CHAIN.fewestLines, lineCount);
 
-/** *words* on *lines* lines at most, of *letters* letters each, broken at its spaces; what does not fit ends in "…". */
+/**
+ * Where to cut *text* at *index* at the latest: one unit earlier where *index* falls between the two units of one letter. A string holds
+ * an emoji as two units, and half of one leaves a text that cannot be made a picture for the Word file (encodeURIComponent refuses it).
+ */
+function cutBetweenLetters(text: string, index: number): number {
+  const isFirstHalf = (unit: number) => unit >= 0xd800 && unit <= 0xdbff, isSecondHalf = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
+  return index > 0 && isFirstHalf(text.charCodeAt(index - 1)) && isSecondHalf(text.charCodeAt(index)) ? index - 1 : index;
+}
+
+/**
+ * *words* on *lines* lines at most, of *letters* letters each, broken at its spaces; what does not fit ends in "…". A letter of two
+ * units counts as two letters, which is about the room an emoji takes, and is never cut in half (cutBetweenLetters).
+ */
 function wrapped(words: string, letters: number, lines: number): string[] {
   const rows: string[] = [];
   let rest = words.trim();
   while (rest.length > letters && rows.length < lines - 1) {
     const space = rest.lastIndexOf(" ", letters);
-    const cut = space > 0 ? space : letters;
+    const cut = space > 0 ? space : cutBetweenLetters(rest, letters);
     rows.push(rest.slice(0, cut).trimEnd());
     rest = rest.slice(cut).trimStart();
   }
-  rows.push(rest.length > letters ? `${rest.slice(0, letters - 1).trimEnd()}…` : rest);
+  rows.push(rest.length > letters ? `${rest.slice(0, cutBetweenLetters(rest, letters - 1)).trimEnd()}…` : rest);
   return rows;
 }
 

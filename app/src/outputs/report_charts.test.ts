@@ -131,3 +131,11 @@ test("a long line beside a criterion takes a second line in place of being cut, 
   expect(new Set(heights).size).toBe(1);
   expect(Number(boxes[4].getAttribute("y"))).toBeGreaterThan(Number(boxes[1].getAttribute("y")) + heights[0]);
 });
+
+test("a text cut for its box is cut between letters, never inside an emoji, so the drawing can still be made a picture", () => {
+  // The Word file draws each chart as a picture from its text (encodeURIComponent), which refuses half an emoji
+  const chart = chainChart("chain", START, [{ ...SUN, name: "🌞".repeat(40) }], END, HEADINGS);
+  expect(() => encodeURIComponent(chart)).not.toThrow();
+  // Each of its two lines holds 13 whole emoji: one counts as two letters, about the room it takes
+  expect(textsOf(chart)).toEqual(expect.arrayContaining(["🌞".repeat(13), `${"🌞".repeat(13)}…`]));
+});
