@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { PerformanceSummary } from "../api_client/client";
 import { click, renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { PerformanceResults } from "./PerformanceResults";
+import type { VolumeFigures } from "./volume_figures";
 
 let rendered: RenderedOverlay | null = null;
 
@@ -22,17 +23,19 @@ const TOWER: PerformanceSummary = {
     ],
   },
 };
-const LATER_CRITERIA = "Later criteria can only raise this.";
+// The volume of the same carving, from the voxel counts of the run summary
+const TOWER_VOLUME: VolumeFigures = { volume: 0.694, volumeOfReceived: 0.618, parts: { kept: 0.694, removedByRule: 0.306, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
+const SENTENCE = "What reaches the test surfaces, as a share of what they would receive with the site empty.";
 
 function show(props: Partial<Parameters<typeof PerformanceResults>[0]> = {}) {
   rendered = renderForTest((
-    <PerformanceResults performance={TOWER} first last previewShare={null} previewFiguresHold chartDisabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />
+    <PerformanceResults performance={TOWER} volume={TOWER_VOLUME} first last previewShare={null} previewFiguresHold chartDisabled={false} onMove={vi.fn()} onRelease={vi.fn()} {...props} />
   ));
   return rendered.container;
 }
-const rowsOf = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>(".performance-row")];
-/** The figure of a row and what is said of it, in order. */
-const textsOf = (row: HTMLElement) => [...row.querySelectorAll(".performance-row-figure, .performance-row-asked, .performance-row-note")].map((part) => part.textContent);
+const rowsOf = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>(".result-row")];
+/** The figure of a row and the notes under it, in order. */
+const textsOf = (row: HTMLElement) => [...row.querySelectorAll(".result-row-figure, .result-row-note")].map((part) => part.textContent);
 const performanceTexts = (performance: Partial<PerformanceSummary>) => {
   const texts = textsOf(rowsOf(show({ performance: { ...TOWER, ...performance } }))[0]).slice(0, 2);
   rendered!.unmount();
@@ -41,82 +44,78 @@ const performanceTexts = (performance: Partial<PerformanceSummary>) => {
 };
 function helpOf(container: HTMLElement) {
   click(container.querySelector('button[aria-label="About performance"]')!);
-  return container.querySelector('[role="tooltip"]')!.textContent;
+  const help = container.querySelector('[role="tooltip"]')!.textContent;
+  rendered!.unmount();
+  rendered = null;
+  return help;
 }
 
-test("shows the two rows under the heading", () => {
+test("shows the performance and the volume under the heading, then the chart", () => {
   const container = show();
   expect(container.querySelector("h3")!.textContent).toBe("With current settings");
-  expect(textsOf(rowsOf(container)[0])).toEqual(["70\u00a0%", "asked; 70.8\u00a0% reached", "of what an empty site gives the test surfaces; 54.2\u00a0% before carving"]);
-  expect(container.textContent).toContain("Volume69.4\u00a0%of the maximum volume");
-  expect(container.textContent).not.toContain("earlier criteria");
-  expect(container.textContent).not.toContain(LATER_CRITERIA);
-  expect(container.querySelector("svg")).not.toBeNull();
+  const [performanceRow, volumeRow] = rowsOf(container);
+  expect(performanceRow.querySelector(".result-row-name")!.textContent).toBe("Performance");
+  expect(textsOf(performanceRow)).toEqual(["70.8\u00a0%", "Required 70\u00a0%", "54.2\u00a0% before carving"]);
+  expect(volumeRow.querySelector(".result-row-name")!.textContent).toBe("Volume");
+  expect(textsOf(volumeRow)).toEqual(["69.4\u00a0%", "of the maximum volume"]);
+  expect(container.querySelector(".performance-chart svg")).not.toBeNull();
 });
 
-test("the row reads the share asked and reached", () => {
-  expect(performanceTexts({ asked: 0.8, performance: 0.802 })).toEqual(["80\u00a0%", "asked; 80.2\u00a0% reached"]);
-  // The share asked as the number field shows it, without a trailing zero; the share reached always with one decimal
-  expect(performanceTexts({ asked: 0.825, performance: 0.83 })).toEqual(["82.5\u00a0%", "asked; 83.0\u00a0% reached"]);
+test("the large figure is the share reached, and the note under it the share required", () => {
+  expect(performanceTexts({ asked: 0.8, performance: 0.802 })).toEqual(["80.2\u00a0%", "Required 80\u00a0%"]);
+  // The share required as the number field shows it, without a trailing zero; the share reached always with one decimal
+  expect(performanceTexts({ asked: 0.825, performance: 0.83 })).toEqual(["83.0\u00a0%", "Required 82.5\u00a0%"]);
 });
 
 test("a share already there says so", () => {
-  expect(performanceTexts({ asked: 0.7, performance: 0.857, outcome: "already_there" })).toEqual(["70\u00a0%", "asked; 85.7\u00a0% already there"]);
+  expect(performanceTexts({ asked: 0.7, performance: 0.857, outcome: "already_there" })).toEqual(["85.7\u00a0%", "Required 70\u00a0%, already there"]);
 });
 
-test("a share no cut reaches says the most a cut gives", () => {
-  expect(performanceTexts({ asked: 0.95, performance: 0.903, outcome: "not_reached" })).toEqual(["95\u00a0%", "asked; 90.3\u00a0% is the most a cut gives"]);
+test("a share no cut reaches says that the figure is the most a cut gives", () => {
+  expect(performanceTexts({ asked: 0.95, performance: 0.903, outcome: "not_reached" }))
+    .toEqual(["90.3\u00a0%", "Required 95\u00a0%, not reached: this is the most a cut gives"]);
 });
 
-test("the most a cut gives reads below the share asked, with as many more decimals as that takes", () => {
+test("the most a cut gives reads below the share required, with as many more decimals as that takes", () => {
   for (const [performance, text] of [[0.7997, "79.97"], [0.79996, "79.996"], [0.7994, "79.9"]] as const) {
-    expect(performanceTexts({ asked: 0.8, performance, outcome: "not_reached" })).toEqual(["80\u00a0%", `asked; ${text}\u00a0% is the most a cut gives`]);
+    expect(performanceTexts({ asked: 0.8, performance, outcome: "not_reached" })[0]).toBe(`${text}\u00a0%`);
   }
 });
 
-test("a cutoff from the config shows the share reached alone", () => {
+test("a cutoff from the config shows the share reached and names no share required", () => {
   for (const asked of [null, undefined]) {
-    expect(performanceTexts({ asked, outcome: null })).toEqual(["70.8\u00a0%", "of what an empty site gives the test surfaces; 54.2\u00a0% before carving"]);
+    expect(performanceTexts({ asked, outcome: null })).toEqual(["70.8\u00a0%", "54.2\u00a0% before carving"]);
   }
 });
 
-test("the slope limit's part is under the volume when it took something", () => {
-  const volumeTexts = (slopeLimitVolume: number | null | undefined) => {
-    const texts = textsOf(rowsOf(show({ performance: { ...TOWER, slope_limit_volume: slopeLimitVolume } }))[1]);
-    rendered!.unmount();
-    rendered = null;
-    return texts;
-  };
-  expect(volumeTexts(0.021)).toEqual(["69.4\u00a0%", "of the maximum volume", "The slope limit took 2.1\u00a0% of it."]);
-  for (const nothing of [0, 0.0004, null, undefined]) expect(volumeTexts(nothing)).toEqual(["69.4\u00a0%", "of the maximum volume"]);
+test("the volume row is drawn from the run summary's voxel counts, for a later criterion with what the earlier ones left", () => {
+  const laterVolume: VolumeFigures = { volume: 0.28, volumeOfReceived: 0.766, parts: { kept: 0.28, removedByRule: 0, removedBySlopeLimit: 0.086, removedByEarlierCriteria: 0.634 } };
+  const volumeRow = rowsOf(show({ first: false, volume: laterVolume }))[1];
+  expect(textsOf(volumeRow)).toEqual(["28.0\u00a0%", "of the maximum volume; 76.6\u00a0% of what the earlier criteria left"]);
+  expect(volumeRow.querySelector(".volume-bar")!.getAttribute("aria-label")).toBe("Of the maximum volume: kept 28.0\u00a0%, slope limit 8.6\u00a0%, earlier criteria 63.4\u00a0%.");
 });
 
-test("the slope limit's part in a later criterion names what it is a share of", () => {
-  const volumeRow = rowsOf(show({ first: false, performance: { ...TOWER, slope_limit_volume: 0.086 } }))[1];
-  expect(textsOf(volumeRow)).toEqual(["69.4\u00a0%", "of the maximum volume; 61.8\u00a0% of what the earlier criteria left", "The slope limit took 8.6\u00a0% of the maximum volume."]);
-});
-
-test("adds what the earlier criteria left for a criterion that is not the first", () => {
-  expect(show({ first: false }).textContent).toContain("Volume69.4\u00a0%of the maximum volume; 61.8\u00a0% of what the earlier criteria left");
-});
-
-test("says under the performance that later criteria can only raise it for a criterion that is not the last", () => {
-  const [performanceRow, volumeRow] = show({ last: false }).querySelectorAll(".performance-row");
-  expect(performanceRow.textContent).toContain(LATER_CRITERIA);
-  expect(volumeRow.textContent).not.toContain(LATER_CRITERIA);
+test("without volume figures there is no volume row", () => {
+  const rows = rowsOf(show({ volume: null }));
+  expect(rows.map((row) => row.querySelector(".result-row-name")!.textContent)).toEqual(["Performance"]);
 });
 
 test("the help of Performance says what it is, with the measure as Simulate names it once that is known", () => {
-  const sentence = "What reaches the test surfaces, as a share of what they would receive with the site empty.";
-  expect(helpOf(show({ metricName: "Overcast sky component" }))).toBe(`${sentence} Measure in Simulate: Overcast sky component.`);
-  rendered!.unmount();
-  expect(helpOf(show())).toBe(sentence);
+  expect(helpOf(show({ metricName: "Overcast sky component" }))).toBe(`${SENTENCE} Measure in Simulate: Overcast sky component.`);
+  expect(helpOf(show())).toBe(SENTENCE);
+});
+
+test("the help says that later criteria can only raise the performance, for a criterion that is not the last", () => {
+  expect(helpOf(show({ last: false }))).toBe(`${SENTENCE} Later criteria can only raise it.`);
+  expect(helpOf(show({ last: false, metricName: "Overcast sky component" }))).toBe(`${SENTENCE} Later criteria can only raise it. Measure in Simulate: Overcast sky component.`);
+  // Not said in the panel itself
+  expect(show({ last: false }).textContent).not.toContain("Later criteria");
 });
 
 test("a run without a curve shows the figures and no chart", () => {
   const container = show({ performance: { ...TOWER, curve: null } });
-  expect(container.textContent).toContain("70.8\u00a0% reached");
-  expect(container.querySelector("svg")).toBeNull();
+  expect(rowsOf(container)[0].querySelector(".result-row-figure")!.textContent).toBe("70.8\u00a0%");
+  expect(container.querySelector(".performance-chart")).toBeNull();
 });
 
 test("the chart shows the share previewed, and is locked with the step", () => {

@@ -900,7 +900,10 @@ test("a weighted criterion shows its performance and volume under the number fie
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary })} />);
   const results = rendered.container.querySelector(".performance-results")!;
   expect(results.textContent).toContain("With current settings");
-  expect(results.textContent).toContain("Performance70\u00a0%asked; 70.8\u00a0% reachedof what an empty site gives the test surfaces; 54.2\u00a0% before carving");
+  const performanceRow = results.querySelector(".result-row")!;
+  expect(performanceRow.querySelector(".result-row-name")!.textContent).toBe("Performance");
+  expect([...performanceRow.querySelectorAll(".result-row-figure, .result-row-note")].map((part) => part.textContent))
+    .toEqual(["70.8\u00a0%", "Required 70\u00a0%", "54.2\u00a0% before carving"]);
   expect(rendered.container.querySelector(".threshold-control")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
   rendered.unmount();
@@ -1102,8 +1105,8 @@ test("a criterion that carves at a cutoff from its config has an empty field, an
   const container = rendered.container;
   expect(controlNumber(container).value).toBe("");
   expect(container.querySelector(".step-reason")!.textContent).toBe(line);
-  expect(container.querySelector(".performance-row-figure")!.textContent).toBe("70.8\u00a0%");
-  expect(container.querySelector(".performance-row-asked")).toBeNull();
+  expect(container.querySelector(".result-row-figure")!.textContent).toBe("70.8\u00a0%");
+  expect(container.querySelector(".performance-results")!.textContent).not.toContain("Required");
   expect(settingText(container)).toBe("Performance 70.8\u00a0%, volume 69.4\u00a0%");
   expect(performanceNote(container)).toBeNull();
   // Entered and left empty: the cutoff stays
@@ -1195,9 +1198,11 @@ test("a criterion's place in the chain comes from the run summary, and says what
   expect(placeInChainOf(summary)).toEqual({ first: false, last: true });              // the carving shown is then the last criterion's
   expect(placeInChainOf({ ...summary, criteria: [] }, "1")).toEqual({ first: true, last: true });
   expect(placeInChainOf(null, "1")).toEqual({ first: true, last: true });
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), placeInChain: { first: false, last: false } })} />);
+  const volume = { volume: 0.694, volumeOfReceived: 0.618, parts: { kept: 0.694, removedByRule: 0.1, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.206 } };
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), volume, placeInChain: { first: false, last: false } })} />);
   expect(rendered.container.textContent).toContain("61.8\u00a0% of what the earlier criteria left");
-  expect(rendered.container.textContent).toContain("Later criteria can only raise this.");
+  click(rendered.container.querySelector('button[aria-label="About performance"]')!);
+  expect(rendered.container.querySelector('[role="tooltip"]')!.textContent).toContain("Later criteria can only raise it.");
 });
 
 test("the cutoff line cannot be moved while the threshold cannot be changed", () => {

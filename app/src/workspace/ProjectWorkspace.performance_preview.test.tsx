@@ -136,7 +136,8 @@ test("with automatic updates the preview keeps the performance and volume from t
   expectPreview();                                         // the run is done, its results are not here yet
   await act(async () => answerSummary());
   await settle();
-  expect(container().querySelector(".performance-results")!.textContent).toContain("90\u00a0%asked; 90.1\u00a0% reached");
+  expect(container().querySelector(".performance-results .result-row-figure")!.textContent).toBe("90.1\u00a0%");
+  expect(container().querySelector(".performance-results .result-row-note")!.textContent).toBe("Required 90\u00a0%");
   expect(note()).toBeNull();
   expect(container().querySelector(".performance-chart-carving")).toBeNull();
   // The new carving's curve is read in its turn

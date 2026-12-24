@@ -56,7 +56,7 @@ import { useResultsFollowingRun, useRunResults, type RunResults } from "../steps
 import type { PipelineStage, StageState, StepName } from "../stages";
 import { dimmedLayersOf, isStageDimmed, missingLayersOf, unreadableLayerNotes } from "./result_layers";
 import { ANALYSIS_STAGES, BUILD_STAGES, CARVING_STAGES, ENVELOPE_STAGES, FORMAT_STAGES, MASSING_STAGES } from "./result_stages";
-import { carvingOfCriterion, placeInChainOf, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
+import { carvingOfCriterion, placeInChainOf, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion, volumeFiguresOfCriterion } from "./results_of_criterion";
 import { useCriteriaAwaitingNumbers } from "./use_criteria_awaiting_numbers";
 import { useCurveValidity } from "./use_curve_validity";
 import { stagesToFetchWhenUpToDate, useResultFetches } from "./use_result_fetches";
@@ -298,7 +298,8 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   ) : (
     <>
       {carvingWaitReason !== null && carvingUpdatesOnItsOwn && <p className="step-reason">{carvingWaitReason}</p>}
-      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} viewCells={viewCells} viewTargets={viewTargets} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
+      <CarvingStep form={form} isWeightedMode={context.isWeightedMode} summary={criterionCarving} volume={volumeFiguresOfCriterion(results.summary, context.criterionId)}
+                   viewCells={viewCells} viewTargets={viewTargets} viewFeatures={context.viewFeatures} scorePoints={results.scorePoints}
                    placeInChain={placeInChainOf(results.summary, context.criterionId)} metricNameOf={context.metricNameOf}
                    analysisOutOfDate={analysisOutOfDate}
                    carvingDimmed={carvingDimmed} curveHolds={curveHolds}

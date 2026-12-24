@@ -1068,15 +1068,10 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .volume-bar-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .carving-content-dimmed .volume-bar-part,
 .carving-content-dimmed .volume-bar-swatch { opacity: 0.55; }
-/* What the carving of a weighted criterion gives (PerformanceResults): a row each for the performance and the volume, its name, "i" and
-   figure on one line and what the figure is a share of under them, then the chart of one against the other. The setting is a filled point
-   on the line, which can be dragged along it; the last carving, while the setting is another, a dotted circle. */
+/* What the carving of a weighted criterion gives (PerformanceResults): the result block with a row each for the performance and the
+   volume, then the chart of one against the other. The setting is a filled point on the line, which can be dragged along it; the last
+   carving, while the setting is another, a dotted circle. */
 .performance-results { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); font-variant-numeric: tabular-nums; }
-.performance-heading { margin: 0; font-size: var(--text-body); font-weight: 600; }
-.performance-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(var(--space-unit) * 1.5); }
-.performance-row-figure { order: 1; margin-left: auto; font-size: var(--text-key-number); font-weight: 700; line-height: 1.2; }
-.performance-row-asked { order: 1; }
-.performance-row-note { order: 2; flex-basis: 100%; color: var(--colour-muted); font-size: var(--text-secondary); }
 .performance-older-analysis { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .performance-chart { display: flex; flex-direction: column; gap: var(--space-unit); margin: 0; }
 .performance-chart-plot { position: relative; width: 100%; max-width: 290px; }

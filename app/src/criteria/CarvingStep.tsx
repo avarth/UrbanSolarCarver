@@ -31,6 +31,7 @@ import { PerformanceToKeep } from "./PerformanceToKeep";
 import { ScoreHistogram } from "./ScoreHistogram";
 import { SLIDER_KEYS, ThresholdField, useHeldNumber, type ThresholdFieldProps } from "./ThresholdField";
 import { ViewKeptResults } from "./ViewKeptResults";
+import type { VolumeFigures } from "./volume_figures";
 import "../theme/panels.css";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
@@ -264,6 +265,8 @@ export interface CarvingStepProps {
   form: FormState;
   isWeightedMode: boolean;
   summary: CarvingSummary | null;
+  /** The volume the carving of *summary* leaves, from the run summary's voxel counts (volumeFiguresOfCriterion); null or absent while they are not known, and the Volume row is left out. */
+  volume?: VolumeFigures | null;
   /** How the criterion's regions were cut into cells in the last run (a view criterion); null or absent without one. */
   viewCells?: ViewCellsSummary | null;
   /** The targets and how they were sampled in the last run (a view criterion that looks at targets); null or absent without one. */
@@ -418,6 +421,8 @@ export function CarvingStep(props: CarvingStepProps) {
   const keptText = (cutoff: number) => formatNumber(keptShareAt(ranked!, cutoff) * 100, messages.units.percent);
   const previewNote = cutoffIsPreview && ranked !== null && shownCutoff !== null ? messages.cutoffPreview(cutoffText(shownCutoff), keptText(shownCutoff)) : null;
   const performance = performanceControl === null ? null : summary?.performance ?? null;
+  // The volume figures are of the carving shown: without one there is no row.
+  const volume = summary === null ? null : props.volume ?? null;
   const lacksPerformanceMeasure = performanceControl !== null && performance === null && summary?.performance_measure_missing === true;
   // While the line is dragged, the control of the rule shows the number it stands for.
   const previewNumber = draggedCutoff === null ? null : roundedToStep(draggedCutoff, cutoffStep(highestScore ?? 0));
@@ -499,7 +504,7 @@ export function CarvingStep(props: CarvingStepProps) {
       {/* Only the results of the carving are dimmed (UX 5.5, 6.3); the controls are disabled instead, so their labels, the reasons
           and the messages of settings to fix keep their contrast next to what they explain (UX 12). */}
       {performanceControl !== null ? (
-        <PerformanceToKeep key={`${props.criterionId ?? ""}/${form.mode}`} view={performanceControl} form={form} performance={performance} curveHolds={props.curveHolds && !analysisOutOfDate}
+        <PerformanceToKeep key={`${props.criterionId ?? ""}/${form.mode}`} view={performanceControl} form={form} performance={performance} volume={volume} curveHolds={props.curveHolds && !analysisOutOfDate}
                            formDiffersFromCarving={formDiffersFromCarving} disabled={thresholdDisabled} analysisOutOfDate={analysisOutOfDate}
                            resultsClassName={resultsClassName} placeInChain={props.placeInChain ?? { first: true, last: true }}
                            metricName={performance === null ? null : props.metricNameOf?.(performance.metric)} onCommit={applyThreshold} />

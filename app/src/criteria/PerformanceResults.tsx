@@ -1,19 +1,21 @@
-// What the carving of a weighted criterion gives (the run summary's performance block), shown under the number field of Performance to keep:
-// what reaches the test surfaces, as asked and as reached, and the volume left, each with what it is a share of; then one against the other
-// in a chart, on which the setting can be moved.
+// What the carving of a weighted criterion gives (the run summary's performance block), shown under the number field of Performance to keep
+// in the result block every kind of criterion has (ResultBlock): what reaches the test surfaces, with the share reached as the large figure
+// and the share required under it, then the volume left; then one against the other in a chart, on which the setting can be moved.
 import type { PerformanceSummary } from "../api_client/client";
-import { formatNumber } from "../format_numbers";
 import { messages } from "../messages";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
-import { Subheading } from "../settings_form/Subheading";
 import { askedShareText, reachedShareText } from "./performance_curve";
 import { PerformanceChart } from "./PerformanceChart";
+import { blockShareText, ResultBlock, ResultRow, VolumeRow } from "./ResultBlock";
+import type { VolumeFigures } from "./volume_figures";
 import "../theme/panels.css";
 
 const words = messages.performanceResults;
 
 interface PerformanceResultsProps {
   performance: PerformanceSummary;
+  /** The volume the carving leaves, from the run summary's voxel counts; null while they are not known, and the row is left out. */
+  volume: VolumeFigures | null;
   /** The criterion is the first of the chain: no earlier one left it less than the maximum volume. */
   first: boolean;
   /** The criterion is the last of the chain: no later one removes more volume. */
@@ -31,41 +33,27 @@ interface PerformanceResultsProps {
   metricName?: string | null;
 }
 
-const shareText = (share: number) => formatNumber(share * 100, messages.units.percent, 1);
-
-/** What is said beside the share asked: the share reached, that it was there already, or that no cut reaches it. */
-function reachedText(performance: PerformanceSummary): string {
-  const share = reachedShareText(performance);
-  if (performance.outcome === "not_reached") return words.mostACutGives(share);
-  return performance.outcome === "already_there" ? words.alreadyThere(share) : words.reached(share);
+/**
+ * What is said under the share reached: the share required and, where there is one to say, how the carving met it. Null for a carving
+ * that was asked no share (a cutoff from the config).
+ */
+function requiredNote(performance: PerformanceSummary): string | null {
+  if (performance.asked == null) return null;
+  const required = askedShareText(performance.asked);
+  if (performance.outcome === "already_there") return words.requiredAlreadyThere(required);
+  return performance.outcome === "not_reached" ? words.requiredNotReached(required) : words.required(required);
 }
 
-export function PerformanceResults({ performance, first, last, previewShare, previewFiguresHold, chartDisabled, onMove, onRelease, metricName = null }: PerformanceResultsProps) {
-  // A carving at a cutoff from the config, or from an earlier version, was asked no share: the share reached stands alone.
-  const asked = performance.asked ?? null;
-  const slopeLimitText = shareText(performance.slope_limit_volume ?? 0);
+export function PerformanceResults({ performance, volume, first, last, previewShare, previewFiguresHold, chartDisabled, onMove, onRelease, metricName = null }: PerformanceResultsProps) {
+  const required = requiredNote(performance);
+  const beforeCarving = words.beforeCarving(blockShareText(performance.performance_before));
   return (
     <div className="performance-results">
-      <Subheading className="performance-heading">{words.heading}</Subheading>
-      <div className="performance-row">
-        <span>{words.performance}</span>
-        <span className="performance-row-figure">{asked === null ? reachedShareText(performance) : askedShareText(asked)}</span>
-        {asked !== null && <span className="performance-row-asked">{reachedText(performance)}</span>}
-        <span className="performance-row-note">{words.ofEmptySite(shareText(performance.performance_before))}</span>
-        {!last && <span className="performance-row-note">{words.laterCriteria}</span>}
-        {/* Shown beside the name (its order in panels.css) */}
-        <SettingTooltip settingLabel={words.performance} help={words.performanceHelp(metricName)} />
-      </div>
-      <div className="performance-row">
-        <span>{words.volume}</span>
-        <span className="performance-row-figure">{shareText(performance.volume)}</span>
-        <span className="performance-row-note">
-          {first ? words.ofMaximumVolume : words.ofMaximumVolumeAndReceived(shareText(performance.volume_of_received))}
-        </span>
-        {slopeLimitText !== shareText(0) && (
-          <span className="performance-row-note">{first ? words.slopeLimitTook(slopeLimitText) : words.slopeLimitTookOfMaximum(slopeLimitText)}</span>
-        )}
-      </div>
+      <ResultBlock>
+        <ResultRow name={words.performance} figure={reachedShareText(performance)} notes={required === null ? [beforeCarving] : [required, beforeCarving]}
+                   help={<SettingTooltip settingLabel={words.performance} help={words.performanceHelp(metricName, last)} />} />
+        {volume !== null && <VolumeRow figures={volume} first={first} />}
+      </ResultBlock>
       <PerformanceChart performance={performance} previewShare={previewShare} previewFiguresHold={previewFiguresHold} disabled={chartDisabled} onMove={onMove} onRelease={onRelease} />
     </div>
   );

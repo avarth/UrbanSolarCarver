@@ -1610,29 +1610,24 @@ export const messages = {
     },
     volumeBarLabel: (partTexts: readonly string[]) => `Of the maximum volume: ${partTexts.join(", ")}.`,
   },
-  // What the carving of a weighted criterion gives (criteria/PerformanceResults.tsx): what reaches the test surfaces and the volume left.
+  // What the carving of a weighted criterion gives (criteria/PerformanceResults.tsx): the Performance row of the result block, whose large
+  // figure is the share reached.
   performanceResults: {
-    heading: "With current settings",
     performance: "Performance",
-    volume: "Volume",
-    // After the share asked ("80 %"), what the carving reached of it
-    reached: (reachedText: string) => `asked; ${reachedText} reached`,
-    alreadyThere: (reachedText: string) => `asked; ${reachedText} already there`,
-    mostACutGives: (reachedText: string) => `asked; ${reachedText} is the most a cut gives`,
-    ofEmptySite: (beforeText: string) => `of what an empty site gives the test surfaces; ${beforeText} before carving`,
-    ofMaximumVolume: "of the maximum volume",
-    ofMaximumVolumeAndReceived: (receivedText: string) => `of the maximum volume; ${receivedText} of what the earlier criteria left`,
-    laterCriteria: "Later criteria can only raise this.",
-    slopeLimitTook: (shareText: string) => `The slope limit took ${shareText} of it.`,
-    // In a later criterion, whose volume line ends with what the earlier criteria left
-    slopeLimitTookOfMaximum: (shareText: string) => `The slope limit took ${shareText} of the maximum volume.`,
+    // The note under the share reached: the share required ("70 %") and, where there is one to say, how the carving met it
+    required: (requiredText: string) => `Required ${requiredText}`,
+    requiredAlreadyThere: (requiredText: string) => `Required ${requiredText}, already there`,
+    requiredNotReached: (requiredText: string) => `Required ${requiredText}, not reached: this is the most a cut gives`,
+    beforeCarving: (beforeText: string) => `${beforeText} before carving`,
     // In place of the figures, for a criterion whose analysis is from before they were reported
     olderAnalysis: "Run the analysis again to see what this setting gives.",
     // The fold under the figures that holds the histogram of the scores
     details: "Details",
-    // The help of Performance; *metricName*: the measure of the criterion's mode as Simulate names it, null while the names are not read yet
-    performanceHelp: (metricName: string | null) =>
-      `What reaches the test surfaces, as a share of what they would receive with the site empty.${metricName === null ? "" : ` Measure in Simulate: ${metricName}.`}`,
+    // The help of Performance, which holds what the panel does not say in a sentence. *metricName*: the measure of the criterion's mode as
+    // Simulate names it, null while the names are not read yet; *last*: no later criterion removes more volume
+    performanceHelp: (metricName: string | null, last: boolean) =>
+      `What reaches the test surfaces, as a share of what they would receive with the site empty.${last ? "" : " Later criteria can only raise it."}`
+      + `${metricName === null ? "" : ` Measure in Simulate: ${metricName}.`}`,
   },
   // The chart of the performance against the volume (criteria/PerformanceChart.tsx): its axes, also the columns of its table, and the handle
   performanceChart: {
