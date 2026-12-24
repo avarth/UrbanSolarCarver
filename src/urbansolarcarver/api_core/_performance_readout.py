@@ -6,9 +6,9 @@ them (:mod:`~urbansolarcarver.performance_measure`); the volume is the share of 
 candidate cutoffs give are nested: a voxel kept at one cutoff is kept at every higher one. So each voxel has one candidate from
 which it is kept, and one trace of the rays gives the performance at every candidate (:func:`performance_curve`).
 
-The candidates come from the analysis alone. :func:`cutoff_keeping` reads the cutoff that keeps a share between two of them and
-measures it; :func:`figures_at` gives the figures of a cutoff that was given. :func:`performance_block` puts the curve and the
-figures into the run summary.
+The candidates come from the analysis alone. :func:`cutoff_keeping` searches between two of them for the cutoff that keeps a
+share, and measures each cutoff it reads; :func:`figures_at` gives the figures of a cutoff that was given.
+:func:`performance_block` puts the curve and the figures into the run summary.
 
 A run that changes only the threshold takes the curve of the run before it in the same folder (:func:`earlier_curve`,
 :func:`curve_key`) and traces its own mask only.
@@ -46,10 +46,12 @@ _POINT_FIELDS = ("cutoff", "performance", "volume")
 _SHARE_DECIMALS = 12
 # A candidate reaches the share asked within this much.
 _CANDIDATE_TOLERANCE = 1e-9
-# A cutoff read between two candidates is taken when its share is short of the one asked by at most this much (0.1 point).
+# A cutoff read between two candidates reaches the share asked when it is short of it by at most this much (0.1 point).
 _READING_TOLERANCE = 0.001
-# How many times a cutoff is read between two candidates before the lower one, which reaches the share, is taken.
-_MOST_READINGS = 3
+# The search ends at a cutoff whose share is above the one asked by at most this much (0.2 point).
+_READING_EXCESS = 0.002
+# The most cutoffs read between two candidates. Each one builds a mask and traces it.
+_MOST_READINGS = 6
 
 
 class Curve(NamedTuple):
@@ -67,7 +69,7 @@ class Taken(NamedTuple):
     open_now: float                # through the final mask of the cutoff
     voxels_kept: int
     outcome: str | None            # "reached", "already_there", "not_reached"; None for a cutoff that was given
-    readings: int                  # final masks traced to find the cutoff, 0 to 3
+    readings: int                  # final masks traced to find the cutoff, 0 to 6
 
 
 class EarlierCurve(NamedTuple):
@@ -160,12 +162,17 @@ def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, device=None,
 
     * The candidate that carves nothing keeps the share: it is taken (``already_there``).
     * No candidate keeps it: of those that keep the most, the one that carves least is taken (``not_reached``).
-    * Else the cutoff is read on the straight line between the last candidate that keeps the share and the next one, and its
-      final mask is traced. It is taken when its share is short by 0.1 point at most; else it becomes the upper end and the
-      cutoff is read again, three times at most. After that the lower candidate is taken, which keeps the share (``reached``).
+    * Else the cutoff is searched between the last candidate that keeps the share, the lower end, and the next one, the upper
+      end. A cutoff between the two is read and its final mask traced: it becomes the lower end when it reaches the share, to
+      within 0.1 point, else the upper end. The search ends when the share of the lower end is at most 0.2 point above the one
+      asked, or after six readings, and the lower end is taken (``reached``): the last reading that reached the share, or the
+      candidate when none did.
 
-    A curve without the slope limit gives the cutoff the same way. The final mask of that cutoff is then traced, and the
-    outcome is ``reached`` or ``not_reached`` by its share.
+    A cutoff is read where the straight line between the two ends gives the share asked, or at the middle between them when the
+    last two readings moved the same end: on a curve that bends, the line alone would approach the share from one side only.
+
+    A curve without the slope limit gives the cutoff the same way. Its outcome is ``reached`` or ``not_reached`` by the share of
+    its final mask, which is traced for a candidate too.
 
     *measure*, *mask_at*, *device*, *progress* and the cancelling are as in :func:`performance_curve`.
     """
@@ -199,20 +206,31 @@ def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, device=None,
         return candidate(len(shares) - 1, "already_there")
     if shares[0] < asked - _CANDIDATE_TOLERANCE:
         return candidate(last_at_least(shares[0]), "not_reached")
+
     lower = last_at_least(asked)
     cutoff_low, share_low = float(curve.cutoffs[lower]), float(shares[lower])
     cutoff_high, share_high = float(curve.cutoffs[lower + 1]), float(shares[lower + 1])
-    while readings < _MOST_READINGS:
-        cutoff = cutoff_low + (cutoff_high - cutoff_low) * (share_low - asked) / (share_low - share_high)
+    figures_low = None                   # the figures of the lower end, once a reading is the lower end
+    ends_moved = []                      # by each reading, "lower" or "upper"
+    while share_low > asked + _READING_EXCESS and readings < _MOST_READINGS:
+        if ends_moved[-2:] in (["lower", "lower"], ["upper", "upper"]):
+            cutoff = (cutoff_low + cutoff_high) / 2
+        else:
+            cutoff = cutoff_low + (cutoff_high - cutoff_low) * (share_low - asked) / (share_low - share_high)
         if not cutoff_low < cutoff < cutoff_high:
             break
         figures = trace(cutoff)
         readings += 1
         share = float(_rounded(figures[0] / empty))
         if share >= asked - _READING_TOLERANCE:
-            return taken_with(cutoff, figures, "reached")
-        cutoff_high, share_high = cutoff, share
-    return candidate(lower, "reached")
+            cutoff_low, share_low, figures_low = cutoff, share, figures
+            ends_moved.append("lower")
+        else:
+            cutoff_high, share_high = cutoff, share
+            ends_moved.append("upper")
+    if figures_low is None:
+        return candidate(lower, "reached")
+    return taken_with(cutoff_low, figures_low, "reached")
 
 
 def figures_at(cutoff: float, curve: Curve, measure, mask_at, *, device=None, progress=None) -> Taken:

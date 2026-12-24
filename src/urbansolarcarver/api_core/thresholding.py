@@ -326,10 +326,11 @@ def thresholding(
       mode): the least carving after which the test surfaces keep the given
       share of what reaches them on an empty site, in the mode's check
       metric.  The performance at up to 33 candidate cutoffs gives the
-      cutoff, read between two of them and measured on its final mask, the
-      slope limit included
+      cutoff, searched between two of them with at most six readings, each
+      measured on its final mask, the slope limit included
       (:func:`~urbansolarcarver.api_core._performance_readout.cutoff_keeping`):
-      the share reached is short of the one asked by 0.1 point at most.
+      the share reached is short of the one asked by 0.1 point at most, and
+      the search ends once it is at most 0.2 point above it.
       When the least carving already keeps the share, no score is cut, which
       the ``outcome`` of the ``performance`` block says (``already_there``).
       When no cutoff keeps it, the one that keeps the most and carves least

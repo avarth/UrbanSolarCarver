@@ -28,6 +28,7 @@ from urbansolarcarver.warp_kernels import dda_backend_available
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
 SHORT = 0.001          # 0.1 point
+EXCESS = 0.002         # 0.2 point
 
 # --- the reading of the cutoff, on a column of voxels --------------------------------------------------------------
 
@@ -40,7 +41,8 @@ SCORES = np.arange(VOXELS + 1, dtype=np.float32).reshape(SHAPE)
 OCCUPIED = SCORES < VOXELS                                        # the last cell is empty: its ray is always open
 NEVER_CARVED = SCORES == 0
 
-LOWER, BEND, STEP = 10, 15, 20                                    # the brackets of the cases, by their lower candidate
+# The brackets of the cases, by their lower candidate.
+LOWER, BEND, STEP, LATE_BEND, LATE_STEP = 10, 15, 20, 25, 27
 
 
 def _between(candidate):
@@ -54,6 +56,9 @@ WEIGHTS[:32] = 0.0                                                # the lowest c
 WEIGHTS[0] = 10.0
 WEIGHTS[_between(BEND)] = [1.6] * 5 + [0.4] * 5                   # eight tenths of it lost in the lower half
 WEIGHTS[_between(STEP)] = [10.0] + [0.0] * 9                      # all of it lost just above the lower candidate
+SCORES[..., _between(STEP).start] = STEP_OF_CANDIDATES * STEP + 1.01    # so close that no reading comes below it
+WEIGHTS[_between(LATE_BEND)] = [0.4] * 5 + [1.6] * 5              # eight tenths of it lost in the upper half
+WEIGHTS[_between(LATE_STEP)] = [0.0] * 6 + [10.0] + [0.0] * 3     # all of it lost a little above the middle
 WEIGHTS[VOXELS] = 60.0
 EMPTY = WEIGHTS.sum()
 
@@ -81,6 +86,8 @@ def _asked_below(candidate, weight):
 ASKED_BETWEEN = _asked_below(LOWER, 4.4)
 ASKED_ON_THE_BEND = _asked_below(BEND, 5.0)
 ASKED_ON_THE_STEP = _asked_below(STEP, 5.0)
+ASKED_ON_THE_LATE_BEND = _asked_below(LATE_BEND, 5.0)
+ASKED_ON_THE_LATE_STEP = _asked_below(LATE_STEP, 5.0)
 PERFORMANCE_OF_THE_LEAST_CARVING = CURVE.open_at[-1] / EMPTY
 
 
@@ -95,6 +102,11 @@ def _taken_with_trace(asked, mask_at=_nested):
 
 def _taken(asked, mask_at=_nested):
     return _taken_with_trace(asked, mask_at)[0]
+
+
+def _share_at(cutoff):
+    """The share the test surfaces keep through the final mask of *cutoff*."""
+    return _measure().open_weight(_nested(cutoff).final).sum() / EMPTY
 
 
 def test_the_curve_holds_the_candidates_only():
@@ -121,10 +133,50 @@ def test_a_reading_that_falls_short_is_read_again_below_it():
     assert taken.open_now / EMPTY >= ASKED_ON_THE_BEND - SHORT
 
 
-def test_after_three_short_readings_the_candidate_that_reaches_the_share_is_taken():
-    taken = _taken(asked=ASKED_ON_THE_STEP)
-    assert taken.readings == 3 and taken.cutoff == CURVE.cutoffs[STEP] and taken.outcome == "reached"
+def test_a_reading_far_above_the_share_becomes_the_lower_end_and_the_search_goes_on():
+    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_ON_THE_LATE_BEND)
+    assert _share_at(cutoffs_traced[0]) > ASKED_ON_THE_LATE_BEND + EXCESS
+    assert taken.readings == len(cutoffs_traced) >= 2 and cutoffs_traced[1] > cutoffs_traced[0]
+    assert taken.cutoff > cutoffs_traced[0] and taken.outcome == "reached"
+    assert -SHORT <= taken.open_now / EMPTY - ASKED_ON_THE_LATE_BEND <= EXCESS
+
+
+def test_a_reading_within_two_tenths_of_a_point_above_the_share_is_taken():
+    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_BETWEEN)
+    assert 0.0 < _share_at(cutoffs_traced[0]) - ASKED_BETWEEN <= EXCESS
+    assert cutoffs_traced == [taken.cutoff] and (taken.outcome, taken.readings) == ("reached", 1)
+
+
+def test_a_candidate_within_two_tenths_of_a_point_of_the_share_is_taken_without_a_reading():
+    just_within, just_beyond = (_asked_below(LOWER, share * EMPTY) for share in (0.0019, 0.0021))
+    taken = _taken(asked=just_within)
+    assert (taken.outcome, taken.readings, taken.cutoff) == ("reached", 0, CURVE.cutoffs[LOWER])
+    assert (taken.open_now, taken.voxels_kept) == (CURVE.open_at[LOWER], CURVE.voxels_kept[LOWER])
+    assert _taken(asked=just_beyond).readings > 0
+
+
+def test_two_readings_that_moved_the_same_end_are_followed_by_one_at_the_middle():
+    _, from_below = _taken_with_trace(asked=ASKED_ON_THE_LATE_BEND)       # the first two reach the share
+    assert from_below[2] == pytest.approx((from_below[1] + CURVE.cutoffs[LATE_BEND + 1]) / 2)
+    _, from_above = _taken_with_trace(asked=_asked_below(STEP, 2.0))      # the first two fall short
+    assert from_above[2] == pytest.approx((CURVE.cutoffs[STEP] + from_above[1]) / 2)
+
+
+def test_after_six_readings_that_all_fall_short_the_candidate_is_taken():
+    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_ON_THE_STEP)
+    assert all(_share_at(cutoff) < ASKED_ON_THE_STEP - SHORT for cutoff in cutoffs_traced)
+    assert taken.readings == len(cutoffs_traced) == 6
+    assert taken.cutoff == CURVE.cutoffs[STEP] and taken.outcome == "reached"
     assert (taken.open_now, taken.voxels_kept) == (CURVE.open_at[STEP], CURVE.voxels_kept[STEP])
+
+
+def test_the_cutoff_taken_is_the_last_reading_that_reached_the_share():
+    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_ON_THE_LATE_STEP)
+    reached = [cutoff for cutoff in cutoffs_traced if _share_at(cutoff) >= ASKED_ON_THE_LATE_STEP - SHORT]
+    assert taken.readings == 6 and len(reached) >= 2 and cutoffs_traced[-1] not in reached
+    assert taken.cutoff == reached[-1] == max(reached) and taken.outcome == "reached"
+    final = _nested(taken.cutoff).final
+    assert (taken.open_now, taken.voxels_kept) == (_measure().open_weight(final).sum(), final.sum())
 
 
 def test_the_share_of_a_candidate_takes_that_candidate_without_a_reading():
@@ -183,7 +235,7 @@ def test_a_curve_read_back_from_the_summary_is_the_curve_it_was():
         assert np.array_equal(getattr(again, field), value), field
 
 
-@pytest.mark.parametrize("asked", [ASKED_BETWEEN, ASKED_ON_THE_BEND, ASKED_ON_THE_STEP, 1.0])
+@pytest.mark.parametrize("asked", [ASKED_BETWEEN, ASKED_ON_THE_BEND, ASKED_ON_THE_STEP, ASKED_ON_THE_LATE_STEP, 1.0])
 def test_the_progress_of_the_reading_never_falls_and_ends_full(asked):
     seen = []
     cutoff_keeping(asked, CURVE, _measure(), _nested, progress=seen.append)
@@ -268,6 +320,23 @@ def test_a_run_that_changes_only_the_share_builds_no_curve(tmp_path, curves_buil
     assert curves_built == FRESH_CURVE
     assert second["asked"] == 0.75 and second["performance"] > first["performance"]
     assert second["curve"]["points"] == first["curve"]["points"]
+
+
+@pytest.mark.slow
+@REQUIRES_WARP_CPU
+def test_on_a_small_cube_a_higher_share_never_keeps_more_and_the_excess_stays_small(tmp_path):
+    half_metre = dict(voxel_size=0.5, grid_step=0.5)
+    pre = preprocessing(_keeping(tmp_path, 0.4, **half_metre), tmp_path / "pre")
+    voxels_kept, excess = [], []
+    for percent in range(40, 99, 2):
+        share = percent / 100
+        result = thresholding(pre, _keeping(tmp_path, share, **half_metre), tmp_path / "thr")    # reuses the curve
+        block = _summary(tmp_path)["performance"]
+        voxels_kept.append(result.voxels_kept)
+        if block["outcome"] == "reached":
+            excess.append(block["performance"] - share)
+    assert voxels_kept == sorted(voxels_kept, reverse=True)
+    assert len(excess) > 20 and min(excess) >= -SHORT and np.mean(excess) <= 0.005
 
 
 @REQUIRES_WARP_CPU
