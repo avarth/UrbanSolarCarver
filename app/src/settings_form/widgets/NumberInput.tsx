@@ -6,6 +6,7 @@
 // A refusal gives the setting back the value it had when the editing began, so the part typed in range before the refused
 // keystroke ("36" on the way to "360") is never kept. So does emptying the field of a setting that needs a number: the digits
 // deleted on the way ("7" of "70") are not kept either, and leaving the empty field shows the value from before the editing.
+// Enter ends an editing as leaving the field does: the value it confirmed is the one a later editing begins with.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { typedNumber } from "../../format_numbers";
 import { messages } from "../../messages";
@@ -103,6 +104,10 @@ export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLab
              report(refusal);
              if (refusal === null) onValue(number);
              else if (value !== valueAtEditStart.current && (valueAtEditStart.current !== null || mayBeEmpty)) onValue(valueAtEditStart.current);
+           }}
+           onKeyDown={(event) => {
+             // Enter confirms the number typed: the editing is over, and the field shows the setting's value. A refused text stays, with its message.
+             if (event.key === "Enter" && !refusing.current) setTypedText(null);
            }}
            onPaste={(event) => {
              if (onPasteText?.(event.clipboardData.getData("text")) !== true) return;
