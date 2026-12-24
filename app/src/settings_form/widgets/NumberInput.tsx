@@ -4,7 +4,8 @@
 // as "more than 0" included), or a fraction where a whole number is needed, is refused here and *onRefused* gets the message
 // that says what to use; it gets null again once a number is taken, the field is emptied, or the value changes from elsewhere.
 // A refusal gives the setting back the value it had when the editing began, so the part typed in range before the refused
-// keystroke ("36" on the way to "360") is never kept.
+// keystroke ("36" on the way to "360") is never kept. So does emptying the field of a setting that needs a number: the digits
+// deleted on the way ("7" of "70") are not kept either, and leaving the empty field shows the value from before the editing.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { typedNumber } from "../../format_numbers";
 import { messages } from "../../messages";
@@ -93,6 +94,7 @@ export function NumberInput({ value, onValue, mayBeEmpty, id, ariaLabel, ariaLab
              if (text.trim() === "") {
                report(null);
                if (mayBeEmpty) onValue(null);
+               else if (value !== valueAtEditStart.current && valueAtEditStart.current !== null) onValue(valueAtEditStart.current);
                return;
              }
              const number = typedNumber(text);
