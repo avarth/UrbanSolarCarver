@@ -505,33 +505,57 @@ def _report(folder, **diagnostic):
     return generate_run_report(folder, folder / "pre", folder / "thr").read_text(encoding="utf-8")
 
 
-def test_the_run_report_gives_the_performance_and_the_volume(tmp_path):
+def _performance_table(before, carved, *, measure="Overcast sky component", empty="34.0%", started_with="the maximum volume"):
+    """The table of the performance as the report writes it; *before* and *carved* are the cells after the name of each state."""
+    return (f"| Performance | {measure} on the test surfaces | Share of the empty site |\n"
+            "|---|---|---|\n"
+            f"| Empty site | {empty} | 100% |\n"
+            f"| With {started_with} | {before} |\n"
+            f"| With the carved volume | {carved} |\n")
+
+
+def test_the_run_report_gives_the_performance_in_three_states_and_the_volume(tmp_path):
     report = _report(tmp_path, performance=BLOCK)
-    assert "- **Performance:** 70.8% of what an empty site gives the test surfaces; 54.2% before carving\n" in report
+    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%") in report
     assert "- **Volume:** 22.6% of the maximum volume\n" in report
 
 
-def test_the_report_gives_the_performance_reached_and_the_one_required(tmp_path):
-    report = _report(tmp_path, max_slope_deg=75.0, slope_limit_extra_voxels_removed=1234,
+def test_the_performance_table_stands_between_the_voxels_and_the_share_required(tmp_path):
+    report = _report(tmp_path, max_slope_deg=75.0, slope_limit_extra_voxels_removed=1234, voxels_kept=10, voxels_removed=5,
                      obstruction_fraction_carved_by_slope_limit=0.1,
                      performance={**BLOCK, **REACHED, "performance_before": 0.734, "volume": 0.613, "slope_limit_volume": 0.021})
-    assert ("- **Performance:** 80.2% of what an empty site gives the test surfaces; 73.4% before carving\n"
-            "- **Performance required:** 80%, reached\n"
+    assert ("- **Slope limit:** 75 deg, removed 1,234 voxels\n"
+            "- **Voxels kept / removed:** 10 / 5\n"
+            "\n"
+            + _performance_table("18.4% | 73.4%", "24.1% | 80.2%") +
+            "\n"
+            "- **Performance required:** 80% of the empty site\n"
             "- **Volume:** 61.3% of the maximum volume; the slope limit took 2.1% of it\n") in report
-    assert "- **Slope limit:** 75 deg, removed 1,234 voxels\n" in report
     assert "Obstruction score removed" not in report and "of the obstruction score" not in report
 
 
-def test_the_report_says_when_the_performance_required_was_already_reached(tmp_path):
+def test_the_performance_table_gives_the_measure_in_its_own_unit(tmp_path):
+    solar = {**BLOCK, "metric": "useful_solar_energy", "unit": "kWh/m²", "empty": 1459.747, "before": 319.527, "now": 321.475,
+             "performance": 0.2202, "performance_before": 0.2189}
+    report = _report(tmp_path, performance=solar)
+    assert _performance_table("319.5 kWh/m² | 21.9%", "321.5 kWh/m² | 22.0%", measure="Useful solar gains", empty="1,459.7 kWh/m²") in report
+
+
+def test_the_performance_table_of_a_later_criterion_names_the_volume_it_started_with(tmp_path):
+    report = _report(tmp_path, performance=BLOCK, after_run_id="earlier")
+    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%", started_with="the volume the earlier criteria left") in report
+
+
+def test_the_report_says_when_the_least_carving_gives_the_performance_required(tmp_path):
     report = _report(tmp_path, performance={**BLOCK, "asked": 0.7, "outcome": "already_there", "performance": 0.857})
-    assert "- **Performance:** 85.7% of what an empty site gives the test surfaces; 54.2% before carving\n" in report
-    assert "- **Performance required:** 70%, already reached: no score is cut\n" in report
+    assert "| With the carved volume | 24.1% | 85.7% |\n" in report
+    assert "- **Performance required:** 70% of the empty site; the least carving gives that much, so no score is cut\n" in report
 
 
 def test_the_report_says_when_no_cut_gives_the_performance_required(tmp_path):
     report = _report(tmp_path, performance={**BLOCK, "asked": 0.95, "outcome": "not_reached", "performance": 0.88})
-    assert "- **Performance:** 88.0% of what an empty site gives the test surfaces; 54.2% before carving\n" in report
-    assert "- **Performance required:** 95%, not reached: 88.0% is the most a cut gives\n" in report
+    assert "| With the carved volume | 24.1% | 88.0% |\n" in report
+    assert "- **Performance required:** 95% of the empty site; no cut gives that much: 88.0% is the most\n" in report
 
 
 @pytest.mark.parametrize("asked, most, required, reached", [
@@ -539,13 +563,13 @@ def test_the_report_says_when_no_cut_gives_the_performance_required(tmp_path):
 ])
 def test_the_most_a_cut_gives_reads_below_the_share_required_in_the_report(tmp_path, asked, most, required, reached):
     report = _report(tmp_path, performance={**BLOCK, "asked": asked, "outcome": "not_reached", "performance": most})
-    assert f"- **Performance:** {reached} of what an empty site gives the test surfaces; 54.2% before carving\n" in report
-    assert f"- **Performance required:** {required}, not reached: {reached} is the most a cut gives\n" in report
+    assert f"| With the carved volume | 24.1% | {reached} |\n" in report
+    assert f"- **Performance required:** {required} of the empty site; no cut gives that much: {reached} is the most\n" in report
 
 
 def test_the_report_of_a_given_cutoff_gives_the_performance_without_a_share_required(tmp_path):
     report = _report(tmp_path, performance={**BLOCK, "asked": None, "outcome": None, "slope_limit_volume": 0.0})
-    assert "- **Performance:** 70.8% of what an empty site gives the test surfaces; 54.2% before carving\n" in report
+    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%") in report
     assert "**Performance required:**" not in report
     assert "- **Volume:** 22.6% of the maximum volume\n" in report      # the slope limit took nothing
 
@@ -560,7 +584,7 @@ def test_the_report_leaves_out_a_part_of_the_slope_limit_that_rounds_to_nothing(
 @pytest.mark.parametrize("asked, text", [(0.8, "80%"), (0.825, "82.5%"), (0.57, "57%"), (1.0, "100%")])
 def test_the_share_required_is_written_without_a_trailing_zero(tmp_path, asked, text):
     report = _report(tmp_path, performance={**BLOCK, **REACHED, "asked": asked})
-    assert f"- **Performance required:** {text}, reached\n" in report
+    assert f"- **Performance required:** {text} of the empty site\n" in report
 
 
 def test_the_run_report_of_a_later_criterion_gives_its_volume_twice(tmp_path):
@@ -573,7 +597,8 @@ def test_the_run_report_of_a_later_criterion_gives_its_volume_twice(tmp_path):
 
 def test_the_run_report_without_a_block_has_no_shares(tmp_path):
     report = _report(tmp_path)
-    assert "**Performance:**" not in report and "**Volume:**" not in report and "bstruction score" not in report
+    assert "| Performance |" not in report and "**Performance required:**" not in report
+    assert "**Volume:**" not in report and "bstruction score" not in report
 
 
 def _chain_report(run, blocks):

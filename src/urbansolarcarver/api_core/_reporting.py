@@ -5,6 +5,7 @@ from typing import Union
 
 import json
 
+from ..check_settings import CHECK_METRICS
 from ..mode_registry import MODE_LABELS, MODES_NEEDING_EPW, labelled, rule_label
 from ..stage_settings import stage_folder
 from ._util import asked_percent, percent_below
@@ -95,42 +96,60 @@ def _reached_percent(block: dict) -> str:
     return f"{100 * block['performance']:.1f}"
 
 
-def _performance_line(block: dict) -> str:
-    """The performance of a carving, from the ``performance`` block: what reaches the test surfaces after it, as a share of
-    what an empty site gives them, and the share before it. The same line whether or not the criterion requires a share."""
-    return (f"- **Performance:** {_reached_percent(block)}% of what an empty site gives the test surfaces; "
-            f"{_share(block['performance_before'])} before carving")
+def _measure_text(value: float, unit: str) -> str:
+    """A value of a performance measure with its unit, to one decimal: "33.9%", "1,459.7 kWh/m²"."""
+    return f"{value:,.1f}%" if unit == "%" else f"{value:,.1f} {unit}"
+
+
+def _performance_table(block: dict, after_another: bool) -> list:
+    """The performance of a carving as a table of three states, from the ``performance`` block: the test surfaces on an empty
+    site, with the volume the criterion started with, and with the volume its carving left. A criterion started with the
+    maximum volume, or, when it comes after another one (*after_another*), with what the earlier criteria left; the block has
+    no figure of the maximum volume for such a criterion. Each row gives the mean of the measure on the test surfaces, which
+    the heading names as Simulate does, and its share of the empty site's."""
+    measure = CHECK_METRICS[block["metric"]].label
+    unit = block["unit"]
+    started_with = "the volume the earlier criteria left" if after_another else "the maximum volume"
+    return [
+        f"| Performance | {measure} on the test surfaces | Share of the empty site |",
+        "|---|---|---|",
+        f"| Empty site | {_measure_text(block['empty'], unit)} | 100% |",
+        f"| With {started_with} | {_measure_text(block['before'], unit)} | {_share(block['performance_before'])} |",
+        f"| With the carved volume | {_measure_text(block['now'], unit)} | {_reached_percent(block)}% |",
+    ]
 
 
 def _performance_required_line(block: dict) -> str | None:
-    """The share a criterion requires (the block's ``asked``), written as the user set it, and how the carving met it. None
-    when the cutoff was given, so no share is required."""
+    """The share a criterion requires (the block's ``asked``), written as the user set it; and, when the carving did not have
+    to cut for it or could not reach it, why. None when the cutoff was given, so no share is required."""
     if block.get("asked") is None:
         return None
-    required = f"- **Performance required:** {asked_percent(block['asked'])}%"
+    required = f"- **Performance required:** {asked_percent(block['asked'])}% of the empty site"
     outcome = block.get("outcome")
     if outcome == "already_there":
-        return f"{required}, already reached: no score is cut"
+        return f"{required}; the least carving gives that much, so no score is cut"
     if outcome == "not_reached":
-        return f"{required}, not reached: {_reached_percent(block)}% is the most a cut gives"
-    return f"{required}, reached"
+        return f"{required}; no cut gives that much: {_reached_percent(block)}% is the most"
+    return required
 
 
 def _performance_lines(diag: dict) -> list:
     """The performance, the share required of it and the volume of a weighted criterion's carving, from a thresholding
-    diagnostic; empty without the ``performance`` block. The volume line gives what the slope limit took, unless that rounds
-    to 0.0%; a criterion after another one also gives its volume as a share of what it received."""
+    diagnostic; empty without the ``performance`` block. The performance is a table, so it ends the list of lines before it
+    and the share required starts a new one. The volume line gives what the slope limit took, unless that rounds to 0.0%; a
+    criterion after another one also gives its volume as a share of what it received."""
     block = diag.get("performance")
     if not block:
         return []
+    after_another = diag.get("after_run_id") is not None
     required = _performance_required_line(block)
     volume = f"- **Volume:** {_share(block['volume'])} of the maximum volume"
     slope_limit_share = _share(block.get("slope_limit_volume") or 0.0)
     if slope_limit_share != _share(0.0):
         volume += f"; the slope limit took {slope_limit_share} of it"
-    if diag.get("after_run_id") is not None:
+    if after_another:
         volume += f"; {_share(block['volume_of_received'])} of what the earlier criteria left"
-    return [_performance_line(block), *([] if required is None else [required]), volume]
+    return ["", *_performance_table(block, after_another), "", *([] if required is None else [required]), volume]
 
 
 def _looks_at_targets(view: dict) -> bool:
