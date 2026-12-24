@@ -331,8 +331,9 @@ function chainArrow(x1: number, y1: number, x2: number, y2: number): string[] {
 /** The chain of criteria as a process, from the top down: the volume it starts with, then a row for each criterion, with what is set
  *  for it in a box before its own and what its carving gives in a box after it, and at the end the volume it ends in (*end*; null
  *  when there is none to show). An arrow leads the volume down from box to box. A line too long for its box takes a second line, and
- *  the boxes of a row are as high as the one with the most lines; only a criterion's name is cut, after two lines. *headings*: the
- *  names of the two columns beside the criteria, written over the first row. */
+ *  the boxes of a row are as high as the one with the most lines. A text that needs more than two lines (a criterion's name, a long
+ *  list of test surfaces) is cut there and ends in "…"; the box's title holds it whole. *headings*: the names of the two columns
+ *  beside the criteria, written over the first row. */
 export function chainChart(name: string, start: ChainVolume, steps: ChainStep[], end: ChainVolume | null, headings: { inputs: string; outputs: string }): string {
   const centreX = CHAIN.sideWidth + CHAIN.columnGap, outputX = centreX + CHAIN.centreWidth + CHAIN.columnGap, middleX = centreX + CHAIN.centreWidth / 2;
   const wholeText = (lines: ChainLine[]) => lines.map(({ text }) => text).join(", ");

@@ -13,8 +13,8 @@ import {
 } from "./analysis_period";
 import { shownValue, type FormState, type SaveOutcome } from "./form_state";
 import {
-  ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingHasInputs, settingIsShownIn, settingsForStep, settingView, VIEW_FEATURES_SETTING,
-  type SettingView, type StepName as FormStepName,
+  ANALYSIS_PERIOD_FIELDS, fieldSettingOf, PERFORMANCE_SETTING, presentedSettingOf, SETTING_PRESENTATIONS, settingHasInputs, settingIsShownIn, settingsForStep, settingView,
+  VIEW_FEATURES_SETTING, type SettingView, type StepName as FormStepName,
 } from "./presentation";
 import { fieldErrorOf, gridLineOf, SettingField, WarningIcon, type SettingFieldExtras } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
@@ -234,9 +234,6 @@ export function fieldsWithErrors(fieldErrors: FormState["fieldErrors"], mode?: s
 export function settingsToFixCount(form: FormErrors): number {
   return fieldsWithErrors(form.fieldErrors, form.mode).size + form.stepErrors.length;
 }
-
-// The setting a weighted criterion carves by, which replaces a rule it stores
-const PERFORMANCE_SETTING = "performance_kept";
 
 interface SettingsToFixProps {
   /** The part of the form whose fields to show (Envelope and massing, Export, a criterion's carving rule). */

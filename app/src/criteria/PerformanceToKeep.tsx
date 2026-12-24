@@ -5,7 +5,7 @@ import type { PerformanceSummary } from "../api_client/client";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
-import { fromDisplayValue, type SettingView } from "../settings_form/presentation";
+import { fromDisplayValue, PERFORMANCE_SETTING, type SettingView } from "../settings_form/presentation";
 import { storedRuleMethodOf, type ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
 import { roundedToStep } from "./cutoff_preview";
 import { formatPercent } from "../format_numbers";
@@ -14,8 +14,6 @@ import { PerformanceResults } from "./PerformanceResults";
 import { ThresholdField, useHeldNumber } from "./ThresholdField";
 import type { VolumeFigures } from "./volume_figures";
 import "../theme/panels.css";
-
-const PERFORMANCE_SETTING = "performance_kept";
 
 /**
  * The performance to keep (0 to 1) that a weighted criterion's form asks for: the setting, or a share the threshold itself gives. Null for

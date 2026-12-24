@@ -102,12 +102,15 @@ export const BALANCE_TEMPERATURE_FIELDS = ["balance_temperature", "balance_offse
 
 const SETTINGS_DRAWN_AS_ONE_FIELD: readonly (readonly string[])[] = [ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS];
 
+/** The setting a weighted criterion other than Views carves by, the performance to keep; the carving rule it stands for has the same name. */
+export const PERFORMANCE_SETTING = "performance_kept";
+
 /**
  * The setting to show in *mode* for *name*: for the threshold of a weighted criterion other than Views the performance to keep, whose
  * field replaces it, else *name*.
  */
 export function replacingSettingOf(name: string, mode: string): string {
-  return name === "threshold" && settingIsShownIn("performance_kept", mode) ? "performance_kept" : name;
+  return name === "threshold" && settingIsShownIn(PERFORMANCE_SETTING, mode) ? PERFORMANCE_SETTING : name;
 }
 
 /**
@@ -120,7 +123,7 @@ export function fieldSettingOf(name: string, mode = ""): string {
 
 /** The settings the field of *name* draws (fieldSettingOf): every one of the settings drawn as one field, else *name* alone. */
 export function settingsOfField(name: string, mode = ""): readonly string[] {
-  if (name === "performance_kept" && replacingSettingOf("threshold", mode) === name) return [name, "threshold"];
+  if (name === PERFORMANCE_SETTING && replacingSettingOf("threshold", mode) === name) return [name, "threshold"];
   return SETTINGS_DRAWN_AS_ONE_FIELD.find((names) => names[0] === name) ?? [name];
 }
 

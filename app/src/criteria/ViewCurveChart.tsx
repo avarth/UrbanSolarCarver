@@ -29,22 +29,22 @@ export const BASELINE = PLOT_TOP + PLOT_HEIGHT;
 const yOfShare = (share: number) => BASELINE - Math.min(1, Math.max(0, share)) * PLOT_HEIGHT;
 
 /** The vertical axis of a chart of shares, from 0 to 100 %: its grid lines with their values, and the line at the foot. */
-function ShareGrid({ plotWidth }: { plotWidth: number }) {
+function ShareGrid() {
   return (
     <>
       {Y_TICKS.map((tick) => (
         <g key={tick}>
-          <line className="histogram-grid-line" x1={PLOT_LEFT} x2={PLOT_LEFT + plotWidth} y1={yOfShare(tick)} y2={yOfShare(tick)} />
+          <line className="histogram-grid-line" x1={PLOT_LEFT} x2={PLOT_LEFT + PLOT_WIDTH} y1={yOfShare(tick)} y2={yOfShare(tick)} />
           <text className="histogram-tick" x={PLOT_LEFT - 4} y={yOfShare(tick)} textAnchor="end" dominantBaseline="middle">{formatPercent(tick * 100)}</text>
         </g>
       ))}
-      <line className="histogram-axis" x1={PLOT_LEFT} x2={PLOT_LEFT + plotWidth} y1={BASELINE} y2={BASELINE} />
+      <line className="histogram-axis" x1={PLOT_LEFT} x2={PLOT_LEFT + PLOT_WIDTH} y1={BASELINE} y2={BASELINE} />
     </>
   );
 }
 
 /** The vertical places of two names so that they do not overlap, each as near its line's end as that allows. */
-export function spreadApart(upper: number, lower: number): [number, number] {
+function spreadApart(upper: number, lower: number): [number, number] {
   const missing = LABEL_GAP - (lower - upper);
   return missing > 0 ? [upper - missing / 2, lower + missing / 2] : [upper, lower];
 }
@@ -75,7 +75,7 @@ export function ViewCurveChart({ curve, ofTargets = false }: { curve: ViewCurve;
     <figure className="view-curve">
       <Subheading className="view-kept-caption-title">{words.title}</Subheading>
       <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={words.chartLabel(against)}>
-        <ShareGrid plotWidth={PLOT_WIDTH} />
+        <ShareGrid />
         <text className="histogram-tick" x={PLOT_LEFT} y={BASELINE + 4} dominantBaseline="hanging">{valueText(first)}</text>
         <text className="histogram-tick" x={PLOT_LEFT + PLOT_WIDTH} y={BASELINE + 4} textAnchor="end" dominantBaseline="hanging">{valueText(last)}</text>
         <line className="view-curve-chosen" x1={chosenX} x2={chosenX} y1={PLOT_TOP - 2} y2={BASELINE} />

@@ -72,7 +72,8 @@ function StageList({ state, onCancel, criterionNameOf, studyNameOf }: StageListP
           const counted = progress.state === "running" && progress.total > 1;
           const stage = stageOfKey(key);
           // The carving stage reports its progress in thousandths, so it is said as a share, not as batches: for a view criterion two traces
-          // of the sight lines (the first half and the second half of the thousandths).
+          // of the sight lines (the first half and the second half of the thousandths), for a weighted criterion the curve of its performance
+          // and then the cutoffs read to keep the performance required.
           const isShare = counted && stage === "thresholding";
           const isRayTracing = counted && stage !== "massing" && !isShare;
           return (

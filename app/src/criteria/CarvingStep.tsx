@@ -350,7 +350,8 @@ export function CarvingStep(props: CarvingStepProps) {
   const carvingSettings = useRef<HTMLDivElement>(null);
   // The value each rule of a view criterion last had, by criterion and setting ("criterion/view_kept"). Choosing a rule unsets the
   // other rule's setting (the engine warns about a setting its rule does not read), so without this, Share and back to Whole view
-  // would start the height again at 0. Kept while the project is open, not saved.
+  // would start the height again at 0. Not saved, and kept only while this criterion stays selected: its panel, and this step with it, is
+  // made anew when another criterion is selected (ProjectWorkspace keys the panel by criterion).
   const lastViewRuleValues = useRef(new Map<string, unknown>());
   useChangedDuringRender(summary, () => setReleased(null));
   const comparedScores = scorePoints?.comparedScores ?? null;
